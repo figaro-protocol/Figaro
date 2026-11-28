@@ -60,6 +60,11 @@ pragma solidity 0.8.26;
 ///         and carries no usage, so no contract can learn the count and there
 ///         is no on-chain hardening of this gate.
 ///
+///         `registeredAt` is what `UsageCounter` reads to season a process
+///         design: a process design counts toward the designers' reserve only
+///         once registered for the counter's seasoning time, its stake live.
+///         The registry states the time and holds no rule about it.
+///
 ///         The designer of record is first-write-wins on the processDesignHash:
 ///         whoever anchors a composition first is its designer of record. Editorial
 ///         prose is not identity, so a front-runner can anchor someone

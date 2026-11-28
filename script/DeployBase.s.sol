@@ -21,7 +21,7 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 /// @title DeployBase — the one deployment every chain's script runs
 ///
 /// @notice Holds, once, what every deploy script shares: the reward schedule
-///         (nine annual periods and their budgets), the florin allocation, the
+///         (half-year periods and eighteen scheduled budgets), the florin allocation, the
 ///         registries, the counter↔verifier pair with its address prediction,
 ///         the minter, the florin and its genesis, the swap-router probe and the
 ///         coordinator. A chain's script adds its own parameters and its genuine
@@ -30,13 +30,17 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 ///         what they name. test/script/DeployWiringTest.t.sol runs every script
 ///         and reads each parameter back against one schedule stated in literals.
 ///
-///         The schedule: nine ANNUAL accrual periods ending at genesis + 1..9
-///         years. The per-period budgets group into three RISING tranches — 15%
-///         over years 1–2, 30% over 3–5, 55% over 6–9, equal slices within each
-///         — so the largest share pays on the most-measured evidence and the
-///         cold-start years carry the smallest budgets. 45+45+60·3+82.5·4 = 600M.
-///         Every network, the devnet included, runs this same year: a test that
-///         needs a closed period advances the chain's clock past its end.
+///         The schedule: 256 HALF-YEAR accrual periods from genesis, the first
+///         eighteen with a budget of their own. The budgets group into three
+///         RISING tranches — 15% over years 1–2, 30% over 3–5, 55% over 6–9,
+///         equal slices within each — so the largest share pays on the
+///         most-measured evidence. 22.5·4 + 30·6 + 41.25·8 = 600M. What a
+///         period does not allocate rolls into the next, no period releases
+///         more than the largest budget, and every period pays at most its
+///         ceiling per unit of score, which starts at the opening ceiling and
+///         only falls, set by what each period actually paid. Every network, the devnet
+///         included, runs this same schedule: a test that needs a closed period
+///         advances the chain's clock past its end.
 ///
 /// florin allocation (1B cap):
 ///    70M   (7%)  founders   — genesis mint (no vesting, no unlock)
@@ -44,18 +48,32 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 ///   300M  (30%)  DAO        — genesis mint (no vesting, no unlock)
 ///   600M  (60%)  RPGF       — RpgfMinter registered at genesis (registerMinter
 ///                           precedes renounce, so the minter MUST exist here);
-///                           paid pro rata from UsageCounter accrual to the
-///                           designers of record — uniform, no per-wallet cap;
-///                           each key claimed once per closed annual period.
+///                           paid from UsageCounter accrual to the designers
+///                           of record of process designs, each claimed once
+///                           per closed half-year period.
 abstract contract DeployBase is Script {
     // ── The schedule ────────────────────────────────────────────────
 
-    /// @dev One accrual period: a year, on every chain.
-    uint64 internal constant PERIOD = 365 days;
-    uint256 internal constant PERIOD_COUNT = 9;
-    /// @dev The minimum-support floor: d' >= 3 distinct staked sellers before
-    ///      a clause, agreement or process design scores.
+    /// @dev One accrual period: half a year, on every chain.
+    uint64 internal constant PERIOD = 365 days / 2;
+    /// @dev The periods with a budget of their own; the counter holds 256.
+    uint256 internal constant SCHEDULED_PERIODS = 18;
+    /// @dev The minimum-support floor: d >= 3 distinct staked sellers before
+    ///      a process design scores.
     uint64 internal constant MIN_SELLERS = 3;
+    /// @dev How long a seller's member stake and a process design's
+    ///      registration must have stood before they count.
+    uint64 internal constant SEASONING = 90 days;
+    /// @dev The most one period releases: the largest scheduled budget.
+    uint256 internal constant MAX_RELEASE = 41_250_000 ether;
+    /// @dev PROVISIONAL — NOT A DECIDED VALUE. The opening ceiling: the most
+    ///      a unit of score earns in period 0, in florin-wei per raw score unit
+    ///      (a raw score of 1e6 is one unit). 1e16 is 10,000 florins per unit,
+    ///      the plan's worked number. Later ceilings are not parameters: the
+    ///      minter lowers its ceiling from what each period actually paid. The
+    ///      opening value states how much counted use the first release is
+    ///      meant to buy, and is chosen before the deploy.
+    uint256 internal constant PROVISIONAL_OPENING_CEILING = 1e16;
 
     // ── The florin allocation ───────────────────────────────────────
 
@@ -82,40 +100,27 @@ abstract contract DeployBase is Script {
 
     // ── The schedule's values ───────────────────────────────────────
 
-    /// @dev The period ends for a genesis: genesis + (i + 1) years.
-    function _periodEnds(uint64 genesis) internal pure returns (uint64[] memory periods) {
-        periods = new uint64[](PERIOD_COUNT);
-        for (uint256 i = 0; i < PERIOD_COUNT; ++i) {
-            periods[i] = genesis + uint64(i + 1) * PERIOD;
-        }
-    }
-
-    /// @dev The per-period RPGF budgets. They must sum to the registered
-    ///      minter cap (RPGF_ALLOC): the FlorinToken cap is the outer backstop,
-    ///      but an over-committed schedule would turn late-period claims into a
-    ///      first-come race, so the two are asserted to agree at deploy.
+    /// @dev The eighteen half-year budgets, with the shares of the three
+    ///      tranches: 22.5M for periods 0–3, 30M for 4–9, 41.25M for 10–17.
+    ///      They must sum to the registered minter cap (RPGF_ALLOC), and the
+    ///      largest is the maximum release; both are asserted at deploy.
     function _rpgfAmounts() internal pure returns (uint256[] memory a) {
-        a = new uint256[](PERIOD_COUNT);
-        a[0] = 45_000_000 ether;
-        a[1] = 45_000_000 ether;
-        a[2] = 60_000_000 ether;
-        a[3] = 60_000_000 ether;
-        a[4] = 60_000_000 ether;
-        a[5] = 82_500_000 ether;
-        a[6] = 82_500_000 ether;
-        a[7] = 82_500_000 ether;
-        a[8] = 82_500_000 ether;
+        a = new uint256[](SCHEDULED_PERIODS);
         uint256 sum;
-        for (uint256 i = 0; i < a.length; ++i) {
+        uint256 largest;
+        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
+            a[i] = i < 4 ? 22_500_000 ether : i < 10 ? 30_000_000 ether : 41_250_000 ether;
             sum += a[i];
+            if (a[i] > largest) largest = a[i];
         }
         require(sum == RPGF_ALLOC, "RPGF period budgets must sum to the allocation");
+        require(largest == MAX_RELEASE, "the maximum release is the largest budget");
     }
 
     /// @dev A genesis whose first period has already ended would open the
     ///      schedule on a closed period.
     function _requireFirstPeriodEndsInFuture(uint256 genesis) internal view {
-        require(genesis + PERIOD > block.timestamp, "RPGF_GENESIS must place the first annual period end in the future");
+        require(genesis + PERIOD > block.timestamp, "RPGF_GENESIS must place the first period end in the future");
     }
 
     // ── The swap venue ──────────────────────────────────────────────
@@ -178,13 +183,13 @@ abstract contract DeployBase is Script {
         _usageCounter = address(
             new UsageCounter(
                 _core,
-                _members, // seller-side live-stake gate: usage counts only for live-staked sellers
-                _clauses, // registration-side gate: a clause earns only while its stake is live
-                _assemblies, // registration-side gate: a process design earns only while its stake is live
-                _agreements, // registration-side gate: an agreement earns only while its stake is live
+                _members, // the seller's live, seasoned member stake
+                _assemblies, // the process design's live, seasoned registration
                 predictedVerifier, // proof-gated writer of the batch-path accrual
                 MIN_SELLERS,
-                _periodEnds(genesis)
+                SEASONING,
+                genesis,
+                PERIOD
             )
         );
         _batchVerifier = address(new FigaroBatchVerifier(sp1Verifier, vkey, _usageCounter));
@@ -200,7 +205,9 @@ abstract contract DeployBase is Script {
         FlorinToken florin = new FlorinToken();
         _florin = address(florin);
         _rpgfMinter = address(
-            new RpgfMinter(_florin, _usageCounter, _members, _clauses, _assemblies, _agreements, _rpgfAmounts())
+            new RpgfMinter(
+                _florin, _usageCounter, _members, _assemblies, _rpgfAmounts(), PROVISIONAL_OPENING_CEILING, MAX_RELEASE
+            )
         );
         florin.registerMinter(_rpgfMinter, RPGF_ALLOC);
     }
@@ -227,7 +234,7 @@ abstract contract DeployBase is Script {
 /// @title DeployPublicStack — the full stack on a public network
 ///
 /// @notice Mainnet and Sepolia run this one deployment: Sepolia is the mainnet
-///         rehearsal, with the same parameters, the real yearly schedule and the
+///         rehearsal, with the same parameters, the real half-year schedule and the
 ///         real 28-day cooldown (compressed-time claim rehearsal is the
 ///         devnet's job). No mock is deployed.
 ///
@@ -309,30 +316,32 @@ abstract contract DeployPublicStack is DeployBase {
         // 0.05 ETH per registration, returned in one call with no wait: a key
         // is the hash of its content and holds no name, so there is nothing to
         // take but bytes (DESIGN_DECISIONS § 7, § 41).
-        // What sizes the stake: designer-side RPGF eligibility requires the
-        // deposit LIVE AT CLAIM (RpgfMinter._isAuthor), so unlike the member
-        // stake this capital is held for the WHOLE accrual period,
-        // undiscounted — and it is the price of the registration-REPLICATION
-        // lever: an adversary multiplying score across m self-registered
-        // clauses committed into the same fabricated agreements holds m of
-        // these for the full period. The spam floor is cleared ~100× over
-        // registration gas; the bound itself is the RPGF paper §7.
+        // What sizes the stake: it is each entry's listing price, the spam
+        // floor, cleared ~100× over registration gas. Only process designs
+        // earn from the designers' reserve, and a process design earns only
+        // while its stake is live at the count and at the claim
+        // (`UsageCounter._refusal`, `RpgfMinter._isDesigner`) and once it has
+        // been registered for the seasoning time, so a process design's
+        // stake is held for that long before it earns anything. A clause or a
+        // registered agreement earns nothing from the reserve.
         //
         // ── MembersRegistry — sized from the published bound ──
         // The two parameters are ONE Sybil price (RPGF paper §7 is the proof;
         // RELEASE_READINESS "Resolve Mainnet Registry Parameters" the working):
         // a fabricated staked-seller identity costs δ = D·T/P of committed
-        // capital per annual period (one deposit recycles through at most P/T
+        // capital per period (one deposit recycles through at most P/T
         // identities), and the attacker's committed capital per unit of
         // fabricated score is γ = δ + g below δ = 2g, else ≈1.89·δ^(2/3)·g^(1/3)
         // — linear in score, published, recomputable by anyone.
         //   - D = 0.05 ether: ~100× the registration gas (the spam floor) while
         //     staying inside what a genuine small seller commits to be
         //     discoverable at all; denominated in ETH only — no fiat anchor.
-        //   - T = 28 days: against P = 365 days this makes P/T ≈ 13, so
-        //     δ = D/13 ≈ 3.8e-3 ETH per identity-period. De-surfacing stays
-        //     immediate at request; only the ETH release waits. Costless to a
-        //     seller who stays; only identity churn pays it.
+        //   - T = 28 days: against half-year periods (P = 182.5 days) this
+        //     makes P/T ≈ 6.5, so δ = D/6.5 ≈ 7.7e-3 ETH per identity-period.
+        //     Seasoning adds to it: a stake counts only after standing
+        //     SEASONING, so a recycled deposit also waits that long again.
+        //     De-surfacing stays immediate at request; only the ETH release
+        //     waits. Costless to a seller who stays; only identity churn pays it.
         // Stated honestly, as §7 does: above δ = 2g the deposit's bite grows
         // only as δ^(2/3) (gas-bought volume substitutes under the cube root),
         // so these values buy a published, convex capture-cost curve — not

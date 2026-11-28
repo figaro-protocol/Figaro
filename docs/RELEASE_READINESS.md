@@ -361,9 +361,9 @@ registers; every
 other reference clause and every reference assembly is registered by the founder's
 wallet, from the founder's own balance; each member profile is registered by its
 own wallet — the founder direct as a buyer-side member, the DAO under its
-EIP-7702-delegated operator EOA, never the vault address (Task 9). Registrar = designer of record = who the 600M reserve rewards
-(`RpgfMinter._isAuthor(kind, key, account)` reads `depositOf(key).registeredBy`
-for the clause kind, and `claim` reads the claimant's live member stake); first-write-wins and permanent per key — a clause key is
+EIP-7702-delegated operator EOA, never the vault address (Task 9). Registrar = designer of record; for a process design, the one the 600M reserve rewards
+(`RpgfMinter._isDesigner(design, account)` reads `ProcessRegistry.bindings(design).registeredBy`,
+and `claim` reads the claimant's live member stake), and a clause or a registered agreement earns nothing from the reserve; first-write-wins and permanent per key — a clause key is
 `keccak256` of the canonical spec without its `block`, so a registration is
 one exact spec. The procedure is rehearsed end to end on the testnet.
 
@@ -431,11 +431,12 @@ the code, the guest key and the gateway. The list below is the procedure around 
 - After genesis clause registration (`frontend/scripts/populate-clauses.mjs` — NOT
   run by the deploy script, and its signer falls back to the anvil test key when
   `REGISTRAR_PRIVATE_KEY` is unset): `ClauseRegistry` `registeredBy` for the
-  `figaro-commerce` key == `DAO_WALLET`. The treasury is
-  receives designer rewards as designer of record only if this holds (`/dao`,
-  `DAO.md`); nothing else enforces it.
+  `figaro-commerce` key == `DAO_WALLET`, as the registration plan names it;
+  nothing else enforces it. After the reference process designs are registered,
+  `ProcessRegistry` `registeredBy` for each == the founder's wallet, the
+  designer of record the reserve rewards.
 - `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` `.registrationDeposit` == 0.05 ETH (NOT the devnet `0.001 ether` / `0` placeholders). Every one is immutable and cannot be corrected after deploy.
-- `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.periodEnd(0..8)` == the nine annual boundaries derived from `RPGF_GENESIS`, and `UsageCounter.minSellers` == 3 — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.clauses` / `.assemblies` point at the deployed instances, and `.periodAmount` (45M/45M · 60M×3 · 82.5M×4 — the 15/30/55 rising-tranche grouping) sums to 600M and its length is validated on-chain against `periodCount()`.
+- `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed `ProcessRegistry`, `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days), `UsageCounter.seasoning` == 90 days and `UsageCounter.minSellers` == 3 — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.periodAmount` (22.5M×4 · 30M×6 · 41.25M×8 — the 15/30/55 rising-tranche grouping) sums to 600M, `scheduledPeriods()` == 18 and is at most `periodCount()` (checked on-chain); `.maxRelease` == 41.25M; `.openingCeiling` == the value chosen for the deploy, never the script's provisional constant unless that is the value chosen.
 - Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
 - **No test members on mainnet — ever.** The rehearsal
   doctrine covers procedure, not tooling: the member-registering smoke specs

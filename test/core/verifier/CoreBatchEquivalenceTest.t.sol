@@ -3,7 +3,7 @@ pragma solidity 0.8.26;
 
 import "forge-std/Test.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
@@ -31,15 +31,17 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         attestation and the second the stream's `0x05` entry, which the
 ///         party's code validates under ERC-1271). Each resolution alternates
 ///         between the buyer's ECDSA signature and its wallet's code in the same
-///         way, and claims the clause of every order for designer rewards.
+///         way, and claims a use of every order for designer rewards: the
+///         first order with the provenance leaf naming the process design,
+///         every other under the stored attribution.
 ///
 ///         Compared, per row of `docs/VERIFICATION_MAP.md` § E-13's table: every
 ///         wallet and each contract's holding against the model and against the
 ///         other path (the Core after every step, the batch path after every
 ///         batch); the Core's process record against the model; and the whole
 ///         ordered sequence of the Core's events on each path, `OrderCommitted`,
-///         `OrderSeller`, `OrderResolved`, `ProcessResolved`, `Attestation` and
-///         `UsageRecorded`, each id checked against its own path's EIP-712
+///         `OrderSeller`, `OrderResolved`, `ProcessResolved`, `Attestation`,
+///         `ProcessAttributed` and `UsageRecorded`, each id checked against its own path's EIP-712
 ///         derivation and then read as the model's order and process index.
 ///
 ///         The one normalization, for what cannot be equal by construction. Ids
@@ -50,7 +52,8 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         the batch's order events, and hands the batch's uses to its counter
 ///         last. So the Core's events of the steps one batch carries are put in
 ///         that order before they are compared: the wallet-code attestations,
-///         then the signed ones, then the order events, then `UsageRecorded`,
+///         then the signed ones, then the order events, then the counter's
+///         `ProcessAttributed` and `UsageRecorded`,
 ///         each group in the order the Core emitted it. Any other difference,
 ///         in an event, its fields or its place, fails the run.
 ///
@@ -77,7 +80,11 @@ contract CoreBatchEquivalenceTest is Test {
 
     string internal constant TRACES = "test/fixtures/tlc-traces.json";
     bytes32 internal constant CLAUSE = keccak256("equivalence-clause");
-    bytes32 internal constant OTHER_CLAUSE = keccak256("equivalence-other-clause");
+    /// @dev Every order's agreement holds the attested clause and the
+    ///      provenance leaf naming `AGREEMENT` and `PROCESS_DESIGN`.
+    bytes32 internal constant AGREEMENT = keccak256("equivalence-agreement");
+    bytes32 internal constant PROCESS_DESIGN = keccak256("equivalence-process-design");
+    bytes32 internal constant PROVENANCE_LEAF = keccak256("figaro-agreement-provenance");
     uint8 internal constant STAGE = 1;
     uint256 internal constant PARTIES = 4; // b1, b2, s1, s2, as the fixture's `parties`
 
@@ -99,7 +106,8 @@ contract CoreBatchEquivalenceTest is Test {
     uint256 internal constant E_PROCESS = 3;
     uint256 internal constant E_ATTESTATION = 4;
     uint256 internal constant E_USAGE = 5;
-    uint256 internal constant E_KINDS = 6;
+    uint256 internal constant E_ATTRIBUTED = 6;
+    uint256 internal constant E_KINDS = 7;
     uint256 internal constant DIRECT = 0;
     uint256 internal constant BATCH = 1;
 
@@ -118,7 +126,7 @@ contract CoreBatchEquivalenceTest is Test {
     MockERC20 internal tokenB;
 
     MembersRegistry internal members;
-    MockClauseOrAssemblyStake internal stake;
+    MockProcessDesignStake internal stake;
     uint256 internal initialBalance;
 
     // ── Per trace (reset by the snapshot) ───────────────────────────
@@ -159,7 +167,7 @@ contract CoreBatchEquivalenceTest is Test {
     bytes32[] internal heldWalletCode; // the Core's, since the last batch: wallet-code attestations
     bytes32[] internal heldSigned; // signed attestations
     bytes32[] internal heldOther; // the order events
-    bytes32[] internal heldUsage; // `UsageRecorded`
+    bytes32[] internal heldUsage; // the counter's `ProcessAttributed` and `UsageRecorded`
     bool[] internal directAttestRoles; // each Core attestation's role, in call order (true: seller)
     uint256 internal directAttestNext; // the next of them a folded `Attestation` takes
     uint256[E_KINDS][2] internal count;
@@ -186,30 +194,21 @@ contract CoreBatchEquivalenceTest is Test {
         string[] memory names = vm.parseJsonStringArray(json, ".parties");
         assertEq(names.length, PARTIES, "the model's four parties");
 
-        stake = new MockClauseOrAssemblyStake();
+        stake = new MockProcessDesignStake();
         members = new MembersRegistry(0, 0);
         uint64[] memory periods = new uint64[](1);
         periods[0] = uint64(block.timestamp + 365 days);
 
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
-        counterD = new UsageCounter(
-            address(core),
-            address(members),
-            address(stake),
-            address(stake),
-            address(stake),
-            address(0xBA7C4),
-            1,
-            periods
-        );
+        counterD =
+            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 1, 0, 0, periods[0]);
 
         FigaroCore unusedCore = new FigaroCore();
         MockSP1Verifier sp1 = new MockSP1Verifier();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counterB = new UsageCounter(
-            address(unusedCore), address(members), address(stake), address(stake), address(stake), predicted, 1, periods
-        );
+        counterB =
+            new UsageCounter(address(unusedCore), address(members), address(stake), predicted, 1, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), keccak256("vkey"), address(counterB));
         assertEq(address(verifier), predicted, "the counter names this verifier");
 
@@ -413,7 +412,18 @@ contract CoreBatchEquivalenceTest is Test {
         uint256 pid = row[C_PID];
         Order storage o = orders[oid];
         o.dataHash = keccak256(abi.encode("data", t, oid));
-        o.sibling = CommitmentTypes.clauseLeaf(OTHER_CLAUSE, keccak256(abi.encode("other", t, oid)));
+        o.sibling = CommitmentTypes.clauseLeaf(
+            PROVENANCE_LEAF,
+            keccak256(
+                abi.encodePacked(
+                    '{"agreementHash":"',
+                    vm.toString(AGREEMENT),
+                    '","processDesignHash":"',
+                    vm.toString(PROCESS_DESIGN),
+                    '"}'
+                )
+            )
+        );
         bytes32 leaf = CommitmentTypes.clauseLeaf(CLAUSE, o.dataHash);
         bytes32 checkout = leaf < o.sibling
             ? keccak256(abi.encodePacked(leaf, o.sibling))
@@ -587,15 +597,22 @@ contract CoreBatchEquivalenceTest is Test {
         vm.prank(buyer);
         core.resolveProcess(processIdOf[pid][DIRECT], listD);
 
-        // Every order of the process is presented, in its commit sequence. A
-        // use is one seller of one process, so an order whose seller the
-        // process has already counted adds nothing and is not sent.
+        // Every order of the process is presented, in its commit sequence:
+        // the first attributes the process with its provenance leaf, whose
+        // one sibling is the attested clause's leaf; every other counts under
+        // that attribution. A use is one seller of one process, so an order
+        // whose seller the process has already counted adds nothing and is
+        // not sent.
         for (uint256 i = 0; i < oids.length; i++) {
             Order storage o = orders[oids[i]];
-            if (counterD.sellerCounted(counterD.KIND_CLAUSE(), CLAUSE, processIdOf[pid][DIRECT], o.d.seller)) continue;
-            bytes32[] memory proof = new bytes32[](1);
-            proof[0] = o.sibling;
-            counterD.recordClauseUsage(o.d, CLAUSE, o.dataHash, proof);
+            if (counterD.sellerCounted(processIdOf[pid][DIRECT], o.d.seller)) continue;
+            if (i == 0) {
+                bytes32[] memory proof = new bytes32[](1);
+                proof[0] = CommitmentTypes.clauseLeaf(CLAUSE, o.dataHash);
+                counterD.recordUse(o.d, AGREEMENT, PROCESS_DESIGN, proof);
+            } else {
+                counterD.recordUse(o.d, bytes32(0), bytes32(0), new bytes32[](0));
+            }
         }
 
         _resolveBatch(t, pid, row, byWalletCode);
@@ -645,22 +662,26 @@ contract CoreBatchEquivalenceTest is Test {
         // the sequence of the claims.
         for (uint256 i = 0; i < oids.length; i++) {
             Order storage o = orders[oids[i]];
-            claimStream = bytes.concat(
-                claimStream,
-                hex"03",
-                SigningTestHelper.packCommitment(o.b),
-                CLAUSE,
-                hex"00",
-                o.dataHash,
-                hex"0001",
-                o.sibling
-            );
+            if (i == 0) {
+                claimStream = bytes.concat(
+                    claimStream,
+                    hex"03",
+                    SigningTestHelper.packCommitment(o.b),
+                    hex"01",
+                    AGREEMENT,
+                    PROCESS_DESIGN,
+                    hex"0001",
+                    CommitmentTypes.clauseLeaf(CLAUSE, o.dataHash)
+                );
+            } else {
+                claimStream = bytes.concat(claimStream, hex"03", SigningTestHelper.packCommitment(o.b), hex"00");
+            }
             bool sellerClaimed;
             for (uint256 j = 0; j < i; j++) {
                 if (orders[oids[j]].b.seller == o.b.seller) sellerClaimed = true;
             }
             if (!sellerClaimed) {
-                pendingUses.push(IUsageCounter.BatchUse(CLAUSE, counterB.KIND_CLAUSE(), processId, o.b.seller));
+                pendingUses.push(IUsageCounter.BatchUse(i == 0 ? PROCESS_DESIGN : bytes32(0), processId, o.b.seller));
             }
         }
     }
@@ -826,7 +847,7 @@ contract CoreBatchEquivalenceTest is Test {
             count[path][kind]++;
             if (path == BATCH) {
                 seqBatch.push(entry);
-            } else if (kind == E_USAGE) {
+            } else if (kind == E_USAGE || kind == E_ATTRIBUTED) {
                 heldUsage.push(entry);
             } else if (kind != E_ATTESTATION) {
                 heldOther.push(entry);
@@ -861,8 +882,11 @@ contract CoreBatchEquivalenceTest is Test {
             return (true, E_ATTESTATION, abi.encode(_oid(t, l.topics[1]), _pid(t, l.topics[2]), l.topics[3], l.data));
         }
         if (sig == UsageCounter.UsageRecorded.selector) {
-            // data: kind, seller, c, d, score — no id
+            // data: seller, c, d, score — no id
             return (true, E_USAGE, abi.encode(l.topics[1], l.topics[2], _pid(t, l.topics[3]), l.data));
+        }
+        if (sig == UsageCounter.ProcessAttributed.selector) {
+            return (true, E_ATTRIBUTED, abi.encode(_pid(t, l.topics[1]), l.topics[2]));
         }
         return (false, 0, "");
     }
@@ -903,7 +927,8 @@ contract CoreBatchEquivalenceTest is Test {
             "events: OrderResolved",
             "events: ProcessResolved",
             "events: Attestation",
-            "events: UsageRecorded"
+            "events: UsageRecorded",
+            "events: ProcessAttributed"
         ];
         for (uint256 k = 0; k < E_KINDS; k++) {
             if (count[DIRECT][k] == 0 || count[DIRECT][k] != count[BATCH][k]) {

@@ -1,6 +1,6 @@
 //! The operation stream: the bytes a batch publishes in the transaction that
 //! lands it, so the state behind its root is rebuilt from the chain alone.
-//! Round trip, the hash the guest commits, the kind byte, and the decoder's
+//! Round trip, the hash the guest commits, the usage claim's flag byte, and the decoder's
 //! refusals; the round trip also as a property over generated streams.
 
 use alloy_primitives::{keccak256, Address, B256, U256};
@@ -9,12 +9,12 @@ use common::run_both;
 use figaro_kernel::operation_stream::{
     compute_operations_hash, decode_operation_stream, encode_operation_stream, encode_stream_parts,
     resolved_running_total, wallet_code_attestations, COMMITMENT_BYTES,
-    RESOLVE_BY_WALLET_CODE_FIXED_BYTES, SIGNATURE_BYTES,
+    RESOLVE_BY_WALLET_CODE_FIXED_BYTES, SIGNATURE_BYTES, USAGE_FLAG_NONE, USAGE_FLAG_PROVENANCE,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
     AttestationWitness, AttesterRole, BatchInput, Commitment, KernelOp, Signature, UsageClaim,
-    UsageClaimKind, USAGE_KIND_AGREEMENT, USAGE_KIND_CLAUSE, USAGE_KIND_PROCESS,
+    UsageProvenance,
 };
 
 fn commitment(seed: u8) -> Commitment {
@@ -77,29 +77,23 @@ fn sample() -> (Vec<KernelOp>, Vec<UsageClaim>) {
     let claims = vec![
         UsageClaim {
             order: commitment(1),
-            clause_or_process: B256::repeat_byte(0x80),
-            kind: UsageClaimKind::Clause {
-                clause_data_hash: B256::repeat_byte(0x81),
-            },
-            inclusion_proof: vec![B256::repeat_byte(0x82), B256::repeat_byte(0x83)],
+            provenance: Some(UsageProvenance {
+                agreement_hash: B256::repeat_byte(0x80),
+                process_design_hash: B256::repeat_byte(0x81),
+                inclusion_proof: vec![B256::repeat_byte(0x82), B256::repeat_byte(0x83)],
+            }),
         },
         UsageClaim {
             order: commitment(2),
-            clause_or_process: B256::repeat_byte(0x90),
-            kind: UsageClaimKind::Agreement {
-                process_design_hash: B256::repeat_byte(0x91),
-            },
-            inclusion_proof: vec![],
+            provenance: None,
         },
         UsageClaim {
             order: commitment(2),
-            clause_or_process: B256::repeat_byte(0xa0),
-            kind: UsageClaimKind::Process {
+            provenance: Some(UsageProvenance {
                 agreement_hash: B256::repeat_byte(0xa1),
-                agreement_content_hash: B256::repeat_byte(0xa2),
-                membership_proof: vec![B256::repeat_byte(0xa3)],
-            },
-            inclusion_proof: vec![B256::repeat_byte(0xa4)],
+                process_design_hash: B256::repeat_byte(0xa2),
+                inclusion_proof: vec![],
+            }),
         },
     ];
     (ops, claims)
@@ -113,12 +107,12 @@ fn the_stream_round_trips_and_skips_attestations() {
     // attestation entry.
     let commit_len = 1 + COMMITMENT_BYTES + 2 * SIGNATURE_BYTES;
     let resolve_len = 1 + 32 + SIGNATURE_BYTES + 2 + 2 * COMMITMENT_BYTES;
-    let claim_clause = 1 + COMMITMENT_BYTES + 32 + 1 + 32 + 2 + 2 * 32;
-    let claim_agreement = 1 + COMMITMENT_BYTES + 32 + 1 + 32 + 2;
-    let claim_assembly = 1 + COMMITMENT_BYTES + 32 + 1 + 64 + 2 + 32 + 2 + 32;
+    let claim_first_proved = 1 + COMMITMENT_BYTES + 1 + 64 + 2 + 2 * 32;
+    let claim_plain = 1 + COMMITMENT_BYTES + 1;
+    let claim_first_unproved = 1 + COMMITMENT_BYTES + 1 + 64 + 2;
     assert_eq!(
         bytes.len(),
-        2 * commit_len + resolve_len + claim_clause + claim_agreement + claim_assembly
+        2 * commit_len + resolve_len + claim_first_proved + claim_plain + claim_first_unproved
     );
     let (ops2, _, claims2) = decode_operation_stream(&bytes).expect("decodes");
     assert_eq!(ops2.len(), 3, "the attestation is not in the stream");
@@ -147,27 +141,45 @@ fn the_stream_round_trips_and_skips_attestations() {
         }
         other => panic!("expected a resolve, got {other:?}"),
     }
-    match &claims2[2].kind {
-        UsageClaimKind::Process {
-            membership_proof, ..
-        } => assert_eq!(membership_proof, &vec![B256::repeat_byte(0xa3)]),
-        other => panic!("expected an assembly claim, got {other:?}"),
-    }
-    // The kind byte is the chain's family code: the byte after the claim's
-    // commitment and key.
+    assert_eq!(
+        claims2[0].provenance, claims[0].provenance,
+        "a first order's provenance, its proof whole"
+    );
+    assert_eq!(claims2[1].provenance, None);
+    // The flag byte follows the claim's commitment: 0x01 before a
+    // provenance, 0x00 alone.
     let claim_offset = 2 * commit_len + resolve_len;
     assert_eq!(
-        bytes[claim_offset + 1 + COMMITMENT_BYTES + 32],
-        USAGE_KIND_CLAUSE
+        bytes[claim_offset + 1 + COMMITMENT_BYTES],
+        USAGE_FLAG_PROVENANCE
     );
     assert_eq!(
-        bytes[claim_offset + claim_clause + 1 + COMMITMENT_BYTES + 32],
-        USAGE_KIND_AGREEMENT
+        bytes[claim_offset + claim_first_proved + 1 + COMMITMENT_BYTES],
+        USAGE_FLAG_NONE
     );
     assert_eq!(
-        bytes[claim_offset + claim_clause + claim_agreement + 1 + COMMITMENT_BYTES + 32],
-        USAGE_KIND_PROCESS
+        bytes[claim_offset + claim_first_proved + claim_plain + 1 + COMMITMENT_BYTES],
+        USAGE_FLAG_PROVENANCE
     );
+}
+
+/// A usage claim's flag is 0x00 or 0x01, and any other byte is refused, as
+/// `FigaroBatchVerifier._walkOperations` refuses it.
+#[test]
+fn the_decoder_refuses_a_usage_flag_other_than_none_or_provenance() {
+    let claim = UsageClaim {
+        order: commitment(1),
+        provenance: None,
+    };
+    let mut bytes = encode_operation_stream(&[], &[claim]);
+    assert_eq!(bytes.len(), 1 + COMMITMENT_BYTES + 1);
+    for flag in [0x02u8, 0x03, 0xff] {
+        *bytes.last_mut().unwrap() = flag;
+        assert!(
+            decode_operation_stream(&bytes).is_err(),
+            "flag 0x{flag:02x}"
+        );
+    }
 }
 
 #[test]
@@ -602,43 +614,35 @@ impl Gen {
             },
         }
     }
-    /// A usage claim of any of the three kinds, its inclusion proof (and an
-    /// assembly claim's membership proof) of zero to four words.
+    /// A usage claim with or without a provenance, its inclusion proof of
+    /// zero to four words.
     fn claim(&mut self) -> UsageClaim {
-        let kind = match self.below(3) {
-            0 => UsageClaimKind::Clause {
-                clause_data_hash: self.b256(),
-            },
-            1 => UsageClaimKind::Process {
+        let order = self.commitment(false);
+        let provenance = if self.below(2) == 0 {
+            None
+        } else {
+            Some(UsageProvenance {
                 agreement_hash: self.b256(),
-                agreement_content_hash: self.b256(),
-                membership_proof: self.words(4),
-            },
-            _ => UsageClaimKind::Agreement {
                 process_design_hash: self.b256(),
-            },
+                inclusion_proof: self.words(4),
+            })
         };
-        UsageClaim {
-            order: self.commitment(false),
-            clause_or_process: self.b256(),
-            kind,
-            inclusion_proof: self.words(4),
-        }
+        UsageClaim { order, provenance }
     }
 }
 
 /// For 2,000 generated streams of up to eight operations of every kind and up
-/// to five usage claims of every kind: decoding the encoded stream gives back
+/// to five usage claims of both forms: decoding the encoded stream gives back
 /// the commits and resolves (the signed attestations skipped), every
 /// wallet-code attestation as its own entry and every claim, field for field;
 /// re-encoding the three lists gives back the bytes; and the stream one byte
 /// short or one byte long is refused. The run asserts it met every entry
-/// kind, a kind-2 (agreement) claim and a claim with a non-empty inclusion
+/// kind, a claim of each form and a provenance with a non-empty inclusion
 /// proof among them. The types carry no `PartialEq`, so "field for field" is
 /// their `Debug` text, which prints every field.
 #[test]
 fn every_generated_stream_decodes_to_what_was_encoded() {
-    let mut seen = [0u32; 10];
+    let mut seen = [0u32; 8];
     for seed in 0..2_000u64 {
         let mut g = Gen(seed);
         let ops: Vec<KernelOp> = (0..g.below(9)).map(|_| g.op()).collect();
@@ -704,17 +708,14 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
             seen[if e.role == AttesterRole::Seller { 3 } else { 4 }] += 1;
         }
         for c in &claims {
-            seen[match c.kind {
-                UsageClaimKind::Clause { .. } => 5,
-                UsageClaimKind::Process { .. } => 6,
-                UsageClaimKind::Agreement { .. } => 7,
-            }] += 1;
-            if !c.inclusion_proof.is_empty() {
-                seen[8] += 1;
-            }
-            if matches!(&c.kind, UsageClaimKind::Process { membership_proof, .. } if !membership_proof.is_empty())
-            {
-                seen[9] += 1;
+            match &c.provenance {
+                None => seen[5] += 1,
+                Some(p) => {
+                    seen[6] += 1;
+                    if !p.inclusion_proof.is_empty() {
+                        seen[7] += 1;
+                    }
+                }
             }
         }
     }
@@ -724,11 +725,9 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
         "wallet-code resolve",
         "seller's wallet-code attestation",
         "buyer's wallet-code attestation",
-        "clause claim",
-        "assembly claim",
-        "agreement claim (kind 2)",
-        "claim with an inclusion proof",
-        "assembly claim with a membership proof",
+        "claim without a provenance",
+        "claim with a provenance",
+        "provenance with an inclusion proof",
     ];
     for (n, name) in seen.iter().zip(names) {
         assert!(

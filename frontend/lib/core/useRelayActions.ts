@@ -97,7 +97,7 @@ export function useRelayActions(relay: KnownRelay | null) {
                 await client.submitUsageClaim(claim);
                 admitted++;
             } catch (error) {
-                refused.push(`${claim.clause_or_process}: ${error instanceof Error ? error.message : String(error)}`);
+                refused.push(`seller ${claim.order.seller}: ${error instanceof Error ? error.message : String(error)}`);
             }
         }
         return { admitted, refused };

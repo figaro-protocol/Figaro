@@ -12,7 +12,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockReentrantToken.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title ReentrancyAdversarialTest — a malicious denomination token tries to
@@ -160,12 +160,12 @@ contract ReentrancyAdversarialTest is Test {
         UsageCounter usageCounter = new UsageCounter(
             address(new FigaroCore()),
             address(new MembersRegistry(0, 0)),
-            address(new MockClauseOrAssemblyStake()),
-            address(new MockClauseOrAssemblyStake()),
-            address(new MockClauseOrAssemblyStake()),
+            address(new MockProcessDesignStake()),
             vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1),
             1,
-            periods
+            0,
+            0,
+            periods[0]
         );
         FigaroBatchVerifier verifier = new FigaroBatchVerifier(address(sp1), bytes32(uint256(1)), address(usageCounter));
 

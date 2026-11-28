@@ -128,26 +128,22 @@ fn one_of_each_operation() -> Vec<KernelOp> {
     ops
 }
 
-/// One usage claim of each kind.
+/// One usage claim of each form: without a provenance, and a first order's
+/// with one.
 fn one_of_each_claim() -> Vec<UsageClaim> {
-    let claim = |kind: UsageClaimKind| UsageClaim {
-        order: commitment(9),
-        clause_or_process: B256::repeat_byte(0x0d),
-        kind,
-        inclusion_proof: vec![B256::repeat_byte(0x0e)],
-    };
     vec![
-        claim(UsageClaimKind::Clause {
-            clause_data_hash: B256::repeat_byte(0x01),
-        }),
-        claim(UsageClaimKind::Agreement {
-            process_design_hash: B256::repeat_byte(0x02),
-        }),
-        claim(UsageClaimKind::Process {
-            agreement_hash: B256::repeat_byte(0x03),
-            agreement_content_hash: B256::repeat_byte(0x04),
-            membership_proof: vec![B256::repeat_byte(0x05), B256::repeat_byte(0x06)],
-        }),
+        UsageClaim {
+            order: commitment(9),
+            provenance: None,
+        },
+        UsageClaim {
+            order: commitment(9),
+            provenance: Some(UsageProvenance {
+                agreement_hash: B256::repeat_byte(0x03),
+                process_design_hash: B256::repeat_byte(0x04),
+                inclusion_proof: vec![B256::repeat_byte(0x05), B256::repeat_byte(0x06)],
+            }),
+        },
     ]
 }
 
@@ -169,7 +165,7 @@ fn crosses(input: &GuestInput) -> GuestInput {
     decoded
 }
 
-/// Every operation variant, every usage-claim kind, every proof item and
+/// Every operation variant, both usage-claim forms, every proof item and
 /// both an absent and a present entry of each map of the witness cross.
 #[test]
 fn a_guest_input_with_every_variant_crosses_bincode_unchanged() {

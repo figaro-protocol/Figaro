@@ -443,43 +443,52 @@ export type {
 import equilibrium from "./equilibrium.json" with { type: "json" };
 export const KERNEL_EQUILIBRIUM = equilibrium;
 
-// RPGF mirror — the off-chain reference implementation of
-// sdk/src/rpgf/formula.json. UsageCounter counts verified clause-or-assembly usage on
-// chain as it happens and RpgfMinter pays from those already-final numbers;
-// this mirrors the arithmetic for display, prediction and verification.
+// The designer rewards, mirrored — the off-chain reference implementation of
+// sdk/src/rpgf/formula.json. UsageCounter counts each resolved process as one
+// use of the process design its first order names, as it happens, and
+// RpgfMinter pays from those already-final numbers; this mirrors the
+// arithmetic for display, prediction and verification.
 export {
     computeRpgfAllocations,
     computeUsageAccruals,
+    finalizeRpgfPeriods,
+    allocateRpgfPeriod,
+    nextRpgfCeiling,
     fetchUsageRecords,
+    fetchProcessAttributions,
+    fetchPeriodFinalizations,
     fetchSkippedBatchUses,
-    buildUsageClaims,
+    buildUsageClaim,
     buildProcessUsageClaims,
+    recordUseArgs,
     fetchUsageClaimContext,
+    usageDeferral,
+    fetchUsageSeasoning,
     usageScore,
     icbrt,
     RPGF_FORMULA,
     RPGF_SCORE_SCALE,
     RPGF_PERIOD_COUNT,
     RPGF_MIN_SELLERS,
-    USAGE_KIND_CLAUSE,
-    USAGE_KIND_PROCESS,
-    USAGE_KIND_AGREEMENT,
-    usageKeyId,
-    usageClaimKindCode,
 } from "./rpgf/index.js";
 // The usage claims of a batch's operation stream, the `operations` of
 // `FigaroBatchVerifier.BatchOperations` (prover/lib/src/operation_stream.rs).
 export { usageClaimsOfOperationStream } from "./operationStream.js";
 export type {
     RpgfAllocation,
+    RpgfFinalizationStart,
+    RpgfReleaseRule,
+    RpgfPeriodFinalization,
     UsageRecord,
+    ProcessAttribution,
     BatchUse,
     SkippedBatch,
     UsageAccrual,
     UsagePeriodAccrual,
-    ClauseOrProcessAccrual,
+    ProcessDesignAccrual,
     UsageClaimContext,
     UsageClaimOrder,
-    UsageKind,
-    UsageKey,
+    UsageSeasoning,
+    UsageDeferral,
+    UsageDeferralReason,
 } from "./rpgf/index.js";

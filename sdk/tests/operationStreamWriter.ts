@@ -5,8 +5,8 @@
  * that mixes every entry kind, a claim on a root order, a stream fed to
  * `fetchSkippedBatchUses`. `operationStream.test.ts` holds this writer to the
  * encoder's bytes, entry for entry, on the fixture's two claim-bearing
- * streams: its commit, `0x05` (both roles) and claim (all three kinds)
- * entries.
+ * streams: its commit, `0x05` (both roles) and claim entries, a claim naming
+ * no process design and a first order's claim naming one.
  */
 import { concatHex, getAddress, numberToHex, type Hex } from "viem";
 import type { SequencerCommitment, SequencerUsageClaim } from "../src/agent/sequencer.js";
@@ -59,13 +59,15 @@ export const attestEntry = (
         "0x05", numberToHex(role, { size: 1 }), packCommitment(target),
         clauseId, numberToHex(stage, { size: 1 }), contentRef, bytesWithLength(authorization),
     ]);
+/** A usage claim's entry: the order, then the flag byte, then for a first
+ *  order's claim the agreement, the process design and the proof
+ *  (operation_stream.rs:67-70). */
 export function claimEntry(claim: SequencerUsageClaim): Hex {
-    const k = claim.kind;
-    const kindBytes: Hex =
-        "Clause" in k ? concatHex(["0x00", k.Clause.clause_data_hash])
-        : "Agreement" in k ? concatHex(["0x02", k.Agreement.process_design_hash])
-        : concatHex(["0x01", k.Process.agreement_hash, k.Process.agreement_content_hash, words(k.Process.membership_proof)]);
-    return concatHex(["0x03", packCommitment(claim.order), claim.clause_or_process, kindBytes, words(claim.inclusion_proof)]);
+    const p = claim.provenance;
+    const provenance: Hex = p === null
+        ? "0x00"
+        : concatHex(["0x01", p.agreement_hash, p.process_design_hash, words(p.inclusion_proof)]);
+    return concatHex(["0x03", packCommitment(claim.order), provenance]);
 }
 
 export const PROCESS = rep("aa", 32);

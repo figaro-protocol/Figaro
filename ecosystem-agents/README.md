@@ -53,8 +53,8 @@ the whole model first.
   bought.
 
 All four are **prompts** (frontmatter + body). They drive `@figaro-protocol/sdk` (the SDK), act for
-a user's key, and never touch this repo. The clauses, agreements and assemblies a user writes belong to that user (they earn
-Designer Rewards); forks are first-class.
+a user's key, and never touch this repo. The clauses, agreements and assemblies a user writes belong to that user (the assemblies, as
+process designs, earn Designer Rewards); forks are first-class.
 
 ## The seam — two worlds, do not blur them
 

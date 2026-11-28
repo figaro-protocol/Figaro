@@ -157,7 +157,7 @@ node publish-clause.mjs
 cast call "$(jq -r .clauseRegistry "$DEPLOYMENT_FILE")" "registered(bytes32)(bool)" <clauseKey> --rpc-url "$RPC_URL"
 ```
 
-The clause is one of the network's: any designer composes it, and once a resolved process carries it, `UsageCounter` counts its use for you as its registrant while your stake stays locked, like every other clause.
+The clause is one of the network's: any designer composes it. Designer rewards go to process designs only, so the clause earns nothing of its own; you are rewarded as the designer of record of a process design that composes it, such as the one this tutorial registers (`UsageCounter` counts each resolved process as one use of the process design its first order names).
 
 ## 5. Compose the agreements and anchor the assembly
 

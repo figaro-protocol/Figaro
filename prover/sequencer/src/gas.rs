@@ -27,14 +27,16 @@ use figaro_kernel::types::{BatchEvents, BatchInput, KernelOp, NetPosition, Usage
 pub const SETTLE_GAS_PER_POSITION: u64 = 120_000;
 /// Execution gas of one attestation event re-emitted.
 pub const SETTLE_GAS_PER_ATTESTATION: u64 = 6_000;
-/// Gas of one use the counter counts — the dearest: its registry and member
-/// stake reads, the counted-seller, period-seller, tally and score writes, the
-/// score's cube root and the `UsageRecorded` event. A key, a seller and a
-/// process each new to the counter measured about 366,000 on live Sepolia
-/// at block 12106674 (three fresh storage slots under EIP-8037); the ceiling also
-/// covers a use whose score and period total leave zero
+/// Gas of one use the counter counts — the dearest: a first order's use that
+/// attributes its process to a process design new to the counter, its seller
+/// and its process new too. It reads the process registry and the member's
+/// stake time, and sets six storage slots from zero (the process's
+/// attribution and its use, the seller counted in the process, the seller in
+/// the period's breadth, the process design's tally and score), then runs the
+/// score's cube root and emits `ProcessAttributed` and `UsageRecorded`.
+/// Measured 179,818 before EIP-8037's state gas, about 647,000 with it
 /// (`BatchGasCeilingTest`).
-pub const SETTLE_GAS_PER_USE: u64 = 500_000;
+pub const SETTLE_GAS_PER_USE: u64 = 700_000;
 /// The call's execution with nothing to publish.
 pub const SETTLE_FIXED_EXEC_GAS: u64 = 105_000;
 /// The operation stream's execution — the calldata copy, the keccak over it,
@@ -230,7 +232,7 @@ const CALLDATA_NONZERO_BYTE_GAS: u64 = 16;
 pub struct SettleItems {
     pub positions: usize,
     pub attestations: usize,
-    /// The uses the counter is handed, one per (kind, key, process, seller).
+    /// The uses the counter is handed, one per (process, seller).
     pub uses: usize,
     /// The operation stream's 32-byte words, rounded up.
     pub stream_words: usize,

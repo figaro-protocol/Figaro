@@ -20,12 +20,14 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import * as http from "node:http";
 import { encodeAbiParameters, encodeEventTopics, toHex } from "viem";
-import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "@figaro-protocol/sdk";
-import { corpusStatus, corroborateEndpoints, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
+import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
+import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
 const VERIFIER = "0x000000000000000000000000000000000000ba7c";
+const COUNTER = "0x000000000000000000000000000000000000c047";
+const DESIGN = `0x${"de".repeat(32)}`;
 const BUYER = "0x1111111111111111111111111111111111111111";
 const SELLER = "0x2222222222222222222222222222222222222222";
 const TOKEN = "0x4444444444444444444444444444444444444444";
@@ -77,6 +79,9 @@ const LOGS = [
     ...trade({ orderEmitter: CORE, attestationEmitter: COORDINATOR, processId: DIRECT_PROCESS, orderHash: DIRECT_ORDER, payment: 100n, at: 10 }),
     // On the batch path the verifier emits the order events and the attestation.
     ...trade({ orderEmitter: VERIFIER, attestationEmitter: VERIFIER, processId: BATCH_PROCESS, orderHash: BATCH_ORDER, payment: 70n, at: 20 }),
+    // The counter attributes the batched process to a process design, from
+    // its first order, on either path.
+    raw(COUNTER, USAGE_COUNTER_ABI, "ProcessAttributed", { processId: BATCH_PROCESS, processDesignHash: DESIGN }, 30, 0, 30),
 ];
 
 let server;
@@ -162,6 +167,19 @@ test("wallet-record lists the seller's orders on both paths", async () => {
     assert.deepEqual(new Set(seller.ordersAsSeller.map((o) => o.orderHash)), new Set([DIRECT_ORDER, BATCH_ORDER]));
     const buyer = walletRecordAnswer(corpus, BUYER);
     assert.equal(buyer.processesAsRootBuyer.length, 2, "the buyer's two processes, one on each path");
+});
+
+test("the sync reads the counter's ProcessAttributed, and market-shape groups the process under that process design", async () => {
+    asked.length = 0;
+    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: { ...RECORD, usageCounter: COUNTER }, recoverSubstance: false, gateways: [] });
+    assert.ok(asked.includes(COUNTER), "the sync asked the node for the counter's logs");
+    assert.deepEqual(
+        corpus.processAttributions.map((a) => [a.processId, a.processDesignHash]),
+        [[BATCH_PROCESS, DESIGN]],
+    );
+    const shape = marketShapeAnswer(corpus);
+    assert.deepEqual(shape.groups.map((g) => g.key), [DESIGN]);
+    assert.equal(shape.unattributedProcessCount, 1, "the direct process names no process design");
 });
 
 test("a record with no batch verifier reads the direct path alone: the batched trade is absent, never misread", async () => {

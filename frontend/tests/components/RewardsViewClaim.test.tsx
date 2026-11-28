@@ -10,10 +10,10 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { RpgfPeriodState } from "@/lib/rewards/useRpgfRewards";
+import type { RpgfPeriodState, RpgfRewardsState } from "@/lib/rewards/useRpgfRewards";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const CLAUSE = `0x${"ab".repeat(32)}` as const;
+const DESIGN = `0x${"ab".repeat(32)}` as const;
 
 const m = vi.hoisted(() => ({
     rewards: undefined as unknown,
@@ -22,26 +22,28 @@ const m = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 vi.mock("@/lib/rewards/useRpgfRewards", () => ({ useRpgfRewards: () => m.rewards }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 0n }, refetch: () => {} }) }));
 
 import { RewardsView } from "@/app/(app)/rewards/_components/RewardsView";
 
+const MINTER = { ceiling: 10n ** 16n, openingCeiling: 10n ** 16n, carry: 0n, finalizedThrough: 4, maxRelease: 10n ** 25n, scheduledPeriods: 18 };
+
 function period(overrides: Partial<RpgfPeriodState> = {}): RpgfPeriodState {
     return {
         periodId: 3, amount: 1000n, minted: 0n, periodClosed: true, totalScore: 10n,
         periodEnd: { status: "present", value: 1_900_000_000n },
-        accruals: [{ clauseOrProcess: CLAUSE, kind: 0, label: "clause 0xabab", family: "clause", c: 1n, d: 1n, score: 3n, claimed: false }],
+        finalized: true, allocation: 1000n, ceiling: { status: "present", value: 10n ** 16n }, carry: { status: "present", value: 0n },
+        accruals: [{ processDesignHash: DESIGN, label: "0xabababab", c: 1n, d: 3n, score: 3n, claimed: false }],
         myScore: 3n, claimable: 5n * 10n ** 18n, claimed: false,
         ...overrides,
     };
 }
 
-function showing(periods: RpgfPeriodState[], memberLive: boolean | null = true) {
+function showing(periods: RpgfPeriodState[], memberLive: boolean | null = true, seller: RpgfRewardsState["seller"] = null) {
     m.rewards = {
         available: true, account: WALLET,
-        read: { status: "present", value: { periods, memberLive } },
+        read: { status: "present", value: { periods, memberLive, genesis: 0n, minter: MINTER, seller } },
         claim: (periodId: number) => m.claim(periodId),
         refresh: () => {},
     };
@@ -93,5 +95,36 @@ describe("RewardsView — the claim", () => {
         expect(screen.queryByTestId("claim-3")).toBeNull();
         expect(screen.getByTestId("period-claimed-3")).toBeTruthy();
         expect(screen.queryByTestId("claim-4")).toBeNull();
+    });
+});
+
+describe("RewardsView — the wallet as a seller", () => {
+    const P1 = `0x${"01".repeat(32)}` as const;
+    const P2 = `0x${"02".repeat(32)}` as const;
+    const P3 = `0x${"03".repeat(32)}` as const;
+
+    it("says when its sales count, and each resolved sale not yet counted, read from the chain", () => {
+        showing([period()], true, {
+            status: "present",
+            value: {
+                liveSince: 1_900_000_000n, seasoning: 7_776_000n, countableAt: 1_907_776_000n, seasoned: false,
+                uncounted: [
+                    { processId: P1, processDesignHash: DESIGN, state: "deferred", deferral: { seller: WALLET, reason: "seller-not-seasoned", countableAt: 1_907_776_000n } },
+                    { processId: P2, processDesignHash: null, state: "unattributed" },
+                    { processId: P3, processDesignHash: DESIGN, state: "too-late" },
+                ],
+            },
+        });
+        render(<RewardsView />);
+        expect(screen.getByTestId("seller-seasoning").textContent).toMatch(/Your sales count from .*2030.* UTC, once your member stake has stood the seasoning time/);
+        expect(screen.getByTestId(`seller-uncounted-${P1}`).textContent).toMatch(/not yet countable, until .*2030/);
+        expect(screen.getByTestId(`seller-uncounted-${P2}`).textContent).toMatch(/waits for its first order to name its process design/);
+        expect(screen.getByTestId(`seller-uncounted-${P3}`).textContent).toMatch(/its period has closed/);
+    });
+
+    it("a seller read that failed leaves its place empty", () => {
+        showing([period()], true, { status: "absent" });
+        render(<RewardsView />);
+        expect(screen.queryByTestId("seller-seasoning")).toBeNull();
     });
 });

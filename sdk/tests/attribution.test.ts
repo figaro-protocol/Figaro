@@ -1,6 +1,6 @@
 /**
  * attributeProcessDesigns — which process design each process instantiated,
- * from the counter's process-design records and the provenance leaf's
+ * from the counter's attributions (`ProcessAttributed`) and the provenance leaf's
  * attestations by either party to the order. Conflicting attestations leave a
  * process contested and unattributed; the counter's record wins.
  */
@@ -9,7 +9,6 @@ import { keccak256, toHex, type Hex } from "viem";
 import { attributeProcessDesigns } from "../src/derive/attribution.js";
 import type { OverlayEntry, OverlayGraph } from "../src/derive/overlay.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "../src/agreement.js";
-import { USAGE_KIND_AGREEMENT, USAGE_KIND_CLAUSE, USAGE_KIND_PROCESS } from "../src/rpgf/index.js";
 
 const h = (label: string): Hex => keccak256(toHex(label));
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
@@ -74,14 +73,10 @@ describe("attributeProcessDesigns", () => {
         expect(agree.byProcess.get(P1.toLowerCase())?.processDesignHash).toBe(DESIGN_A);
     });
 
-    it("the counter's process-design record wins over the attestations, and only that kind counts", () => {
+    it("the counter's attribution wins over the attestations", () => {
         const { byProcess, contested } = attributeProcessDesigns({
             overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P1, DESIGN_B, SELLER)])],
-            usageRecords: [
-                { kind: USAGE_KIND_PROCESS, clauseOrProcess: DESIGN_B, processId: P1 },
-                { kind: USAGE_KIND_AGREEMENT, clauseOrProcess: AGREEMENT, processId: P3 },
-                { kind: USAGE_KIND_CLAUSE, clauseOrProcess: h("clause"), processId: P3 },
-            ],
+            counterAttributions: [{ processDesignHash: DESIGN_B, processId: P1 }],
         });
         expect(byProcess.get(P1.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "usage-counter" });
         expect(contested.size).toBe(0);

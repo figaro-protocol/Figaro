@@ -537,14 +537,14 @@ Twenty-eight `success` lines and `Attestation events for the process: 28` (twent
 Only the importer can resolve, and one call resolves every order of the process or none. `proposeActions` rebuilds the resolve struct from the chain's events and `executeAction` submits it, restoring each root's signed process id first. For each order `FigaroCore.resolveProcess` transfers `2G + P` to the seller (its bond refunded and its payment) and `P` to the importer (its `2P` bond less the payment):
 
 ```js title="resolve.mjs"
-// resolve.mjs — the buyer resolves every order of the process in one call, then counts their use.
+// resolve.mjs — the buyer resolves every order of the process in one call.
 import { readFileSync } from "node:fs";
 import { CORE_ABI } from "@figaro-protocol/sdk";
-import { proposeActions, executeAction, recordProcessUsage, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { addresses, ctx, pub, walletOf, findAssembly, snapshot, printDeltas, BUYER } from "./figaro.mjs";
-import { ASSEMBLY_NAME, SELLERS } from "./sellers.mjs";
+import { proposeActions, executeAction } from "@figaro-protocol/sdk/agent";
+import { addresses, ctx, pub, walletOf, snapshot, printDeltas, BUYER } from "./figaro.mjs";
+import { SELLERS } from "./sellers.mjs";
 
-const { processId, orders } = JSON.parse(readFileSync("process.json", "utf8"));
+const { processId } = JSON.parse(readFileSync("process.json", "utf8"));
 const before = await snapshot([BUYER.address, ...SELLERS.map((s) => s.key.address), addresses.core]);
 
 // The resolve struct is rebuilt from the chain's events; nothing had to be stored.
@@ -556,12 +556,6 @@ const [done] = await pub.getContractEvents({ address: addresses.core, abi: CORE_
     args: { processId }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber });
 console.log(`resolve ${receipt.status}: ProcessResolved, ${done.args.orderCount} orders`);
 await printDeltas("after resolution", before);
-
-// At resolution, count the use of every clause, each registered agreement and the assembly.
-const { hydrated } = await findAssembly(ASSEMBLY_NAME);
-const report = await recordProcessUsage(walletOf(BUYER), pub, addresses.usageCounter,
-    orders.map(deserializeCommitmentPayload).map(({ commitment, agreement }) => ({ commitment, agreement, assembly: hydrated.assembly })));
-console.log("\nusage:", JSON.stringify(report));
 ```
 
 ```bash
@@ -587,7 +581,35 @@ cast logs --from-block 0 --address "$(jq -r .figaroCore "$DEPLOYMENT_FILE")" \
   --rpc-url "$RPC_URL" --json | jq -r '.[].data' | while read d; do cast abi-decode --input "f(uint256,uint256)" "$d" | tr '\n' ' '; echo; done
 ```
 
-Six lines, each the seller's payout then the importer's. `recordProcessUsage`, sent right after the resolve confirms, counts the use of every clause the process committed, of each registered agreement and of the assembly on `UsageCounter`, from the provenance leaves. The counter counts each seller of the process once under each key, so it sends each key once for each seller whose order carries it. Each of the six orders has its own seller and carries the commerce clause, the 3 assembly terms and its own clauses (the table in step 3), so the clause legs are 9 + 6 + 6 + 11 + 6 + 9 = 47, one per order and clause; the agreement and assembly legs go once through each order, and the report counts them by flag. On a fresh devnet it should read `{"attempted":47,"recorded":47,"assemblyRecorded":true,"agreementRecorded":true,"failures":[]}`. That figure is counted from `assemblies/tradelens.json` and the agreements it names, not copied from a run. On that devnet the assembly's `c` rises by one, since a process is one use of its assembly, and its `d` by six, and `figaro-geolocation`, carried on four orders, gets four uses. A leg that cannot land (a closed accrual period, a key another caller counted first) sits in `failures` rather than throwing, so read the report. The resolve itself counts nothing, since `resolveProcess` calls no contract; why the usage call follows it at once is on [Sharp edges](/protocol/sharp-edges/) and [Designer rewards](/token/designer-rewards/).
+Six lines, each the seller's payout then the importer's.
+
+The resolve itself counts nothing for designer rewards, since `resolveProcess` calls no contract. A usage call sent after it does, and anyone may send it: `UsageCounter.recordUse` counts each seller of the resolved process once, as one use of the one process design the first order's provenance leaf names. The SDK's `recordProcessUsage` sends the first order's call, which attributes the process, then one call per other seller:
+
+```js title="usage.mjs"
+// usage.mjs — count the resolved process as one use of its process design, one seller at a time.
+import { readFileSync } from "node:fs";
+import { recordProcessUsage, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { addresses, pub, walletOf, BUYER } from "./figaro.mjs";
+
+const { orders } = JSON.parse(readFileSync("process.json", "utf8"));
+const report = await recordProcessUsage(walletOf(BUYER), pub, addresses.usageCounter,
+    orders.map(deserializeCommitmentPayload).map(({ commitment, agreement }) => ({ commitment, agreement })));
+console.log(JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+```
+
+```bash
+node usage.mjs
+```
+
+The counter counts a seller only once the process design's registration and the seller's member stake have each stood for `seasoning()`, which the deployment sets (read it with `cast call "$(jq -r .usageCounter "$DEPLOYMENT_FILE")" "seasoning()(uint64)" --rpc-url "$RPC_URL"`). On a deployment younger than that, the process design is not seasoned yet, so the report carries `attributed` (the process design's hash: the first order's call landed and its attribution stands), `recorded: []`, six `deferred` entries with the reason `process-design-not-seasoned` and their `countableAt`, and `failures: []`. The SDK sends no call for the five other sellers, since the counter would refuse each today. On your own Anvil, move the clock past the seasoning time and send the usage calls again:
+
+```bash
+cast rpc evm_increaseTime "$(cast call "$(jq -r .usageCounter "$DEPLOYMENT_FILE")" "seasoning()(uint64)" --rpc-url "$RPC_URL")" --rpc-url "$RPC_URL"
+cast rpc evm_mine --rpc-url "$RPC_URL"
+node usage.mjs
+```
+
+Now the six sellers land in `recorded`, `deferred` and `failures` are empty, and the process design's tally for the open period, `accrualOf(processDesignHash, period)`, gains one use (`c`) and six distinct sellers (`d`). Run it a third time and each call lands in `failures` (`AlreadyCounted`): a seller of a process counts once ever. No clause and no registered agreement of the composition gains a count; only process designs earn from the designers' reserve. Why the usage call follows the resolve, and what refuses it, is on [Sharp edges](/protocol/sharp-edges/) and [Designer rewards](/token/designer-rewards/).
 
 ## What the run shows, and what it does not
 

@@ -134,14 +134,17 @@ describe("SequencerClient speaks the published format", () => {
                 process_id: ZERO, buyer: commitment.buyer, seller: commitment.seller, token: commitment.token,
                 payment: "100", running_total: "100", checkout_hash: commitment.checkoutHash, salt: "42", commit_deadline: "9999",
             },
-            clause_or_process: ZERO,
-            kind: { Clause: { clause_data_hash: ZERO } },
-            inclusion_proof: [],
+            provenance: { agreement_hash: ZERO, process_design_hash: ZERO, inclusion_proof: [ZERO] },
         };
         expect(await client.submitUsageClaim(claim)).toEqual({ pending: 1 });
-        expect(sent[0].url).toBe("http://relay.test/submit-usage");
-        const { ok, errors } = validator("SubmitUsageRequest")(sent[0].body);
-        expect(ok, errors).toBe(true);
+        expect(await client.submitUsageClaim({ ...claim, provenance: null })).toEqual({ pending: 1 });
+        for (const { url, body } of sent) {
+            expect(url).toBe("http://relay.test/submit-usage");
+            const { ok, errors } = validator("SubmitUsageRequest")(body);
+            expect(ok, errors).toBe(true);
+        }
+        // The relay's serde shape, and nothing beside it: StrictJson refuses an unknown field.
+        expect(validator("SubmitUsageRequest")({ claim: { ...claim, kind: { Clause: {} } } }).ok).toBe(false);
     });
 
     it("parses the relay's status answer, and raises the relay's refusal with its reason", async () => {

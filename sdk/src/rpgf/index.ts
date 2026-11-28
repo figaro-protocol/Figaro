@@ -1,34 +1,29 @@
 /**
- * RPGF mirror — the off-chain reference implementation of
+ * The designer rewards, mirrored off chain — the reference implementation of
  * `sdk/src/rpgf/formula.json`.
  *
- * There is NOTHING TO POST here. `UsageCounter` counts verified clause-or-assembly usage
- * on chain at the moment it happens, and `RpgfMinter` pays each closed period from
- * those already-final numbers. This module MIRRORS that arithmetic so a reader can
- * display it, predict a claim, or verify that a recorded accrual is exactly what
- * the counting rules produce — never so that an answer can be asserted to the
- * chain. Deterministic integer arithmetic (no floats anywhere); `icbrt` matches
- * `UsageCounter.icbrt` value for value.
+ * There is NOTHING TO POST here. `UsageCounter` counts each resolved process
+ * on chain as one use of the one process design its first order names, and
+ * `RpgfMinter` pays each closed period from those already-final numbers. This
+ * module MIRRORS that arithmetic so a reader can display it, predict a claim,
+ * or verify that what the chain holds is exactly what the rules produce —
+ * never so that an answer can be asserted to the chain. Deterministic integer
+ * arithmetic (no floats anywhere); `icbrt` matches `UsageCounter.icbrt` value
+ * for value.
  *
- * Pipeline: `fetchUsageRecords` (UsageRecorded logs) → `computeUsageAccruals`
- * (pure: idempotence, uniform score) → `computeRpgfAllocations`
- * (pure: author-of-record aggregation, uniform pro-rata share — no cap).
- * The seller-side live-stake gate is applied ON CHAIN before a UsageRecorded
- * log exists, so replaying the emitted stream needs no stake check here.
+ * Counting: `fetchUsageRecords` (`UsageRecorded` logs) → `computeUsageAccruals`
+ * (pure). Paying: `finalizeRpgfPeriods` (pure, `RpgfMinter._finalizeThrough`:
+ * the ceiling, the maximum release and the carry) → `computeRpgfAllocations`
+ * (pure, `RpgfMinter._entitlement`). Recording: `buildUsageClaim` /
+ * `buildProcessUsageClaims` build what a direct `recordUse` and the batch
+ * path's relay take; `usageDeferral` says which seller the counter's
+ * seasoning gate refuses today.
  */
 
 import type { Address, Hex, PublicClient } from "viem";
-import { BATCH_VERIFIER_ABI, USAGE_COUNTER_ABI } from "../abis.js";
+import { BATCH_VERIFIER_ABI, MEMBERS_REGISTRY_ABI, PROCESS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "../abis.js";
 import type { Agreement } from "../agreement.js";
-import { PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, buildSignedClauseInclusionProof, hashClauseData } from "../agreement.js";
-import {
-    PROCESS_LEAF_DOMAIN,
-    PROCESS_TERMS_LEAF_KEY,
-    assertNotReservedKey,
-    buildAgreementInclusionProof,
-    processDesignHashOf,
-    type ProcessDesign,
-} from "../assembly.js";
+import { PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof } from "../agreement.js";
 import { decodeLogs, fetchLogsChunked } from "../events.js";
 import { computeCommitmentProcessId } from "../commitments.js";
 import { usageClaimsOfOperationStream } from "../operationStream.js";
@@ -38,21 +33,21 @@ import type { Commitment } from "../types.js";
 import formula from "./formula.json" with { type: "json" };
 
 // ── Formula constants — derived from the canonical spec, never
-//    restated in code. Every cap, weight and scale lives in formula.json;
-//    this module only executes what the spec declares. ─────────────────
+//    restated in code. ─────────────────────────────────────────────────
 
 export const RPGF_FORMULA = formula;
 /** The fixed-point scale inside the cube root (10^18). */
 export const RPGF_SCORE_SCALE = BigInt(formula.parameters.scoreScale);
-/** The reference schedule's period count — nine annual accrual periods,
- *  budgets grouped 15/30/55 into three rising tranches.
- *  The live count is `UsageCounter.periodCount()`; read the chain when it
- *  matters, this constant is the reference shape. */
+/** `UsageCounter.PERIOD_COUNT`: the period index is one byte, so 256
+ *  periods. How long each lasts and when the first opens are the
+ *  deployment's (`genesis()`, `periodLength()`), read from the chain. */
 export const RPGF_PERIOD_COUNT: number = formula.parameters.periodCount;
-/** `UsageCounter.minSellers` — the minimum-support floor:
- *  a clause or assembly scores zero in a period until this many DISTINCT STAKED
- *  SELLERS carried it there. Reference value; the live one is on chain. */
+/** `UsageCounter.minSellers` — the minimum-support floor: a process design
+ *  scores zero in a period until this many DISTINCT STAKED, SEASONED SELLERS
+ *  were counted under it there. Reference value; the live one is on chain. */
 export const RPGF_MIN_SELLERS = BigInt(formula.parameters.minSellers);
+
+const ZERO_HASH: Hex = `0x${"00".repeat(32)}`;
 
 // ── Integer math ─────────────────────────────────────────────────────
 
@@ -78,10 +73,9 @@ export function icbrt(n: bigint): bigint {
 }
 
 /** `icbrt(c * d^2 * 10^18)` above the minimum-support floor, else 0 —
- *  `UsageCounter._score`. Breadth (distinct STAKED SELLERS) weighs twice as
- *  heavily as volume; below `minSellers` distinct sellers nothing scores
- *  (counting still accrues — the score springs whole at the floor). UNIFORM:
- *  no weight multiplier — every clause or assembly's score is its real usage alone.
+ *  `UsageCounter._score`. Breadth (distinct staked sellers) weighs twice as
+ *  heavily as volume (processes); below `minSellers` distinct sellers nothing
+ *  scores (counting still accrues — the score springs whole at the floor).
  *  `minSellers` is the deployment's floor, `UsageCounter.minSellers()` read
  *  from the chain: an immutable each deployment sets, so no default stands
  *  in for it. */
@@ -93,229 +87,239 @@ export function usageScore(c: bigint, d: bigint, minSellers: bigint): bigint {
     return icbrt(c * d * d * RPGF_SCORE_SCALE);
 }
 
-// ── The two families (kind, key) ─────────────────────────────────────
-
-/** The family a usage key belongs to — the reward's own accounting keeps the
- *  families apart. A registry accepts any bytes32, so nothing in a key's
- *  bytes says whether it names a clause, an assembly or a registered
- *  agreement; every accrual, count and claim is keyed by `(kind, key)`, and
- *  the minter reads only the registry the kind names. Mirrors the counter's
- *  `uint8 kind`. */
-export const USAGE_KIND_CLAUSE = 0 as const;
-export const USAGE_KIND_PROCESS = 1 as const;
-export const USAGE_KIND_AGREEMENT = 2 as const;
-export type UsageKind = typeof USAGE_KIND_CLAUSE | typeof USAGE_KIND_PROCESS | typeof USAGE_KIND_AGREEMENT;
-
-/** One `(kind, key)` pair — the unit the counter accrues and the minter's
- *  claim names; the shape of `RpgfMinter.ClauseOrProcessKey`, so a list of
- *  these is `claim`'s argument as it stands. */
-export interface UsageKey {
-    kind: UsageKind;
-    /** A clause key (`kind` = clause), an assembly assembly hash
-     *  (`kind` = assembly) or a registered agreement hash (`kind` =
-     *  agreement). */
-    key: Hex;
-}
-
-/** The map key this mirror files a `(kind, key)` pair under —
- *  `"<kind>:<lowercased key>"`. */
-export function usageKeyId(kind: UsageKind, clauseOrProcess: Hex): string {
-    return `${kind}:${clauseOrProcess.toLowerCase()}`;
-}
-
-function asUsageKind(value: unknown): UsageKind {
-    const kind = Number(value);
-    if (kind !== USAGE_KIND_CLAUSE && kind !== USAGE_KIND_PROCESS && kind !== USAGE_KIND_AGREEMENT) {
-        throw new Error(`usage kind ${String(value)} is none of clause (0), assembly (1), agreement (2)`);
-    }
-    return kind;
-}
-
 // ── Usage records (the counter's event stream) ───────────────────────
 
-/** One `UsageCounter.UsageRecorded` log, from either route — a direct call
- *  or a proved batch emits the same event. `c`, `d` and `score` are the
- *  clause-or-assembly's running values AFTER the use is counted — the mirror
- *  recomputes them independently, so a divergence is visible without a second
- *  data source. */
+/** One `UsageCounter.UsageRecorded` log, from either path — a direct
+ *  `recordUse` or a proved batch emits the same event: one seller of one
+ *  process counted under the process design the process is attributed to.
+ *  `c`, `d` and `score` are the process design's running values AFTER the
+ *  count; the mirror recomputes them, so a divergence is visible without a
+ *  second data source. */
 export interface UsageRecord {
     blockNumber: bigint;
     logIndex: number;
-    kind: UsageKind;
-    /** Clause key, assembly processDesignHash or agreement hash, by `kind`. */
-    clauseOrProcess: Hex;
+    processDesignHash: Hex;
     period: number;
     processId: Hex;
-    /** The seller of the order the use was proved through (live-staked when counted). */
+    /** The counted order's seller (live-staked and seasoned when counted). */
     seller: Address;
     c: bigint;
     d: bigint;
     score: bigint;
 }
 
-/** A clause's, agreement's or assembly's tally in one period —
- *  `UsageCounter.accrualOf`. */
+/** A process design's tally in one period — `UsageCounter.accrualOf`. */
 export interface UsageAccrual {
     c: bigint;
     d: bigint;
     score: bigint;
 }
 
-/** A clause's, agreement's or assembly's ONE tally, route-blind: a use
- *  counts the same whether its process resolved through `FigaroCore` or in a
- *  proved batch, and both routes emit `UsageRecorded`, so one replay of one
- *  stream gives the tally `UsageCounter.accrualOf` holds. `score` is what
- *  `UsageCounter.scoreOf` returns — the only figure a reward calculation may
- *  divide by. */
-export interface ClauseOrProcessAccrual extends UsageAccrual {
-    kind: UsageKind;
-    clauseOrProcess: Hex;
+/** A process design's ONE tally in a period, path-blind: a use counts the
+ *  same whether its process resolved through `FigaroCore` or in a proved
+ *  batch. `score` is what `UsageCounter.scoreOf` returns — the only figure a
+ *  reward calculation may divide by. */
+export interface ProcessDesignAccrual extends UsageAccrual {
+    processDesignHash: Hex;
 }
 
-/** One period's accrual state — every `(kind, key)`'s tally (filed under
- *  `usageKeyId`) plus the period total, mirroring `totalScoreIn`. */
+/** One period's accrual state — every process design's tally, filed under
+ *  its lowercased hash, plus the period total, mirroring `totalScoreIn`. */
 export interface UsagePeriodAccrual {
-    byClauseOrProcess: Map<string, ClauseOrProcessAccrual>;
+    byProcessDesign: Map<string, ProcessDesignAccrual>;
     totalScore: bigint;
 }
 
-function emptyEntry(kind: UsageKind, clauseOrProcess: Hex): ClauseOrProcessAccrual {
-    return { kind, clauseOrProcess, c: 0n, d: 0n, score: 0n };
-}
-
-/** Replay the counter's counting rules over a record stream: idempotence per
- *  ((kind, key), process, seller) — GLOBAL, so each seller of a process is
- *  recorded once ever, and a later period is never paid for an
- *  earlier period's trade. Under a clause or an agreement each recorded
- *  seller is one use; under a process design a process is ONE use whatever
- *  the number of its sellers (`UsageCounter.processCounted`), counted in the
- *  period its first seller is recorded in, and the process belongs to that
- *  period whole: a seller of it first met in a later period adds nothing
- *  under the process design (the counter refuses it, so the chain's own
- *  stream never carries one). Then the
- *  distinct-STAKED-SELLER count PER PERIOD (breadth counts
- *  only what a stake has priced; pairs were free to mint on the buyer side)
- *  and the uniform floored score. Records are replayed in (blockNumber,
- *  logIndex) order, the order the chain applied them in. `minSellers` is
- *  the deployment's `UsageCounter.minSellers()`, read from the chain. */
+/** Replay the counter's counting rules over a record stream
+ *  (`UsageCounter._refusal`, `_count`): a seller of a process counts ONCE
+ *  EVER (`sellerCounted`); a process is ONE use of its process design,
+ *  counted in the period its first seller is counted in, and belongs to that
+ *  period whole, so a seller of it met in a later period adds nothing
+ *  (`processUse`); breadth is the distinct sellers counted under the process
+ *  design in the period (`sellerSeen`); the score is `usageScore`. Records are
+ *  replayed in (blockNumber, logIndex) order, the order the chain applied
+ *  them in. The chain's own stream never carries a refused count, so the
+ *  replay refuses only what a repeated or reordered input would add.
+ *  `minSellers` is the deployment's `UsageCounter.minSellers()`. */
 export function computeUsageAccruals(
     records: readonly UsageRecord[],
     minSellers: bigint,
-):Map<number, UsagePeriodAccrual> {
+): Map<number, UsagePeriodAccrual> {
+    if (typeof minSellers !== "bigint") {
+        throw new Error("computeUsageAccruals: minSellers is required; read UsageCounter.minSellers() from the chain");
+    }
     const sorted = [...records].sort((a, b) =>
         a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1,
     );
 
     const periods = new Map<number, UsagePeriodAccrual>();
-    const countedUses = new Map<string, Set<string>>(); // (kind, key) → processId|seller (GLOBAL)
-    const sellersSeen = new Map<string, Set<string>>(); // (kind, key)|period → sellers
-    const countedProcesses = new Map<string, Map<string, number>>(); // process design → processId → period of its use (GLOBAL)
+    const sellerCounted = new Set<string>(); // processId|seller (GLOBAL)
+    const processPeriod = new Map<string, number>(); // processId → the period of its use (GLOBAL)
+    const sellerSeen = new Set<string>(); // design|period|seller
 
     for (const record of sorted) {
-        const clauseOrProcess = record.clauseOrProcess.toLowerCase() as Hex;
-        const id = usageKeyId(record.kind, clauseOrProcess);
-        const scopeKey = `${id}|${record.period}`;
-        const seller = record.seller.toLowerCase();
-        const use = `${record.processId.toLowerCase()}|${seller}`;
-
-        const seenUses = countedUses.get(id) ?? new Set<string>();
-        if (seenUses.has(use)) continue; // AlreadyCounted
-        // A process already a use of its process design in an earlier period
-        // adds nothing to it in a later one (AlreadyCounted too).
-        const processes = countedProcesses.get(id) ?? new Map<string, number>();
+        const design = record.processDesignHash.toLowerCase() as Hex;
         const processId = record.processId.toLowerCase();
-        const usedIn = record.kind === USAGE_KIND_PROCESS ? processes.get(processId) : undefined;
-        if (usedIn !== undefined && usedIn !== record.period) continue;
-        const sellers = sellersSeen.get(scopeKey) ?? new Set<string>();
-        const firstSeller = !sellers.has(seller);
+        const seller = record.seller.toLowerCase();
 
-        seenUses.add(use);
-        countedUses.set(id, seenUses);
-        sellers.add(seller);
-        sellersSeen.set(scopeKey, sellers);
+        const usedIn = processPeriod.get(processId);
+        if (usedIn !== undefined && usedIn !== record.period) continue; // AlreadyCounted
+        const counted = `${processId}|${seller}`;
+        if (sellerCounted.has(counted)) continue; // AlreadyCounted
+        sellerCounted.add(counted);
 
-        // A process is one use of its process design; a clause and an
-        // agreement have one use for each seller of the process.
-        let newUse = true;
-        if (record.kind === USAGE_KIND_PROCESS) {
-            newUse = usedIn === undefined;
-            if (newUse) processes.set(processId, record.period);
-            countedProcesses.set(id, processes);
-        }
+        const seen = `${design}|${record.period}|${seller}`;
+        const firstSeller = !sellerSeen.has(seen);
+        sellerSeen.add(seen);
+        const newUse = usedIn === undefined;
+        if (newUse) processPeriod.set(processId, record.period);
 
-        const period = periods.get(record.period) ?? { byClauseOrProcess: new Map<string, ClauseOrProcessAccrual>(), totalScore: 0n };
-        const entry = period.byClauseOrProcess.get(id) ?? emptyEntry(record.kind, clauseOrProcess);
+        const period = periods.get(record.period) ?? { byProcessDesign: new Map<string, ProcessDesignAccrual>(), totalScore: 0n };
+        const entry = period.byProcessDesign.get(design) ?? { processDesignHash: record.processDesignHash, c: 0n, d: 0n, score: 0n };
         if (newUse) entry.c += 1n;
         if (firstSeller) entry.d += 1n;
         const updated = usageScore(entry.c, entry.d, minSellers);
         period.totalScore = period.totalScore + updated - entry.score;
         entry.score = updated;
-        period.byClauseOrProcess.set(id, entry);
+        period.byProcessDesign.set(design, entry);
         periods.set(record.period, period);
     }
     return periods;
 }
 
-// ── Payout (RpgfMinter.claim, mirrored) ──────────────────────────────
+// ── How much a period releases (RpgfMinter._finalizeThrough, mirrored) ──
 
-/** What one wallet can claim from a period — mirrors the `Claimed` event. */
+/** `RpgfMinter._allocate`: `min(budget, maxRelease, ceiling · totalScore)`,
+ *  zero when either factor is zero. */
+export function allocateRpgfPeriod(budget: bigint, ceiling: bigint, totalScore: bigint, maxRelease: bigint): bigint {
+    const cap = budget < maxRelease ? budget : maxRelease;
+    if (ceiling === 0n || totalScore === 0n) return 0n;
+    const ask = ceiling * totalScore;
+    return ask > cap ? cap : ask;
+}
+
+/** `RpgfMinter._nextCeiling`: the ceiling after a period that allocated
+ *  `allocated` of a total score `totalScore` under `present` —
+ *  `max(present / stepDivisor, min(present, ⌊allocated / totalScore⌋))`,
+ *  never below one, and `present` unchanged when `totalScore` is zero.
+ *  `stepDivisor` is the minter's `CEILING_STEP_DIVISOR()`, read from the
+ *  chain. */
+export function nextRpgfCeiling(present: bigint, allocated: bigint, totalScore: bigint, stepDivisor: bigint): bigint {
+    if (totalScore === 0n) return present;
+    const realized = allocated / totalScore;
+    let next = realized < present ? realized : present;
+    const floor = present / stepDivisor;
+    if (next < floor) next = floor;
+    return next === 0n ? 1n : next;
+}
+
+/** Where a walk of the minter starts: periods `0 … finalizedThrough − 1`
+ *  are final, and the next is allocated from `carry` under `ceiling`
+ *  (`RpgfMinter.finalizedThrough()`, `carry()`, `ceiling()`). */
+export interface RpgfFinalizationStart {
+    finalizedThrough: number;
+    carry: bigint;
+    ceiling: bigint;
+}
+
+/** The minter's fixed rule: `maxRelease()` and `CEILING_STEP_DIVISOR()`. */
+export interface RpgfReleaseRule {
+    maxRelease: bigint;
+    ceilingStepDivisor: bigint;
+}
+
+/** One period as it is finalized — the fields of `RpgfMinter.PeriodFinalized`:
+ *  the allocation, the total score it divides, what rolls on, the ceiling
+ *  the period was allocated under and the ceiling the next period gets. */
+export interface RpgfPeriodFinalization {
+    periodId: number;
+    alloc: bigint;
+    totalScore: bigint;
+    carry: bigint;
+    periodCeiling: bigint;
+    nextCeiling: bigint;
+}
+
+/**
+ * Walk the minter's rule over periods not yet final, as
+ * `RpgfMinter._finalizeThrough` writes them and `allocation` simulates them:
+ * each period's budget is its own scheduled amount (`amountOf`) plus the
+ * carry; it allocates `allocateRpgfPeriod` under the present ceiling, what it
+ * does not allocate rolls on, and the ceiling steps by `nextRpgfCeiling`.
+ * `periods[i]` is period `start.finalizedThrough + i`: its `amount` is the
+ * minter's `amountOf`, its `totalScore` the counter's `totalScoreIn`. Pure.
+ */
+export function finalizeRpgfPeriods(
+    start: RpgfFinalizationStart,
+    rule: RpgfReleaseRule,
+    periods: readonly { amount: bigint; totalScore: bigint }[],
+): RpgfPeriodFinalization[] {
+    let carry = start.carry;
+    let ceiling = start.ceiling;
+    return periods.map(({ amount, totalScore }, i) => {
+        const budget = amount + carry;
+        const alloc = allocateRpgfPeriod(budget, ceiling, totalScore, rule.maxRelease);
+        carry = budget - alloc;
+        const nextCeiling = nextRpgfCeiling(ceiling, alloc, totalScore, rule.ceilingStepDivisor);
+        const out = { periodId: start.finalizedThrough + i, alloc, totalScore, carry, periodCeiling: ceiling, nextCeiling };
+        ceiling = nextCeiling;
+        return out;
+    });
+}
+
+// ── The payout (RpgfMinter.claim, mirrored) ──────────────────────────
+
+/** What one designer can claim from a period — mirrors `Claimed`. */
 export interface RpgfAllocation {
     account: Address;
     amount: bigint;
-    /** The wallet's summed clause-or-assembly score for the period. */
+    /** The designer's summed score for the period. */
     score: bigint;
-    /** The `(kind, key)` pairs the score sums — the list the wallet's
-     *  `RpgfMinter.claim` names, duplicate-free. */
-    claims: UsageKey[];
+    /** The process designs the score sums: the list `RpgfMinter.claim`
+     *  names, duplicate-free. */
+    processDesigns: Hex[];
 }
 
-/** The payout: a period's accrual plus each clause or assembly's author of record gives
- *  every wallet's period entitlement — UNIFORM pro rata,
- *  `floor(periodAmount * score / total)`, with no cap.
- *
- *  `authorOf` maps `usageKeyId(kind, key)` → author of record (the `registeredBy` of
- *  the one registry the kind names — clause or assembly author); a pair with no author
- *  is unclaimable and its score
- *  still counts toward the denominator, exactly as on chain. Author-of-record
- *  eligibility is gated on a LIVE stake ON CHAIN (`RpgfMinter._isAuthor`); pass
- *  only live authors here to mirror it. */
+/** Every designer's share of a period: `⌊allocated · score / total⌋` over
+ *  the process designs it is designer of record of, as one `claim` call
+ *  naming them all pays (`RpgfMinter._entitlement`). `allocated` is the
+ *  period's allocation — `RpgfMinter.alloc(p)` once final, else the walk of
+ *  `finalizeRpgfPeriods`. `designerOf` maps a process design's lowercased
+ *  hash to its designer of record with a LIVE stake (`ProcessRegistry`'s
+ *  `registeredBy`, its deposit not withdrawn; the claimant's member stake is
+ *  read on chain too); a process design with none stays in the denominator,
+ *  exactly as on chain. */
 export function computeRpgfAllocations(
     period: UsagePeriodAccrual,
-    authorOf: ReadonlyMap<string, Address>,
-    periodAmount: bigint,
+    designerOf: ReadonlyMap<string, Address>,
+    allocated: bigint,
 ): RpgfAllocation[] {
     if (period.totalScore === 0n) return [];
-
-    const walletScores = new Map<Address, { score: bigint; claims: UsageKey[] }>();
-    for (const [id, accrual] of period.byClauseOrProcess) {
-        const author = authorOf.get(id);
-        if (!author || accrual.score === 0n) continue;
-        const key = author.toLowerCase() as Address;
-        const wallet = walletScores.get(key) ?? { score: 0n, claims: [] };
+    const wallets = new Map<Address, { score: bigint; processDesigns: Hex[] }>();
+    for (const [key, accrual] of period.byProcessDesign) {
+        const designer = designerOf.get(key);
+        if (!designer || accrual.score === 0n) continue;
+        const account = designer.toLowerCase() as Address;
+        const wallet = wallets.get(account) ?? { score: 0n, processDesigns: [] };
         wallet.score += accrual.score;
-        wallet.claims.push({ kind: accrual.kind, key: accrual.clauseOrProcess });
-        walletScores.set(key, wallet);
+        wallet.processDesigns.push(accrual.processDesignHash);
+        wallets.set(account, wallet);
     }
-
-    // No clamp to `totalScore`: scores are summed per author over DISTINCT
-    // (kind, key) pairs (`byClauseOrProcess` is keyed by the pair), so `score <= totalScore`
-    // holds structurally. The chain dropped its equivalent clamp —
-    // there it was reachable via a duplicate-stuffed clause-or-assembly list, and clamping
-    // silently rounded such a claim UP to the entire period budget instead of
-    // rejecting it. Mirror the contract: nothing to clamp, and a violation
-    // should surface, not be smoothed over.
     const allocations: RpgfAllocation[] = [];
-    for (const [account, { score, claims }] of walletScores) {
-        const amount = (periodAmount * score) / period.totalScore;
+    for (const [account, { score, processDesigns }] of wallets) {
+        const amount = (allocated * score) / period.totalScore;
         if (amount === 0n) continue;
-        allocations.push({ account, amount, score, claims });
+        allocations.push({ account, amount, score, processDesigns });
     }
     return allocations.sort((a, b) => (a.account < b.account ? -1 : 1));
 }
 
-// ── Chain fetcher ────────────────────────────────────────────────────
+// ── Chain fetchers ───────────────────────────────────────────────────
 
-/** Fetch the counter's full record stream over `[0, toBlock]`, in
+const byChainOrder = <T extends { blockNumber: bigint; logIndex: number }>(a: T, b: T) =>
+    a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1;
+
+/** Fetch the counter's `UsageRecorded` stream over `[0, toBlock]`, in
  *  (blockNumber, logIndex) order. `chunkSize` overrides
  *  `DEFAULT_LOG_CHUNK_SIZE` for providers with a different (or no)
  *  block-range cap — see `fetchLogsChunked` (../events.ts). */
@@ -326,23 +330,90 @@ export async function fetchUsageRecords(
     chunkSize?: bigint,
 ): Promise<UsageRecord[]> {
     const logs = await fetchLogsChunked(client, { address: usageCounter, fromBlock: 0n, toBlock, chunkSize });
-    const records: UsageRecord[] = decodeLogs(logs, USAGE_COUNTER_ABI)
+    return decodeLogs(logs, USAGE_COUNTER_ABI)
         .filter((d) => d.eventName === "UsageRecorded")
         .map(({ args: a, log, at }) => ({
             blockNumber: log.blockNumber ?? 0n,
             logIndex: at.logIndex,
-            kind: asUsageKind(a.kind),
-            clauseOrProcess: a.clauseOrProcess as Hex,
+            processDesignHash: a.processDesignHash as Hex,
             period: Number(a.period),
             processId: a.processId as Hex,
             seller: a.seller as Address,
             c: a.c as bigint,
             d: a.d as bigint,
             score: a.score as bigint,
-        }));
-    return records.sort((a, b) =>
-        a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1,
-    );
+        }))
+        .sort(byChainOrder);
+}
+
+/** One `UsageCounter.ProcessAttributed` log: the process design a process's
+ *  first order named, proved through its provenance leaf, on either path.
+ *  It is written once and never changes, and it stands even when the count
+ *  of that order's seller was refused (a seller or a process design not yet
+ *  seasoned), so it names processes no `UsageRecorded` names yet. */
+export interface ProcessAttribution {
+    blockNumber: bigint;
+    logIndex: number;
+    processId: Hex;
+    processDesignHash: Hex;
+}
+
+/** Fetch the counter's `ProcessAttributed` stream over `[0, toBlock]`, in
+ *  chain order. */
+export async function fetchProcessAttributions(
+    client: PublicClient,
+    usageCounter: Address,
+    toBlock: bigint,
+    chunkSize?: bigint,
+): Promise<ProcessAttribution[]> {
+    const logs = await fetchLogsChunked(client, { address: usageCounter, fromBlock: 0n, toBlock, chunkSize });
+    return decodeLogs(logs, USAGE_COUNTER_ABI)
+        .filter((d) => d.eventName === "ProcessAttributed")
+        .map(({ args: a, log, at }) => ({
+            blockNumber: log.blockNumber ?? 0n,
+            logIndex: at.logIndex,
+            processId: a.processId as Hex,
+            processDesignHash: a.processDesignHash as Hex,
+        }))
+        .sort(byChainOrder);
+}
+
+const PERIOD_FINALIZED_EVENT = RPGF_MINTER_ABI.find(
+    (i): i is Extract<(typeof RPGF_MINTER_ABI)[number], { type: "event"; name: "PeriodFinalized" }> =>
+        i.type === "event" && i.name === "PeriodFinalized",
+)!;
+
+/** Every period the minter has finalized, in period order, each with the
+ *  ceiling it was allocated under and the next one — read from its
+ *  `PeriodFinalized` events, the only place a past period's ceiling is held
+ *  (the minter stores the present `ceiling()` alone). `fromBlock` is required:
+ *  a scan starts at the deployment's `deploymentBlock`. A failed read throws. */
+export async function fetchPeriodFinalizations(
+    client: PublicClient,
+    rpgfMinter: Address,
+    params: { fromBlock: bigint; toBlock: bigint | "latest"; chunkSize?: bigint },
+): Promise<RpgfPeriodFinalization[]> {
+    if (typeof params.fromBlock !== "bigint") {
+        throw new Error("fetchPeriodFinalizations: fromBlock is required; start at the deployment's deploymentBlock");
+    }
+    const logs = await fetchLogsChunked(client, {
+        address: rpgfMinter,
+        events: [PERIOD_FINALIZED_EVENT],
+        fromBlock: params.fromBlock,
+        toBlock: params.toBlock,
+        chunkSize: params.chunkSize,
+    });
+    return decodeLogs(logs, RPGF_MINTER_ABI)
+        .filter((d) => d.eventName === "PeriodFinalized")
+        .map(({ args: a }) => ({
+            periodId: Number(a.periodId),
+            alloc: a.alloc as bigint,
+            totalScore: a.totalScore as bigint,
+            carry: a.carry as bigint,
+            periodCeiling: a.periodCeiling as bigint,
+            nextCeiling: a.nextCeiling as bigint,
+        }))
+        .sort((x, y) => x.periodId - y.periodId);
 }
 
 // ── Uses a batch carried and the counter counted none of ─────────────
@@ -350,8 +421,9 @@ export async function fetchUsageRecords(
 /** One use a batch handed to the counter: the verifier's `settleBatch`
  *  argument `usage.uses[i]`, as `UsageCounter.BatchUse` holds it. */
 export interface BatchUse {
-    clauseOrProcess: Hex;
-    kind: UsageKind;
+    /** The process design the process's first order names, on the use proved
+     *  through that order; zero on every other use. */
+    processDesignHash: Hex;
     processId: Hex;
     seller: Address;
 }
@@ -385,33 +457,29 @@ const BATCH_OPERATIONS_EVENT = BATCH_VERIFIER_ABI.find(
 /**
  * Find every batch the verifier landed with no use counted, and the claims
  * and uses it carried. The verifier resolves a batch whose call to
- * `UsageCounter` reverts whole (a period boundary crossed in flight, the last
- * period closed (`AccrualClosed`), a provenance mismatch) and emits
- * `BatchAccrualSkipped(batchId, reason)` (`docs/DESIGN_DECISIONS.md` § 19).
- * A call its submitter starved of gas is never among them: the verifier
- * reverts that batch whole (`AccrualStarvedOfGas`), so it lands nothing and
- * no log of it exists. In the same transaction it logs the
- * batch's operation stream in `BatchOperations(batchId, …)`, however the call
- * reached it, and the stream carries each usage claim whole
- * (`usageClaimsOfOperationStream`). So the answer is read from the
- * verifier's logs alone: no transaction is read, and a `settleBatch` call
- * made through another contract is read as a direct one is.
+ * `UsageCounter` reverts whole (a period boundary crossed in flight, no
+ * period open yet (`AccrualNotOpen`) or the last one closed (`AccrualClosed`),
+ * a provenance leaf mismatch) and emits `BatchAccrualSkipped(batchId,
+ * reason)` (`docs/DESIGN_DECISIONS.md` § 19). A call its submitter starved
+ * of gas is never among them: the verifier reverts that batch whole
+ * (`AccrualStarvedOfGas`), so it lands nothing and no log of it exists. In
+ * the same transaction it logs the batch's operation stream in
+ * `BatchOperations(batchId, …)`, however the call reached it, and the stream
+ * carries each usage claim whole (`usageClaimsOfOperationStream`). So the
+ * answer is read from the verifier's logs alone: no transaction is read, and
+ * a `settleBatch` call made through another contract is read as a direct one
+ * is.
  *
  * Each use stays uncounted and a later batch may prove it again while a
  * period is open; `reason` tells the caller whether sending again can work
  * (`AccrualClosed` is final). Anyone can send each claim in `carried.claims`
  * again with `SequencerClient.submitUsageClaim`, without the agreement.
  * `carried.uses` are the uses the guest derives from those claims
- * (`apply_usage_claims`, prover/lib/src/kernel.rs): one per
- * (kind, key, process, seller), in claim order, a root order's
- * process id derived under the verifier's EIP-712 domain (the client's chain
- * id and `batchVerifier`); the proof binds them to the `settleBatch`
- * argument. A use the counter skips one by one inside a call that does not
- * revert (an unstaked seller, a key without a live registration, a seller of
- * a process already counted, a process already a use of its process design in
- * an earlier period) emits no event, and this reader does not see it;
- * `UsageCounter.sellerCounted` answers for the seller, and
- * `UsageCounter.processCounted`, with its period, for the process.
+ * (`batchUsesOf`). A use the counter skips one by one inside a call that does
+ * not revert (a seller or a process design not live or not yet seasoned, a
+ * seller of a process already counted, a process already a use in an earlier
+ * period, a process not yet attributed) emits no event, and this reader does
+ * not see it; `UsageCounter.sellerCounted` and `processUse` answer for it.
  *
  * `fromBlock` is required: a scan of a deployment starts at its
  * `FigaroDeploymentRecord.deploymentBlock`. The node is asked for the two
@@ -471,13 +539,15 @@ export async function fetchSkippedBatchUses(
 }
 
 /** The uses the guest derives from `claims` (prover/lib/src/kernel.rs
- *  `apply_usage_claims`): one per (kind, key, process, seller) in claim order,
- *  so each seller of a process is one use and a second claim through the same
- *  seller's order gives none; a root order's process id is its EIP-712 digest
- *  under the verifier's domain (kernel.rs:312-322). */
+ *  `apply_usage_claims`): one per (process, seller); a claim naming a process
+ *  design takes the place of one naming none for the same pair, and a later
+ *  claim for a pair already held adds nothing; the uses naming a process
+ *  design come first, then the others, each group in claim order. A first
+ *  order's process id is its EIP-712 digest under the verifier's domain. */
 function batchUsesOf(claims: SequencerUsageClaim[], chainId: number, batchVerifier: Address): BatchUse[] {
+    const attributing: BatchUse[] = [];
+    const plain: BatchUse[] = [];
     const seen = new Set<string>();
-    const uses: BatchUse[] = [];
     for (const claim of claims) {
         const o = claim.order;
         const processId = computeCommitmentProcessId(
@@ -495,206 +565,208 @@ function batchUsesOf(claims: SequencerUsageClaim[], chainId: number, batchVerifi
             chainId,
             batchVerifier,
         );
-        const kind = usageClaimKindCode(claim);
-        const id = `${usageKeyId(kind, claim.clause_or_process)}|${processId.toLowerCase()}|${o.seller.toLowerCase()}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        uses.push({ clauseOrProcess: claim.clause_or_process, kind, processId, seller: o.seller });
+        const use: BatchUse = { processDesignHash: claim.provenance?.process_design_hash ?? ZERO_HASH, processId, seller: o.seller };
+        const key = `${processId.toLowerCase()}|${o.seller.toLowerCase()}`;
+        const names = use.processDesignHash.toLowerCase() !== ZERO_HASH;
+        if (!seen.has(key)) {
+            seen.add(key);
+            (names ? attributing : plain).push(use);
+        } else if (names) {
+            const i = plain.findIndex((u) => `${u.processId.toLowerCase()}|${u.seller.toLowerCase()}` === key);
+            if (i >= 0) {
+                plain.splice(i, 1);
+                attributing.push(use);
+            }
+        }
     }
-    return uses;
+    return [...attributing, ...plain];
 }
 
-// ── Usage claims (the batch path's input) ────────────────────────────
+// ── Usage claims: the first order names the process design ───────────
 
 /** What the pure builder needs from chain. Fetch with `fetchUsageClaimContext`. */
 export interface UsageClaimContext {
     /** `UsageCounter.provenanceLeaf()` — the reserved leaf key the counter
-     *  reproduces an agreement or assembly claim under. The agreement format
+     *  reproduces a first order's provenance under. The agreement format
      *  fixes it (`PROVENANCE_LEAF_KEY`); it is read from the deployment being
      *  called so a counter that disagrees is refused before anything is
      *  sent. */
     provenanceLeaf: Hex;
-    /** `UsageCounter.processTermsLeaf()` — the composition tree's reserved
-     *  terms key (`PROCESS_TERMS_LEAF_KEY`), checked the same way. */
-    processTermsLeaf: Hex;
-    /** `UsageCounter.processLeafDomain()` — the assembly tree's leaf domain
-     *  (`PROCESS_LEAF_DOMAIN`), checked the same way: a counter in the old leaf
-     *  shape would refuse every assembly claim's membership proof. */
-    processLeafDomain: Hex;
+}
+
+/** True for an order that is its process's first: its SIGNED `processId` is
+ *  zero, and the process's id is derived from it. */
+function isFirstOrder(order: Commitment): boolean {
+    return order.processId.toLowerCase() === ZERO_HASH;
 }
 
 /**
- * Build every usage claim a resolved order supports.
+ * The usage claim of one resolved order, in the wire form both paths take
+ * (`recordUseArgs` gives the direct call's arguments). PURE.
  *
- * PURE — takes the chain facts as input so it can be tested and reasoned about
- * without a client. `fetchUsageClaimContext` gets them.
+ * A process's FIRST order (signed `processId` zero) whose agreement names a
+ * provenance (`Agreement.provenance`: the registered agreement it
+ * instantiated and the process design) carries that provenance and the
+ * provenance leaf's proof under the signed `checkoutHash`: its record
+ * attributes the process to the process design, once. Every other order
+ * carries none, and is counted under the attribution the counter stored.
  *
- * THREE INDEPENDENT LEGS:
- *
- *  - the CLAUSE leg emits one claim per agreement clause — every committed
- *    clause earns.
- *  - the AGREEMENT leg credits the registered agreement's designer from the
- *    agreement's provenance leaf (`Agreement.provenance`), proved with
- *    `buildProvenanceInclusionProof`: kind `{ Agreement: { process_design_hash } }`
- *    keyed by the agreement hash.
- *  - the ASSEMBLY leg credits the assembly's designer from the same leaf
- *    plus the agreement's membership proof under the assembly hash
- *    (`buildAgreementInclusionProof` over `assembly`, the instantiated assembly):
- *    kind `{ Process: { agreement_hash, agreement_content_hash, membership_proof } }`
- *    keyed by the assembly hash. The agreement proved is the first whose
- *    `agreementHash` is the provenance's (every such agreement proves the
- *    same membership).
- *
- * The provenance leaf is the agreement format's, not a clause, so the
- * clause leg never sees it. An agreement naming no provenance has neither
- * of the last two legs.
- *
- * Throws when the counter's reserved keys are not the format's (every
- * agreement and assembly claim against it would revert); when the agreement
- * names a provenance but no `assembly` is given, the assembly does not hash
- * to the provenance's assembly hash, or no agreement binds its agreement
- * hash; when the provenance's agreement hash is a reserved key; and when the
- * agreement's leaves do not build — no leg of such an agreement can be
- * proved.
+ * Throws when the counter's provenance leaf is not the format's (every
+ * attribution against it would fail), and when the first order's provenance
+ * does not build.
  */
-export function buildUsageClaims(
-    order: Commitment,
-    agreement: Agreement,
-    context: UsageClaimContext,
-    assembly?: ProcessDesign,
-): SequencerUsageClaim[] {
+export function buildUsageClaim(order: Commitment, agreement: Agreement, context: UsageClaimContext): SequencerUsageClaim {
     if (context.provenanceLeaf.toLowerCase() !== PROVENANCE_LEAF_KEY.toLowerCase()) {
         throw new Error(
             `the counter's provenance leaf ${context.provenanceLeaf} is not the agreement format's ` +
-            `${PROVENANCE_LEAF_KEY}: every agreement and assembly claim against it would revert`,
-        );
-    }
-    if (context.processTermsLeaf.toLowerCase() !== PROCESS_TERMS_LEAF_KEY.toLowerCase()) {
-        throw new Error(
-            `the counter's assembly-terms leaf ${context.processTermsLeaf} is not the composition format's ` +
-            `${PROCESS_TERMS_LEAF_KEY}: every assembly claim against it would revert`,
-        );
-    }
-    if (context.processLeafDomain.toLowerCase() !== PROCESS_LEAF_DOMAIN.toLowerCase()) {
-        throw new Error(
-            `the counter's assembly leaf domain ${context.processLeafDomain} is not the assembly tree's ` +
-            `${PROCESS_LEAF_DOMAIN}: every assembly claim against it would revert`,
+            `${PROVENANCE_LEAF_KEY}: every attribution against it would fail`,
         );
     }
     const wireOrder = toSequencerCommitment(order);
-    const claims: SequencerUsageClaim[] = [];
-
-    // ── Clause leg ──
-    for (const clauseEntry of agreement.clauses) {
-        claims.push({
-            order: wireOrder,
-            clause_or_process: clauseEntry.clause,
-            kind: { Clause: { clause_data_hash: hashClauseData(clauseEntry) } },
-            inclusion_proof: buildSignedClauseInclusionProof(agreement, clauseEntry.clause).proof,
-        });
-    }
-
-    // ── Agreement and assembly legs — the agreement's provenance leaf ──
-    if (agreement.provenance !== undefined) {
-        const { agreementHash, processDesignHash } = agreement.provenance;
-        assertNotReservedKey(agreementHash, "provenance agreementHash");
-        if (!assembly) {
-            throw new Error("the agreement names a provenance: its instantiated assembly is needed for the assembly leg's membership proof");
-        }
-        if (processDesignHashOf(assembly).toLowerCase() !== processDesignHash.toLowerCase()) {
-            throw new Error(`the assembly given does not hash to the provenance's assembly hash ${processDesignHash}`);
-        }
-        const agreementIndex = assembly.agreements.findIndex((entry) => entry.agreementHash.toLowerCase() === agreementHash.toLowerCase());
-        if (agreementIndex < 0) {
-            throw new Error(`no agreement of ${processDesignHash} binds the provenance's agreement ${agreementHash}`);
-        }
-        const leafProof = buildProvenanceInclusionProof(agreement).proof;
-        claims.push({
-            order: wireOrder,
-            clause_or_process: agreementHash,
-            kind: { Agreement: { process_design_hash: processDesignHash } },
-            inclusion_proof: leafProof,
-        });
-        const membership = buildAgreementInclusionProof(assembly, agreementIndex);
-        claims.push({
-            order: wireOrder,
-            clause_or_process: processDesignHash,
-            kind: {
-                Process: {
-                    agreement_hash: agreementHash,
-                    agreement_content_hash: membership.agreementContentHash,
-                    membership_proof: membership.proof,
-                },
-            },
-            inclusion_proof: leafProof,
-        });
-    }
-
-    return claims;
+    if (!isFirstOrder(order) || agreement.provenance === undefined) return { order: wireOrder, provenance: null };
+    const { agreementHash, processDesignHash } = agreement.provenance;
+    const { proof } = buildProvenanceInclusionProof(agreement);
+    return {
+        order: wireOrder,
+        provenance: { agreement_hash: agreementHash, process_design_hash: processDesignHash, inclusion_proof: proof },
+    };
 }
 
-/** One order of a resolved process, as {@link buildUsageClaims} reads it. */
+/** One order of a resolved process, as {@link buildUsageClaim} reads it. */
 export interface UsageClaimOrder {
     commitment: Commitment;
     agreement: Agreement;
     context: UsageClaimContext;
-    assembly?: ProcessDesign;
 }
 
 /**
- * The usage claims of a resolved process's orders ({@link buildUsageClaims}
- * on each, in order), each `(kind, key)` once for each seller: the counter
- * counts a use once per (kind, key, process, seller), so a key that orders of
- * two sellers carry is claimed once through each seller's first order that
- * carries it, and a key that two orders of one seller carry is claimed once.
- * An order whose claims do not build contributes none, and `refuse` is told
- * why; the other orders go on.
+ * The usage claims of a resolved process's orders: ONE for each seller, since
+ * the counter counts a seller of a process once ever. The first order's claim
+ * comes first, so the process is attributed before any other seller is
+ * counted under it; a seller's claim goes through the first order when it is
+ * that seller's, else through its first order given. An order whose claim
+ * does not build contributes none, and `refuse` is told why; the other orders
+ * go on.
  */
 export function buildProcessUsageClaims<O extends UsageClaimOrder>(
     orders: readonly O[],
     refuse: (order: O, reason: string) => void,
 ): { order: O; claim: SequencerUsageClaim }[] {
+    const sorted = [...orders.filter((o) => isFirstOrder(o.commitment)), ...orders.filter((o) => !isFirstOrder(o.commitment))];
     const seen = new Set<string>();
     const out: { order: O; claim: SequencerUsageClaim }[] = [];
-    for (const order of orders) {
-        let claims: SequencerUsageClaim[];
+    for (const order of sorted) {
+        const seller = order.commitment.seller.toLowerCase();
+        if (seen.has(seller)) continue;
+        let claim: SequencerUsageClaim;
         try {
-            claims = buildUsageClaims(order.commitment, order.agreement, order.context, order.assembly);
+            claim = buildUsageClaim(order.commitment, order.agreement, order.context);
         } catch (error) {
             refuse(order, error instanceof Error ? error.message : String(error));
             continue;
         }
-        for (const claim of claims) {
-            const key = `${usageKeyId(usageClaimKindCode(claim), claim.clause_or_process)}|${order.commitment.seller.toLowerCase()}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            out.push({ order, claim });
-        }
+        seen.add(seller);
+        out.push({ order, claim });
     }
     return out;
 }
 
-/** The family a wire claim credits — `USAGE_KIND_CLAUSE`,
- *  `USAGE_KIND_PROCESS` or `USAGE_KIND_AGREEMENT` — mirroring the guest's
- *  `UsageClaimKind::code()`. */
-export function usageClaimKindCode(claim: Pick<SequencerUsageClaim, "kind">): UsageKind {
-    if ("Clause" in claim.kind) return USAGE_KIND_CLAUSE;
-    if ("Agreement" in claim.kind) return USAGE_KIND_AGREEMENT;
-    return USAGE_KIND_PROCESS;
+/** `UsageCounter.recordUse`'s arguments for `claim`, sent with the SIGNED
+ *  commitment `order` (the counter re-hashes it): the provenance's agreement,
+ *  process design and proof, or zero, zero and an empty proof. */
+export function recordUseArgs(order: Commitment, claim: SequencerUsageClaim): readonly [Commitment, Hex, Hex, Hex[]] {
+    const p = claim.provenance;
+    return p === null ? [order, ZERO_HASH, ZERO_HASH, []] : [order, p.agreement_hash, p.process_design_hash, p.inclusion_proof];
 }
 
 /**
- * Read the chain facts `buildUsageClaims` needs: the counter's two reserved
- * keys. One read per counter serves every order resolved against it.
+ * Read the chain fact `buildUsageClaim` needs: the counter's provenance leaf
+ * key. One read per counter serves every order resolved against it.
  */
 export async function fetchUsageClaimContext(
     client: PublicClient,
     usageCounter: Address,
 ): Promise<UsageClaimContext> {
-    const [provenanceLeaf, processTermsLeaf, processLeafDomain] = await Promise.all([
-        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "provenanceLeaf" }) as Promise<Hex>,
-        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "processTermsLeaf" }) as Promise<Hex>,
-        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "processLeafDomain" }) as Promise<Hex>,
+    const provenanceLeaf = await client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "provenanceLeaf" }) as Hex;
+    return { provenanceLeaf };
+}
+
+// ── Seasoning: a use not yet countable is deferred ───────────────────
+
+/** The chain facts the counter's seasoning gate reads at a count
+ *  (`UsageCounter._refusal`): the chain's time, its `seasoning()`, each
+ *  seller's `MembersRegistry.liveSince` (filed under the lowercased address;
+ *  zero or absent is no live stake), and the process design's
+ *  `ProcessRegistry.bindings(..).registeredAt` when the process design is
+ *  known. */
+export interface UsageSeasoning {
+    now: bigint;
+    seasoning: bigint;
+    liveSince: ReadonlyMap<string, bigint>;
+    processDesignRegisteredAt?: bigint;
+}
+
+/** Why a seller's count is refused today and may be accepted later. */
+export type UsageDeferralReason = "process-design-not-seasoned" | "seller-not-seasoned" | "seller-not-staked";
+
+/** A seller whose count the counter refuses today. `countableAt` is the
+ *  chain time from which the gate lets it through, when one is known; a
+ *  seller with no live stake has none, since a stake made later starts its
+ *  own wait. */
+export interface UsageDeferral {
+    seller: Address;
+    reason: UsageDeferralReason;
+    countableAt?: bigint;
+}
+
+/** Whether the counter's seasoning gates refuse `seller`'s count today, read
+ *  in the counter's own order: the process design's registration first, then
+ *  the seller's member stake. Undefined when both have stood the seasoning
+ *  time. Pure. */
+export function usageDeferral(seller: Address, s: UsageSeasoning): UsageDeferral | undefined {
+    const since = s.liveSince.get(seller.toLowerCase()) ?? 0n;
+    const designAt = s.processDesignRegisteredAt !== undefined && s.processDesignRegisteredAt !== 0n
+        ? s.processDesignRegisteredAt + s.seasoning
+        : undefined;
+    const sellerAt = since !== 0n ? since + s.seasoning : undefined;
+    if (designAt !== undefined && designAt > s.now) {
+        if (since === 0n) return { seller, reason: "process-design-not-seasoned" };
+        return { seller, reason: "process-design-not-seasoned", countableAt: sellerAt! > designAt ? sellerAt : designAt };
+    }
+    if (sellerAt === undefined) return { seller, reason: "seller-not-staked" };
+    if (sellerAt > s.now) return { seller, reason: "seller-not-seasoned", countableAt: sellerAt };
+    return undefined;
+}
+
+/** Read the facts `usageDeferral` takes, from the counter a use would be
+ *  counted by: its `seasoning()`, the members registry and process registry
+ *  it names, each seller's `liveSince`, the process design's `registeredAt`
+ *  when `processDesignHash` is given and not zero, and the latest block's
+ *  time. */
+export async function fetchUsageSeasoning(
+    client: PublicClient,
+    usageCounter: Address,
+    sellers: readonly Address[],
+    processDesignHash?: Hex,
+): Promise<UsageSeasoning> {
+    const [seasoning, members, processDesigns, block] = await Promise.all([
+        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "seasoning" }) as Promise<bigint>,
+        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "members" }) as Promise<Address>,
+        client.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "processDesigns" }) as Promise<Address>,
+        client.getBlock({ blockTag: "latest" }),
     ]);
-    return { provenanceLeaf, processTermsLeaf, processLeafDomain };
+    const unique = [...new Set(sellers.map((s) => s.toLowerCase()))] as Address[];
+    const since = await Promise.all(unique.map((seller) =>
+        client.readContract({ address: members, abi: MEMBERS_REGISTRY_ABI, functionName: "liveSince", args: [seller] }) as Promise<bigint>));
+    let processDesignRegisteredAt: bigint | undefined;
+    if (processDesignHash !== undefined && processDesignHash.toLowerCase() !== ZERO_HASH) {
+        const binding = await client.readContract({ address: processDesigns, abi: PROCESS_REGISTRY_ABI, functionName: "bindings", args: [processDesignHash] }) as readonly [Address, bigint, boolean, string];
+        processDesignRegisteredAt = BigInt(binding[1]);
+    }
+    return {
+        now: block.timestamp,
+        seasoning: BigInt(seasoning),
+        liveSince: new Map(unique.map((seller, i) => [seller, BigInt(since[i])])),
+        ...(processDesignRegisteredAt !== undefined ? { processDesignRegisteredAt } : {}),
+    };
 }

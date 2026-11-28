@@ -9,8 +9,9 @@
  *
  *   1. the direct path: each step a call to `FigaroCore`, beside it both
  *      parties attest through `AttestationCoordinator`, and each resolution
- *      counts the clause once for each seller of the process, on a
- *      `UsageCounter` bound to that Core;
+ *      records each seller of the process once on a `UsageCounter` bound to
+ *      that Core, the process's first order first, attributing the process
+ *      to the trace's process design;
  *   2. the batch path: the same steps signed under `FigaroBatchVerifier`'s
  *      domain and sent to the relay's release binary, which runs the proof
  *      program (`prover/program`, `prover/lib`) and lands each batch with
@@ -18,8 +19,8 @@
  *      clauseData hash and inclusion proof the coordinator takes, and each
  *      resolution's usage claims, one for each seller, to its usage queue.
  *
- * Every party is a fresh wallet per trace, and every trace counts its own
- * registered clause, so the traces of a wave run side by side on one chain and
+ * Every party is a fresh wallet per trace, and every trace counts under its
+ * own registered process design, so the traces of a wave run side by side on one chain and
  * each is compared alone. A wave's traces advance together, one round at a
  * time; a round applies one to three steps of each trace, cut as
  * `CoreBatchEquivalenceTest` cuts its batches, so commits and the resolution
@@ -40,11 +41,12 @@
  *     path and after every round on the batch path, and each contract's
  *     holding against the sum of the model's over the traces in flight;
  *   - events: per kind, the sequence of `OrderCommitted`, `OrderSeller`,
- *     `OrderResolved`, `ProcessResolved`, `Attestation` and `UsageRecorded`
+ *     `OrderResolved`, `ProcessResolved`, `Attestation`, `ProcessAttributed`
+ *     and `UsageRecorded`
  *     on the direct path (`FigaroCore`, `AttestationCoordinator`, its
  *     `UsageCounter`) and on the batch path (`FigaroBatchVerifier`, its
  *     `UsageCounter`), field by field;
- *   - uses: each counter's tally for the trace's clause in the period;
+ *   - uses: each counter's tally for the trace's process design in the period;
  *   - the operation stream: the entries of every `BatchOperations` log,
  *     decoded, are exactly the commits, resolutions and usage claims the
  *     trace sent, each once, in the trace's order.
@@ -55,9 +57,12 @@
  * address is read as its role in the trace; an `OrderCommitted` token is
  * checked to be the path's own token and then dropped; events are compared
  * per kind, never by log index, because a batch is one transaction and the
- * verifier orders kinds within it its own way. Nothing else is normalized: a
- * payout, a cumulative value, a count, a score or a field order that differs
- * fails the run.
+ * verifier orders kinds within it its own way. One more: a trace's
+ * `UsageRecorded` events are compared as a set without their running values,
+ * because a batch counts its attributing uses first, and each counter's end
+ * tally is compared instead. Nothing else is normalized: a payout, a
+ * cumulative value, a count, a tally or a field order that differs fails the
+ * run.
  *
  * Then a set of steps the Core refuses, drawn from the malformed operations
  * `KernelDifferentialFuzzTest` generates (the model's traces hold only valid
@@ -110,15 +115,17 @@ import {
     CORE_ABI,
     ERC20_ABI,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_CLAUSE,
     buildCommitment,
     buildDomain,
-    buildUsageClaims,
+    buildSignedClauseInclusionProof,
+    buildUsageClaim,
     computeCheckoutHash,
     computeOrderHash,
     fetchUsageClaimContext,
+    hashClauseData,
     hashResolveProcess,
     readChainTimestamp,
+    recordUseArgs,
     type Agreement,
     type Commitment,
 } from "../src/index.js";
@@ -131,7 +138,6 @@ import {
     deployBatchStack,
     loadBytecode,
     loadRuntimeBytecode,
-    loadSpecJson,
     requireAnvilBinary,
     requireSequencerBinary,
     startSequencer,
@@ -175,7 +181,7 @@ const ROLE = ["b1", "b2", "s1", "s2"] as const;
 
 
 const WALLET_CODE_ABI = parseAbi(["function approve(bytes32 digest, bytes signature) external"]);
-const CLAUSE_REGISTRY_ABI = parseAbi(["function registerClause(bytes32 clauseKey, string contentURI) external payable"]);
+const PROCESS_REGISTRY_ABI = parseAbi(["function registerProcess(bytes32 processDesignHash, string contentURI) external payable"]);
 const MEMBERS_ABI = parseAbi(["function register(string metadataURI) payable"]);
 
 /** Every event either path's contracts emit, for decoding. */
@@ -191,6 +197,7 @@ const COMPARED_KINDS = [
     "OrderResolved",
     "ProcessResolved",
     "Attestation",
+    "ProcessAttributed",
     "UsageRecorded",
 ] as const;
 /** The verifier's own batch events: a batch exists only on the batch path. */
@@ -215,6 +222,9 @@ interface OrderRec {
     clauseDataHash: Hex;
     proof: Hex[];
     contentRef: Hex;
+    /** The order's usage claim on each path: the first order of its
+     *  process names the trace's process design, every other none. */
+    claimD: SequencerUsageClaim;
     claim: SequencerUsageClaim;
 }
 
@@ -223,13 +233,14 @@ interface TraceRun {
     rows: number[][];
     parties: Party[];
     clause: Hex;
+    design: Hex;
     orders: OrderRec[]; // by the model's order index, from 1
     processOrders: Map<number, number[]>;
     processId: Record<Path, Map<number, Hex>>;
     chunks: number[][];
     resolveCount: number;
-    /** The uses the trace's resolutions count: one for each seller of each process. */
-    uses: number;
+    /** The sellers the trace's resolutions count: each seller of each process, once. */
+    counts: number;
     /** The model's row after the last step each path applied. */
     at: Record<Path, number[] | null>;
 }
@@ -292,18 +303,15 @@ function splitStream(ops: Hex): Hex[] {
             const n = read16(at);
             at += 2 + n * 252;
         } else if (tag === 0x03) {
-            at += 252 + 32;
-            const kind = Number.parseInt(ops.slice(2 + at * 2, 4 + at * 2), 16);
+            at += 252;
+            const flag = Number.parseInt(ops.slice(2 + at * 2, 4 + at * 2), 16);
             at += 1;
-            if (kind === 0x00 || kind === 0x02) {
-                at += 32;
-            } else if (kind === 0x01) {
+            if (flag === 0x01) {
                 at += 64;
                 at += 2 + read16(at) * 32;
-            } else {
-                throw new Error(`usage claim of unknown kind ${kind} at byte ${start}`);
+            } else if (flag !== 0x00) {
+                throw new Error(`usage claim of unknown flag ${flag} at byte ${start}`);
             }
-            at += 2 + read16(at) * 32;
         } else if (tag === 0x04) {
             at += 32;
             at += 2 + read16(at);
@@ -340,7 +348,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     let tokenB: Address;
     let verifier: Address;
     let counterB: Address;
-    let clauseRegistry: Address;
+    let processRegistry: Address;
     let members: Address;
     // The direct path.
     let tokenD: Address;
@@ -411,17 +419,18 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         anvil = spawn("anvil", ["--port", String(ANVIL_PORT), "--silent", "--base-fee", "0"], { stdio: "ignore" });
         if (!(await waitForRpc(RPC_URL, 30_000))) throw new Error(`anvil did not start on ${RPC_URL}`);
 
-        const specJson = loadSpecJson("figaro-modalities");
+        // Each trace registers a process design of its own below; the
+        // harness's own is not used.
         const stack = await deployBatchStack(
             publicClient,
             deployerWallet,
-            { specJson, clauseKey: keccak256(stringToHex(specJson)) },
-            [7n * 24n * 3600n],
+            keccak256(stringToHex("traces-e2e harness process design")),
+            7n * 24n * 3600n,
         );
         tokenB = stack.tokenAddress;
         verifier = stack.batchVerifierAddress;
         counterB = stack.usageCounterAddress;
-        clauseRegistry = stack.clauseRegistryAddress;
+        processRegistry = stack.processRegistryAddress;
         members = stack.membersAddress;
 
         // The direct path's own stack, on the same registries and in the same
@@ -433,27 +442,27 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             ["constructor(address _core)"],
             [core],
         );
-        const periodEnd = (await publicClient.readContract({
-            address: counterB,
-            abi: USAGE_COUNTER_ABI,
-            functionName: "periodEnd",
-            args: [0n],
-        })) as bigint;
+        // The direct counter's periods are the batch counter's, and like it
+        // it waits no seasoning time.
+        const [genesis, periodLength] = await Promise.all([
+            publicClient.readContract({ address: counterB, abi: USAGE_COUNTER_ABI, functionName: "genesis" }),
+            publicClient.readContract({ address: counterB, abi: USAGE_COUNTER_ABI, functionName: "periodLength" }),
+        ]);
         counterD = await deploy(
             "UsageCounter.sol/UsageCounter.json",
             [
-                "constructor(address _core, address _members, address _clauses, address _assemblies, address _agreements, address _batchVerifier, uint64 _minSellers, uint64[] _periodEnd)",
+                "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _minSellers, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
             ],
             [
                 core,
                 members,
-                clauseRegistry,
-                stack.registries.assemblies,
-                stack.registries.agreements,
+                processRegistry,
                 // No batch verifier hands this counter a batch: an address that never calls.
                 "0x000000000000000000000000000000000000dEaD",
                 1n,
-                [periodEnd],
+                0n,
+                genesis,
+                periodLength,
             ],
         );
         claimContext = await fetchUsageClaimContext(publicClient, counterB);
@@ -554,6 +563,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 { clause: run.clause, data: { trace: run.t, order: oid } },
                 { clause: keccak256(stringToHex(`traces-e2e other clause ${run.t}`)), data: { order: oid } },
             ],
+            provenance: { agreementHash: keccak256(stringToHex(`traces-e2e agreement ${run.t}`)), processDesignHash: run.design },
         };
         const deadline = (await readChainTimestamp(publicClient)) + 24n * 3600n;
         const params = (token: Address, processId: Hex) => ({
@@ -569,18 +579,18 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         });
         const direct = buildCommitment(params(tokenD, root ? ZERO_ID : run.processId.direct.get(pid)!), buildDomain(CHAIN_ID, core));
         const batch = buildCommitment(params(tokenB, root ? ZERO_ID : run.processId.batch.get(pid)!), buildDomain(CHAIN_ID, verifier));
-        const claim = buildUsageClaims(batch.commitment, agreement, claimContext).find(
-            (c) => c.clause_or_process.toLowerCase() === run.clause.toLowerCase(),
-        )!;
-        const clauseDataHash = (claim.kind as { Clause: { clause_data_hash: Hex } }).Clause.clause_data_hash;
+        // The attested clause's fingerprint and its leaf's proof under the signed root.
+        const clauseDataHash = hashClauseData(agreement.clauses[0]);
         const order: OrderRec = {
             d: direct.commitment,
             b: batch.commitment,
             clauseDataHash,
-            proof: claim.inclusion_proof,
+            proof: buildSignedClauseInclusionProof(agreement, run.clause).proof,
             contentRef: keccak256(stringToHex(`traces-e2e content ${run.t} ${oid}`)),
-            claim,
+            claimD: buildUsageClaim(direct.commitment, agreement, claimContext),
+            claim: buildUsageClaim(batch.commitment, agreement, claimContext),
         };
+        expect(order.claim.provenance !== null, `trace ${run.t}: only a process's first order names its process design`).toBe(root);
         run.orders.push(order);
         if (!run.processOrders.has(pid)) run.processOrders.set(pid, []);
         run.processOrders.get(pid)!.push(oid);
@@ -651,7 +661,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         return { orderHashB };
     }
 
-    async function resolveStep(run: TraceRun, row: number[]): Promise<{ processIdB: Hex; uses: number }> {
+    async function resolveStep(run: TraceRun, row: number[]): Promise<{ processIdB: Hex; counts: number }> {
         const pid = row[C_PID];
         const oids = run.processOrders.get(pid)!;
         const buyer = run.parties[row[C_BUYER]];
@@ -659,9 +669,10 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         const listB = oids.map((o) => run.orders[o - 1].b);
         const runningTotal = BigInt(row[C_CUMULATIVE]);
 
-        // A use is one seller of one process, so the clause is claimed through
-        // the first order of each seller, in the orders' commit sequence: the
-        // process's first order and every later order of another seller.
+        // A seller of a process counts once, so each seller is claimed through
+        // its first order, in the orders' commit sequence: the process's first
+        // order, which attributes the process, and every later order of
+        // another seller.
         const sellers = new Set<string>();
         const claimable = oids
             .map((o) => run.orders[o - 1])
@@ -672,10 +683,10 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 return true;
             });
 
-        // The direct path: the buyer's call, then the clause counted for each seller.
+        // The direct path: the buyer's call, then each seller counted.
         await send(buyer, core, CORE_ABI, "resolveProcess", [run.processId.direct.get(pid)!, listD]);
         for (const order of claimable) {
-            await send(null, counterD, USAGE_COUNTER_ABI, "recordClauseUsage", [order.d, run.clause, order.clauseDataHash, order.proof]);
+            await send(null, counterD, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(order.d, order.claimD)]);
         }
 
         // The batch path: the buyer's signature, or bytes its wallet code validates.
@@ -709,19 +720,21 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             expectEntry(
                 run.t,
                 "claim",
-                concat([
-                    "0x03",
-                    packCommitment(order.b),
-                    run.clause,
-                    "0x00",
-                    order.clauseDataHash,
-                    u16(order.proof.length),
-                    ...order.proof,
-                ]),
+                order.claim.provenance === null
+                    ? concat(["0x03", packCommitment(order.b), "0x00"])
+                    : concat([
+                        "0x03",
+                        packCommitment(order.b),
+                        "0x01",
+                        order.claim.provenance.agreement_hash,
+                        order.claim.provenance.process_design_hash,
+                        u16(order.claim.provenance.inclusion_proof.length),
+                        ...order.claim.provenance.inclusion_proof,
+                    ]),
             );
         }
-        run.uses += claimable.length;
-        return { processIdB, uses: claimable.length };
+        run.counts += claimable.length;
+        return { processIdB, counts: claimable.length };
     }
 
     // ── The checks ────────────────────────────────────────────────────────
@@ -828,9 +841,20 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                     owner = lab(a.orderHash, "order hash");
                     fields = [owner, lab(a.processId, "process id"), lab(a.attester, "party"), a.clauseId, a.stage, a.contentRef];
                     break;
-                case "UsageRecorded":
+                case "ProcessAttributed":
                     owner = lab(a.processId, "process id");
-                    fields = [a.kind, a.clauseOrProcess, a.period, owner, lab(a.seller, "party"), a.c, a.d, a.score];
+                    fields = [owner, a.processDesignHash];
+                    break;
+                case "UsageRecorded":
+                    // The running c, d and score are left out: a batch counts its
+                    // attributing uses first (prover/lib/src/kernel.rs
+                    // apply_usage_claims), so when two processes of one trace land
+                    // in one batch their sellers are counted in another order than
+                    // the direct path's, and the running values differ on the way.
+                    // What each count counted is compared here, and where the
+                    // counts end is compared by each counter's tally below.
+                    owner = lab(a.processId, "process id");
+                    fields = [a.processDesignHash, a.period, owner, lab(a.seller, "party")];
                     break;
                 default:
                     throw new Error(`events: ${name} from ${log.address} is an event this test does not list`);
@@ -848,25 +872,27 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         const all: TraceRun[] = [];
         let steps = 0;
         let rounds = 0;
-        let usesExpected = 0;
+        let countsExpected = 0;
 
         for (let w = 0; w < fixture.traceCount; w += WAVE) {
             const wave: TraceRun[] = [];
             for (let t = w; t < Math.min(w + WAVE, fixture.traceCount); t++) {
                 const clause = keccak256(stringToHex(`traces-e2e clause ${t}`));
-                await send(null, clauseRegistry, CLAUSE_REGISTRY_ABI, "registerClause", [clause, `ipfs://traces-e2e-${t}`]);
+                const design = keccak256(stringToHex(`traces-e2e process design ${t}`));
+                await send(null, processRegistry, PROCESS_REGISTRY_ABI, "registerProcess", [design, `ipfs://traces-e2e-${t}`]);
                 const rows = fixture.traces[t].rows;
                 wave.push({
                     t,
                     rows,
                     parties: await newParties(String(t), initial),
                     clause,
+                    design,
                     orders: [],
                     processOrders: new Map(),
                     processId: { direct: new Map(), batch: new Map() },
                     chunks: cut(t, rows.length),
                     resolveCount: 0,
-                    uses: 0,
+                    counts: 0,
                     at: { direct: null, batch: null },
                 });
             }
@@ -888,7 +914,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                         if (row[C_ACTION] === 2) {
                             const resolved = await resolveStep(run, row);
                             resolutions.add(resolved.processIdB.toLowerCase());
-                            usesExpected += resolved.uses;
+                            countsExpected += resolved.counts;
                         } else {
                             commits.add((await commitStep(run, j, landSentSoFar)).orderHashB.toLowerCase());
                         }
@@ -912,8 +938,8 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         for (const claim of claimsToSend) await relay.submitUsageClaim(claim);
         claimsSent += claimsToSend.length;
         claimsToSend = [];
-        expect(claimsSent).toBe(usesExpected);
-        await waitForUses(usesExpected);
+        expect(claimsSent).toBe(countsExpected);
+        await waitForUses(countsExpected);
 
         // ── Events, per trace and per kind ──
         const toBlock = await publicClient.getBlockNumber();
@@ -926,6 +952,8 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 if (!m.has(key)) m.set(key, []);
                 m.get(key)!.push(e.record);
             }
+            // The counts of a trace are compared as a set: see `normalize`.
+            for (const [key, records] of m) if (key.endsWith("/UsageRecorded")) records.sort();
             return m;
         };
         const d = byTraceKind(direct);
@@ -940,17 +968,18 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             }
             expect(d.get(`${run.t}/OrderCommitted`)!.length, `trace ${run.t}: one OrderCommitted per commit`).toBe(commitsInTrace);
             expect(d.get(`${run.t}/ProcessResolved`)!.length, `trace ${run.t}: one ProcessResolved per resolution`).toBe(resolvesInTrace);
-            expect(d.get(`${run.t}/UsageRecorded`)!.length, `trace ${run.t}: one use for each seller of each resolved process`).toBe(run.uses);
-            expect(run.uses, `trace ${run.t}: at least one use per resolution`).toBeGreaterThanOrEqual(resolvesInTrace);
+            expect(d.get(`${run.t}/ProcessAttributed`)!.length, `trace ${run.t}: one attribution per resolved process`).toBe(resolvesInTrace);
+            expect(d.get(`${run.t}/UsageRecorded`)!.length, `trace ${run.t}: one count for each seller of each resolved process`).toBe(run.counts);
+            expect(run.counts, `trace ${run.t}: at least one seller per resolution`).toBeGreaterThanOrEqual(resolvesInTrace);
 
-            // ── Uses: each counter's tally for the trace's clause ──
+            // ── Uses: each counter's tally for the trace's process design ──
             const [tallyD, tallyB] = await Promise.all(
                 [counterD, counterB].map((counter) =>
-                    publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "accrualOf", args: [USAGE_KIND_CLAUSE, run.clause, 0] }),
+                    publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "accrualOf", args: [run.design, 0] }),
                 ),
             );
-            expect(tallyB, `uses: the tally of trace ${run.t}'s clause`).toEqual(tallyD);
-            expect((tallyD as readonly bigint[])[0]).toBe(BigInt(run.uses));
+            expect(tallyB, `uses: the tally of trace ${run.t}'s process design`).toEqual(tallyD);
+            expect((tallyD as readonly bigint[])[0], `trace ${run.t}: one use per resolved process`).toBe(BigInt(resolvesInTrace));
 
             // ── Final tokens: the model's, on both paths ──
             for (const p of ["direct", "batch"] as const) {

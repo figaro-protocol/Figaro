@@ -31,8 +31,8 @@ pragma solidity 0.8.26;
 ///
 ///         WITHDRAW GATE (commits == resolves): the registering wallet should not
 ///         withdraw while processes composed from the clause are in
-///         flight. The usage count lives in the indexer — the same count
-///         the designer rewards pay on — so the gate is advisory: the SDK derives
+///         flight. The in-flight count lives in the indexer, so the gate is
+///         advisory: the SDK derives
 ///         it and the frontend offers no reclaim while an open trade this wallet witnessed composes it, or while the gate cannot be read.
 ///         `withdrawDeposit` checks none of it; the contract cannot hold the count: FigaroCore is frozen
 ///         and carries no composition provenance, so there is no on-chain
@@ -41,9 +41,10 @@ pragma solidity 0.8.26;
 ///         Clauses anchor the off-chain vocabulary used by checkoutHash
 ///         pre-images, AttestationCoordinator attestations, and mechanism
 ///         modules: an agreement's leaf carries the clause key. Neither
-///         path of the Core reads this registry; a registration is what a
-///         reader discovers a clause by, and what the designer's reward
-///         requires of a counted use.
+///         path of the Core reads this registry, and no reward does: a
+///         clause earns nothing from the designers' reserve, which pays
+///         process designs alone (`UsageCounter`). A registration is what a
+///         reader discovers a clause by, and its stake is its listing price.
 ///
 ///         Registration is permissionless and first-write-wins on the key —
 ///         anyone can register a clause, and the first registrant of a key is
@@ -58,10 +59,8 @@ pragma solidity 0.8.26;
 ///         and never will be — grouping is a READER concern (the drawer's
 ///         headings), derived from the spec, never stored.
 ///
-///         There is NO reward tag either. The 600M reward is UNIFORM:
-///         every clause's, registered agreement's and assembly's score is
-///         its real usage alone, with no category, tag, or weight — so the
-///         registry stores no incentive input.
+///         There is NO reward tag either: the registry stores no incentive
+///         input.
 ///
 /// @dev Storage is the dedup guard (has this key been registered?) and the
 ///      stake state per key; everything else is the event.

@@ -18,32 +18,27 @@
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Find every batch the verifier landed with no use counted, and the claims
 and uses it carried. The verifier resolves a batch whose call to
-<code>UsageCounter</code> reverts whole (a period boundary crossed in flight, the last
-period closed (<code>AccrualClosed</code>), a provenance mismatch) and emits
-<code>BatchAccrualSkipped(batchId, reason)</code> (<code>docs/DESIGN_DECISIONS.md</code> § 19).
-A call its submitter starved of gas is never among them: the verifier
-reverts that batch whole (<code>AccrualStarvedOfGas</code>), so it lands nothing and
-no log of it exists. In the same transaction it logs the
-batch's operation stream in <code>BatchOperations(batchId, …)</code>, however the call
-reached it, and the stream carries each usage claim whole
-(<code>usageClaimsOfOperationStream</code>). So the answer is read from the
-verifier's logs alone: no transaction is read, and a <code>settleBatch</code> call
-made through another contract is read as a direct one is.</p>
+<code>UsageCounter</code> reverts whole (a period boundary crossed in flight, no
+period open yet (<code>AccrualNotOpen</code>) or the last one closed (<code>AccrualClosed</code>),
+a provenance leaf mismatch) and emits <code>BatchAccrualSkipped(batchId, reason)</code> (<code>docs/DESIGN_DECISIONS.md</code> § 19). A call its submitter starved
+of gas is never among them: the verifier reverts that batch whole
+(<code>AccrualStarvedOfGas</code>), so it lands nothing and no log of it exists. In
+the same transaction it logs the batch's operation stream in
+<code>BatchOperations(batchId, …)</code>, however the call reached it, and the stream
+carries each usage claim whole (<code>usageClaimsOfOperationStream</code>). So the
+answer is read from the verifier's logs alone: no transaction is read, and
+a <code>settleBatch</code> call made through another contract is read as a direct one
+is.</p>
 <p>Each use stays uncounted and a later batch may prove it again while a
 period is open; <code>reason</code> tells the caller whether sending again can work
 (<code>AccrualClosed</code> is final). Anyone can send each claim in <code>carried.claims</code>
 again with <code>SequencerClient.submitUsageClaim</code>, without the agreement.
 <code>carried.uses</code> are the uses the guest derives from those claims
-(<code>apply_usage_claims</code>, prover/lib/src/kernel.rs): one per
-(kind, key, process, seller), in claim order, a root order's
-process id derived under the verifier's EIP-712 domain (the client's chain
-id and <code>batchVerifier</code>); the proof binds them to the <code>settleBatch</code>
-argument. A use the counter skips one by one inside a call that does not
-revert (an unstaked seller, a key without a live registration, a seller of
-a process already counted, a process already a use of its process design in
-an earlier period) emits no event, and this reader does not see it;
-<code>UsageCounter.sellerCounted</code> answers for the seller, and
-<code>UsageCounter.processCounted</code>, with its period, for the process.</p>
+(<code>batchUsesOf</code>). A use the counter skips one by one inside a call that does
+not revert (a seller or a process design not live or not yet seasoned, a
+seller of a process already counted, a process already a use in an earlier
+period, a process not yet attributed) emits no event, and this reader does
+not see it; <code>UsageCounter.sellerCounted</code> and <code>processUse</code> answer for it.</p>
 <p><code>fromBlock</code> is required: a scan of a deployment starts at its
 <code>FigaroDeploymentRecord.deploymentBlock</code>. The node is asked for the two
 events only. A failed read throws, as every bulk reader of this SDK does
@@ -61,7 +56,7 @@ stream layout this SDK does not read, never a batch that carried nothing.</p>
 <li><span><span class="tsd-kind-parameter">params</span>: <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">chunkSize</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">bigint</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">fromBlock</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">bigint</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">toBlock</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">bigint</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;latest&quot;</span> <span class="tsd-signature-symbol">}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/index.SkippedBatch.html" class="tsd-signature-type tsd-kind-interface">SkippedBatch</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/rpgf/index.ts#L425">rpgf/index.ts:425</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/rpgf/index.ts#L493">rpgf/index.ts:493</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

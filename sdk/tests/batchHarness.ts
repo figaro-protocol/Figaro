@@ -1,9 +1,9 @@
 /**
  * The batch-path harness shared by the relay's chain-touching suites
  * (`batch-e2e.test.ts`, `batch-revoke-e2e.test.ts`): the chain probe, the
- * stack deployment (MockERC20, MockSP1Verifier, ClauseRegistry with one
- * clause registered, FigaroCore, MembersRegistry, ProcessRegistry,
- * UsageCounter, FigaroBatchVerifier), and the relay's process management.
+ * stack deployment (MockERC20, MockSP1Verifier, FigaroCore, MembersRegistry,
+ * ProcessRegistry with one process design registered, UsageCounter,
+ * FigaroBatchVerifier), and the relay's process management.
  *
  * Requires Anvil at http://127.0.0.1:8545 (or at `ANVIL_URL`) and the release
  * sequencer binary at prover/target/release/sequencer
@@ -13,9 +13,7 @@
 import { expect } from "vitest";
 import {
     getContractAddress,
-    keccak256,
     parseAbi,
-    stringToHex,
     type Address,
     type Hex,
     type PublicClient,
@@ -124,32 +122,42 @@ export const MOCK_ERC20_ABI = parseAbi([
 
 export interface BatchStack {
     tokenAddress: Address;
-    clauseRegistryAddress: Address;
+    processRegistryAddress: Address;
     batchVerifierAddress: Address;
     usageCounterAddress: Address;
     membersAddress: Address;
-    registries: { clauses: Address; assemblies: Address; agreements: Address; members: Address };
+    registries: RelayRegistries;
+}
+
+/** The two registries the relay's usage-claim pre-filter reads: a seller's
+ *  member stake and its start, a process design's stake and its
+ *  registration time. */
+export interface RelayRegistries {
+    processDesigns: Address;
+    members: Address;
 }
 
 type Wallet = WalletClient<Transport, Chain, Account>;
 
 /**
- * Deploy the batch-path stack from `deployerWallet` and register `clause` on
- * the ClauseRegistry under the key of its spec bytes. The verifier reads no
- * registry; the registration is for `UsageCounter`, which counts a use of a
- * clause only while the clause is registered. The deployer must be dedicated to this call: the
- * counter and the verifier reference each other, so the verifier's address is
- * predicted from the deployer's nonce, and any other transaction from the same
- * account landing in between makes the prediction wrong.
+ * Deploy the batch-path stack from `deployerWallet` and register
+ * `processDesignHash` on the ProcessRegistry, the deployer its designer. The
+ * verifier reads no registry; the registration is for `UsageCounter`, which
+ * counts a use only under a registered process design. The counter is
+ * deployed with no seasoning time, so a seller counts as soon as it holds a
+ * member stake: the seasoning rule's own behavior is proven in
+ * UsageCounterTest. The deployer must be dedicated to this call: the counter
+ * and the verifier reference each other, so the verifier's address is
+ * predicted from the deployer's nonce, and any other transaction from the
+ * same account landing in between makes the prediction wrong.
  */
 export async function deployBatchStack(
     publicClient: PublicClient,
     deployerWallet: Wallet,
-    clause: { specJson: string; clauseKey: Hex },
-    /** The counter's period ends, in seconds after the chain's clock at the
-     *  counter's deployment, strictly ascending. One period, ending an hour
-     *  later, when omitted. */
-    periodEndsAfter: readonly bigint[] = [3600n],
+    processDesignHash: Hex,
+    /** The length of every period, in seconds; period 0 opens at the chain's
+     *  clock when the counter is deployed. An hour when omitted. */
+    periodLength = 3600n,
 ): Promise<BatchStack> {
     const deployer = deployerWallet.account.address;
 
@@ -180,44 +188,7 @@ export async function deployBatchStack(
     });
     const mockVerifierAddress = verifierReceipt.contractAddress!;
 
-    // ── Deploy ClauseRegistry + register the clause ─────────
-
-    const CLAUSE_REGISTRY_DEPLOY_ABI = parseAbi([
-        "constructor(uint256 _registrationDeposit)",
-        "function registerClause(bytes32 clauseKey, string contentURI) external payable",
-        "function registered(bytes32 clauseKey) view returns (bool)",
-    ]);
-    const registryBytecode = loadBytecode("ClauseRegistry.sol/ClauseRegistry.json");
-    const regHash = await deployerWallet.deployContract({
-        abi: CLAUSE_REGISTRY_DEPLOY_ABI,
-        bytecode: registryBytecode,
-        args: [0n], // zero-deposit registry keeps the e2e's value legs about bonds only
-    });
-    const regReceipt = await publicClient.waitForTransactionReceipt({ hash: regHash });
-    const clauseRegistryAddress = regReceipt.contractAddress!;
-
-    // Register the clause under its key, the hash of the canonical spec
-    // without `block`: the counter credits a usage claim on it only while
-    // it is registered.
-    expect(keccak256(stringToHex(clause.specJson))).toBe(clause.clauseKey);
-    await deployerWallet
-        .writeContract({
-            address: clauseRegistryAddress,
-            abi: CLAUSE_REGISTRY_DEPLOY_ABI,
-            functionName: "registerClause",
-            args: [clause.clauseKey, "ipfs://spec"],
-        })
-        .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-    const registered = await publicClient.readContract({
-        address: clauseRegistryAddress,
-        abi: CLAUSE_REGISTRY_DEPLOY_ABI,
-        functionName: "registered",
-        args: [clause.clauseKey],
-    });
-    expect(registered).toBe(true);
-
-    // ── Deploy the RPGF counter the verifier writes through ──
+    // ── Deploy the registries and the counter the verifier writes through ──
     // The two reference each other, so the verifier's address is predicted
     // from the deployer nonce and asserted after — the same dance the
     // deploy scripts perform.
@@ -239,28 +210,35 @@ export async function deployBatchStack(
         await publicClient.waitForTransactionReceipt({ hash: membersHash })
     ).contractAddress!;
 
-    // The counter gates accrual on LIVE registration of each kind's own
-    // registry, so it takes the clause, assembly and agreement registries.
-    // The clause under test is already registered in clauseRegistryAddress
-    // above; assemblies and agreements play no part in this fixture, so an
-    // empty zero-deposit registry of each satisfies the constructor's
-    // nonzero check.
+    // A zero-stake registry keeps the e2e's value legs about bonds only.
+    const PROCESS_REGISTRY_DEPLOY_ABI = parseAbi([
+        "constructor(uint256 _registrationDeposit)",
+        "function registerProcess(bytes32 processDesignHash, string contentURI) external payable",
+        "function bindings(bytes32 processDesignHash) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
+    ]);
     const processRegistryHash = await deployerWallet.deployContract({
-        abi: parseAbi(["constructor(uint256 _registrationDeposit)"]),
+        abi: PROCESS_REGISTRY_DEPLOY_ABI,
         bytecode: loadBytecode("ProcessRegistry.sol/ProcessRegistry.json"),
         args: [0n],
     });
     const processRegistryAddress = (
         await publicClient.waitForTransactionReceipt({ hash: processRegistryHash })
     ).contractAddress!;
-    const agreementRegistryHash = await deployerWallet.deployContract({
-        abi: parseAbi(["constructor(uint256 _registrationDeposit)"]),
-        bytecode: loadBytecode("AgreementRegistry.sol/AgreementRegistry.json"),
-        args: [0n],
+    await deployerWallet
+        .writeContract({
+            address: processRegistryAddress,
+            abi: PROCESS_REGISTRY_DEPLOY_ABI,
+            functionName: "registerProcess",
+            args: [processDesignHash, "ipfs://process-design"],
+        })
+        .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
+    const [registeredBy] = await publicClient.readContract({
+        address: processRegistryAddress,
+        abi: PROCESS_REGISTRY_DEPLOY_ABI,
+        functionName: "bindings",
+        args: [processDesignHash],
     });
-    const agreementRegistryAddress = (
-        await publicClient.waitForTransactionReceipt({ hash: agreementRegistryHash })
-    ).contractAddress!;
+    expect(registeredBy.toLowerCase()).toBe(deployer.toLowerCase());
 
     const chainNow = await readChainTimestamp(publicClient);
     const deployerNonce = await publicClient.getTransactionCount({
@@ -273,24 +251,24 @@ export async function deployBatchStack(
 
     const usageCounterHash = await deployerWallet.deployContract({
         abi: parseAbi([
-            "constructor(address _core, address _members, address _clauses, address _assemblies, address _agreements, address _batchVerifier, uint64 _minSellers, uint64[] _periodEnd)",
+            "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _minSellers, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
         ]),
         bytecode: loadBytecode("UsageCounter.sol/UsageCounter.json"),
         args: [
             coreAddress,
             membersAddress,
-            clauseRegistryAddress,
             processRegistryAddress,
-            agreementRegistryAddress,
             predictedVerifier,
             // minSellers = 1: this fixture drives ONE seller end to end and
             // proves the bridge's plumbing; the floor's own behavior is
-            // proven in UsageCounterTest's floor clause and driven at the
-            // mainnet value by rpgf-rewards.devnet.spec.ts.
+            // proven in UsageCounterTest's floor clause.
             1n,
-            // Each period ends at its offset after the chain's clock, which
-            // UsageCounter compares against block.timestamp.
-            periodEndsAfter.map((after) => chainNow + after),
+            // No seasoning: a stake counts as soon as it is live.
+            0n,
+            // Period 0 opens at the chain's clock, which UsageCounter
+            // compares against block.timestamp.
+            chainNow,
+            periodLength,
         ],
     });
     const usageCounterAddress = (
@@ -332,14 +310,12 @@ export async function deployBatchStack(
 
     return {
         tokenAddress,
-        clauseRegistryAddress,
+        processRegistryAddress,
         batchVerifierAddress,
         usageCounterAddress,
         membersAddress,
         registries: {
-            clauses: clauseRegistryAddress,
-            assemblies: processRegistryAddress,
-            agreements: agreementRegistryAddress,
+            processDesigns: processRegistryAddress,
             members: membersAddress,
         },
     };
@@ -386,7 +362,7 @@ function embeddedVkey(): Hex {
 export interface RelayConfig {
     batchVerifierAddress: Address;
     usageCounterAddress: Address;
-    registries: { clauses: Address; assemblies: Address; agreements: Address; members: Address };
+    registries: RelayRegistries;
     /** The relay's signing key (it sends settleBatch). */
     privateKey: Hex;
     port: number;
@@ -407,14 +383,13 @@ export function startSequencer(
             // The RPGF counter the sequencer reads the open period and the
             // provenance leaf from.
             USAGE_COUNTER_ADDRESS: relay.usageCounterAddress,
-            // The registry addresses the usage-claim PRE-FILTER eth-calls
-            // (live-deposit / live-stake gates). Left unset they
-            // default to address(0), every read fails, and each claim is
-            // dropped "conservatively" — the batch resolves with EMPTY accruals
-            // and the counter credits nothing, silently (056365a6).
-            CLAUSE_REGISTRY_ADDRESS: relay.registries.clauses,
-            PROCESS_REGISTRY_ADDRESS: relay.registries.assemblies,
-            AGREEMENT_REGISTRY_ADDRESS: relay.registries.agreements,
+            // The two registries the usage-claim PRE-FILTER eth-calls: a
+            // process design's live, seasoned registration and a seller's
+            // live, seasoned member stake. Left unset they default to
+            // address(0), every read fails, and each claim is dropped — the
+            // batch resolves with EMPTY accruals and the counter counts
+            // nothing, silently.
+            PROCESS_REGISTRY_ADDRESS: relay.registries.processDesigns,
             MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
             // FigaroCore uses this as the EIP-712 verifyingContract.
             // For the batch path, it must be the batch verifier address.

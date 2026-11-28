@@ -889,15 +889,15 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
     );
 }
 
-// ── Agreement and assembly claims against the SDK's vectors ───────
+// ── First orders' claims against the SDK's vectors ───────────────
 //
 // Each agreement of `test/fixtures/assembly-vectors.json` is
-// instantiated as one order whose agreement carries the agreement's
+// instantiated as one first order whose agreement carries the agreement's
 // provenance leaf (as the lone leaf, so the inclusion proof is empty), then
-// committed, resolved and claimed for its agreement (kind 2) and its
-// assembly (kind 1) with the SDK's frozen membership proof.
+// committed, resolved and claimed with the provenance the SDK froze: the
+// use names the process design.
 
-fn assembly_vectors() -> serde_json::Value {
+fn process_design_vectors() -> serde_json::Value {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.pop();
@@ -958,163 +958,52 @@ fn claims_batch(ops: Vec<KernelOp>, claims: Vec<UsageClaim>) -> BatchInput {
     }
 }
 
-fn kind2(order: &Commitment, entry: &serde_json::Value) -> UsageClaim {
+/// A first order's claim with the provenance a vector's agreement froze.
+fn first_order_claim(order: &Commitment, entry: &serde_json::Value) -> UsageClaim {
     UsageClaim {
         order: order.clone(),
-        clause_or_process: hex32(&entry["agreementHash"]),
-        kind: UsageClaimKind::Agreement {
+        provenance: Some(UsageProvenance {
+            agreement_hash: hex32(&entry["provenance"]["agreementHash"]),
             process_design_hash: hex32(&entry["provenance"]["processDesignHash"]),
-        },
-        inclusion_proof: vec![],
+            inclusion_proof: vec![],
+        }),
     }
-}
-
-fn kind1(
-    order: &Commitment,
-    composition: B256,
-    agreement_hash: B256,
-    agreement_content_hash: B256,
-    proof: Vec<B256>,
-) -> UsageClaim {
-    UsageClaim {
-        order: order.clone(),
-        clause_or_process: composition,
-        kind: UsageClaimKind::Process {
-            agreement_hash,
-            agreement_content_hash,
-            membership_proof: proof,
-        },
-        inclusion_proof: vec![],
-    }
-}
-
-fn proof_list(v: &serde_json::Value) -> Vec<B256> {
-    v.as_array().expect("proof").iter().map(hex32).collect()
 }
 
 #[test]
-fn every_vector_agreement_credits_its_agreement_and_its_assembly() {
-    let fx = assembly_vectors();
+fn every_vector_agreement_s_first_order_names_its_process_design() {
+    let fx = process_design_vectors();
     let mut salt = 1000u64;
-    for assembly in fx["assemblies"].as_array().unwrap() {
-        let composition = hex32(&assembly["processDesignHash"]);
-        for entry in assembly["agreements"].as_array().unwrap() {
+    for design in fx["assemblies"].as_array().unwrap() {
+        let process_design_hash = hex32(&design["processDesignHash"]);
+        for entry in design["agreements"].as_array().unwrap() {
             salt += 1;
             let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), salt);
-            let claims = vec![
-                kind2(&order, entry),
-                kind1(
-                    &order,
-                    composition,
-                    hex32(&entry["agreementHash"]),
-                    hex32(&entry["agreementContentHash"]),
-                    proof_list(&entry["membershipProof"]),
-                ),
-            ];
-            let (_, _, events) = run_both(&claims_batch(ops, claims))
-                .unwrap_or_else(|e| panic!("{} {}: {e}", assembly["label"], entry["id"]));
-            let mut got: Vec<(B256, u8)> = events
-                .uses
-                .iter()
-                .map(|u| (u.clause_or_process, u.kind))
-                .collect();
-            got.sort();
-            let mut want = vec![
-                (hex32(&entry["agreementHash"]), USAGE_KIND_AGREEMENT),
-                (composition, USAGE_KIND_PROCESS),
-            ];
-            want.sort();
-            assert_eq!(got, want);
+            let (_, _, events) =
+                run_both(&claims_batch(ops, vec![first_order_claim(&order, entry)]))
+                    .unwrap_or_else(|e| panic!("{} {}: {e}", design["label"], entry["id"]));
+            assert_eq!(events.uses.len(), 1);
+            assert_eq!(events.uses[0].process_design_hash, process_design_hash);
+            assert_eq!(events.uses[0].seller, SELLER1);
         }
     }
 }
 
-/// An agreement's membership proof taken from another assembly that holds
-/// the same agreement opens nothing under the claimed root.
+/// A first order's claim naming another agreement of the same process
+/// design than the one its provenance leaf names derives other bytes and
+/// opens nothing.
 #[test]
-fn a_vector_membership_proof_from_another_assembly_is_refused() {
-    let fx = assembly_vectors();
-    let assemblies = fx["assemblies"].as_array().unwrap();
-    // `two-entries` agreement-1 and `one-entry` agreement-0 both bind the one-clause agreement.
-    let two = &assemblies[1];
-    let one = &assemblies[0];
-    let entry = &two["agreements"][1];
-    assert_eq!(
-        entry["agreementHash"],
-        one["agreements"][0]["agreementHash"]
-    );
-    let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), 1);
-    let claim = kind1(
-        &order,
-        hex32(&two["processDesignHash"]),
-        hex32(&entry["agreementHash"]),
-        hex32(&one["agreements"][0]["agreementContentHash"]),
-        proof_list(&one["agreements"][0]["membershipProof"]),
-    );
-    match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// A kind-2 claim naming the wrong agreementHash against a vector's
-/// provenance leaf derives other bytes and opens nothing.
-#[test]
-fn a_vector_agreement_claim_with_the_wrong_agreement_hash_is_refused() {
-    let fx = assembly_vectors();
+fn a_vector_claim_with_the_wrong_agreement_hash_is_refused() {
+    let fx = process_design_vectors();
     let entry = &fx["assemblies"][2]["agreements"][2];
     let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), 1);
-    let mut claim = kind2(&order, entry);
-    claim.clause_or_process = hex32(&fx["assemblies"][2]["agreements"][0]["agreementHash"]);
+    let mut claim = first_order_claim(&order, entry);
+    if let Some(p) = claim.provenance.as_mut() {
+        p.agreement_hash = hex32(&fx["assemblies"][2]["agreements"][0]["agreementHash"]);
+    }
     match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
         Err(KernelError::UsageInvalidInclusionProof) => {}
         other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The vector's terms leaf IS a leaf of its assembly root — its sorted-pair
-/// proof opens — yet an assembly claim passing it as an agreement (the
-/// terms key as agreementHash, the terms bytes' hash as the order-entry content) is
-/// refused by its key: the terms leaf is not an agreement.
-#[test]
-fn the_vector_terms_leaf_never_passes_as_an_agreement() {
-    let fx = assembly_vectors();
-    let assembly = &fx["assemblies"][2];
-    let composition = hex32(&assembly["processDesignHash"]);
-    let terms = &assembly["terms"];
-    let terms_leaf = hex32(&terms["leaf"]);
-
-    // The terms leaf's proof: its sibling is the agreement whose proof
-    // begins with the terms leaf; the rest of that agreement's path follows.
-    let sibling = assembly["agreements"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| hex32(&s["membershipProof"][0]) == terms_leaf)
-        .expect("an agreement pairs with the terms leaf");
-    let mut proof = vec![hex32(&sibling["leaf"])];
-    proof.extend(proof_list(&sibling["membershipProof"]).into_iter().skip(1));
-    assert!(
-        figaro_kernel::merkle::verify_inclusion(&proof, composition, terms_leaf),
-        "the terms leaf is a leaf of the root"
-    );
-
-    let terms_key = hex32(&terms["leafKey"]);
-    let bytes = figaro_kernel::kernel::provenance_leaf_bytes(&terms_key, &composition);
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(keccak256(b"figaro-agreement-provenance").as_slice());
-    preimage[32..].copy_from_slice(keccak256(&bytes).as_slice());
-    let (order, ops) = resolved_order_under(keccak256(keccak256(preimage)), 1);
-    let claim = kind1(
-        &order,
-        composition,
-        terms_key,
-        hex32(&terms["clauseDataHash"]),
-        proof,
-    );
-    match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
-        Err(KernelError::ReservedKeyIsNotARegistration(k)) => assert_eq!(k, terms_key),
-        other => panic!("expected ReservedKeyIsNotARegistration, got {other:?}"),
     }
 }
 

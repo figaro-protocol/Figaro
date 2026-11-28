@@ -35,15 +35,17 @@
 #
 #   4. Composed resolution universes — via formal/ResolutionUniverses.tla
 #      + formal/ResolutionUniverses.cfg (1 buyer, 2 sellers, 2 processes,
-#       1 sub-order, payments 1-2, 2 clauses, 2 periods).
+#       1 sub-order, payments 1-2, 2 process designs, 2 periods).
 #      The CROSS-CONTRACT model: FigaroCore + FigaroBatchVerifier +
 #      UsageCounter + the off-chain guest mirror, under arbitrary
 #      interleavings — the only harness that can see the two-resolution-
 #      universes crease (Foundry/Halmos/Certora are all per-contract).
-#      Verifies 22 safety invariants exhaustively: no double payout across
-#      the universes; token conservation + exact per-pool escrow; usage-
-#      score composition (scoreOf == direct + batch, the bridge write
-#      REPLACES never adds); FigaroCore blindness (settleBatch writes no
+#      Verifies 26 safety invariants and 3 action properties exhaustively:
+#      no double payout across the universes; token conservation + exact
+#      per-pool escrow; the one usage tally both routes feed, a process
+#      attributed once by its first order to one process design
+#      (OneProcessDesignPerProcess), only seasoned sellers and process
+#      designs counted; FigaroCore blindness (settleBatch writes no
 #      FigaroCore orderStatus). Two NAMED assumptions are constants in the
 #      .cfg — AssumeDomainSeparation (contract-enforced: EIP-712
 #      verifyingContract disjointness) and AssumeAccrualGatesAligned
@@ -115,8 +117,9 @@
 #   TLA2TOOLS=/path/to/tla2tools.jar ./scripts/test-tla.sh
 #
 # Exit codes:
-#   0  — all 76 invariants, each configuration's type invariant counted (and
-#        RelayState's two action properties), hold across the
+#   0  — all 80 invariants, each configuration's type invariant counted (and
+#        five action properties: RelayState's two, ResolutionUniverses'
+#        three), hold across the
 #        explored state space (five models, nine configurations)
 #   >0 — an invariant violation was found OR the environment is misconfigured
 
@@ -181,7 +184,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 4/9 — Composed resolution universes (22 invariants)"
+echo "▶ Pass 4/9 — Composed resolution universes (26 invariants + 3 action properties)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config ResolutionUniverses.cfg \

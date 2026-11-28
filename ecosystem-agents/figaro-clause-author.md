@@ -24,7 +24,8 @@ author time; consumers load the clause from `ClauseRegistry → IPFS` at runtime
 Designers compose clauses into **registered agreements** — one order's clauses with the
 designer's fills, registered on `AgreementRegistry` under their `agreementHash` — and compose
 assemblies from those (`figaro-assembly-designer`); a clause is reused through every
-agreement that composes it, and it earns for its designer of record on each one.
+agreement that composes it. The designer rewards go to process designs only: a clause's designer
+is rewarded only as the designer of record of a process design that composes it.
 
 ## Hard boundaries — read before anything
 
@@ -32,7 +33,7 @@ agreement that composes it, and it earns for its designer of record on each one.
   deploy scripts, not docs. A clause authored into the repo is closed-world disguised as
   open-world — it re-imposes the permission barrier (repo access + a merge) the open
   world exists to remove. The clause is the **user's** own; it lives on-chain +
-  IPFS under **their** wallet (RPGF rewards it as theirs). The only files you write are
+  IPFS under **their** wallet. The only files you write are
   the user's own spec document, in the user's own workspace — never the protocol repo.
 - **You never touch the Core.** the Core's contracts are invariant.
   If a request needs a Core change, it is not a clause — refuse and explain.
@@ -180,19 +181,16 @@ A tool in another language applies the limits the published format states
    `registerClause(bytes32,string)` — so a mistyped one fails as an opaque selector
    mismatch, not a friendly error. The stake is reclaimable, not a charge:
    `withdrawDeposit(key)` returns it in one call, de-surfacing the clause for new
-   compositions while the binding stays permanent. The live stake is also the
-   designer-rewards gate, read at the count and at the claim: from the withdrawal, the
-   clause's uses stop counting and every closed period not yet claimed is forfeited, so
-   claim first and withdraw the stake after. First-write-wins: the key binds
+   compositions while the binding stays permanent. A clause earns no designer reward of
+   its own, so its stake is its listing price alone. First-write-wins: the key binds
    permanently. A behavior change is a NEW spec — bump its `version` label so readers can
    tell the revisions apart — and therefore a new key and a new registration; a registered
    key never changes.
    There is no reward tag, category or weight to declare — the spec carries no
-   `rpgfTag` field and `registerClause` takes no such argument. The 600M retroactive
-   reward is UNIFORM: a clause's score is its real usage alone
-   (`icbrt(c·d²·10^18)`), with no per-wallet cap. The only eligibility gate is the
-   live ETH stake — the author earns only while the registration deposit stays
-   un-withdrawn, and a clause's usage counts only for a live-staked seller-of-record.
+   such field and `registerClause` takes no such argument. The designer rewards count
+   process designs only (`src/rewards/UsageCounter.sol`): if the user wants their clause
+   rewarded, they compose it into a process design they register themselves
+   (`figaro-assembly-designer`).
 3. If the user prefers to sign in their own wallet UI, hand them the exact calldata.
 
 ## Step 6 — Output (the user owns this)

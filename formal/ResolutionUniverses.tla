@@ -21,22 +21,36 @@
  *                           never acquires FigaroCore orderStatus, ever.
  *
  *   UsageCounter          (src/rewards/UsageCounter.sol)
- *       recordClauseUsage()  → direct path; requires core.orderStatus == 2
+ *       recordUse()          → direct path; requires core.orderStatus == 2
  *       applyBatchAccrual()  → batch path; proof-gated writer of USES, each
- *                              counted through the same _count, into the
- *                              same tally, counted set and seller set
+ *                              put through the same `_attribute`, the same
+ *                              gates (`_refusal`) and the same `_count`, into
+ *                              the same tally
  *       scoreOf()            → accrualOf.score — ONE tally, route-blind
  *
  *   the guest mirror       (prover/lib/src/kernel.rs) — a byte-faithful mirror
  *                          of FigaroCore's state machine that lives entirely
  *                          off-chain, under the verifier's state root.
  *
+ * WHAT THE COUNTER COUNTS. Only process designs earn. A resolved process is
+ * ONE use of exactly ONE process design: the one a provenance leaf of its
+ * FIRST order names (the order whose signed processId is zero, `RootOrd`
+ * here). The first presentation of that order with a leaf attributes the
+ * process (`processUse.processDesignHash`, written once, `ProcessAttributed`);
+ * every other order of the process counts under the stored attribution and
+ * names nothing. A seller of a process is counted once ever
+ * (`sellerCounted`); the process becomes a use in the period its first
+ * seller is counted, and belongs whole to that period; each seller adds
+ * breadth to the process design in that period (`sellerSeen`). The score is
+ * zero below the floor of `MinSellers` distinct sellers.
+ *
  * THE CREASE. FigaroCore and FigaroBatchVerifier share no state and never call
  * each other (docs/SCALING_STRATEGY.md § "Two resolution paths, two DISJOINT
- * state universes"). Exactly ONE thing crosses: the batch's uses, as
- * proved (kind, key, process, seller) entries. Money crosses as net token positions, which is resolution,
- * not state. This model is the first instrument that can see both universes at
- * once and interleave them arbitrarily.
+ * state universes"). Exactly ONE thing crosses: the batch's uses, as proved
+ * (process design named or none, process, seller) entries. Money crosses as
+ * net token positions, which is resolution, not state. This model is the
+ * instrument that sees both universes at once and interleaves them
+ * arbitrarily.
  *
  * ── THE TWO NAMED ASSUMPTIONS ────────────────────────────────────────────
  *
@@ -60,23 +74,23 @@
  *       sub-order is confined to the universe whose process exists (each side
  *       reverts UnknownProcess otherwise).
  *       WHAT IT CARRIES: NoDoublePayout, UniverseDisjointOrders,
- *       KernelBlindToBatch's usefulness, and ProcessCountedInOneUniverse
- *       (the RPGF face of the crease — the counter's one sellerCounted set
- *       counts a process id once, which is counting a process once only
- *       because no id names a process in both universes).
+ *       BatchInvisibleToKernelGates and ProcessCountedInOneUniverse (the
+ *       counter keys its attribution and its counted sellers by process id,
+ *       which counts a process once only because no id names a process in
+ *       both universes).
  *
  *   AssumeAccrualGatesAligned
  *       "No accrual-period boundary is crossed between the guest proving a
- *        batch's usage claims and that batch resolving on chain."
+ *        batch's uses and that batch resolving on chain."
  *       STATUS: NOT contract-enforced. UsageCounter.applyBatchAccrual reverts
- *       PeriodMismatch when the sequencer's period is not the open one, and
+ *       PeriodMismatch when the batch's period is not the open one, and
  *       FigaroBatchVerifier catches that revert and resolves the tokens
  *       anyway (DESIGN_DECISIONS.md §19). The guest keeps no usage state, so
  *       the uncounted uses may be proved again in a later batch; until one
  *       is, they are uncounted.
- *       WHAT IT CARRIES: AccrualNotLost. Note what it does NOT carry:
- *       AccrualNeverOverPays holds unconditionally. The failure mode is
- *       strictly conservative under-pay, exactly as documented.
+ *       WHAT IT CARRIES: AccrualNotLost and NoAccrualDrop. Note what it does
+ *       NOT carry: AccrualNeverOverPays holds unconditionally. The failure
+ *       mode is strictly conservative under-pay, exactly as documented.
  *
  * ── WHAT IS ABSTRACTED ───────────────────────────────────────────────────
  *
@@ -86,43 +100,61 @@
  *                             identity is modeled explicitly (see above)
  *   keccak collision-resistance — order/process identities are integers
  *   ERC-20 mechanics        — integer balances, exact transfers
- *   Merkle inclusion proofs — a usage claim is admitted or not
- *   icbrt(c·d²·1e18)        — abstracted to Score(c,d) == c·d·d below any
- *                             floor, ZERO under it. Every invariant here is
- *                             shape-independent: what is checked is that the
- *                             cached score is a pure function of the stored
- *                             (c, d), that the floor is applied to the one
- *                             tally, and that the running total is maintained
- *                             as a delta
- *   registry liveness       — MembersRegistry / ClauseRegistry /
- *                             ProcessRegistry / AgreementRegistry stakes are
- *                             assumed LIVE; the
- *                             one gate whose failure has a permanent
- *                             consequence (the period race) is modeled
- *                             explicitly as AssumeAccrualGatesAligned
+ *   Merkle inclusion proofs — a first order carries a non-empty SET of
+ *                             provenance leaves (`leaves`), each naming one
+ *                             process design; presenting one of them is the
+ *                             proof. A set of two is a checkout built outside
+ *                             the reference tooling with two leaves: the
+ *                             first presented attributes the process
+ *   icbrt(c·d²·1e18)        — abstracted to Score(c,d) == c·d·d at or above
+ *                             the floor, ZERO under it. Every invariant here
+ *                             is shape-independent: what is checked is that
+ *                             the cached score is a pure function of the
+ *                             stored (c, d), that the floor is applied to the
+ *                             one tally, and that the running total is
+ *                             maintained as a delta
+ *   time and seasoning      — the model has no clock. The period is a
+ *                             counter that only advances (`AdvancePeriod`);
+ *                             in the contract it is computed from the block
+ *                             time by arithmetic, `genesis + p·L`, over 256
+ *                             periods, and `NumPeriods` stands for them.
+ *                             Seasoning is a SET of seasoned sellers and
+ *                             process designs that only grows (`Season`): a
+ *                             seller's member stake or a process design's
+ *                             registration that has stood the seasoning time
+ *                             joins it, at any step, and both paths read it
+ *                             at the count (on the batch path, at the
+ *                             landing)
+ *   registry liveness       — stakes are assumed never withdrawn. A withdrawn
+ *                             stake only refuses a count, and a re-staked
+ *                             seller restarting its seasoning is a seller
+ *                             leaving the set; neither is modeled, and both
+ *                             could only remove counts, never add one
  *   intra-settleBatch ordering — _executePositions makes every pull
  *                             before any push, so the net effect below is
  *                             the contract's: a push fails only when the
  *                             verifier's holding plus the batch's net is
- *                             short
+ *                             short. The counter walks the batch's uses IN
+ *                             ORDER (`Fold`): a use of a process not yet
+ *                             attributed that comes before its first order's
+ *                             use in the same batch is skipped
  *   multi-currency          — single currency (FigaroCore forbids mixing)
  *   deadlines, gas, reentrancy — orthogonal
  *)
 
-EXTENDS Integers, FiniteSets, TLC
+EXTENDS Integers, FiniteSets, Sequences, TLC
 
 
 \* ── Constants ────────────────────────────────────────────────
 CONSTANTS
   Buyers,                    \* non-empty finite set of buyer addresses
   Sellers,                   \* non-empty finite set of seller addresses
-  Artifacts,                 \* (kind, key) pairs: clause keys / assembly processDesignHashes / agreementHashes
-  ProcessDesigns,            \* the artifacts of the process-design kind (UsageCounter.KIND_PROCESS)
+  ProcessDesigns,            \* processDesignHash values; the only keys the counter counts
   InitialBalance,            \* starting token balance per participant
   MaxPayment,                \* 1..MaxPayment are valid payments
   MaxProcesses,              \* upper bound on process identities
   MaxSubOrders,              \* upper bound on sub-orders per process
-  NumPeriods,                \* UsageCounter.periodEnd.length
+  NumPeriods,                \* UsageCounter.PERIOD_COUNT (256 in the contract)
   MinSellers,                \* UsageCounter.minSellers (support floor)
   AssumeDomainSeparation,    \* see header
   AssumeAccrualGatesAligned  \* see header
@@ -137,10 +169,11 @@ Orders        == 1 .. ( MaxProcesses * OrdersPerProc )
 Periods       == 0 .. ( NumPeriods - 1 )
 ClosedPeriod  == NumPeriods
 TotalSupply   == Cardinality(Participants) * InitialBalance
+\* The provenance leaves a first order may carry: a non-empty set.
+LeafSets      == ( SUBSET ProcessDesigns ) \ { {} }
 
 ASSUME Buyers # {} /\ Sellers # {}
-ASSUME Artifacts # {}
-ASSUME ProcessDesigns \subseteq Artifacts
+ASSUME ProcessDesigns # {}
 ASSUME InitialBalance > 0 /\ MaxPayment > 0
 ASSUME MaxProcesses > 0 /\ MaxSubOrders >= 0
 ASSUME NumPeriods > 0 /\ MinSellers > 0
@@ -163,33 +196,38 @@ SumFn(S, f) ==
 
 \* ── Sentinels ────────────────────────────────────────────────
 NullProc == [ rootBuyer |-> "none", cumVal |-> 0, active |-> 0 ]
-NullOrd  == [ pid |-> 0, buyer |-> "none", seller |-> "none", pay |-> 0, cum |-> 0 ]
+NullOrd  == [ pid |-> 0, buyer |-> "none", seller |-> "none", pay |-> 0, cum |-> 0,
+              leaves |-> {} ]
 ZeroAcc  == [ c |-> 0, d |-> 0, score |-> 0 ]
 
-\* UsageCounter._score — ZERO below the minimum-support floor, a pure
-\* function of the stored counts above it. See § "WHAT IS ABSTRACTED".
-Score(c, d) == IF c = 0 \/ d < MinSellers THEN 0 ELSE c * d * d
-
-\* One seller of one process: what the counter's `sellerCounted` keys under
-\* an artifact, read from an order's record. It is one use of a clause or an
-\* agreement; for a process design the process is the use (UsesAdded).
-UseOf(rec) == << rec.pid, rec.seller >>
-
-\* No period: the process is not yet a use of the process design.
+\* A use that names no process design: it counts under the stored attribution.
+Zero == "zero"
+\* A process not yet attributed (`processUse.processDesignHash == 0`).
+NoDesign == "none"
+\* A process not yet a use (`processUse.counted == false`).
 NotUsed == -1
 
-\* The processes a set of recorded (process, seller) pairs names.
+ASSUME Zero \notin ProcessDesigns /\ NoDesign \notin ProcessDesigns
+
+\* UsageCounter._score — ZERO below the minimum-support floor, a pure
+\* function of the stored counts at or above it. See § "WHAT IS ABSTRACTED".
+Score(c, d) == IF c = 0 \/ d < MinSellers THEN 0 ELSE c * d * d
+
+\* One seller of one process: the key of `sellerCounted`.
+UseOf(rec) == << rec.pid, rec.seller >>
+
+\* The processes a set of (process, seller) pairs names.
 ProcsOf(S) == { u[1] : u \in S }
 
-\* How many uses a set of newly recorded pairs adds to an artifact's c
-\* (UsageCounter._count). A clause and an agreement have one use for each
-\* seller of a process. A process design has one use for each process,
-\* whatever the number of its sellers (`processCounted`): a pair whose process
-\* is already recorded under the artifact adds none.
-UsesAdded(a, new, already) ==
-  IF a \in ProcessDesigns
-  THEN Cardinality(ProcsOf(new) \ ProcsOf(already))
-  ELSE Cardinality(new)
+\* The counter's state at rest: `processUse`, `sellerCounted`, `accrualOf`,
+\* `sellerSeen`, `totalScoreIn`.
+CounterInit ==
+  [ attr    |-> [p \in Procs |-> NoDesign],
+    usedIn  |-> [p \in Procs |-> NotUsed],
+    counted |-> {},
+    acc     |-> [d \in ProcessDesigns |-> [q \in Periods |-> ZeroAcc]],
+    seen    |-> [d \in ProcessDesigns |-> [q \in Periods |-> {}]],
+    total   |-> [q \in Periods |-> 0] ]
 
 
 \* ── Variables ────────────────────────────────────────────────
@@ -206,28 +244,26 @@ VARIABLES
   gRec,
   verifBal,     \* tokens held by FigaroBatchVerifier
 
-  \* ── the batch under assembly (net-position tracker + usage claims) ──
+  \* ── the batch being formed (net-position tracker + uses) ──
   batchOpen,    \* TRUE once a guest op has been added and not yet resolved
   penNet,       \* [Participants -> Int] deposit - payout, the NET position
-  penUse,       \* set of [art, ord] usage claims proved in this batch
+  penUse,       \* sequence of [ord, named] uses proved in this batch, in order
   penPeriod,    \* the batch's usage_period (BatchUsageData.period)
 
   \* ── shared token ledger ──
   wallets,      \* [Participants -> Nat]
 
   \* ── UsageCounter state — ONE tally, both routes ──
-  accrual,      \* [Artifacts -> [Periods -> Accrual]]  — accrualOf
-  counted,      \* [Artifacts -> SUBSET (Procs \X Sellers)] — sellerCounted
-  usedIn,       \* [Artifacts -> [Procs -> Periods \union {NotUsed}]] — processCounted:
-                \* the period a process became a use of a process design
-  seen,         \* [Artifacts -> [Periods -> SUBSET Sellers]] — sellerSeen
-  totalScore,   \* [Periods -> Int]                     — totalScoreIn
+  ctr,          \* see CounterInit
   period,       \* the OPEN period (ClosedPeriod == accrual closed forever)
+
+  \* ── the registries' seasoning, as the counter reads it ──
+  seasoned,     \* SUBSET (Sellers \union ProcessDesigns); only grows
 
   \* ── ghosts (never read by any action; invariant witnesses only) ──
   kResolvedGhost,  \* orders FigaroCore resolved, recorded at ResolveProcess
-  gSettled,        \* [Artifacts -> SUBSET (Procs \X Sellers)] — uses a
-                   \* landed batch carried
+  gSettled,        \* (process, seller) pairs a landed batch carried
+  gGated,          \* (process, seller) pairs put to the counter's per-use gates
   dropped          \* a BatchAccrualSkipped was emitted
 
 vars ==
@@ -235,17 +271,78 @@ vars ==
      gStatus, gProc, gRec, verifBal,
      batchOpen, penNet, penUse, penPeriod,
      wallets,
-     accrual, counted, usedIn, seen, totalScore, period,
-     kResolvedGhost, gSettled, dropped >>
+     ctr, period, seasoned,
+     kResolvedGhost, gSettled, gGated, dropped >>
 
-\* UsageCounter._usedInAnEarlierPeriod: the process is already a use of the
-\* process design, in a period other than q. A seller of it presented in q
-\* then adds nothing, neither a use nor breadth. Never true for a clause or
-\* an agreement.
-UsedEarlier(a, pid, q) ==
-  /\ a \in ProcessDesigns
-  /\ usedIn[a][pid] # NotUsed
-  /\ usedIn[a][pid] # q
+
+\* ══════════════════════════════════════════════════════════════
+\* UsageCounter — the one step both paths take for one use
+\* ══════════════════════════════════════════════════════════════
+
+\* UsageCounter._refusal: the gates read from live state at the count. The
+\* process design and the seller are seasoned (their stakes are live by the
+\* abstraction above); the process is not a use of a period other than q;
+\* this seller of this process is not already counted.
+Refused(cs, d, pid, s, q) ==
+  \/ d \notin seasoned
+  \/ s \notin seasoned
+  \/ ( cs.usedIn[pid] # NotUsed /\ cs.usedIn[pid] # q )
+  \/ << pid, s >> \in cs.counted
+
+\* UsageCounter._count: the seller is counted; the process becomes a use if
+\* it is not one yet; the first count of the seller under the process design
+\* in the period adds breadth; the score is recomputed and the period's total
+\* moves by the delta.
+Count(cs, d, pid, s, q) ==
+  LET newUse == cs.usedIn[pid] = NotUsed
+      first  == s \notin cs.seen[d][q]
+      c1     == cs.acc[d][q].c + ( IF newUse THEN 1 ELSE 0 )
+      d1     == cs.acc[d][q].d + ( IF first THEN 1 ELSE 0 )
+      sc     == Score(c1, d1)
+  IN [ cs EXCEPT !.counted     = @ \union { << pid, s >> },
+                 !.usedIn[pid] = IF newUse THEN q ELSE @,
+                 !.seen[d][q]  = @ \union { s },
+                 !.acc[d][q]   = [ c |-> c1, d |-> d1, score |-> sc ],
+                 !.total[q]    = @ + sc - cs.acc[d][q].score ]
+
+\* One use, as `recordUse` takes it after its order checks and as
+\* `applyBatchAccrual` takes each entry. `named` is the process design a
+\* first order's provenance leaf names, or Zero.
+\*   - A use naming a process design attributes its process unless it has an
+\*     attribution already (`_attribute`); an attribution is never changed.
+\*   - A use naming a process design other than the stored attribution
+\*     counts nothing; a use naming none, of a process not yet attributed,
+\*     counts nothing.
+\*   - Otherwise the gates decide. When they refuse, an attribution this
+\*     use wrote stands (the direct call returns without reverting; the batch
+\*     skips the entry).
+\* A direct call that reverts changes nothing; the batch path skips the
+\* entry, which also changes nothing. So the counter's state after one use is
+\* the same on both paths, and this operator is that state.
+Use(cs, named, pid, s, q) ==
+  LET cs1 == IF named # Zero /\ cs.attr[pid] = NoDesign
+             THEN [ cs EXCEPT !.attr[pid] = named ]
+             ELSE cs
+      dsg == cs1.attr[pid]
+  IN IF \/ dsg = NoDesign
+        \/ ( named # Zero /\ dsg # named )
+        \/ Refused(cs1, dsg, pid, s, q)
+     THEN cs1
+     ELSE Count(cs1, dsg, pid, s, q)
+
+\* `applyBatchAccrual`'s loop: the uses in the batch's order.
+RECURSIVE Fold(_, _, _)
+Fold(cs, seq, q) ==
+  IF seq = << >>
+  THEN cs
+  ELSE LET e == Head(seq)
+       IN Fold(Use(cs, e.named, gRec[e.ord].pid, gRec[e.ord].seller, q), Tail(seq), q)
+
+\* A use may name a process design only through the process's first order,
+\* and only one of the leaves that order committed (the inclusion proof).
+MayName(rec, o, named) ==
+  \/ named = Zero
+  \/ ( o = RootOrd(rec.pid) /\ named \in rec.leaves )
 
 
 \* ── Derived state ────────────────────────────────────────────
@@ -297,17 +394,15 @@ Init ==
   /\ verifBal = 0
   /\ batchOpen = FALSE
   /\ penNet = [p \in Participants |-> 0]
-  /\ penUse = {}
+  /\ penUse = << >>
   /\ penPeriod = 0
   /\ wallets = [p \in Participants |-> InitialBalance]
-  /\ accrual = [a \in Artifacts |-> [q \in Periods |-> ZeroAcc]]
-  /\ counted = [a \in Artifacts |-> {}]
-  /\ usedIn = [a \in Artifacts |-> [p \in Procs |-> NotUsed]]
-  /\ seen = [a \in Artifacts |-> [q \in Periods |-> {}]]
-  /\ totalScore = [q \in Periods |-> 0]
+  /\ ctr = CounterInit
   /\ period = 0
+  /\ seasoned = {}
   /\ kResolvedGhost = {}
-  /\ gSettled = [a \in Artifacts |-> {}]
+  /\ gSettled = {}
+  /\ gGated = {}
   /\ dropped = FALSE
 
 
@@ -315,11 +410,13 @@ Init ==
 \* UNIVERSE 1 — FigaroCore, the direct path
 \* ══════════════════════════════════════════════════════════════
 
-\* FigaroCore.commit() with c.processId == bytes32(0).
+\* FigaroCore.commit() with c.processId == bytes32(0): the process's first
+\* order, whose signed checkoutHash commits the provenance leaves L.
 \* Bonds pull SYNCHRONOUSLY (_pullExact), so the balance guard is here.
-KCommitRoot(pid, b, s, pay) ==
+KCommitRoot(pid, b, s, pay, L) ==
   LET o    == RootOrd(pid)
-      rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> pay]
+      rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> pay,
+               leaves |-> L]
       bBond == pay * 2
       sBond == pay * 2
   IN /\ kProc[pid] = NullProc
@@ -337,11 +434,13 @@ KCommitRoot(pid, b, s, pay) ==
                                  - ( IF p = s THEN sBond ELSE 0 )]
      /\ UNCHANGED << gStatus, gProc, gRec, verifBal,
                      batchOpen, penNet, penUse, penPeriod,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     kResolvedGhost, gSettled, dropped >>
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 \* FigaroCore.commit() with c.processId != bytes32(0).
-\* Seller bonds 2× the NEW cumulative value (cumulative bonding).
+\* Seller bonds 2× the NEW cumulative value (cumulative bonding). Its leaves
+\* are not modeled: the counter never reads a leaf of an order that is not
+\* its process's first.
 KCommitSub(pid, s, pay) ==
   LET free == { x \in BlockOf(pid): kStatus[x] = "Unknown" }
   IN /\ KActive(pid)
@@ -349,7 +448,8 @@ KCommitSub(pid, s, pay) ==
      /\ LET o    == MinOf(free)
             b    == kProc[pid].rootBuyer
             cum  == kProc[pid].cumVal + pay
-            rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> cum]
+            rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> cum,
+                     leaves |-> {}]
             bBond == pay * 2
             sBond == cum * 2
         IN /\ KMayTake(o, rec)
@@ -365,8 +465,8 @@ KCommitSub(pid, s, pay) ==
                                        - ( IF p = s THEN sBond ELSE 0 )]
      /\ UNCHANGED << gStatus, gProc, gRec, verifBal,
                      batchOpen, penNet, penUse, penPeriod,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     kResolvedGhost, gSettled, dropped >>
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 \* FigaroCore.resolveProcess() — buyer dominance, ATOMIC over every active
 \* order of the process. Flips FigaroCore orderStatus 1 → 2. Touches NOTHING in
@@ -386,8 +486,8 @@ KResolve(pid) ==
      /\ kResolvedGhost' = kResolvedGhost \union ro
      /\ UNCHANGED << kRec, gStatus, gProc, gRec, verifBal,
                      batchOpen, penNet, penUse, penPeriod,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     gSettled, dropped >>
+                     ctr, period, seasoned,
+                     gSettled, gGated, dropped >>
 
 
 \* ══════════════════════════════════════════════════════════════
@@ -396,9 +496,10 @@ KResolve(pid) ==
 \* Guest ops move NO tokens. They accumulate into the net-position tracker
 \* (prover/lib/src/kernel.rs TokenTracker); settleBatch reconciles the net.
 
-GCommitRoot(pid, b, s, pay) ==
+GCommitRoot(pid, b, s, pay, L) ==
   LET o    == RootOrd(pid)
-      rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> pay]
+      rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> pay,
+               leaves |-> L]
       bBond == pay * 2
       sBond == pay * 2
   IN /\ gProc[pid] = NullProc
@@ -414,8 +515,8 @@ GCommitRoot(pid, b, s, pay) ==
      /\ batchOpen' = TRUE
      /\ UNCHANGED << kStatus, kProc, kRec, coreBal, verifBal,
                      penUse, penPeriod, wallets,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     kResolvedGhost, gSettled, dropped >>
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 GCommitSub(pid, s, pay) ==
   LET free == { x \in BlockOf(pid): gStatus[x] = "Unknown" }
@@ -424,7 +525,8 @@ GCommitSub(pid, s, pay) ==
      /\ LET o    == MinOf(free)
             b    == gProc[pid].rootBuyer
             cum  == gProc[pid].cumVal + pay
-            rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> cum]
+            rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> cum,
+                     leaves |-> {}]
             bBond == pay * 2
             sBond == cum * 2
         IN /\ GMayTake(o, rec)
@@ -438,8 +540,8 @@ GCommitSub(pid, s, pay) ==
      /\ batchOpen' = TRUE
      /\ UNCHANGED << kStatus, kProc, kRec, coreBal, verifBal,
                      penUse, penPeriod, wallets,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     kResolvedGhost, gSettled, dropped >>
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 GResolve(pid) ==
   LET ro == GOpenOrds(pid)
@@ -454,59 +556,47 @@ GResolve(pid) ==
      /\ batchOpen' = TRUE
      /\ UNCHANGED << kStatus, kProc, kRec, coreBal, gRec, verifBal,
                      penUse, penPeriod, wallets,
-                     accrual, counted, usedIn, seen, totalScore, period,
-                     kResolvedGhost, gSettled, dropped >>
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 \* One in-proof usage claim (prover/lib/src/kernel.rs apply_usage_claims):
-\* the guest proves a RESOLVED (in ITS universe) process used an artifact and
-\* gives one use per (artifact, process, seller) in the batch. The guest keeps
-\* no counted set: a seller of a process the counter has already counted may
-\* be claimed again, and the counter skips it. The whole batch carries ONE usage_period;
-\* a claim can only join a batch whose period is still the one now open.
-GClaimUsage(a, o) ==
-  /\ period < ClosedPeriod
-  /\ gStatus[o] = "Resolved"
-  /\ \A e \in penUse: ~( e.art = a /\ gRec[e.ord].pid = gRec[o].pid
-                           /\ gRec[e.ord].seller = gRec[o].seller )
-  /\ ( penUse # {} => penPeriod = period )
-  /\ penUse' = penUse \union { [art |-> a, ord |-> o] }
-  /\ penPeriod' = period
-  /\ batchOpen' = TRUE
-  /\ UNCHANGED << kStatus, kProc, kRec, coreBal, gStatus, gProc, gRec, verifBal,
-                  penNet, wallets,
-                  accrual, counted, usedIn, seen, totalScore, period,
-                  kResolvedGhost, gSettled, dropped >>
+\* the guest proves an order RESOLVED in ITS universe and, when the claim
+\* names a process design, that the order is its process's first and commits
+\* a provenance leaf naming it. It gives each (process, seller) once per
+\* batch, and keeps no usage state: a seller the counter has already counted
+\* may be claimed again, and the counter skips it. The whole batch carries
+\* ONE usage_period; a claim can only join a batch whose period is still the
+\* one now open.
+GClaimUsage(o, named) ==
+  LET pid == gRec[o].pid
+      s   == gRec[o].seller
+  IN /\ period < ClosedPeriod
+     /\ gStatus[o] = "Resolved"
+     /\ MayName(gRec[o], o, named)
+     /\ \A i \in 1 .. Len(penUse):
+          ~( gRec[penUse[i].ord].pid = pid /\ gRec[penUse[i].ord].seller = s )
+     /\ ( penUse # << >> => penPeriod = period )
+     /\ penUse' = Append(penUse, [ord |-> o, named |-> named])
+     /\ penPeriod' = period
+     /\ batchOpen' = TRUE
+     /\ UNCHANGED << kStatus, kProc, kRec, coreBal, gStatus, gProc, gRec, verifBal,
+                     penNet, wallets,
+                     ctr, period, seasoned,
+                     kResolvedGhost, gSettled, gGated, dropped >>
 
 \* FigaroBatchVerifier.settleBatch(). Steps modeled, in the contract's order:
 \*   5. _executePositions  — net pull/push per (token, user)
 \*   7. usageCounter.applyBatchAccrual, wrapped in try/catch
 \*   8. advance state
-\* Step 7's failure NEVER unwinds step 5 (DESIGN_DECISIONS.md §19).
-\* Step 7 counts each use exactly as RecordUsage counts a direct one: a
-\* seller of a process already counted under the artifact is skipped, and a
-\* use that is counted adds to c what UsesAdded gives (one for a clause or
-\* an agreement; for a process design one only when its process is new to
-\* the artifact) and, when its seller is new to the period's set, one to d. The batch's uses name distinct (artifact, process,
-\* seller) triples, so the order the counter walks them in changes nothing.
+\* Step 7's failure NEVER unwinds step 5 (DESIGN_DECISIONS.md §19). Step 7
+\* walks the uses in order through Use, exactly as `recordUse` takes one, and
+\* reads seasoning at the landing.
 SettleBatch ==
   LET netSum  == SumFn(Participants, penNet)
       pp      == penPeriod
       \* the chain's own gates for the call: open period + accrual still open
       gateOK  == ( pp = period /\ period < ClosedPeriod )
-      \* the uses the counter counts — none when the call reverts
-      cnt     == [a \in Artifacts |->
-                    IF gateOK
-                    THEN { e \in penUse: /\ e.art = a
-                                          /\ UseOf(gRec[e.ord]) \notin counted[a]
-                                          /\ ~UsedEarlier(a, gRec[e.ord].pid, pp) }
-                    ELSE {}]
-      newP    == [a \in Artifacts |-> { UseOf(gRec[e.ord]) : e \in cnt[a] }]
-      newS    == [a \in Artifacts |-> { gRec[e.ord].seller : e \in cnt[a] }]
-      nc      == [a \in Artifacts |-> accrual[a][pp].c + UsesAdded(a, newP[a], counted[a])]
-      nd      == [a \in Artifacts |-> accrual[a][pp].d
-                                      + Cardinality(newS[a] \ seen[a][pp])]
-      delta   == SumFn(Artifacts,
-                   [a \in Artifacts |-> Score(nc[a], nd[a]) - accrual[a][pp].score])
+      carried == { UseOf(gRec[penUse[i].ord]) : i \in 1 .. Len(penUse) }
   IN /\ batchOpen
      \* _pullExact: every net debtor must be able to pay (audit L-6 — a
      \* shortfall reverts the WHOLE batch; nothing is lost, the batch is
@@ -515,70 +605,43 @@ SettleBatch ==
      /\ verifBal + netSum >= 0
      /\ wallets' = [p \in Participants |-> wallets[p] - penNet[p]]
      /\ verifBal' = verifBal + netSum
-     \* the counter's one tally, one counted set, one seller set
-     /\ counted' = [a \in Artifacts |-> counted[a] \union newP[a]]
-     /\ usedIn' = [a \in Artifacts |->
-                    [p \in Procs |->
-                       IF a \in ProcessDesigns /\ usedIn[a][p] = NotUsed /\ p \in ProcsOf(newP[a])
-                       THEN pp ELSE usedIn[a][p]]]
-     /\ seen' = [a \in Artifacts |->
-                   [q \in Periods |-> IF q = pp THEN seen[a][q] \union newS[a]
-                                                ELSE seen[a][q]]]
-     /\ accrual' = [a \in Artifacts |->
-                      [q \in Periods |->
-                         IF q = pp
-                         THEN [c |-> nc[a], d |-> nd[a], score |-> Score(nc[a], nd[a])]
-                         ELSE accrual[a][q]]]
-     /\ totalScore' = [q \in Periods |->
-                         IF q = pp THEN totalScore[q] + delta ELSE totalScore[q]]
-     /\ gSettled' = [a \in Artifacts |->
-                       gSettled[a] \union { UseOf(gRec[e.ord]) : e \in { x \in penUse: x.art = a } }]
+     \* the counter's one tally; nothing when the whole call reverts
+     /\ ctr' = IF gateOK THEN Fold(ctr, penUse, pp) ELSE ctr
+     /\ gSettled' = gSettled \union carried
+     /\ gGated' = IF gateOK THEN gGated \union carried ELSE gGated
      \* Parenthesised deliberately: `=` binds tighter than `\/` in TLA+, so
      \* dropping the parens silently turns this into a DISJUNCTION that leaves
      \* dropped' unassigned whenever the batch is skipped.
-     /\ dropped' = ( dropped \/ ( penUse # {} /\ ~gateOK ) )
+     /\ dropped' = ( dropped \/ ( penUse # << >> /\ ~gateOK ) )
      /\ batchOpen' = FALSE
      /\ penNet' = [p \in Participants |-> 0]
-     /\ penUse' = {}
+     /\ penUse' = << >>
      /\ UNCHANGED << kStatus, kProc, kRec, coreBal,
                      gStatus, gProc, gRec, penPeriod,
-                     period, kResolvedGhost >>
+                     period, seasoned, kResolvedGhost >>
 
 
 \* ══════════════════════════════════════════════════════════════
 \* UsageCounter — direct path
 \* ══════════════════════════════════════════════════════════════
-\* UsageCounter.recordClauseUsage: permissionless, but gated on
+\* UsageCounter.recordUse: permissionless, but gated on
 \* core.orderStatus(orderHash) == 2. A batch-resolved order can NEVER satisfy
-\* this — that is the crease, and it is why the bridge exists.
-RecordUsage(a, o) ==
+\* this — that is the crease, and it is why the bridge exists. Naming a
+\* process design needs the process's first order and one of its leaves
+\* (`NotRootOrder`, `InvalidInclusionProof` otherwise).
+RecordUse(o, named) ==
   /\ period < ClosedPeriod
-  /\ kStatus[o] = "Resolved"                  \* reverts OrderNotResolved
-  /\ UseOf(kRec[o]) \notin counted[a]         \* reverts AlreadyCounted
-  /\ ~UsedEarlier(a, kRec[o].pid, period)     \* reverts AlreadyCounted
-  /\ LET s     == kRec[o].seller
-         first == s \notin seen[a][period]
-         c1    == accrual[a][period].c + UsesAdded(a, { UseOf(kRec[o]) }, counted[a])
-         d1    == accrual[a][period].d + ( IF first THEN 1 ELSE 0 )
-         sc    == Score(c1, d1)
-     IN /\ counted' = [counted EXCEPT ![a] = @ \union { UseOf(kRec[o]) }]
-        /\ usedIn' = IF a \in ProcessDesigns /\ usedIn[a][kRec[o].pid] = NotUsed
-                      THEN [usedIn EXCEPT ![a][kRec[o].pid] = period]
-                      ELSE usedIn
-        /\ seen' = [seen EXCEPT ![a] =
-                      [@ EXCEPT ![period] = @ \union { s }]]
-        /\ accrual' = [accrual EXCEPT ![a] =
-                         [@ EXCEPT ![period] = [c |-> c1, d |-> d1, score |-> sc]]]
-        /\ totalScore' = [totalScore EXCEPT ![period] =
-                            @ + sc - accrual[a][period].score]
+  /\ kStatus[o] = "Resolved"
+  /\ MayName(kRec[o], o, named)
+  /\ ctr' = Use(ctr, named, kRec[o].pid, kRec[o].seller, period)
   /\ UNCHANGED << kStatus, kProc, kRec, coreBal,
                   gStatus, gProc, gRec, verifBal,
                   batchOpen, penNet, penUse, penPeriod, wallets,
-                  period, kResolvedGhost, gSettled, dropped >>
+                  period, seasoned, kResolvedGhost, gSettled, gGated, dropped >>
 
 
 \* ══════════════════════════════════════════════════════════════
-\* Time — UsageCounter.currentPeriod()
+\* Time — UsageCounter.currentPeriod() and seasoning
 \* ══════════════════════════════════════════════════════════════
 \* AssumeAccrualGatesAligned is exactly the constraint that no boundary is
 \* crossed while a batch is in flight (prover/sequencer/src/assembler.rs: "a
@@ -591,24 +654,36 @@ AdvancePeriod ==
   /\ UNCHANGED << kStatus, kProc, kRec, coreBal,
                   gStatus, gProc, gRec, verifBal,
                   batchOpen, penNet, penUse, penPeriod, wallets,
-                  accrual, counted, usedIn, seen, totalScore,
-                  kResolvedGhost, gSettled, dropped >>
+                  ctr, seasoned,
+                  kResolvedGhost, gSettled, gGated, dropped >>
+
+\* A seller's member stake, or a process design's registration, has stood the
+\* seasoning time. No clock: it may happen at any step, and it is never undone.
+Season(x) ==
+  /\ x \notin seasoned
+  /\ seasoned' = seasoned \union { x }
+  /\ UNCHANGED << kStatus, kProc, kRec, coreBal,
+                  gStatus, gProc, gRec, verifBal,
+                  batchOpen, penNet, penUse, penPeriod, wallets,
+                  ctr, period,
+                  kResolvedGhost, gSettled, gGated, dropped >>
 
 
 \* ── Next-state relation ──────────────────────────────────────
 Next ==
-  \/ \E pid \in Procs, b \in Buyers, s \in Sellers, pay \in Payments:
-       KCommitRoot(pid, b, s, pay)
+  \/ \E pid \in Procs, b \in Buyers, s \in Sellers, pay \in Payments, L \in LeafSets:
+       KCommitRoot(pid, b, s, pay, L)
   \/ \E pid \in Procs, s \in Sellers, pay \in Payments: KCommitSub(pid, s, pay)
   \/ \E pid \in Procs: KResolve(pid)
-  \/ \E pid \in Procs, b \in Buyers, s \in Sellers, pay \in Payments:
-       GCommitRoot(pid, b, s, pay)
+  \/ \E pid \in Procs, b \in Buyers, s \in Sellers, pay \in Payments, L \in LeafSets:
+       GCommitRoot(pid, b, s, pay, L)
   \/ \E pid \in Procs, s \in Sellers, pay \in Payments: GCommitSub(pid, s, pay)
   \/ \E pid \in Procs: GResolve(pid)
-  \/ \E a \in Artifacts, o \in Orders: GClaimUsage(a, o)
+  \/ \E o \in Orders, n \in ProcessDesigns \union { Zero }: GClaimUsage(o, n)
   \/ SettleBatch
-  \/ \E a \in Artifacts, o \in Orders: RecordUsage(a, o)
+  \/ \E o \in Orders, n \in ProcessDesigns \union { Zero }: RecordUse(o, n)
   \/ AdvancePeriod
+  \/ \E x \in Sellers \union ProcessDesigns: Season(x)
 
 Spec == Init /\ [][Next]_vars
 
@@ -625,10 +700,16 @@ TypeOK ==
   /\ \A p \in Participants: wallets[p] \in Nat
   /\ period \in 0 .. ClosedPeriod
   /\ penPeriod \in Periods
-  /\ \A q \in Periods: totalScore[q] \in Nat
-  /\ \A a \in Artifacts, p \in Procs: usedIn[a][p] \in Periods \union { NotUsed }
-  /\ \A a \in Artifacts, q \in Periods:
-       /\ accrual[a][q].c \in Nat /\ accrual[a][q].d \in Nat
+  /\ \A i \in 1 .. Len(penUse):
+       penUse[i].ord \in Orders /\ penUse[i].named \in ProcessDesigns \union { Zero }
+  /\ seasoned \subseteq Sellers \union ProcessDesigns
+  /\ ctr.counted \subseteq Procs \X Sellers
+  /\ \A p \in Procs: ctr.attr[p] \in ProcessDesigns \union { NoDesign }
+  /\ \A p \in Procs: ctr.usedIn[p] \in Periods \union { NotUsed }
+  /\ \A q \in Periods: ctr.total[q] \in Nat
+  /\ \A d \in ProcessDesigns, q \in Periods:
+       /\ ctr.acc[d][q].c \in Nat /\ ctr.acc[d][q].d \in Nat
+       /\ ctr.seen[d][q] \subseteq Sellers
 
 
 \* ── 1. No value is paid out twice across the two universes ───
@@ -656,7 +737,7 @@ WalletNonNegative == \A p \in Participants: wallets[p] >= 0
 
 \* Each pool holds EXACTLY its own universe's open obligations — the sharper
 \* statement of "the pools are disjoint". For the verifier this can only be
-\* asserted between batches; mid-assembly the deposits have not landed yet.
+\* asserted between batches; while a batch is formed the deposits have not landed yet.
 CoreExactEscrow == coreBal = KernelOutstanding
 VerifierExactEscrow == ~batchOpen => verifBal = GuestOutstanding
 
@@ -669,58 +750,79 @@ ResolutionAlwaysPossible ==
 
 
 \* ── 3. One tally, route-blind ──────────────────────────────────
-\* scoreOf(artifact, period) == accrualOf.score: the one tally both routes
-\* feed, its cached score a pure function of its stored counts.
-ScoreOf(a, q) == accrual[a][q].score
+\* scoreOf(processDesignHash, period) == accrualOf.score: the one tally both
+\* routes feed, its cached score a pure function of its stored counts.
+ScoreOf(d, q) == ctr.acc[d][q].score
 
 ScoreCacheCorrect ==
-  \A a \in Artifacts, q \in Periods:
-    accrual[a][q].score = Score(accrual[a][q].c, accrual[a][q].d)
+  \A d \in ProcessDesigns, q \in Periods:
+    ctr.acc[d][q].score = Score(ctr.acc[d][q].c, ctr.acc[d][q].d)
 
 \* totalScoreIn is maintained as an O(1) DELTA on every write; this is the
 \* only thing that proves the delta bookkeeping never drifts from the sum.
 TotalScoreIntegrity ==
   \A q \in Periods:
-    totalScore[q] = SumFn(Artifacts, [a \in Artifacts |-> ScoreOf(a, q)])
+    ctr.total[q] = SumFn(ProcessDesigns, [d \in ProcessDesigns |-> ScoreOf(d, q)])
 
-\* c counts each use ONCE, whichever route brought it. For a clause and an
-\* agreement a use is a seller of a process: the periods' c add up to exactly
-\* the counter's one counted set. For a process design a use is a process:
-\* the periods' c add up to exactly the processes that set names.
+\* c counts each process ONCE, under the one process design it is attributed
+\* to, in the one period it is a use of, whichever route brought its sellers;
+\* and the processes held as a use are exactly those the counted set names.
 CountIsDistinctUses ==
-  /\ \A a \in Artifacts:
-       SumFn(Periods, [q \in Periods |-> accrual[a][q].c])
-         = IF a \in ProcessDesigns
-           THEN Cardinality(ProcsOf(counted[a]))
-           ELSE Cardinality(counted[a])
-  \* and for a process design the processes its counted pairs name are
-  \* exactly the processes held as a use of it (processCounted)
-  /\ \A a \in ProcessDesigns:
-       ProcsOf(counted[a]) = { p \in Procs: usedIn[a][p] # NotUsed }
+  /\ \A d \in ProcessDesigns, q \in Periods:
+       ctr.acc[d][q].c
+         = Cardinality({ p \in Procs: ctr.attr[p] = d /\ ctr.usedIn[p] = q })
+  /\ ProcsOf(ctr.counted) = { p \in Procs: ctr.usedIn[p] # NotUsed }
 
-\* d counts each seller ONCE per period, whichever route carried them: it is
-\* exactly the size of the period's one seller set.
+\* d counts each seller ONCE per process design and period, whichever route
+\* carried them: it is exactly the size of the period's one seller set.
 SellersCountedOnce ==
-  \A a \in Artifacts, q \in Periods: accrual[a][q].d = Cardinality(seen[a][q])
+  \A d \in ProcessDesigns, q \in Periods:
+    ctr.acc[d][q].d = Cardinality(ctr.seen[d][q])
 
-\* For a clause and an agreement the breadth never exceeds the uses: a
-\* seller enters a period's seller set only with a use counted in that
-\* period, so d <= c in every period. For a process design each seller of a
-\* process enters the seller set while the process is one use, so d may
-\* exceed c; but a process belongs whole to the period of its use, so no
-\* period holds breadth without a use.
+\* The breadth of a process design in a period is exactly the sellers counted
+\* of the processes attributed to it that are uses of that period: a seller
+\* adds breadth only under its process's process design, and only in the
+\* period its process belongs to whole.
+BreadthIsTheCountedSellers ==
+  \A d \in ProcessDesigns, q \in Periods:
+    ctr.seen[d][q]
+      = { u[2] : u \in { v \in ctr.counted:
+                           ctr.attr[v[1]] = d /\ ctr.usedIn[v[1]] = q } }
+
+\* No period holds breadth without a use. Each seller of a process enters the
+\* seller set while the process is one use, so d may exceed c.
 BreadthWithinUses ==
-  /\ \A a \in Artifacts \ ProcessDesigns, q \in Periods:
-        accrual[a][q].d <= accrual[a][q].c
-  /\ \A a \in ProcessDesigns, q \in Periods:
-        accrual[a][q].c = 0 => accrual[a][q].d = 0
+  \A d \in ProcessDesigns, q \in Periods:
+    ctr.acc[d][q].c = 0 => ctr.acc[d][q].d = 0
 
 \* The minimum-support floor is applied to the one tally.
 FloorApplied ==
-  \A a \in Artifacts, q \in Periods:
-    accrual[a][q].d < MinSellers => accrual[a][q].score = 0
+  \A d \in ProcessDesigns, q \in Periods:
+    ctr.acc[d][q].d < MinSellers => ctr.acc[d][q].score = 0
 
-\* ── 4. FigaroCore blindness is faithful ──────────────────────────
+
+\* ── 4. One process, one process design ────────────────────────
+\* An attribution is made only by a leaf the process's FIRST order
+\* committed, and only once that order is resolved, in its own universe.
+AttributedByItsFirstOrder ==
+  \A p \in Procs:
+    ctr.attr[p] # NoDesign =>
+      LET o == RootOrd(p)
+      IN \/ ( kStatus[o] = "Resolved" /\ ctr.attr[p] \in kRec[o].leaves )
+         \/ ( gStatus[o] = "Resolved" /\ ctr.attr[p] \in gRec[o].leaves )
+
+\* A seller is counted only of a process that is attributed and is a use.
+CountedOnlyUnderAnAttribution ==
+  \A u \in ctr.counted:
+    ctr.attr[u[1]] # NoDesign /\ ctr.usedIn[u[1]] # NotUsed
+
+\* Only seasoned sellers and seasoned process designs are ever counted.
+OnlySeasonedCount ==
+  \A u \in ctr.counted:
+    u[2] \in seasoned /\ ctr.attr[u[1]] \in seasoned
+
+
+\* ── 5. FigaroCore blindness is faithful ──────────────────────────
 \* Batch resolution changes NO FigaroCore orderStatus. kResolvedGhost is written
 \* only by KResolve, so equality with FigaroCore's own RESOLVED set is exactly
 \* the claim "nothing but resolveProcess ever flipped a FigaroCore status".
@@ -734,48 +836,65 @@ BatchInvisibleToKernelGates ==
   \A o \in Orders: gStatus[o] = "Resolved" => kStatus[o] # "Resolved"
 
 
-\* ── 5. RPGF: a process is counted in exactly one universe ────
-\* CARRIED BY: AssumeDomainSeparation. The counter keeps one counted set for
-\* both routes and counts a seller of a process id once; that counts a seller
-\* of a PROCESS once only because no counted id names a process in both
-\* universes.
+\* ── 6. A process is counted in exactly one universe ──────────
+\* CARRIED BY: AssumeDomainSeparation. The counter keys its attribution and
+\* its counted sellers by process id; that counts a PROCESS once only because
+\* no counted id names a process in both universes.
 ProcessCountedInOneUniverse ==
-  \A a \in Artifacts: \A u \in counted[a]:
+  \A u \in ctr.counted:
     ~( ( \E o \in BlockOf(u[1]): kStatus[o] # "Unknown" )
        /\ ( \E o \in BlockOf(u[1]): gStatus[o] # "Unknown" ) )
 
 
-\* ── 6. The uses under a period race ──────────────────────────
-\* The counter counts only resolved trade: every counted use is the seller of
-\* an order resolved in one of the universes. Holds UNCONDITIONALLY — neither
-\* assumption carries it.
+\* ── 7. The uses under a period race ──────────────────────────
+\* The counter counts only resolved trade: every counted seller is the seller
+\* of an order resolved in one of the universes. Holds UNCONDITIONALLY —
+\* neither assumption carries it.
 ResolvedUses ==
   { UseOf(kRec[o]) : o \in { x \in Orders: kStatus[x] = "Resolved" } }
   \union { UseOf(gRec[o]) : o \in { x \in Orders: gStatus[x] = "Resolved" } }
 
 AccrualNeverOverPays ==
-  \A a \in Artifacts: counted[a] \subseteq ResolvedUses
+  ctr.counted \subseteq ResolvedUses
 
 \* CARRIED BY: AssumeAccrualGatesAligned. Stated UNCONDITIONALLY on purpose —
 \* a `Assume... => ...` phrasing would go vacuously true the moment the
 \* assumption is switched off, which is exactly the run that has to fail.
 \*
-\* With the assumption removed the period can advance while a batch is in
-\* flight; applyBatchAccrual reverts PeriodMismatch, settleBatch catches it
-\* and resolves the tokens anyway, and the batch's uses go uncounted until a
-\* later batch proves them again.
-\*
-\* One settled use stays uncounted by rule, never by loss: a seller of a
-\* process that is already a use of a process design in an earlier period
-\* (UsedEarlier). The process belongs whole to the period of its use, so the
-\* counter skips that seller under the process design for good.
+\* Every use a landed batch carried was counted, or was put to the counter's
+\* per-use gates (attribution, seasoning, the period of its process, a seller
+\* already counted), which refuse it by rule and leave it to be presented
+\* again. None vanished in a whole-call revert. With the assumption removed
+\* the period can advance while a batch is in flight; applyBatchAccrual
+\* reverts PeriodMismatch, settleBatch catches it and resolves the tokens
+\* anyway, and the batch's uses go uncounted until a later batch proves them
+\* again.
 AccrualNotLost ==
-  \A a \in Artifacts:
-    \A u \in gSettled[a] \ counted[a]:
-      a \in ProcessDesigns /\ usedIn[a][u[1]] # NotUsed /\ usedIn[a][u[1]] < period
+  gSettled \subseteq ( gGated \union ctr.counted )
 
 \* No BatchAccrualSkipped was ever emitted. CARRIED BY:
 \* AssumeAccrualGatesAligned.
 NoAccrualDrop == dropped = FALSE
+
+
+\* ══════════════════════════════════════════════════════════════
+\* ACTION PROPERTIES (checked by TLC as PROPERTY)
+\* ══════════════════════════════════════════════════════════════
+
+\* An attribution, once written, never changes: a process is a use of one
+\* process design, the one its first order's first presented leaf named.
+OneProcessDesignPerProcess ==
+  [][ \A p \in Procs:
+        ctr.attr[p] # NoDesign => ctr'.attr[p] = ctr.attr[p] ]_vars
+
+\* A process, once a use, stays a use of the same period: it belongs whole
+\* to the period its first seller was counted in.
+AProcessStaysInItsPeriod ==
+  [][ \A p \in Procs:
+        ctr.usedIn[p] # NotUsed => ctr'.usedIn[p] = ctr.usedIn[p] ]_vars
+
+\* A counted seller stays counted: a seller of a process counts once ever.
+ACountedSellerStaysCounted ==
+  [][ ctr.counted \subseteq ctr'.counted ]_vars
 
 ====

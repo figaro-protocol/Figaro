@@ -27,7 +27,8 @@ import {MockDisperse} from "../src/mocks/MockDisperse.sol";
 ///         the RpgfMinter registered at 600M before renounce. Nothing is posted,
 ///         bonded, or challenged: the counter records verified usage as it
 ///         happens and the minter pays pro rata from a period that has closed.
-///         Devnet runs the same nine annual periods as every public network; a
+///         Devnet runs the same half-year periods and the same seasoning as
+///         every public network; a
 ///         test that needs a closed period advances the chain's clock past the
 ///         open period's end.
 ///
@@ -225,8 +226,8 @@ contract Deploy is DeployBase {
     ///      key when no relay is built, and the schedule anchored at the deploy
     ///      block's time (no RPGF_GENESIS).
     ///
-    ///      ONE SCHEDULE EVERYWHERE — the devnet's periods are the year of
-    ///      every public network. The claim path gates on `periodClosed`, and
+    ///      ONE SCHEDULE EVERYWHERE — the devnet's periods are the half-year,
+    ///      and its seasoning the 90 days, of every public network. The claim path gates on `periodClosed`, and
     ///      the rewards spec closes a period the way a chain does: it advances
     ///      the chain's clock just past the open period's end
     ///      (evm_increaseTime), never by waiting. The jump's length is
@@ -234,11 +235,12 @@ contract Deploy is DeployBase {
     ///      at signing, the specs run one at a time and sign after any earlier
     ///      jump, and the genesis population seeds nothing time-bound. A short
     ///      devnet schedule tested nothing and cost the devnet its life:
-    ///      RESOLVE-TIME USAGE RECORDING (the resolve capability records every
-    ///      committed clause or assembly) needs the accrual OPEN, and with the
-    ///      last period ended every recording reverted AccrualClosed on a
-    ///      chain that was otherwise whole. With annual periods a devnet closes
-    ///      for accrual only after nine runs of the rewards spec; the devnet
+    ///      RESOLVE-TIME USAGE RECORDING (the resolve capability records each
+    ///      order of the resolved process under its process design) needs the
+    ///      accrual OPEN, and with the last period ended every recording
+    ///      reverted AccrualClosed on a chain that was otherwise whole. The
+    ///      devnet closes for accrual once its clock has passed the end of the
+    ///      256th period, however many jumps took it there; the devnet
     ///      preflight reads `currentPeriod()` and devup redeploys a closed chain.
     function _deployUsageAndVerifier(address deployer) internal {
         MockSP1Verifier mockSp1 = new MockSP1Verifier();

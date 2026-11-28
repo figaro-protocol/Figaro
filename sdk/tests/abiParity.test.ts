@@ -238,26 +238,33 @@ function itemNames(abi: Abi, type: "function" | "event"): string[] {
 
 /** The words of a machine that makes the chain believe a claim about the
  *  past: post a count, bond it, challenge it, dispute it, slash, propose,
- *  finalize, referee. `UsageCounter`'s NatSpec names that apparatus as what it
- *  replaces (src/rewards/UsageCounter.sol, the contract's @notice). */
-const CLAIM_GAME = /post|bond|challenge|dispute|slash|finali[sz]e|propos|referee|adjudicat|appeal|arbitrat|veto|optimistic/i;
+ *  referee. `UsageCounter`'s NatSpec names that apparatus as what it replaces
+ *  (src/rewards/UsageCounter.sol, the contract's @notice). "Finalize" is not
+ *  among them: the minter's `finalize` writes a closed period's allocation
+ *  from totals no one can move any more, takes nothing from its caller but a
+ *  period index, and anyone may call it (src/rewards/RpgfMinter.sol
+ *  `finalize`); no challenge window and no claim stands behind it. */
+const CLAIM_GAME = /post|bond|challenge|dispute|slash|propos|referee|adjudicat|appeal|arbitrat|veto|optimistic/i;
 
 describe("designer rewards: nothing to post, nothing to bond, nothing to dispute — the count is final when it is made", () => {
-    it("UsageCounter changes state only by counting a use: the three direct records and the proved batch's accrual", () => {
-        // recordClauseUsage / recordAgreementUsage / recordProcessDesignUsage prove
-        // the order resolved and the key is committed in its agreement;
+    it("UsageCounter changes state only by counting a use: the direct record and the proved batch's accrual", () => {
+        // recordUse proves the order resolved and, for a process's first
+        // order, the provenance leaf under its signed fingerprint;
         // applyBatchAccrual takes the uses a proof committed, from the
         // verifier alone (src/rewards/UsageCounter.sol, `batchVerifier`).
-        expect(stateChanging(compiled("UsageCounter"))).toEqual([
-            "applyBatchAccrual", "recordAgreementUsage", "recordClauseUsage", "recordProcessDesignUsage",
-        ]);
+        expect(stateChanging(compiled("UsageCounter"))).toEqual(["applyBatchAccrual", "recordUse"]);
     });
 
-    it("RpgfMinter changes state only through claim, which mints a closed period's share", () => {
-        expect(stateChanging(compiled("RpgfMinter"))).toEqual(["claim"]);
+    it("RpgfMinter changes state only through claim, which mints a closed period's share, and finalize, which writes a closed period's allocation", () => {
+        expect(stateChanging(compiled("RpgfMinter"))).toEqual(["claim", "finalize"]);
     });
 
-    it("no function or event of either contract is named for posting, bonding, challenging, disputing or finalizing", () => {
+    it("finalize takes a period index and nothing else: no count, no amount, no proof from its caller", () => {
+        const finalize = compiled("RpgfMinter").find((i) => i.type === "function" && i.name === "finalize");
+        expect(finalize && shape(finalize)).toBe("function finalize(uint8) returns ()");
+    });
+
+    it("no function or event of either contract is named for posting, bonding, challenging or disputing", () => {
         const names = ["UsageCounter", "RpgfMinter"].flatMap((c) => [
             ...itemNames(compiled(c), "function"), ...itemNames(compiled(c), "event"),
         ]);
@@ -497,7 +504,7 @@ describe("data: every field an event carries has a row in docs/DATA_LAYER.md, wi
             "FigaroCore.OrderCommitted #10 note: bytes32",
         ]);
         expect(eventFields("UsageCounter", retyped).filter((f) => !documented.has(f))).toEqual([
-            "UsageCounter.UsageRecorded #5 c: uint256",
+            "UsageCounter.UsageRecorded #4 c: uint256",
         ]);
     });
 });

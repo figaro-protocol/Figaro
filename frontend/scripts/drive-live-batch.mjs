@@ -18,9 +18,9 @@
  * approvals, and, for the wallet-code forms only, the delegation and digest
  * approvals described below):
  *   1. Preflight — chain id vs record, relay mirror vs on-chain state root,
- *      the clause's live ClauseRegistry registration (the usage claim counts
- *      only a registered clause), the seller's member stake, balances — name
- *      every gap and stop before spending.
+ *      the process design's live registration and the seller's member stake,
+ *      each standing the counter's seasoning time (the usage claim counts
+ *      only then), balances — name every gap and stop before spending.
  *   2. Approve bonds to FigaroBatchVerifier (buyer 2×payment, seller
  *      2×runningTotal).
  *   3. Submit the Commit and each selected attestation form (EIP-712 over the
@@ -30,8 +30,9 @@
  *      them, then check the chain facts.
  *   5. (optional, fork only) The refusal check: a wallet-code attestation
  *      whose code says no at settlement is skipped and its batch lands.
- *   6. Submit the resolve (signed, or by wallet code) and the RPGF usage
- *      claim; wait for ProcessResolved, then for the counter's accrual to move
+ *   6. Submit the resolve (signed, or by wallet code) and the usage claim,
+ *      which names the process design through the order's provenance leaf;
+ *      wait for ProcessResolved, then for the counter's accrual to move
  *      (the relay may carry the claim in a later batch than the resolve).
  *   7. Check payouts, the state root, the batch count against the verifier's
  *      own BatchSettled logs, and the accrual; record the batches read from
@@ -119,8 +120,15 @@
  *   RPC_URL               — chain RPC (fork or live) — required
  *   SEQUENCER_URL         — the running relay's HTTP API — required
  *   BATCH_BUYER_KEY       — buyer signer (explicit, funded) — required
- *   BATCH_SELLER_KEY      — seller signer (explicit, funded, a registered
- *                           member so the usage claim credits) — required
+ *   BATCH_SELLER_KEY      — seller signer (explicit, funded, a member whose
+ *                           stake has stood the counter's seasoning time, so
+ *                           the usage claim counts) — required
+ *   PROCESS_DESIGN        — the registered process design the order's
+ *                           provenance leaf names, its registration standing
+ *                           the seasoning time — required unless WALKAWAY
+ *   AGREEMENT_HASH        — the registered agreement the provenance leaf names
+ *                           beside it (default: a fixed label's hash; the
+ *                           counter reads no agreement registry)
  *   DEPLOYMENT_RECORD     — path to the deployment record JSON (default
  *                           ../../deployments/<the RPC's chain id>.json)
  *   SETTLEMENT_TOKEN      — ERC-20 the order resolves in (default: the token the
@@ -173,11 +181,11 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    BATCH_VERIFIER_ABI, CLAUSE_REGISTRY_ABI, ERC20_ABI,
-    MEMBERS_REGISTRY_ABI, USAGE_COUNTER_ABI,
+    BATCH_VERIFIER_ABI, ERC20_ABI,
+    MEMBERS_REGISTRY_ABI, PROCESS_REGISTRY_ABI, USAGE_COUNTER_ABI,
     buildCommitment, buildDomain, calculateBonds, computeOrderHash,
     computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
-    fetchUsageClaimContext, buildUsageClaims, USAGE_KIND_CLAUSE,
+    fetchUsageClaimContext, buildUsageClaim, buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
@@ -210,6 +218,8 @@ const RELAY_BINARY = WALKAWAY ? requireEnv('RELAY_BINARY') : undefined;
 const RELAY_STOP_CMD = WALKAWAY ? requireEnv('RELAY_STOP_CMD') : undefined;
 const PAYMENT = BigInt(process.env.PAYMENT ?? '1000000');
 const WITNESS_CLAUSE = process.env.WITNESS_CLAUSE ?? 'figaro-modalities';
+const PROCESS_DESIGN = WALKAWAY ? process.env.PROCESS_DESIGN : requireEnv('PROCESS_DESIGN');
+const AGREEMENT_HASH = process.env.AGREEMENT_HASH ?? keccak256(stringToHex('drive-live-batch agreement'));
 const BATCH_WAIT_TIMEOUT_MS = Number(process.env.BATCH_WAIT_TIMEOUT_MS ?? 7_200_000);
 
 const ALL = flag('BATCH_ALL_FORMS', '0');
@@ -292,13 +302,18 @@ const clauseData = canonicalize(clauseObject);
 // The clause's merkle leaf hash, as the SDK computes it for the checkoutHash.
 const clauseDataHash = hashClauseData({ clause: clauseKey, data: clauseObject });
 
+// The order is its process's first, so its agreement's provenance leaf names
+// the process design the use counts under.
 const agreement = {
     version: 'a1',
     buyer: buyerAccount.address,
     seller: sellerAccount.address,
     clauses: [{ clause: clauseKey, data: clauseObject }],
+    ...(PROCESS_DESIGN ? { provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: PROCESS_DESIGN } } : {}),
 };
 const checkoutHash = computeCheckoutHash(agreement);
+// The clause leaf's proof under that root, which every attestation carries.
+const clauseProof = buildSignedClauseInclusionProof(agreement, clauseKey).proof;
 
 // An attestation's contentRef is the fingerprint of the document the
 // attester keeps off chain. Each form here attests its own small document,
@@ -345,27 +360,30 @@ try {
     process.exit(1);
 }
 
-const [stateRoot, batchCount, clauseRegistered, deposit, sellerRegistered,
+const [stateRoot, batchCount, designBinding, sellerLiveSince, seasoning, preflightNow,
     currentPeriod, minSellers, tokenDecimals, tokenSymbol] = await Promise.all([
     read(verifier, BATCH_VERIFIER_ABI, 'stateRoot'),
     read(verifier, BATCH_VERIFIER_ABI, 'batchCount'),
-    read(record.clauseRegistry, CLAUSE_REGISTRY_ABI, 'registered', [clauseKey]),
-    read(record.clauseRegistry, CLAUSE_REGISTRY_ABI, 'depositOf', [clauseKey]),
-    read(record.membersRegistry, MEMBERS_REGISTRY_ABI, 'registered', [sellerAccount.address]),
+    PROCESS_DESIGN ? read(record.processRegistry, PROCESS_REGISTRY_ABI, 'bindings', [PROCESS_DESIGN]) : Promise.resolve(null),
+    read(record.membersRegistry, MEMBERS_REGISTRY_ABI, 'liveSince', [sellerAccount.address]),
+    read(record.usageCounter, USAGE_COUNTER_ABI, 'seasoning'),
+    publicClient.getBlock().then((b) => b.timestamp),
     read(record.usageCounter, USAGE_COUNTER_ABI, 'currentPeriod'),
     read(record.usageCounter, USAGE_COUNTER_ABI, 'minSellers'),
     read(TOKEN, ERC20_ABI, 'decimals'),
     read(TOKEN, ERC20_ABI, 'symbol'),
 ]);
 
-if (!clauseRegistered) {
-    gaps.push(`${WITNESS_CLAUSE} (key ${clauseKey}) is not registered — the local spec differs from every registered one, or it was never seeded`);
-}
-if (deposit[1] === true || deposit[0] === zeroAddress) {
-    gaps.push(`${WITNESS_CLAUSE} has no live registry deposit — the usage pre-filter drops the claim`);
+const sellerRegistered = sellerLiveSince !== 0n;
+if (designBinding && (designBinding[0] === zeroAddress || designBinding[2] === true)) {
+    gaps.push(`process design ${PROCESS_DESIGN} is not registered with a live stake — the usage claim counts nothing`);
+} else if (designBinding && designBinding[1] + seasoning > preflightNow) {
+    gaps.push(`process design ${PROCESS_DESIGN} was registered less than the seasoning time ago — the usage claim counts nothing before ${designBinding[1] + seasoning}`);
 }
 if (!sellerRegistered) {
-    gaps.push(`seller ${sellerAccount.address} holds no live MembersRegistry stake — the usage claim will not credit`);
+    gaps.push(`seller ${sellerAccount.address} holds no live MembersRegistry stake — the usage claim will not count`);
+} else if (sellerLiveSince + seasoning > preflightNow) {
+    gaps.push(`seller ${sellerAccount.address}'s member stake has not stood the seasoning time — the usage claim counts nothing before ${sellerLiveSince + seasoning}`);
 }
 if (status.state_root !== stateRoot) {
     gaps.push(`sequencer state-root mirror ${status.state_root} != on-chain ${stateRoot} — the relay does not hold the state behind the verifier's root (its STATE_PATH file)`);
@@ -408,6 +426,7 @@ console.log(`verifier:          ${verifier}`);
 console.log(`state root:        ${stateRoot}  (batchCount ${batchCount})`);
 console.log(`sequencer:         ${SEQUENCER_URL}  (mirror ${status.state_root}, resolved ${status.batches_settled}, pending ${status.pending_ops}, pending claims ${status.pending_usage_claims})`);
 console.log(`clause:            ${spec.clauseId} v${spec.version}  key ${clauseKey}`);
+console.log(`process design:    ${PROCESS_DESIGN ?? '(none: the walkaway sends no usage claim)'}`);
 console.log(`buyer:             ${buyerAccount.address}  ${fmt(buyerToken)}`);
 console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}  member=${sellerRegistered}`);
 console.log(`payment:           ${fmt(PAYMENT)}  bonds: buyer ${fmt(bonds.buyerBond)}, seller ${fmt(bonds.sellerBond)}`);
@@ -486,7 +505,7 @@ async function approveDigest(wallet, account, digest, authorization) {
  *  for the one clause of this order at stage 0. */
 function attestTypedData(role, { contentRef }) {
     return batchAttestationTypedData(role === 'Seller' ? 'seller' : 'buyer', {
-        target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: [],
+        target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: clauseProof,
     }, chainId, verifier);
 }
 
@@ -641,7 +660,7 @@ try {
         saveRecord({});
         const r = await sequencer.submitAttestAsSeller({
             target: commitment, clauseId: clauseKey, stage: 0, contentRef,
-            sellerSig: sig, clauseDataHash, inclusionProof: [],
+            sellerSig: sig, clauseDataHash, inclusionProof: clauseProof,
         });
         console.log(`submitted AttestAsSeller (op ${r.id})  contentRef ${contentRef}`);
         expected.push({ label: 'signed seller attestation', attester: sellerAccount.address, contentRef });
@@ -657,7 +676,7 @@ try {
         saveRecord({});
         const r = await sequencer.submitAttestByWalletCode({
             role, target: commitment, clauseId: clauseKey, stage: 0, contentRef,
-            authorization, clauseDataHash, inclusionProof: [],
+            authorization, clauseDataHash, inclusionProof: clauseProof,
         });
         console.log(`submitted AttestByWalletCode, ${role.toLowerCase()} (op ${r.id})  contentRef ${contentRef}`);
         expected.push({ label: `wallet-code ${role.toLowerCase()} attestation`, attester: account.address, contentRef });
@@ -709,7 +728,7 @@ try {
         automineHeld = true;
         const r = await sequencer.submitAttestByWalletCode({
             role: 'Buyer', target: commitment, clauseId: clauseKey, stage: 0, contentRef,
-            authorization, clauseDataHash, inclusionProof: [],
+            authorization, clauseDataHash, inclusionProof: clauseProof,
         });
         console.log(`\nsubmitted AttestByWalletCode, buyer, to be refused at settlement (op ${r.id})  contentRef ${contentRef}`);
 
@@ -799,9 +818,7 @@ try {
                 fromBlock: BigInt(record.deploymentBlock ?? 0),
                 env: {
                     USAGE_COUNTER_ADDRESS: record.usageCounter,
-                    CLAUSE_REGISTRY_ADDRESS: record.clauseRegistry,
                     PROCESS_REGISTRY_ADDRESS: record.processRegistry,
-                    AGREEMENT_REGISTRY_ADDRESS: record.agreementRegistry,
                     MEMBERS_REGISTRY_ADDRESS: record.membersRegistry,
                 },
                 timeoutMs: BATCH_WAIT_TIMEOUT_MS,
@@ -819,16 +836,16 @@ try {
     let accrualBefore;
     let claimBlock;
     if (!WALKAWAY) {
-        const claimContext = await fetchUsageClaimContext(publicClient, record.usageCounter, agreement);
-        const claims = buildUsageClaims(commitment, agreement, claimContext);
-        if (claims.length !== 1 || claims[0].clause_or_process !== clauseKey) {
-            throw new Error(`expected one usage claim for ${clauseKey}, got ${JSON.stringify(claims)}`);
+        const claimContext = await fetchUsageClaimContext(publicClient, record.usageCounter);
+        const claim = buildUsageClaim(commitment, agreement, claimContext);
+        if (claim.provenance?.process_design_hash !== PROCESS_DESIGN) {
+            throw new Error(`expected the first order's claim to name ${PROCESS_DESIGN}, got ${JSON.stringify(claim)}`);
         }
-        accrualKey = [USAGE_KIND_CLAUSE, clauseKey, currentPeriod];
+        accrualKey = [PROCESS_DESIGN, currentPeriod];
         accrualBefore = await read(record.usageCounter, USAGE_COUNTER_ABI, 'accrualOf', accrualKey);
         claimBlock = await publicClient.getBlockNumber();
-        await sequencer.submitUsageClaim(claims[0]);
-        console.log(`submitted usage claim for ${spec.clauseId} (period ${currentPeriod})`);
+        await sequencer.submitUsageClaim(claim);
+        console.log(`submitted usage claim for process design ${PROCESS_DESIGN} (period ${currentPeriod})`);
     }
 
     // The walkaway's settlement has landed already (proveAndSettle returns on
@@ -889,8 +906,8 @@ try {
     } else {
         check(`usage accrued on the counter: c ${accrualBefore[0]} → ${accrualAfter[0]}, d ${accrualAfter[1]}, score ${accrualAfter[2]}`,
             accrualAfter[0] === accrualBefore[0] + 1n && accrualAfter[1] >= accrualBefore[1]);
-        // The score mirrors UsageCounter._score: floored to 0 until the clause has
-        // minSellers distinct (buyer, seller) pairs — accrual below the floor is
+        // The score mirrors UsageCounter._score: floored to 0 until the process design has
+        // minSellers distinct seasoned sellers — accrual below the floor is
         // counted, never scored.
         check(`score matches the minSellers floor (d ${accrualAfter[1]} vs floor ${minSellers})`,
             (accrualAfter[1] >= minSellers) === (accrualAfter[2] > 0n));

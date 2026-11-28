@@ -18,17 +18,7 @@
         "internalType": "address"
       },
       {
-        "name": "_clauses",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
         "name": "_processDesigns",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_agreements",
         "type": "address",
         "internalType": "address"
       },
@@ -36,58 +26,117 @@
         "name": "_amounts",
         "type": "uint256[]",
         "internalType": "uint256[]"
+      },
+      {
+        "name": "_openingCeiling",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "_maxRelease",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "nonpayable"
   },
   {
     "type": "function",
-    "name": "KIND_AGREEMENT",
+    "name": "CEILING_STEP_DIVISOR",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "KIND_CLAUSE",
-    "inputs": [],
-    "outputs": [
+    "name": "alloc",
+    "inputs": [
       {
         "name": "",
         "type": "uint8",
         "internalType": "uint8"
       }
     ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "KIND_PROCESS",
-    "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "agreements",
+    "name": "allocation",
+    "inputs": [
+      {
+        "name": "p",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "allocated",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalScore",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "amountOf",
+    "inputs": [
+      {
+        "name": "p",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "carry",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "contract IAgreementAuthor"
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "ceiling",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -102,21 +151,9 @@
         "internalType": "uint8"
       },
       {
-        "name": "clausesOrProcesses",
-        "type": "tuple[]",
-        "internalType": "struct RpgfMinter.ClauseOrProcessKey[]",
-        "components": [
-          {
-            "name": "kind",
-            "type": "uint8",
-            "internalType": "uint8"
-          },
-          {
-            "name": "key",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          }
-        ]
+        "name": "designs",
+        "type": "bytes32[]",
+        "internalType": "bytes32[]"
       }
     ],
     "outputs": [],
@@ -137,26 +174,14 @@
         "internalType": "address"
       },
       {
-        "name": "clausesOrProcesses",
-        "type": "tuple[]",
-        "internalType": "struct RpgfMinter.ClauseOrProcessKey[]",
-        "components": [
-          {
-            "name": "kind",
-            "type": "uint8",
-            "internalType": "uint8"
-          },
-          {
-            "name": "key",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          }
-        ]
+        "name": "designs",
+        "type": "bytes32[]",
+        "internalType": "bytes32[]"
       }
     ],
     "outputs": [
       {
-        "name": "",
+        "name": "amount",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -167,11 +192,6 @@
     "type": "function",
     "name": "claimed",
     "inputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
       {
         "name": "",
         "type": "uint8",
@@ -194,19 +214,6 @@
   },
   {
     "type": "function",
-    "name": "clauses",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IClauseAuthor"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "counter",
     "inputs": [],
     "outputs": [
@@ -220,6 +227,32 @@
   },
   {
     "type": "function",
+    "name": "finalize",
+    "inputs": [
+      {
+        "name": "upTo",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "finalizedThrough",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "florin",
     "inputs": [],
     "outputs": [
@@ -227,6 +260,19 @@
         "name": "",
         "type": "address",
         "internalType": "contract IFlorinMinter"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "maxRelease",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -254,6 +300,19 @@
         "internalType": "uint8"
       }
     ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "openingCeiling",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
@@ -303,7 +362,39 @@
       {
         "name": "",
         "type": "address",
-        "internalType": "contract IProcessAuthor"
+        "internalType": "contract IProcessDesignAuthor"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "scheduledPeriods",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "total",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -340,32 +431,54 @@
     "anonymous": false
   },
   {
-    "type": "error",
-    "name": "AmountsPeriodsMismatch",
+    "type": "event",
+    "name": "PeriodFinalized",
     "inputs": [
       {
-        "name": "amounts",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "periods",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ]
-  },
-  {
-    "type": "error",
-    "name": "DuplicateClauseOrProcess",
-    "inputs": [
-      {
-        "name": "kind",
+        "name": "periodId",
         "type": "uint8",
+        "indexed": true,
         "internalType": "uint8"
       },
       {
-        "name": "clauseOrProcess",
+        "name": "alloc",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalScore",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "carry",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "periodCeiling",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "nextCeiling",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "DuplicateProcessDesign",
+    "inputs": [
+      {
+        "name": "processDesignHash",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -373,20 +486,20 @@
   },
   {
     "type": "error",
-    "name": "NoClausesOrProcesses",
+    "name": "NoProcessDesigns",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "NotAuthorOfRecord",
+    "name": "NoScheduledPeriods",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotDesignerOfRecord",
     "inputs": [
       {
-        "name": "kind",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
-      {
-        "name": "clauseOrProcess",
+        "name": "processDesignHash",
         "type": "bytes32",
         "internalType": "bytes32"
       },
@@ -437,12 +550,17 @@
   },
   {
     "type": "error",
-    "name": "UnknownKind",
+    "name": "TooManyScheduledPeriods",
     "inputs": [
       {
-        "name": "kind",
-        "type": "uint8",
-        "internalType": "uint8"
+        "name": "amounts",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "periods",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ]
   },
@@ -460,6 +578,16 @@
   {
     "type": "error",
     "name": "ZeroAddress",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroCeiling",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroMaxRelease",
     "inputs": []
   }
 ]

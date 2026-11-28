@@ -13,9 +13,7 @@ use alloy::sol;
 use tracing::info;
 
 use alloy::primitives::U256;
-use figaro_kernel::types::{
-    BatchEvents, Commitment, KernelOp, NetPosition, UsageClaim, UsageClaimKind,
-};
+use figaro_kernel::types::{BatchEvents, Commitment, KernelOp, NetPosition, UsageClaim};
 
 use crate::mempool::PendingOp;
 use crate::prover::ProveResult;
@@ -272,7 +270,11 @@ pub fn allocate_funding(
         };
         let Some((buyer_need, seller_need)) = bonds_of(c) else {
             // The party whose own bond overflows: the buyer's is 2 × payment.
-            let party = if c.payment.checked_mul(U256::from(2u64)).is_none() { c.buyer } else { c.seller };
+            let party = if c.payment.checked_mul(U256::from(2u64)).is_none() {
+                c.buyer
+            } else {
+                c.seller
+            };
             dropped.push((op, BOND_OVERFLOW.to_string(), party));
             continue;
         };
@@ -702,8 +704,7 @@ sol! {
         }
 
         struct BatchUseCall {
-            bytes32 clauseOrProcess;
-            uint8 kind;
+            bytes32 processDesignHash;
             bytes32 processId;
             address seller;
         }
@@ -736,31 +737,25 @@ sol! {
     }
 }
 
-// The UsageCounter facts a batch's uses must agree with: the open period, and
-// whether a seller of a process is already counted under a key.
-// All are re-checked by the counter at resolution, so reading them here is an
-// optimization (don't prove what the counter would not count), never a
-// source of authority.
+// The UsageCounter facts a batch's uses must agree with: the open period,
+// the seasoning time, each process's attribution and period, and whether a
+// seller of a process is already counted. All are re-checked by the counter
+// at resolution, so reading them here is an optimization (don't prove what
+// the counter would not count), never a source of authority.
 sol! {
     #[sol(rpc)]
     interface IUsageCounter {
         function currentPeriod() external view returns (uint8);
-        function sellerCounted(uint8 kind, bytes32 clauseOrProcess, bytes32 processId, address seller) external view returns (bool);
+        function seasoning() external view returns (uint64);
+        function processUse(bytes32 processId) external view returns (bytes32 processDesignHash, bool counted, uint8 period);
+        function sellerCounted(bytes32 processId, address seller) external view returns (bool);
     }
 }
 
-// The clause-or-assembly-side and seller-side stake gates the counter applies
-// to each use at resolution, skipping a use that fails either.
-// Reading them HERE is a pre-filter: drop a claim the counter would not count
-// before it enters a proof, so it costs the batch no gas. Never a source of
-// authority — the counter re-checks all of it.
-sol! {
-    #[sol(rpc)]
-    interface IClauseRegistry {
-        function depositOf(bytes32 idHash) external view returns (address registeredBy, bool withdrawn);
-    }
-}
-
+// The process-design-side and seller-side gates the counter applies to each
+// use at resolution, skipping a use that fails either: a live, seasoned
+// registration of the process design, and a live, seasoned member stake of
+// the seller. Reading them HERE is a pre-filter, never a source of authority.
 sol! {
     #[sol(rpc)]
     interface IProcessRegistry {
@@ -773,18 +768,8 @@ sol! {
 
 sol! {
     #[sol(rpc)]
-    interface IAgreementRegistry {
-        function bindings(bytes32 agreementHash)
-            external
-            view
-            returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI);
-    }
-}
-
-sol! {
-    #[sol(rpc)]
     interface IMembersRegistry {
-        function registered(address member) external view returns (bool);
+        function liveSince(address member) external view returns (uint64);
     }
 }
 
@@ -799,14 +784,13 @@ pub struct SubmitterConfig {
     /// sequencer then resolves trade without crediting it, which is exactly
     /// what a deployment with no counter should do.
     pub usage_counter_address: Address,
-    /// The four registries the usage-claim pre-filter reads, one per claim
-    /// kind plus the members' — clause, assembly, agreement, members. With
-    /// no counter configured the pre-filter passes every claim through; with
-    /// one configured, a read against a registry left `Address::ZERO` fails
-    /// and drops the claim (see `filter_usage_claims`).
-    pub clause_registry_address: Address,
+    /// The two registries the usage-claim pre-filter reads, the ones the
+    /// counter reads: the process registry (a process design's registration
+    /// and its time) and the members registry (a seller's stake and its
+    /// time). With no counter configured the pre-filter passes every claim
+    /// through; with one configured, a read against a registry left
+    /// `Address::ZERO` fails and drops the claim (see `filter_usage_claims`).
     pub process_registry_address: Address,
-    pub agreement_registry_address: Address,
     pub members_registry_address: Address,
     pub private_key: String,
 }
@@ -830,16 +814,27 @@ pub async fn read_usage_context(rpc_url: &str, usage_counter: Address) -> Option
 /// Drop usage claims the `UsageCounter` would not count at resolution, BEFORE
 /// they enter a proof.
 ///
-/// The counter SKIPS a use whose key has no live registration, whose seller
-/// holds no live member stake, or whose process it has already counted under
-/// that key, on either route (it never reverts on those). A skipped use still
-/// costs the batch its proof cycles and its calldata, so filtering here keeps
-/// such claims out. The residual — a seller who unstakes AFTER this read but
-/// before submission — is a use the counter skips; this only shrinks how
-/// often that happens.
+/// The counter SKIPS a use (it never reverts on these) when no period is
+/// open, when its process has no attribution and the use names none, when
+/// the use names another process design than the one stored, when the
+/// process design's registration is not live or not seasoned, when the
+/// seller's member stake is not live or not seasoned, when the process was
+/// counted in an earlier period, or when the seller of the process is already
+/// counted, on either route. A skipped use still costs the batch its proof
+/// cycles and its calldata, so filtering here keeps such claims out. One
+/// exception: a first order's claim that attributes its process is kept
+/// whatever its count's gates say, since the counter writes the attribution
+/// before it reads them, and the attribution is what lets every later seller
+/// of the process count.
+///
+/// Seasoning is read against `now`, the chain's latest block time: the batch
+/// lands later, so a stake or a registration seasoned now is seasoned then.
+/// The residual — a seller who unstakes AFTER this read but before
+/// submission — is a use the counter skips; this only shrinks how often that
+/// happens.
 ///
 /// The pre-filter is an OPTIMIZATION, never authority: the counter re-checks all
-/// of it on-chain. So when a registry read fails (RPC hiccup) the claim is
+/// of it on-chain. So when a read fails (RPC hiccup) the claim is
 /// dropped conservatively — it can be re-submitted — rather than proven on
 /// unverified state. The filter is keyed on the COUNTER address, not the
 /// registries: with no counter there is no accrual (claims are dropped upstream
@@ -852,136 +847,187 @@ pub async fn read_usage_context(rpc_url: &str, usage_counter: Address) -> Option
 pub async fn filter_usage_claims(
     config: &SubmitterConfig,
     claims: Vec<UsageClaim>,
+    now: u64,
 ) -> (Vec<UsageClaim>, Vec<(UsageClaim, String)>) {
-    // The format's two reserved keys (the provenance leaf's and the
-    // assembly terms leaf's) are never registrations: the guest refuses a
-    // claim keyed on either (any kind), and an assembly claim whose agreement
-    // position names either as its agreementHash, so one such claim would cost
-    // the whole batch its proof. A constant comparison, no chain read — it
-    // runs whether or not a counter is set.
-    let (reserved, claims): (Vec<UsageClaim>, Vec<UsageClaim>) =
-        claims.into_iter().partition(names_a_reserved_key);
-    let mut dropped: Vec<(UsageClaim, String)> = reserved
-        .into_iter()
-        .map(|c| {
-            (
-                c,
-                "names a reserved key of the format, which is not a registration".to_string(),
-            )
-        })
-        .collect();
-
-    let disabled = config.usage_counter_address == Address::ZERO;
-    if disabled || claims.is_empty() {
-        return (claims, dropped);
+    if config.usage_counter_address == Address::ZERO || claims.is_empty() {
+        return (claims, Vec::new());
     }
-
     let provider = match read_provider(&config.rpc_url) {
         Ok(p) => p,
-        Err(_) => return (claims, dropped), // unparsable RPC — leave to the on-chain backstop
+        Err(_) => return (claims, Vec::new()), // unparsable RPC — leave to the on-chain backstop
     };
-    let clauses = IClauseRegistry::new(config.clause_registry_address, &provider);
-    let assemblies = IProcessRegistry::new(config.process_registry_address, &provider);
-    let agreements = IAgreementRegistry::new(config.agreement_registry_address, &provider);
-    let members = IMembersRegistry::new(config.members_registry_address, &provider);
     let counter = IUsageCounter::new(config.usage_counter_address, &provider);
+    let designs = IProcessRegistry::new(config.process_registry_address, &provider);
+    let members = IMembersRegistry::new(config.members_registry_address, &provider);
+    let read_failed = |what: &str, e: &dyn std::fmt::Display| {
+        format!("{what} read failed: {}", without_urls(&e.to_string()))
+    };
+
+    // The counter's period and seasoning, once for the batch. With no open
+    // period the counter counts nothing.
+    let context = async {
+        let open = counter
+            .currentPeriod()
+            .call()
+            .await
+            .map_err(|e| format!("no open period: {}", without_urls(&e.to_string())))?;
+        let seasoning = counter
+            .seasoning()
+            .call()
+            .await
+            .map_err(|e| read_failed("counter seasoning", &e))?;
+        Ok::<(u8, u64), String>((open, seasoning))
+    }
+    .await;
+    let (open, seasoning) = match context {
+        Ok(c) => c,
+        Err(why) => {
+            return (
+                Vec::new(),
+                claims.into_iter().map(|c| (c, why.clone())).collect(),
+            )
+        }
+    };
+    let seasoned = |since: u64| since.saturating_add(seasoning) <= now;
+
     // The process id a claim's use carries, derived under the verifier's
     // domain as the guest derives it.
     let domain = figaro_kernel::eip712::domain_separator(config.chain_id, config.verifier_address);
+    let ids: Vec<B256> = claims
+        .iter()
+        .map(|c| figaro_kernel::kernel::derive_commitment_ids(&domain, &c.order).1)
+        .collect();
 
+    // Each process's stored use, read once.
+    let mut stored: HashMap<B256, Result<(B256, bool, u8), String>> = HashMap::new();
+    for pid in &ids {
+        if !stored.contains_key(pid) {
+            let read = counter
+                .processUse(*pid)
+                .call()
+                .await
+                .map(|u| (u.processDesignHash, u.counted, u.period))
+                .map_err(|e| read_failed("counter processUse", &e));
+            stored.insert(*pid, read);
+        }
+    }
+    // The processes a claim of this batch attributes: a first order's
+    // claim naming a process design, for a process the counter has not
+    // attributed. The guest puts its use before every other.
+    let mut attributed_here: HashMap<B256, B256> = HashMap::new();
+    for (claim, pid) in claims.iter().zip(&ids) {
+        if let (Some(p), Some(Ok((B256::ZERO, _, _)))) = (&claim.provenance, stored.get(pid)) {
+            if claim.order.process_id == B256::ZERO {
+                attributed_here.entry(*pid).or_insert(p.process_design_hash);
+            }
+        }
+    }
+
+    let mut design_reads: HashMap<B256, Result<(Address, u64, bool), String>> = HashMap::new();
+    let mut seller_reads: HashMap<Address, Result<u64, String>> = HashMap::new();
     let mut valid = Vec::with_capacity(claims.len());
+    let mut dropped = Vec::new();
 
-    // Per-claim classification. `Ok(())` = would be accrued on-chain; any read
-    // error drops the claim conservatively (re-submittable), never proven on
-    // unverified state.
-    for claim in claims {
+    for (claim, pid) in claims.into_iter().zip(ids) {
         let reason: Result<(), String> = async {
-            // Registration-side stake gate: a live registration stake in the
-            // key's own registry (clause, agreement or assembly, matching the kind).
-            let live = match claim.kind {
-                UsageClaimKind::Clause { .. } => {
-                    match clauses.depositOf(claim.clause_or_process).call().await {
-                        Ok(d) => d.registeredBy != Address::ZERO && !d.withdrawn,
-                        Err(e) => {
-                            return Err(format!(
-                                "clause depositOf read failed: {}",
-                                without_urls(&e.to_string())
-                            ))
-                        }
+            let (stored_design, counted, counted_period) = stored
+                .get(&pid)
+                .cloned()
+                .unwrap_or_else(|| Err("counter processUse not read".to_string()))?;
+
+            // The process design the counter counts the use under, and
+            // whether this claim writes the attribution.
+            let (design, attributes) = match &claim.provenance {
+                Some(p) if p.process_design_hash != B256::ZERO => {
+                    if stored_design == B256::ZERO {
+                        (p.process_design_hash, true)
+                    } else if stored_design == p.process_design_hash {
+                        (stored_design, false)
+                    } else {
+                        return Err(format!(
+                            "the process is attributed to another process design ({stored_design})"
+                        ));
                     }
                 }
-                UsageClaimKind::Process { .. } => {
-                    match assemblies.bindings(claim.clause_or_process).call().await {
-                        Ok(b) => {
-                            b.registeredBy != Address::ZERO
-                                && b.registeredAt != 0
-                                && !b.depositWithdrawn
-                        }
-                        Err(e) => {
-                            return Err(format!(
-                                "assembly bindings read failed: {}",
-                                without_urls(&e.to_string())
-                            ))
-                        }
-                    }
-                }
-                UsageClaimKind::Agreement { .. } => {
-                    match agreements.bindings(claim.clause_or_process).call().await {
-                        Ok(b) => {
-                            b.registeredBy != Address::ZERO
-                                && b.registeredAt != 0
-                                && !b.depositWithdrawn
-                        }
-                        Err(e) => {
-                            return Err(format!(
-                                "agreement bindings read failed: {}",
-                                without_urls(&e.to_string())
-                            ))
-                        }
+                _ => {
+                    if stored_design != B256::ZERO {
+                        (stored_design, false)
+                    } else if let Some(d) = attributed_here.get(&pid) {
+                        (*d, false)
+                    } else {
+                        return Err(
+                            "the process is not attributed, and this batch does not attribute it"
+                                .to_string(),
+                        );
                     }
                 }
             };
-            if !live {
-                return Err(
-                    "the claim's key has no live registration stake in its registry".to_string(),
-                );
-            }
 
-            // Seller-side stake gate: the order's seller of record must be live-staked.
-            match members.registered(claim.order.seller).call().await {
-                Ok(true) => {}
-                Ok(false) => return Err("seller is not live-staked".to_string()),
-                Err(e) => {
+            let count: Result<(), String> = async {
+                // The process design: registered, its stake live, seasoned.
+                if let std::collections::hash_map::Entry::Vacant(slot) = design_reads.entry(design)
+                {
+                    let read = designs
+                        .bindings(design)
+                        .call()
+                        .await
+                        .map(|b| (b.registeredBy, b.registeredAt, b.depositWithdrawn))
+                        .map_err(|e| read_failed("process registry bindings", &e));
+                    slot.insert(read);
+                }
+                let (by, at, withdrawn) = design_reads[&design].clone()?;
+                if by == Address::ZERO || at == 0 || withdrawn {
+                    return Err(
+                        "the process design is not live in the process registry".to_string()
+                    );
+                }
+                if !seasoned(at) {
+                    return Err("the process design is not seasoned".to_string());
+                }
+
+                // The seller: a live member stake, standing for the seasoning time.
+                let seller = claim.order.seller;
+                if let std::collections::hash_map::Entry::Vacant(slot) = seller_reads.entry(seller)
+                {
+                    let read = members
+                        .liveSince(seller)
+                        .call()
+                        .await
+                        .map_err(|e| read_failed("member liveSince", &e));
+                    slot.insert(read);
+                }
+                let since = seller_reads[&seller].clone()?;
+                if since == 0 {
+                    return Err("the seller holds no live member stake".to_string());
+                }
+                if !seasoned(since) {
+                    return Err("the seller's member stake is not seasoned".to_string());
+                }
+
+                // The process belongs whole to the period of its first
+                // counted seller.
+                if counted && counted_period != open {
                     return Err(format!(
-                        "member registered read failed: {}",
-                        without_urls(&e.to_string())
-                    ))
+                        "the process was counted in an earlier period ({counted_period})"
+                    ));
+                }
+
+                // Once ever per seller of a process.
+                match counter.sellerCounted(pid, seller).call().await {
+                    Ok(false) => Ok(()),
+                    Ok(true) => {
+                        Err("the counter has already counted this seller of the process"
+                            .to_string())
+                    }
+                    Err(e) => Err(read_failed("counter sellerCounted", &e)),
                 }
             }
-
-            // Once ever per seller of a process: the counter's one
-            // counted-seller set, both routes.
-            let (_, process_id) =
-                figaro_kernel::kernel::derive_commitment_ids(&domain, &claim.order);
-            match counter
-                .sellerCounted(
-                    claim.kind.code(),
-                    claim.clause_or_process,
-                    process_id,
-                    claim.order.seller,
-                )
-                .call()
-                .await
-            {
-                Ok(false) => Ok(()),
-                Ok(true) => Err(
-                    "the counter has already counted this seller of the process under the key"
-                        .to_string(),
-                ),
-                Err(e) => Err(format!(
-                    "counter sellerCounted read failed: {}",
-                    without_urls(&e.to_string())
-                )),
+            .await;
+            match count {
+                // The counter writes the attribution before it reads the
+                // count's gates, so the claim that attributes is kept.
+                Err(_) if attributes => Ok(()),
+                other => other,
             }
         }
         .await;
@@ -992,15 +1038,6 @@ pub async fn filter_usage_claims(
         }
     }
     (valid, dropped)
-}
-
-/// Whether a claim names one of the format's reserved keys where the guest
-/// refuses it: as the claim's key, of any kind, or as an assembly claim's
-/// agreement-position agreementHash.
-fn names_a_reserved_key(claim: &UsageClaim) -> bool {
-    use figaro_kernel::kernel::is_reserved_key;
-    is_reserved_key(&claim.clause_or_process)
-        || matches!(&claim.kind, UsageClaimKind::Process { agreement_hash, .. } if is_reserved_key(agreement_hash))
 }
 
 /// The gas this relay plans for a `settleBatch` call carrying these
@@ -1207,8 +1244,7 @@ pub fn settle_call_args(
             .uses
             .iter()
             .map(|u| IFigaroBatchVerifier::BatchUseCall {
-                clauseOrProcess: u.clause_or_process,
-                kind: u.kind,
+                processDesignHash: u.process_design_hash,
                 processId: u.process_id,
                 seller: u.seller,
             })
@@ -1362,7 +1398,7 @@ mod tests {
     /// saturated figure.
     #[test]
     fn bonds_are_twice_the_payment_and_twice_the_cumulative_value() {
-        let mut c = dummy_claim().order;
+        let mut c = order_of(Address::repeat_byte(0x11), B256::ZERO, 1);
         c.payment = U256::from(100u64);
         c.running_total = U256::from(150u64);
         assert_eq!(bonds_of(&c), Some((U256::from(200u64), U256::from(300u64))));
@@ -1455,7 +1491,7 @@ mod tests {
                 id: 1,
                 key: B256::repeat_byte(0x01),
                 op: KernelOp::Commit {
-                    commitment: dummy_claim().order,
+                    commitment: order_of(Address::repeat_byte(0x11), B256::ZERO, 1),
                     buyer_sig: sig.clone(),
                     seller_sig: sig.clone(),
                 },
@@ -1533,107 +1569,113 @@ mod tests {
         );
     }
 
-    fn dummy_config(clause: Address, assembly: Address, members: Address) -> SubmitterConfig {
+    fn dummy_config() -> SubmitterConfig {
         SubmitterConfig {
             chain_id: 31337,
             rpc_url: "http://127.0.0.1:1".to_string(),
             verifier_address: Address::ZERO,
             usage_counter_address: Address::ZERO,
-            clause_registry_address: clause,
-            process_registry_address: assembly,
-            agreement_registry_address: Address::ZERO,
-            members_registry_address: members,
+            process_registry_address: Address::ZERO,
+            members_registry_address: Address::ZERO,
             private_key: String::new(),
         }
     }
 
-    fn dummy_claim() -> UsageClaim {
-        UsageClaim {
-            order: Commitment {
-                process_id: B256::ZERO,
-                buyer: Address::ZERO,
-                seller: Address::repeat_byte(0x11),
-                token: Address::ZERO,
-                payment: U256::from(1),
-                running_total: U256::from(1),
-                checkout_hash: B256::ZERO,
-                salt: U256::ZERO,
-                commit_deadline: U256::ZERO,
-            },
-            clause_or_process: B256::repeat_byte(0xAB),
-            kind: UsageClaimKind::Clause {
-                clause_data_hash: B256::ZERO,
-            },
-            inclusion_proof: Vec::new(),
+    /// A resolved order of the seller `seller`: the first order of its
+    /// process when `process_id` is zero, an order of that process otherwise.
+    fn order_of(seller: Address, process_id: B256, salt: u64) -> Commitment {
+        Commitment {
+            process_id,
+            buyer: Address::repeat_byte(0xB0),
+            seller,
+            token: Address::ZERO,
+            payment: U256::from(1),
+            running_total: U256::from(1),
+            checkout_hash: B256::repeat_byte(0xCC),
+            salt: U256::from(salt),
+            commit_deadline: U256::ZERO,
         }
     }
 
-    // When no registries are configured, the pre-filter is disabled and every
-    // claim passes through UNTOUCHED — the on-chain gates plus the verifier's
-    // try/catch are the backstop. It must NOT make chain calls (the rpc here is
-    // unreachable) and must NOT drop anything.
+    /// A claim naming no process design.
+    fn seller_claim(order: Commitment) -> UsageClaim {
+        UsageClaim {
+            order,
+            provenance: None,
+        }
+    }
+
+    /// A first order's claim naming `design`.
+    fn first_order_claim(order: Commitment, design: B256) -> UsageClaim {
+        UsageClaim {
+            order,
+            provenance: Some(figaro_kernel::types::UsageProvenance {
+                agreement_hash: B256::repeat_byte(0xA9),
+                process_design_hash: design,
+                inclusion_proof: vec![],
+            }),
+        }
+    }
+
+    // With no counter configured there is no accrual, and the pre-filter
+    // passes every claim through UNTOUCHED. It must NOT make chain calls (the
+    // rpc here is unreachable) and must NOT drop anything.
     #[tokio::test]
-    async fn disabled_when_no_registries_configured_passes_all_through() {
-        let config = dummy_config(Address::ZERO, Address::ZERO, Address::ZERO);
-        let (valid, dropped) = filter_usage_claims(&config, vec![dummy_claim()]).await;
+    async fn disabled_when_no_counter_is_configured_passes_all_through() {
+        let config = dummy_config();
+        let claim = seller_claim(order_of(Address::repeat_byte(0x11), B256::ZERO, 1));
+        let (valid, dropped) = filter_usage_claims(&config, vec![claim], 1_000).await;
         assert_eq!(valid.len(), 1, "the one claim survives");
-        assert!(
-            dropped.is_empty(),
-            "nothing dropped when the filter is disabled"
-        );
+        assert!(dropped.is_empty());
     }
 
-    // A claim keyed on the agreement format's reserved provenance leaf is
-    // dropped before any chain read — the guest refuses it, so it would cost
-    // the whole batch its proof. Pure: the rpc here is unreachable.
-    #[tokio::test]
-    async fn drops_a_claim_keyed_on_the_provenance_leaf_without_touching_the_chain() {
-        let config = dummy_config(Address::ZERO, Address::ZERO, Address::ZERO);
-        let mut reserved = dummy_claim();
-        reserved.clause_or_process = figaro_kernel::kernel::PROVENANCE_LEAF_KEY;
-        let (valid, dropped) = filter_usage_claims(&config, vec![reserved, dummy_claim()]).await;
-        assert_eq!(valid.len(), 1, "the ordinary claim passes through");
-        assert_eq!(dropped.len(), 1, "the reserved-key claim is dropped");
-        assert_eq!(
-            dropped[0].0.clause_or_process,
-            figaro_kernel::kernel::PROVENANCE_LEAF_KEY
-        );
-    }
-
-    // Even with registries configured, an empty claim set short-circuits before
+    // Even with a counter configured, an empty claim set short-circuits before
     // any provider is built (an unreachable rpc must not error the batch loop).
     #[tokio::test]
     async fn empty_claims_return_empty_without_touching_the_chain() {
-        let config = dummy_config(
-            Address::repeat_byte(0x01),
-            Address::repeat_byte(0x02),
-            Address::repeat_byte(0x03),
-        );
-        let (valid, dropped) = filter_usage_claims(&config, Vec::new()).await;
+        let mut config = dummy_config();
+        config.usage_counter_address = Address::repeat_byte(0x01);
+        let (valid, dropped) = filter_usage_claims(&config, Vec::new(), 1_000).await;
         assert!(valid.is_empty());
         assert!(dropped.is_empty());
     }
 
-    // ── The agreement kind's pre-filter, against a chain double ──────
+    // ── The pre-filter against a chain double ─────────────────────────
 
     const COUNTER: Address = Address::repeat_byte(0xC0);
-    const CLAUSES: Address = Address::repeat_byte(0xC1);
-    const ASSEMBLIES: Address = Address::repeat_byte(0xC2);
-    const AGREEMENTS: Address = Address::repeat_byte(0xC3);
+    const PROCESS_DESIGNS: Address = Address::repeat_byte(0xC2);
     const MEMBERS: Address = Address::repeat_byte(0xC4);
+    const SEASONING: u64 = 90 * 86_400;
+    /// The chain's clock in these tests.
+    const NOW: u64 = 400 * 86_400;
+    /// A start long enough ago to be seasoned at `NOW`.
+    const SEASONED: u64 = NOW - SEASONING;
+    /// A start one second too recent to be seasoned at `NOW`.
+    const UNSEASONED: u64 = NOW - SEASONING + 1;
 
-    /// A JSON-RPC double answering `eth_call` for the registries and the
-    /// counter the pre-filter reads: `bindings(key)` is live for the
-    /// (registry, key) pairs in `live`, every member is staked but those in
-    /// `unstaked`, the counter has counted a seller under exactly the
-    /// (key, seller) pairs in `counted`, whatever the process, and anything
-    /// else is an unregistered binding. Returns the URL it serves on.
-    async fn registries_double(
-        live: Vec<(Address, B256)>,
+    /// What the double's counter and registries hold.
+    #[derive(Clone, Default)]
+    struct CounterChain {
+        /// The open period; `None` makes `currentPeriod()` revert.
+        open: Option<u8>,
+        /// `processUse(processId)`: (process design, counted, period).
+        process_use: Vec<(B256, (B256, bool, u8))>,
+        /// The (process, seller) pairs `sellerCounted` answers true for.
         counted: Vec<(B256, Address)>,
-        unstaked: Vec<Address>,
-    ) -> String {
-        use crate::rpc_double::{call_of, hex_value, serve, unserved};
+        /// `members.liveSince(seller)`; absent is zero.
+        live_since: Vec<(Address, u64)>,
+        /// `processDesigns.bindings(design).registeredAt`; absent is unregistered.
+        registered_at: Vec<(B256, u64)>,
+    }
+
+    /// A JSON-RPC double (`rpc_double`) answering `eth_call` for the counter,
+    /// the process registry and the members registry from `chain`. Every read
+    /// must go to the contract that holds it: the counter for the period,
+    /// the seasoning, the attribution and the counted sellers; the members
+    /// registry for a seller's stake; the process registry for a process
+    /// design's registration.
+    async fn chain_double(chain: CounterChain) -> crate::rpc_double::RpcDouble {
+        use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
         use alloy::sol_types::{SolCall, SolValue};
 
         serve(move |method, params| match method {
@@ -1641,32 +1683,63 @@ mod tests {
             "eth_blockNumber" => Ok(serde_json::json!("0x1")),
             "eth_call" => {
                 let (to, input) = call_of(params);
-                let out: Vec<u8> = if input[..4] == IMembersRegistry::registeredCall::SELECTOR {
-                    assert_eq!(to, MEMBERS, "the stake is the members registry's");
-                    let member = Address::from_slice(&input[16..36]);
-                    (!unstaked.contains(&member)).abi_encode()
-                } else if input[..4] == IUsageCounter::sellerCountedCall::SELECTOR {
+                let selector: [u8; 4] = input[..4].try_into().unwrap();
+                let out: Vec<u8> = if selector == IUsageCounter::currentPeriodCall::SELECTOR {
+                    assert_eq!(to, COUNTER);
+                    match chain.open {
+                        Some(p) => U256::from(p).abi_encode(),
+                        None => return reverted(),
+                    }
+                } else if selector == IUsageCounter::seasoningCall::SELECTOR {
+                    assert_eq!(to, COUNTER);
+                    SEASONING.abi_encode()
+                } else if selector == IUsageCounter::processUseCall::SELECTOR {
+                    assert_eq!(to, COUNTER, "the attribution is the counter's");
+                    let call = IUsageCounter::processUseCall::abi_decode(&input).unwrap();
+                    let (design, counted, period) = chain
+                        .process_use
+                        .iter()
+                        .find(|(pid, _)| *pid == call.processId)
+                        .map(|(_, u)| *u)
+                        .unwrap_or((B256::ZERO, false, 0));
+                    (design, counted, U256::from(period)).abi_encode_params()
+                } else if selector == IUsageCounter::sellerCountedCall::SELECTOR {
                     assert_eq!(to, COUNTER, "the counted set is the counter's");
-                    let call = IUsageCounter::sellerCountedCall::abi_decode(&input)
-                        .expect("a sellerCounted call");
-                    counted
-                        .contains(&(call.clauseOrProcess, call.seller))
+                    let call = IUsageCounter::sellerCountedCall::abi_decode(&input).unwrap();
+                    chain
+                        .counted
+                        .contains(&(call.processId, call.seller))
                         .abi_encode()
-                } else if input[..4] == IAgreementRegistry::bindingsCall::SELECTOR {
-                    let key = B256::from_slice(&input[4..36]);
-                    let registered = live.contains(&(to, key));
-                    let by = if registered {
-                        Address::repeat_byte(0xDE)
-                    } else {
-                        Address::ZERO
-                    };
-                    let at: u64 = if registered { 1 } else { 0 };
-                    let uri = if registered {
-                        "ipfs://doc".to_string()
-                    } else {
-                        String::new()
-                    };
-                    (by, at, false, uri).abi_encode_params()
+                } else if selector == IMembersRegistry::liveSinceCall::SELECTOR {
+                    assert_eq!(to, MEMBERS, "the stake is the members registry's");
+                    let call = IMembersRegistry::liveSinceCall::abi_decode(&input).unwrap();
+                    chain
+                        .live_since
+                        .iter()
+                        .find(|(m, _)| *m == call.member)
+                        .map(|(_, t)| *t)
+                        .unwrap_or(0)
+                        .abi_encode()
+                } else if selector == IProcessRegistry::bindingsCall::SELECTOR {
+                    assert_eq!(
+                        to, PROCESS_DESIGNS,
+                        "the registration is the process registry's"
+                    );
+                    let call = IProcessRegistry::bindingsCall::abi_decode(&input).unwrap();
+                    match chain
+                        .registered_at
+                        .iter()
+                        .find(|(d, _)| *d == call.processDesignHash)
+                    {
+                        Some((_, at)) => (
+                            Address::repeat_byte(0xDE),
+                            *at,
+                            false,
+                            "ipfs://design".to_string(),
+                        )
+                            .abi_encode_params(),
+                        None => (Address::ZERO, 0u64, false, String::new()).abi_encode_params(),
+                    }
                 } else {
                     panic!("unexpected call to {to}");
                 };
@@ -1675,7 +1748,6 @@ mod tests {
             other => unserved(other),
         })
         .await
-        .url
     }
 
     fn live_config(rpc_url: String) -> SubmitterConfig {
@@ -1684,141 +1756,251 @@ mod tests {
             rpc_url,
             verifier_address: Address::ZERO,
             usage_counter_address: COUNTER,
-            clause_registry_address: CLAUSES,
-            process_registry_address: ASSEMBLIES,
-            agreement_registry_address: AGREEMENTS,
+            process_registry_address: PROCESS_DESIGNS,
             members_registry_address: MEMBERS,
             private_key: String::new(),
         }
     }
 
-    fn agreement_claim(key: B256) -> UsageClaim {
-        let mut claim = dummy_claim();
-        claim.clause_or_process = key;
-        claim.kind = UsageClaimKind::Agreement {
-            process_design_hash: B256::repeat_byte(0xA5),
-        };
-        claim
+    /// The process id the guest derives for `order` under the config's domain.
+    fn pid(order: &Commitment) -> B256 {
+        let domain = figaro_kernel::eip712::domain_separator(31337, Address::ZERO);
+        figaro_kernel::kernel::derive_commitment_ids(&domain, order).1
     }
 
-    // A kind-2 claim reads `AgreementRegistry.bindings`: a registered
-    // agreement passes, an unregistered one is dropped — and a key that only
-    // the ASSEMBLY registry holds is still dropped, so the read goes to the
-    // agreement registry and nowhere else.
-    #[tokio::test]
-    async fn an_agreement_claim_is_filtered_by_the_agreement_registry() {
-        let registered = B256::repeat_byte(0x21);
-        let unregistered = B256::repeat_byte(0x22);
-        let assembly_only = B256::repeat_byte(0x23);
-        let url = registries_double(
-            vec![(AGREEMENTS, registered), (ASSEMBLIES, assembly_only)],
-            vec![],
-            vec![],
-        )
-        .await;
-        let config = live_config(url);
+    const DESIGN: B256 = B256::repeat_byte(0xD1);
+    const S1: Address = Address::repeat_byte(0x11);
+    const S2: Address = Address::repeat_byte(0x12);
+    const PROCESS: B256 = B256::repeat_byte(0x9A);
 
-        let (valid, dropped) = filter_usage_claims(
-            &config,
-            vec![
-                agreement_claim(registered),
-                agreement_claim(unregistered),
-                agreement_claim(assembly_only),
-            ],
-        )
-        .await;
-
-        assert_eq!(valid.len(), 1, "only the registered agreement passes");
-        assert_eq!(valid[0].clause_or_process, registered);
-        let mut refused: Vec<B256> = dropped.iter().map(|(c, _)| c.clause_or_process).collect();
-        refused.sort();
-        assert_eq!(refused, vec![unregistered, assembly_only]);
-        for (_, why) in &dropped {
-            assert!(why.contains("no live registration"), "{why}");
+    /// A chain where `PROCESS` is attributed to `DESIGN` and not yet counted,
+    /// the design and both sellers seasoned, period 3 open.
+    fn attributed_chain() -> CounterChain {
+        CounterChain {
+            open: Some(3),
+            process_use: vec![(PROCESS, (DESIGN, false, 0))],
+            live_since: vec![(S1, SEASONED), (S2, SEASONED)],
+            registered_at: vec![(DESIGN, SEASONED)],
+            ..CounterChain::default()
         }
     }
 
-    // A claim whose seller the counter has already counted under its key in
-    // its process — on either route — is dropped: the counter would skip its
-    // use. Another seller of the same process under the same key is kept,
-    // since each seller is one use; the read passes the claim's own seller.
-    #[tokio::test]
-    async fn a_claim_the_counter_has_counted_for_its_seller_is_dropped() {
-        let key = B256::repeat_byte(0x32);
-        let counted_seller = Address::repeat_byte(0x11);
-        let other_seller = Address::repeat_byte(0x12);
-        let url =
-            registries_double(vec![(AGREEMENTS, key)], vec![(key, counted_seller)], vec![]).await;
-        let config = live_config(url);
-
-        let mut counted_claim = agreement_claim(key);
-        counted_claim.order.seller = counted_seller;
-        let mut other_claim = agreement_claim(key);
-        other_claim.order.seller = other_seller;
-
-        let (valid, dropped) = filter_usage_claims(&config, vec![counted_claim, other_claim]).await;
-
-        assert_eq!(valid.len(), 1);
-        assert_eq!(valid[0].order.seller, other_seller);
-        assert_eq!(dropped.len(), 1);
-        assert_eq!(dropped[0].0.order.seller, counted_seller);
-        assert!(dropped[0].1.contains("already counted"), "{}", dropped[0].1);
+    fn why_of(dropped: &[(UsageClaim, String)], seller: Address) -> String {
+        dropped
+            .iter()
+            .find(|(c, _)| c.order.seller == seller)
+            .map(|(_, why)| why.clone())
+            .unwrap_or_else(|| panic!("no dropped claim of {seller}"))
     }
 
-    // The format's two reserved keys are dropped before any chain read,
-    // whether a claim is keyed on one or an assembly claim's agreement
-    // names one as its agreementHash (the terms leaf is not an agreement).
-    // Pure: the rpc here is unreachable.
+    // A seller whose member stake has not stood for the seasoning time, or
+    // holds none, adds nothing at the counter: its claim is dropped; a
+    // seasoned seller's claim of the same process is kept.
     #[tokio::test]
-    async fn drops_claims_naming_either_reserved_key_without_touching_the_chain() {
-        use figaro_kernel::kernel::{PROCESS_TERMS_LEAF_KEY, PROVENANCE_LEAF_KEY};
-        let config = dummy_config(Address::ZERO, Address::ZERO, Address::ZERO);
-        let slot_naming = |agreement_hash: B256| {
-            let mut claim = dummy_claim();
-            claim.kind = UsageClaimKind::Process {
-                agreement_hash,
-                agreement_content_hash: B256::repeat_byte(0x5C),
-                membership_proof: vec![],
-            };
-            claim
-        };
+    async fn an_unseasoned_seller_s_claim_is_dropped() {
+        let s3 = Address::repeat_byte(0x13);
+        let mut chain = attributed_chain();
+        chain.live_since = vec![(S1, SEASONED), (S2, UNSEASONED)];
+        let double = chain_double(chain).await;
         let claims = vec![
-            agreement_claim(PROCESS_TERMS_LEAF_KEY),
-            agreement_claim(PROVENANCE_LEAF_KEY),
-            slot_naming(PROCESS_TERMS_LEAF_KEY),
-            slot_naming(PROVENANCE_LEAF_KEY),
-            dummy_claim(),
+            seller_claim(order_of(S1, PROCESS, 1)),
+            seller_claim(order_of(S2, PROCESS, 2)),
+            seller_claim(order_of(s3, PROCESS, 3)),
         ];
-        let (valid, dropped) = filter_usage_claims(&config, claims).await;
-        assert_eq!(valid.len(), 1, "the ordinary claim passes through");
-        assert_eq!(
-            dropped.len(),
-            4,
-            "every claim naming a reserved key is dropped"
+        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
+        assert_eq!(valid.len(), 1);
+        assert_eq!(valid[0].order.seller, S1);
+        assert!(why_of(&dropped, S2).contains("not seasoned"), "{dropped:?}");
+        assert!(
+            why_of(&dropped, s3).contains("no live member stake"),
+            "{dropped:?}"
         );
     }
 
-    // A claim whose order's seller holds no live member stake is dropped: the
-    // counter skips a use whose seller is not `registered`, and the read goes
-    // to the members registry under the order's seller (E-7's pre-filter).
+    // A process design registered less than the seasoning time ago, or not
+    // registered, counts nothing at the counter: the claims under it are
+    // dropped.
     #[tokio::test]
-    async fn a_claim_whose_seller_is_unstaked_is_dropped() {
-        let key = B256::repeat_byte(0x41);
-        let unstaked = Address::repeat_byte(0x5E);
-        let url = registries_double(vec![(AGREEMENTS, key)], vec![], vec![unstaked]).await;
-        let config = live_config(url);
-        let staked_claim = agreement_claim(key);
-        let mut unstaked_claim = agreement_claim(key);
-        unstaked_claim.order.seller = unstaked;
+    async fn an_unseasoned_process_design_s_claims_are_dropped() {
+        let unregistered_process = B256::repeat_byte(0x9B);
+        let unregistered = B256::repeat_byte(0xD2);
+        let mut chain = attributed_chain();
+        chain.registered_at = vec![(DESIGN, UNSEASONED)];
+        chain
+            .process_use
+            .push((unregistered_process, (unregistered, false, 0)));
+        let double = chain_double(chain).await;
+        let claims = vec![
+            seller_claim(order_of(S1, PROCESS, 1)),
+            seller_claim(order_of(S2, unregistered_process, 2)),
+        ];
+        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
+        assert!(valid.is_empty(), "{valid:?}");
+        assert!(
+            why_of(&dropped, S1).contains("process design is not seasoned"),
+            "{dropped:?}"
+        );
+        assert!(
+            why_of(&dropped, S2).contains("process design is not live"),
+            "{dropped:?}"
+        );
+    }
+
+    // A claim naming no process design, for a process the counter has not
+    // attributed, is skipped at the counter: dropped, unless the same batch
+    // carries the process's first order's claim, which attributes it first.
+    #[tokio::test]
+    async fn a_claim_before_any_attribution_is_dropped_unless_the_batch_attributes() {
+        let chain = CounterChain {
+            open: Some(3),
+            live_since: vec![(S1, SEASONED), (S2, SEASONED)],
+            registered_at: vec![(DESIGN, SEASONED)],
+            ..CounterChain::default()
+        };
+        let double = chain_double(chain).await;
+        let config = live_config(double.url);
+
+        let first = order_of(S1, B256::ZERO, 1);
+        let process = pid(&first);
+        let second = order_of(S2, process, 2);
 
         let (valid, dropped) =
-            filter_usage_claims(&config, vec![staked_claim.clone(), unstaked_claim]).await;
+            filter_usage_claims(&config, vec![seller_claim(second.clone())], NOW).await;
+        assert!(valid.is_empty());
+        assert!(
+            why_of(&dropped, S2).contains("not attributed"),
+            "{dropped:?}"
+        );
 
-        assert_eq!(valid.len(), 1, "the staked seller's claim passes");
-        assert_eq!(valid[0].order.seller, staked_claim.order.seller);
-        assert_eq!(dropped.len(), 1, "the unstaked seller's claim is dropped");
-        assert_eq!(dropped[0].0.order.seller, unstaked);
-        assert!(dropped[0].1.contains("not live-staked"), "{}", dropped[0].1);
+        let (valid, dropped) = filter_usage_claims(
+            &config,
+            vec![seller_claim(second), first_order_claim(first, DESIGN)],
+            NOW,
+        )
+        .await;
+        assert_eq!(valid.len(), 2, "{dropped:?}");
+    }
+
+    // A seller of a process the counter has already counted, on either
+    // route, adds nothing: its claim is dropped; another seller of the same
+    // process is kept. The read passes the claim's own process and seller.
+    #[tokio::test]
+    async fn a_seller_already_counted_is_dropped() {
+        let mut chain = attributed_chain();
+        chain.process_use = vec![(PROCESS, (DESIGN, true, 3))];
+        chain.counted = vec![(PROCESS, S1)];
+        let double = chain_double(chain).await;
+        let claims = vec![
+            seller_claim(order_of(S1, PROCESS, 1)),
+            seller_claim(order_of(S2, PROCESS, 2)),
+        ];
+        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
+        assert_eq!(valid.len(), 1);
+        assert_eq!(valid[0].order.seller, S2);
+        assert!(
+            why_of(&dropped, S1).contains("already counted"),
+            "{dropped:?}"
+        );
+    }
+
+    // A process belongs whole to the period of its first counted seller: once
+    // a later period is open, a seller of it not yet counted adds nothing, so
+    // its claim is dropped.
+    #[tokio::test]
+    async fn a_process_counted_in_an_earlier_period_is_dropped() {
+        let mut chain = attributed_chain();
+        chain.process_use = vec![(PROCESS, (DESIGN, true, 2))];
+        chain.counted = vec![(PROCESS, S1)];
+        let double = chain_double(chain).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![seller_claim(order_of(S2, PROCESS, 2))],
+            NOW,
+        )
+        .await;
+        assert!(valid.is_empty());
+        assert!(
+            why_of(&dropped, S2).contains("earlier period"),
+            "{dropped:?}"
+        );
+    }
+
+    // A first order's claim that would attribute its process is kept even
+    // when the count it carries would be refused: the counter attributes the
+    // process whatever its gates say, and the attribution is what lets every
+    // later seller count.
+    #[tokio::test]
+    async fn a_first_order_s_attributing_claim_is_kept_when_its_count_is_refused() {
+        let chain = CounterChain {
+            open: Some(3),
+            live_since: vec![(S1, UNSEASONED)],
+            registered_at: vec![(DESIGN, UNSEASONED)],
+            ..CounterChain::default()
+        };
+        let double = chain_double(chain).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![first_order_claim(order_of(S1, B256::ZERO, 1), DESIGN)],
+            NOW,
+        )
+        .await;
+        assert_eq!(valid.len(), 1, "{dropped:?}");
+    }
+
+    // A first order's claim naming another process design than the one the
+    // counter stored changes nothing at the counter: dropped.
+    #[tokio::test]
+    async fn a_first_order_naming_another_process_design_is_dropped() {
+        let first = order_of(S1, B256::ZERO, 1);
+        let mut chain = attributed_chain();
+        chain.process_use = vec![(pid(&first), (DESIGN, false, 0))];
+        let double = chain_double(chain).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![first_order_claim(first, B256::repeat_byte(0xD9))],
+            NOW,
+        )
+        .await;
+        assert!(valid.is_empty());
+        assert!(
+            why_of(&dropped, S1).contains("attributed to another"),
+            "{dropped:?}"
+        );
+    }
+
+    // A claim that passes every gate is kept, and the filter never reads a
+    // clause or agreement registry: the double panics at any call it does
+    // not serve.
+    #[tokio::test]
+    async fn a_claim_that_passes_every_gate_is_kept() {
+        let double = chain_double(attributed_chain()).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![seller_claim(order_of(S1, PROCESS, 1))],
+            NOW,
+        )
+        .await;
+        assert_eq!(valid.len(), 1, "{dropped:?}");
+    }
+
+    // With no open period (before genesis, or after the last period) the
+    // counter counts nothing: every claim is dropped.
+    #[tokio::test]
+    async fn every_claim_is_dropped_when_no_period_is_open() {
+        let mut chain = attributed_chain();
+        chain.open = None;
+        let double = chain_double(chain).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![
+                seller_claim(order_of(S1, PROCESS, 1)),
+                first_order_claim(order_of(S2, B256::ZERO, 2), DESIGN),
+            ],
+            NOW,
+        )
+        .await;
+        assert!(valid.is_empty());
+        assert_eq!(dropped.len(), 2);
     }
 
     // ── Wallet-code resolves, against a chain double ──────────────────
@@ -2952,14 +3134,12 @@ mod abi_drift_tests {
         let u = tracked("UsageCounter");
         same_call::<IUsageCounter::currentPeriodCall>(&u, "UsageCounter", "currentPeriod");
         same_call::<IUsageCounter::sellerCountedCall>(&u, "UsageCounter", "sellerCounted");
+        same_call::<IUsageCounter::seasoningCall>(&u, "UsageCounter", "seasoning");
+        same_call::<IUsageCounter::processUseCall>(&u, "UsageCounter", "processUse");
 
-        let c = tracked("ClauseRegistry");
-        same_call::<IClauseRegistry::depositOfCall>(&c, "ClauseRegistry", "depositOf");
         let p = tracked("ProcessRegistry");
         same_call::<IProcessRegistry::bindingsCall>(&p, "ProcessRegistry", "bindings");
-        let a = tracked("AgreementRegistry");
-        same_call::<IAgreementRegistry::bindingsCall>(&a, "AgreementRegistry", "bindings");
         let m = tracked("MembersRegistry");
-        same_call::<IMembersRegistry::registeredCall>(&m, "MembersRegistry", "registered");
+        same_call::<IMembersRegistry::liveSinceCall>(&m, "MembersRegistry", "liveSince");
     }
 }

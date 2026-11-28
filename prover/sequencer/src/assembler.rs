@@ -9,7 +9,7 @@ use crate::mempool::PendingOp;
 
 /// The designer-rewards context a batch resolves under — the claims to credit and the
 /// period they land in. The provenance leaf's key is no part of it: the
-/// guest proves agreement and assembly claims against its own constant
+/// guest proves a first order's provenance against its own constant
 /// (`kernel::PROVENANCE_LEAF_KEY`).
 ///
 /// THE PERIOD IS A CHAIN FACT, read from `UsageCounter.currentPeriod()`,
@@ -192,7 +192,7 @@ pub fn is_permanent_refusal(e: &KernelError, op: &KernelOp, domain: &B256) -> bo
         // A usage claim's refusals; an operation never meets them.
         KernelError::UsageOrderNotResolved(_)
         | KernelError::UsageInvalidInclusionProof
-        | KernelError::ReservedKeyIsNotARegistration(_) => false,
+        | KernelError::UsageNotRootOrder(_) => false,
         // The guest's witnessed run's refusals; the relay runs every batch on
         // the full state, where no key is unwitnessed, and never meets them.
         KernelError::UnwitnessedKey
@@ -448,13 +448,17 @@ pub fn filter_commits_within_resolve_capacity(
 ///
 /// So each claim is trial-proved one at a time against the post-op state and
 /// poison is returned separately for the caller to drop. A second claim of a
-/// (kind, key, process, seller) the batch already carries is dropped too: the guest
+/// (process, seller) the batch already carries is dropped too: the guest
 /// would give it no use of its own, so it would cost the batch its stream
-/// bytes for nothing. This is the usage-claim twin of `filter_applicable_ops`;
-/// claims move no state and have no inter-claim ordering, so a single pass
-/// suffices. The registry, stake and already-counted gates the guest CANNOT
-/// see are pre-filtered upstream (`submitter::filter_usage_claims`); this
-/// covers the disjoint set of classes only the guest decides.
+/// bytes for nothing — except that a first order's claim naming its process
+/// design takes the place of a claim of the same (process, seller) naming
+/// none, which is then dropped, since the guest keeps the one naming it.
+/// This is the usage-claim twin of `filter_applicable_ops`; claims move no
+/// state, so a single pass suffices. The attribution, seasoning, stake,
+/// period and already-counted gates the guest CANNOT see are pre-filtered
+/// upstream (`submitter::filter_usage_claims`); this covers the disjoint set
+/// of classes only the guest decides: the order RESOLVED in this post-state,
+/// a provenance only on a process's first order, and its inclusion proof.
 ///
 /// `valid_ops` must be the ops the batch will actually carry, in the order
 /// `filter_applicable_ops` returned them (they apply cleanly as a group); the
@@ -491,10 +495,13 @@ pub fn filter_applicable_claims(
         );
     }
 
-    let mut carried: std::collections::HashSet<(u8, B256, B256, Address)> =
-        std::collections::HashSet::new();
-    let mut valid = Vec::with_capacity(claims.len());
+    // (process, seller) → the index in `valid` of the claim carrying it, and
+    // whether that claim names a process design.
+    let mut carried: std::collections::HashMap<(B256, Address), (usize, bool)> =
+        std::collections::HashMap::new();
+    let mut valid: Vec<UsageClaim> = Vec::with_capacity(claims.len());
     let mut poison = Vec::new();
+    let duplicate = "the batch already carries a claim of this (process, seller)";
     for claim in claims {
         match apply_claims(
             &state,
@@ -503,15 +510,27 @@ pub fn filter_applicable_claims(
             std::slice::from_ref(&claim),
         ) {
             Ok(uses) => match uses.first() {
-                Some(u)
-                    if carried.insert((u.kind, u.clause_or_process, u.process_id, u.seller)) =>
-                {
-                    valid.push(claim)
+                Some(u) => {
+                    let key = (u.process_id, u.seller);
+                    let names = u.process_design_hash != B256::ZERO;
+                    match carried.get(&key).copied() {
+                        None => {
+                            carried.insert(key, (valid.len(), names));
+                            valid.push(claim);
+                        }
+                        Some((i, false)) if names => {
+                            carried.insert(key, (i, true));
+                            let replaced = std::mem::replace(&mut valid[i], claim);
+                            poison.push((
+                                replaced,
+                                "replaced by the first order's claim naming its process design"
+                                    .to_string(),
+                            ));
+                        }
+                        Some(_) => poison.push((claim, duplicate.to_string())),
+                    }
                 }
-                _ => poison.push((
-                    claim,
-                    "the batch already carries this (kind, key, process, seller)".to_string(),
-                )),
+                None => poison.push((claim, "the claim gives no use".to_string())),
             },
             Err(e) => poison.push((claim, e.to_string())),
         }

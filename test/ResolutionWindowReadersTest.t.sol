@@ -8,7 +8,7 @@ import "src/core/attestation/AttestationCoordinator.sol";
 import "src/mocks/MockReentrantToken.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title ResolutionWindowAgent — the buyer's wallet code, called back by the bond token
@@ -17,8 +17,9 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         movement of a resolution; `act` re-arms the token, so it runs once
 ///         per transfer, up to `maxCallbacks`. On each call it reads every
 ///         order's status in `FigaroCore`, attests on every order as the buyer
-///         through `AttestationCoordinator`, and claims the clause's use for
-///         every order through `UsageCounter`, and keeps each answer. The
+///         through `AttestationCoordinator`, and claims a use for every order
+///         through `UsageCounter` (the first order with its provenance leaf,
+///         the others under the stored attribution), and keeps each answer. The
 ///         storage is the buyer's own: set it with `configure` after the etch.
 contract ResolutionWindowAgent {
     /// @dev What one callback saw of one order. A zero selector is a call
@@ -35,6 +36,8 @@ contract ResolutionWindowAgent {
     UsageCounter public counter;
     bytes32 public clauseId;
     bytes32 public clauseDataHash;
+    bytes32 public agreementHash;
+    bytes32 public processDesignHash;
     uint256 public maxCallbacks;
     uint256 public callbacks;
     CommitmentTypes.Commitment[] internal orders;
@@ -51,10 +54,13 @@ contract ResolutionWindowAgent {
         UsageCounter counter_,
         bytes32 clauseId_,
         bytes32 clauseDataHash_,
+        bytes32 agreementHash_,
+        bytes32 processDesignHash_,
         uint256 maxCallbacks_
     ) external {
         (token, core, coordinator, counter) = (token_, core_, coordinator_, counter_);
         (clauseId, clauseDataHash, maxCallbacks) = (clauseId_, clauseDataHash_, maxCallbacks_);
+        (agreementHash, processDesignHash) = (agreementHash_, processDesignHash_);
     }
 
     function addOrder(CommitmentTypes.Commitment calldata c, bytes32 orderHash) external {
@@ -74,7 +80,10 @@ contract ResolutionWindowAgent {
             catch (bytes memory reason) {
                 s.attest = _selector(reason);
             }
-            try counter.recordClauseUsage(c, clauseId, clauseDataHash, proof) {}
+            bool first = c.processId == bytes32(0);
+            try counter.recordUse(
+                c, first ? agreementHash : bytes32(0), first ? processDesignHash : bytes32(0), proof
+            ) {}
             catch (bytes memory reason) {
                 s.count = _selector(reason);
             }
@@ -124,32 +133,33 @@ contract ResolutionWindowReadersTest is Test {
     address internal buyer;
     address[3] internal sellers;
 
-    bytes32 internal constant CLAUSE = keccak256("resolution-window-clause");
-    bytes32 internal constant CLAUSE_DATA_HASH = keccak256("resolution-window-clause-data");
-    uint8 internal constant KIND_CLAUSE = 0;
+    /// @dev Every order's agreement is one leaf: the provenance leaf naming
+    ///      `AGR` and `DESIGN`. The buyer attests on it, and the counter
+    ///      opens it on the first order.
+    bytes32 internal constant AGR = keccak256("resolution-window-agreement");
+    bytes32 internal constant DESIGN = keccak256("resolution-window-process-design");
+    bytes32 internal constant CLAUSE = keccak256("figaro-agreement-provenance");
+    bytes32 internal CLAUSE_DATA_HASH;
 
     bytes4 internal constant OK = bytes4(0);
 
     function setUp() public {
+        CLAUSE_DATA_HASH = keccak256(
+            abi.encodePacked(
+                '{"agreementHash":"', vm.toString(AGR), '","processDesignHash":"', vm.toString(DESIGN), '"}'
+            )
+        );
         buyer = vm.addr(BUYER_KEY);
         token = new MockReentrantToken();
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
 
-        MockClauseOrAssemblyStake stake = new MockClauseOrAssemblyStake();
+        MockProcessDesignStake stake = new MockProcessDesignStake();
         MembersRegistry members = new MembersRegistry(0, 0);
         uint64[] memory periods = new uint64[](1);
         periods[0] = uint64(block.timestamp + 365 days);
-        counter = new UsageCounter(
-            address(core),
-            address(members),
-            address(stake),
-            address(stake),
-            address(stake),
-            address(0xBA7C4),
-            1,
-            periods
-        );
+        counter =
+            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 1, 0, 0, periods[0]);
 
         token.mint(buyer, 100_000 ether);
         vm.prank(buyer);
@@ -165,18 +175,18 @@ contract ResolutionWindowReadersTest is Test {
 
         // The buyer's wallet carries code; its key still signs.
         vm.etch(buyer, address(new ResolutionWindowAgent()).code);
-        _agent().configure(token, core, coordinator, counter, CLAUSE, CLAUSE_DATA_HASH, 0);
+        _agent().configure(token, core, coordinator, counter, CLAUSE, CLAUSE_DATA_HASH, AGR, DESIGN, 0);
     }
 
     function _agent() internal view returns (ResolutionWindowAgent) {
         return ResolutionWindowAgent(buyer);
     }
 
-    // ── A process of n orders, each carrying the one clause ─────────────
+    // ── A process of n orders, each carrying the one leaf ───────────────
 
     /// Orders of 10, 20 and 30 ether, one per seller, each extending the
-    /// running total; every order's agreement is the one clause leaf, so its
-    /// inclusion proof is empty.
+    /// running total; every order's agreement is the one provenance leaf, so
+    /// its inclusion proof is empty.
     function _openProcess(uint256 n)
         internal
         returns (bytes32 pid, CommitmentTypes.Commitment[] memory o, bytes32[] memory h)
@@ -209,7 +219,7 @@ contract ResolutionWindowReadersTest is Test {
     }
 
     function _arm(uint256 maxCallbacks) internal {
-        _agent().configure(token, core, coordinator, counter, CLAUSE, CLAUSE_DATA_HASH, maxCallbacks);
+        _agent().configure(token, core, coordinator, counter, CLAUSE, CLAUSE_DATA_HASH, AGR, DESIGN, maxCallbacks);
         token.arm(buyer, abi.encodeCall(ResolutionWindowAgent.act, ()));
     }
 
@@ -267,8 +277,8 @@ contract ResolutionWindowReadersTest is Test {
         uint256 snap = vm.snapshotState();
         vm.prank(buyer);
         core.resolveProcess(pid, o);
-        counter.recordClauseUsage(o[0], CLAUSE, CLAUSE_DATA_HASH, new bytes32[](0));
-        (later.c, later.d, later.score) = counter.accrualOf(KIND_CLAUSE, CLAUSE, 0);
+        counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
+        (later.c, later.d, later.score) = counter.accrualOf(DESIGN, 0);
         assertEq(later.c, 1, "the later transaction counts order 0's seller");
         vm.revertToState(snap);
     }
@@ -312,14 +322,12 @@ contract ResolutionWindowReadersTest is Test {
         assertEq(core.orderStatus(h[1]), 2, "order 1 resolved");
         (,,, uint256 open) = core.processes(pid);
         assertEq(open, 0, "no open order");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(KIND_CLAUSE, CLAUSE, 0);
+        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(DESIGN, 0);
         assertEq(c, later.c, "c: as a later transaction");
         assertEq(d, later.d, "d: as a later transaction");
         assertEq(score, later.score, "score: as a later transaction");
-        assertTrue(counter.sellerCounted(KIND_CLAUSE, CLAUSE, pid, sellers[0]), "order 0's seller is counted");
-        assertFalse(
-            counter.sellerCounted(KIND_CLAUSE, CLAUSE, pid, sellers[1]), "order 1 resolved after the last callback"
-        );
+        assertTrue(counter.sellerCounted(pid, sellers[0]), "order 0's seller is counted");
+        assertFalse(counter.sellerCounted(pid, sellers[1]), "order 1 resolved after the last callback");
     }
 
     /// The window has closed: no attestation on either order, and no second
@@ -332,13 +340,13 @@ contract ResolutionWindowReadersTest is Test {
             coordinator.attestAsBuyer(o[i], CLAUSE, 1, CLAUSE_DATA_HASH, new bytes32[](0), bytes32(0));
         }
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
-        counter.recordClauseUsage(o[0], CLAUSE, CLAUSE_DATA_HASH, new bytes32[](0));
-        counter.recordClauseUsage(o[1], CLAUSE, CLAUSE_DATA_HASH, new bytes32[](0));
-        (uint64 c, uint64 d,) = counter.accrualOf(KIND_CLAUSE, CLAUSE, 0);
-        assertEq(c, 2, "each seller of the process is one use");
-        assertEq(d, 2);
+        counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
+        counter.recordUse(o[1], bytes32(0), bytes32(0), new bytes32[](0));
+        (uint64 c, uint64 d,) = counter.accrualOf(DESIGN, 0);
+        assertEq(c, 1, "the process is one use of its process design");
+        assertEq(d, 2, "and both its sellers are breadth");
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
-        counter.recordClauseUsage(o[1], CLAUSE, CLAUSE_DATA_HASH, new bytes32[](0));
+        counter.recordUse(o[1], bytes32(0), bytes32(0), new bytes32[](0));
     }
 
     /// Every attestation on an order is emitted before that order's
@@ -409,8 +417,10 @@ contract ResolutionWindowReadersTest is Test {
         (uint8 status,,) = _seen(2, 0);
         assertEq(status, 0, "nothing the callbacks kept remains");
         // The count reverted with the resolution.
-        assertFalse(counter.sellerCounted(KIND_CLAUSE, CLAUSE, pid, sellers[0]), "the count reverted");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(KIND_CLAUSE, CLAUSE, 0);
+        assertFalse(counter.sellerCounted(pid, sellers[0]), "the count reverted");
+        (bytes32 attributed,,) = counter.processUse(pid);
+        assertEq(attributed, bytes32(0), "the attribution reverted");
+        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(DESIGN, 0);
         assertEq(c + d + score, 0, "the accrual is untouched");
         // The callbacks did attest and count inside the call: `recordLogs`
         // keeps each log as it is emitted, a reverted frame's included.
@@ -421,7 +431,9 @@ contract ResolutionWindowReadersTest is Test {
         uint256 counts;
         for (uint256 j = 0; j < logs.length; j++) {
             if (logs[j].emitter == address(coordinator)) attestations++;
-            if (logs[j].emitter == address(counter)) counts++;
+            if (logs[j].emitter == address(counter) && logs[j].topics[0] == UsageCounter.UsageRecorded.selector) {
+                counts++;
+            }
         }
         assertEq(attestations, 10, "the callbacks attested inside the reverted call");
         assertEq(counts, 1, "the callbacks counted inside the reverted call");
@@ -440,9 +452,9 @@ contract ResolutionWindowReadersTest is Test {
         // count the use once.
         vm.prank(buyer);
         core.resolveProcess(pid, o);
-        (c,,) = counter.accrualOf(KIND_CLAUSE, CLAUSE, 0);
+        (c,,) = counter.accrualOf(DESIGN, 0);
         assertEq(c, 1, "counted once");
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
-        counter.recordClauseUsage(o[0], CLAUSE, CLAUSE_DATA_HASH, new bytes32[](0));
+        counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
     }
 }

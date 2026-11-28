@@ -218,91 +218,48 @@ impl AttesterRole {
 
 // ── Usage accrual (the RPGF bridge) ───────────────────────────────
 
-/// Which family — clause, agreement or assembly — a usage claim credits,
-/// and the witness each needs. Mirrors `UsageCounter.recordClauseUsage`,
-/// `recordAgreementUsage` and `recordProcessDesignUsage` — the same leaf
-/// convention and the same sorted-pair proof, differing in how the leaf is
-/// identified.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub enum UsageClaimKind {
-    /// Clause usage. The leaf key IS the clause, and the clause's
-    /// committed bytes are supplied as a FINGERPRINT — the preimage
-    /// never enters the batch, exactly as on the direct path.
-    Clause { clause_data_hash: B256 },
-    /// Agreement usage; the claim's key is the registered agreementHash.
-    /// The leaf is the reserved PROVENANCE leaf, a constant of the
-    /// agreement format, and its bytes are REPRODUCED from both keys rather
-    /// than supplied: `{"agreementHash":"0x…","processDesignHash":"0x…"}`, the
-    /// processDesignHash of the assembly whose agreement the order instantiates. A
-    /// wrong key on either side derives a leaf that is simply not in the
-    /// tree.
-    Agreement { process_design_hash: B256 },
-    /// Assembly usage; the claim's key is the processDesignHash. The
-    /// provenance leaf is proved exactly as for an agreement claim, from
-    /// `agreement_hash` and the processDesignHash; then the agreement's leaf
-    /// `keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ agreement_hash ‖ agreement_content_hash))` is proved
-    /// under the processDesignHash by `membership_proof`, with the same
-    /// sorted-pair verifier — the assembly's root is a merkle tree over its
-    /// order slots.
-    Process {
-        agreement_hash: B256,
-        agreement_content_hash: B256,
-        membership_proof: Vec<B256>,
-    },
+/// The provenance a process's FIRST order carries (signed `processId`
+/// zero): the registered agreement and the process design its provenance
+/// leaf names, and the leaf's sorted-pair proof against the order's signed
+/// fingerprint (`checkout_hash`). The leaf's bytes are REPRODUCED from the two
+/// keys, `{"agreementHash":"0x…","processDesignHash":"0x…"}`, never supplied,
+/// so a wrong key on either side derives a leaf that is not in the tree.
+/// Mirrors the provenance arguments of `UsageCounter.recordUse`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageProvenance {
+    pub agreement_hash: B256,
+    pub process_design_hash: B256,
+    pub inclusion_proof: Vec<B256>,
 }
 
-/// The reward family of a clause key, as the accrual carries it.
-pub const USAGE_KIND_CLAUSE: u8 = 0;
-/// The reward family of an assembly key, as the accrual carries it.
-pub const USAGE_KIND_PROCESS: u8 = 1;
-/// The reward family of an agreement hash, as the accrual carries it.
-pub const USAGE_KIND_AGREEMENT: u8 = 2;
-
-impl UsageClaimKind {
-    /// The family this claim credits: `USAGE_KIND_CLAUSE`,
-    /// `USAGE_KIND_PROCESS` or `USAGE_KIND_AGREEMENT`. A registry accepts
-    /// any bytes32, so keys of two families can be the same word; every
-    /// count and accrual is keyed by (kind, key) and the families never
-    /// merge.
-    pub fn code(&self) -> u8 {
-        match self {
-            Self::Clause { .. } => USAGE_KIND_CLAUSE,
-            Self::Agreement { .. } => USAGE_KIND_AGREEMENT,
-            Self::Process { .. } => USAGE_KIND_PROCESS,
-        }
-    }
-}
-
-/// A claim that one RESOLVED order used one clause, agreement or assembly.
-/// The guest proves it against the batch's own post-state and the order's
-/// signed `checkout_hash`; nothing here is taken on the sequencer's word.
+/// A claim that one RESOLVED order's seller is a seller of its process, a
+/// use of the one process design the process is attributed to. The guest
+/// proves it against the batch's own post-state and the order's signed
+/// `checkout_hash`; nothing here is taken on the sequencer's word.
+///
+/// With a provenance, the order must be its process's first and the claim
+/// attributes the process to the process design the provenance names. With
+/// none, the claim names no process design, and the counter counts it under
+/// the attribution it stored.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UsageClaim {
     /// The order's commitment struct, exactly as signed.
     pub order: Commitment,
-    /// The key the claim credits, each family's own registry key: the
-    /// clause key (keccak256 of the spec without `block`), the agreementHash,
-    /// or the processDesignHash — never a new identifier.
-    pub clause_or_process: B256,
-    pub kind: UsageClaimKind,
-    /// Sorted-pair Merkle proof of the clause leaf against the order's
-    /// signed `checkout_hash`.
-    pub inclusion_proof: Vec<B256>,
+    pub provenance: Option<UsageProvenance>,
 }
 
-/// One use a batch carries to `UsageCounter`: a RESOLVED batch-path process
-/// that used a clause, agreement or assembly under its (kind, key), and the
-/// seller of the order the claim proved it through. The counter counts it
-/// exactly as a direct call counts a use — the same tally, the same
-/// counted-seller set, the same per-period seller set — so a use is a use
-/// whichever way its process reached the chain. The guest gives each
-/// (kind, key, process, seller) once per batch.
+/// One use a batch carries to `UsageCounter`: one seller of one RESOLVED
+/// batch-path process, `UsageCounter.BatchUse` field for field. The counter
+/// counts it exactly as a direct `recordUse` counts — the same tally, the
+/// same counted-seller set, the same gates — so a use is a use whichever way
+/// its process reached the chain. The guest gives each (process, seller)
+/// once per batch.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BatchUse {
-    pub clause_or_process: B256,
-    /// `USAGE_KIND_CLAUSE`, `USAGE_KIND_PROCESS` or
-    /// `USAGE_KIND_AGREEMENT`, from the claim's own `UsageClaimKind`.
-    pub kind: u8,
+    /// The process design the process's first order names, proved through
+    /// its provenance leaf; zero for any other use, which the counter counts
+    /// under the attribution it stored.
+    pub process_design_hash: B256,
     /// The process, its id derived under the verifier's EIP-712 domain.
     pub process_id: B256,
     /// The seller of the order the claim was proved through.
@@ -316,9 +273,9 @@ pub struct BatchUse {
 /// (`KernelState::compute_root`), whatever the entries' order; the guest
 /// never receives it, only a `StateWitness` of the entries a batch touches.
 ///
-/// No usage state lives here: `UsageCounter` holds the one counted-seller
-/// set and the one period-seller set for both routes, and skips a use whose
-/// seller of the process it has already counted under the key, so the guest
+/// No usage state lives here: `UsageCounter` holds every process's
+/// attribution and the one counted-seller set for both routes, and skips a
+/// use whose seller of the process it has already counted, so the guest
 /// proves each claim against the orders' state and leaves the counting to
 /// the chain.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -395,13 +352,13 @@ pub struct PublicValues {
     /// The on-chain verifier re-emits these events.
     pub attestation_events_hash: B256,
     /// Hash of the batch's designer-reward uses — the period, the
-    /// provenance leaf's key and every (kind, key, process, seller) use.
-    /// The on-chain verifier re-derives it from calldata and hands the uses
-    /// to `UsageCounter`, which counts each one that passes the gates a
-    /// direct call meets: a live `MembersRegistry` stake for its seller, a
-    /// live registration for its key in `ClauseRegistry`,
-    /// `AgreementRegistry` or `ProcessRegistry`, and a process not yet
-    /// counted under that key.
+    /// provenance leaf's key and every (process design, process, seller)
+    /// use. The on-chain verifier re-derives it from calldata and hands the
+    /// uses to `UsageCounter`, which counts each one that passes the gates a
+    /// direct call meets: the process's attribution, a live and seasoned
+    /// registration of its process design in `ProcessRegistry`, a live and
+    /// seasoned `MembersRegistry` stake for its seller, the period rule, and
+    /// a seller not yet counted in that process.
     pub usage_accrual_hash: B256,
     /// The clock the guest checked every commitment deadline against
     /// (`input.block_timestamp`). It is COMMITTED here so the on-chain verifier
@@ -498,8 +455,9 @@ pub struct AttestationEventData {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BatchEvents {
     pub attestations: Vec<AttestationEventData>,
-    /// The batch's uses, one per (kind, key, process, seller), in the order of the
-    /// claims. Empty when the batch carries no usage claims.
+    /// The batch's uses, one per (process, seller): the uses naming a process
+    /// design first, then the others, each group in the order of the claims.
+    /// Empty when the batch carries no usage claims.
     pub uses: Vec<BatchUse>,
     /// The period the uses land in, echoed from the batch input and
     /// committed in `usage_accrual_hash`.
@@ -568,18 +526,15 @@ pub enum KernelError {
     /// Usage is what a FINISHED process leaves behind — the inverse of
     /// the attestation gate, exactly as on the direct path.
     UsageOrderNotResolved(B256),
-    /// The claimed clause is not a leaf of the order's signed
-    /// agreement — for an agreement or assembly claim, the usual cause is
-    /// an agreementHash or processDesignHash that does not match the committed
-    /// provenance leaf — or, for an assembly claim, the agreement's leaf is not
-    /// a leaf of the processDesignHash.
+    /// The provenance leaf naming the claim's agreementHash and process
+    /// design is not a leaf of the order's signed fingerprint
+    /// (`checkout_hash`) — the usual cause is a key that does not match the
+    /// committed provenance leaf. The counter's `InvalidInclusionProof`.
     UsageInvalidInclusionProof,
-    /// A usage claim keyed on a reserved key of the format (the
-    /// provenance leaf's or the assembly terms leaf's), or an assembly
-    /// claim whose agreement position names one as its agreementHash. Neither key is
-    /// ever a clause, an agreement or an assembly, so no claim is credited
-    /// under it — the guest's mirror of the counter's refusal of both.
-    ReservedKeyIsNotARegistration(B256),
+    /// A claim carries a provenance through an order that is not its
+    /// process's first (its signed `processId` is not zero): only the first
+    /// order names the process design. The counter's `NotRootOrder`.
+    UsageNotRootOrder(B256),
     /// The guest's batch read or wrote an entry its witness does not carry:
     /// an entry left out is refused, never taken as absent.
     UnwitnessedKey,

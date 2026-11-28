@@ -60,17 +60,20 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
     // create state are re-anchored:
     // - a position: the payout to a fresh balance, 26,093 here with its
     //   20,000 storage slot, is about 104,000 live; the ceiling 120,000.
-    // - a use: the use at block 12106674 (a key, a seller and a process each
-    //   new to the counter, three fresh storage slots) cost about 366,000 live,
-    //   132,205 here plus three storage slots at 77,920 more each, which its receipt
-    //   bounds between 350,000 and 368,000. A use that also takes the score
-    //   and the period's total from zero (the seller that reaches
-    //   `minSellers`) writes four fresh storage slots and runs the cube root; the
-    //   ceiling 500,000 covers it.
+    // - a use: the dearest is a first order's use that attributes its process
+    //   to a process design new to the counter, its seller and its process new
+    //   too (`test_Gas_settleUseMarginal`). It measures 179,818 here and sets
+    //   six storage slots from zero: the process's attribution and its use
+    //   (two), the seller counted in the process, the seller in the process
+    //   design's period breadth, and the process design's tally and score
+    //   (two). At 77,920 more each under EIP-8037 that is about 647,000 live;
+    //   the ceiling 700,000 covers it and the process registry's own read,
+    //   dearer than the test double's. The live anchor before this layout, a
+    //   use of three fresh slots, cost about 366,000 at block 12106674.
     // The other items create no state, and every receipt sits under its plan.
     uint256 internal constant SETTLE_GAS_PER_POSITION = 120_000;
     uint256 internal constant SETTLE_GAS_PER_ATTESTATION = 6_000;
-    uint256 internal constant SETTLE_GAS_PER_USE = 500_000;
+    uint256 internal constant SETTLE_GAS_PER_USE = 700_000;
     uint256 internal constant SETTLE_FIXED_EXEC_GAS = 105_000;
     /// @dev The operation stream's execution: the calldata copy, the keccak
     ///      over it, the memory it expands into, and the `BatchOperations`
@@ -217,9 +220,10 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
         }
     }
 
-    /// @dev `n` uses the counter counts, each the dearest kind: a key, a
-    ///      registered seller and a process each new to the counter, so every
-    ///      read is cold and every write a fresh slot.
+    /// @dev `n` uses the counter counts, each the dearest: a first order's
+    ///      use attributing a process to a process design, with the process
+    ///      design, a registered seller and the process each new to the
+    ///      counter, so every read is cold and every write a fresh slot.
     function _uses(uint256 n, uint256 seed) internal returns (FigaroBatchVerifier.BatchUsageData memory u) {
         u.period = counter.currentPeriod();
         u.provenanceLeaf = PROVENANCE_LEAF;
@@ -229,7 +233,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
             vm.prank(who);
             members.register("ipfs://gas-seller");
             u.uses[i] = IUsageCounter.BatchUse(
-                keccak256(abi.encode("use-key", seed, i)), 0, keccak256(abi.encode("use-process", seed, i)), who
+                keccak256(abi.encode("use-key", seed, i)), keccak256(abi.encode("use-process", seed, i)), who
             );
         }
     }
@@ -275,7 +279,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
     // ── The operation stream's entries, packed as the guest packs them ──
     // (`prover/lib/src/operation_stream.rs`): a commit is `0x01 commitment
     // sig sig`, a resolution `0x02 processId sig count commitment*`, a usage
-    // claim `0x03 commitment key kind clauseDataHash proof`; a commitment is
+    // claim `0x03 commitment flag [agreementHash processDesignHash proof]`,
+    // flag 0x01 for a process's first order; a commitment is
     // 252 packed bytes, a signature 65, a count a big-endian uint16.
 
     function _packedCommitment(uint256 seed, bytes32 processId) internal view returns (bytes memory) {
@@ -312,19 +317,20 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
         }
     }
 
-    /// @dev `n` clause claims, each with a `proofWords`-word inclusion proof,
-    ///      written into one buffer (no quadratic concatenation in the test).
+    /// @dev `n` first-order claims, each with a `proofWords`-word provenance
+    ///      proof, written into one buffer (no quadratic concatenation in the
+    ///      test).
     function _claimEntries(uint256 n, uint256 proofWords) internal view returns (bytes memory stream) {
-        uint256 entry = 1 + 252 + 32 + 1 + 32 + 2 + proofWords * 32;
+        uint256 entry = 1 + 252 + 1 + 32 + 32 + 2 + proofWords * 32;
         stream = new bytes(n * entry);
         uint256 p;
         for (uint256 i = 0; i < n; i++) {
             bytes memory head = bytes.concat(
                 hex"03",
-                _packedCommitment(i, keccak256("process")),
-                keccak256("key"),
-                hex"00",
-                keccak256("clause-data"),
+                _packedCommitment(i, bytes32(0)),
+                hex"01",
+                keccak256("agreement"),
+                keccak256("process-design"),
                 bytes2(uint16(proofWords))
             );
             for (uint256 j = 0; j < head.length; j++) {

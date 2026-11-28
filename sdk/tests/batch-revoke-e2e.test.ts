@@ -62,14 +62,12 @@ import {
     computeDeadline,
     readChainTimestamp,
 } from "../src/index.js";
-import { parseClauseSpec } from "../src/clauses/index.js";
 import { SequencerClient } from "../src/agent/sequencer.js";
 import {
     ANVIL_URL,
     MOCK_ERC20_ABI,
     attachLogs,
     deployBatchStack,
-    loadSpecJson,
     requireAnvil,
     requireSequencerBinary,
     startSequencer,
@@ -129,15 +127,8 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             await testClient.setBalance({ address: who, value: parseEther("100") });
         }
 
-        const specJson = loadSpecJson("figaro-modalities");
-        const parsed = parseClauseSpec(JSON.parse(specJson));
-        if (!parsed.ok) throw new Error(`spec parse failed: ${JSON.stringify(parsed.errors)}`);
-        // The key is the hash of the canonical spec without `block`.
-        const clauseKey = keccak256(stringToHex(specJson));
-        const stack = await deployBatchStack(publicClient, deployerWallet, {
-            specJson,
-            clauseKey,
-        });
+        // The harness registers a process design; this file records no use.
+        const stack = await deployBatchStack(publicClient, deployerWallet, keccak256(stringToHex("batch-revoke-e2e-process-design")));
         tokenAddress = stack.tokenAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
 

@@ -43,30 +43,40 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
 vi.mock("@/lib/core/eventCache", () => ({
     cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
         const keys = w.twoKeys ? [w.key, w.key2] : [w.key];
-        if (eventName === "ClauseRegistered") return keys.map((k) => ({ args: { registeredBy: w.address, clauseKey: k } }));
-        if (eventName === "UsageRecorded") return keys.map((k) => ({ args: { kind: 0, clauseOrProcess: k, period: 0 } }));
+        if (eventName === "ProcessRegistered") return keys.map((k) => ({ args: { registeredBy: w.address, processDesignHash: k } }));
+        if (eventName === "UsageRecorded") return keys.map((k) => ({ args: { processDesignHash: k, period: 0 } }));
         return [];
     },
 }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => undefined }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
+
+/** Period 0 runs from GENESIS for LENGTH seconds: it ends at
+ *  2030-03-17T17:46:40Z, the chain's own seconds. */
+const GENESIS = 1_899_990_000n;
+const LENGTH = 10_000n;
+const END_0 = GENESIS + LENGTH;
 
 const READS: Record<string, unknown> = {
-    periodCount: 1n,
-    periodAmount: 1000n,
+    periodCount: 256n,
+    genesis: GENESIS,
+    periodLength: LENGTH,
+    ceiling: 10n ** 16n,
+    openingCeiling: 10n ** 16n,
+    scheduledPeriods: 18n,
+    carry: 0n,
+    finalizedThrough: 0n,
+    maxRelease: 10n ** 25n,
+    CEILING_STEP_DIVISOR: 2n,
+    amountOf: 1000n,
+    allocation: [1000n, 10n],
     minted: 0n,
-    periodClosed: true,
-    totalScoreIn: 10n,
-    claimed: false,
     claimable: 5n,
-    accrualOf: [1n, 1n],
+    accrualOf: [1n, 3n, 10n],
     scoreOf: 10n,
     registered: true,
     balanceOf: 0n,
-    // 2030-03-17T17:46:40Z, the chain's own seconds.
-    periodEnd: 1_900_000_000n,
 };
 
 beforeEach(() => {
@@ -77,16 +87,23 @@ beforeEach(() => {
     w.holdPeriodEnd = false;
     w.noPeriods = false;
     w.client = {
+        // The chain's clock: inside period 0 until a test moves it, and
+        // before genesis when the counter holds no open period yet.
+        getBlock: vi.fn(async () => ({ timestamp: w.noPeriods ? GENESIS - 1n : END_0 - 100n })),
+        // The page waits on the chain's blocks for the open period's end.
+        watchBlocks: vi.fn(() => () => undefined),
         readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-            if (w.fail && functionName === "totalScoreIn") throw new Error("HTTP request failed");
-            if (functionName === "periodCount" && w.noPeriods) return 0n;
+            if (w.fail && functionName === "allocation") throw new Error("HTTP request failed");
             if (functionName === "periodEnd") {
                 if (w.failPeriodEnd) throw new Error("HTTP request failed");
                 if (w.holdPeriodEnd) return new Promise(() => undefined);
+                return GENESIS + (BigInt(args![0] as number) + 1n) * LENGTH;
             }
+            // Period 0 is closed on the counter's word in these reads.
+            if (functionName === "periodClosed") return args?.[0] === 0;
             if (functionName === "claimed") {
                 if (w.failClaimed) throw new Error("HTTP request failed");
-                return w.claimedKeys.has(String(args?.[2]));
+                return w.claimedKeys.has(String(args?.[1]));
             }
             return READS[functionName];
         }),
@@ -108,12 +125,12 @@ describe("useRpgfRewards — one NetworkRead", () => {
         expect(read.value.memberLive).toBe(true);
     });
 
-    it("reads claimed per key, and a period is claimed once every accruing key is", async () => {
+    it("reads claimed per process design, and a period is claimed once every accruing one is", async () => {
         w.fail = false;
         const { result } = renderHook(() => useRpgfRewards());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         expect(w.client.readContract as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
-            expect.objectContaining({ functionName: "claimed", args: [0, 0, w.key] }),
+            expect.objectContaining({ functionName: "claimed", args: [0, w.key] }),
         );
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
@@ -134,7 +151,7 @@ describe("RewardsView — renders on the read's state", () => {
         w.fail = true;
         render(<RewardsView />);
         await waitFor(() => expect((w.client.readContract as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
-            expect.objectContaining({ functionName: "totalScoreIn" }),
+            expect.objectContaining({ functionName: "allocation" }),
         ));
         await waitFor(() => expect(screen.queryByTestId("rewards-loading")).toBeNull());
         expect(screen.queryByTestId("rewards-no-periods")).toBeNull();
@@ -148,7 +165,7 @@ describe("RewardsView — renders on the read's state", () => {
         expect(screen.getByTestId("period-claimable-0")).toBeInTheDocument();
     });
 
-    it("some keys claimed and others not: the period is claimable, with the unclaimed share", async () => {
+    it("some process designs claimed and others not: the period is claimable, with the unclaimed share", async () => {
         w.fail = false;
         w.twoKeys = true;
         w.claimedKeys = new Set([w.key]);
@@ -158,7 +175,7 @@ describe("RewardsView — renders on the read's state", () => {
         expect(screen.queryByTestId("period-claimed-0")).toBeNull();
     });
 
-    it("every key claimed: the period shows claimed and no claimable figure", async () => {
+    it("every process design claimed: the period shows claimed and no claimable figure", async () => {
         w.fail = false;
         w.twoKeys = true;
         w.claimedKeys = new Set([w.key, w.key2]);
@@ -167,7 +184,7 @@ describe("RewardsView — renders on the read's state", () => {
         expect(screen.queryByTestId("period-claimable-0")).toBeNull();
     });
 
-    it("a failed per-key claimed read leaves the place empty", async () => {
+    it("a failed per-process-design claimed read leaves the place empty", async () => {
         w.fail = false;
         w.failClaimed = true;
         render(<RewardsView />);
@@ -186,9 +203,9 @@ describe("the period's end, as the chain holds it", () => {
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
-        expect(read.value.periods[0].periodEnd).toEqual({ status: "present", value: 1_900_000_000n });
+        expect(read.value.periods[0].periodEnd).toEqual({ status: "present", value: END_0 });
         expect(w.client.readContract as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
-            expect.objectContaining({ functionName: "periodEnd", args: [0n] }),
+            expect.objectContaining({ functionName: "periodEnd", args: [0] }),
         );
         render(<RewardsView />);
         const end = await screen.findByTestId("period-end-0");
@@ -219,42 +236,60 @@ describe("the period's end, as the chain holds it", () => {
 
     it("an open period reads again once the chain's latest block passes its end", async () => {
         // The counter says the period is open until the chain's clock reaches its end.
-        let chainNow = 1_899_999_000n;
+        let chainNow = END_0 - 1000n;
+        w.client.getBlock = vi.fn(async () => ({ timestamp: chainNow }));
         const readContract = w.client.readContract as ReturnType<typeof vi.fn>;
         type ReadCall = { functionName: string; args?: readonly unknown[] };
         const answer = readContract.getMockImplementation() as (call: ReadCall) => Promise<unknown>;
         readContract.mockImplementation(async (call: ReadCall) =>
-            call.functionName === "periodClosed" ? chainNow >= 1_900_000_000n : answer(call));
+            call.functionName === "periodClosed" ? chainNow >= GENESIS + (BigInt(call.args![0] as number) + 1n) * LENGTH : answer(call));
         let onBlock: ((block: { timestamp: bigint }) => void) | undefined;
         w.client.watchBlocks = vi.fn((params: { onBlock: (block: { timestamp: bigint }) => void }) => {
             onBlock = params.onBlock;
             return () => { onBlock = undefined; };
         });
-        const periodCountReads = () => readContract.mock.calls.filter(([c]) => c.functionName === "periodCount").length;
+        const genesisReads = () => readContract.mock.calls.filter(([c]) => c.functionName === "genesis").length;
 
         const { result } = renderHook(() => useRpgfRewards());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const first = result.current.read;
         if (first.status !== "present") throw new Error("unreachable");
-        expect(first.value.periods[0].periodClosed).toBe(false);
+        expect(first.value.periods.map((p) => p.periodClosed)).toEqual([false]);
         await waitFor(() => expect(onBlock).toBeDefined());
-        const readsBefore = periodCountReads();
+        const readsBefore = genesisReads();
 
         // A block before the end: no new read.
         act(() => onBlock!({ timestamp: chainNow }));
-        expect(periodCountReads()).toBe(readsBefore);
+        expect(genesisReads()).toBe(readsBefore);
 
         // The chain's clock moves past the end: the page reads again, and the
-        // new read says the period closed.
-        chainNow = 1_900_000_001n;
+        // new read says period 0 closed and period 1 is open.
+        chainNow = END_0 + 1n;
         act(() => onBlock!({ timestamp: chainNow }));
-        await waitFor(() => expect(periodCountReads()).toBe(readsBefore + 1));
+        await waitFor(() => expect(genesisReads()).toBe(readsBefore + 1));
         await waitFor(() => {
             const read = result.current.read;
-            expect(read.status === "present" && read.value.periods[0].periodClosed).toBe(true);
+            expect(read.status === "present" && read.value.periods.map((p) => p.periodClosed)).toEqual([true, false]);
         });
-        // Every period read is closed: the watch stops.
-        await waitFor(() => expect(onBlock).toBeUndefined());
+    });
+
+    it("the ceiling each period is allocated under: the present one, walked forward by the minter's rule", async () => {
+        w.client.getBlock = vi.fn(async () => ({ timestamp: END_0 + 1n }));
+        const { result } = renderHook(() => useRpgfRewards());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const read = result.current.read;
+        if (read.status !== "present") throw new Error("unreachable");
+        // 1000 florin-wei over a score of 10 is a realized rate of 100, far
+        // below half the ceiling: the next ceiling falls by half.
+        expect(read.value.periods.map((p) => p.ceiling)).toEqual([
+            { status: "present", value: 10n ** 16n },
+            { status: "present", value: 5n * 10n ** 15n },
+        ]);
+        expect(read.value.periods[0].carry).toEqual({ status: "present", value: 0n });
+        expect(read.value.minter).toEqual({ ceiling: 10n ** 16n, openingCeiling: 10n ** 16n, carry: 0n, finalizedThrough: 0, maxRelease: 10n ** 25n, scheduledPeriods: 18 });
+        render(<RewardsView />);
+        expect((await screen.findByTestId("minter-state")).textContent).toContain("10000 FLORIN per unit of score");
+        expect((await screen.findByTestId("period-allocation-1")).textContent).toContain("ceiling 5000 FLORIN per unit of score");
     });
 
     it("resolved empty: no period, so no end is read or shown", async () => {

@@ -1,80 +1,95 @@
 /**
- * recordProcessUsage — the headless at-resolution usage recording. Every
- * committed clause earns a clause leg, the agreement's provenance leaf
- * earns the agreement leg and the assembly leg (with the agreement's
- * membership proof), and a key is sent once for each seller of the process.
+ * recordProcessUsage — the headless usage recording after a resolve. A
+ * resolved process is one use of the one process design its first order
+ * names: that order's call carries the provenance leaf and its proof, and
+ * attributes the process; every other seller is counted with a zero process
+ * design and no proof. A seller whose member stake, or a process design whose
+ * registration, has not yet stood the counter's seasoning time is reported as
+ * deferred, never as failed: its count is refused today and accepted later.
  */
 import { describe, it, expect } from "vitest";
-import { decodeFunctionData, encodeFunctionData, getAddress, encodePacked, keccak256, type Abi, type AbiFunction, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
+import { decodeFunctionData, encodeFunctionData, encodePacked, getAddress, keccak256, type Abi, type AbiFunction, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { recordProcessUsage } from "../src/agent/index.js";
 import { USAGE_COUNTER_ABI } from "../src/abis.js";
-import {
-    PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, buildSignedClauseInclusionProof, computeCheckoutHash, hashClauseData,
-    verifyInclusionProof, type Agreement,
-} from "../src/agreement.js";
-import {
-    PROCESS_LEAF_DOMAIN, PROCESS_TERMS_LEAF_KEY, buildAgreementInclusionProof, processDesignHashOf, type ProcessDesign } from "../src/assembly.js";
+import { PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, computeCheckoutHash, computeProvenanceLeaf, verifyInclusionProof, type Agreement } from "../src/agreement.js";
+import { computeCommitmentProcessId } from "../src/commitments.js";
 import type { Commitment } from "../src/types.js";
 import { keyOf } from "./specFixtures.js";
 
 const COUNTER = "0x00000000000000000000000000000000000c0de5" as Address;
 const CORE = "0x0000000000000000000000000000000000c0ffee" as Address;
-const COMMERCE = keyOf("figaro-commerce");
-const MODALITIES = keyOf("figaro-modalities");
+const MEMBERS = "0x000000000000000000000000000000000000face" as Address;
+const DESIGNS = "0x000000000000000000000000000000000000d5d5" as Address;
+const ZERO: Hex = `0x${"00".repeat(32)}`;
 const AGREEMENT_HASH = keccak256(encodePacked(["string"], ["an-agreement"]));
-const ASSEMBLY: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: AGREEMENT_HASH, clauses: {} }] };
-const COMPOSITION = processDesignHashOf(ASSEMBLY);
+const DESIGN = keccak256(encodePacked(["string"], ["a-process-design"]));
+const CHAIN_ID = 31337;
+const NOW = 100_000_000n;
+const SEASONING = 90n * 86_400n;
 
-const SELLER = "0x0000000000000000000000000000000000005e11" as Address;
-const OTHER_SELLER = "0x0000000000000000000000000000000000005e12" as Address;
+const BUYER = getAddress("0x0000000000000000000000000000000000000b0b");
+const SELLER = getAddress("0x0000000000000000000000000000000000005e11");
+const OTHER_SELLER = getAddress("0x0000000000000000000000000000000000005e12");
+const NEW_SELLER = getAddress("0x0000000000000000000000000000000000005e13");
 
-function order(salt: bigint, seller: Address = SELLER, checkoutHash: Hex = `0x${"a".repeat(64)}`): Commitment {
+function agreement(seller: Address, provenance?: Agreement["provenance"]): Agreement {
     return {
-        processId: `0x${"0".repeat(64)}` as Hex,
-        buyer: getAddress("0x0000000000000000000000000000000000000b0b"),
-        seller,
+        version: "a1", buyer: BUYER, seller,
+        clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
+        ...(provenance ? { provenance } : {}),
+    };
+}
+
+function order(salt: bigint, seller: Address, processId: Hex, checkoutHash: Hex): Commitment {
+    return {
+        processId, buyer: BUYER, seller,
         token: getAddress("0x00000000000000000000000000000000000007ed"),
-        payment: 100n,
-        runningTotal: 100n,
-        checkoutHash,
-        salt,
-        commitDeadline: 2n,
+        payment: 100n, runningTotal: 100n * salt, checkoutHash, salt, commitDeadline: 2n,
     };
 }
 
-function agreement(provenance: Agreement["provenance"] = { agreementHash: AGREEMENT_HASH, processDesignHash: COMPOSITION }): Agreement {
-    const o = order(1n);
-    return {
-        version: "a1", buyer: o.buyer, seller: o.seller,
-        clauses: [
-            { clause: keyOf("figaro-modalities"), data: { modality: "pickup" } },
-            { clause: keyOf("figaro-commerce"), data: { payment: "100", currency: o.token, lineItems: [] } },
-        ],
-        provenance,
-    };
-}
+const ROOT_AGREEMENT = agreement(SELLER, { agreementHash: AGREEMENT_HASH, processDesignHash: DESIGN });
+const ROOT = order(1n, SELLER, ZERO, computeCheckoutHash(ROOT_AGREEMENT));
+const PROCESS_ID = computeCommitmentProcessId(ROOT, CHAIN_ID, CORE);
+const SECOND_AGREEMENT = agreement(OTHER_SELLER);
+const SECOND = order(2n, OTHER_SELLER, PROCESS_ID, computeCheckoutHash(SECOND_AGREEMENT));
 
 /** One write as the counter would receive it: decoded from the calldata the
  *  production ABI encodes, each argument under its ABI name. */
-interface Sent { functionName: string; key: Hex; args: Record<string, unknown> }
+interface Sent { functionName: string; args: Record<string, unknown> }
 
-/** Stub clients: the counter answers its FigaroCore and its provenance leaf,
- *  and nothing else. */
-function clients(opts: { failOn?: Hex } = {}) {
+/** Stub clients: the counter, the members registry and the process registry
+ *  answer what the recorder reads; any other read throws. */
+function clients(opts: {
+    liveSince?: Record<string, bigint>;
+    registeredAt?: bigint;
+    attributedTo?: Hex;
+    failSeller?: Address;
+} = {}) {
     const sent: Sent[] = [];
+    const reads: string[] = [];
+    const liveSince = opts.liveSince ?? {};
     const publicClient = {
-        getChainId: async () => 31337,
-        readContract: async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-            if (functionName === "core") return CORE;
-            if (functionName === "provenanceLeaf") return PROVENANCE_LEAF_KEY;
-            if (functionName === "processTermsLeaf") return PROCESS_TERMS_LEAF_KEY;
-            if (functionName === "processLeafDomain") return PROCESS_LEAF_DOMAIN;
-            throw new Error(`unexpected read ${functionName}(${(args ?? []).join(",")})`);
+        getChainId: async () => CHAIN_ID,
+        getBlock: async () => ({ timestamp: NOW }),
+        readContract: async ({ address, functionName, args }: { address: Address; functionName: string; args?: readonly unknown[] }) => {
+            reads.push(functionName);
+            if (address === COUNTER) {
+                if (functionName === "core") return CORE;
+                if (functionName === "provenanceLeaf") return PROVENANCE_LEAF_KEY;
+                if (functionName === "seasoning") return SEASONING;
+                if (functionName === "members") return MEMBERS;
+                if (functionName === "processDesigns") return DESIGNS;
+                if (functionName === "processUse") return [opts.attributedTo ?? ZERO, false, 0];
+            }
+            if (address === MEMBERS && functionName === "liveSince") return liveSince[(args![0] as string).toLowerCase()] ?? 1n;
+            if (address === DESIGNS && functionName === "bindings") return [BUYER, opts.registeredAt ?? 1n, false, "ipfs://design"];
+            throw new Error(`unexpected read ${address}.${functionName}(${(args ?? []).join(",")})`);
         },
         waitForTransactionReceipt: async () => ({ status: "success" }),
     } as unknown as PublicClient;
     const walletClient = {
-        account: { address: "0x0000000000000000000000000000000000000b0b" as Address },
+        account: { address: BUYER },
         chain: null,
         writeContract: async (req: { address: Address; abi: typeof USAGE_COUNTER_ABI; functionName: string; args: readonly unknown[] }) => {
             if (req.address !== COUNTER) throw new Error(`write to ${req.address}, not the counter`);
@@ -84,121 +99,119 @@ function clients(opts: { failOn?: Hex } = {}) {
             const decoded = decodeFunctionData({ abi: USAGE_COUNTER_ABI, data });
             const fn = (USAGE_COUNTER_ABI as Abi).find((i): i is AbiFunction => i.type === "function" && i.name === decoded.functionName)!;
             const args = Object.fromEntries(fn.inputs.map((input, i) => [input.name!, (decoded.args ?? [])[i]]));
-            const key = (args.clauseOrProcess ?? args.agreementHash ?? args.processDesignHash) as Hex;
-            const legKey = decoded.functionName === "recordProcessDesignUsage" ? (args.processDesignHash as Hex) : key;
-            if (opts.failOn && legKey.toLowerCase() === opts.failOn.toLowerCase()) throw new Error("SellerNotStaked");
-            sent.push({ functionName: decoded.functionName, key: legKey, args });
+            if (opts.failSeller && (args.order as Commitment).seller === opts.failSeller) throw new Error("AlreadyCounted");
+            sent.push({ functionName: decoded.functionName, args });
             return `0x${"1".repeat(64)}` as Hex;
         },
     } as unknown as WalletClient;
-    return { publicClient, walletClient, sent };
+    return { publicClient, walletClient, sent, reads };
 }
 
 describe("recordProcessUsage", () => {
-    it("sends every clause's leg, and the agreement and assembly legs from the agreement's provenance leaf", async () => {
-        const { publicClient, walletClient, sent } = clients();
-        const signed = agreement();
-        const root = computeCheckoutHash(signed);
-        const committed = order(1n, SELLER, root);
-        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [{ commitment: committed, agreement: signed, assembly: ASSEMBLY }]);
-
-        // Every argument of every leg, by its ABI name.
-        const clauseLegs = sent.filter((s) => s.functionName === "recordClauseUsage");
-        expect(clauseLegs.map((s) => s.key.toLowerCase()).sort()).toEqual([COMMERCE.toLowerCase(), MODALITIES.toLowerCase()].sort());
-        for (const leg of clauseLegs) {
-            const entry = signed.clauses.find((c) => c.clause.toLowerCase() === leg.key.toLowerCase())!;
-            const { leaf, proof } = buildSignedClauseInclusionProof(signed, entry.clause);
-            expect(Object.keys(leg.args)).toEqual(["order", "clauseOrProcess", "clauseDataHash", "proof"]);
-            expect(leg.args.order).toEqual(committed);
-            expect(leg.args.clauseDataHash).toBe(hashClauseData(entry));
-            expect(leg.args.proof).toEqual(proof);
-            // The proof the leg sends opens the clause's leaf against the signed root.
-            expect(verifyInclusionProof(root, leaf, leg.args.proof as Hex[])).toBe(true);
-        }
-        expect(sent.some((s) => s.key.toLowerCase() === PROVENANCE_LEAF_KEY.toLowerCase()), "the reserved leaf key is never a clause leg").toBe(false);
-
-        const provenance = buildProvenanceInclusionProof(signed);
-        expect(verifyInclusionProof(root, provenance.leaf, provenance.proof)).toBe(true);
-        const assembly = sent.filter((s) => s.functionName === "recordProcessDesignUsage");
-        expect(assembly.map((s) => s.key)).toEqual([COMPOSITION]);
-        const membership = buildAgreementInclusionProof(ASSEMBLY, 0);
-        expect(assembly[0].args).toEqual({
-            order: committed,
-            processDesignHash: COMPOSITION,
-            agreementHash: AGREEMENT_HASH,
-            agreementContentHash: membership.agreementContentHash,
-            leafProof: provenance.proof,
-            membershipProof: membership.proof,
-        });
-        const agreementLeg = sent.filter((s) => s.functionName === "recordAgreementUsage");
-        expect(agreementLeg.map((s) => s.key)).toEqual([AGREEMENT_HASH]);
-        expect(agreementLeg[0].args).toEqual({
-            order: committed,
-            agreementHash: AGREEMENT_HASH,
-            processDesignHash: COMPOSITION,
-            proof: provenance.proof,
-        });
-        expect(report).toEqual({ attempted: 2, recorded: 2, assemblyRecorded: true, agreementRecorded: true, failures: [] });
-    });
-
-    it("an agreement whose provenance is malformed has no provable leg: nothing is sent and the report says so", async () => {
+    it("sends recordUse for the first order with its provenance, then each other seller with a zero hash and no proof", async () => {
         const { publicClient, walletClient, sent } = clients();
         const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
-            { commitment: order(1n), agreement: agreement({ agreementHash: AGREEMENT_HASH, processDesignHash: "0x12" }), assembly: ASSEMBLY },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
         ]);
 
+        expect(sent.map((s) => s.functionName)).toEqual(["recordUse", "recordUse"]);
+        const proof = buildProvenanceInclusionProof(ROOT_AGREEMENT).proof;
+        expect(sent[0].args).toEqual({ order: ROOT, agreementHash: AGREEMENT_HASH, processDesignHash: DESIGN, proof });
+        expect(verifyInclusionProof(ROOT.checkoutHash, computeProvenanceLeaf(AGREEMENT_HASH, DESIGN), proof)).toBe(true);
+        expect(sent[1].args).toEqual({ order: SECOND, agreementHash: ZERO, processDesignHash: ZERO, proof: [] });
+        expect(report).toEqual({ attributed: DESIGN, recorded: [SELLER, OTHER_SELLER], deferred: [], failures: [] });
+    });
+
+    it("sends a seller's first order only: a second order of the same seller adds no use", async () => {
+        const { publicClient, walletClient, sent } = clients();
+        const again = order(3n, OTHER_SELLER, PROCESS_ID, SECOND.checkoutHash);
+        await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+            { commitment: again, agreement: SECOND_AGREEMENT },
+        ]);
+        expect(sent.map((s) => (s.args.order as Commitment).salt)).toEqual([1n, 2n]);
+    });
+
+    it("reports a seller whose stake has not stood the seasoning time as deferred, and sends nothing for it", async () => {
+        const since = NOW - 10n;
+        const { publicClient, walletClient, sent } = clients({ liveSince: { [OTHER_SELLER.toLowerCase()]: since, [NEW_SELLER.toLowerCase()]: 0n } });
+        const thirdAgreement = agreement(NEW_SELLER);
+        const third = order(4n, NEW_SELLER, PROCESS_ID, computeCheckoutHash(thirdAgreement));
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+            { commitment: third, agreement: thirdAgreement },
+        ]);
+        expect(sent).toHaveLength(1);
+        expect(report.recorded).toEqual([SELLER]);
+        expect(report.failures).toEqual([]);
+        expect(report.deferred).toEqual([
+            { seller: OTHER_SELLER, reason: "seller-not-seasoned", countableAt: since + SEASONING },
+            { seller: NEW_SELLER, reason: "seller-not-staked" },
+        ]);
+    });
+
+    it("still sends the first order's call when its seller is not seasoned: the attribution stands, and the seller is deferred", async () => {
+        const since = NOW - 1n;
+        const { publicClient, walletClient, sent } = clients({ liveSince: { [SELLER.toLowerCase()]: since } });
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+        ]);
+        expect(sent.map((s) => (s.args.order as Commitment).seller)).toEqual([SELLER, OTHER_SELLER]);
+        expect(report.attributed).toBe(DESIGN);
+        expect(report.recorded).toEqual([OTHER_SELLER]);
+        expect(report.deferred).toEqual([{ seller: SELLER, reason: "seller-not-seasoned", countableAt: since + SEASONING }]);
+    });
+
+    it("a process design registered less than the seasoning time ago defers every seller, and the first order still attributes", async () => {
+        const registeredAt = NOW - 100n;
+        const { publicClient, walletClient, sent } = clients({ registeredAt });
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+        ]);
+        expect(sent).toHaveLength(1);
+        expect(report.attributed).toBe(DESIGN);
+        expect(report.recorded).toEqual([]);
+        expect(report.deferred.map((d) => [d.seller, d.reason, d.countableAt])).toEqual([
+            [SELLER, "process-design-not-seasoned", registeredAt + SEASONING],
+            [OTHER_SELLER, "process-design-not-seasoned", registeredAt + SEASONING],
+        ]);
+    });
+
+    it("without the first order, reads the process's stored attribution to season its process design", async () => {
+        const registeredAt = NOW - 100n;
+        const { publicClient, walletClient, sent, reads } = clients({ registeredAt, attributedTo: DESIGN });
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [{ commitment: SECOND, agreement: SECOND_AGREEMENT }]);
+        expect(reads).toContain("processUse");
         expect(sent).toHaveLength(0);
-        expect(report.assemblyRecorded).toBe(false);
-        expect(report.recorded).toBe(0);
+        expect(report.deferred).toEqual([{ seller: OTHER_SELLER, reason: "process-design-not-seasoned", countableAt: registeredAt + SEASONING }]);
+    });
+
+    it("a call that fails lands in the failures and the others still go", async () => {
+        const { publicClient, walletClient, sent } = clients({ failSeller: OTHER_SELLER });
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+        ]);
+        expect(sent).toHaveLength(1);
+        expect(report.recorded).toEqual([SELLER]);
+        expect(report.failures).toEqual([`seller ${OTHER_SELLER}: AlreadyCounted`]);
+    });
+
+    it("a first order whose provenance is malformed has no provable call: the report says so, and the other sellers go on", async () => {
+        const { publicClient, walletClient, sent } = clients({ attributedTo: DESIGN });
+        const broken = agreement(SELLER, { agreementHash: AGREEMENT_HASH, processDesignHash: "0x12" as Hex });
+        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
+            { commitment: ROOT, agreement: broken },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+        ]);
+        expect(sent.map((s) => (s.args.order as Commitment).seller)).toEqual([OTHER_SELLER]);
+        expect(report.attributed).toBeUndefined();
         expect(report.failures).toHaveLength(1);
         expect(report.failures[0]).toMatch(/^agreement: .*0x12/);
-    });
-
-    it("sends a key two orders of one seller carry once: the counter counts one use per seller of a process", async () => {
-        const { publicClient, walletClient, sent } = clients();
-        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
-            { commitment: order(1n), agreement: agreement(), assembly: ASSEMBLY },
-            { commitment: order(2n), agreement: agreement(), assembly: ASSEMBLY },
-        ]);
-
-        expect(sent).toHaveLength(4);
-        expect(sent.every((s) => (s.args.order as Commitment).salt === 1n), "every leg goes through the seller's first order").toBe(true);
-        expect(report.attempted).toBe(2);
-        expect(report.recorded).toBe(2);
-        expect(report.assemblyRecorded).toBe(true);
-    });
-
-    it("sends each key once for each seller whose order carries it: two sellers give two uses of every key", async () => {
-        const { publicClient, walletClient, sent } = clients();
-        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [
-            { commitment: order(1n), agreement: agreement(), assembly: ASSEMBLY },
-            { commitment: order(2n, OTHER_SELLER), agreement: agreement(), assembly: ASSEMBLY },
-        ]);
-
-        expect(sent).toHaveLength(8);
-        for (const functionName of ["recordClauseUsage", "recordAgreementUsage", "recordProcessDesignUsage"]) {
-            const sellers = sent.filter((s) => s.functionName === functionName).map((s) => (s.args.order as Commitment).seller);
-            expect(new Set(sellers), functionName).toEqual(new Set([SELLER, OTHER_SELLER]));
-        }
-        expect(sent.filter((s) => s.functionName === "recordProcessDesignUsage")).toHaveLength(2);
-        expect(report).toEqual({ attempted: 4, recorded: 4, assemblyRecorded: true, agreementRecorded: true, failures: [] });
-    });
-
-    it("a leg that fails lands in the report and the others still go", async () => {
-        const { publicClient, walletClient, sent } = clients({ failOn: COMMERCE });
-        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [{ commitment: order(1n), agreement: agreement(), assembly: ASSEMBLY }]);
-
-        expect(report.attempted).toBe(2);
-        expect(report.recorded).toBe(1);
-        expect(report.assemblyRecorded).toBe(true);
-        expect(report.failures).toEqual([`clause ${COMMERCE}: SellerNotStaked`]);
-        expect(sent.map((s) => s.functionName).sort()).toEqual(["recordAgreementUsage", "recordClauseUsage", "recordProcessDesignUsage"]);
-    });
-
-    it("an agreement naming a provenance without its assembly has no provable leg: the report says so", async () => {
-        const { publicClient, walletClient, sent } = clients();
-        const report = await recordProcessUsage(walletClient, publicClient, COUNTER, [{ commitment: order(1n), agreement: agreement() }]);
-        expect(sent).toHaveLength(0);
-        expect(report.failures[0]).toMatch(/assembly is needed/);
     });
 });

@@ -32,7 +32,6 @@ import {
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     DISABLED_SWAP_FUNDING_LEG,
     PROVENANCE_LEAF_KEY,
-    USAGE_KIND_CLAUSE,
     computeClauseKey,
     provenanceLeafAttestation,
     provenanceLeafBytes,
@@ -93,7 +92,8 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
 vi.mock("@/lib/core/eventCache", () => ({
     cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
         if (eventName === "ClauseRegistered") return [{ args: { registeredBy: w.address, clauseKey: w.key } }];
-        if (eventName === "UsageRecorded") return [{ args: { kind: 0, clauseOrProcess: w.key, period: 0 } }];
+        if (eventName === "ProcessRegistered") return [{ args: { registeredBy: w.address, processDesignHash: w.key } }];
+        if (eventName === "UsageRecorded") return [{ args: { processDesignHash: w.key, period: 0 } }];
         return [];
     },
 }));
@@ -197,12 +197,21 @@ beforeEach(() => {
     w.reads = {
         registrationDeposit: STAKE,
         allowance: 0n,
-        periodCount: 1n,
+        periodCount: 256n,
+        genesis: 0n,
+        periodLength: 100n,
+        ceiling: 10n ** 16n,
+        openingCeiling: 10n ** 16n,
+        scheduledPeriods: 18n,
+        carry: 0n,
+        finalizedThrough: 0n,
+        maxRelease: 10n ** 25n,
+        CEILING_STEP_DIVISOR: 2n,
         registered: true,
-        periodAmount: 100n,
+        amountOf: 100n,
+        allocation: [100n, 10n],
         minted: 0n,
         periodClosed: true,
-        totalScoreIn: 10n,
         claimed: false,
         claimable: 5n,
         accrualOf: [1n, 1n],
@@ -216,6 +225,8 @@ beforeEach(() => {
             if (value instanceof Error) throw value;
             return value;
         }),
+        // The chain's clock: inside period 0, the one period the page shows.
+        getBlock: vi.fn(async () => ({ timestamp: 50n })),
         simulateContract: vi.fn(async () => ({ request: {} })),
         waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     };
@@ -356,40 +367,15 @@ const SITES: Array<{
         message: "Only the buyer who opened the process can add an order to it (a later order must name that buyer) or resolve it.",
     },
     {
-        site: "useUsageRecorder.recordUsage (clause)",
+        site: "useUsageRecorder.recordUsage",
         prepare: async () => {
-            const write: UsageWrite = { kind: "clause", order: COMMITMENT, key: KEY, clauseDataHash: ORDER_HASH, proof: [KEY] };
+            const write: UsageWrite = { order: COMMITMENT, agreementHash: ORDER_HASH, processDesignHash: KEY, proof: [KEY] };
             const h = rendered(() => useUsageRecorder());
             return () => h.current.recordUsage(write);
         },
-        writes: () => [{ address: USAGE_COUNTER, functionName: "recordClauseUsage", args: [COMMITMENT, KEY, ORDER_HASH, [KEY]] }],
+        writes: () => [{ address: USAGE_COUNTER, functionName: "recordUse", args: [COMMITMENT, ORDER_HASH, KEY, [KEY]] }],
         errorName: "AlreadyCounted",
-        message: "This use of the clause, agreement or assembly was already counted for this seller of this process.",
-    },
-    {
-        site: "useUsageRecorder.recordUsage (agreement)",
-        prepare: async () => {
-            const write: UsageWrite = { kind: "agreement", order: COMMITMENT, key: KEY, processDesignHash: ORDER_HASH, proof: [KEY] };
-            const h = rendered(() => useUsageRecorder());
-            return () => h.current.recordUsage(write);
-        },
-        writes: () => [{ address: USAGE_COUNTER, functionName: "recordAgreementUsage", args: [COMMITMENT, KEY, ORDER_HASH, [KEY]] }],
-        errorName: "AlreadyCounted",
-        message: "This use of the clause, agreement or assembly was already counted for this seller of this process.",
-    },
-    {
-        site: "useUsageRecorder.recordUsage (assembly)",
-        prepare: async () => {
-            const write: UsageWrite = {
-                kind: "assembly", order: COMMITMENT, key: KEY, agreementHash: ORDER_HASH, agreementContentHash: TX,
-                proof: [KEY], membershipProof: [ORDER_HASH],
-            };
-            const h = rendered(() => useUsageRecorder());
-            return () => h.current.recordUsage(write);
-        },
-        writes: () => [{ address: USAGE_COUNTER, functionName: "recordProcessDesignUsage", args: [COMMITMENT, KEY, ORDER_HASH, TX, [KEY], [ORDER_HASH]] }],
-        errorName: "AlreadyCounted",
-        message: "This use of the clause, agreement or assembly was already counted for this seller of this process.",
+        message: "This seller of this process was already counted, or the process is a use of a period already closed.",
     },
     {
         site: "useAttestationCoordinatorActions.submitAttestation",
@@ -435,9 +421,9 @@ const SITES: Array<{
             await waitFor(() => expect(h.current.read).toMatchObject({ status: "present", value: { periods: [expect.anything()] } }));
             return () => h.current.claim(0);
         },
-        // The wallet's one accruing clause (the `UsageRecorded` fixture), by
-        // its (kind, key) pair, for period 0.
-        writes: () => [{ address: RPGF_MINTER, functionName: "claim", args: [0, [{ kind: USAGE_KIND_CLAUSE, key: KEY }]] }],
+        // The wallet's one accruing process design (the `UsageRecorded`
+        // fixture), for period 0.
+        writes: () => [{ address: RPGF_MINTER, functionName: "claim", args: [0, [KEY]] }],
         errorName: "NothingToClaim",
         message: "There is nothing to claim for this period.",
     },
@@ -452,10 +438,6 @@ async function invokeCaught(call: () => Promise<unknown>): Promise<unknown> {
 }
 
 describe("every write site — one simulate → send → verify", () => {
-    it("the usage event in the fixture is a clause's", () => {
-        expect(USAGE_KIND_CLAUSE).toBe(0);
-    });
-
     for (const { site, prepare, writes, errorName, errorArgs, message } of SITES) {
         it(`${site} simulates, then sends with chainId: activeChain.id, exactly the calls it writes, and waits for each success receipt`, async () => {
             const call = await prepare();
@@ -523,7 +505,7 @@ const CENSUS: Census = {
     "lib/registries/useMembersRegistry.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterMember", "useUpdateProfile", "useRequestWithdrawal", "useWithdrawDeposit"], pinnedBy: THIS_FILE },
     "lib/registries/usePublishMemberProfile.ts": { tokens: { simulateWriteVerify: 2 }, sites: ["register", "updateProfile"], pinnedBy: "tests/lib/publishMemberProfileNoCatalog.test.tsx" },
         "lib/registries/useRegisterClause.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterClause"], pinnedBy: THIS_FILE },
-    "lib/rewards/useUsageRecorder.ts": { tokens: { useWriteContract: 1, simulateWrite: 1, simulateWriteVerify: 1 }, sites: ["useUsageRecorder.recordUsage (clause)", "useUsageRecorder.recordUsage (agreement)", "useUsageRecorder.recordUsage (assembly)"], pinnedBy: THIS_FILE },
+    "lib/rewards/useUsageRecorder.ts": { tokens: { useWriteContract: 1, simulateWrite: 1, simulateWriteVerify: 1 }, sites: ["useUsageRecorder.recordUsage"], pinnedBy: THIS_FILE },
     "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useWithdrawClause", "useWithdrawAssembly", "useWithdrawAgreement"], pinnedBy: THIS_FILE },
     "lib/shared/contractWrite.ts": { tokens: { simulateWrite: 2, simulateWriteVerify: 1 }, notASite: "the shared helper itself: its two definitions and simulateWriteVerify's own simulate" },
     "lib/shared/devShims.ts": { tokens: { sendTransaction: 1 }, notASite: "the dev signer's EIP-1193 transport, which forwards a write the wallet was asked for" },

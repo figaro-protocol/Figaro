@@ -25,7 +25,7 @@ a new one where none fits → compose the **assembly** → pin it to IPFS (`cont
 in `ProcessRegistry.registerProcess(processDesignHash, contentURI)` (permissionless, under a
 stake, first-write-wins) under the **user's** wallet.
 **Forking is first-class** — take an existing assembly (discovered from the registry),
-change it, and register the fork under your own key; the fork is yours (RPGF rewards it).
+change it, and register the fork under your own key; the fork is yours, and the designer rewards credit it to you.
 
 ## Hard boundaries — read before anything
 
@@ -230,13 +230,16 @@ No clause is composed for the link back to your design. Every agreement instanti
 the assembly carries, as `agreement.provenance`, the `agreementHash` of the agreement it
 fills and the assembly's `processDesignHash` — the agreement format's reserved provenance leaf
 (key `PROVENANCE_LEAF_KEY`, `keccak256("figaro-agreement-provenance")`), written by the
-instantiation, never by the assembly. At resolution `UsageCounter.recordAgreementUsage`
-proves that leaf to credit the registered agreement's designer while its `AgreementRegistry`
-binding is live, and `UsageCounter.recordProcessDesignUsage` proves it plus the agreement's
-membership proof under `processDesignHash` (`buildAgreementInclusionProof(assembly, i)`) to credit
-you as the assembly's designer while your `ProcessRegistry` binding is live. The two
-reserved keys of the format — the provenance key and `PROCESS_TERMS_LEAF_KEY` — are never
-an `agreementHash`.
+instantiation, never by the assembly. After resolution, `UsageCounter.recordUse` called with a
+process's first order (signed `processId` zero) proves that leaf under the order's
+`checkoutHash` and attributes the whole process, once and for good, to the `processDesignHash`
+it names (`ProcessAttributed`); each seller of the process is then counted under that
+attribution. Only process designs earn from the designers' reserve: you are credited as the
+designer of record while your `ProcessRegistry` stake is live, and the counter counts a use only
+once your registration and each seller's member stake have stood for its `seasoning()`, which
+the deployment sets. No registered agreement and no clause earns on its own. The two reserved
+keys of the format — the provenance key and `PROCESS_TERMS_LEAF_KEY` — are never an
+`agreementHash`.
 
 Track any NEW clauses separately (Step 2 / Step 6 output) — the assembly composes only
 clauses that already exist on the registry; it carries no "clauses-to-author" list.

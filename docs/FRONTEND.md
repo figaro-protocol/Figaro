@@ -44,7 +44,7 @@ writes via `WalletGate`.**
 | `/data/explore` | The graph-query surface `DATA_LAYER.md` describes; in `(app)/` but spectator-capable like `/audit`. One layer at a time, each carrying its own truth boundary. Views and the wallet subject ride query params (`lib/data/explorer.ts`); graphs are projected in the browser (`lib/data/graphCorpus.ts`) over the existing event caches; the prompt box renders ONLY when an analyst endpoint resolves. |
 | `/evidence-display` | See "Deliberate orphan" below. |
 | `/s/view?seller=` | Seller detail + cart; its review link leads to `/s/checkout`, whose place-order asks for a wallet. |
-| `/rewards` | A designer's reward-tranche claim, read from `UsageCounter` + `RpgfMinter`. Every period's budget, minted figure, phase, total score and end show with no wallet, the end in UTC as `UsageCounter.periodEnd` holds it; one address's accrual shows for the connected wallet or the address `?wallet=0x…` names; the claim is offered only to the connected wallet, for its own accrual. The page sends no usage claim to a relay: a use a batch left uncounted (`BatchAccrualSkipped`) is found with the SDK's `fetchSkippedBatchUses` and sent again with `SequencerClient.submitUsageClaim`. |
+| `/rewards` | A process design's designer's claim, read from `UsageCounter` + `RpgfMinter`. Every period from the first to the one open shows with no wallet: its own budget, its allocation, its ceiling per unit of score and its carry (a finalized period's from its `PeriodFinalized` event, any other's from the SDK's walk of the minter's rule), its minted figure, phase, total score and end, the end in UTC as `UsageCounter.periodEnd` holds it; the minter's present ceiling, carry and maximum release show beside them. For an address as a seller, its `liveSince`, when it becomes countable, and each resolved sale not counted yet show too; one address's accrual shows for the connected wallet or the address `?wallet=0x…` names; the claim is offered only to the connected wallet, for its own accrual. The page sends no usage claim to a relay: a use a batch left uncounted (`BatchAccrualSkipped`) is found with the SDK's `fetchSkippedBatchUses` and sent again with `SequencerClient.submitUsageClaim`. |
 
 **Transactional — `(app)/`, requires a connected wallet.**
 
@@ -120,7 +120,7 @@ The app reads both paths and acts on both: the direct path through `FigaroCore` 
 
 **What a party sees after sending.** A relay answers with an operation id: the act is with the relay and not yet on the chain (`components/runtime/RelayPanel.tsx`). The order's readers show it once a batch carries it. A commit can be carried until the order's `commitDeadline`; after that it cannot be committed and no bond moves. A resolve or an attestation the relay does not land changes nothing on the chain: the party signs it again on the page and sends it through another relay.
 
-**Usage.** After a batched resolve, the order page sends the process's usage claims to the same relay (`buildUsageClaims`, `SequencerClient.submitUsageClaim`), as the direct path's page sends its usage writes after a direct resolve (`lib/semantic/createCapabilityExecutors.ts`).
+**Usage.** After a batched resolve, the order page sends the process's usage claims to the same relay, one per seller with the first order's first (`buildProcessUsageClaims`, `SequencerClient.submitUsageClaim`), as the direct path's page sends its `recordUse` writes after a direct resolve (`lib/semantic/createCapabilityExecutors.ts`, planned by `lib/semantic/planUsageRecords.ts`); a seller refused for seasoning is logged as deferred.
 
 What a party can do on the direct path and cannot do on the batch path through this app:
 
@@ -217,7 +217,7 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
 
 - **`rewards/`** — the designer rewards: `contracts.ts` (the addresses of `UsageCounter`, `RpgfMinter` and
   `FlorinToken`), `useRpgfRewards.ts` (the `/rewards` read of a wallet's accrual and the `claim`), and
-  `useUsageRecorder.ts` (the usage-recording writes to `UsageCounter`). Imports `core/`, `registries/` and
+  `useUsageRecorder.ts` (the `recordUse` writes to `UsageCounter`). Imports `core/`, `registries/` and
   `shared/`; no Core or registry module imports it, except the florin address named under `registries/`.
 - **`composability/`** — third-party on-network contract composition (external, on-chain composition).
   Each composed contract has its own hook or reader here. No generic dispatch

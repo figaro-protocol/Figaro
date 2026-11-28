@@ -13,17 +13,7 @@
         "internalType": "address"
       },
       {
-        "name": "_clauses",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
         "name": "_processDesigns",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "_agreements",
         "type": "address",
         "internalType": "address"
       },
@@ -38,48 +28,32 @@
         "internalType": "uint64"
       },
       {
-        "name": "_periodEnd",
-        "type": "uint64[]",
-        "internalType": "uint64[]"
+        "name": "_seasoning",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "_genesis",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "_periodLength",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "nonpayable"
   },
   {
     "type": "function",
-    "name": "KIND_AGREEMENT",
+    "name": "PERIOD_COUNT",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "KIND_CLAUSE",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "KIND_PROCESS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -88,11 +62,6 @@
     "type": "function",
     "name": "accrualOf",
     "inputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
       {
         "name": "",
         "type": "bytes32",
@@ -125,19 +94,6 @@
   },
   {
     "type": "function",
-    "name": "agreements",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IAgreementStake"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "applyBatchAccrual",
     "inputs": [
       {
@@ -156,14 +112,9 @@
         "internalType": "struct UsageCounter.BatchUse[]",
         "components": [
           {
-            "name": "clauseOrProcess",
+            "name": "processDesignHash",
             "type": "bytes32",
             "internalType": "bytes32"
-          },
-          {
-            "name": "kind",
-            "type": "uint8",
-            "internalType": "uint8"
           },
           {
             "name": "processId",
@@ -196,19 +147,6 @@
   },
   {
     "type": "function",
-    "name": "clauses",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IClauseStake"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "core",
     "inputs": [],
     "outputs": [
@@ -229,6 +167,19 @@
         "name": "",
         "type": "uint8",
         "internalType": "uint8"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "genesis",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -308,52 +259,36 @@
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "view"
+    "stateMutability": "pure"
   },
   {
     "type": "function",
     "name": "periodEnd",
     "inputs": [
       {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "period",
+        "type": "uint8",
+        "internalType": "uint8"
       }
     ],
     "outputs": [
       {
         "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "processCounted",
-    "inputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
+    "name": "periodLength",
+    "inputs": [],
     "outputs": [
       {
-        "name": "counted",
-        "type": "bool",
-        "internalType": "bool"
-      },
-      {
-        "name": "period",
-        "type": "uint8",
-        "internalType": "uint8"
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -373,26 +308,29 @@
   },
   {
     "type": "function",
-    "name": "processLeafDomain",
-    "inputs": [],
-    "outputs": [
+    "name": "processUse",
+    "inputs": [
       {
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
       }
     ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "processTermsLeaf",
-    "inputs": [],
     "outputs": [
       {
-        "name": "",
+        "name": "processDesignHash",
         "type": "bytes32",
         "internalType": "bytes32"
+      },
+      {
+        "name": "counted",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "period",
+        "type": "uint8",
+        "internalType": "uint8"
       }
     ],
     "stateMutability": "view"
@@ -412,7 +350,7 @@
   },
   {
     "type": "function",
-    "name": "recordAgreementUsage",
+    "name": "recordUse",
     "inputs": [
       {
         "name": "order",
@@ -478,166 +416,6 @@
       },
       {
         "name": "proof",
-        "type": "bytes32[]",
-        "internalType": "bytes32[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "recordClauseUsage",
-    "inputs": [
-      {
-        "name": "order",
-        "type": "tuple",
-        "internalType": "struct CommitmentTypes.Commitment",
-        "components": [
-          {
-            "name": "processId",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "buyer",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "seller",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "token",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "payment",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "runningTotal",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "checkoutHash",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "salt",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "commitDeadline",
-            "type": "uint256",
-            "internalType": "uint256"
-          }
-        ]
-      },
-      {
-        "name": "clauseOrProcess",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "clauseDataHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "proof",
-        "type": "bytes32[]",
-        "internalType": "bytes32[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "recordProcessDesignUsage",
-    "inputs": [
-      {
-        "name": "order",
-        "type": "tuple",
-        "internalType": "struct CommitmentTypes.Commitment",
-        "components": [
-          {
-            "name": "processId",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "buyer",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "seller",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "token",
-            "type": "address",
-            "internalType": "address"
-          },
-          {
-            "name": "payment",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "runningTotal",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "checkoutHash",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "salt",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "commitDeadline",
-            "type": "uint256",
-            "internalType": "uint256"
-          }
-        ]
-      },
-      {
-        "name": "processDesignHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "agreementHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "agreementContentHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "leafProof",
-        "type": "bytes32[]",
-        "internalType": "bytes32[]"
-      },
-      {
-        "name": "membershipProof",
         "type": "bytes32[]",
         "internalType": "bytes32[]"
       }
@@ -650,12 +428,7 @@
     "name": "scoreOf",
     "inputs": [
       {
-        "name": "kind",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
-      {
-        "name": "clauseOrProcess",
+        "name": "processDesignHash",
         "type": "bytes32",
         "internalType": "bytes32"
       },
@@ -676,18 +449,21 @@
   },
   {
     "type": "function",
+    "name": "seasoning",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "sellerCounted",
     "inputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
       {
         "name": "",
         "type": "bytes32",
@@ -712,11 +488,6 @@
     "type": "function",
     "name": "sellerSeen",
     "inputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      },
       {
         "name": "",
         "type": "bytes32",
@@ -763,16 +534,29 @@
   },
   {
     "type": "event",
+    "name": "ProcessAttributed",
+    "inputs": [
+      {
+        "name": "processId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "processDesignHash",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "UsageRecorded",
     "inputs": [
       {
-        "name": "kind",
-        "type": "uint8",
-        "indexed": false,
-        "internalType": "uint8"
-      },
-      {
-        "name": "clauseOrProcess",
+        "name": "processDesignHash",
         "type": "bytes32",
         "indexed": true,
         "internalType": "bytes32"
@@ -823,24 +607,29 @@
   },
   {
     "type": "error",
+    "name": "AccrualNotOpen",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "AlreadyCounted",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "ClauseAgreementOrProcessNotRegistered",
+    "name": "AttributedElsewhere",
     "inputs": [
       {
-        "name": "clauseOrProcess",
+        "name": "processId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "attributedTo",
         "type": "bytes32",
         "internalType": "bytes32"
       }
     ]
-  },
-  {
-    "type": "error",
-    "name": "EmptyPeriods",
-    "inputs": []
   },
   {
     "type": "error",
@@ -849,12 +638,12 @@
   },
   {
     "type": "error",
-    "name": "InvalidMembershipProof",
+    "name": "NotBatchVerifier",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "NotBatchVerifier",
+    "name": "NotRootOrder",
     "inputs": []
   },
   {
@@ -880,8 +669,36 @@
   },
   {
     "type": "error",
-    "name": "PeriodsNotAscending",
-    "inputs": []
+    "name": "ProcessDesignNotLive",
+    "inputs": [
+      {
+        "name": "processDesignHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ProcessDesignNotSeasoned",
+    "inputs": [
+      {
+        "name": "processDesignHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ProcessNotAttributed",
+    "inputs": [
+      {
+        "name": "processId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ]
   },
   {
     "type": "error",
@@ -901,12 +718,12 @@
   },
   {
     "type": "error",
-    "name": "ReservedKeyIsNotARegistration",
+    "name": "SellerNotSeasoned",
     "inputs": [
       {
-        "name": "key",
-        "type": "bytes32",
-        "internalType": "bytes32"
+        "name": "seller",
+        "type": "address",
+        "internalType": "address"
       }
     ]
   },
@@ -923,11 +740,6 @@
   },
   {
     "type": "error",
-    "name": "TooManyPeriods",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "UnknownOrder",
     "inputs": []
   },
@@ -939,6 +751,11 @@
   {
     "type": "error",
     "name": "ZeroMinSellers",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroPeriodLength",
     "inputs": []
   }
 ]

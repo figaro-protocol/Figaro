@@ -120,9 +120,7 @@ RPC_URL=http://127.0.0.1:8545 \
 FIGARO_CORE_ADDRESS=0x... \
 BATCH_VERIFIER_ADDRESS=0x... \
 USAGE_COUNTER_ADDRESS=0x... \
-CLAUSE_REGISTRY_ADDRESS=0x... \
 PROCESS_REGISTRY_ADDRESS=0x... \
-AGREEMENT_REGISTRY_ADDRESS=0x... \
 MEMBERS_REGISTRY_ADDRESS=0x... \
 cargo run -p figaro-sequencer --bin sequencer
 ```
@@ -152,10 +150,8 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `FIGARO_CORE_ADDRESS` | zero | EIP-712 verifying contract: the batch verifier, whose domain the batch path signs under; with `BATCH_VERIFIER_ADDRESS` set, any other value is a refusal to start |
 | `BATCH_VERIFIER_ADDRESS` | zero | `FigaroBatchVerifier`; zero = prove-only dry run |
 | `USAGE_COUNTER_ADDRESS` | zero | The designer-reward `UsageCounter`; zero = credit no usage |
-| `CLAUSE_REGISTRY_ADDRESS` | zero | `ClauseRegistry`, read by the usage-claim pre-filter for a clause claim (kind 0) |
-| `PROCESS_REGISTRY_ADDRESS` | zero | `ProcessRegistry`, read by the usage-claim pre-filter for an assembly claim (kind 1) |
-| `AGREEMENT_REGISTRY_ADDRESS` | zero | `AgreementRegistry`, read by the usage-claim pre-filter for an agreement claim (kind 2) |
-| `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter; with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
+| `PROCESS_REGISTRY_ADDRESS` | zero | `ProcessRegistry`, read by the usage-claim pre-filter for a process design's registration and its time, as the counter reads it |
+| `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter for a seller's stake and its time (`liveSince`); with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
 | `SP1_PROVER` | `mock` | `mock` (devnet), `cpu`, `cuda` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users') — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the deployed gateway |
 | `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
@@ -224,9 +220,15 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   `415` on a wrong content type, `429` past `SUBMITS_PER_MINUTE_PER_IP`,
   `503` when the mempool is full, or when a commit's bonds or a wallet-code
   resolve's buyer code could not be read from the chain (retry).
-- `POST /submit-usage` — body `{ "claim": <UsageClaim> }`.
+- `POST /submit-usage` — body `{ "claim": <UsageClaim> }`, where a claim is
+  `{ "order": <Commitment>, "provenance": null }` for an order counted under
+  its process's stored attribution, or, for a process's first order (signed
+  `process_id` zero) naming its process design,
+  `{ "order": <Commitment>, "provenance": { "agreement_hash", "process_design_hash", "inclusion_proof": [...] } }`
+  with the provenance leaf's proof under the order's `checkout_hash`.
   `200 {"pending": n}`; same error mapping (including `422` for valid JSON
-  that is not a `UsageClaim`). Idempotent by claim BYTES — a weaker guarantee
+  that is not a `UsageClaim`, and `400` for a provenance on an order that is
+  not its process's first, or naming a zero process design). Idempotent by claim BYTES — a weaker guarantee
   than `/submit`'s on-chain-identity dedup: a semantically identical claim
   serialized differently enqueues twice. Harmless (the guest re-proves and the
   counter gates), but do not rely on it as identity dedup.

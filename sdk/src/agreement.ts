@@ -120,8 +120,8 @@ export const PROVENANCE_LEAF_KEY: Hex = keccak256(toHex(PROVENANCE_LEAF_LABEL));
 /** The provenance leaf's committed bytes — canonical JSON of the two keys,
  *  `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}` —
  *  exactly what the counter reproduces from the claimed keys
- *  (`UsageCounter.recordAgreementUsage` / `recordProcessDesignUsage`) and the
- *  guest reproduces for a batch claim. */
+ *  (`UsageCounter.recordUse`, for a process's first order) and the guest
+ *  reproduces for a batch claim. */
 export function provenanceLeafBytes(agreementHash: Hex, processDesignHash: Hex): Hex {
     if (!isBytes32Hex(agreementHash)) {
         throw new Error(`provenance agreementHash is not a 32-byte hex hash: ${agreementHash}`);
@@ -289,7 +289,7 @@ export function getClauseDataBytes(clauseEntry: AgreementClause): Hex {
 /**
  * The clause's data FINGERPRINT — `keccak256` of its canonical-JSON bytes.
  * This is the ONLY thing the merkle leaf (and the on-chain `clauseDataHash`
- * argument to `recordClauseUsage` / the attest calls) needs, so a `private` clause's
+ * argument to the attest calls) needs, so a `private` clause's
  * plaintext never has to be present to build or verify the agreement root. For
  * a content-withheld clause the fingerprint is carried directly (`dataHash`);
  * otherwise it is computed from the plaintext.
@@ -440,8 +440,8 @@ export function buildSignedClauseInclusionProof(
 
 /**
  * Build the inclusion proof of the reserved provenance leaf — what
- * `UsageCounter.recordAgreementUsage` / `recordProcessDesignUsage` and the batch
- * path's agreement and assembly claims verify against the signed root.
+ * `UsageCounter.recordUse` and the batch path's usage claim verify against
+ * the signed root for a process's first order.
  * Throws if the agreement names no design.
  */
 export function buildProvenanceInclusionProof(agreement: Agreement): { leaf: Hex; proof: Hex[] } {

@@ -66,17 +66,28 @@ contract MembersRegistry {
     ///      wait. A key is the hash of its content and holds no name, so there
     ///      is nothing to take but bytes: a designer whose bytes another
     ///      registered first registers a changed content under a new key. A
-    ///      key a rival keeps is priced by its stake being live at the count
-    ///      and at the claim (`RpgfMinter._isAuthor`), and a designer releases
-    ///      a new version by withdrawing the old key and registering the new
-    ///      one. A rival that registers a key and withdraws it in one
-    ///      transaction pays only gas and burns that key; that is the accepted
-    ///      residual (`docs/DESIGN_DECISIONS.md` § 41).
+    ///      process design a rival keeps is priced by its stake being live at
+    ///      the count and at the claim (`RpgfMinter._isDesigner`), and a
+    ///      designer releases a new version by withdrawing the old key and
+    ///      registering the new one. A rival that registers a key and
+    ///      withdraws it in one transaction pays only gas and burns that key;
+    ///      that is the accepted residual (`docs/DESIGN_DECISIONS.md` § 41).
+    ///
+    ///      The seller's stake is also SEASONED: `UsageCounter` counts a
+    ///      seller only once `liveSince` is at least its seasoning time old,
+    ///      so a recycled deposit must stand that long again before it adds
+    ///      breadth, on top of the cooldown.
     uint256 public immutable withdrawalCooldown;
 
-    /// @dev Dedup guard — prevents double-registration for the same address.
-    ///      Cleared on withdrawal REQUEST to allow fresh re-registration.
-    mapping(address => bool) internal _registered;
+    /// @notice The block time at which `member`'s present stake began. Zero
+    ///         means no live stake: the member never registered, or it asked
+    ///         for its stake back.
+    /// @dev Set at `register`, deleted at `requestWithdrawal`, set anew by a
+    ///      later `register`. It is also the guard against a second
+    ///      registration of one address. The registry states the fact and
+    ///      holds no rule about it: a reader that needs a stake to have stood
+    ///      for some time compares this with the block time itself.
+    mapping(address => uint64) public liveSince;
 
     /// @notice ETH awaiting release for an address, in wei. Zero means nothing
     ///         pending. Accumulates if an address registers and requests again
@@ -116,17 +127,17 @@ contract MembersRegistry {
     // ── Views ───────────────────────────────────────────────────────────
 
     /// @notice Whether `member` currently holds a LIVE registration stake —
-    ///         registered and not yet withdrawal-requested. This is the on-chain
-    ///         read the RPGF path gates on, at RECORD time: a resolved process's
-    ///         usage counts toward the reward only while its seller-of-record
-    ///         keeps a live ETH stake here. The gate is read when a use is
-    ///         counted, not at resolution: while the member's stake is down, their
-    ///         resolved-but-uncounted trades do not count; once they stake again
-    ///         those trades count in whichever period is then open, and are lost
-    ///         only after the last period closes (see `UsageCounter._accrue`). The deposit
-    ///         itself stays locked for the cooldown.
+    ///         registered and not yet withdrawal-requested. `RpgfMinter` reads
+    ///         it for the claimant at the claim. `UsageCounter` reads
+    ///         `liveSince` instead, for the seller of each counted order, at
+    ///         the count: while a seller's stake is down, or newer than the
+    ///         seasoning time, its resolved-but-uncounted trades do not count;
+    ///         once it has stood long enough they count in whichever period is
+    ///         then open, unless their process was already a use in an
+    ///         earlier one (see `UsageCounter._refusal`). The deposit itself
+    ///         stays locked for the cooldown.
     function registered(address member) external view returns (bool) {
-        return _registered[member];
+        return liveSince[member] != 0;
     }
 
     /// @notice Whether `member` can claim a pending deposit right now.
@@ -148,10 +159,10 @@ contract MembersRegistry {
     ///         requestWithdrawal() then withdraw().
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.
     function register(string calldata metadataURI) external payable {
-        if (_registered[msg.sender]) revert AlreadyRegistered();
+        if (liveSince[msg.sender] != 0) revert AlreadyRegistered();
         if (msg.value != registrationDeposit) revert WrongStake();
 
-        _registered[msg.sender] = true;
+        liveSince[msg.sender] = uint64(block.timestamp);
 
         emit MemberRegistered(msg.sender, metadataURI);
     }
@@ -168,7 +179,7 @@ contract MembersRegistry {
     ///      most-recent event of either type for an address.
     /// @param metadataURI  New IPFS or HTTPS URI pointing to the member's metadata JSON.
     function updateProfile(string calldata metadataURI) external {
-        if (!_registered[msg.sender]) revert NotRegistered();
+        if (liveSince[msg.sender] == 0) revert NotRegistered();
         emit MemberProfileUpdated(msg.sender, metadataURI);
     }
 
@@ -185,10 +196,10 @@ contract MembersRegistry {
     ///      claiming accumulates the amount and restarts the clock on the whole
     ///      pending balance.
     function requestWithdrawal() external {
-        if (!_registered[msg.sender]) revert NotRegistered();
+        if (liveSince[msg.sender] == 0) revert NotRegistered();
 
         // De-surface immediately — enables clean re-registration
-        delete _registered[msg.sender];
+        delete liveSince[msg.sender];
 
         uint256 amount = registrationDeposit;
         uint256 unlockAt = block.timestamp + withdrawalCooldown;

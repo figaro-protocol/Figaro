@@ -18,7 +18,7 @@
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>The clause's data FINGERPRINT — <code>keccak256</code> of its canonical-JSON bytes.
 This is the ONLY thing the merkle leaf (and the on-chain <code>clauseDataHash</code>
-argument to <code>recordClauseUsage</code> / the attest calls) needs, so a <code>private</code> clause's
+argument to the attest calls) needs, so a <code>private</code> clause's
 plaintext never has to be present to build or verify the agreement root. For
 a content-withheld clause the fingerprint is carried directly (<code>dataHash</code>);
 otherwise it is computed from the plaintext.</p>

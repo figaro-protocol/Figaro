@@ -289,30 +289,33 @@ const report = await recordProcessUsage(walletClient, publicClient, addresses.us
 
 `recordProcessUsage` is the direct path's: a process on the batch path has no
 `FigaroCore` status for the counter to check, so its uses go to the relay as claims
-(`buildUsageClaims`, then `SequencerClient.submitUsageClaim`), which the loop does not send
-for you.
+(`buildProcessUsageClaims`, then `SequencerClient.submitUsageClaim` for each), which the loop
+does not send for you.
 
 The resolve counts nothing (`resolveProcess` calls no contract); usage is counted by this
-call, **sent right after the resolve**. A use left uncounted waits on its seller's stake and can
-never count once the last period closes (`src/rewards/UsageCounter.sol`). A buyer
-agent that resolves without this credits no clause, agreement or assembly designer, and
-the 600M reward's uniformity across actors is exactly this call. Only the clause FINGERPRINT
-reaches calldata, so a private clause's plaintext never becomes public. Read the report,
-not the absence of an exception. **Every clause EARNS**: commerce rides on the agreements
-a designer composed with it and is scored for its designer of record like any other (the
-topology leaf is no clause and earns nothing). The counter counts each (key, process, seller) once, so pass every order of the process:
-a clause and an agreement gain one use for each seller, and the assembly gains one use for the
-process and one unit of breadth for each seller counted within the period of that use.
-`recordProcessUsage` sends one clause leg for each distinct clause key and seller among the
-orders (`attempted` / `recorded`), and a key two orders of one seller carry is sent once. The
-agreement and assembly credits, one for each seller whose order carries them, are
-INDEPENDENT legs (`agreementRecorded`, `assemblyRecorded`): `recordAgreementUsage` is called
-with the agreement's `provenance` (both keys) and the provenance leaf's inclusion proof — the
-counter rebuilds the leaf under its `provenanceLeaf()` key, proves it, and requires the
-agreement to hold a live `AgreementRegistry` binding; `recordProcessDesignUsage` proves the same
-leaf plus the agreement's membership proof under `processDesignHash` and requires a live
-`ProcessRegistry` binding. An agreement with no `provenance` credits neither designer. A leg that reverts lands in `report.failures` with its reason, nothing thrown. Report
-the report, never "it reverted, so it failed".
+call, **sent right after the resolve**, and anyone may send it. The counter credits each resolved
+process to exactly ONE process design, the one named by the provenance leaf of its first order; only process designs earn
+from the designers' reserve, and no clause or registered agreement has a count of its own
+(`src/rewards/UsageCounter.sol`). Pass every order of the process: `recordProcessUsage` plans
+one `UsageCounter.recordUse` call per seller, the first order's first. That call carries the
+agreement's `provenance` (both keys) and the provenance leaf's inclusion proof; the counter
+rebuilds the leaf under its `provenanceLeaf()` key, proves it under the signed `checkoutHash`,
+and attributes the process once and for good (`ProcessAttributed`). Every other seller's call
+carries a zero process design and no proof and counts under that attribution. An agreement
+with no `provenance` attributes nothing, so its process credits no designer.
+
+The counter counts a seller only once the process design's registration and the seller's
+member stake have each stood for `seasoning()`, which the deployment sets. The SDK reads those
+gates first: a seller the counter would refuse today is DEFERRED, not sent and not failed, and
+the first order's call is sent even then, because its attribution stands. The report is
+`{ attributed, recorded, deferred, failures }`: `attributed` is the process design the first
+order's call attributed the process to; each `deferred` entry names the seller, the reason
+(`process-design-not-seasoned`, `seller-not-seasoned` or `seller-not-staked`) and, when known,
+`countableAt`; call `recordProcessUsage` again after that time, while a period is open. A use
+left uncounted can never count once the last period closes (`AccrualClosed`). A call that
+reverts lands in `report.failures` with its reason, nothing thrown. A buyer agent that
+resolves without this call credits no designer until someone else sends it. Report the
+report, never "it reverted, so it failed".
 
 ## Trading the wallet's data — an ordinary bonded order
 
@@ -357,13 +360,13 @@ README. Read the section; never reconstruct one from the ABI.
   over-balance leg reverts the whole batch: "Routing what you received". It reads no process
   state, so it behaves identically for receipts from either path — and the fiscal trail it
   leaves is a byproduct the owner can show anyone.
-- **Claiming what the owner's clauses, agreements and assemblies earned** — `RpgfMinter.claim` for a
-  CLOSED period, carrying the `(kind, key)` pairs the wallet designed (each key is rewarded once per
-  period, so the pairs may go in one call or several, and a pair already claimed counts zero) —
-  `{ kind: USAGE_KIND_CLAUSE, key: clauseKey }`, `{ kind: USAGE_KIND_PROCESS, key:
-  processDesignHash }` or `{ kind: USAGE_KIND_AGREEMENT, key: agreementHash }`, each checked
-  against the one registry its kind names (a duplicate
-  pair or a key it did not register under that kind reverts): "Claiming the designer's mint".
+- **Claiming what the owner's process designs earned** — `RpgfMinter.claim(periodId, designs)`
+  for a CLOSED period, `designs` the `processDesignHash`es the wallet registered in
+  `ProcessRegistry`, their stakes not withdrawn. The wallet holds a live member stake
+  (`NotLiveMember` otherwise). Each process design is rewarded once per period, so they may go
+  in one call or several, and one already claimed counts zero; a duplicate in one list, or a
+  process design the wallet did not register, reverts. `claimable(periodId, account, designs)`
+  quotes it first: "Claiming the designer's mint".
 
 ## Reclaiming a registration stake — apply the K4 withdraw gate yourself
 
@@ -371,10 +374,11 @@ If the owner registered a clause, an agreement or an assembly, its stake comes b
 (`ClauseRegistry.withdrawDeposit(clauseKey)` / `AgreementRegistry.withdrawDeposit(agreementHash)` /
 `ProcessRegistry.withdrawDeposit(processDesignHash)`)
 — which **de-surfaces the entry for new compositions while the binding stays permanent**,
-because orders already committed against it still resolve. From this call the entry's uses
-stop counting toward designer rewards, and every closed period of the entry not yet claimed
-is forfeited: the claim requires the stake live. Claim first ("Claiming the designer's
-mint"), then withdraw. The rule the stake
+because orders already committed against it still resolve. For a process design, from this
+call its uses stop counting toward designer rewards, and every closed period of it not yet
+claimed is forfeited: the claim requires the stake live. Claim first ("Claiming the designer's
+mint"), then withdraw. A clause or a registered agreement earns no designer reward of its own,
+so its stake is a listing price alone. The rule the stake
 encodes: do not reclaim it while processes composed from that clause, agreement or assembly are still
 in flight. Derive that before withdrawing:
 
@@ -514,9 +518,9 @@ Confirm the rest on chain the same way, with `BATCH_VERIFIER_ABI` from
 Exactly one thing crosses the seam: the uses behind designer rewards, carried by the proof
 into `UsageCounter.applyBatchAccrual` and counted into the same tally a direct call feeds — a
 use is a use whichever way its process reached the chain. So if the owner asks what their
-clauses, agreements and assemblies earned, read `scoreOf(kind, clauseOrProcess, period)` — kind `0`
-a clause key, `1` an assembly `processDesignHash`, `2` an `agreementHash` — the one tally's score;
-if you mirror the events off-chain, fold `UsageRecorded`, which both routes emit.
+process designs earned, read `scoreOf(processDesignHash, period)`, the one tally's score; if you
+mirror the events off-chain, fold `ProcessAttributed` and `UsageRecorded`, which both routes
+emit.
 
 Public statement of all of this, for the owner: `/spec#resolution-paths` § "The two paths
 share no state" — which also answers "Is it resolved?".
@@ -783,7 +787,7 @@ live risk, rather than reporting a guarantee the launch did not actually give.
   (`ecosystem-agents/README.md` § "Three habits, stated once"); every signature you emit
   runs the gate, which means you carry a `SpecSource`.
 - Resolving without counting the usage is an unfinished action, not a completed one — the
-  designers of everything the process composed go unpaid.
+  process design the process ran is credited nothing until someone sends the usage calls.
 - Verify effects out-of-band (a fresh chain read), never from your own optimism — and read
   the RIGHT contract: absence from `FigaroCore` is not absence from the network (see "The
   two paths share no state" above).

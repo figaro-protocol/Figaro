@@ -7,11 +7,12 @@
  * which the buyer and the seller of the order both signed. Two sources on
  * the chain name that pair for a process:
  *
- *   1. `UsageCounter.UsageRecorded` of the process-design kind. The counter
- *      records it only after proving the provenance leaf under the order's
- *      signed `checkoutHash` and the agreement's membership in the design
- *      (`recordProcessDesignUsage`, on either path). Anyone may send the
- *      record; the proof is the counter's.
+ *   1. `UsageCounter.ProcessAttributed`. The counter writes it once, from
+ *      the process's first order, only after proving the provenance leaf
+ *      under that order's signed `checkoutHash` (`recordUse`, or a proved
+ *      batch), and never changes it. Anyone may send the record; the proof
+ *      is the counter's. A `UsageRecorded` record names the same process
+ *      design, since it counts under the stored attribution.
  *   2. An `Attestation` of the provenance leaf. The coordinator admits it
  *      from the order's buyer or its seller only, and proves the leaf under
  *      the signed `checkoutHash` from the clause data hash in the call. It
@@ -29,7 +30,6 @@
 
 import { isBytes32Hex, type Hex } from "../types.js";
 import { provenanceContentRef } from "../agreement.js";
-import { USAGE_KIND_PROCESS } from "../rpgf/index.js";
 import type { OverlayGraph } from "./overlay.js";
 
 /** A process's process design, and the source that names it. */
@@ -57,11 +57,13 @@ export interface AttributionInput {
      *  attestation whose content was not recovered attributes when its
      *  `contentRef` is `provenanceContentRef` of one of these pairs. */
     designs?: readonly { processDesignHash: Hex; agreementHashes: readonly Hex[] }[];
-    /** The counter's `UsageRecorded` records (`fetchUsageRecords`). */
-    usageRecords?: readonly { kind: number; clauseOrProcess: Hex; processId: Hex }[];
+    /** The counter's attributions: `ProcessAttributed` records
+     *  (`fetchProcessAttributions`), or `UsageRecorded` records
+     *  (`fetchUsageRecords`), which carry the same pair. */
+    counterAttributions?: readonly { processDesignHash: Hex; processId: Hex }[];
 }
 
-/** Each process's process design, from the counter's records and the
+/** Each process's process design, from the counter's attributions and the
  *  provenance leaf's attestations. Pure. */
 export function attributeProcessDesigns(input: AttributionInput): ProcessDesignAttributions {
     const byContentRef = new Map<string, Hex>();
@@ -74,9 +76,9 @@ export function attributeProcessDesigns(input: AttributionInput): ProcessDesignA
     }
 
     const byProcess = new Map<string, ProcessDesignAttribution>();
-    for (const record of input.usageRecords ?? []) {
-        if (record.kind !== USAGE_KIND_PROCESS || !isBytes32Hex(record.clauseOrProcess)) continue;
-        byProcess.set(record.processId.toLowerCase(), { processDesignHash: record.clauseOrProcess, source: "usage-counter" });
+    for (const record of input.counterAttributions ?? []) {
+        if (!isBytes32Hex(record.processDesignHash)) continue;
+        byProcess.set(record.processId.toLowerCase(), { processDesignHash: record.processDesignHash, source: "usage-counter" });
     }
 
     const attested = new Map<string, Set<string>>();

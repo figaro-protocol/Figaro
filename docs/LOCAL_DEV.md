@@ -17,9 +17,9 @@ forge build --via-ir
 forge test --via-ir
 
 # --- Symbolic / formal / fuzz ---
-./scripts/test-halmos.sh      # Halmos symbolic execution (z3). Prereq: brew install z3 && pipx install halmos
+./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 43 properties in 8 passes. Prereq: brew install z3 && pipx install halmos
 ./scripts/test-echidna.sh     # Echidna property fuzzing.       Prereq: brew install echidna
-./scripts/test-tla.sh         # TLA+ (64 invariants / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
+./scripts/test-tla.sh         # TLA+ (80 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
 (cd formal/lean && lake build) # Lean 4 equilibrium proof (see TESTING.md § Lean 4). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned
 ./scripts/test-certora.sh     # Certora (paid cloud). Prereq: pip install certora-cli ; export CERTORAKEY=...
                               #   Prelude: the maintainers' pre-commit guard battery gates
@@ -56,7 +56,7 @@ cd sdk && npm run build                  # tsc → dist/
 cd sdk && npm run lint                   # tsc --noEmit
 
 # --- Deploy to local Anvil ---
-./scripts/devup.sh                       # ⭐ one-shot, idempotent: clean-rebuilds sdk/dist, ensures Anvil + IPFS, deploys the protocol; on an already-deployed chain it re-runs the deploy's genesis population (clauses, agreements, reference assemblies — a key already bound is skipped). "Already deployed" is the devnet preflight passing (frontend/scripts/verify-devnet-deployment.mjs), which also requires an OPEN accrual: the devnet runs the nine annual reward periods of every public network, and each run of the rewards spec advances the chain's clock past one of them, so after nine runs every usage recording reverts AccrualClosed and the usage specs fail — the preflight refuses that chain and devup redeploys it
+./scripts/devup.sh                       # ⭐ one-shot, idempotent: clean-rebuilds sdk/dist, ensures Anvil + IPFS, deploys the protocol; on an already-deployed chain it re-runs the deploy's genesis population (clauses, agreements, reference assemblies — a key already bound is skipped). "Already deployed" is the devnet preflight passing (frontend/scripts/verify-devnet-deployment.mjs), which also requires an OPEN accrual: the devnet runs the 256 half-year reward periods of every public network, and each run of the rewards spec advances the chain's clock by the seasoning and past the open period's end, so once the clock passes the end of the last period every usage recording reverts AccrualClosed and the usage specs fail — the preflight refuses that chain and devup redeploys it
 ./scripts/devdown.sh                     # the inverse: stops Anvil + Kubo (and ONLY those). KEEP_IPFS=1 leaves Kubo pinning
 # …or the individual steps it wraps:
 ./scripts/deploy-local.sh                # deploys the stack AND pins+anchors clauses (commerce under the DAO's treasury), then each reference assembly's distinct agreements (one stake each; a key already registered is skipped), then the assemblies, the MockERC20 standing for their ZERO_ADDRESS currency — the Sepolia genesis on a devnet, registered by anvil[0]; no member. Self-sufficient
@@ -97,7 +97,7 @@ Full harness inventory (file lists, property names, rule counts) → `TESTING.md
 - `script/Deploy.s.sol` — devnet (Anvil); uses mock verifier and mock tokens. The wrapper deploys from a RANDOMIZED throwaway deployer (funded from anvil[0]) so contract addresses are per-machine unique — the universal Anvil-default addresses trip MetaMask/Blockaid threat lists ("deceptive request" on the commit signature). Explicit `PRIVATE_KEY` env overrides (testnet/mainnet path). Mints MOCK/permit tokens to anvil[0..19] explicitly.
 - `script/DeployBase.s.sol` — the deployment every script shares, never run by itself: the schedule, the stakes, the counter and verifier pair, the florin's genesis. Each script below adds its chain's parameters and what differs.
 - `script/DeployMainnet.s.sol` — mainnet; no mocks; reads all sensitive params from env (`PRIVATE_KEY`, `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`, `SP1_VERIFIER` (the routed verifier the wrapper resolves on `SP1_VERIFIER_GATEWAY`), `SP1_PROGRAM_VKEY`, `RPGF_GENESIS`, `SWAP_ROUTER` = Uniswap SwapRouter02 on the chain — probed for behavior; the wrapper defaults `PERMIT2` to the canonical address, held once in `scripts/deploy-common.sh`). Deploys the Core, all four registries (Clause / Members / Agreement / Assembly; `deployments/<chainId>.json` names `agreementRegistry` beside `processRegistry`), BOTH coordinators (attestation + the swap-funded on-ramp `WitnessSwapAndCommitCoordinator`), `FigaroBatchVerifier`, then FlorinToken with UsageCounter + RpgfMinter registered at genesis (400M founder/supporters/DAO genesis mint, then deployer-mint renounce). No match pool: a round is not a genesis contract.
-- `script/DeploySepolia.s.sol` — Sepolia; mirror of `DeployMainnet.s.sol` with no divergence: the treasury is a Safe, and the script deploys no mock. The wrapper derives the Safe's address by CREATE2 from the owners, the threshold and the salt `deployments/11155111.expected.json` states under `treasurySafe`, creates it through Safe's own factory when none stands there, and hands the script that address as `DAO_WALLET` (`scripts/safe-treasury.mjs`; the mainnet wrapper does the same). Real yearly periods + 28d cooldown: Sepolia is the public incremental release; the devnet runs the same yearly periods and a test closes one by advancing the chain's clock. Env contract = mainnet's, plus `SWAP_QUOTER`; neither takes `DAO_WALLET` by hand; `SWAP_ROUTER` stays required (Sepolia's SwapRouter02 is supplied via env, not defaulted).
+- `script/DeploySepolia.s.sol` — Sepolia; mirror of `DeployMainnet.s.sol` with no divergence: the treasury is a Safe, and the script deploys no mock. The wrapper derives the Safe's address by CREATE2 from the owners, the threshold and the salt `deployments/11155111.expected.json` states under `treasurySafe`, creates it through Safe's own factory when none stands there, and hands the script that address as `DAO_WALLET` (`scripts/safe-treasury.mjs`; the mainnet wrapper does the same). Real half-year periods, the 90-day seasoning and the 28d cooldown: Sepolia is the public incremental release; the devnet runs the same periods and seasoning, and a test seasons a stake or closes a period by advancing the chain's clock. Env contract = mainnet's, plus `SWAP_QUOTER`; neither takes `DAO_WALLET` by hand; `SWAP_ROUTER` stays required (Sepolia's SwapRouter02 is supplied via env, not defaulted).
 - `script/DeploySepoliaPair.s.sol` — Sepolia, pair only: the counter↔verifier pair against the stack `deployments/11155111.json` names, run by `deploy-sepolia.sh` under `PAIR_ONLY=1` (EXISTING_* read from `deployments/11155111.json`, `EXISTING_AGREEMENT_REGISTRY` among them, `RPGF_GENESIS` derived from the live counter's `periodEnd[0]`, the file updated in place: `usageCounter`, `batchVerifier`, `programVKey`). After a pair redeploy the live `RpgfMinter` keeps the counter it was deployed with, because the florin's minter registration is renounced.
 - `script/MintTokens.s.sol` — utility: mint test tokens to existing devnet accounts.
 
@@ -114,11 +114,12 @@ fork rehearsal → live resolve, with the laptop driving batches through
 check holds. `scripts/prover-box/README.md` owns
 the order of operations and the lessons (swap floor, keyed fork upstream,
 `SP1_SKIP_PROGRAM_BUILD` discipline); `prover/sequencer/README.md` owns the
-sequencer environment table. The usage-claim pre-filter reads one registry per
-kind, so the sequencer takes `AGREEMENT_REGISTRY_ADDRESS` (env only, no flag)
-beside `CLAUSE_REGISTRY_ADDRESS` and `PROCESS_REGISTRY_ADDRESS`. The
-pre-filter keys on the counter address, and it drops a claim whose registry
-read fails — a zero registry address does not disable it.
+sequencer environment table. The usage-claim pre-filter reads the two
+registries the counter reads, so the sequencer takes `PROCESS_REGISTRY_ADDRESS`
+and `MEMBERS_REGISTRY_ADDRESS` (env only, no flag) beside
+`USAGE_COUNTER_ADDRESS`, and no clause or agreement registry address. The
+pre-filter keys on the counter address, and it drops a claim whose read fails;
+with a counter set and a zero registry address it drops every claim.
 
 ---
 

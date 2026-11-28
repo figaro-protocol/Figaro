@@ -8,9 +8,8 @@ import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinato
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
-import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @title MerkleParityTest — the Solidity leg of the three-way agreement-tree lock
 /// @notice The SDK builds the agreement's merkle root and every clause's
@@ -28,18 +27,12 @@ import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.
 ///             root as its `checkoutHash`: the attestation is emitted, and a
 ///             tampered data hash is refused;
 ///           - the reserved PROVENANCE leaf is opened by a real `UsageCounter`
-///             (`recordAgreementUsage`), which reproduces the leaf's bytes from
-///             the two keys itself, once the order resolves;
-///           - an assembly tree's agreement leaves are opened by a real
-///             `UsageCounter.recordProcessDesignUsage`, which builds the
-///             assembly leaf (`processLeafDomain` mixed in) itself.
+///             (`recordUse` on a process's first order), which reproduces the
+///             leaf's bytes from the two keys itself, once the order resolves.
 ///
-///         What no shipped function opens: an assembly tree's TERMS leaf.
-///         `recordProcessDesignUsage` refuses the terms key as an agreement
-///         key, and no other function reads it, so the terms leaf's value is
-///         not rebuilt here. The test checks its key is the counter's constant
-///         and that the fixture's leaf is a member of the tree the
-///         processDesignHash roots, and says no more.
+///         No shipped contract opens a leaf of a process design's tree: the
+///         counter attributes a process from its first order's provenance
+///         leaf alone, so that tree has no Solidity leg here.
 ///
 ///         `MERKLE_VECTORS` names another file in the same format: the
 ///         differential fuzz (`scripts/test-cross-impl-fuzz.sh`) points it at
@@ -62,10 +55,9 @@ contract MerkleParityTest is Test {
     address internal seller;
     uint256 internal nextSalt = 1;
 
-    /// @dev The counter's own `provenanceLeaf` and `processTermsLeaf`, read
-    ///      from the deployed counter so the keys under test are the contract's.
+    /// @dev The counter's own `provenanceLeaf`, read from the deployed counter
+    ///      so the key under test is the contract's.
     bytes32 internal provenanceLeaf;
-    bytes32 internal processTermsLeaf;
 
     function setUp() public {
         path = vm.envOr("MERKLE_VECTORS", FIXTURE);
@@ -81,20 +73,13 @@ contract MerkleParityTest is Test {
         members.register("ipfs://seller");
         // Every designer key is live: the subject here is the leaf and the
         // proof, not the stake gate (`UsageCounterTest` holds the gate).
-        MockClauseOrAssemblyStake stake = new MockClauseOrAssemblyStake();
+        MockProcessDesignStake stake = new MockProcessDesignStake();
         uint64[] memory periods = new uint64[](1);
         periods[0] = PERIOD_END;
-        counter = new UsageCounter(
-            address(core), address(members), address(stake), address(stake), address(stake), address(0xBA7C), 1, periods
-        );
+        counter =
+            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 1, 0, 0, periods[0]);
         vm.warp(PERIOD_END - 1000);
         provenanceLeaf = counter.provenanceLeaf();
-        processTermsLeaf = counter.processTermsLeaf();
-        assertEq(
-            counter.processLeafDomain(),
-            keccak256("figaro-assembly-leaf"),
-            "the assembly tree's leaf domain is the hash of its label"
-        );
 
         address[2] memory parties = [buyer, seller];
         for (uint256 i = 0; i < 2; i++) {
@@ -217,13 +202,12 @@ contract MerkleParityTest is Test {
 
         _resolve(p);
         vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordAgreementUsage(p.c, agreementHash, processDesignHash ^ bytes32(uint256(1)), proof);
+        counter.recordUse(p.c, agreementHash, processDesignHash ^ bytes32(uint256(1)), proof);
         vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordAgreementUsage(p.c, agreementHash ^ bytes32(uint256(1)), processDesignHash, proof);
-        (uint64 before,,) = counter.accrualOf(counter.KIND_AGREEMENT(), agreementHash, 0);
-        counter.recordAgreementUsage(p.c, agreementHash, processDesignHash, proof);
-        (uint64 count,,) = counter.accrualOf(counter.KIND_AGREEMENT(), agreementHash, 0);
-        assertEq(count, before + 1, "the counter opened the provenance leaf from the two keys");
+        counter.recordUse(p.c, agreementHash ^ bytes32(uint256(1)), processDesignHash, proof);
+        counter.recordUse(p.c, agreementHash, processDesignHash, proof);
+        (bytes32 attributed,,) = counter.processUse(p.processId);
+        assertEq(attributed, processDesignHash, "the counter opened the provenance leaf from the two keys");
     }
 
     /// The fixture pins one agreement that instantiated an assembly, so the
@@ -293,83 +277,5 @@ contract MerkleParityTest is Test {
         _coordinatorOpens(
             p, clauseKey, fillsHash, vm.parseJsonBytes32Array(json, string.concat(cb, ".membershipProof"))
         );
-    }
-
-    /// Every agreement's leaf in an assembly's tree is opened by the real
-    /// counter: an order whose root is the agreement's provenance leaf (the
-    /// shipped `clauseLeaf` over the SDK's provenance bytes) resolves, and
-    /// `recordProcessDesignUsage` builds the agreement's assembly leaf itself
-    /// and opens the frozen membership proof under the processDesignHash; a
-    /// tampered content hash is refused. The terms leaf's key is the
-    /// counter's constant; no shipped function opens its value (see the
-    /// contract notice).
-    function test_everyAssemblyVectorOpensUnderItsRoot() public {
-        string memory json = vm.readFile(ASSEMBLY_FIXTURE);
-        uint256 n = _count(json, ".assemblies");
-        assertGt(n, 0, "fixture carries assemblies");
-        bool sawTerms;
-        for (uint256 a = 0; a < n; a++) {
-            string memory ab = string.concat(".assemblies[", vm.toString(a), "]");
-            bytes32 root = vm.parseJsonBytes32(json, string.concat(ab, ".processDesignHash"));
-            uint256 entries = _count(json, string.concat(ab, ".agreements"));
-            bool hasTerms = vm.keyExistsJson(json, string.concat(ab, ".terms.leaf"));
-            bytes32[] memory leaves = new bytes32[](entries + (hasTerms ? 1 : 0));
-            for (uint256 i = 0; i < entries; i++) {
-                leaves[i] = _assertAgreement(json, string.concat(ab, ".agreements[", vm.toString(i), "]"), root);
-            }
-            if (hasTerms) {
-                sawTerms = true;
-                string memory tb = string.concat(ab, ".terms");
-                assertEq(
-                    vm.parseJsonBytes32(json, string.concat(tb, ".leafKey")), processTermsLeaf, "the counter's key"
-                );
-                leaves[entries] = vm.parseJsonBytes32(json, string.concat(tb, ".leaf"));
-            }
-            // The fixture's leaves, every agreement leaf among them opened by
-            // the counter above, make up exactly the tree the root names.
-            assertEq(AgreementTestHelper.rootFor(leaves), root, "the root over every leaf is the processDesignHash");
-        }
-        assertTrue(sawTerms, "the fixture pins a terms leaf");
-    }
-
-    /// @dev One agreement of an assembly: its provenance bytes, and its leaf
-    ///      opened under the root by the counter. Returns the SDK's leaf.
-    function _assertAgreement(string memory json, string memory sb, bytes32 root) internal returns (bytes32 leaf) {
-        bytes32 agreementHash = vm.parseJsonBytes32(json, string.concat(sb, ".agreementHash"));
-        bytes32 contentHash = keccak256(bytes(vm.parseJsonString(json, string.concat(sb, ".agreementBytes"))));
-        assertEq(
-            contentHash,
-            vm.parseJsonBytes32(json, string.concat(sb, ".agreementContentHash")),
-            "agreementContentHash = keccak256(agreementBytes)"
-        );
-        leaf = vm.parseJsonBytes32(json, string.concat(sb, ".leaf"));
-
-        string memory pb = string.concat(sb, ".provenance");
-        assertEq(vm.parseJsonBytes32(json, string.concat(pb, ".leafKey")), provenanceLeaf, "the counter's key");
-        assertEq(vm.parseJsonBytes32(json, string.concat(pb, ".agreementHash")), agreementHash, "names the agreement's");
-        assertEq(vm.parseJsonBytes32(json, string.concat(pb, ".processDesignHash")), root, "names the assembly");
-        bytes32 provenanceDataHash = keccak256(bytes(vm.parseJsonString(json, string.concat(pb, ".clauseData"))));
-        assertEq(vm.parseJsonBytes32(json, string.concat(pb, ".clauseDataHash")), provenanceDataHash);
-        bytes32 provenance = CommitmentTypes.clauseLeaf(provenanceLeaf, provenanceDataHash);
-        assertEq(
-            provenance,
-            vm.parseJsonBytes32(json, string.concat(pb, ".leaf")),
-            "the shipped provenance leaf is the SDK's"
-        );
-
-        // An order whose agreement is the provenance leaf alone (a one-leaf
-        // tree: the root is the leaf, the proof empty), resolved.
-        Placed memory p = _commitOver(provenance);
-        _resolve(p);
-        bytes32[] memory membershipProof = vm.parseJsonBytes32Array(json, string.concat(sb, ".membershipProof"));
-
-        vm.expectRevert(UsageCounter.InvalidMembershipProof.selector);
-        counter.recordProcessDesignUsage(
-            p.c, root, agreementHash, contentHash ^ bytes32(uint256(1)), new bytes32[](0), membershipProof
-        );
-        (uint64 before,,) = counter.accrualOf(counter.KIND_PROCESS(), root, 0);
-        counter.recordProcessDesignUsage(p.c, root, agreementHash, contentHash, new bytes32[](0), membershipProof);
-        (uint64 count,,) = counter.accrualOf(counter.KIND_PROCESS(), root, 0);
-        assertEq(count, before + 1, "the counter opened the agreement's leaf under the processDesignHash");
     }
 }

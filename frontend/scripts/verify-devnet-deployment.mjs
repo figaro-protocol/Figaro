@@ -130,9 +130,9 @@ async function main() {
         fail(`Configured contracts have no bytecode on ${rpcUrl}:\n[devnet-preflight]   ${missingCode.join('\n[devnet-preflight]   ')}`);
     }
 
-    // The devnet runs the nine annual accrual periods of every public network
-    // (script/Deploy.s.sol), and the rewards spec closes one per run by advancing
-    // the chain's clock past it; after nine such runs every period has ended:
+    // The devnet runs the deployment's accrual periods (script/Deploy.s.sol), and
+    // the rewards spec advances the chain's clock past one or more per run; once
+    // the clock passes the end of the last period every period has ended:
     // UsageCounter.currentPeriod() reverts AccrualClosed, every usage recording
     // reverts with it, and the specs that hold usage to the counter fail on a
     // devnet that is otherwise whole. A closed accrual is a devnet to redeploy —
@@ -152,7 +152,7 @@ async function main() {
         // eslint-disable-next-line no-restricted-syntax -- the local anvil node's answer, read for its error field alone
         const payload = await call.json();
         if (payload.error) {
-            fail(`UsageCounter.currentPeriod() reverts on ${rpcUrl}: every accrual period of this devnet has ended (each run of the rewards spec advances the chain past one of its nine annual periods), so every usage recording reverts AccrualClosed. Redeploy: FORCE_REDEPLOY=1 ./scripts/devup.sh`);
+            fail(`UsageCounter.currentPeriod() reverts on ${rpcUrl}: every accrual period of this devnet has ended (each run of the rewards spec advances the chain's clock past its periods), so every usage recording reverts AccrualClosed. Redeploy: FORCE_REDEPLOY=1 ./scripts/devup.sh`);
         }
     }
 

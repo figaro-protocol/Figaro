@@ -6,9 +6,9 @@ judgment is appropriate. It is the deliberate counterpart to the uniform meter
 that mints designer rewards — that mechanism refuses to judge which
 contributions matter more than their use, and this body does nothing else.
 
-This document owns what the DAO is for, how it acts, how it earns, and how it
-ends. Its 300M florins are one row of the allocation table in
-`docs/FLORIN_TOKEN.md`; the meter its income rides on is `docs/DESIGNER_REWARDS.md`.
+This document owns what the DAO is for, how it acts, and how it ends. Its 300M
+florins are one row of the allocation table in `docs/FLORIN_TOKEN.md`; the
+meter it stands beside is `docs/DESIGNER_REWARDS.md`.
 
 ---
 
@@ -16,8 +16,10 @@ ends. Its 300M florins are one row of the allocation table in
 
 The DAO's allocation is a one-time treasury grant, minted to the DAO wallet at
 genesis with no vesting and no unlock. It is not a stream, not a share of
-anything, and not replenished by the protocol. What the DAO earns after
-genesis, it earns the same way any designer does — see "Its income" below.
+anything, and not replenished by the protocol. The DAO spends it by judgment;
+the designer rewards reach only the designers of record of process designs
+(`docs/DESIGNER_REWARDS.md` § "Who earns"), and nothing on chain gives the
+DAO's wallets a share of them.
 
 Do not conflate the grant with the 600M reserved for designer rewards. They are
 different objects at different tiers with different mechanisms: the grant is
@@ -77,18 +79,6 @@ hands it for one trade. The operator account is created, and the treasury's
 authority over it granted, before the DAO's member profile is registered under
 it; the treasury wallet itself holds no profile.
 
-The treasury wallet claims the designer rewards of the clauses it registered
-itself: `RpgfMinter.claim` pays only the registrant of each key it names, so
-the operator account cannot claim them. The claim also needs a live member
-stake on the claimant in the claim's block (`NotLiveMember`), and the treasury
-wallet holds none between claims. For each claim it registers a member stake
-with an empty profile URI, claims, and requests withdrawal of the stake. A
-wallet that batches calls makes the three in one transaction; a wallet that
-makes one call per transaction makes them in sequence. Either way the cost is
-the registration stake, locked for the members registry's cooldown
-(`DESIGN_DECISIONS.md` § 20a). `test/rewards/RpgfIntegrationTest.t.sol` holds
-the sequence.
-
 The concrete form of all this (the multisig's signer set and threshold, the
 code the operator account carries, the addresses) is deployment configuration,
 recorded for each network when that network deploys and changed as the DAO
@@ -97,63 +87,19 @@ gate owns the procedure that stands it up (`RELEASE_READINESS.md` Task 9).
 
 ---
 
-## Its income — designer rewards on the clauses it holds
+## What it supports that the meter does not
 
-**The 300M is a grant; the DAO's LIVING is earned.** What follows states the
-design. It carries no projected yield, no break-even model, and no income
-forecast, and none should ever be added.
+The meter counts process designs alone: a resolved process is one use of the
+one process design its first order names (`docs/DESIGNER_REWARDS.md`). Whoever
+develops a clause or a registered agreement for others to compose earns
+nothing from the reserve for it. Funding that work, when it is funded, is one
+of the DAO's judgments, by the three paths above, case by case. The DAO
+carries no projected yield and no income forecast, and none should be added.
 
-The DAO's treasury wallet is designer of record of `figaro-commerce` and of
-every clause it develops and registers after it. It holds each as a
-registration by clause key — `keccak256` of the canonical spec without its
-`block` — so what it holds is the exact specs, never their names. That
-assignment is the DAO's incentive: a clause it holds earns, on the uniform
-meter, each time a trade whose agreement a designer composed with it resolves
-and a usage call for it reaches `UsageCounter`. On the direct path the usage
-call is a separate transaction after the resolve, which the buyer's wallet in
-this frontend and the SDK's agent (`recordProcessUsage`) send; a resolve that
-no usage call follows leaves the use uncounted until someone sends one
-(`DESIGNER_REWARDS.md` § "Counting follows the resolve"). No tooling writes a
-DAO clause into an agreement: a designer composes it or leaves it out, as
-with any clause (`composeOrderAgreement`, `sdk/src/projection.ts`). The
-treasury spends on development, marketing and clauses by judgment, and
-developing clauses designers choose to compose is one of those uses. Nothing
-is donated to the DAO but tokens, in any denomination: a clause registered by
-another wallet is that wallet's.
-
-Nothing on chain privileges the DAO's registrations: their usage accrues to
-the DAO exactly the way any designer's clauses accrue: **the commons is
-rewarded, from the reserve, for the use of what those trades carry.** The
-protocol takes nothing from a trade, and the DAO's registrations ride the same
-uniform meter as every other clause. A registered agreement that carries them
-earns under the agreement kind for its own designer of record, beside them;
-nothing is excluded.
-
-The one thing the DAO's reward may not reach is the meter itself: the
-agreement format's reserved provenance leaf is no clause, and the counter
-refuses its key, and the assembly terms leaf's, by comparison with the
-format's constants, so it meters without earning. `docs/DESIGNER_REWARDS.md` § "The boundary — the meter
-earns nothing" owns that line.
-
-**The share follows the use.** Each period's budget divides pro rata over
-every clause, registered agreement and assembly that scored. The DAO's
-clauses take the share their use earns, beside every other designer's: no
-clause rides on every order, so no designer's share, the DAO's included, is
-fixed by the format. No parameter, no vote, no one to lobby.
-
-**Beyond the sunset.** The designer-reward budgets end after the nine periods.
-What continues to fund the commons afterwards is the designer rewards it
-accumulated plus whatever remains of the 300M — an endowment, not an annuity.
-
-**Alignment is the interest structure, not a spending rule.** DAO discretion is
-unrestricted: public goods and private goods both, by the three paths above.
-What aligns the DAO with the network is where its income originates — the
-reward accrues only when the network is used, so the DAO's interest IS network usage. No
-spending covenant could add to that, and none exists. Each act is judgment, case
-by case — the meter that pays by measured activity belongs to the
-designer-rewards tier, never to the treasury.
-
-Academic form: `/papers/substrate-broadening-rpgf` §4, "Why shared terms earn."
+**Beyond the sunset.** The scheduled designer-reward budgets end after the
+eighteenth half-year period, and what no period allocated keeps rolling into
+the next. What sustains the commons afterwards is whatever remains of the 300M —
+a grant spent down, not an annuity.
 
 ---
 

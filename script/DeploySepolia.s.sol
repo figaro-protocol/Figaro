@@ -8,7 +8,7 @@ import {DeployPublicStack} from "./DeployBase.s.sol";
 ///
 /// @notice The mainnet deployment (`DeployPublicStack`, script/DeployBase.s.sol)
 ///         with no divergence in what is deployed: the same contracts, order,
-///         parameters, yearly schedule, 28-day cooldown and allocation, and the
+///         parameters, half-year schedule, 28-day cooldown and allocation, and the
 ///         treasury read from DAO_WALLET as mainnet reads it, a Safe that stands
 ///         on the chain before this script runs. The script deploys no mock.
 ///         scripts/deploy-sepolia.sh is the one way to run it.

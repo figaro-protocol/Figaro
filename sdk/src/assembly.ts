@@ -259,9 +259,9 @@ export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-assembly-leaf";
  *  an assembly root is built as `keccak256(keccak256(domain ‖ key ‖ dataHash))`
  *  per leaf where the agreement format builds `keccak256(keccak256(key ‖
  *  dataHash))`, so a tree over agreements and a tree over clauses never share
- *  one shape and no agreement root can pass as an assembly root. The same
- *  constant is `UsageCounter.processLeafDomain` on chain and
- *  `PROCESS_LEAF_DOMAIN` in the guest. */
+ *  one shape and no agreement root can pass as an assembly root. No contract
+ *  and no proof program holds it: the tree is the readers' and the designers'
+ *  format, and `ProcessRegistry` stores its root without opening it. */
 export const PROCESS_LEAF_DOMAIN: Hex = keccak256(toHex(PROCESS_LEAF_DOMAIN_LABEL));
 
 /** A leaf of the assembly tree: the domain, the leaf's key (an agreement's
@@ -338,9 +338,8 @@ export function processDesignHashOf(
 
 /** The membership proof of agreement `i` under `processDesignHashOf`:
  *  its leaf, its sorted-pair proof, and `agreementContentHash` =
- *  `keccak256(agreementLeafBytes(entry, i))` — what
- *  `UsageCounter.recordProcessDesignUsage` and the batch path's assembly claim
- *  take beside the agreement's agreement hash. Throws for an index outside
+ *  `keccak256(agreementLeafBytes(entry, i))`: what a reader opens to see that
+ *  an agreement is one of a process design's. Throws for an index outside
  *  the assembly. */
 export function buildAgreementInclusionProof(
     assembly: ProcessDesign,

@@ -227,10 +227,10 @@ export async function fetchHydratedAssembly(
 /**
  * The assembly an `ProcessRegistry` binding names, read BY ITS COMPOSITION
  * ROOT (whatever the stake: bindings are never cleared) and verified against
- * it — what the usage planner needs for an agreement's membership proof.
+ * it — the first read of `fetchHydratedAssemblyByHash` below.
  * Null when unbound, unreachable or not the assembly the root names.
  */
-export async function fetchAssemblyByHash(
+async function fetchAssemblyByHash(
     processDesignHash: `0x${string}`,
 ): Promise<Anchored<ProcessDesign> | null> {
     const registry = getProcessRegistry();

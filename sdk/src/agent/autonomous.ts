@@ -20,11 +20,12 @@ import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleE
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
 import { assertOrderFitsResolveCap } from "../gasCeilings.js";
 import {
-    restoreSignedProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
+    restoreSignedProcessId, computeCommitmentProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
 } from "../commitments.js";
 import type { Agreement } from "../agreement.js";
-import type { ProcessDesign } from "../assembly.js";
-import { buildProcessUsageClaims, fetchUsageClaimContext } from "../rpgf/index.js";
+import {
+    buildProcessUsageClaims, fetchUsageClaimContext, fetchUsageSeasoning, recordUseArgs, usageDeferral, type UsageDeferral,
+} from "../rpgf/index.js";
 import { isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
 import type { ProposedAction, ResolveProcessAction, AttestAction } from "./proposer.js";
 import { batchAttestationTypedData, type SequencerClient } from "./sequencer.js";
@@ -108,52 +109,48 @@ export async function resolveProcess(
 // ── Usage recording at resolution ───────────────────────────────────────────
 
 /** One resolved order's inputs for usage recording: the ORIGINAL commitment
- *  struct (the counter re-verifies it against FigaroCore), its hydrated
- *  agreement (the leaves whose usage is being claimed), and the assembly the
- *  agreement's provenance names (the assembly leg's membership proof). */
+ *  struct (the counter re-verifies it against FigaroCore) and its hydrated
+ *  agreement, whose provenance leaf names the process design on the
+ *  process's first order. */
 export interface UsageRecordingEntry {
     commitment: Commitment;
     agreement: Agreement;
-    assembly?: ProcessDesign;
 }
 
 export interface UsageRecordingReport {
-    /** Clause legs sent: one per distinct (clause key, seller) among the
-     *  process's orders (the assembly and agreement legs are counted by flag). */
-    attempted: number;
-    /** Clause legs that landed. */
-    recorded: number;
-    /** Whether an assembly (designer) credit landed, for any seller. */
-    assemblyRecorded: boolean;
-    /** Whether a registered-agreement (designer) credit landed, for any seller. */
-    agreementRecorded: boolean;
-    /** Per-leg failures: a closed accrual, a seller whose stake is not
-     *  live, a key another caller recorded first, an agreement whose leaves
-     *  do not build. */
+    /** The process design the first order's call attributed the process to,
+     *  when that call landed. The attribution stands even when the seller's
+     *  count is deferred. */
+    attributed?: Hex;
+    /** The sellers whose count landed. */
+    recorded: Address[];
+    /** The sellers the counter's seasoning gate refuses today, never sent
+     *  (or, for the first order's seller, sent for the attribution alone):
+     *  each may be recorded again once `countableAt` has passed. */
+    deferred: UsageDeferral[];
+    /** Calls that failed: a closed accrual, a seller already counted, a
+     *  process not attributed, an agreement whose provenance does not build. */
     failures: string[];
 }
 
 /**
  * Record direct-path usage for a just-resolved process — the headless twin of
- * the frontend's at-resolution recording, and the step the RPGF path depends
- * on: usage is recorded AT RESOLUTION or the credit is deniable later
- * (docs/DESIGN_DECISIONS.md §20 — a seller can unstake, a period can close;
- * a deferred record is permanently refusable). A buyer agent that resolves
- * without calling this credits no clause author and no assembly designer.
+ * the frontend's recording after a resolve. A resolved process is ONE use of
+ * the one process design its first order names: the first order's
+ * `UsageCounter.recordUse` carries the provenance leaf's two keys and its
+ * proof under the signed `checkoutHash` and attributes the process; every
+ * other seller is then counted with a zero process design and no proof. A
+ * buyer agent that resolves without calling this credits no designer, though
+ * anyone may record later while the period is open.
  *
- * The legs are PLANNED before anything is sent, with the same two helpers the
- * batch path uses (`fetchUsageClaimContext` + `buildUsageClaims`): every
- * committed clause gets a CLAUSE leg (`UsageCounter.recordClauseUsage` —
- * only the clause FINGERPRINT reaches calldata, never plaintext, so private
- * clauses stay off-chain), and the agreement's provenance leaf
- * (`Agreement.provenance`, the registered agreement and the assembly it
- * instantiated) gets the INDEPENDENT AGREEMENT leg (`recordAgreementUsage`)
- * and ASSEMBLY leg (`recordProcessDesignUsage`, with the agreement's membership
- * proof) — the counter reproduces the leaf from the two keys. A use is one
- * seller of the process, so each key is sent once for each distinct seller
- * whose order carries it, and a key two orders of one seller carry is sent
- * once.
- * Tolerate-the-revert per leg; the report says what landed.
+ * The claims are PLANNED before anything is sent, with the helper the batch
+ * path uses (`buildProcessUsageClaims`): one per seller, the first order's
+ * first. Before sending, the counter's seasoning gate is read
+ * (`fetchUsageSeasoning`: `seasoning()`, each seller's `liveSince`, the
+ * process design's `registeredAt`): a seller it refuses today is DEFERRED,
+ * not sent and not failed. The first order's call is sent even then, because
+ * its attribution stands when the count is refused and every other seller
+ * needs it. Tolerate-the-revert per call; the report says what landed.
  */
 export async function recordProcessUsage(
     walletClient: WalletClient,
@@ -170,63 +167,48 @@ export async function recordProcessUsage(
         publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "core" }) as Promise<Address>,
         fetchUsageClaimContext(publicClient, usageCounter),
     ]);
-    const report: UsageRecordingReport = { attempted: 0, recorded: 0, assemblyRecorded: false, agreementRecorded: false, failures: [] };
-    const send = async (functionName: "recordClauseUsage" | "recordAgreementUsage" | "recordProcessDesignUsage", args: readonly unknown[]) => {
-        const hash = await walletClient.writeContract({
-            chain: walletClient.chain ?? null, account, address: usageCounter,
-            abi: USAGE_COUNTER_ABI, functionName, args: args as never,
-        });
-        // Estimation catches most reverts before a hash exists; a leg that
-        // reverts after estimation (explicit gas, state moved between estimate
-        // and mine) still mines a receipt — reverted, not thrown. Without this
-        // check that leg would count as recorded.
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== "success") throw new Error(`${functionName} reverted on-chain (tx ${hash})`);
-    };
-    // Once ever per (kind, key, process, seller): `sellerCounted` in the
-    // counter. Every entry here belongs to the one process just resolved, so
-    // each (kind, key) is sent once for each seller (`buildProcessUsageClaims`). The counter
-    // re-hashes the SIGNED struct to find the order — a root signed
-    // processId 0, so a derived-id commitment (the proposer's
+    const report: UsageRecordingReport = { recorded: [], deferred: [], failures: [] };
+    // The counter re-hashes the SIGNED struct to find the order — a root
+    // signed processId 0, so a derived-id commitment (the proposer's
     // event-reconstructed shape) must be restored exactly as the resolve
-    // path restores it, or every leg reverts UnknownOrder. An agreement
-    // whose leaves do not build (a malformed provenance) has no provable leg
-    // at all; it is reported and the next order goes on.
-    const orders = entries.map(({ commitment, agreement, assembly }) => ({
-        commitment: restoreSignedProcessId(commitment, chainId, core), agreement, context, assembly,
+    // path restores it, or every call reverts UnknownOrder.
+    const orders = entries.map(({ commitment, agreement }) => ({
+        commitment: restoreSignedProcessId(commitment, chainId, core), agreement, context,
     }));
     const claims = buildProcessUsageClaims(orders, (_order, reason) => report.failures.push(`agreement: ${reason}`));
+    if (claims.length === 0) return report;
+
+    // The process design to season: the first order's, else the one the
+    // counter stored for the process.
+    let design = claims.find(({ claim }) => claim.provenance !== null)?.claim.provenance?.process_design_hash;
+    if (design === undefined) {
+        const processId = computeCommitmentProcessId(claims[0].order.commitment, chainId, core);
+        const [stored] = await publicClient.readContract({
+            address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: "processUse", args: [processId],
+        }) as readonly [Hex, boolean, number];
+        design = stored;
+    }
+    const seasoning = await fetchUsageSeasoning(publicClient, usageCounter, claims.map(({ order }) => order.commitment.seller), design);
+
     for (const { order: { commitment }, claim } of claims) {
-        if ("Process" in claim.kind) {
-            const { agreement_hash, agreement_content_hash, membership_proof } = claim.kind.Process;
-            try {
-                await send("recordProcessDesignUsage", [
-                    commitment, claim.clause_or_process, agreement_hash, agreement_content_hash,
-                    claim.inclusion_proof, membership_proof,
-                ]);
-                report.assemblyRecorded = true;
-            } catch (error) {
-                report.failures.push(`assembly ${claim.clause_or_process}: ${error instanceof Error ? error.message : String(error)}`);
-            }
-            continue;
-        }
-        if ("Agreement" in claim.kind) {
-            try {
-                await send("recordAgreementUsage", [
-                    commitment, claim.clause_or_process, claim.kind.Agreement.process_design_hash, claim.inclusion_proof,
-                ]);
-                report.agreementRecorded = true;
-            } catch (error) {
-                report.failures.push(`agreement ${claim.clause_or_process}: ${error instanceof Error ? error.message : String(error)}`);
-            }
-            continue;
-        }
-        report.attempted++;
+        const seller = commitment.seller;
+        const deferral = usageDeferral(seller, seasoning);
+        if (deferral) report.deferred.push(deferral);
+        if (deferral && claim.provenance === null) continue;
         try {
-            await send("recordClauseUsage", [commitment, claim.clause_or_process, claim.kind.Clause.clause_data_hash, claim.inclusion_proof]);
-            report.recorded++;
+            const hash = await walletClient.writeContract({
+                chain: walletClient.chain ?? null, account, address: usageCounter,
+                abi: USAGE_COUNTER_ABI, functionName: "recordUse", args: recordUseArgs(commitment, claim),
+            });
+            // Estimation catches most reverts before a hash exists; a call
+            // that reverts after estimation (explicit gas, state moved between
+            // estimate and mine) still mines a receipt — reverted, not thrown.
+            const receipt = await publicClient.waitForTransactionReceipt({ hash });
+            if (receipt.status !== "success") throw new Error(`recordUse reverted on-chain (tx ${hash})`);
+            if (claim.provenance !== null) report.attributed = claim.provenance.process_design_hash;
+            if (!deferral) report.recorded.push(seller);
         } catch (error) {
-            report.failures.push(`clause ${claim.clause_or_process}: ${error instanceof Error ? error.message : String(error)}`);
+            report.failures.push(`seller ${seller}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
     return report;
