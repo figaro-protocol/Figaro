@@ -95,6 +95,7 @@ if [[ "${DEPLOY_SKIPPED:-0}" == "1" ]]; then
         NEXT_PUBLIC_AGREEMENT_REGISTRY="$(env_local NEXT_PUBLIC_AGREEMENT_REGISTRY)" \
         NEXT_PUBLIC_PROCESS_REGISTRY="$(env_local NEXT_PUBLIC_PROCESS_REGISTRY)" \
         ASSEMBLY_TOKEN_ADDRESS="$(env_local NEXT_PUBLIC_TOKEN_ADDRESS)" \
+        DEPLOYMENT_RECORD="$REPO_ROOT/.deployments/local.json" \
         node scripts/populate-clauses.mjs)
 fi
 

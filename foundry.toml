@@ -76,7 +76,12 @@ via_ir = true
 # under coverage's shadow counters — see scripts/coverage.sh for the measured
 # figures. Both measure gas cost, not correctness; kept in sync with the CLI
 # --no-match-test in scripts/coverage.sh (which takes precedence when set).
-no_match_test = "test_Gas_resolveExecutionMarginal|test_Gas_recordUsageStaysAtItsAnchor"
+no_match_test = "test_Gas_resolveExecutionMarginal|test_Gas_recordUseStaysAtItsAnchor"
+# The batch verifier's gas-starvation probe lands a batch of sixty-four uses at
+# some two hundred gas limits in one test. The instrumented build spends more
+# than the default 2^30 gas a test may use on that walk, so coverage gives a
+# test 2^32; the default profile keeps 2^30.
+gas_limit = 4294967296
 
 [profile.coverage.optimizer_details.yul_details]
 stack_allocation = true

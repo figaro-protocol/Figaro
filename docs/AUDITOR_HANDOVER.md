@@ -397,9 +397,9 @@ and the statement text, never a line number), in either direction:
 | Severity | Detector | Where | Verdict |
 |---|---|---|---|
 | High | arbitrary-send-erc20 (2) | `_pullExact` in `FigaroCore` and `FigaroBatchVerifier` | Designed: `from` is a recovered EIP-712 signer (Core) or a net position bound by the proof's public values (verifier), never a caller-supplied address |
-| Medium | incorrect-equality (1) | `MembersRegistry.withdraw` (`unlockAt == 0`) | The "nothing pending" sentinel; `DESIGN_DECISIONS.md` #14 |
+| Medium | incorrect-equality (3) | `MembersRegistry.withdraw` (`unlockAt == 0`); `requestWithdrawal` and `updateProfile` (`liveSince[msg.sender] == 0`) | Each compares a sentinel: zero is "nothing pending" (`DESIGN_DECISIONS.md` #14), and zero is "no live stake", since `register` writes the block's time, never zero, and `requestWithdrawal` deletes it |
 | Medium | reentrancy-no-eth (1) | `settleBatch` writes `stateRoot` after calling `UsageCounter` | `nonReentrant`; the callee is fixed at construction, accepts only this caller and calls nothing back; the try/catch keeps its revert from unwinding the token legs |
-| Medium | unused-return (4) | `bindings` tuple reads in `UsageCounter._refusal` and `RpgfMinter._isDesigner` | Reads the fields it needs |
+| Medium | unused-return (2) | `bindings` tuple reads in `UsageCounter._refusal` and `RpgfMinter._isDesigner` | Reads the fields it needs |
 
 `cargo audit` sets five advisories aside in `prover/.cargo/audit.toml`, each
 because no release of the crate's dependents takes the fixed version; the file
