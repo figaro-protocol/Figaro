@@ -712,7 +712,9 @@ contract UsageCounterTest is Test {
     function _staked(uint256 i) internal returns (address who) {
         who = address(uint160(0x5E11E000 + i));
         if (!members.registered(who)) {
-            uint256 now_ = block.timestamp;
+            // The cheatcode, not `block.timestamp`: the IR build may read the
+            // opcode again after the warp, and the clock would never come back.
+            uint256 now_ = vm.getBlockTimestamp();
             vm.warp(STAKED_AT);
             vm.prank(who);
             members.register("ipfs://a-staked-seller");

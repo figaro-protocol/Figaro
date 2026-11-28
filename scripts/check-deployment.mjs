@@ -251,17 +251,13 @@ async function main() {
         ["attestationCoordinator", "core", "figaroCore"],
         ["usageCounter", "core", "figaroCore"],
         ["usageCounter", "members", "membersRegistry"],
-        ["usageCounter", "clauses", "clauseRegistry"],
         ["usageCounter", "processDesigns", "processRegistry"],
-        ["usageCounter", "agreements", "agreementRegistry"],
         ["usageCounter", "batchVerifier", "batchVerifier"],
         ["batchVerifier", "usageCounter", "usageCounter"],
         ["rpgfMinter", "florin", "florinToken"],
         ["rpgfMinter", "counter", "usageCounter"],
         ["rpgfMinter", "members", "membersRegistry"],
-        ["rpgfMinter", "clauses", "clauseRegistry"],
         ["rpgfMinter", "processDesigns", "processRegistry"],
-        ["rpgfMinter", "agreements", "agreementRegistry"],
         ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
         ["witnessSwapAndCommitCoordinator", "permit2", "permit2"],
         ["witnessSwapAndCommitCoordinator", "router", "swapRouter"],
@@ -336,16 +332,17 @@ async function main() {
     // The agreement format's reserved provenance leaf: a constant of the
     // counter, keccak256("figaro-agreement-provenance") — never a clause key.
     await expectValue("usageCounter.provenanceLeaf()", u.provenanceLeaf, await read("usageCounter", "provenanceLeaf"));
-    // The assembly format's reserved terms leaf: a constant of the counter,
-    // keccak256("figaro-assembly-terms") — never an agreementHash.
-    await expectValue("usageCounter.processTermsLeaf()", u.processTermsLeaf, await read("usageCounter", "processTermsLeaf"));
-    // The assembly tree's leaf domain: a constant of the counter,
-    // keccak256("figaro-assembly-leaf") — a counter without it is in the old leaf shape.
-    await expectValue("usageCounter.processLeafDomain()", u.processLeafDomain, await read("usageCounter", "processLeafDomain"));
-    const minterPeriods = await read("rpgfMinter", "periodCount");
+    await expectValue("usageCounter.seasoning()", u.seasoning, String(await read("usageCounter", "seasoning")));
+    await expectValue("usageCounter.periodLength()", u.periodLength, String(await read("usageCounter", "periodLength")));
+    const m = e.rpgfMinter ?? {};
+    const scheduled = await read("rpgfMinter", "scheduledPeriods");
     let sum = 0n;
-    for (let i = 0n; i < minterPeriods; i++) sum += await read("rpgfMinter", "periodAmount", [i]);
-    await expectValue("rpgfMinter's period amounts, summed", e.rpgfMinter?.periodAmountSum, String(sum));
+    for (let i = 0n; i < scheduled; i++) sum += await read("rpgfMinter", "periodAmount", [i]);
+    await expectValue("rpgfMinter's scheduled budgets, summed", m.periodAmountSum, String(sum));
+    await expectValue("rpgfMinter.maxRelease()", m.maxRelease, String(await read("rpgfMinter", "maxRelease")));
+    // The opening ceiling is chosen before the deploy; an expectations file
+    // that leaves it out reports it as not decided.
+    await expectValue("rpgfMinter.openingCeiling()", m.openingCeiling, String(await read("rpgfMinter", "openingCeiling")));
 
     console.log("\nThe florin genesis");
     const f = e.florin ?? {};

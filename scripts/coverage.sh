@@ -16,9 +16,9 @@ cd "$(dirname "$0")"
 # non-instrumented bytecode, and coverage's shadow counters raise per-call gas.
 # test_Gas_resolveExecutionMarginal (GasCeilingTest) checks the warm resolve-loop
 # marginal stays below RESOLVE_GAS_PER_ORDER (23,000); instrumentation pushes it
-# past that anchor. test_Gas_recordUsageStaysAtItsAnchor (UsageCounterTest) checks
-# recordClauseUsage's raw execution gas stays under its anchor (180,000);
-# instrumentation measures ~258,000. test_Gas_settleStreamCommit,
+# past that anchor. test_Gas_recordUseStaysAtItsAnchor (UsageCounterTest) checks
+# recordUse's raw execution gas stays under its anchor (280,000);
+# instrumentation measures ~353,000. test_Gas_settleStreamCommit,
 # test_Gas_settleStreamResolution and test_Gas_settleStreamWord (the batch
 # verifier's operation-stream anchors: 12,000, 6,000 and 2,000) measure 14,624,
 # 7,661 and 3,717 under instrumentation. All five measure gas COST, not
@@ -28,4 +28,4 @@ cd "$(dirname "$0")"
 # job runs them, and this run does not select them.
 exec env FOUNDRY_PROFILE=coverage forge coverage \
   --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol \
-  --no-match-test "test_Gas_resolveExecutionMarginal|test_Gas_recordUsageStaysAtItsAnchor|test_Gas_settleStreamCommit|test_Gas_settleStreamResolution|test_Gas_settleStreamWord" "$@"
+  --no-match-test "test_Gas_resolveExecutionMarginal|test_Gas_recordUseStaysAtItsAnchor|test_Gas_settleStreamCommit|test_Gas_settleStreamResolution|test_Gas_settleStreamWord" "$@"
