@@ -32,7 +32,7 @@ import {
     fetchCoreEvents,
     fetchEndpointLogAgreement,
     fetchDiscoveryEvents,
-    fetchUsageRecords,
+    fetchProcessAttributions,
     forEachConcurrently,
     isBytes32Hex,
     parseProjectionHints,
@@ -376,16 +376,17 @@ export async function syncCorpus({
         cache: fundingLegsByTx,
     });
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
-    // The counter's records of a process design's use: the attribution's
-    // first source. No counter in the record, or a read that fails, is
-    // absence for this pass, counted.
-    let usageRecords = [];
-    let usageRecordsUnread = false;
+    // The counter's attributions (`ProcessAttributed`): the process design a
+    // process's first order named, proved under its signed `checkoutHash`,
+    // on either path. The attribution's first source. No counter in the
+    // record, or a read that fails, is absence for this pass, counted.
+    let processAttributions = [];
+    let processAttributionsUnread = false;
     if (addresses.usageCounter) {
         try {
-            usageRecords = await fetchUsageRecords(client, addresses.usageCounter, syncedToBlock);
+            processAttributions = await fetchProcessAttributions(client, addresses.usageCounter, syncedToBlock);
         } catch {
-            usageRecordsUnread = true;
+            processAttributionsUnread = true;
         }
     }
 
@@ -406,8 +407,8 @@ export async function syncCorpus({
         substanceRecovered,
         held,
         designs,
-        usageRecords,
-        usageRecordsUnread,
+        processAttributions,
+        processAttributionsUnread,
         endpointAgreement,
         fundingLegs,
         unreadReceipts,
@@ -424,7 +425,7 @@ export async function syncCorpus({
  *   - first, the agreements the operator holds (`agreement.provenance`), each
  *     verified against its committed `checkoutHash`;
  *   - else the SDK's `attributeProcessDesigns`: the counter's
- *     `UsageRecorded` of the process-design kind, else a party's attestation
+ *     `ProcessAttributed`, else a party's attestation
  *     of the leaf, whose pair is its decoded content when that pair hashes
  *     to the attested `contentRef`, else the pair of a discovered design the
  *     fingerprint names. Two attestations naming two designs leave the
@@ -443,7 +444,7 @@ function assemblyAttribution(corpus) {
     const derived = attributeProcessDesigns({
         overlays: corpus.graphs.overlays,
         designs: corpus.designs ?? [],
-        usageRecords: corpus.usageRecords ?? [],
+        counterAttributions: corpus.processAttributions ?? [],
     });
     for (const [processId, { processDesignHash }] of derived.byProcess) {
         if (!byProcess.has(processId)) byProcess.set(processId, processDesignHash);

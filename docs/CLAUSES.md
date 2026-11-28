@@ -54,14 +54,13 @@ and its leaf follows the clause-leaf convention,
 clause, whose leaf key is the clause key. The provenance key is a
 constant of the format, distinct from every clause key under keccak256's
 second-preimage resistance: no spec describes the leaf, it is registered
-nowhere, and it is refused at accrual whatever a registry holds at it — the
-direct path reverts (`UsageCounter._accrue`,
-`ReservedKeyIsNotARegistration`), the guest refuses a batch claim keyed on
-it (`apply_usage_claims` in `prover/lib/src/kernel.rs`), and the counter's
-batch path skips it (`applyBatchAccrual`). Checkout writes the leaf from the
-agreement the order instantiates — the agreement's `agreementHash` and the assembly's
-`processDesignHash`; an agreement that names no assembly carries no provenance
-leaf. The SDK owns the format (`PROVENANCE_LEAF_KEY`,
+nowhere (`AgreementRegistry` refuses its key), and no key is credited from it:
+`UsageCounter.recordUse` and the guest's `apply_usage_claims`
+(`prover/lib/src/kernel.rs`) read it from a process's first order to attribute
+the process to the process design it names. Checkout writes the leaf from the
+agreement the order instantiates — the agreement's `agreementHash` and the process
+design's `processDesignHash`; an agreement that names no process design carries no
+provenance leaf. The SDK owns the format (`PROVENANCE_LEAF_KEY`,
 `provenanceLeafBytes`, `computeProvenanceLeaf`, `agreementLeaves`,
 `buildProvenanceInclusionProof`, `provenanceLeafAttestation` in
 `sdk/src/agreement.ts`); `UsageCounter.provenanceLeaf` and the guest's
@@ -155,8 +154,8 @@ clause with the designer's fills, value-free, keyed by its root, the `agreementH
 assembly is a merkle tree of agreements, each binding a registered agreement by
 its `agreementHash`, plus the assembly-scoped terms (`ProcessRegistry`). Assemblies use agreements, agreements use clauses, and
 neither knows what uses it; every arrow is off-chain, in the pinned documents.
-`ProcessRegistry` checks nothing about an assembly's agreements, and each kind of
-designer reward is gated by its own registry alone. Each document's published
+`ProcessRegistry` checks nothing about a process design's agreements, and the
+designer rewards read `ProcessRegistry` alone: only a process design earns. Each document's published
 shape is a JSON Schema beside the clause's: `sdk/src/agreement.schema.json` and
 `sdk/src/assembly.schema.json`, each covering the written form (clauses and
 agreements by name, as `agreements/` and `assemblies/` are written) and the
@@ -191,7 +190,7 @@ mismatch is absence: the agreement, and so the assembly, is not offered, and
 nothing falls back to a bundled or inline copy. Bindings are never cleared,
 so a withdrawn stake leaves the agreement hydratable — an assembly composed
 from it keeps working — while the drawer offers only live agreements for a new
-composition, and the agreement earns only while its stake is live.
+composition. A registered agreement earns nothing from the designers' reserve.
 
 **The assembly.** The assembly document is `{ name?, summary?, description?,
 faq?, assemblyClauses?, agreements: [{ id: "agreement-<i>", agreementHash,
@@ -222,16 +221,14 @@ is built in the assembly tree's own shape,
 clauses never share one shape, so no agreement root opens an assembly
 leaf. The SDK owns the format (`processDesignHashOf`, `computeProcessLeaf`,
 `PROCESS_LEAF_DOMAIN`, `ProcessDesignAgreement`, `PROCESS_TERMS_LEAF_KEY` in
-`sdk/src/assembly.ts`); `UsageCounter.processLeafDomain` and the guest hold the
-same constant.
+`sdk/src/assembly.ts`); no contract and no guest holds it, since none proves an
+agreement's membership in a process design (`DESIGN_DECISIONS.md` § 47).
 
 **Two reserved keys.** `PROVENANCE_LEAF_KEY` and `PROCESS_TERMS_LEAF_KEY` are
 constants of the format, never a registration and never an `agreementHash`:
 `AgreementRegistry.registerAgreement` refuses either
-(`ReservedKeyIsNotARegistration`), the counter refuses both at accrual on
-every kind and skips both on the batch path, `recordProcessDesignUsage` refuses an
-`agreementHash` equal to either, and the guest and the relay refuse both the
-same way.
+(`ReservedKeyIsNotARegistration`). No contract credits a key, so neither needs
+refusing elsewhere.
 
 **An agreement carries the clauses its designer composed, and no other.**
 No clause is written into an agreement by the tooling: `composeOrderAgreement`
@@ -528,8 +525,8 @@ the document — a title and a lineage counter a human reads; nothing on chain
 or in a leaf reads them, so two specs that carry one name are two clauses and
 a lookalike shares nothing with the original. Registration anchors identity
 and integrity in one word: no group field (grouping is `block.design.article`
-in the spec, off-chain), no reward tag (designer rewards are uniform on real
-use), no validator (a registered clause is immediately attestable). Stake,
+in the spec, off-chain), no reward tag (a clause earns nothing from the designers'
+reserve, which rewards process designs uniformly on real use), no validator (a registered clause is immediately attestable). Stake,
 withdrawal, and the registry's other semantics are in `CONTRACTS.md`
 § Registries.
 
@@ -957,13 +954,12 @@ Two structural notes that no single spec can carry:
   signing under `checkoutHash`; no attestation names it. Indexers and
   interfaces read a process's topology from the signed agreement's `follows`,
   never from `FigaroCore`, which stores no parent or child.
-- A process credits its registered agreement's and its assembly's designers
-  through the agreement format's provenance leaf (§ "Every clause is a merkle
-  leaf"), never through a clause: `UsageCounter.recordAgreementUsage` proves
-  that one leaf, and `recordProcessDesignUsage` proves it and the agreement's
-  membership proof under `processDesignHash`. The leaf earns
-  nothing itself: it is refused at accrual by comparison with the constant,
-  whatever a registry holds at that key (above).
+- A process credits its process design's designer through the agreement
+  format's provenance leaf of its first order (§ "Every clause is a merkle
+  leaf"), never through a clause: `UsageCounter.recordUse` proves that one leaf
+  under the first order's `checkoutHash` and attributes the process once. The
+  leaf earns nothing itself, and no clause and no registered agreement earns
+  from the designers' reserve.
 - A value that names a thing an outside contract numbers per chain names it
   by the outside party's own name for it, never by one chain's number, so the
   spec reads the same on every chain. The number is read on the chain where

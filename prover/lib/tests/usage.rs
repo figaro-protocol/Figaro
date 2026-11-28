@@ -3,13 +3,16 @@
 /// The counter's direct path requires `FigaroCore.orderStatus == RESOLVED`,
 /// which a batch-resolved process never acquires. These tests cover what the
 /// guest must prove so batched trade is counted anyway: that the order really
-/// resolved, that the clause, agreement or assembly really was in the signed
-/// agreement, and that the batch gives each (kind, key, process, seller)
-/// once: each seller of a process is one use.
+/// resolved; that a claim naming a process design is made through the
+/// process's FIRST order (signed `processId` zero) and that the order's
+/// signed fingerprint (`checkoutHash`) holds the provenance leaf naming that
+/// process design; and that the batch gives each (process, seller) once.
 ///
-/// Counting once ever, across batches and across the direct path, is the
-/// counter's own `sellerCounted`: the guest keeps no usage state, and a
-/// claim moves no state root.
+/// Only process designs earn. A claim through any other order names no
+/// process design: the counter counts it under the attribution it stored.
+/// Counting once ever, across batches and across the direct path, and every
+/// gate the guest cannot see (seasoning, stakes, the period) are the
+/// counter's: the guest keeps no usage state, and a claim moves no state root.
 ///
 /// Every batch runs through both entries of the rules (`common::run_both`:
 /// the relay's native run and the guest's `apply_guest`).
@@ -19,7 +22,7 @@ use k256::ecdsa::SigningKey;
 use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::{
     apply_guest, compute_usage_accrual_hash, derive_commitment_ids, guest_input,
-    PROCESS_TERMS_LEAF_KEY, PROVENANCE_LEAF_KEY,
+    PROVENANCE_LEAF_KEY,
 };
 use figaro_kernel::types::*;
 
@@ -29,12 +32,6 @@ use common::{
     sign_digest, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
 
-/// A clause key: `keccak256` of a clause spec without `block`. Only the leaf
-/// math matters here, so the bytes are synthetic.
-fn clause_key(spec_bytes: &[u8]) -> B256 {
-    keccak256(spec_bytes)
-}
-
 /// A second buyer and a second seller of this file's own (the parity keys'
 /// second seller is `0x5E12`; these differ on purpose, any key serves).
 const BUYER2_KEY: u64 = 0xB0C;
@@ -42,8 +39,7 @@ const SELLER2_KEY: u64 = 0x5E22;
 
 const PERIOD: u8 = 0;
 
-/// The process id the guest derives for a root order, under the batch
-/// domain.
+/// The process id the guest derives for an order, under the batch domain.
 fn pid(order: &Commitment) -> B256 {
     derive_commitment_ids(&domain_separator(CHAIN_ID, CORE), order).1
 }
@@ -54,9 +50,10 @@ fn provenance_key() -> B256 {
     keccak256(b"figaro-agreement-provenance")
 }
 
-/// A single-clause agreement: the clause leaf IS the root, so every
-/// inclusion proof in this file is empty.
-fn single_clause_root(leaf_key: &B256, clause_data_hash: &B256) -> B256 {
+/// A leaf of the agreement format, `keccak256(keccak256(key ‖ data_hash))`.
+/// A single-clause agreement's root is its one leaf, so every inclusion proof
+/// over such a root is empty.
+fn format_leaf(leaf_key: &B256, clause_data_hash: &B256) -> B256 {
     let mut preimage = [0u8; 64];
     preimage[..32].copy_from_slice(leaf_key.as_slice());
     preimage[32..].copy_from_slice(clause_data_hash.as_slice());
@@ -67,19 +64,15 @@ fn single_clause_root(leaf_key: &B256, clause_data_hash: &B256) -> B256 {
 /// mirroring `UsageCounter._toLowerHexString` and the guest's own
 /// reproduction. Written independently here so a change to either side
 /// shows up as a failure rather than agreeing with itself.
-fn provenance_leaf_data_hash(agreement_hash: &B256, composition: &B256) -> B256 {
-    keccak256(provenance_bytes(agreement_hash, composition).as_bytes())
-}
-
-/// The provenance leaf's bytes:
-/// `{"agreementHash":"0x…","processDesignHash":"0x…"}`, lowercase hex, the
-/// keys in that order.
-fn provenance_bytes(agreement_hash: &B256, composition: &B256) -> String {
+fn provenance_leaf_data_hash(agreement_hash: &B256, process_design: &B256) -> B256 {
     let hex = |w: &B256| -> String { w.iter().map(|b| format!("{b:02x}")).collect() };
-    format!(
-        "{{\"agreementHash\":\"0x{}\",\"processDesignHash\":\"0x{}\"}}",
-        hex(agreement_hash),
-        hex(composition)
+    keccak256(
+        format!(
+            "{{\"agreementHash\":\"0x{}\",\"processDesignHash\":\"0x{}\"}}",
+            hex(agreement_hash),
+            hex(process_design)
+        )
+        .as_bytes(),
     )
 }
 
@@ -92,64 +85,30 @@ fn sorted_pair(a: B256, b: B256) -> B256 {
     keccak256(pair)
 }
 
-/// The canonical bytes of an agreement, `{"agreement":i,"clauses":{…},"follows":[…]}` —
-/// the agreement's own clause fills (none here), the label of the agreement
-/// it follows, when it follows one, and its index. The guest never parses
-/// them; it takes their hash.
-fn agreement_content_hash(entry: u64, follows: Option<&str>) -> B256 {
-    let follows = match follows {
-        Some(label) => format!("[\"{label}\"]"),
-        None => "[]".to_string(),
-    };
-    keccak256(
-        format!("{{\"agreement\":{entry},\"clauses\":{{}},\"follows\":{follows}}}").as_bytes(),
-    )
+fn agreement() -> B256 {
+    keccak256(b"an-agreement")
 }
 
-/// A two-agreement assembly root: agreement 0 holds `agreement_hash`,
-/// agreement 1 another agreement following it. Returns the root, agreement 0's
-/// content hash and its membership proof (agreement 1's leaf).
-fn two_slot_assembly(agreement_hash: &B256) -> (B256, B256, Vec<B256>) {
-    let slot0 = agreement_content_hash(0, None);
-    let slot1 = agreement_content_hash(1, Some("agreement-0"));
-    let leaf0 = figaro_kernel::kernel::assembly_leaf(agreement_hash, &slot0);
-    let leaf1 =
-        figaro_kernel::kernel::assembly_leaf(&keccak256(b"the-following-agreement"), &slot1);
-    (sorted_pair(leaf0, leaf1), slot0, vec![leaf1])
+fn process_design() -> B256 {
+    keccak256(b"a-process-design")
 }
 
-/// One commit + one resolve for `(buyer, seller)`, with an agreement whose
-/// lone clause is `(leaf_key, clause_data_hash)`.
-fn settled_order(
-    buyer_key: &SigningKey,
-    seller_key: &SigningKey,
-    leaf_key: &B256,
-    clause_data_hash: &B256,
-    salt: u64,
-) -> (Commitment, Vec<KernelOp>) {
-    settled_order_under(
-        buyer_key,
-        seller_key,
-        single_clause_root(leaf_key, clause_data_hash),
-        salt,
-    )
-}
-
-/// One commit + one resolve for `(buyer, seller)` under `checkout_hash`.
-fn settled_order_under(
-    buyer_key: &SigningKey,
-    seller_key: &SigningKey,
-    checkout_hash: B256,
-    salt: u64,
-) -> (Commitment, Vec<KernelOp>) {
-    let (mut orders, ops) = settled_process_under(buyer_key, &[seller_key], checkout_hash, salt);
-    (orders.remove(0), ops)
+/// A signed fingerprint whose agreement holds two leaves: a clause, and the
+/// provenance leaf naming `agreement()` and `process_design()`. Returns the
+/// root and the provenance leaf's proof (the clause's leaf).
+fn checkout_with_provenance() -> (B256, Vec<B256>) {
+    let clause = format_leaf(&keccak256(b"a-clause-key"), &keccak256(b"clause-bytes"));
+    let provenance = format_leaf(
+        &provenance_key(),
+        &provenance_leaf_data_hash(&agreement(), &process_design()),
+    );
+    (sorted_pair(clause, provenance), vec![clause])
 }
 
 /// One process of one buyer: an order per seller in `seller_keys`, in that
 /// order, each of payment 100 under `checkout_hash`, then one resolve of the
-/// whole. The first order is the root, salted `salt`; the others name its
-/// process id.
+/// whole. The first order is the process's first (signed `processId` zero),
+/// salted `salt`; the others name its process id.
 fn settled_process_under(
     buyer_key: &SigningKey,
     seller_keys: &[&SigningKey],
@@ -196,6 +155,18 @@ fn settled_process_under(
     (orders, ops)
 }
 
+/// One first order of `(buyer, seller)` under the provenance checkout,
+/// committed and resolved.
+fn settled_first_order(
+    buyer_key: &SigningKey,
+    seller_key: &SigningKey,
+    salt: u64,
+) -> (Commitment, Vec<KernelOp>) {
+    let (root, _) = checkout_with_provenance();
+    let (mut orders, ops) = settled_process_under(buyer_key, &[seller_key], root, salt);
+    (orders.remove(0), ops)
+}
+
 fn batch(
     ops: Vec<KernelOp>,
     claims: Vec<UsageClaim>,
@@ -212,45 +183,56 @@ fn batch(
     }
 }
 
-fn clause_claim(order: &Commitment, clause_or_process: B256, clause_data_hash: B256) -> UsageClaim {
+/// A first order's claim: the provenance naming `agreement()` and
+/// `process_design()`, proved under the provenance checkout.
+fn first_order_claim(order: &Commitment) -> UsageClaim {
+    let (_, proof) = checkout_with_provenance();
     UsageClaim {
         order: order.clone(),
-        clause_or_process,
-        kind: UsageClaimKind::Clause { clause_data_hash },
-        inclusion_proof: vec![],
+        provenance: Some(UsageProvenance {
+            agreement_hash: agreement(),
+            process_design_hash: process_design(),
+            inclusion_proof: proof,
+        }),
     }
 }
 
-// ── What a claim proves ───────────────────────────────────────────
+/// A claim that names no process design: the counter counts it under the
+/// attribution it stored.
+fn seller_claim(order: &Commitment) -> UsageClaim {
+    UsageClaim {
+        order: order.clone(),
+        provenance: None,
+    }
+}
 
-/// A process committed AND resolved by the same batch is creditable by that
-/// batch: claims are applied against the post-state, so scaling does not cost
-/// the clause or assembly a period of delay.
+fn use_of(process_design_hash: B256, process_id: B256, seller: Address) -> BatchUse {
+    BatchUse {
+        process_design_hash,
+        process_id,
+        seller,
+    }
+}
+
+// ── Attribution: the first order names the process design ─────────
+
+/// A process's first order, its provenance leaf proved under its signed
+/// fingerprint, gives one use naming the process design. A process committed
+/// and resolved by the same batch is claimable by that batch: claims are
+/// applied against the post-state.
 #[test]
-fn credits_a_process_the_same_batch_resolved() {
+fn a_first_order_s_claim_with_its_provenance_names_the_process_design() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
-    let input = batch(
-        ops,
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        empty_snapshot(),
-    );
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    let input = batch(ops, vec![first_order_claim(&order)], empty_snapshot());
 
     let (pv, _, events, _) = run_both_with_state(&input).expect("batch applies");
 
     assert_eq!(
         events.uses,
-        vec![BatchUse {
-            clause_or_process,
-            kind: USAGE_KIND_CLAUSE,
-            process_id: pid(&order),
-            seller: SELLER1,
-        }],
-        "one use: the key, its kind, the process and the seller to stake-check"
+        vec![use_of(process_design(), pid(&order), SELLER1)],
+        "one use: the process design, the process and the seller"
     );
     assert_eq!(events.usage_period, PERIOD);
     assert_eq!(
@@ -260,58 +242,176 @@ fn credits_a_process_the_same_batch_resolved() {
     );
 }
 
+/// Only the first order names the process design. An order of the same
+/// process whose signed `processId` is not zero is refused when its claim
+/// carries a provenance, even though its signed fingerprint holds the leaf:
+/// the counter's `NotRootOrder`.
+#[test]
+fn a_provenance_on_an_order_that_is_not_the_first_is_refused() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller1 = make_signing_key(SELLER1_KEY);
+    let seller2 = make_signing_key(SELLER2_KEY);
+    let (root, proof) = checkout_with_provenance();
+    let (orders, ops) = settled_process_under(&buyer, &[&seller1, &seller2], root, 1);
+    assert_ne!(
+        orders[1].process_id,
+        B256::ZERO,
+        "the second order names its process"
+    );
+
+    let claim = UsageClaim {
+        order: orders[1].clone(),
+        provenance: Some(UsageProvenance {
+            agreement_hash: agreement(),
+            process_design_hash: process_design(),
+            inclusion_proof: proof,
+        }),
+    };
+    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
+        Err(KernelError::UsageNotRootOrder(_)) => {}
+        other => panic!("expected UsageNotRootOrder, got {other:?}"),
+    }
+}
+
+/// A claim without a provenance names no process design: its use carries a
+/// zero process design hash, and the counter counts it under the stored
+/// attribution, or skips it when there is none.
+#[test]
+fn a_claim_without_a_provenance_names_no_process_design() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller1 = make_signing_key(SELLER1_KEY);
+    let seller2 = make_signing_key(SELLER2_KEY);
+    let (root, _) = checkout_with_provenance();
+    let (orders, ops) = settled_process_under(&buyer, &[&seller1, &seller2], root, 1);
+
+    let (_, _, events, _) = run_both_with_state(&batch(
+        ops,
+        vec![seller_claim(&orders[1])],
+        empty_snapshot(),
+    ))
+    .expect("batch applies");
+    assert_eq!(
+        events.uses,
+        vec![use_of(B256::ZERO, pid(&orders[0]), address_of(&seller2))]
+    );
+}
+
+/// The first order may be claimed without its provenance too, once its
+/// process is attributed: its use names no process design.
+#[test]
+fn a_first_order_s_claim_without_a_provenance_names_no_process_design() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    let (_, _, events, _) =
+        run_both_with_state(&batch(ops, vec![seller_claim(&order)], empty_snapshot()))
+            .expect("batch applies");
+    assert_eq!(events.uses, vec![use_of(B256::ZERO, pid(&order), SELLER1)]);
+}
+
 /// Usage is what a FINISHED process leaves behind. A claim against an order
-/// that is merely committed must not credit anything — the inverse of the
-/// attestation gate, which wants the process still open.
+/// that is merely committed is refused, with or without a provenance — the
+/// inverse of the attestation gate, which wants the process still open.
 #[test]
 fn rejects_a_claim_against_an_unresolved_order() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order, mut ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
+    let (order, mut ops) = settled_first_order(&buyer, &seller, 1);
     ops.truncate(1); // commit only — no resolve
 
-    let input = batch(
-        ops,
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        empty_snapshot(),
-    );
+    for claim in [first_order_claim(&order), seller_claim(&order)] {
+        match run_both_with_state(&batch(ops.clone(), vec![claim], empty_snapshot())).map(|_| ()) {
+            Err(KernelError::UsageOrderNotResolved(_)) => {}
+            other => panic!("expected UsageOrderNotResolved, got {other:?}"),
+        }
+    }
+}
 
-    match run_both_with_state(&input).map(|_| ()) {
+/// An order the batch path never committed is no use.
+#[test]
+fn rejects_a_claim_against_an_unknown_order() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let (order, _) = settled_first_order(&buyer, &seller, 1);
+    match run_both_with_state(&batch(vec![], vec![seller_claim(&order)], empty_snapshot()))
+        .map(|_| ())
+    {
         Err(KernelError::UsageOrderNotResolved(_)) => {}
         other => panic!("expected UsageOrderNotResolved, got {other:?}"),
     }
 }
 
-/// The clause or assembly must be a leaf of the agreement both parties SIGNED.
-/// Claiming a clause that is not in the tree fails the inclusion proof —
-/// the same gate `recordClauseUsage` applies on the direct path.
+// ── The provenance leaf binds both keys ───────────────────────────
+
+/// The provenance bytes are reproduced from BOTH keys, so a claim naming an
+/// agreementHash or a process design the order never committed derives a
+/// leaf not in the tree.
 #[test]
-fn rejects_a_clause_or_assembly_that_is_not_in_the_agreement() {
+fn a_provenance_naming_another_agreement_or_process_design_is_refused() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let signed = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let claimed = clause_key(b"{\"clauseId\":\"figaro-cargo\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    let (_, proof) = checkout_with_provenance();
 
-    let (order, ops) = settled_order(&buyer, &seller, &signed, &clause_data_hash, 1);
-    let input = batch(
-        ops,
-        vec![clause_claim(&order, claimed, clause_data_hash)],
-        empty_snapshot(),
-    );
-
-    match run_both_with_state(&input).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
+    for (agreement_hash, process_design_hash) in [
+        (keccak256(b"another-agreement"), process_design()),
+        (agreement(), keccak256(b"another-process-design")),
+    ] {
+        let claim = UsageClaim {
+            order: order.clone(),
+            provenance: Some(UsageProvenance {
+                agreement_hash,
+                process_design_hash,
+                inclusion_proof: proof.clone(),
+            }),
+        };
+        match run_both_with_state(&batch(ops.clone(), vec![claim], empty_snapshot())).map(|_| ()) {
+            Err(KernelError::UsageInvalidInclusionProof) => {}
+            other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
+        }
     }
 }
 
-// ── Idempotence across batches (the state-root leg) ───────────────
+/// A key other than the format's provenance leaf: the one a prover could
+/// name when the guest took the provenance leaf's key as a batch input
+/// (blind audit F-7). No batch input carries it now.
+fn forged_provenance_key() -> B256 {
+    keccak256(b"figaro-modalities")
+}
 
-// ── Once per batch; once ever is the counter's ────────────────────
+/// The provenance proves against the guest's own constant: an order whose
+/// agreement carries the provenance bytes under any other key attributes
+/// nothing, on the relay's run and on the guest's.
+#[test]
+fn a_provenance_opens_only_under_the_guest_s_provenance_key() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let leaf = format_leaf(
+        &forged_provenance_key(),
+        &provenance_leaf_data_hash(&agreement(), &process_design()),
+    );
+    let (mut orders, ops) = settled_process_under(&buyer, &[&seller], leaf, 1);
+    let claim = UsageClaim {
+        order: orders.remove(0),
+        provenance: Some(UsageProvenance {
+            agreement_hash: agreement(),
+            process_design_hash: process_design(),
+            inclusion_proof: vec![],
+        }),
+    };
+    let input = batch(ops, vec![claim], empty_snapshot());
+
+    match run_both_with_state(&input).map(|_| ()) {
+        Err(KernelError::UsageInvalidInclusionProof) => {}
+        other => panic!("the relay's run: expected UsageInvalidInclusionProof, got {other:?}"),
+    }
+    match guest_input(&input).map(|_| ()) {
+        Err(KernelError::UsageInvalidInclusionProof) => {}
+        other => panic!("the guest's input: expected UsageInvalidInclusionProof, got {other:?}"),
+    }
+}
+
+// ── Once per (process, seller) in a batch; once ever is the counter's ──
 
 /// A claim presented again in a later batch proves again: the order stays
 /// RESOLVED, and the guest keeps no counted set. The use it yields is the
@@ -321,27 +421,13 @@ fn rejects_a_clause_or_assembly_that_is_not_in_the_agreement() {
 fn a_claim_presented_in_a_later_batch_yields_the_same_use() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
-    let first = batch(
-        ops,
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        empty_snapshot(),
-    );
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    let first = batch(ops, vec![first_order_claim(&order)], empty_snapshot());
     let (_, _, first_events, post) = run_both_with_state(&first).expect("first batch applies");
 
-    let again = batch(
-        vec![],
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        post.to_snapshot(),
-    );
+    let again = batch(vec![], vec![first_order_claim(&order)], post.to_snapshot());
     let (_, _, again_events, _) = run_both_with_state(&again).expect("the claim proves again");
-    assert_eq!(
-        again_events.uses, first_events.uses,
-        "the same (kind, key, process, seller)"
-    );
+    assert_eq!(again_events.uses, first_events.uses);
 }
 
 /// The guest proves a claim against the post-state it reads from its witness:
@@ -351,16 +437,10 @@ fn a_claim_presented_in_a_later_batch_yields_the_same_use() {
 fn the_guest_refuses_a_claim_whose_order_the_witness_leaves_out() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
     let (_, _, _, post) =
         run_both_with_state(&batch(ops, vec![], empty_snapshot())).expect("the order settles");
-    let claim_batch = batch(
-        vec![],
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        post.to_snapshot(),
-    );
+    let claim_batch = batch(vec![], vec![first_order_claim(&order)], post.to_snapshot());
 
     let honest = guest_input(&claim_batch).expect("the claim batch's witness");
     assert_eq!(
@@ -378,550 +458,124 @@ fn the_guest_refuses_a_claim_whose_order_the_witness_leaves_out() {
     ));
 }
 
-/// The same claim twice in one batch is one use: the guest gives each
-/// (kind, key, process, seller) once.
+/// The same claim twice in one batch is one use.
 #[test]
 fn a_claim_given_twice_in_one_batch_is_one_use() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    for claims in [
+        vec![first_order_claim(&order), first_order_claim(&order)],
+        vec![seller_claim(&order), seller_claim(&order)],
+    ] {
+        let (_, _, events, _) = run_both_with_state(&batch(ops.clone(), claims, empty_snapshot()))
+            .expect("batch applies");
+        assert_eq!(
+            events.uses.len(),
+            1,
+            "one use for the one (process, seller)"
+        );
+    }
+}
 
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
-    let claims = vec![
-        clause_claim(&order, clause_or_process, clause_data_hash),
-        clause_claim(&order, clause_or_process, clause_data_hash),
-    ];
+/// The first order's seller claimed both without and with the provenance is
+/// one use, and it names the process design whatever the claims' order: a
+/// repeat of the (process, seller) adds nothing, and never takes the
+/// attribution away.
+#[test]
+fn a_repeat_of_the_first_order_s_seller_keeps_the_attribution() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    for claims in [
+        vec![seller_claim(&order), first_order_claim(&order)],
+        vec![first_order_claim(&order), seller_claim(&order)],
+    ] {
+        let (_, _, events, _) = run_both_with_state(&batch(ops.clone(), claims, empty_snapshot()))
+            .expect("batch applies");
+        assert_eq!(
+            events.uses,
+            vec![use_of(process_design(), pid(&order), SELLER1)]
+        );
+    }
+}
+
+/// A second order of the same seller in the same process adds nothing.
+#[test]
+fn two_orders_of_one_seller_in_one_process_are_one_use() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let (root, _) = checkout_with_provenance();
+    let (orders, ops) = settled_process_under(&buyer, &[&seller, &seller], root, 1);
+    let claims = vec![first_order_claim(&orders[0]), seller_claim(&orders[1])];
     let (_, _, events, _) =
         run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
     assert_eq!(
         events.uses,
-        vec![BatchUse {
-            clause_or_process,
-            kind: USAGE_KIND_CLAUSE,
-            process_id: pid(&order),
-            seller: SELLER1,
-        }],
-        "one use for the one (kind, key, process, seller)"
+        vec![use_of(process_design(), pid(&orders[0]), SELLER1)],
+        "one use for the one seller of the process"
     );
 }
 
-/// Each seller of a process is one use: two orders of one process, each
-/// with its own seller and the same clause, give two uses of the clause,
-/// both naming the process, each naming its order's seller.
+/// Each seller of a process is one use, and the use that attributes the
+/// process comes first in the batch, whatever the claims' order: the counter
+/// reads the uses in order, and a use naming no process design before its
+/// process is attributed would be skipped.
 #[test]
-fn two_sellers_of_one_process_are_two_uses() {
+fn the_attributing_use_comes_before_the_seller_uses() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller1 = make_signing_key(SELLER1_KEY);
     let seller2 = make_signing_key(SELLER2_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (orders, ops) = settled_process_under(
-        &buyer,
-        &[&seller1, &seller2],
-        single_clause_root(&clause_or_process, &clause_data_hash),
-        1,
-    );
+    let (root, _) = checkout_with_provenance();
+    let (orders, ops) = settled_process_under(&buyer, &[&seller1, &seller2], root, 1);
     let process_id = pid(&orders[0]);
     assert_eq!(
         pid(&orders[1]),
         process_id,
         "both orders are of one process"
     );
+
+    let claims = vec![seller_claim(&orders[1]), first_order_claim(&orders[0])];
+    let (_, _, events, _) =
+        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
+    assert_eq!(
+        events.uses,
+        vec![
+            use_of(process_design(), process_id, address_of(&seller1)),
+            use_of(B256::ZERO, process_id, address_of(&seller2)),
+        ],
+        "one use per seller of the process, the attributing one first"
+    );
+}
+
+/// Many buyers through ONE seller are many processes, each its own use; the
+/// counter's breadth counts the one seller once.
+#[test]
+fn many_buyers_through_one_seller_are_many_processes() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let buyer2 = make_signing_key(BUYER2_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+
+    let (order_a, ops_a) = settled_first_order(&buyer, &seller, 1);
+    let (order_b, ops_b) = settled_first_order(&buyer, &seller, 2);
+    let (order_c, ops_c) = settled_first_order(&buyer2, &seller, 3);
+
+    let ops: Vec<KernelOp> = ops_a.into_iter().chain(ops_b).chain(ops_c).collect();
     let claims = vec![
-        clause_claim(&orders[0], clause_or_process, clause_data_hash),
-        clause_claim(&orders[1], clause_or_process, clause_data_hash),
+        first_order_claim(&order_a),
+        first_order_claim(&order_b),
+        first_order_claim(&order_c),
     ];
     let (_, _, events, _) =
         run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
     assert_eq!(
         events.uses,
         vec![
-            BatchUse {
-                clause_or_process,
-                kind: USAGE_KIND_CLAUSE,
-                process_id,
-                seller: address_of(&seller1),
-            },
-            BatchUse {
-                clause_or_process,
-                kind: USAGE_KIND_CLAUSE,
-                process_id,
-                seller: address_of(&seller2),
-            },
-        ],
-        "one use per seller of the process"
+            use_of(process_design(), pid(&order_a), SELLER1),
+            use_of(process_design(), pid(&order_b), SELLER1),
+            use_of(process_design(), pid(&order_c), SELLER1),
+        ]
     );
-}
-
-/// A second order of the same seller in the same process adds nothing: two
-/// orders of one process, both with one seller and the same clause, give one
-/// use, naming the process and that seller.
-#[test]
-fn two_orders_of_one_seller_in_one_process_are_one_use() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (orders, ops) = settled_process_under(
-        &buyer,
-        &[&seller, &seller],
-        single_clause_root(&clause_or_process, &clause_data_hash),
-        1,
-    );
-    let process_id = pid(&orders[0]);
-    assert_eq!(
-        pid(&orders[1]),
-        process_id,
-        "both orders are of one process"
-    );
-    let claims = vec![
-        clause_claim(&orders[0], clause_or_process, clause_data_hash),
-        clause_claim(&orders[1], clause_or_process, clause_data_hash),
-    ];
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
-    assert_eq!(
-        events.uses,
-        vec![BatchUse {
-            clause_or_process,
-            kind: USAGE_KIND_CLAUSE,
-            process_id,
-            seller: SELLER1,
-        }],
-        "one use for the one seller of the process"
-    );
-}
-
-// ── The seller each use names ─────────────────────────────────────
-
-/// Each use names its process and the seller of record, and the counter
-/// counts breadth from them: `d` counts DISTINCT STAKED SELLERS in its one
-/// per-period set, so many buyers through ONE seller are depth, not breadth.
-#[test]
-fn many_buyers_through_one_seller_add_depth_not_breadth() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let buyer2 = make_signing_key(BUYER2_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order_a, ops_a) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
-    let (order_b, ops_b) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 2);
-    let (order_c, ops_c) =
-        settled_order(&buyer2, &seller, &clause_or_process, &clause_data_hash, 3);
-
-    let ops: Vec<KernelOp> = ops_a.into_iter().chain(ops_b).chain(ops_c).collect();
-    let claims = vec![
-        clause_claim(&order_a, clause_or_process, clause_data_hash),
-        clause_claim(&order_b, clause_or_process, clause_data_hash),
-        clause_claim(&order_c, clause_or_process, clause_data_hash),
-    ];
-
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
-
-    assert_eq!(events.uses.len(), 3, "three distinct resolved processes");
-    assert_eq!(
-        events.uses.iter().map(|u| u.process_id).collect::<Vec<_>>(),
-        vec![pid(&order_a), pid(&order_b), pid(&order_c)]
-    );
-    assert!(
-        events.uses.iter().all(|u| u.seller == SELLER1),
-        "one seller behind all three"
-    );
-}
-
-/// The counterpart: the SAME buyer through two sellers — each use names its
-/// own seller, whose stake the counter checks on-chain.
-#[test]
-fn distinct_sellers_raise_breadth() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller1 = make_signing_key(SELLER1_KEY);
-    let seller2 = make_signing_key(SELLER2_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order_a, ops_a) =
-        settled_order(&buyer, &seller1, &clause_or_process, &clause_data_hash, 1);
-    let (order_b, ops_b) =
-        settled_order(&buyer, &seller2, &clause_or_process, &clause_data_hash, 2);
-
-    let ops: Vec<KernelOp> = ops_a.into_iter().chain(ops_b).collect();
-    let claims = vec![
-        clause_claim(&order_a, clause_or_process, clause_data_hash),
-        clause_claim(&order_b, clause_or_process, clause_data_hash),
-    ];
-
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
-
-    assert_eq!(events.uses.len(), 2, "two distinct resolved processes");
-    assert_eq!(events.uses[0].seller, address_of(&seller1));
-    assert_eq!(events.uses[1].seller, address_of(&seller2));
-}
-
-// ── The agreement leg ─────────────────────────────────────────────
-
-/// An agreement is credited through the reserved PROVENANCE leaf: its key
-/// is never a leaf key, so the guest reproduces the provenance bytes from
-/// the claimed agreementHash and the processDesignHash the claim carries.
-#[test]
-fn credits_an_agreement_through_the_provenance_leaf() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let composition = keccak256(b"a-composition");
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = UsageClaim {
-        order,
-        clause_or_process: agreement,
-        kind: UsageClaimKind::Agreement {
-            process_design_hash: composition,
-        },
-        inclusion_proof: vec![],
-    };
-
-    let process_id = pid(&claim.order);
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).expect("batch applies");
-
-    assert_eq!(
-        events.uses,
-        vec![BatchUse {
-            clause_or_process: agreement,
-            kind: USAGE_KIND_AGREEMENT,
-            process_id,
-            seller: SELLER1,
-        }],
-        "the agreementHash is credited under kind 2 — never the provenance leaf's key"
-    );
-}
-
-/// The provenance bytes are reproduced from BOTH keys, so a claim naming an
-/// agreementHash the order never committed derives a leaf not in the tree.
-#[test]
-fn rejects_an_agreement_claim_with_the_wrong_agreement_hash() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let composition = keccak256(b"a-composition");
-    let clause_data_hash = provenance_leaf_data_hash(&keccak256(b"an-agreement"), &composition);
-
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = UsageClaim {
-        order,
-        clause_or_process: keccak256(b"another-agreement"),
-        kind: UsageClaimKind::Agreement {
-            process_design_hash: composition,
-        },
-        inclusion_proof: vec![],
-    };
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The processDesignHash half of the bytes binds as tightly: the right
-/// agreementHash under another assembly opens nothing.
-#[test]
-fn rejects_an_agreement_claim_with_the_wrong_process_design_hash() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &keccak256(b"a-composition"));
-
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = UsageClaim {
-        order,
-        clause_or_process: agreement,
-        kind: UsageClaimKind::Agreement {
-            process_design_hash: keccak256(b"a-different-composition"),
-        },
-        inclusion_proof: vec![],
-    };
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// A key other than the format's provenance leaf: the one a prover could
-/// name when the guest took the provenance leaf's key as a batch input
-/// (blind audit F-7). No batch input carries it now.
-fn forged_provenance_key() -> B256 {
-    keccak256(b"figaro-modalities")
-}
-
-/// The agreement leg proves against the guest's own constant: an order
-/// whose agreement carries the provenance bytes under any other key opens
-/// no agreement claim, on the relay's run and on the guest's.
-#[test]
-fn an_agreement_claim_opens_only_under_the_guest_s_provenance_key() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let composition = keccak256(b"a-composition");
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-
-    let (order, ops) = settled_order(
-        &buyer,
-        &seller,
-        &forged_provenance_key(),
-        &clause_data_hash,
-        1,
-    );
-    let claim = UsageClaim {
-        order,
-        clause_or_process: agreement,
-        kind: UsageClaimKind::Agreement {
-            process_design_hash: composition,
-        },
-        inclusion_proof: vec![],
-    };
-    let input = batch(ops, vec![claim], empty_snapshot());
-
-    match run_both_with_state(&input).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("the relay's run: expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-    match guest_input(&input).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("the guest's input: expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The usage hash the chain checks commits the guest's own provenance key,
-/// so a batch the guest proved carries no other key to the counter's
-/// `ProvenanceLeafMismatch`: no batch input names one.
-#[test]
-fn the_usage_hash_commits_the_guest_s_provenance_key() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
-    let input = batch(
-        ops,
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        empty_snapshot(),
-    );
-
-    // Both entries; `run_both` holds the guest's public values to the relay's.
-    let (pv, _, _) = run_both(&input).expect("batch applies");
-    // The hash `FigaroBatchVerifier._hashUsage` derives for this batch, its
-    // preimage written out in the layout `test_usageHash_matchesTheOneUseRustVector`
-    // pins on the Solidity side, with the provenance key as `UsageCounter`
-    // declares it (`keccak256("figaro-agreement-provenance")`, written here
-    // as its literal word).
-    let mut preimage = Vec::new();
-    preimage.push(PERIOD);
-    preimage.extend_from_slice(
-        b256!("26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6").as_slice(),
-    );
-    preimage.extend_from_slice(&1u64.to_be_bytes());
-    preimage.extend_from_slice(clause_or_process.as_slice());
-    preimage.push(0u8); // the clause kind
-    preimage.extend_from_slice(pid(&order).as_slice());
-    preimage.extend_from_slice(SELLER1.as_slice());
-    assert_eq!(
-        pv.usage_accrual_hash,
-        keccak256(&preimage),
-        "the guest commits the format's provenance key"
-    );
-}
-
-// ── The assembly leg ──────────────────────────────────────────────
-
-/// An assembly claim for the order's agreement in agreement 0 of a
-/// two-order-entry assembly: the provenance leaf over both keys, then order
-/// entry 0's leaf under
-/// the processDesignHash.
-fn assembly_claim(
-    order: &Commitment,
-    composition: B256,
-    agreement: B256,
-    entry: B256,
-    membership_proof: Vec<B256>,
-) -> UsageClaim {
-    UsageClaim {
-        order: order.clone(),
-        clause_or_process: composition,
-        kind: UsageClaimKind::Process {
-            agreement_hash: agreement,
-            agreement_content_hash: entry,
-            membership_proof,
-        },
-        inclusion_proof: vec![],
-    }
-}
-
-/// An assembly is credited INDIRECTLY: a processDesignHash is never a leaf key
-/// of an agreement, so the guest proves the reserved PROVENANCE leaf from
-/// both keys, then proves the agreement is an agreement of the assembly's root.
-#[test]
-fn credits_an_assembly_through_the_provenance_leaf_and_its_agreement() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let (composition, entry, membership) = two_slot_assembly(&agreement);
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = assembly_claim(&order, composition, agreement, entry, membership);
-
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).expect("batch applies");
-
-    assert_eq!(events.uses.len(), 1);
-    assert_eq!(
-        events.uses[0].clause_or_process, composition,
-        "the DESIGNER is credited — the processDesignHash, never the provenance leaf's key"
-    );
-    assert_eq!(events.uses[0].kind, USAGE_KIND_PROCESS);
-}
-
-/// The provenance leaf is reproduced, not parsed, so a processDesignHash
-/// that was never committed cannot open the leaf — even with a membership
-/// proof that is valid under the claimed root.
-#[test]
-fn rejects_an_assembly_claim_for_an_uncommitted_assembly() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &keccak256(b"a-composition"));
-    let (claimed, entry, membership) = two_slot_assembly(&agreement);
-
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = assembly_claim(&order, claimed, agreement, entry, membership);
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The agreementHash in the provenance bytes is the order's own: a claim that
-/// names another agreement of the same assembly — a real agreement, its
-/// membership proof valid — opens no provenance leaf.
-#[test]
-fn rejects_an_assembly_claim_naming_another_agreement_s_key() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let (composition, slot0, membership0) = two_slot_assembly(&agreement);
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-
-    // Agreement 1 of the same root, proved by agreement 0's leaf.
-    let other = keccak256(b"the-following-agreement");
-    let slot1 = agreement_content_hash(1, Some("agreement-0"));
-    let leaf0 = single_clause_root(&agreement, &slot0);
-    assert_eq!(membership0.len(), 1);
-    let claim = assembly_claim(&order, composition, other, slot1, vec![leaf0]);
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The membership proof is verified under the CLAIMED processDesignHash: a
-/// proof that opens the agreement under some other assembly's root refuses the
-/// claim exactly as a failed inclusion proof does, though the provenance
-/// leaf itself opens.
-#[test]
-fn rejects_an_assembly_claim_whose_membership_proof_is_under_another_root() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let (composition, entry, _) = two_slot_assembly(&agreement);
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-
-    // Another assembly holding the same agreement in its agreement 0,
-    // beside a different follower: its proof opens the agreement under ITS
-    // root only.
-    let elsewhere = figaro_kernel::kernel::assembly_leaf(
-        &keccak256(b"some-other-agreement"),
-        &agreement_content_hash(1, Some("agreement-0")),
-    );
-    let claim = assembly_claim(&order, composition, agreement, entry, vec![elsewhere]);
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// The agreement's content is bound too: the right agreement with another
-/// agreement's bytes is not a leaf of the root.
-#[test]
-fn rejects_an_assembly_claim_with_the_wrong_slot_content() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let (composition, _, membership) = two_slot_assembly(&agreement);
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-
-    let claim = assembly_claim(
-        &order,
-        composition,
-        agreement,
-        agreement_content_hash(3, None),
-        membership,
-    );
-
-    match run_both_with_state(&batch(ops, vec![claim], empty_snapshot())).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
-}
-
-/// One order, one provenance leaf, two credits: the agreement under kind 2
-/// and the assembly under kind 1, each its own use.
-#[test]
-fn one_provenance_leaf_credits_the_agreement_and_the_assembly_apart() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let agreement = keccak256(b"an-agreement");
-    let (composition, entry, membership) = two_slot_assembly(&agreement);
-    let clause_data_hash = provenance_leaf_data_hash(&agreement, &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-
-    let claims = vec![
-        UsageClaim {
-            order: order.clone(),
-            clause_or_process: agreement,
-            kind: UsageClaimKind::Agreement {
-                process_design_hash: composition,
-            },
-            inclusion_proof: vec![],
-        },
-        assembly_claim(&order, composition, agreement, entry, membership),
-    ];
-
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
-    let mut kinds: Vec<(B256, u8)> = events
-        .uses
-        .iter()
-        .map(|a| (a.clause_or_process, a.kind))
-        .collect();
-    kinds.sort();
-    let mut expected = vec![
-        (agreement, USAGE_KIND_AGREEMENT),
-        (composition, USAGE_KIND_PROCESS),
-    ];
-    expected.sort();
-    assert_eq!(kinds, expected, "one use per (kind, key)");
 }
 
 // ── The hash the verifier re-derives ──────────────────────────────
@@ -930,28 +584,20 @@ fn one_provenance_leaf_credits_the_agreement_and_the_assembly_apart() {
 /// counter re-checks both, and a batch proven for one period must not resolve
 /// into another. Every field of a use is covered too.
 #[test]
-fn the_usage_hash_covers_the_period_and_the_provenance_key() {
-    let uses = vec![BatchUse {
-        clause_or_process: keccak256(b"usage-key"),
-        kind: USAGE_KIND_CLAUSE,
-        process_id: keccak256(b"a-process"),
-        seller: SELLER1,
-    }];
+fn the_usage_hash_covers_the_period_the_provenance_key_and_every_field() {
+    let uses = vec![use_of(
+        keccak256(b"a-process-design"),
+        keccak256(b"a-process"),
+        SELLER1,
+    )];
     let base = compute_usage_accrual_hash(0, &provenance_key(), &uses);
 
-    let mut other_kind = uses.clone();
-    other_kind[0].kind = USAGE_KIND_PROCESS;
+    let mut other_design = uses.clone();
+    other_design[0].process_design_hash = B256::ZERO;
     assert_ne!(
         base,
-        compute_usage_accrual_hash(0, &provenance_key(), &other_kind),
-        "the kind is covered"
-    );
-    let mut agreement_kind = uses.clone();
-    agreement_kind[0].kind = USAGE_KIND_AGREEMENT;
-    assert_ne!(
-        compute_usage_accrual_hash(0, &provenance_key(), &other_kind),
-        compute_usage_accrual_hash(0, &provenance_key(), &agreement_kind),
-        "the agreement kind is its own byte"
+        compute_usage_accrual_hash(0, &provenance_key(), &other_design),
+        "the process design is covered"
     );
     let mut other_process = uses.clone();
     other_process[0].process_id = keccak256(b"another-process");
@@ -967,7 +613,6 @@ fn the_usage_hash_covers_the_period_and_the_provenance_key() {
         compute_usage_accrual_hash(0, &provenance_key(), &other_seller),
         "the seller is covered"
     );
-
     assert_ne!(
         base,
         compute_usage_accrual_hash(1, &provenance_key(), &uses),
@@ -993,131 +638,92 @@ fn the_usage_hash_covers_the_period_and_the_provenance_key() {
 /// `FigaroBatchVerifierTest.test_usageHash_matchesTheRustVector`; if either
 /// layout drifts by a byte, exactly one of the two tests fails and says so.
 ///
-/// The `b"artifact-a"` / `b"artifact-b"` / `b"process-a"` / `b"process-b"`
-/// literals below are OPAQUE PREIMAGE BYTES, not a name for anything — they
-/// are pinned byte-for-byte to the Solidity side of the vector. Renaming them
-/// here without renaming them there (and re-deriving the expected hash)
-/// breaks the lock.
+/// The `b"artifact-a"` / `b"process-a"` / `b"process-b"` literals below are
+/// OPAQUE PREIMAGE BYTES, not a name for anything — they are pinned
+/// byte-for-byte to the Solidity side of the vector. Renaming them here
+/// without renaming them there (and re-deriving the expected hash) breaks the
+/// lock. A first order's use naming a process design, then a seller's use
+/// naming none.
 #[test]
 fn the_usage_hash_matches_the_solidity_vector() {
     let uses = vec![
-        BatchUse {
-            clause_or_process: keccak256(b"artifact-a"),
-            kind: USAGE_KIND_CLAUSE,
-            process_id: keccak256(b"process-a"),
-            seller: address!("0000000000000000000000000000000000000001"),
-        },
-        BatchUse {
-            clause_or_process: keccak256(b"artifact-b"),
-            kind: USAGE_KIND_PROCESS,
-            process_id: keccak256(b"process-b"),
-            seller: address!("0000000000000000000000000000000000000002"),
-        },
+        use_of(
+            keccak256(b"artifact-a"),
+            keccak256(b"process-a"),
+            address!("0000000000000000000000000000000000000001"),
+        ),
+        use_of(
+            B256::ZERO,
+            keccak256(b"process-b"),
+            address!("0000000000000000000000000000000000000002"),
+        ),
     ];
 
     assert_eq!(
         compute_usage_accrual_hash(3, &keccak256(b"prov"), &uses),
-        b256!("85ad8b98ae9586be5384d71b28062ff571fc425be6cc93e5c749853c27c09a7a")
+        b256!("87b4703cc26e95b8a72b5d264756838b8305b7087184deb94f0856f8e7c1fc96")
     );
 }
 
 /// One use, its preimage written out byte by byte: the layout
-/// `period(1) ‖ provenanceLeaf(32) ‖ n(8) ‖ [key(32) ‖ kind(1) ‖ processId(32)
-/// ‖ seller(20)]`, span `41 + 85n` — here 126 bytes.
+/// `period(1) ‖ provenanceLeaf(32) ‖ n(8) ‖ [processDesignHash(32) ‖
+/// processId(32) ‖ seller(20)]`, span `41 + 84n` — here 125 bytes.
+/// `FigaroBatchVerifierTest.test_usageHash_matchesTheOneUseRustVector` pins
+/// the same preimage and hash.
 #[test]
 fn the_one_use_usage_hash_is_its_written_preimage() {
-    let key = keccak256(b"artifact-a");
+    let design = keccak256(b"artifact-a");
     let prov = keccak256(b"prov");
     let process = keccak256(b"process-a");
     let seller = address!("0000000000000000000000000000000000000001");
-    let uses = vec![BatchUse {
-        clause_or_process: key,
-        kind: USAGE_KIND_PROCESS,
-        process_id: process,
-        seller,
-    }];
+    let uses = vec![use_of(design, process, seller)];
 
     let mut preimage = Vec::new();
     preimage.push(3u8);
     preimage.extend_from_slice(prov.as_slice());
     preimage.extend_from_slice(&1u64.to_be_bytes());
-    preimage.extend_from_slice(key.as_slice());
-    preimage.push(1u8);
+    preimage.extend_from_slice(design.as_slice());
     preimage.extend_from_slice(process.as_slice());
     preimage.extend_from_slice(seller.as_slice());
-    assert_eq!(preimage.len(), 41 + 85);
+    assert_eq!(preimage.len(), 41 + 84);
 
     let hash = compute_usage_accrual_hash(3, &prov, &uses);
     assert_eq!(hash, keccak256(&preimage));
     assert_eq!(
         hash,
-        b256!("7651d6b67629ae1203d1ba6085775549de93d0f620dd882fcb62368ebc889130")
+        b256!("870a33d0096a615058d94c1315ebce3e38f3cbe3121c5c29c4cf31d4b35648f5")
     );
 }
 
-/// A registry accepts any bytes32, so a clause key and an assembly key can be
-/// the same word. A clause claim and an assembly claim on that word, from one
-/// process, are two uses under their own kinds — never one merged count.
+/// The usage hash the chain checks commits the guest's own provenance key,
+/// so a batch the guest proved carries no other key to the counter's
+/// `ProvenanceLeafMismatch`: no batch input names one.
 #[test]
-fn a_clause_and_an_assembly_on_the_same_key_accrue_apart() {
+fn the_usage_hash_commits_the_guest_s_provenance_key() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_data_hash = keccak256(b"clause-bytes");
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
+    let input = batch(ops, vec![first_order_claim(&order)], empty_snapshot());
 
-    // A one-order-entry assembly: its root is the agreement's leaf, proved by an
-    // empty membership proof. The same word is also taken as a clause key.
-    let agreement = keccak256(b"an-agreement");
-    let entry = agreement_content_hash(0, None);
-    let shared = figaro_kernel::kernel::assembly_leaf(&agreement, &entry);
-
-    let clause_leaf = single_clause_root(&shared, &clause_data_hash);
-    let provenance_leaf = single_clause_root(
-        &provenance_key(),
-        &provenance_leaf_data_hash(&agreement, &shared),
+    // Both entries; `run_both` holds the guest's public values to the relay's.
+    let (pv, _, _) = run_both(&input).expect("batch applies");
+    // The hash `FigaroBatchVerifier._hashUsage` derives for this batch, its
+    // preimage written out, with the provenance key as `UsageCounter`
+    // declares it (`keccak256("figaro-agreement-provenance")`, written here
+    // as its literal word).
+    let mut preimage = Vec::new();
+    preimage.push(PERIOD);
+    preimage.extend_from_slice(
+        b256!("26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6").as_slice(),
     );
-    let root = sorted_pair(clause_leaf, provenance_leaf);
-
-    let (order, ops) = settled_order_under(&buyer, &seller, root, 1);
-    let claims = vec![
-        UsageClaim {
-            order: order.clone(),
-            clause_or_process: shared,
-            kind: UsageClaimKind::Clause { clause_data_hash },
-            inclusion_proof: vec![provenance_leaf],
-        },
-        UsageClaim {
-            order: order.clone(),
-            clause_or_process: shared,
-            kind: UsageClaimKind::Process {
-                agreement_hash: agreement,
-                agreement_content_hash: entry,
-                membership_proof: vec![],
-            },
-            inclusion_proof: vec![clause_leaf],
-        },
-    ];
-
-    let process_id = pid(&order);
-    let (_, _, events, _) =
-        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
-
+    preimage.extend_from_slice(&1u64.to_be_bytes());
+    preimage.extend_from_slice(process_design().as_slice());
+    preimage.extend_from_slice(pid(&order).as_slice());
+    preimage.extend_from_slice(SELLER1.as_slice());
     assert_eq!(
-        events.uses,
-        vec![
-            BatchUse {
-                clause_or_process: shared,
-                kind: USAGE_KIND_CLAUSE,
-                process_id,
-                seller: SELLER1,
-            },
-            BatchUse {
-                clause_or_process: shared,
-                kind: USAGE_KIND_PROCESS,
-                process_id,
-                seller: SELLER1,
-            },
-        ],
-        "one use per (key, kind)"
+        pv.usage_accrual_hash,
+        keccak256(&preimage),
+        "the guest commits the format's provenance key"
     );
 }
 
@@ -1137,8 +743,6 @@ fn the_empty_usage_hash_is_the_one_the_verifier_derives() {
     );
 }
 
-// ── The state root carries the usage leg ──────────────────────────
-
 // ── Claims move no state ──────────────────────────────────────────
 
 /// A claim moves no state: the root a batch reaches is the one its
@@ -1147,17 +751,10 @@ fn the_empty_usage_hash_is_the_one_the_verifier_derives() {
 fn crediting_usage_leaves_the_state_root_where_the_operations_left_it() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let clause_or_process = clause_key(b"{\"clauseId\":\"figaro-modalities\"}");
-    let clause_data_hash = keccak256(b"clause-bytes");
-
-    let (order, ops) = settled_order(&buyer, &seller, &clause_or_process, &clause_data_hash, 1);
+    let (order, ops) = settled_first_order(&buyer, &seller, 1);
 
     let without = batch(ops.clone(), vec![], empty_snapshot());
-    let with = batch(
-        ops,
-        vec![clause_claim(&order, clause_or_process, clause_data_hash)],
-        empty_snapshot(),
-    );
+    let with = batch(ops, vec![first_order_claim(&order)], empty_snapshot());
 
     let (pv_without, _, _, _) = run_both_with_state(&without).expect("applies");
     let (pv_with, _, _, _) = run_both_with_state(&with).expect("applies");
@@ -1186,7 +783,13 @@ fn provenance_attestation(
 ) -> (BatchInput, B256) {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
-    let (order, mut ops) = settled_order(&buyer, &seller, &provenance_key(), &committed, 7);
+    let (mut orders, mut ops) = settled_process_under(
+        &buyer,
+        &[&seller],
+        format_leaf(&provenance_key(), &committed),
+        7,
+    );
+    let order = orders.remove(0);
     ops.truncate(1); // commit only: attestation is evidence within an open process
 
     let domain = domain_separator(CHAIN_ID, CORE);
@@ -1221,16 +824,14 @@ fn the_guest_s_provenance_leaf_key_is_the_format_s_constant() {
 /// carries bytes that are not the format's reproduction is attested too.
 #[test]
 fn a_provenance_attestation_is_accepted_on_inclusion_alone() {
-    let agreement = keccak256(b"an-agreement");
-    let composition = keccak256(b"a-composition");
     let upper = |w: &B256| -> String { w.iter().map(|b| format!("{b:02X}")).collect() };
     let not_the_reproduction = format!(
         "{{\"agreementHash\":\"0x{}\",\"processDesignHash\":\"0x{}\"}}",
-        upper(&agreement),
-        upper(&composition)
+        upper(&agreement()),
+        upper(&process_design())
     );
     for committed in [
-        provenance_leaf_data_hash(&agreement, &composition),
+        provenance_leaf_data_hash(&agreement(), &process_design()),
         keccak256(not_the_reproduction.as_bytes()),
     ] {
         let content_ref = keccak256(b"the buyer's evidence");
@@ -1254,12 +855,10 @@ fn a_provenance_attestation_is_accepted_on_inclusion_alone() {
 /// agreement.
 #[test]
 fn a_provenance_attestation_of_an_uncommitted_leaf_is_refused() {
-    let agreement = keccak256(b"an-agreement");
-    let composition = keccak256(b"a-composition");
-    let committed = provenance_leaf_data_hash(&agreement, &composition);
+    let committed = provenance_leaf_data_hash(&agreement(), &process_design());
     for other in [
-        provenance_leaf_data_hash(&agreement, &keccak256(b"a-different-composition")),
-        provenance_leaf_data_hash(&keccak256(b"another-agreement"), &composition),
+        provenance_leaf_data_hash(&agreement(), &keccak256(b"a-different-process-design")),
+        provenance_leaf_data_hash(&keccak256(b"another-agreement"), &process_design()),
     ] {
         let witness = AttestationWitness {
             clause_data_hash: other,
@@ -1271,127 +870,4 @@ fn a_provenance_attestation_of_an_uncommitted_leaf_is_refused() {
             other => panic!("expected InvalidInclusionProof, got {other:?}"),
         }
     }
-}
-
-// ── The reserved keys are never registrations ─────────────────────
-
-/// The assembly terms leaf's key, derived here independently of the guest.
-fn terms_key() -> B256 {
-    keccak256(b"figaro-assembly-terms")
-}
-
-fn expect_reserved(input: BatchInput, key: B256) {
-    match run_both_with_state(&input).map(|_| ()) {
-        Err(KernelError::ReservedKeyIsNotARegistration(k)) => assert_eq!(k, key),
-        other => panic!("expected ReservedKeyIsNotARegistration, got {other:?}"),
-    }
-}
-
-#[test]
-fn the_guest_s_terms_leaf_key_is_the_format_s_constant() {
-    assert_eq!(PROCESS_TERMS_LEAF_KEY, terms_key());
-}
-
-/// A Clause claim keyed on the reserved provenance leaf opens under every
-/// agreement that names an assembly — the leaf is there — so the guest
-/// refuses the key itself, whatever registration may exist under it.
-#[test]
-fn a_clause_claim_keyed_on_the_provenance_leaf_is_refused() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    let clause_data_hash =
-        provenance_leaf_data_hash(&keccak256(b"an-agreement"), &keccak256(b"a-composition"));
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = clause_claim(&order, PROVENANCE_LEAF_KEY, clause_data_hash);
-    expect_reserved(
-        batch(ops, vec![claim], empty_snapshot()),
-        PROVENANCE_LEAF_KEY,
-    );
-}
-
-/// Every kind refuses both reserved keys as its claim key, even when the
-/// agreement carries the matching provenance leaf.
-#[test]
-fn every_kind_keyed_on_a_reserved_key_is_refused() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-    for (salt, reserved) in [(1u64, PROVENANCE_LEAF_KEY), (2, terms_key())] {
-        let agreement_clause = provenance_leaf_data_hash(&reserved, &keccak256(b"a-composition"));
-        let (order, ops) =
-            settled_order(&buyer, &seller, &provenance_key(), &agreement_clause, salt);
-        let claim = UsageClaim {
-            order,
-            clause_or_process: reserved,
-            kind: UsageClaimKind::Agreement {
-                process_design_hash: keccak256(b"a-composition"),
-            },
-            inclusion_proof: vec![],
-        };
-        expect_reserved(batch(ops, vec![claim], empty_snapshot()), reserved);
-
-        let assembly_clause = provenance_leaf_data_hash(&keccak256(b"an-agreement"), &reserved);
-        let (order, ops) = settled_order(
-            &buyer,
-            &seller,
-            &provenance_key(),
-            &assembly_clause,
-            salt + 10,
-        );
-        let claim = assembly_claim(
-            &order,
-            reserved,
-            keccak256(b"an-agreement"),
-            agreement_content_hash(0, None),
-            vec![],
-        );
-        expect_reserved(batch(ops, vec![claim], empty_snapshot()), reserved);
-
-        let (order, ops) = settled_order(&buyer, &seller, &reserved, &keccak256(b"s"), salt + 20);
-        let claim = clause_claim(&order, reserved, keccak256(b"s"));
-        expect_reserved(batch(ops, vec![claim], empty_snapshot()), reserved);
-    }
-}
-
-/// The terms leaf is a leaf of the assembly root, so a membership proof of
-/// it opens under the processDesignHash — the guest refuses it as an order
-/// entry by its key, before any proof is read.
-#[test]
-fn an_assembly_claim_passing_the_terms_leaf_as_an_agreement_is_refused() {
-    let buyer = make_signing_key(BUYER_KEY);
-    let seller = make_signing_key(SELLER1_KEY);
-
-    // A root over one agreement and the terms leaf.
-    let agreement = keccak256(b"an-agreement");
-    let entry = agreement_content_hash(0, None);
-    let terms_bytes = keccak256(b"{\"0x01\":{\"law\":\"ch\"}}");
-    let slot_leaf = single_clause_root(&agreement, &entry);
-    let terms_leaf = single_clause_root(&terms_key(), &terms_bytes);
-    let composition = sorted_pair(slot_leaf, terms_leaf);
-
-    // The order's provenance names the terms key as its agreement.
-    let clause_data_hash = provenance_leaf_data_hash(&terms_key(), &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 1);
-    let claim = assembly_claim(
-        &order,
-        composition,
-        terms_key(),
-        terms_bytes,
-        vec![slot_leaf],
-    );
-    expect_reserved(batch(ops, vec![claim], empty_snapshot()), terms_key());
-
-    // And the provenance key as an agreement's agreementHash is refused too.
-    let clause_data_hash = provenance_leaf_data_hash(&PROVENANCE_LEAF_KEY, &composition);
-    let (order, ops) = settled_order(&buyer, &seller, &provenance_key(), &clause_data_hash, 2);
-    let claim = assembly_claim(
-        &order,
-        composition,
-        PROVENANCE_LEAF_KEY,
-        entry,
-        vec![terms_leaf],
-    );
-    expect_reserved(
-        batch(ops, vec![claim], empty_snapshot()),
-        PROVENANCE_LEAF_KEY,
-    );
 }

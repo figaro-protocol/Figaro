@@ -4,7 +4,7 @@ pragma solidity 0.8.26;
 import "forge-std/Test.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @title HalmosMembersRegistry — the state machine the Sybil bound rests on
 ///
@@ -192,6 +192,36 @@ contract HalmosMembersRegistry is Test {
         assertFalse(r.registered(ALICE), "and claiming does not re-register anyone");
     }
 
+    /// `liveSince` is the stake's own start, for every deposit, cooldown and
+    /// pair of instants: set to the block time at `register`, zero exactly
+    /// when the member is not registered, cleared at the request and set
+    /// anew by a second registration. A reader that asks how long a stake has
+    /// stood can then never be given an earlier stake's time.
+    function check_liveSinceIsTheStakesOwnStart(uint96 deposit, uint32 cooldown, uint32 t0, uint32 gap) public {
+        vm.assume(t0 > 0);
+        vm.assume(uint256(t0) + uint256(gap) <= type(uint32).max);
+        MembersRegistry r = new MembersRegistry(deposit, cooldown);
+        vm.deal(ALICE, 2 * uint256(deposit) + 1 ether);
+        assertEq(r.liveSince(ALICE), 0);
+        assertEq(r.registered(ALICE), r.liveSince(ALICE) != 0);
+
+        vm.warp(t0);
+        vm.prank(ALICE);
+        r.register{value: deposit}("ipfs://a");
+        assertEq(r.liveSince(ALICE), t0, "set at register");
+        assertEq(r.registered(ALICE), r.liveSince(ALICE) != 0);
+
+        vm.warp(uint256(t0) + gap);
+        vm.prank(ALICE);
+        r.requestWithdrawal();
+        assertEq(r.liveSince(ALICE), 0, "cleared at the request");
+        assertEq(r.registered(ALICE), r.liveSince(ALICE) != 0);
+
+        vm.prank(ALICE);
+        r.register{value: deposit}("ipfs://a");
+        assertEq(r.liveSince(ALICE), uint256(t0) + gap, "a second stake starts at its own time");
+    }
+
     /// The cooldown cannot be short-circuited: before `releaseAt` the claim
     /// reverts, for every deposit and every cooldown and every instant in
     /// between. (`cooldown > 0` because a zero cooldown is claimable in the
@@ -229,21 +259,24 @@ contract HalmosMembersRegistry is Test {
     function check_theCounterAdmitsUsageExactlyWhileTheStakeIsLive(uint96 deposit, bool leaves) public {
         MembersRegistry members = new MembersRegistry(deposit, 1 days);
         vm.deal(ALICE, uint256(deposit) + 1 ether);
+        // A stake's start is its block time, and zero means none: register
+        // at a time after zero.
+        vm.warp(1_000);
         vm.prank(ALICE);
         members.register{value: deposit}("ipfs://a");
 
         address verifier = address(this);
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = type(uint64).max;
+        // No seasoning, so the stake's being live is the whole gate here;
+        // seasoning is proved in `HalmosUsageCounter`.
         UsageCounter counter = new UsageCounter(
             address(0xC0FFEE),
             address(members),
-            address(new MockClauseOrAssemblyStake()),
-            address(new MockClauseOrAssemblyStake()),
-            address(new MockClauseOrAssemblyStake()),
+            address(new MockProcessDesignStake()),
             verifier,
             1,
-            periods
+            0,
+            0,
+            type(uint32).max
         );
 
         if (leaves) {
@@ -251,14 +284,15 @@ contract HalmosMembersRegistry is Test {
             members.requestWithdrawal();
         }
 
+        bytes32 design = keccak256("a-process-design");
         UsageCounter.BatchUse[] memory uses = new UsageCounter.BatchUse[](1);
-        uses[0] = UsageCounter.BatchUse(keccak256("clauseOrProcess"), 0, keccak256("a-process"), ALICE); // kind 0: a clause
+        uses[0] = UsageCounter.BatchUse(design, keccak256("a-process"), ALICE);
 
         counter.applyBatchAccrual(0, keccak256("figaro-agreement-provenance"), uses);
 
         // THE LINKAGE, in both directions: the counter counts the use if and
         // only if the registry still reports a live stake.
-        (uint64 c,, uint256 score) = counter.accrualOf(0, keccak256("clauseOrProcess"), 0);
+        (uint64 c,, uint256 score) = counter.accrualOf(design, 0);
         bool counted = c == 1;
         assertEq(counted, members.registered(ALICE), "counting tracks `registered` exactly");
         assertEq(counted, !leaves, "and leaving is what turns it off");

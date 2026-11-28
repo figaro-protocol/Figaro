@@ -54,8 +54,9 @@ pragma solidity 0.8.26;
 ///
 ///         WITHDRAW GATE (commits == resolves): the registering wallet should
 ///         not withdraw while processes instantiating the agreement are in
-///         flight. `UsageCounter` counts only resolved, recorded uses, never a
-///         commit, so the in-flight count lives in the indexer (commits without
+///         flight. No contract counts an agreement's uses (the designers'
+///         reserve pays process designs alone), so the in-flight count lives
+///         in the indexer (commits without
 ///         resolution, attributed by each order's decoded provenance) and the
 ///         gate is advisory: the SDK derives it, the frontend offers no
 ///         reclaim while an open trade this wallet witnessed composes it or the gate cannot be read, and `withdrawDeposit` checks none of it.

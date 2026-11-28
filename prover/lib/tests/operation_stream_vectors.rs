@@ -11,7 +11,7 @@
 use alloy_primitives::{Address, B256, U256};
 use figaro_kernel::operation_stream::{encode_operation_stream, wallet_code_attestations};
 use figaro_kernel::types::{
-    AttestationWitness, AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageClaimKind,
+    AttestationWitness, AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageProvenance,
 };
 use serde_json::{json, Value};
 
@@ -58,11 +58,12 @@ fn commitment_json(c: &Commitment) -> Value {
 /// resolved by its buyer's wallet code, with authorizations of 17, 0 and 300
 /// bytes (the length's low byte alone, none, and its high byte); a
 /// claim-bearing stream
-/// whose claims the chain parses and skips; and a stream that carries an
-/// attestation authorized by wallet code in each role (the seller's on an
-/// order of a named process, with 17 bytes; the buyer's on a root order,
-/// whose process id the verifier derives, with none) and an agreement claim
-/// whose inclusion proof has two words.
+/// whose claims the chain parses and skips (one naming no process design,
+/// one naming a process design with a one-word proof); and a stream that
+/// carries an attestation authorized by wallet code in each role (the
+/// seller's on an order of a named process, with 17 bytes; the buyer's on a
+/// root order, whose process id the verifier derives, with none) and a first
+/// order's claim whose provenance proof has two words.
 fn vectors() -> Value {
     let process = B256::repeat_byte(0xAA);
     let root = commitment(1, B256::ZERO, 100);
@@ -70,29 +71,23 @@ fn vectors() -> Value {
     let second = commitment(3, process, 500);
     let claim = UsageClaim {
         order: first.clone(),
-        clause_or_process: B256::repeat_byte(0x80),
-        kind: UsageClaimKind::Clause {
-            clause_data_hash: B256::repeat_byte(0x81),
-        },
-        inclusion_proof: vec![B256::repeat_byte(0x82)],
+        provenance: None,
     };
-    let assembly_claim = UsageClaim {
-        order: second.clone(),
-        clause_or_process: B256::repeat_byte(0x90),
-        kind: UsageClaimKind::Process {
+    let first_order_claim = UsageClaim {
+        order: root.clone(),
+        provenance: Some(UsageProvenance {
             agreement_hash: B256::repeat_byte(0x91),
-            agreement_content_hash: B256::repeat_byte(0x92),
-            membership_proof: vec![B256::repeat_byte(0x93), B256::repeat_byte(0x94)],
-        },
-        inclusion_proof: vec![],
+            process_design_hash: B256::repeat_byte(0x92),
+            inclusion_proof: vec![B256::repeat_byte(0x93)],
+        }),
     };
-    let agreement_claim = UsageClaim {
-        order: second.clone(),
-        clause_or_process: B256::repeat_byte(0xA1),
-        kind: UsageClaimKind::Agreement {
+    let first_order_claim_two_words = UsageClaim {
+        order: root.clone(),
+        provenance: Some(UsageProvenance {
+            agreement_hash: B256::repeat_byte(0xA1),
             process_design_hash: B256::repeat_byte(0xA2),
-        },
-        inclusion_proof: vec![B256::repeat_byte(0xA3), B256::repeat_byte(0xA4)],
+            inclusion_proof: vec![B256::repeat_byte(0xA3), B256::repeat_byte(0xA4)],
+        }),
     };
     let attest_by_wallet_code =
         |role: AttesterRole, target: &Commitment, seed: u8, authorization: Vec<u8>| {
@@ -193,10 +188,10 @@ fn vectors() -> Value {
                 buyer_sig: signature(3),
                 seller_sig: signature(4),
             }],
-            vec![claim, assembly_claim],
+            vec![claim, first_order_claim],
         ),
         (
-            "walletCodeAttestationsAndAnAgreementClaim",
+            "walletCodeAttestationsAndAFirstOrderClaim",
             vec![
                 KernelOp::Commit {
                     commitment: root.clone(),
@@ -211,7 +206,7 @@ fn vectors() -> Value {
                 ),
                 attest_by_wallet_code(AttesterRole::Buyer, &root, 2, vec![]),
             ],
-            vec![agreement_claim],
+            vec![first_order_claim_two_words],
         ),
     ];
     let mut out = Vec::new();

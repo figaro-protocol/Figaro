@@ -136,11 +136,13 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     let agreement_leaf = keccak256(keccak256(leaf_preimage));
 
     let mut operations = Vec::with_capacity(processes * 4);
-    // Designer rewards: a use of the clause for each process this batch resolves. A claim
-    // is proved against the POST-state, which is why an order committed and
-    // resolved inside one batch can still be counted by it. Single-clause
-    // agreement, so the clause leaf IS the checkout hash and the inclusion
-    // proof is empty.
+    // Designer rewards: one usage claim for each process this batch resolves,
+    // through its one order. A claim is proved against the POST-state, which
+    // is why an order committed and resolved inside one batch can still be
+    // counted by it. The single-clause agreement carries no provenance leaf,
+    // so the claim names no process design: the counter counts it under the
+    // attribution it stored, or skips it. A first order's claim naming its
+    // process design is exercised in `tests/guest_program.rs`.
     let mut usage_claims = Vec::with_capacity(processes);
 
     for i in 0..processes {
@@ -217,11 +219,7 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
         });
         usage_claims.push(UsageClaim {
             order: root,
-            clause_or_process: clause_key,
-            kind: UsageClaimKind::Clause {
-                clause_data_hash: re_assert_content_ref,
-            },
-            inclusion_proof: vec![],
+            provenance: None,
         });
     }
 

@@ -57,7 +57,6 @@ function executors(submitAttestation: CapabilityExecutorDeps["submitAttestation"
         processAgreements: new Map(),
         resolveProcess: unused,
         fetchUsageClaimContext: unused,
-        readAssembly: unused,
         simulateUsage: unused,
         recordUsage: unused,
         submitAttestation,

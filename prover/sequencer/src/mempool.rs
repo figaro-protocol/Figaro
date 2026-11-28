@@ -455,14 +455,14 @@ impl Mempool {
     /// Claims are SUBMITTED, never derived here — exactly as attestation
     /// witnesses are. The sequencer holds no agreements: it sees commitment
     /// structs, whose `checkout_hash` is a root, not the clauses. Whoever
-    /// holds the agreement (the author of the clause or assembly, typically,
-    /// since this is how their work gets counted) supplies the clause
-    /// fingerprint and the
+    /// holds the agreement (a party, or the designer of the process design,
+    /// since this is how a designer's work gets counted) supplies, for a
+    /// process's first order, the provenance leaf's two keys and its
     /// inclusion proof. Nothing is trusted either way — the guest re-proves
     /// resolution and inclusion, and the counter enforces the reward's own
     /// gates on chain.
     ///
-    /// Only the two cheap stateless checks run here; everything else is
+    /// Only the cheap stateless checks run here; everything else is
     /// state-dependent and belongs to the proof.
     ///
     /// Idempotent within the pending window (keyed by the claim's canonical
@@ -470,15 +470,22 @@ impl Mempool {
     /// nothing. Bounded by `max_pending_usage` with the same
     /// evict-the-newcomer policy as ops.
     pub async fn submit_usage_claim(&self, claim: UsageClaim) -> Result<usize, SubmitError> {
-        if claim.clause_or_process == alloy_primitives::B256::ZERO {
-            return Err(SubmitError::Invalid(
-                "usage claim clause-or-assembly is zero".to_string(),
-            ));
-        }
         if claim.order.checkout_hash == alloy_primitives::B256::ZERO {
             return Err(SubmitError::Invalid(
                 "usage claim order carries no checkout hash".to_string(),
             ));
+        }
+        if let Some(p) = &claim.provenance {
+            if claim.order.process_id != alloy_primitives::B256::ZERO {
+                return Err(SubmitError::Invalid(
+                    "a usage claim names a process design only through its process's first order (signed processId zero)".to_string(),
+                ));
+            }
+            if p.process_design_hash == alloy_primitives::B256::ZERO {
+                return Err(SubmitError::Invalid(
+                    "a usage claim's provenance names a zero process design".to_string(),
+                ));
+            }
         }
         let key = claim_key(&claim);
         let mut inner = self.inner.lock().await;

@@ -10,7 +10,7 @@ import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @notice An agreement's topology leaf does not open as a clause leaf.
 ///
@@ -26,9 +26,11 @@ import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.
 ///         What it proves: `AttestationCoordinator` refuses an attestation, by
 ///         buyer or seller, that names the topology leaf's position under the
 ///         topology domain as its clause key, or under a fuzzed key, with a
-///         fuzzed `clauseDataHash`; `UsageCounter.recordClauseUsage` refuses
-///         the same once the order resolves. The clause leaf of the same order
-///         opens in both, so the refusal is the leaf's shape and nothing else.
+///         fuzzed `clauseDataHash`; the clause leaf of the same order opens
+///         there, so the refusal is the leaf's shape and nothing else.
+///         `UsageCounter.recordUse` opens only the provenance leaf, whose key is
+///         its constant: once the order resolves, it refuses the topology
+///         leaf's proof, and the clause leaf's, under any two keys.
 ///
 ///         What it does not prove: a fuzz test samples the inputs; it shows no
 ///         sampled (key, hash) pair opens the leaf, not that none exists. That
@@ -89,12 +91,11 @@ contract TopologyLeafNeverOpensTest is Test {
         MembersRegistry members = new MembersRegistry(0, 0);
         vm.prank(seller);
         members.register("ipfs://seller");
-        MockClauseOrAssemblyStake stake = new MockClauseOrAssemblyStake();
+        MockProcessDesignStake stake = new MockProcessDesignStake();
         uint64[] memory periods = new uint64[](1);
         periods[0] = P0_END;
-        counter = new UsageCounter(
-            address(core), address(members), address(stake), address(stake), address(stake), address(0xBA7C), 1, periods
-        );
+        counter =
+            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 1, 0, 0, periods[0]);
         vm.warp(P0_END - 1000);
 
         bytes32[] memory follows = new bytes32[](1);
@@ -203,27 +204,24 @@ contract TopologyLeafNeverOpensTest is Test {
         _expectCoordinatorRefuses(clauseId, clauseDataHash);
     }
 
-    /// Once the order resolves, its clause leaf counts in the counter.
-    function test_theClauseLeafOfTheSameOrderCountsOnceResolved() public {
-        _resolve();
-        counter.recordClauseUsage(order, CLAUSE_KEY, keccak256(CLAUSE_DATA), clauseProof);
-        (uint64 count,,) = counter.accrualOf(0, CLAUSE_KEY, 0);
-        assertEq(count, 1, "the clause counts once");
-    }
-
-    /// Once the order resolves, no sampled data hash under the topology
-    /// domain opens the topology leaf in the counter.
-    function testFuzz_theCounterRefusesTheTopologyLeafUnderItsDomain(bytes32 clauseDataHash) public {
+    /// Once the order resolves, the topology leaf's proof opens no
+    /// provenance leaf in the counter, under any sampled pair of keys.
+    function testFuzz_theCounterRefusesTheTopologyLeafUnderAnyKeys(bytes32 agreementHash, bytes32 processDesignHash)
+        public
+    {
+        vm.assume(processDesignHash != bytes32(0));
         _resolve();
         vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordClauseUsage(order, TOPOLOGY_LEAF_DOMAIN, clauseDataHash, topologyProof);
+        counter.recordUse(order, agreementHash, processDesignHash, topologyProof);
     }
 
-    /// Once the order resolves, no sampled clause key and data hash opens
-    /// the topology leaf in the counter.
-    function testFuzz_theCounterRefusesTheTopologyLeafUnderAnyKey(bytes32 clauseId, bytes32 clauseDataHash) public {
+    /// Nor does the clause leaf's proof: the counter opens no clause leaf.
+    function testFuzz_theCounterRefusesTheClauseLeafUnderAnyKeys(bytes32 agreementHash, bytes32 processDesignHash)
+        public
+    {
+        vm.assume(processDesignHash != bytes32(0));
         _resolve();
         vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordClauseUsage(order, clauseId, clauseDataHash, topologyProof);
+        counter.recordUse(order, agreementHash, processDesignHash, clauseProof);
     }
 }

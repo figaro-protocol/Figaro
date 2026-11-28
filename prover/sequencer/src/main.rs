@@ -96,13 +96,11 @@ async fn main() {
     // The RPGF counter the batch accrual is written to. Unset (zero) means
     // this sequencer credits no usage — trade still resolves.
     let usage_counter_addr: Address = env_address("USAGE_COUNTER_ADDRESS");
-    // The four registries the usage-claim pre-filter reads. Unset (zero)
-    // with a counter configured, a claim of that registry's kind is dropped
-    // at the pre-filter; the counter's own gates plus the verifier's
-    // try/catch remain the backstop.
-    let clause_registry_addr: Address = env_address("CLAUSE_REGISTRY_ADDRESS");
+    // The two registries the usage-claim pre-filter reads, the ones the
+    // counter reads: process designs and members. Unset (zero) with a
+    // counter configured, every claim is dropped at the pre-filter; the
+    // counter's own gates plus the verifier's try/catch remain the backstop.
     let process_registry_addr: Address = env_address("PROCESS_REGISTRY_ADDRESS");
-    let agreement_registry_addr: Address = env_address("AGREEMENT_REGISTRY_ADDRESS");
     let members_registry_addr: Address = env_address("MEMBERS_REGISTRY_ADDRESS");
     let verifying_contract: Address = env_address("FIGARO_CORE_ADDRESS");
     let verifying_contract =
@@ -337,9 +335,7 @@ async fn main() {
         rpc_url: rpc_url.clone(),
         verifier_address: verifier_addr,
         usage_counter_address: usage_counter_addr,
-        clause_registry_address: clause_registry_addr,
         process_registry_address: process_registry_addr,
-        agreement_registry_address: agreement_registry_addr,
         members_registry_address: members_registry_addr,
         private_key,
     };
@@ -526,12 +522,13 @@ async fn batch_loop(
         let usage_claims = mempool.drain_usage().await;
 
         // Pre-filter usage claims against live chain state so a claim the
-        // counter would not count (a clause or assembly with no live
-        // registration, an unstaked seller, a seller of a process already counted) never
-        // enters a proof. The counter's own gates remain the on-chain backstop
-        // for the residual race (a seller unstaking after this read).
+        // counter would not count (a process not attributed, a process design
+        // or a seller not live or not seasoned at the chain's clock, a process
+        // counted in an earlier period, a seller of a process already counted)
+        // never enters a proof. The counter's own gates remain the on-chain
+        // backstop for the residual race (a seller unstaking after this read).
         let (usage_claims, dropped_claims) =
-            submitter::filter_usage_claims(&submitter_config, usage_claims).await;
+            submitter::filter_usage_claims(&submitter_config, usage_claims, timestamp).await;
         api::record_dropped_claims(
             &failures,
             &dropped_claims,
@@ -774,7 +771,7 @@ async fn batch_loop(
         // The claims against every operation drained: a claim that credits
         // no order the batch resolves, in any order, is poison and is dropped
         // (the guest would abort the whole proof on it). A second claim of a
-        // (kind, key, process, seller) the batch already carries would not abort it —
+        // (process, seller) the batch already carries would not abort it —
         // the guest gives it no use of its own — and is dropped too, so the
         // batch carries no stream bytes for nothing. A claim stranded by the
         // cut below is another matter, and waits.

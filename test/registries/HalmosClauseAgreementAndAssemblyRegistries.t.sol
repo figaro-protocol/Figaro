@@ -17,9 +17,10 @@ import {AgreementRegistry} from "src/registries/AgreementRegistry.sol";
 ///         to recycle, because a withdrawn key can never be re-registered by
 ///         anyone (`AlreadyRegistered` / `ProcessAlreadyRegistered` /
 ///         `AgreementAlreadyRegistered` guard the key forever, not just the
-///         wallet that staked it). `RpgfMinter._isAuthor` reads this machine
-///         directly at CLAIM time — `depositOf[key].withdrawn == false` for a
-///         clause, `bindings[key].depositWithdrawn == false` for an assembly
+///         wallet that staked it). `RpgfMinter._isDesigner` reads the process
+///         registry's machine directly at CLAIM time —
+///         `bindings[key].depositWithdrawn == false` for a process design; the
+///         clause and agreement registries hold the same machine as a listing
 ///         and for an agreement — with no timestamp and no snapshot. These
 ///         properties are those assumptions, proved symbolically:
 ///
@@ -41,7 +42,7 @@ import {AgreementRegistry} from "src/registries/AgreementRegistry.sol";
 ///           P3  withdrawal is one-shot     — a second withdraw for an
 ///                                            already-withdrawn key cannot
 ///                                            move ETH, for any caller.
-///           P4  withdrawal ends            — the exact bit `_isAuthor`
+///           P4  withdrawal ends            — the exact bit `_isDesigner`
 ///               eligibility, permanently     reads flips to "not eligible"
 ///                                            at withdraw and no reachable
 ///                                            call sequence (re-registration
@@ -61,7 +62,7 @@ import {AgreementRegistry} from "src/registries/AgreementRegistry.sol";
 ///
 /// @dev    WHAT THIS DOES NOT PROVE: that the stake is priced correctly, or
 ///         anything about `RpgfMinter`'s reward arithmetic. It proves the three
-///         registries `_isAuthor` reads are the machine the eligibility
+///         registries hold the machine the eligibility
 ///         sentence above describes. Companion: `HalmosMembersRegistry.t.sol`
 ///         (the cooldown-bearing sibling; `reference_halmos_operations`
 ///         memory has the run recipe).
@@ -196,8 +197,8 @@ contract HalmosClauseRegistry is Test {
 
     // ── P4: withdrawal ends eligibility, permanently ────────────────
 
-    /// `depositOf(key).withdrawn` — the EXACT bit `RpgfMinter._isAuthor`
-    /// reads at claim time — flips true at withdraw and no reachable call
+    /// `depositOf(key).withdrawn` — the bit of the same machine that
+    /// `RpgfMinter._isDesigner` reads at claim time in the process registry — flips true at withdraw and no reachable call
     /// sequence afterward (a re-registration attempt, a second withdrawal
     /// attempt, from any caller) ever restores it.
     function check_withdrawalEndsEligibility_andNothingRestoresIt(

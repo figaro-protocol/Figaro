@@ -27,7 +27,6 @@ import {
     createPublicClient,
     createTestClient,
     createWalletClient,
-    encodePacked,
     hashTypedData,
     http,
     keccak256,
@@ -46,10 +45,9 @@ import * as path from "node:path";
 import {
     BATCH_VERIFIER_ABI,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_CLAUSE,
     buildCommitment,
     buildDomain,
-    buildUsageClaims,
+    buildUsageClaim,
     calculateBonds,
     computeCheckoutHash,
     computeDeadline,
@@ -96,9 +94,13 @@ const sellerAccount = privateKeyToAccount(SELLER_KEY);
 const CLAUSE_DATA = `{"modality":"delivery"}`;
 const PAYMENT = 100n * 10n ** 18n;
 
-/** Period 0 ends this long after the counter's deployment, period 1 a day later. */
-const PERIOD_0_AFTER = 2n * 3600n;
-const PERIOD_1_AFTER = PERIOD_0_AFTER + 24n * 3600n;
+/** Every period's length: period 0 ends this long after the counter's deployment. */
+const PERIOD_LENGTH = 2n * 3600n;
+
+/** The process design the process instantiates, registered by the harness,
+ *  and the registered agreement its provenance leaf names beside it. */
+const PROCESS_DESIGN = keccak256(stringToHex("accrual-skip-process-design"));
+const AGREEMENT_HASH = keccak256(stringToHex("accrual-skip-agreement"));
 
 async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
@@ -136,26 +138,28 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
 
     const specJson = loadSpecJson("figaro-modalities");
     const clauseKey = keccak256(stringToHex(specJson));
-    const clauseLeaf = keccak256(
-        keccak256(encodePacked(["bytes32", "bytes32"], [clauseKey, keccak256(stringToHex(CLAUSE_DATA))])),
-    );
+    // The first order's agreement: the clause and the provenance leaf naming
+    // the process design.
+    const agreement: Agreement = {
+        version: "a1",
+        buyer: buyerAccount.address,
+        seller: sellerAccount.address,
+        clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
+        provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: PROCESS_DESIGN },
+    };
+    const checkoutHash = computeCheckoutHash(agreement);
     const bonds = calculateBonds(PAYMENT, PAYMENT);
 
     beforeAll(async () => {
         anvil = spawn("anvil", ["--port", String(ANVIL_PORT), "--silent"], { stdio: "ignore" });
         if (!(await waitForRpc(RPC_URL, 30_000))) throw new Error(`anvil did not start on ${RPC_URL}`);
 
-        const stack = await deployBatchStack(
-            publicClient,
-            deployerWallet,
-            { specJson, clauseKey },
-            [PERIOD_0_AFTER, PERIOD_1_AFTER],
-        );
+        const stack = await deployBatchStack(publicClient, deployerWallet, PROCESS_DESIGN, PERIOD_LENGTH);
         tokenAddress = stack.tokenAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
         usageCounterAddress = stack.usageCounterAddress;
 
-        // The counter counts a use only while its seller holds a live stake.
+        // The counter counts a seller only while it holds a live member stake.
         await sellerWallet
             .writeContract({
                 address: stack.membersAddress,
@@ -212,7 +216,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
                 token: tokenAddress,
                 payment: PAYMENT,
                 runningTotal: PAYMENT,
-                checkoutHash: clauseLeaf,
+                checkoutHash,
                 salt: 7n,
                 commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
             },
@@ -230,7 +234,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         // The chain's clock is moved to ten minutes before period 0 ends, and
         // the chain stops mining, so the relay's batch transaction waits in the mempool.
         const period0End = (await publicClient.readContract({
-            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "periodEnd", args: [0n],
+            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "periodEnd", args: [0],
         })) as bigint;
         const assembleAt = period0End - 600n;
         expect(await readChainTimestamp(publicClient)).toBeLessThan(assembleAt);
@@ -241,15 +245,9 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         })).toBe(0);
         await testClient.setAutomine(false);
 
-        const agreement: Agreement = {
-            version: "a1",
-            buyer: buyerAccount.address,
-            seller: sellerAccount.address,
-            clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
-        };
-        expect(computeCheckoutHash(agreement)).toBe(clauseLeaf);
-        const claims = buildUsageClaims(commitment, agreement, await fetchUsageClaimContext(publicClient, usageCounterAddress));
-        expect(claims).toHaveLength(1);
+        // The process's first order names its process design.
+        const claim = buildUsageClaim(commitment, agreement, await fetchUsageClaimContext(publicClient, usageCounterAddress));
+        expect(claim.provenance?.process_design_hash).toBe(PROCESS_DESIGN);
         await relayClient.submitResolve(
             processId,
             commitment.runningTotal,
@@ -261,7 +259,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
                 message: { processId, runningTotal: commitment.runningTotal },
             }),
         );
-        expect((await relayClient.submitUsageClaim(claims[0])).pending).toBe(1);
+        expect((await relayClient.submitUsageClaim(claim)).pending).toBe(1);
 
         // The batch transaction reaches the mempool; it is mined one second after period
         // 0 ends, so the counter, asked for period 0, refuses the call whole.
@@ -287,7 +285,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         })).toBe(3n * PAYMENT);
         const accrual = async (period: number) => (await publicClient.readContract({
             address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "accrualOf",
-            args: [USAGE_KIND_CLAUSE, clauseKey, period],
+            args: [PROCESS_DESIGN, period],
         })) as readonly [bigint, bigint, bigint];
         expect(await accrual(0), "batch 2 counted nothing in period 0").toEqual([0n, 0n, 0n]);
         expect(await accrual(1), "nor in period 1").toEqual([0n, 0n, 0n]);
@@ -299,8 +297,8 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         expect(skipped[0].batchId).toBe(2n);
         expect(skipped[0].carried.period).toBe(0);
         expect(skipped[0].carried.claims).toHaveLength(1);
-        expect(skipped[0].carried.claims[0].clause_or_process.toLowerCase()).toBe(clauseKey.toLowerCase());
-        expect(skipped[0].carried.uses.map((u) => u.processId.toLowerCase())).toEqual([processId.toLowerCase()]);
+        expect(skipped[0].carried.claims[0].provenance?.process_design_hash).toBe(PROCESS_DESIGN);
+        expect(skipped[0].carried.uses.map((u) => [u.processDesignHash, u.processId.toLowerCase()])).toEqual([[PROCESS_DESIGN, processId.toLowerCase()]]);
 
         // ── Batch 3: the claim sent again, without the agreement ────────────
         expect(await publicClient.readContract({
@@ -311,7 +309,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
 
         // THE CHAIN FACT: the counter's own storage holds the use in period 1.
         const counted = await accrual(1);
-        expect(counted[0], "one use: the one seller of the one resolved process").toBe(1n);
+        expect(counted[0], "one use: the one resolved process").toBe(1n);
         expect(counted[1], "one distinct staked seller").toBe(1n);
         expect(counted[2], "and it is scored").toBeGreaterThan(0n);
         expect(await accrual(0), "period 0 stays as it closed").toEqual([0n, 0n, 0n]);

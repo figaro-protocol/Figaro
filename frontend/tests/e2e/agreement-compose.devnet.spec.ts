@@ -32,9 +32,6 @@ import {
     ERC20_ABI,
     MEMBERS_REGISTRY_ABI,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_AGREEMENT,
-    USAGE_KIND_PROCESS,
-    USAGE_KIND_CLAUSE,
     agreementHashOf,
     calculateBonds,
     generateSalt,
@@ -225,22 +222,28 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         }));
         expect(resolved.status, 'the buyer resolves the process').toBe('success');
 
-        // ── RECORD usage (permissionless) and read every kind back. ──
+        // ── RECORD usage (permissionless) and read the attribution back. ──
+        // The process is one use of the process design its first order names;
+        // each seller is counted, or deferred while its member stake has not
+        // stood the counter's seasoning time.
         const report = await recordProcessUsage(buyerWallet, publicClient as never, usageCounter, orders.map((o) => ({
-            commitment: o.commitment, agreement: o.agreement, assembly: anchored!.hydrated.assembly,
+            commitment: o.commitment, agreement: o.agreement,
         })));
-        expect(report.failures, 'every usage leg lands').toEqual([]);
+        expect(report.failures, 'every usage call lands').toEqual([]);
+        expect(report.attributed?.toLowerCase(), 'the first order attributes the process').toBe(anchored!.processDesignHash.toLowerCase());
+        const sellers = new Set(orders.map((o) => o.commitment.seller.toLowerCase()));
+        expect(new Set([...report.recorded, ...report.deferred.map((d) => d.seller)].map((a) => a.toLowerCase())), 'each seller is counted or deferred')
+            .toEqual(sellers);
+        const attributed = await publicClient.getContractEvents({
+            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed', args: { processId }, fromBlock: resolved.blockNumber,
+        });
+        expect(attributed.map((e) => (e.args.processDesignHash as string).toLowerCase()), 'the counter attributes the process to its process design')
+            .toEqual([anchored!.processDesignHash.toLowerCase()]);
         const recorded = await publicClient.getContractEvents({
             address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', args: { processId }, fromBlock: resolved.blockNumber,
         });
-        const keysOf = (kind: number) => recorded
-            .filter((e) => Number(e.args.kind) === kind)
-            .map((e) => (e.args.clauseOrProcess as string).toLowerCase());
-        expect(keysOf(USAGE_KIND_CLAUSE), 'the probe clause is recorded under the clause kind').toContain(probeKey.toLowerCase());
-        expect(keysOf(USAGE_KIND_AGREEMENT).sort(), 'both registered agreements are recorded under the agreement kind')
-            .toEqual([registeredKey.toLowerCase(), subAgreement!.agreementHash.toLowerCase()].sort());
-        expect(keysOf(USAGE_KIND_PROCESS), 'the assembly is recorded under the assembly kind')
-            .toEqual([anchored!.processDesignHash.toLowerCase()]);
+        expect(recorded.map((e) => (e.args.seller as string).toLowerCase()).sort(), 'the counter counts the sellers the report says it counted')
+            .toEqual(report.recorded.map((a) => a.toLowerCase()).sort());
     });
     test('a designer registers an agreement on its own from the drawer, and any assembly can bind it', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });

@@ -41,13 +41,12 @@ library BatchHashes {
         return keccak256(packed);
     }
 
-    /// @dev period(1) ‖ provenanceLeaf(32) ‖ len(8) ‖ [key(32) ‖ kind(1) ‖ processId(32) ‖ seller(20)]*.
+    /// @dev period(1) ‖ provenanceLeaf(32) ‖ len(8) ‖ [processDesignHash(32) ‖ processId(32) ‖ seller(20)]*.
     function usage(FigaroBatchVerifier.BatchUsageData memory u) internal pure returns (bytes32) {
         bytes memory packed = abi.encodePacked(u.period, u.provenanceLeaf, uint64(u.uses.length));
         for (uint256 i = 0; i < u.uses.length; i++) {
             packed = bytes.concat(
-                packed,
-                abi.encodePacked(u.uses[i].clauseOrProcess, u.uses[i].kind, u.uses[i].processId, u.uses[i].seller)
+                packed, abi.encodePacked(u.uses[i].processDesignHash, u.uses[i].processId, u.uses[i].seller)
             );
         }
         return keccak256(packed);

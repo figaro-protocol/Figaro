@@ -1,7 +1,8 @@
 /**
  * `/rewards` with no wallet. The periods are public: `useRpgfRewards` reads
- * `periodCount`, each period's budget, minted figure, closed flag and total
- * score whatever the address, so each period shows with no address at all.
+ * each period's budget, allocation, ceiling, carry, minted figure, closed flag
+ * and total score whatever the address, so each period shows with no address
+ * at all.
  * One address's part (its accrual, `claimable`, `claimed`) is read only for
  * the connected wallet or the one `?wallet=` names; with neither, the hook
  * returns defaults for it (`claimable` 0, `claimed` false), and the page shows
@@ -17,7 +18,7 @@ import type { RpgfPeriodState } from "@/lib/rewards/useRpgfRewards";
 
 const NAMED = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const OTHER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc" as const;
-const CLAUSE = `0x${"ab".repeat(32)}` as const;
+const DESIGN = `0x${"ab".repeat(32)}` as const;
 
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
@@ -38,7 +39,6 @@ vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({
     useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/rewards/useRpgfRewards", () => ({
     useRpgfRewards: (subject: `0x${string}` | undefined) => ({
         available: true, account: subject, claim: async () => undefined, refresh: () => undefined, read: m.read,
@@ -51,25 +51,30 @@ vi.mock("@/hooks/useTokenBalance", () => ({
 
 import { RewardsView } from "@/app/(app)/rewards/_components/RewardsView";
 
+const MINTER = { ceiling: 10n ** 16n, openingCeiling: 10n ** 16n, carry: 6n * 10n ** 20n, finalizedThrough: 1, maxRelease: 10n ** 25n, scheduledPeriods: 18 };
+
 /** A closed period as the hook returns it with no address: the public reads, and the defaults. */
 const CLOSED_NO_ADDRESS: RpgfPeriodState = {
     periodId: 0, amount: 10n ** 21n, minted: 3n * 10n ** 18n, periodClosed: true, totalScore: 42n,
     periodEnd: { status: "present", value: 1_900_000_000n },
+    finalized: true, allocation: 4n * 10n ** 20n,
+    ceiling: { status: "present", value: 10n ** 16n }, carry: { status: "present", value: 6n * 10n ** 20n },
     claimable: 0n, claimed: false, myScore: 0n, accruals: [],
 };
 const ACCRUING: RpgfPeriodState = {
     ...CLOSED_NO_ADDRESS, periodId: 1, periodClosed: false, minted: 0n, totalScore: 7n,
     periodEnd: { status: "present", value: 1_931_536_000n },
+    finalized: false, ceiling: { status: "absent" },
 };
 /** The same closed period read for an address that accrued in it. */
 const CLOSED_FOR_ADDRESS: RpgfPeriodState = {
     ...CLOSED_NO_ADDRESS,
-    accruals: [{ clauseOrProcess: CLAUSE, kind: 0, label: "clause 0xabab", family: "clause", c: 1n, d: 1n, score: 3n, claimed: false }],
+    accruals: [{ processDesignHash: DESIGN, label: "0xabababab", c: 1n, d: 3n, score: 3n, claimed: false }],
     myScore: 3n, claimable: 5n * 10n ** 18n,
 };
 
 function periodsRead(periods: RpgfPeriodState[], memberLive: boolean | null = null) {
-    m.read = { status: "present", value: { periods, memberLive } };
+    m.read = { status: "present", value: { periods, memberLive, genesis: 0n, minter: MINTER, seller: null } };
 }
 
 beforeEach(() => {
@@ -87,6 +92,15 @@ describe("/rewards — no wallet and no address named, the periods read present"
         expect(screen.getByTestId("period-total-score-0").textContent).toMatch(/minted so far 3 FLORIN/);
         expect(screen.getByTestId("period-status-0").textContent).toBe("closed");
         expect(screen.getByTestId("period-status-1").textContent).toBe("accruing");
+    });
+
+    it("no wallet: each period's allocation and ceiling, the minter's present ceiling and carry, and a ceiling that did not read is left out", () => {
+        render(<RewardsView />);
+        expect(screen.getByTestId("period-allocation-0").textContent).toBe(
+            "Allocated: 400 FLORIN · ceiling 10000 FLORIN per unit of score · rolls on 600 FLORIN");
+        expect(screen.getByTestId("period-allocation-1").textContent).toBe(
+            "Allocated if it were allocated now: 400 FLORIN · rolls on 600 FLORIN");
+        expect(screen.getByTestId("minter-state").textContent).toMatch(/Present ceiling: 10000 FLORIN per unit of score · carried into the next period to allocate: 600 FLORIN · periods allocated: 1/);
     });
 
     it("no wallet: the period accruing shows when it ends, by the chain's clock", () => {
@@ -128,7 +142,7 @@ describe("/rewards — the claim is the connected wallet's, for the address show
         periodsRead([CLOSED_FOR_ADDRESS], true);
         render(<RewardsView />);
         expect(screen.getByTestId("period-status-0").textContent).toBe("claimable");
-        expect(screen.getByTestId("period-accruals-0").textContent).toMatch(/This address's clauses/);
+        expect(screen.getByTestId("period-accruals-0").textContent).toMatch(/This address's process designs/);
         expect(screen.getByTestId("period-claimable-0").textContent).toMatch(/5 FLORIN/);
         expect(screen.getByTestId("florin-balance").textContent).toMatch(/This address's florin balance: 9/);
         expect(screen.queryByTestId("claim-0")).toBeNull();

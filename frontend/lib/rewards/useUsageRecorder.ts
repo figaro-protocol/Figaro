@@ -1,26 +1,25 @@
 "use client";
 
 /**
- * useUsageRecorder — the usage-recording writes to `UsageCounter`,
- * a contract of the designer rewards (`lib/rewards/`), never of the Core.
+ * useUsageRecorder — the usage-recording write to `UsageCounter`, a contract
+ * of the designer rewards (`lib/rewards/`), never of the Core.
  *
- * The three calls — a clause, a registered agreement, an assembly — are
- * PERMISSIONLESS by design: UsageCounter re-verifies every fact from state
- * the chain already holds (order RESOLVED + merkle proof against the signed
- * checkoutHash; for an assembly, the agreement's membership under its
- * assembly root too), so nothing about the caller is trusted.
- * The resolve capability plans these before the buyer resolves
- * (`planUsageRecords`, from the counter's own facts read by
- * `fetchClaimContext`) and sends them right after — count usage when it
- * happens.
+ * `recordUse` is PERMISSIONLESS by design: UsageCounter re-verifies every
+ * fact from state the chain already holds (order RESOLVED; for a process's
+ * first order, the provenance leaf's merkle proof against the signed
+ * checkoutHash), so nothing about the caller is trusted. The resolve
+ * capability plans these before the buyer resolves (`planUsageRecords`, from
+ * the counter's own fact read by `fetchClaimContext`) and sends them right
+ * after — count usage when it happens.
  *
- * A write can meet the counter's reverts — `AlreadyCounted` (the key was
- * counted for this order's seller in this process already) and
- * `SellerNotStaked` (the live-stake gate) among them. The plan repeats no
- * (key, seller); each planned write is then
- * SIMULATED here first and sent only if the simulation passes, so no revert
- * is ever sent — the wallet signs only writes the counter accepts. Anyone can
- * redo a missed one.
+ * A write can meet the counter's reverts — `AlreadyCounted` (the seller was
+ * counted for this process already), `SellerNotStaked`, `SellerNotSeasoned`
+ * and `ProcessDesignNotSeasoned` (the stake and seasoning gates) among them.
+ * The plan repeats no seller; each planned write is then SIMULATED here first
+ * and sent only if the simulation passes, so no revert is ever sent — the
+ * wallet signs only writes the counter accepts. The first order's write
+ * passes even when a seasoning gate refuses its count: the counter keeps its
+ * attribution and does not revert. Anyone can send a missed one later.
  */
 
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
@@ -31,41 +30,16 @@ import { simulateWrite, simulateWriteVerify, type ContractCall } from "@/lib/sha
 
 type Hex = `0x${string}`;
 
-/** One usage write, by the family it credits — the counter's three entry
- *  points. `proof` is the provenance leaf's (agreement, assembly) or the
- *  clause leaf's (clause) sorted-pair proof under the order's checkoutHash. */
-export type UsageWrite =
-    | {
-          kind: "clause";
-          order: Commitment;
-          /** The clause key the clause carries. */
-          key: Hex;
-          /** The clause FINGERPRINT — only it reaches calldata, never the
-           *  plaintext, so a private clause stays off-chain. */
-          clauseDataHash: Hex;
-          proof: readonly Hex[];
-      }
-    | {
-          kind: "agreement";
-          order: Commitment;
-          /** The registered agreement's hash (`AgreementRegistry`). */
-          key: Hex;
-          /** The assembly root the provenance leaf names beside it. */
-          processDesignHash: Hex;
-          proof: readonly Hex[];
-      }
-    | {
-          kind: "assembly";
-          order: Commitment;
-          /** The assembly's processDesignHash. */
-          key: Hex;
-          /** The agreement's agreement hash and the hash of its entry bytes. */
-          agreementHash: Hex;
-          agreementContentHash: Hex;
-          proof: readonly Hex[];
-          /** The agreement leaf's proof under `key`. */
-          membershipProof: readonly Hex[];
-      };
+/** One usage write: `UsageCounter.recordUse`'s arguments. On a process's
+ *  first order, the agreement and process design its provenance leaf names
+ *  and the leaf's sorted-pair proof under the order's checkoutHash; on any
+ *  other order, zero, zero and no proof. */
+export interface UsageWrite {
+    order: Commitment;
+    agreementHash: Hex;
+    processDesignHash: Hex;
+    proof: readonly Hex[];
+}
 
 export function useUsageRecorder() {
     const { writeContractAsync } = useWriteContract();
@@ -84,27 +58,20 @@ export function useUsageRecorder() {
         return publicClient;
     };
 
-    /** The counter's facts — its provenance and assembly-terms leaf keys —
-     *  read once from the deployment being called; they serve every order of
-     *  the process. */
+    /** The counter's fact — its provenance leaf key — read once from the
+     *  deployment being called; it serves every order of the process. */
     const fetchClaimContext = (): Promise<UsageClaimContext> =>
         fetchUsageClaimContext(requireClient() as unknown as PublicClient, requireCounter());
 
     const usageCall = (write: UsageWrite): ContractCall => {
         if (!account) throw new Error("Wallet not connected.");
-        const base = { address: requireCounter(), abi: USAGE_COUNTER_ABI as Abi, account };
-        switch (write.kind) {
-            case "clause":
-                return { ...base, functionName: "recordClauseUsage", args: [write.order, write.key, write.clauseDataHash, [...write.proof]] };
-            case "agreement":
-                return { ...base, functionName: "recordAgreementUsage", args: [write.order, write.key, write.processDesignHash, [...write.proof]] };
-            case "assembly":
-                return {
-                    ...base,
-                    functionName: "recordProcessDesignUsage",
-                    args: [write.order, write.key, write.agreementHash, write.agreementContentHash, [...write.proof], [...write.membershipProof]],
-                };
-        }
+        return {
+            address: requireCounter(),
+            abi: USAGE_COUNTER_ABI as Abi,
+            account,
+            functionName: "recordUse",
+            args: [write.order, write.agreementHash, write.processDesignHash, [...write.proof]],
+        };
     };
 
     /** Throws the counter's revert, by its error name, when the write would

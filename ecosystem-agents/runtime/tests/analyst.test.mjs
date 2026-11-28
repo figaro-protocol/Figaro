@@ -18,7 +18,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { encodeAbiParameters, encodeEventTopics, keccak256 } from "viem";
-import { CORE_ABI, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, USAGE_KIND_PROCESS, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
+import { CORE_ABI, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import {
     projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
     readCommitFundingLegs, witnessContentCid,
@@ -413,8 +413,9 @@ test("market-shape attributes a process a party attested the provenance leaf of 
     assert.equal(marketShapeAnswer(contested).groups.length, 0);
     assert.equal(marketShapeAnswer(contested).unattributedProcessCount, 1);
 
-    // The counter's record wins over the attestations.
-    contested.usageRecords = [{ kind: USAGE_KIND_PROCESS, clauseOrProcess: otherDesign, processId: PROCESS }];
+    // The counter's attribution wins over the attestations: its
+    // `ProcessAttributed` record, written once from the process's first order.
+    contested.processAttributions = [{ processDesignHash: otherDesign, processId: PROCESS }];
     const counted = marketShapeAnswer(contested);
     assert.equal(counted.groups.length, 1);
     assert.equal(counted.groups[0].key, otherDesign);

@@ -14,8 +14,7 @@ import "src/core/kernel/CommitmentTypes.sol";
 ///         for the same reason the interface is.
 interface IUsageCounter {
     struct BatchUse {
-        bytes32 clauseOrProcess;
-        uint8 kind;
+        bytes32 processDesignHash;
         bytes32 processId;
         address seller;
     }
@@ -54,12 +53,13 @@ interface IUsageCounter {
 ///         trade. Without a bridge the 600M would measure a shrinking
 ///         fraction of real adoption exactly as the protocol scales, so
 ///         this contract carries the uses across: the guest proves each
-///         use — a resolved process that used a clause, agreement or
-///         assembly, and the seller of the order it was proved through —
+///         use — a seller of a resolved process and, for the process's
+///         first order, the process design its provenance leaf names —
 ///         and the counter counts every use into the same tally a direct
 ///         call feeds. The gates the proof cannot see (open period, the
-///         seller's live member stake, registration, a process already
-///         counted) are the counter's own and are checked there, not here.
+///         attribution already stored, the seller's and the process
+///         design's live and seasoned stakes, a seller already counted)
+///         are the counter's own and are checked there, not here.
 ///
 ///         Public values (ABI-encoded, 9 × 32-byte words):
 ///           0: prevStateRoot     (bytes32)
@@ -190,11 +190,11 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
         ///      whether this is the open one — the sequencer's clock has
         ///      no authority here.
         uint8 period;
-        /// @dev The provenance leaf key the guest proved agreement and assembly
+        /// @dev The provenance leaf key the guest proved first orders'
         ///      claims against; the counter matches it to its own.
         bytes32 provenanceLeaf;
-        /// @dev One entry per (kind, key, process, seller) the batch's claims
-        ///      proved, in the order of the claims.
+        /// @dev One entry per (process, seller) the batch's claims proved,
+        ///      in the order of the claims.
         IUsageCounter.BatchUse[] uses;
     }
 
@@ -242,8 +242,9 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     /// @notice The batch resolved its TOKEN positions, but its uses were not
     ///         counted because `UsageCounter.applyBatchAccrual` reverted — the
     ///         open period advanced across a boundary (`PeriodMismatch`), the
-    ///         reward's last period ended (`AccrualClosed`), or the proven
-    ///         provenance leaf did not match. Resolution is decoupled from the
+    ///         reward's first period has not begun (`AccrualNotOpen`), its last
+    ///         period ended (`AccrualClosed`), or the proven provenance leaf
+    ///         did not match. Resolution is decoupled from the
     ///         reward on purpose: a reward-tier gate must never unwind
     ///         another party's trade. The uses stay uncounted, so a later batch
     ///         may prove them again; until one does, the reward under-pays,
@@ -452,15 +453,16 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
 
         // ── 7. Hand the batch's uses to the counter ─────────────────
         //    The uses are the proof's; the reward's own gates (open
-        //    period, each seller's live member stake, registration, a
-        //    seller of a process already counted) are the counter's and are enforced
-        //    there. A batch with no usage claims passes an empty array and
+        //    period, the attribution already stored, the seller's and the
+        //    process design's live and seasoned stakes, a seller already
+        //    counted) are the counter's and are enforced there. A batch with no usage claims passes an empty array and
         //    the call is a no-op — which is what keeps trade resolving after
         //    accrual closes.
         //
         //    DECOUPLED FROM RESOLUTION: the call is wrapped so
         //    a whole-batch revert — a period boundary crossed in flight
-        //    (`PeriodMismatch`), a provenance mismatch — can NEVER unwind the
+        //    (`PeriodMismatch`), no period open yet or any more
+        //    (`AccrualNotOpen`, `AccrualClosed`), a provenance mismatch — can NEVER unwind the
         //    token resolution executed in step 5. A reward-tier gate must not
         //    block another party's trade. The counter skips a use that fails
         //    a per-use gate (it does not revert on those); this catch covers
@@ -589,8 +591,8 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     }
 
     /// @dev Pack: period(1) ++ provenanceLeaf(32)
-    ///            ++ len(uses)(8) ++ [clauseOrProcess(32) ++ kind(1) ++ processId(32) ++ seller(20)]*
-    ///      — span 41 + 85n bytes for n uses —
+    ///            ++ len(uses)(8) ++ [processDesignHash(32) ++ processId(32) ++ seller(20)]*
+    ///      — span 41 + 84n bytes for n uses —
     ///      matching the Rust `compute_usage_accrual_hash`.
     ///
     ///      Unlike the sibling hashers above, this layout's trailing
@@ -601,7 +603,7 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     ///      only the packed bytes.
     function _hashUsage(BatchUsageData calldata usage) internal pure returns (bytes32) {
         uint256 useCount = usage.uses.length;
-        uint256 span = 41 + useCount * 85;
+        uint256 span = 41 + useCount * 84;
         bytes memory packed = new bytes(span + 32);
 
         uint8 period = usage.period;
@@ -615,18 +617,16 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
 
         uint256 offset = 41;
         for (uint256 i = 0; i < useCount; i++) {
-            bytes32 clauseOrProcess = usage.uses[i].clauseOrProcess;
-            uint8 kind = usage.uses[i].kind;
+            bytes32 processDesignHash = usage.uses[i].processDesignHash;
             bytes32 processId = usage.uses[i].processId;
             address seller = usage.uses[i].seller;
             assembly ("memory-safe") {
                 let dst := add(add(packed, 32), offset)
-                mstore(dst, clauseOrProcess)
-                mstore8(add(dst, 32), kind)
-                mstore(add(dst, 33), processId)
-                mstore(add(dst, 65), shl(96, seller))
+                mstore(dst, processDesignHash)
+                mstore(add(dst, 32), processId)
+                mstore(add(dst, 64), shl(96, seller))
             }
-            offset += 85;
+            offset += 84;
         }
 
         // Drop the slack so keccak covers exactly the packed span.
@@ -679,8 +679,10 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     // ── The operation stream, read for its events ───────────────────
     // The stream's bytes are the guest's (`prover/lib/src/operation_stream.rs`):
     // `0x01 commitment sig sig` for a commit, `0x02 processId sig count
-    // commitment*` for a resolution, `0x03 commitment key kind … proof` for a
-    // usage claim, `0x04 processId len authorization count commitment*` for a
+    // commitment*` for a resolution, `0x03 commitment flag [agreementHash
+    // processDesignHash proof]` for a usage claim (flag 0x01 for a process's
+    // first order, which names its process design; 0x00 for any other),
+    // `0x04 processId len authorization count commitment*` for a
     // resolution authorized by the buyer's wallet code, `0x05 role commitment
     // clauseId stage contentRef len authorization` for an attestation
     // authorized by the attesting party's wallet code; a commitment is 252
@@ -761,18 +763,17 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
             } else if (tag == 0x05) {
                 p = _attestByWalletCode(s, p, publish);
             } else if (tag == 0x03) {
-                p += COMMITMENT_BYTES + 32; // the order and the key
-                uint256 kind = _byteAt(s, p);
+                p += COMMITMENT_BYTES; // the order
+                uint256 flag = _byteAt(s, p);
                 p += 1;
-                if (kind == 0 || kind == 2) {
-                    p += 32;
-                } else if (kind == 1) {
+                if (flag == 1) {
+                    // A first order's claim: the agreement, the process
+                    // design and the provenance leaf's proof.
                     p += 64;
                     p += 2 + _countAt(s, p) * 32;
-                } else {
+                } else if (flag != 0) {
                     revert MalformedOperationStream();
                 }
-                p += 2 + _countAt(s, p) * 32;
             } else {
                 revert MalformedOperationStream();
             }

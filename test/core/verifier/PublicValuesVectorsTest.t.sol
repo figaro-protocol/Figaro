@@ -4,7 +4,7 @@ pragma solidity 0.8.26;
 import "forge-std/Test.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/mocks/MockSP1Verifier.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import "src/rewards/UsageCounter.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -41,7 +41,7 @@ contract PublicValuesVectorsTest is Test {
     MockSP1Verifier sp1;
     FigaroCore core;
     MembersRegistry members;
-    MockClauseOrAssemblyStake stakeGate;
+    MockProcessDesignStake stakeGate;
     uint64[] periods;
 
     function setUp() public {
@@ -50,7 +50,7 @@ contract PublicValuesVectorsTest is Test {
         sp1 = new MockSP1Verifier();
         core = new FigaroCore();
         members = new MembersRegistry(0, 0);
-        stakeGate = new MockClauseOrAssemblyStake();
+        stakeGate = new MockProcessDesignStake();
         periods.push(uint64(_uint(".blockTimestamp") + 1_000_000));
     }
 
@@ -63,16 +63,7 @@ contract PublicValuesVectorsTest is Test {
     }
 
     function _counterFor(address verifier) internal returns (UsageCounter) {
-        return new UsageCounter(
-            address(core),
-            address(members),
-            address(stakeGate),
-            address(stakeGate),
-            address(stakeGate),
-            verifier,
-            1,
-            periods
-        );
+        return new UsageCounter(address(core), address(members), address(stakeGate), verifier, 1, 0, 0, periods[0]);
     }
 
     /// A verifier at the fixture's address, on the genesis root.

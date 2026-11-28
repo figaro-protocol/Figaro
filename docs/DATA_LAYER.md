@@ -97,8 +97,8 @@ proof program reads the content behind it (`docs/DESIGN_DECISIONS.md` § 26).
 The rule above, applied to the chain itself. Every event a trade causes is
 listed here, field by field, from the ABIs the contracts compile to (`abi/*.json`):
 the Core's four contracts (`CommitmentTypes` is a library and declares none) and
-the designer-rewards counter `UsageCounter`, whose `UsageRecorded` a resolution
-causes. Each row says who reads the field and where in the code, and the grain the
+the designer-rewards counter `UsageCounter`, whose `ProcessAttributed` and
+`UsageRecorded` a resolution causes. Each row says who reads the field and where in the code, and the grain the
 chain carries it at. A reader cell names the code that reads the field; where the
 only reader found is one of the order's own two parties, the cell says so; where no
 code of ours reads the field, the cell says "no reader found" and names the
@@ -132,7 +132,7 @@ loses, moves or retypes a field and this table does not move with it.
 | `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 2 | `orderCount` | `uint256` | no reader found: decoded (`sdk/src/events.ts:91`) and never read. It answers a stranger's question: how many orders did this one call pay? A reader checks it against the `OrderResolved` events it holds (`src/core/kernel/FigaroCore.sol:291`, `src/core/verifier/FigaroBatchVerifier.sol:756`) | A count |
 | `FigaroCore`, `FigaroBatchVerifier` | `EIP712DomainChanged` | — | — | — | no reader found: OpenZeppelin's `EIP712` declares the event and nothing in `src/` emits it. It answers the question ERC-5267 asks: did the signing domain change? The domain is fixed at construction, so the answer is never (`src/core/kernel/FigaroCore.sol:27`) | No field |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 0 | `orderHash` | `bytes32 indexed` | Any reader groups attestations by order (`sdk/src/derive/attestation.ts:41`) | A fingerprint |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`sdk/src/derive/attestation.ts:31`); the data explorer attributes a process to its assembly (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`sdk/src/derive/attestation.ts:31`); the data explorer attributes a process to its process design when the counter has not (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`frontend/lib/data/explorer.ts:344`); a forum's evidence file names the attester (`frontend/lib/data/audit/processLogsExtract.ts:137`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`sdk/src/derive/overlay.ts:112`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:99`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`sdk/src/derive/overlay.ts:133`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:113`) | A small number |
@@ -148,14 +148,15 @@ loses, moves or retypes a field and this table does not move with it.
 | `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | no reader found. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`src/core/verifier/FigaroBatchVerifier.sol:490`) | A count |
 | `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses`, `sdk/src/rpgf/index.ts:471`); the Sepolia monitor (`scripts/monitor-sepolia.mjs:145`) | A counter |
 | `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`sdk/src/rpgf/index.ts:458`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs:149`) | The counter's revert data |
-| `UsageCounter` | `UsageRecorded` | 0 | `kind` | `uint8` | A designer's reward accrual keys each use by kind and key (`sdk/src/rpgf/index.ts:214`) | A small number |
-| `UsageCounter` | `UsageRecorded` | 1 | `clauseOrProcess` | `bytes32 indexed` | The same accrual (`sdk/src/rpgf/index.ts:213`) | A fingerprint: a clause key, an `agreementHash` or an `processDesignHash` |
-| `UsageCounter` | `UsageRecorded` | 2 | `period` | `uint8 indexed` | The same accrual (`sdk/src/rpgf/index.ts:215`) | A period number |
-| `UsageCounter` | `UsageRecorded` | 3 | `processId` | `bytes32 indexed` | The same accrual counts each seller of a process once (`sdk/src/rpgf/index.ts:220`) | A fingerprint |
-| `UsageCounter` | `UsageRecorded` | 4 | `seller` | `address` | The same accrual counts distinct sellers (`sdk/src/rpgf/index.ts:231`) | The wallet's address |
-| `UsageCounter` | `UsageRecorded` | 5 | `c` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:344`); the accrual counts it again from the events. It answers a stranger's question: how many uses has this key counted in the period, after this one? A use is one seller of one process for a clause and an agreement, and one process for a process design. A reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:875`) | A count |
-| `UsageCounter` | `UsageRecorded` | 6 | `d` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:345`); the accrual counts it again from the events. It answers a stranger's question: how many distinct staked sellers has this key counted in the period, after this one? (`src/rewards/UsageCounter.sol:875`) | A count |
-| `UsageCounter` | `UsageRecorded` | 7 | `score` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:346`); the accrual computes it again from the events. It answers a stranger's question: what is this key's score in the period after this count? A designer reads its standing from its latest event alone (`src/rewards/UsageCounter.sol:875`) | A score |
+| `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`sdk/src/derive/attribution.ts:81`); the data explorer's graph reads it (`frontend/lib/data/graphCorpus.ts:239`) | A fingerprint |
+| `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`sdk/src/derive/attribution.ts:81`, `frontend/lib/data/graphCorpus.ts:239`) | A fingerprint: the process design the first order's provenance leaf names |
+| `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`sdk/src/rpgf/index.ts:161`) | A fingerprint: a `processDesignHash` |
+| `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`sdk/src/rpgf/index.ts:166`) | A period number |
+| `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each process once and each seller of it once (`sdk/src/rpgf/index.ts:162`) | A fingerprint |
+| `UsageCounter` | `UsageRecorded` | 3 | `seller` | `address` | The same accrual counts distinct sellers (`sdk/src/rpgf/index.ts:163`) | The wallet's address |
+| `UsageCounter` | `UsageRecorded` | 4 | `c` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:342`); the accrual counts it again from the events. It answers a stranger's question: how many processes has this process design counted in the period, after this count? A reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:575`) | A count |
+| `UsageCounter` | `UsageRecorded` | 5 | `d` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:343`); the accrual counts it again from the events. It answers a stranger's question: how many distinct live, seasoned sellers has this process design counted in the period, after this count? (`src/rewards/UsageCounter.sol:575`) | A count |
+| `UsageCounter` | `UsageRecorded` | 6 | `score` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:344`); the accrual computes it again from the events. It answers a stranger's question: what is this process design's score in the period after this count? A designer reads its standing from its latest event alone (`src/rewards/UsageCounter.sol:575`) | A score |
 
 ## The sealed side is the owner's asset
 
@@ -400,10 +401,11 @@ benchmark reasoning but fails one of the three is wrong here.
 ## Why the flow-map gets built — the geo/coordination incentive under a uniform reward
 
 This section is load-bearing: it explains why the geo/coordination clauses exist and
-get written, now that the reward is **no more for them than for any other clause.**
-The reward is UNIFORM (contract surface: `CONTRACTS.md` § "Designer rewards"): a clause's or assembly's score is its **real usage
-alone** — `icbrt(c·d²·1e18)` — with **no tag, no category, no weight multiplier.**
-Neutrality is achieved by the **stake, not by weighting.**
+get written, when the reward is **no more for them than for any other term.**
+The reward is UNIFORM (contract surface: `CONTRACTS.md` § "Designer rewards"): only a
+process design earns, and its score is its **real usage alone** — `icbrt(c·d²·1e18)` — with
+**no tag, no category, no weight multiplier.** A clause earns nothing from the designers'
+reserve. Neutrality is achieved by the **stake, not by weighting.**
 
 **The must-haves see value, not place.** Every Figaro order carries **topology**
 (the chain — who comes before whom), a leaf the agreement format itself
@@ -427,7 +429,7 @@ holds whose leaves hash to that order's `checkoutHash`: `processEdges`
 unknown (`docs/DESIGN_DECISIONS.md` § 32). A commit's position in the
 sequence never stands in for an edge. A reader outside the trade holds no
 agreement, so `/data/explore` names no edge between orders. A process may be
-linked to a registered process design: by a `UsageRecorded` of the design,
+linked to a registered process design: by a `ProcessAttributed` of the design,
 which the counter emits after proving the link, or else by a provenance
 attestation of the order's buyer or its seller. Two attestations of one process
 that name two designs leave it unattributed. The page then shows that design's own
@@ -482,23 +484,23 @@ it must be *attested* by clauses that carry it — geolocation, proximity, hand-
 It is the Geo graph above, and nothing forces it into existence.
 
 **So the flow-map is built the same way everything is: by being used.** The protocol
-does not pay a premium for the clauses that draw the map. It pays the same uniform
-pro-rata for every clause and assembly, keyed to real usage. A geo/coordination clause
-earns exactly when a real, staked seller's process invokes it — the demand for the
-flow-map is the demand of the assemblies that need it, and the reward follows that
-demand rather than a hardcoded category judgment. The map gets drawn because the
-commerce that needs it draws it, and the designer of the clause that carries it is rewarded
-pro-rata for that real usage.
+gives no premium to the clauses that draw the map. It rewards every process design by the
+same uniform rule, keyed to real usage. A process design whose buyers need to know where
+value moved composes a geo/coordination clause, and it earns exactly when real, staked
+sellers run it — the demand for the flow-map is the demand of the process designs that
+need it, and the reward follows that demand rather than a hardcoded category judgment.
+The map gets drawn because the commerce that needs it draws it. Whoever develops the
+clause itself is funded, when it is, by the DAO's judgment (`docs/DAO.md`).
 
 **Neutrality comes from the stake, not from the weight.** What keeps the uniform
 reward honest is the two-sided **live ETH stake**, not a per-category multiplier.
-A use counts only when its seller
-holds a live `MembersRegistry` stake (`UsageCounter` reads `MembersRegistry.registered`,
-else `SellerNotStaked`), and a designer is rewarded only while it is itself a live member
-(`RpgfMinter.claim` reads `MembersRegistry.registered` on the claimant, else `NotLiveMember`)
-and while their registration stake is
-un-withdrawn (`RpgfMinter._isAuthor` requires clause `depositOf.withdrawn == false`,
-assembly `bindings.depositWithdrawn == false`); withdraw and you forfeit future rewards.
+A use counts only when its seller holds a live `MembersRegistry` stake that has stood the
+seasoning time (`UsageCounter` reads `MembersRegistry.liveSince`, else `SellerNotStaked` or
+`SellerNotSeasoned`) and its process design's registration has stood that time too; a
+designer is rewarded only while it is itself a live member (`RpgfMinter.claim` reads
+`MembersRegistry.registered` on the claimant, else `NotLiveMember`) and while the process
+design's registration stake is un-withdrawn (`RpgfMinter._isDesigner` requires
+`bindings.depositWithdrawn == false`); withdraw and you forfeit future rewards.
 The ETH stake is a **value loop**: every process pays its gas in the base chain's own
 currency, the stake rises and falls with demand for that chain, and it stays
 reclaimable by the wallet that placed it. That is why every registry stakes in ETH: **florin is the Schelling-point
@@ -510,22 +512,21 @@ mechanism — the stake — rather than being traded off against a non-flat weig
 ALIGNS the honest majority; it does not DETER a determined Sybil, and the mechanism is
 not "non-farmable". Appreciation accrues to anyone who stakes, a free-rider included.
 What actually bounds farming: the score's dominant term counts
-DISTINCT LIVE-STAKED SELLERS, so n units of breadth cost n stakes held live — linear,
-with no wallet-splitting leverage; the minimum-support floor (`minSellers = 3`) keeps everything one
-actor can fabricate alone off the scoreboard; the withdrawal cooldown makes each stake
-serve at most P/T identities per period; the automatic EIP-1559 per-trade base-fee burn
-is the one non-recoverable per-trade cost, scaling with fabricated volume and accruing
-to every base-currency holder; and the 600M is a FIXED pool a farmer DILUTES rather
-than inflates, in RISING tranches so the largest budgets pay on the most-measured
-periods. Formally: capturing a fraction φ of a period requires attacker score
-φ/(1−φ) times the honest score, at a capital cost LINEAR in that score for one
-registration on one route — registrations committed in the same fabricated agreements
-share those sellers and processes, each further one priced by its own designer-side
-registration stake and its own counting gas, so the bound never holds over a portfolio — the
-rent-dissipation bound whose closed form, and the stake and cooldown derived from it, is
-published as §7 of `/papers/substrate-broadening-rpgf`; it is checkable at each period
-when both terms are observable. The florin has no protocol-set price, so the bound is
-stated as dilution per unit of attacker capital, never as a profit threshold.
+DISTINCT LIVE, SEASONED SELLERS, so n units of breadth cost n stakes, each held for the
+seasoning time before it counts — linear, with no wallet-splitting leverage; a resolved
+process is one use of one process design, so a registered key multiplies nothing; the
+minimum-support floor (`minSellers = 3`) keeps everything one actor can fabricate alone off
+the scoreboard; the withdrawal cooldown makes each stake serve at most P/T identities per
+period; the automatic EIP-1559 per-trade base-fee burn is the one non-recoverable per-trade
+cost, scaling with fabricated volume and accruing to every base-currency holder; and each
+period mints at most a ceiling per unit of score, a ceiling that falls to the rate a period
+realized and never rises, so a farmer adds supply at a bounded rate instead of taking a
+thin period's whole budget, and what a period does not allocate rolls into the next under
+a maximum release (`DESIGN_DECISIONS.md` § 48). The rent-dissipation bound on the cost of
+fabricated score, and the stake and cooldown derived from it, is published as §7 of
+`/papers/substrate-broadening-rpgf`; it is checkable at each period when both terms are
+observable. The florin has no protocol-set price, so the bound is stated per unit of
+attacker capital, never as a profit threshold.
 `RELEASE_READINESS.md` Task 3 carries the parameter values.
 
 **The objective is a public, verifiable god's-eye view.** Aggregated over time,
@@ -598,8 +599,9 @@ is the built example: one layer at a time, each with its boundary named, and the
 layers themselves a census of what the corpus actually contains — never a menu the
 frontend knows in advance.
 
-The corpus links an order to the registered agreement and the assembly it
-instantiated through one attestation: a party of the order, its buyer or its
+The corpus links an order to the registered agreement and the process design it
+instantiated through the counter's `ProcessAttributed`, where the process has one, or else
+through one attestation: a party of the order, its buyer or its
 seller, attests the agreement format's reserved provenance leaf (`CLAUSES.md`
 § "Every clause is a merkle leaf") while the process is open. That link is the
 attesting party's declaration. The `Attestation`
@@ -611,9 +613,9 @@ the content reference equal to the leaf's fingerprint. A reader checks the
 declaration: the content reference decodes to an `agreementHash` and an
 `processDesignHash` (`decodeProvenanceContent`) or equals the `provenanceContentRef`
 of a registered pair it loaded (`frontend/lib/data/graphCorpus.ts`, header); the
-agreement's membership in the assembly is a merkle proof against the assembly's
-root; and a reader who holds the agreement body that hashes to the order's
-`checkoutHash` reads the same pair in its provenance leaf. A `UsageRecorded`
-event of the agreement kind, for that process, shows that `UsageCounter` proved
-the leaf under the `checkoutHash`. A process without the attestation is counted
+agreement's membership in the process design is a merkle proof against the process
+design's root; and a reader who holds the agreement body that hashes to the order's
+`checkoutHash` reads the same pair in its provenance leaf. A `ProcessAttributed` event for
+that process shows that `UsageCounter` proved the first order's leaf under its
+`checkoutHash`. A process without the attestation is counted
 as unattributed.

@@ -2,72 +2,73 @@
  * rpgf-rewards.devnet.spec.ts
  *
  * The designer-rewards distribution's runtime surface at /rewards, against the
- * count-it-when-it-happens design: `UsageCounter` records verified usage of a
- * clause or assembly at the moment a process resolves, accrual buckets into
- * fixed periods, and `RpgfMinter.claim` pays a closed period's budget UNIFORM
- * pro rata (no cap), to live-staked authors. There is no root to post, no bond,
- * no challenge and no forum, so this spec drives none of that.
+ * count-it-when-it-happens design: `UsageCounter` counts each resolved process
+ * as ONE use of the process design its first order names, and each seller of
+ * it once its member stake has stood the counter's seasoning time; uses fall
+ * into periods; and `RpgfMinter.claim` mints a closed period's allocation to
+ * the designer of record, `allocation · score / total`. There is no root to
+ * post, no bond, no challenge and no forum, so this spec drives none of that.
  *
- * TIME IS ADVANCED, NOT COMPRESSED. `claim` gates on `UsageCounter.periodClosed`,
- * and the devnet runs the same nine annual periods as every public network
- * (`Deploy.s.sol`): a schedule measured in years is never waited out. This
- * spec closes a period the way a chain does — it moves the chain's clock
- * (`evm_increaseTime`) just past the open period's end, a jump of up to a
- * year that expires nothing, since every deadline a spec signs is derived
- * from chain time at signing and the specs run one at a time.
- * This spec records usage, advances the chain just past the open
- * period's own end, and claims — the same shape mainnet runs over years, at a
- * scale a test run can observe. Devnet is a mainnet REHEARSAL, not a sandbox.
+ * TIME IS ADVANCED, NOT COMPRESSED. The counter's seasoning time and its
+ * periods are the deployment's (`script/DeployBase.s.sol`), measured in months.
+ * This spec moves the chain's clock (`evm_increaseTime`) past the seasoning
+ * time and later past the open period's end, a jump that expires nothing,
+ * since every deadline a spec signs is derived from chain time at signing and
+ * the specs run one at a time. Devnet is a mainnet REHEARSAL, not a sandbox.
  *
- * THE MINIMUM-SUPPORT FLOOR IS DRIVEN, NOT DODGED. Devnet
- * deploys `minSellers = 3`, the mainnet value: a clause or assembly scores ZERO until
- * three distinct live-staked sellers carried it. The scenario resolves the
- * clause through THREE sellers and asserts both halves — nothing scores below
- * the floor, and the full score springs when the third seller lands.
+ * SEASONING IS DRIVEN, NOT DODGED. The spec registers a process design of its
+ * own and records its first process at once: the counter attributes the
+ * process (`ProcessAttributed`) and counts nothing, because the process design
+ * has not stood the seasoning time. Once the clock has moved past it, the same
+ * seller is counted with no proof, under the stored attribution.
  *
- * The scenario mints real protocol history (a staked seller, a signed +
- * committed order whose agreement composes a registered clause, one resolve),
- * records that usage on `UsageCounter` — permissionless, gas-paid by whoever
- * benefits, with no UI of its own by design (the rewards hook READS accrual, it
- * never records) — then drives the UI through accruing → claimable → claimed,
- * asserting the florins actually arrive.
+ * THE MINIMUM-SUPPORT FLOOR IS DRIVEN, NOT DODGED. Devnet deploys
+ * `minSellers = 3`, the mainnet value: a process design scores ZERO until three
+ * distinct seasoned sellers were counted under it. The scenario runs three
+ * processes through three sellers and asserts both halves.
  *
- * Depends on populate-test-data (the registered clauses, sellers) and the
+ * The scenario mints real protocol history (staked sellers, a registered
+ * process design, signed and committed orders whose agreements name it, the
+ * resolves), records the uses on `UsageCounter` — permissionless, with no UI of
+ * its own by design (the rewards hook READS accrual, it never records) — then
+ * drives the UI through accruing → claimable → claimed, asserting the florins
+ * actually arrive.
+ *
+ * Depends on populate-test-data (the registered clauses) and the
  * devnet-authoring gate.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, parseAbi, parseEther, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, parseAbi, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    ATTESTATION_COORDINATOR_ABI,
     MEMBERS_REGISTRY_ABI,
+    PROCESS_REGISTRY_ABI,
     assertAgreementSignable,
     buildCommitment,
     buildDomain,
-    buildSignedClauseInclusionProof,
+    buildProvenanceInclusionProof,
     calculateBonds,
     computeCheckoutHash,
     generateSalt,
-    hashClauseData,
-    USAGE_KIND_CLAUSE,
     type Agreement,
+    type Commitment,
 } from '@figaro-protocol/sdk';
 import { localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, waitForConnected } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
+import { specSource } from '@/lib/shared/clauseSpecSource';
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
-import type { Page } from '@playwright/test';
 
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
     'function approve(address, uint256) returns (bool)',
     'function mint(address, uint256) returns ()',
 ]);
+const ZERO = `0x${'0'.repeat(64)}` as Hex;
 
-// The author of record: populate-clauses registers every clause from anvil[0],
-// so it is the registeredBy the minter would pay — and the wallet whose /rewards
-// view shows the accrual.
+// The designer of record: anvil[0] registers this run's process design, so
+// it is the registeredBy the minter pays — and the wallet whose /rewards view
+// shows the accrual.
 const AUTHOR = ANVIL_ACCOUNTS[0] as Hex;
 // Scenario-dedicated wallets: buyer anvil[18]; the three floor sellers are
 // anvil[19] plus the spec-dedicated 34/35 (the accounts bump past 34 exists for
@@ -75,63 +76,73 @@ const AUTHOR = ANVIL_ACCOUNTS[0] as Hex;
 // self-mints their MOCK bond).
 const TRADE_BUYER_KEY = ANVIL_KEYS[18];
 const SELLER_KEYS = [ANVIL_KEYS[19], ANVIL_KEYS[34], ANVIL_KEYS[35]] as const;
-// The clause whose usage this scenario records. Registered by populate-clauses
-// under AUTHOR; the agreement composes it so it lands in the merkle tree.
-let USED_CLAUSE: Hex;
 test.beforeAll(async () => {
     // Clause KEYS, located by the names their specs carry over the specs the
     // chain registered — never a hardcoded key.
     await primeRegisteredClauseSpecs();
-    USED_CLAUSE = keyOf('figaro-geolocation');
 });
+
+/** Move the chain's clock forward by `seconds` and mine a block. */
+async function advance(seconds: bigint) {
+    for (const [method, params] of [['evm_increaseTime', [Number(seconds)]], ['evm_mine', []]] as const) {
+        await fetch(RPC_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+    }
+}
 
 test.describe('designer rewards — usage accrues, the UI reads it (devnet)', () => {
     test.setTimeout(300_000);
 
-    test('a resolved process records usage, and /rewards shows the author their accrual', async ({ page }) => {
+    test('resolved processes count under their process design, and /rewards shows the designer its accrual', async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const minter = config.rpgfMinter as Hex;
         const counter = config.usageCounter as Hex;
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
         const membersRegistry = config.membersRegistry as Hex;
+        const processRegistry = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry) as Hex;
         expect(minter, 'the RPGF minter is deployed (deploy-local.sh writes its address)').toBeTruthy();
         expect(counter, 'the UsageCounter is deployed (deploy-local.sh writes its address)').toBeTruthy();
-        expect(core && token && coordinator && membersRegistry, 'full deployment record').toBeTruthy();
+        expect(core && token && membersRegistry && processRegistry, 'full deployment record').toBeTruthy();
 
-        // The Node-side spec cache is primed from the chain (beforeAll) — this
-        // process never loads the browser's `useClauseSpecs` hook — so
-        // `assertAgreementSignable` below finds every composed clause's spec.
         const COMMERCE_CLAUSE = keyOf('figaro-commerce');
-
         const publicClient = localPublicClient();
         const chainId = LOCAL_ANVIL.id;
-        const clauseKey = USED_CLAUSE;
-        const period = (await publicClient.readContract({
-            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod',
-        })) as number;
-
         const buyerAccount = privateKeyToAccount(TRADE_BUYER_KEY);
         const buyerWallet = createWalletClient({ account: buyerAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const authorAccount = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
+        const authorWallet = createWalletClient({ account: authorAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
         const payment = parseEther('1');
 
-        // ── One resolve-and-record cycle for one seller (real protocol
-        //    history, never mocks): live stake → signed agreement composing
-        //    the clause → both bonds → commit → resolve → permissionless
-        //    record. Factored because the minimum-support floor needs THREE
-        //    distinct sellers before anything scores.
-        async function settleAndRecord(sellerKey: Hex, attest: boolean) {
+        // ── This run's process design, registered by the designer of record.
+        //    The registry checks no content; the agreements below name it. ──
+        const nonce = `${Date.now()}`;
+        const DESIGN = keccak256(stringToHex(`rpgf-e2e-process-design-${nonce}`));
+        const AGREEMENT_HASH = keccak256(stringToHex(`rpgf-e2e-agreement-${nonce}`));
+        const designStake = (await publicClient.readContract({
+            address: processRegistry, abi: PROCESS_REGISTRY_ABI, functionName: 'registrationDeposit',
+        })) as bigint;
+        await receipt(await authorWallet.writeContract({
+            address: processRegistry, abi: PROCESS_REGISTRY_ABI, functionName: 'registerProcess',
+            args: [DESIGN, `ipfs://rpgf-e2e-${nonce}`], value: designStake,
+        }));
+
+        // ── One process for one seller (real protocol history, never mocks):
+        //    a live stake → a signed agreement naming the process design → both
+        //    bonds → commit → resolve. Returns the order as signed. ──
+        async function resolveOne(sellerKey: Hex): Promise<Commitment> {
             const sellerAccount = privateKeyToAccount(sellerKey);
             const sellerWallet = createWalletClient({ account: sellerAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
             // 1. The seller holds a live MembersRegistry stake. Idempotent across runs.
-            const priorRegistrations = await publicClient.getContractEvents({
-                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered',
-                args: { member: sellerAccount.address }, fromBlock: 0n,
+            const live = await publicClient.readContract({
+                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [sellerAccount.address],
             });
-            if (priorRegistrations.length === 0) {
+            if (!live) {
                 const deposit = (await publicClient.readContract({
                     address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
                 })) as bigint;
@@ -141,52 +152,36 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
                 }));
             }
 
-            // 2. The agreement: commerce + the clause whose usage is counted; a root's empty topology leaf.
+            // 2. The agreement: commerce, a root's empty topology leaf, and the
+            //    provenance leaf naming the process design.
             const agreement: Agreement = {
                 version: 'a1',
                 buyer: buyerAccount.address,
                 seller: sellerAccount.address,
-                clauses: [
-                    {
-                        clause: COMMERCE_CLAUSE,
-                        data: {
-                            lineItems: [{ itemId: 'rpgf-e2e', name: 'RPGF e2e item', quantity: 1, unitPrice: payment.toString() }],
-                        },
-                    },
-                    {
-                        clause: USED_CLAUSE,
-                        data: { geocodeStandard: 'geohash', origin: 'u4pruy', destination: 'u4pruz' },
-                    },
-                ],
+                clauses: [{
+                    clause: COMMERCE_CLAUSE,
+                    data: { lineItems: [{ itemId: 'rpgf-e2e', name: 'RPGF e2e item', quantity: 1, unitPrice: payment.toString() }] },
+                }],
                 follows: [],
+                provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: DESIGN },
             };
             const checkoutHash = computeCheckoutHash(agreement);
 
             // 3. Sign + commit (both parties bond; the buyer broadcasts). Root
             //    orders sign processId = 0 — the chain derives the real id.
-            const domain = buildDomain(chainId, core);
             const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
             const { commitment, typedData } = buildCommitment(
                 {
-                    processId: `0x${'0'.repeat(64)}` as Hex,
-                    buyer: buyerAccount.address,
-                    seller: sellerAccount.address,
-                    token: token,
-                    payment,
-                    runningTotal: payment,
-                    checkoutHash,
-                    salt: generateSalt(),
-                    commitDeadline: chainNow + 3600n,
+                    processId: ZERO, buyer: buyerAccount.address, seller: sellerAccount.address, token, payment,
+                    runningTotal: payment, checkoutHash, salt: generateSalt(), commitDeadline: chainNow + 3600n,
                 },
-                domain,
+                buildDomain(chainId, core),
             );
-            // The sign gate runs before either party signs. The agreement
-            // names no design (no provenance leaf), so no design is read.
+            // The sign gate runs before either party signs; no design document is read.
             assertAgreementSignable(agreement, checkoutHash, specSource(), commitment, null);
             const buyerSig = await buyerWallet.signTypedData(typedData);
             const sellerSig = await sellerWallet.signTypedData(typedData);
             const { buyerBond, sellerBond } = calculateBonds(payment, payment);
-            // Sellers past index 19 hold launch ETH but no MOCK — self-mint the bond.
             const sellerFunds = (await publicClient.readContract({
                 address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [sellerAccount.address],
             })) as bigint;
@@ -195,12 +190,8 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
                     address: token, abi: ERC20_ABI, functionName: 'mint', args: [sellerAccount.address, sellerBond * 10n],
                 }));
             }
-            await receipt(await buyerWallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond],
-            }));
-            await receipt(await sellerWallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond],
-            }));
+            await receipt(await buyerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond] }));
+            await receipt(await sellerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond] }));
             const commitReceipt = await receipt(await buyerWallet.writeContract({
                 address: core, abi: CORE_ABI, functionName: 'commit', args: [commitment, buyerSig, sellerSig],
             }));
@@ -211,78 +202,59 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
             });
             const processId = committed[committed.length - 1].args.processId as Hex;
 
-            const clauseEntry = agreement.clauses.find((s) => s.clause === USED_CLAUSE)!;
-            const { proof } = buildSignedClauseInclusionProof(agreement, USED_CLAUSE);
-            // Only the clause FINGERPRINT reaches calldata — never the preimage.
-            const clauseDataHash = hashClauseData(clauseEntry);
-
-            // 4. The buyer attests the clause (evidence DURING the open process —
-            //    the mirror-image gate to the one usage counting uses). Once is
-            //    enough for the scenario; recording needs no attestation.
-            if (attest) {
-                await receipt(await buyerWallet.writeContract({
-                    address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
-                    args: [commitment, clauseKey, 0, clauseDataHash, proof, clauseDataHash],
-                }));
-            }
-
-            // 5. Resolve — usage is what a RESOLVED process leaves behind.
+            // 4. Resolve — usage is what a RESOLVED process leaves behind.
             await receipt(await buyerWallet.writeContract({
                 address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [processId, [commitment]],
             }));
-
-            // 6. Record the usage. Permissionless — the proof is what is trusted,
-            //    never the caller — and idempotent per (clause, process), once
-            //    ever. The salt is fresh per run, so this is a new process and
-            //    the record must SUCCEED.
+            // 5. The first order's record names the process design, with the
+            //    provenance leaf's proof under the signed fingerprint.
+            const { proof } = buildProvenanceInclusionProof(agreement);
             await receipt(await buyerWallet.writeContract({
-                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'recordClauseUsage',
-                args: [commitment, clauseKey, clauseDataHash, proof],
+                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'recordUse', args: [commitment, AGREEMENT_HASH, DESIGN, proof],
             }));
+            const attributed = await publicClient.getContractEvents({
+                address: counter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed', args: { processId }, fromBlock: commitReceipt.blockNumber,
+            });
+            expect(attributed.map((e) => e.args.processDesignHash), 'the first order attributes the process').toEqual([DESIGN]);
+            return commitment;
         }
 
-        const accrual = async () =>
+        const accrual = async (period: number) =>
             (await publicClient.readContract({
-                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'accrualOf', args: [USAGE_KIND_CLAUSE, clauseKey, period],
+                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'accrualOf', args: [DESIGN, period],
             })) as readonly [bigint, bigint, bigint];
 
+        // ── Seasoning: the first process attributes and counts nothing ─────
+        const seasoning = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' })) as bigint;
+        expect(seasoning, 'the devnet counter waits a seasoning time').toBeGreaterThan(0n);
+        const first = await resolveOne(SELLER_KEYS[0]);
+        const openBefore = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
+        expect(await accrual(openBefore), 'a process design not yet seasoned counts nothing').toEqual([0n, 0n, 0n]);
+        await advance(seasoning + 5n);
+        // Counted now with no proof, under the stored attribution.
+        await receipt(await buyerWallet.writeContract({
+            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'recordUse', args: [first, ZERO, ZERO, []],
+        }));
+        const period = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
+
         // ── The floor, both halves ─────────────────────────────────────────
-        const minSellers = (await publicClient.readContract({
-            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'minSellers',
-        })) as bigint;
+        const minSellers = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'minSellers' })) as bigint;
         expect(minSellers, 'devnet rehearses the mainnet floor').toBe(3n);
-
-        // A fresh run starts below the floor; a re-run on a lived-in chain may
-        // already be above it (records are once-ever per process, but earlier
-        // runs left their sellers in this period's tally). Assert the floor
-        // itself only when this run can observe it.
-        const [, dBefore] = await accrual();
-        await settleAndRecord(SELLER_KEYS[0], true);
-        if (dBefore === 0n) {
-            const [c1, d1, s1] = await accrual();
-            expect(c1, 'the resolved process was counted below the floor').toBeGreaterThan(0n);
-            expect(d1, 'its seller was counted below the floor').toBe(1n);
-            expect(s1, 'but nothing scores until the floor is met').toBe(0n);
-        }
-        await settleAndRecord(SELLER_KEYS[1], false);
-        await settleAndRecord(SELLER_KEYS[2], false);
-
-        const [c, d, score] = await accrual();
-        expect(c, 'every resolved process was counted').toBeGreaterThanOrEqual(3n);
-        expect(d, 'three distinct staked sellers carried the clause').toBeGreaterThanOrEqual(minSellers);
+        const [c1, d1, s1] = await accrual(period);
+        expect([c1, d1], 'one process, one seller').toEqual([1n, 1n]);
+        expect(s1, 'nothing scores until the floor is met').toBe(0n);
+        await resolveOne(SELLER_KEYS[1]);
+        await resolveOne(SELLER_KEYS[2]);
+        const [c, d, score] = await accrual(period);
+        expect(c, 'each resolved process is one use').toBe(3n);
+        expect(d, 'three distinct seasoned sellers').toBe(3n);
         expect(score, 'the third seller springs the score').toBeGreaterThan(0n);
 
-        // ── The designer-side membership gate: the author is not a member yet ──
-        // populate registers no member at anvil[0], so the page says what a claim
-        // needs before the author holds a live member stake; then the author
-        // registers (idempotent across runs, as the sellers above) and is paid.
-        const authorAccount = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
-        const authorWallet = createWalletClient({ account: authorAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const authorRegistrations = await publicClient.getContractEvents({
-            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered',
-            args: { member: AUTHOR }, fromBlock: 0n,
+        // ── The designer-side membership gate ─────────────────────────────
+        const authorLive = await publicClient.readContract({
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [AUTHOR],
         });
-        if (authorRegistrations.length === 0) {
+        if (!authorLive) {
             await gotoAsWallet(page, AUTHOR, '/rewards?e2e=devnet');
             await page.getByTestId('rewards-page').waitFor({ timeout: 30000 });
             await waitForConnected(page);
@@ -298,7 +270,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         }
         expect(await publicClient.readContract({
             address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [AUTHOR],
-        }), 'the author holds a live member stake (chain fact)').toBe(true);
+        }), 'the designer holds a live member stake (chain fact)').toBe(true);
 
         // ── The UI reads it: the author of record opens /rewards ──────────
         await gotoAsWallet(page, AUTHOR, '/rewards?e2e=devnet');
@@ -307,23 +279,20 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
 
         const card = page.getByTestId(`period-card-${period}`);
         await card.waitFor({ timeout: 60000 });
-        const usedSpec = getClauseSpec(USED_CLAUSE)!;
-        await expect(page.getByTestId(`period-accruals-${period}`), 'the author sees the clause they registered, by its name and version')
-            .toContainText(`${usedSpec.clauseId} v${usedSpec.version}`, { timeout: 60000 });
-        await expect(page.getByTestId(`period-accruals-${period}`), 'with the counts the chain recorded')
-            .toContainText(`score ${score.toString()}`);
-        // The period total is the sum over EVERY clause, agreement and assembly that accrued in this
-        // period, so it equals this clause's score only on a chain where
+        await expect(page.getByTestId(`period-accrual-${period}-${DESIGN.toLowerCase()}`), 'the designer sees the process design it registered, with the counts the chain holds')
+            .toContainText(`3 uses, 3 distinct seasoned sellers, score ${score.toString()}`, { timeout: 60000 });
+        // The period total is the sum over EVERY process design that accrued in this
+        // period, so it equals this one's score only on a chain where
         // nothing else traded — which is never true inside the full suite (this
         // spec runs after ~28 others on the same chain). Assert the real
         // relationship instead: the divisor is present and is at least this
-        // clause's share of it.
+        // process design's share of it.
         const totalText = await page.getByTestId(`period-total-score-${period}`).innerText();
-        const totalMatch = totalText.match(/period score across all clauses, agreements and assemblies:\s*(\d+)/);
+        const totalMatch = totalText.match(/period score across all process designs:\s*(\d+)/);
         expect(totalMatch, `the period total renders (got: ${totalText})`).not.toBeNull();
         expect(
             BigInt(totalMatch![1]),
-            'the period total it divides by covers this clause',
+            'the period total it divides by covers this process design',
         ).toBeGreaterThanOrEqual(score);
 
         // ── The period is honestly ACCRUING: no claim is offered ─────────
@@ -336,27 +305,16 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         await expect(page.getByTestId(`claim-${period}`), 'an open period offers no claim').toHaveCount(0);
 
         // ── Close the period by advancing the chain, not by sleeping ──────
-        // Devnet periods are the year of every public network (Deploy.s.sol).
-        // Advance just past THIS period's end — a jump of up to a year, which
-        // expires nothing: every deadline a spec signs is derived from chain
-        // time at signing, and the specs that follow sign after the jump.
-        // Nothing is snapshotted or reverted.
+        // Devnet periods are the deployment's (DeployBase.s.sol). Advance just
+        // past THIS period's end, which expires nothing: every deadline a spec
+        // signs is derived from chain time at signing, and the specs that
+        // follow sign after the jump. Nothing is snapshotted or reverted.
         const periodEnd = (await publicClient.readContract({
-            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'periodEnd', args: [BigInt(period)],
+            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'periodEnd', args: [period],
         })) as bigint;
         const now = (await publicClient.getBlock()).timestamp;
-        const jump = Number(periodEnd - now) + 5;
-        expect(jump, 'the period must still be open at this point').toBeGreaterThan(0);
-        await fetch(RPC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'evm_increaseTime', params: [jump] }),
-        });
-        await fetch(RPC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'evm_mine', params: [] }),
-        });
+        expect(periodEnd > now, 'the period must still be open at this point').toBe(true);
+        await advance(periodEnd - now + 5n);
         expect(
             (await publicClient.readContract({
                 address: counter, abi: USAGE_COUNTER_ABI, functionName: 'periodClosed', args: [period],
@@ -367,9 +325,9 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         // ── The UI follows the chain: accruing → claimable ────────────────
         const quoted = (await publicClient.readContract({
             address: minter, abi: RPGF_MINTER_ABI, functionName: 'claimable',
-            args: [period, AUTHOR, [{ kind: USAGE_KIND_CLAUSE, key: clauseKey }]],
+            args: [period, AUTHOR, [DESIGN]],
         })) as bigint;
-        expect(quoted, 'a closed period with recorded usage owes its author something').toBeGreaterThan(0n);
+        expect(quoted, 'a closed period with counted uses owes its designer something').toBeGreaterThan(0n);
 
         await gotoAsWallet(page, AUTHOR, '/rewards?e2e=devnet');
         await expect(page.getByTestId(`period-status-${period}`)).toHaveText('claimable');
@@ -382,9 +340,8 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
             address: florin, abi: ERC20_ABI, functionName: 'balanceOf', args: [AUTHOR],
         })) as bigint;
 
-        // The UI claims EVERY clause or assembly this wallet authored in the period, not the
-        // single one quoted above (on devnet one wallet registers every clause, so
-        // that is the whole period budget). Assert against what the UI actually PROMISED
+        // The UI claims EVERY process design this wallet registered that accrued
+        // in the period, not the single one quoted above. Assert against what the UI actually PROMISED
         // the user — the claimable figure it rendered — which is the property that
         // matters: the number on screen is the number that moves. It is read BEFORE
         // the claim: a claimed period no longer shows a claimable figure.
@@ -407,12 +364,12 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         expect(after - before, 'the payout matches what the UI promised').toBe(promised);
         await expect(page.getByTestId(`period-claimable-${period}`), 'a claimed period shows no claimable figure')
             .toHaveCount(0);
-        expect(after - before, 'and covers the single-clause quote').toBeGreaterThanOrEqual(quoted);
+        expect(after - before, 'and covers the single-process-design quote').toBeGreaterThanOrEqual(quoted);
         await expect(page.getByTestId(`period-status-${period}`)).toHaveText('claimed');
 
         test.info().annotations.push({
             type: 'RpgfClaim',
-            description: `clause=${USED_CLAUSE} period=${period} c=${c} d=${d} score=${score} paid=${after - before}`,
+            description: `processDesign=${DESIGN} period=${period} c=${c} d=${d} score=${score} paid=${after - before}`,
         });
     });
 });

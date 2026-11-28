@@ -294,15 +294,16 @@ What is emitted, and what each thing is evidence of:
 - **A process ended.** `OrderResolved` and `ProcessResolved` — the whole process resolving
   at once on the buyer's single call, atomically and terminally.
 - **What the network is actually composed OF.**
-  `UsageCounter.UsageRecorded(kind, clauseOrProcess, period, processId, seller, c, d, score)`,
-  emitted for every use the counter counts, on either route — a direct call or a proved
-  batch; `scoreOf(kind, clauseOrProcess, period)` reads the one tally, kind `0` for a clause key,
-  `1` for an assembly's `processDesignHash` and `2` for a registered agreement's
-  `agreementHash`. The `d` term counts DISTINCT LIVE-STAKED
-  sellers, so it reads as adoption breadth priced at one deposit per seller — the nearest
-  thing on the network to a demand signal for a clause, an agreement or an assembly. It exists only
-  because buyers call `recordProcessUsage` at resolution; uncounted usage is permanently
-  deniable.
+  `UsageCounter.ProcessAttributed(processId, processDesignHash)`, emitted once when a
+  resolved process is attributed to the process design its first order names, and
+  `UsageCounter.UsageRecorded(processDesignHash, period, processId, seller, c, d, score)`,
+  emitted for every seller the counter counts, on either route — a direct call or a proved
+  batch; `scoreOf(processDesignHash, period)` reads the one tally. Only process designs
+  are counted. The `d` term counts DISTINCT sellers whose member stake is live and has
+  stood the seasoning time, so it reads as adoption breadth priced at one stake per
+  seller — the nearest thing on the network to a demand signal for a process design. It
+  exists only because someone calls `recordUse` (the SDK's `recordProcessUsage`) after
+  resolution; a use not counted before the last period closes is never counted.
 
 **Where, when, how much, and under what standard are clause TERMS, not signal types.** A
 location, a window, a temperature range or a credential is a filled field of whatever

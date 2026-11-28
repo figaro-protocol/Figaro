@@ -18,7 +18,7 @@ use figaro_kernel::kernel::{apply_batch_with_state, provenance_leaf_bytes};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
     BatchInput, Commitment, KernelOp, KernelStateSnapshot, PublicValues, UsageClaim,
-    UsageClaimKind, USAGE_KIND_AGREEMENT, USAGE_KIND_PROCESS,
+    UsageProvenance,
 };
 use figaro_prove_test::{
     build_canonical_batch_input, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY,
@@ -93,13 +93,13 @@ async fn guest_output_matches_host_apply_batch_exactly() {
     assert_eq!(guest_pv.usage_accrual_hash, host_pv.usage_accrual_hash);
     assert_eq!(guest_pv.operations_hash, host_pv.operations_hash);
 
-    // And it credited the clause for the process it resolved — asserted here
+    // And it gave one use for the process it resolved — asserted here
     // because "field for field" above is only as strong as the batch it runs
     // on: no uses would make `usage_accrual_hash` agree trivially.
     assert_eq!(
         host_events.uses.len(),
         1,
-        "the canonical batch credits one clause"
+        "the canonical batch gives one use"
     );
 }
 
@@ -250,11 +250,10 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
     );
 }
 
-// ── The agreement and assembly claims inside the VM ──────────────────
+// ── A first order's claim inside the VM ──────────────────────────────
 
 /// A leaf of the agreement format, `keccak256(keccak256(key ‖ content))` — the
-/// provenance leaf under `checkoutHash`; an assembly's leaves take the tree's
-/// own domain (`figaro_kernel::kernel::assembly_leaf`).
+/// provenance leaf under `checkoutHash`.
 fn format_leaf(key: &B256, content: &B256) -> B256 {
     let mut preimage = [0u8; 64];
     preimage[..32].copy_from_slice(key.as_slice());
@@ -262,45 +261,25 @@ fn format_leaf(key: &B256, content: &B256) -> B256 {
     keccak256(keccak256(preimage))
 }
 
-fn sorted_pair(a: B256, b: B256) -> B256 {
-    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-    let mut pair = [0u8; 64];
-    pair[..32].copy_from_slice(lo.as_slice());
-    pair[32..].copy_from_slice(hi.as_slice());
-    keccak256(pair)
-}
-
-/// One order whose agreement's lone leaf is the provenance leaf naming
-/// agreement 0 of a two-agreement assembly; committed and resolved in the
-/// batch, then claimed for the agreement (kind 2) and the assembly (kind 1).
-/// With `membership_root_is_the_claimed_one` false, the assembly claim's
-/// membership proof opens agreement 0 under another assembly's root.
-fn provenance_batch(membership_root_is_the_claimed_one: bool) -> BatchInput {
+/// One first order whose agreement's lone leaf is the provenance leaf naming
+/// an agreement and a process design; committed and resolved in the batch,
+/// then claimed with its provenance. With `names_the_committed_design`
+/// false, the claim names another process design than the leaf.
+fn provenance_batch(names_the_committed_design: bool) -> BatchInput {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
     let domain = domain_separator(CHAIN_ID, CORE);
     let provenance_key = keccak256(b"figaro-agreement-provenance");
 
     let agreement = keccak256(b"an-agreement");
-    let slot0 = keccak256(br#"{"agreement":0,"clauses":{},"follows":[]}"#);
-    let slot1_leaf = figaro_kernel::kernel::assembly_leaf(
-        &keccak256(b"the-following-agreement"),
-        &keccak256(br#"{"agreement":1,"clauses":{},"follows":["agreement-0"]}"#),
-    );
-    let composition = sorted_pair(
-        figaro_kernel::kernel::assembly_leaf(&agreement, &slot0),
-        slot1_leaf,
-    );
-    let membership = if membership_root_is_the_claimed_one {
-        vec![slot1_leaf]
+    let process_design = keccak256(b"a-process-design");
+    let claimed = if names_the_committed_design {
+        process_design
     } else {
-        vec![figaro_kernel::kernel::assembly_leaf(
-            &keccak256(b"some-other-agreement"),
-            &slot0,
-        )]
+        keccak256(b"another-process-design")
     };
 
-    let clause_data_hash = keccak256(provenance_leaf_bytes(&agreement, &composition));
+    let clause_data_hash = keccak256(provenance_leaf_bytes(&agreement, &process_design));
     let order = Commitment {
         process_id: B256::ZERO,
         buyer: BUYER,
@@ -339,38 +318,28 @@ fn provenance_batch(membership_root_is_the_claimed_one: bool) -> BatchInput {
             processes: vec![],
             order_status: vec![],
         },
-        usage_claims: vec![
-            UsageClaim {
-                order: order.clone(),
-                clause_or_process: agreement,
-                kind: UsageClaimKind::Agreement {
-                    process_design_hash: composition,
-                },
+        usage_claims: vec![UsageClaim {
+            order,
+            provenance: Some(UsageProvenance {
+                agreement_hash: agreement,
+                process_design_hash: claimed,
                 inclusion_proof: vec![],
-            },
-            UsageClaim {
-                order,
-                clause_or_process: composition,
-                kind: UsageClaimKind::Process {
-                    agreement_hash: agreement,
-                    agreement_content_hash: slot0,
-                    membership_proof: membership,
-                },
-                inclusion_proof: vec![],
-            },
-        ],
+            }),
+        }],
         usage_period: 0,
     }
 }
 
 #[tokio::test]
-async fn guest_credits_an_agreement_and_an_assembly_as_the_host_does() {
+async fn guest_names_the_first_order_s_process_design_as_the_host_does() {
     let input = provenance_batch(true);
     let (host_pv, _positions, host_events, _) =
         apply_batch_with_state(&input).expect("the relay's native run");
-    let mut kinds: Vec<u8> = host_events.uses.iter().map(|u| u.kind).collect();
-    kinds.sort();
-    assert_eq!(kinds, vec![USAGE_KIND_PROCESS, USAGE_KIND_AGREEMENT]);
+    assert_eq!(host_events.uses.len(), 1);
+    assert_eq!(
+        host_events.uses[0].process_design_hash,
+        keccak256(b"a-process-design")
+    );
 
     let pv_bytes = execute_guest(&input).await;
     assert_eq!(
@@ -381,20 +350,20 @@ async fn guest_credits_an_agreement_and_an_assembly_as_the_host_does() {
 }
 
 #[tokio::test]
-async fn guest_refuses_an_assembly_claim_whose_membership_proof_is_under_another_root() {
+async fn guest_refuses_a_provenance_naming_another_process_design() {
     let input = provenance_batch(false);
     assert!(
         apply_batch_with_state(&input).is_err(),
         "the host refuses it"
     );
     // The witness of the valid twin batch (the same entries), carrying the
-    // claim whose membership proof is under another root.
+    // claim naming another process design.
     let mut guest = figaro_kernel::kernel::guest_input(&provenance_batch(true))
         .expect("the twin batch's witness");
     guest.usage_claims = input.usage_claims;
     let pv_bytes = execute_guest_input(&guest).await;
     assert!(
         pv_bytes.as_slice().is_empty(),
-        "a failed membership proof aborts the guest before any commitment"
+        "a failed provenance proof aborts the guest before any commitment"
     );
 }

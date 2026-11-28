@@ -4,73 +4,62 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {RpgfIntegrationTest} from "test/rewards/RpgfIntegrationTest.t.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
-import {ClauseRegistry} from "src/registries/ClauseRegistry.sol";
+import {ProcessRegistry} from "src/registries/ProcessRegistry.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
 
 /// The forfeit at the claim, held as a regression (`docs/DESIGN_DECISIONS.md`
-/// § 41): the live-stake check runs at the count and at the claim, so a
-/// designer that withdraws its key's stake before claiming forfeits its
-/// unclaimed closed periods, and a designer that claims first keeps them.
+/// § 41): the live-stake check on a process design runs at the count and at
+/// the claim, so a designer that withdraws its stake before claiming forfeits
+/// its unclaimed closed periods, and a designer that claims first keeps them.
 contract KeyWithdrawalRegressionTest is RpgfIntegrationTest {
-    /// A key whose stake was withdrawn never scores: the counter's live-stake
-    /// gate reads the flag the withdrawal sets.
-    function test_withdrawnClauseKeyNeverScores() public {
-        bytes32 k = keccak256("a withdrawn clause");
-        address designer = address(0xD351);
+    /// A process design whose stake was withdrawn never scores: the counter
+    /// reads the flag the withdrawal sets. Its process is still attributed
+    /// to it, for good.
+    function test_aWithdrawnProcessDesignNeverScores() public {
         vm.startPrank(designer);
-        clauses.registerClause(k, "ipfs://k"); // the fixture's deposit is 0
-        clauses.withdrawDeposit(k);
+        designs.withdrawDeposit(DESIGN);
         vm.stopPrank();
-        CommitmentTypes.Commitment memory c = _settle(k, 1);
-        vm.expectRevert(abi.encodeWithSelector(UsageCounter.ClauseAgreementOrProcessNotRegistered.selector, k));
-        counter.recordClauseUsage(c, k, keccak256(CLAUSE_DATA), new bytes32[](0));
+        (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _settle(DESIGN, 1);
+        counter.recordUse(c, AGR, DESIGN, proof);
+        assertEq(counter.scoreOf(DESIGN, 0), 0);
+        vm.expectRevert(abi.encodeWithSelector(UsageCounter.ProcessDesignNotLive.selector, DESIGN));
+        counter.recordUse(c, bytes32(0), bytes32(0), new bytes32[](0));
     }
 
-    /// The forfeit: a designer that withdraws its stake before claiming loses
-    /// its unclaimed closed periods. The share stays in the period's total and
-    /// nobody mints it. Nothing restores the stake: the key can never be
-    /// registered again.
+    /// The forfeit: the share stays allocated in the period and nobody mints
+    /// it. Nothing restores the stake: the key can never be registered again.
     function test_withdrawBeforeClaim_forfeitsTheUnclaimedPeriod() public {
-        CommitmentTypes.Commitment memory c = _settle(GEO_KEY, 7);
-        counter.recordClauseUsage(c, GEO_KEY, keccak256(CLAUSE_DATA), new bytes32[](0));
-        assertGt(counter.scoreOf(0, GEO_KEY, 0), 0);
-        vm.warp(P0_END + 1);
-        assertTrue(counter.periodClosed(0));
-        RpgfMinter.ClauseOrProcessKey[] memory ks = new RpgfMinter.ClauseOrProcessKey[](1);
-        ks[0] = RpgfMinter.ClauseOrProcessKey({kind: 0, key: GEO_KEY});
-        assertEq(minter.claimable(0, author, ks), T0, "the designer earned the whole period-0 budget");
+        _settleAndRecord(DESIGN, 7);
+        vm.warp(GENESIS + PERIOD);
+        assertEq(minter.claimable(0, designer, _one(DESIGN)), T0, "the designer earned the whole period-0 allocation");
 
-        vm.prank(author);
-        clauses.withdrawDeposit(GEO_KEY);
+        vm.prank(designer);
+        designs.withdrawDeposit(DESIGN);
+        vm.prank(designer);
+        vm.expectRevert(abi.encodeWithSelector(RpgfMinter.NotDesignerOfRecord.selector, DESIGN, designer));
+        minter.claim(0, _one(DESIGN));
+        vm.prank(designer);
+        vm.expectRevert(abi.encodeWithSelector(ProcessRegistry.ProcessAlreadyRegistered.selector, DESIGN));
+        designs.registerProcess(DESIGN, "ipfs://again");
 
-        vm.prank(author);
-        vm.expectRevert(abi.encodeWithSelector(RpgfMinter.NotAuthorOfRecord.selector, uint8(0), GEO_KEY, author));
-        minter.claim(0, ks);
-        vm.prank(author);
-        vm.expectRevert(abi.encodeWithSelector(ClauseRegistry.AlreadyRegistered.selector, GEO_KEY));
-        clauses.registerClause(GEO_KEY, "ipfs://geo");
-        assertEq(minter.minted(0), 0, "the forfeited share is never minted");
-        assertEq(counter.totalScoreIn(0), counter.scoreOf(0, GEO_KEY, 0), "the score stays in the period's total");
+        minter.finalize(0);
+        assertEq(minter.alloc(0), T0, "the share stays allocated");
+        assertEq(minter.minted(0), 0, "and is never minted");
     }
 
     /// The order that keeps the period: claim, then withdraw the stake.
     function test_claimThenWithdraw_keepsTheEarnedPeriod() public {
-        CommitmentTypes.Commitment memory c = _settle(GEO_KEY, 7);
-        counter.recordClauseUsage(c, GEO_KEY, keccak256(CLAUSE_DATA), new bytes32[](0));
-        vm.warp(P0_END + 1);
-        RpgfMinter.ClauseOrProcessKey[] memory ks = new RpgfMinter.ClauseOrProcessKey[](1);
-        ks[0] = RpgfMinter.ClauseOrProcessKey({kind: 0, key: GEO_KEY});
-
-        vm.startPrank(author);
-        minter.claim(0, ks);
-        clauses.withdrawDeposit(GEO_KEY);
+        _settleAndRecord(DESIGN, 7);
+        vm.warp(GENESIS + PERIOD);
+        vm.startPrank(designer);
+        minter.claim(0, _one(DESIGN));
+        designs.withdrawDeposit(DESIGN);
         vm.stopPrank();
-        assertEq(florin.balanceOf(author), T0);
+        assertEq(florin.balanceOf(designer), T0);
 
-        // A use after the withdrawal earns nothing further.
-        CommitmentTypes.Commitment memory late = _settle(GEO_KEY, 8);
-        vm.expectRevert(abi.encodeWithSelector(UsageCounter.ClauseAgreementOrProcessNotRegistered.selector, GEO_KEY));
-        counter.recordClauseUsage(late, GEO_KEY, keccak256(CLAUSE_DATA), new bytes32[](0));
+        (CommitmentTypes.Commitment memory late, bytes32[] memory proof) = _settle(DESIGN, 8);
+        counter.recordUse(late, AGR, DESIGN, proof);
+        assertEq(counter.scoreOf(DESIGN, 1), 0, "a use after the withdrawal earns nothing further");
     }
 }

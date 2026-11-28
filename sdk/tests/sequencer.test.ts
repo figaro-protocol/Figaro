@@ -84,21 +84,19 @@ describe("registering never enters a batch: the operations the SDK sends the rel
         submitAttestByWalletCode: (c) => c.submitAttestByWalletCode({ role: "Seller", target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, authorization: "0x01", ...witness }),
         submitUsageClaim: (c) => c.submitUsageClaim({
             order: toSequencerCommitment(testCommitment),
-            clause_or_process: ZERO_HASH,
-            kind: { Clause: { clause_data_hash: ZERO_HASH } },
-            inclusion_proof: [],
+            provenance: { agreement_hash: ZERO_HASH, process_design_hash: ZERO_HASH, inclusion_proof: [] },
         }),
     };
 
-    /** What each `submit*` method sends: the path and the operation's tag, or the claim's kind. */
+    /** What each `submit*` method sends: the path and the operation's tag, or whether the claim carries a provenance. */
     async function sent(): Promise<string[]> {
         const seen: string[] = [];
         const client = new SequencerClient({
             url: "http://localhost:3001",
             fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                const body = JSON.parse(String(init?.body)) as { operation?: Record<string, unknown>; claim?: { kind: Record<string, unknown> } };
+                const body = JSON.parse(String(init?.body)) as { operation?: Record<string, unknown>; claim?: { provenance: unknown } };
                 const pathname = new URL(String(input)).pathname;
-                const tag = body.operation ? Object.keys(body.operation)[0] : `claim:${Object.keys(body.claim!.kind)[0]}`;
+                const tag = body.operation ? Object.keys(body.operation)[0] : `claim:${body.claim!.provenance === null ? "plain" : "provenance"}`;
                 seen.push(`${pathname} ${tag}`);
                 return new Response(JSON.stringify({ id: 1, pending: 1 }), { status: 200 });
             }) as typeof globalThis.fetch,
@@ -115,7 +113,7 @@ describe("registering never enters a batch: the operations the SDK sends the rel
     it("every operation it sends is a Core operation or an attestation, and a claim goes to its own door", async () => {
         const seen = await sent();
         expect([...new Set(seen.filter((s) => s.startsWith("/submit ")).map((s) => s.slice("/submit ".length)))].sort()).toEqual(KERNEL_OPS);
-        expect(seen.filter((s) => !s.startsWith("/submit "))).toEqual(["/submit-usage claim:Clause"]);
+        expect(seen.filter((s) => !s.startsWith("/submit "))).toEqual(["/submit-usage claim:provenance"]);
     });
 
     it("no method, operation or claim registers anything", async () => {

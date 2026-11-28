@@ -92,7 +92,6 @@ describe("a resolve names every active order of its process, and only those", ()
             processAgreements: new Map(),
             resolveProcess,
             fetchUsageClaimContext: vi.fn(),
-            readAssembly: vi.fn(),
             simulateUsage: vi.fn(),
             recordUsage: vi.fn(),
             submitAttestation: vi.fn(),

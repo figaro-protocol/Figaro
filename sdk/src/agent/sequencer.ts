@@ -118,35 +118,39 @@ export interface SequencerCommitment {
 }
 
 /**
- * A claim that one RESOLVED BATCH order used one clause, registered agreement
- * or assembly — the wire form of the Rust guest's `UsageClaim`. Build these
- * with `buildUsageClaims` (rpgf), which proves each clause from its clause,
- * the agreement from the agreement's provenance leaf, and the assembly from
- * the same leaf plus the agreement's membership proof; never hand-roll one.
- *
- * Nothing here is trusted. The guest re-proves that the order resolved and that
- * the clause or assembly was in the signed agreement; the counter then applies the
- * reward's own gates on chain. A claim is a REQUEST to be counted, never an
- * assertion that counts.
+ * What a process's FIRST order (signed `processId` zero) carries to name its
+ * process design: the registered agreement and the process design its
+ * provenance leaf names, and that leaf's sorted-pair proof against the
+ * order's `checkout_hash`. The wire form of the guest's `UsageProvenance`
+ * (prover/lib/src/types.rs); the leaf's bytes are reproduced from the two
+ * keys, never sent.
  */
-export type SequencerUsageClaimKind =
-    | { Clause: { clause_data_hash: Hex } }
-    | { Agreement: { process_design_hash: Hex } }
-    | { Process: { agreement_hash: Hex; agreement_content_hash: Hex; membership_proof: Hex[] } };
+export interface SequencerUsageProvenance {
+    agreement_hash: Hex;
+    process_design_hash: Hex;
+    inclusion_proof: Hex[];
+}
 
+/**
+ * A claim that one RESOLVED BATCH order's seller is a seller of its process,
+ * a use of the one process design the process is attributed to: the wire
+ * form of the guest's `UsageClaim` (prover/lib/src/types.rs), serde's
+ * default shape, which the relay's `/submit-usage` reads strictly. Build these
+ * with `buildUsageClaim` or `buildProcessUsageClaims` (rpgf); never hand-roll
+ * one.
+ *
+ * `provenance` is present only on a process's first order, and attributes the
+ * process to the process design it names; every other claim carries `null`
+ * and is counted under the attribution the counter stored.
+ *
+ * Nothing here is trusted. The guest re-proves that the order resolved and,
+ * for a first order, the provenance leaf under its signed fingerprint; the
+ * counter then applies the reward's own gates on chain. A claim is a REQUEST
+ * to be counted, never an assertion that counts.
+ */
 export interface SequencerUsageClaim {
     order: SequencerCommitment;
-    /** Clause key (kind `Clause`), agreement hash (kind `Agreement`) or
-     *  assembly processDesignHash (kind `Process`). Field name mirrors the Rust
-     *  guest's `UsageClaim.clause_or_process` (prover/lib/src/types.rs) — a
-     *  wire-protocol identity; any change must land in lockstep with the Rust side. */
-    clause_or_process: Hex;
-    /** serde's externally-tagged encoding of the Rust `UsageClaimKind`;
-     *  codes 0 / 2 / 1 (`usageClaimKindCode`). */
-    kind: SequencerUsageClaimKind;
-    /** Sorted-pair proof against the order's `checkout_hash`: of the clause
-     *  leaf (Clause) or of the provenance leaf (Agreement, Assembly). */
-    inclusion_proof: Hex[];
+    provenance: SequencerUsageProvenance | null;
 }
 
 // ── The typed data a batched attestation is signed over ─────────────────────
@@ -608,7 +612,8 @@ export class SequencerClient {
      * the batch's POST-state, so a claim for an order the same batch resolves
      * is still credited by that batch.
      *
-     * Build claims with `buildUsageClaims` — never hand-roll one.
+     * Build claims with `buildUsageClaim` or `buildProcessUsageClaims` —
+     * never hand-roll one.
      */
     async submitUsageClaim(claim: SequencerUsageClaim): Promise<{ pending: number }> {
         const res = await this._fetch(`${this.url}/submit-usage`, {

@@ -12,13 +12,12 @@
 <li><a href="" aria-current="page">RPGF_PERIOD_COUNT</a></li></ul>
 <h1>Variable RPGF_PERIOD_COUNT<code class="tsd-tag">Const</code></h1></div>
 <div class="tsd-signature"><span class="tsd-kind-variable">RPGF_PERIOD_COUNT</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = formula.parameters.periodCount</span></div>
-<div class="tsd-comment tsd-typography"><p>The reference schedule's period count — nine annual accrual periods,
-budgets grouped 15/30/55 into three rising tranches.
-The live count is <code>UsageCounter.periodCount()</code>; read the chain when it
-matters, this constant is the reference shape.</p>
+<div class="tsd-comment tsd-typography"><p><code>UsageCounter.PERIOD_COUNT</code>: the period index is one byte, so 256
+periods. How long each lasts and when the first opens are the
+deployment's (<code>genesis()</code>, <code>periodLength()</code>), read from the chain.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/rpgf/index.ts#L51">rpgf/index.ts:51</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/rpgf/index.ts#L44">rpgf/index.ts:44</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

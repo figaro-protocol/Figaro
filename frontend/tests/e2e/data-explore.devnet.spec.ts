@@ -114,7 +114,6 @@ import {
     CLAUSE_REGISTRY_ABI,
     PROVENANCE_LEAF_KEY,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_PROCESS,
     buildSignedClauseInclusionProof,
     calculateBonds,
     decodeProvenanceContent,
@@ -936,21 +935,20 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             };
             // The analyst holds no agreement, so it attributes through the two
             // public sources, recomputed here from chain + IPFS. First the usage
-            // counter's records of the process-design kind: the counter proved
-            // the provenance leaf before it recorded. Then an attestation of the
+            // counter's attributions (`ProcessAttributed`): the counter proved
+            // the first order's provenance leaf before it attributed. Then an attestation of the
             // provenance leaf by either party of the order (the coordinator admits
             // no one else): the pair is the recovered content when it re-hashes to
             // the attested contentRef, else the pair of a registered design the
             // contentRef names. Two attestations that name two designs for one
             // process leave it unattributed.
             expect(config.usageCounter, 'the deployment record names the usage counter').toBeTruthy();
-            const usageRecorded = await publicClient.getContractEvents({
-                address: config.usageCounter as Hex, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', fromBlock: 0n,
+            const processAttributed = await publicClient.getContractEvents({
+                address: config.usageCounter as Hex, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed', fromBlock: 0n,
             });
             const expectedAttribution = new Map<string, string>();
-            for (const ev of usageRecorded) {
-                if (Number(ev.args.kind) !== USAGE_KIND_PROCESS) continue;
-                expectedAttribution.set((ev.args.processId as string).toLowerCase(), (ev.args.clauseOrProcess as string).toLowerCase());
+            for (const ev of processAttributed) {
+                expectedAttribution.set((ev.args.processId as string).toLowerCase(), (ev.args.processDesignHash as string).toLowerCase());
             }
             const designByContentRef = new Map<string, string>();
             for (const design of await discoverAnchoredAssemblies()) {

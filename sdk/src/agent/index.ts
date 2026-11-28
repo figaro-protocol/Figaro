@@ -196,7 +196,7 @@ export type {
     SequencerOp,
     SequencerCommitment,
     SequencerUsageClaim,
-    SequencerUsageClaimKind,
+    SequencerUsageProvenance,
     SequencerSignature,
     SequencerAttestationWitness,
     SequencerStatus,

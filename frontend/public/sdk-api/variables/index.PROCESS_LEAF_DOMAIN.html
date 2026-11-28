@@ -16,9 +16,9 @@
 leaves and the assembly-terms leaf), <code>keccak256(&quot;figaro-assembly-leaf&quot;)</code>:
 an assembly root is built as <code>keccak256(keccak256(domain ‖ key ‖ dataHash))</code>
 per leaf where the agreement format builds <code>keccak256(keccak256(key ‖  dataHash))</code>, so a tree over agreements and a tree over clauses never share
-one shape and no agreement root can pass as an assembly root. The same
-constant is <code>UsageCounter.processLeafDomain</code> on chain and
-<code>PROCESS_LEAF_DOMAIN</code> in the guest.</p>
+one shape and no agreement root can pass as an assembly root. No contract
+and no proof program holds it: the tree is the readers' and the designers'
+format, and <code>ProcessRegistry</code> stores its root without opening it.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/assembly.ts#L265">assembly.ts:265</a></li></ul></aside></div>

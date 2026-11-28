@@ -19,7 +19,6 @@ import {
     buildProcessUsageClaims,
     provenanceLeafBytes,
     type Agreement,
-    type ProcessDesign,
     type Commitment,
     type UsageClaimContext,
 } from "@figaro-protocol/sdk";
@@ -27,7 +26,6 @@ import { prepareAttestationContent, type SequencerUsageClaim } from "@figaro-pro
 import { OrderState, type Order } from "@/lib/core/store";
 import { restoreSignedProcessId } from "@/lib/core/signedCommitment";
 import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { isBytes32Hex } from "@/lib/shared/evm";
 import type { UsageWrite } from "@/lib/rewards/useUsageRecorder";
 import { planUsageRecords, type PlannedUsageWrite, type UsagePlanEntry } from "@/lib/semantic/planUsageRecords";
 import type { AttestProvenanceLeafCapabilityAction, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
@@ -61,14 +59,10 @@ export interface CapabilityExecutorDeps {
      *  sent, and the log says so. */
     submitUsageClaims?: (claims: readonly SequencerUsageClaim[]) => Promise<{ admitted: number; refused: string[] }>;
     /** Usage recording (permissionless; UsageCounter re-verifies every fact).
-     *  Planned before the resolve from the counter's own facts, sent after it
+     *  Planned before the resolve from the counter's own fact, sent after it
      *  — count usage when it happens. Each write is simulated first and sent
      *  only if the simulation passes. */
     fetchUsageClaimContext: () => Promise<UsageClaimContext>;
-    /** The assembly of the assembly a provenance names, read from
-     *  `ProcessRegistry` by its assembly root (whatever its stake) and
-     *  verified against it; null when absent. */
-    readAssembly: (processDesignHash: Hex) => Promise<ProcessDesign | null>;
     simulateUsage: (write: UsageWrite) => Promise<void>;
     recordUsage: (write: UsageWrite) => Promise<Hex | undefined>;
     /** A transaction hash on the direct path, a relay's receipt on the batch
@@ -138,10 +132,10 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
 
         // ── USAGE RECORDING, PLANNED BEFORE THE BUYER IS ASKED: the buyer's
         // app holds every agreement and proof at the moment of resolve, so it
-        // plans the usage writes first (`planUsageRecords` — one per distinct
-        // key across the process: every clause, and the registered
-        // agreement and the assembly from each agreement's provenance leaf)
-        // and the confirm says how many the wallet signs after.
+        // plans the usage writes first (`planUsageRecords` — one for each
+        // seller of the process, the first order's first, which names the
+        // process design through its provenance leaf) and the confirm says how
+        // many the wallet signs after.
         // Under the e2e mock there is no chain: nothing is planned or sent.
         const plan = deps.isE2EMock ? [] : await planProcessUsage(activeOrders, commitments);
         if (!deps.confirmResolve(plan.length)) return undefined;
@@ -150,39 +144,42 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
 
         // ── SENT AFTER THE RESOLVE CONFIRMS: count usage when it happens.
         // Each planned write is simulated first and sent only if the
-        // simulation passes — a simulation that reverts (the live-stake gate,
-        // a key another caller counted meanwhile) is logged and skipped,
-        // never sent. Best-effort by design: the process has already
-        // resolved, and recording is permissionless work anyone can redo.
+        // simulation passes — a simulation that reverts (a stake or seasoning
+        // gate, a seller another caller counted meanwhile) is logged and
+        // skipped, never sent; a seller the seasoning gate refuses today is
+        // logged as deferred, since it can be counted once its stake has
+        // stood the seasoning time. Best-effort by design: the process has
+        // already resolved, and recording is permissionless work anyone can
+        // redo.
         if (!deps.isE2EMock) {
             let recorded = 0;
             let skipped = 0;
-            const recordedKinds = new Set<string>();
             for (const write of plan) {
-                const label = write.kind === "clause" ? (getClauseSpec(write.key)?.title ?? `clause ${write.key}`) : `${write.kind} ${write.key}`;
+                const label = `seller ${write.order.seller}`;
                 try {
                     await deps.simulateUsage(write);
                 } catch (error) {
                     skipped++;
-                    console.error(`[usage-recording] ${label} on order ${write.orderHash}: simulation reverted, not sent: ${error instanceof Error ? error.message : String(error)}`);
+                    const message = error instanceof Error ? error.message : String(error);
+                    const deferred = /SellerNotSeasoned|ProcessDesignNotSeasoned|SellerNotStaked/.test(message);
+                    console.error(`[usage-recording] ${label} on order ${write.orderHash}: ${deferred ? "deferred, not yet countable" : "simulation reverted, not sent"}: ${message}`);
                     continue;
                 }
                 try {
                     await deps.recordUsage(write);
                     recorded++;
-                    if (write.kind !== "clause") recordedKinds.add(write.kind);
                 } catch (error) {
                     console.error(`[usage-recording] ${label} on order ${write.orderHash}: ${error instanceof Error ? error.message : String(error)}`);
                 }
             }
-            console.error(`[usage-recording] recorded ${recorded}/${plan.length} planned (${skipped} skipped after a reverted simulation)${[...recordedKinds].map((k) => ` + ${k}`).join("")} for process ${targetProcessId}`);
+            console.error(`[usage-recording] recorded ${recorded}/${plan.length} planned (${skipped} skipped after a reverted simulation) for process ${targetProcessId}`);
         }
         return resolveTx;
     };
 
     /** The usage claims of a resolved batched process, sent to the relay
-     *  that took its resolve: one per key and family for each seller of the
-     *  process (`buildProcessUsageClaims`, the SDK's own legs). Best-effort, as on the
+     *  that took its resolve: one for each seller of the process, the first
+     *  order's first (`buildProcessUsageClaims`). Best-effort, as on the
      *  direct path: a refusal is logged, never thrown, since the resolve is
      *  already with the relay. */
     const claimBatchUsage = async (
@@ -215,9 +212,9 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
         return writes;
     };
 
-    /** Each active order with its agreement, the counter's reserved leaves
-     *  and the assembly its provenance names: the input of both the direct
-     *  path's usage writes and the batch path's usage claims. */
+    /** Each active order with its agreement and the counter's provenance
+     *  leaf key: the input of both the direct path's usage writes and the
+     *  batch path's usage claims. */
     const usageEntries = async (
         activeOrders: readonly Order[],
         commitments: readonly Commitment[],
@@ -226,26 +223,18 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
         try {
             context = await deps.fetchUsageClaimContext();
         } catch (error) {
-            console.error(`[usage-recording] the UsageCounter's reserved leaves did not read — skipping every clause, agreement and assembly of this process: ${error instanceof Error ? error.message : String(error)}`);
+            console.error(`[usage-recording] the UsageCounter's provenance leaf did not read — skipping every seller of this process: ${error instanceof Error ? error.message : String(error)}`);
             return [];
         }
-        // Each assembly a provenance names, read once by its assembly root.
-        const assemblies = new Map<string, ProcessDesign | null>();
         const entries: UsagePlanEntry[] = [];
         for (let i = 0; i < activeOrders.length; i++) {
             const { orderHash, checkoutHash } = activeOrders[i];
             const agreement = checkoutHash ? deps.processAgreements.get(checkoutHash) : undefined;
             if (!agreement) {
-                console.error(`[usage-recording] no hydrated agreement for order ${orderHash} (hash ${checkoutHash}) — skipping its clauses and assemblies`);
+                console.error(`[usage-recording] no hydrated agreement for order ${orderHash} (hash ${checkoutHash}) — skipping its seller`);
                 continue;
             }
-            let assembly: ProcessDesign | undefined;
-            if (agreement.provenance && isBytes32Hex(agreement.provenance.processDesignHash)) {
-                const key = agreement.provenance.processDesignHash.toLowerCase();
-                if (!assemblies.has(key)) assemblies.set(key, await deps.readAssembly(agreement.provenance.processDesignHash).catch(() => null));
-                assembly = assemblies.get(key) ?? undefined;
-            }
-            entries.push({ orderHash, commitment: commitments[i], agreement, context, assembly });
+            entries.push({ orderHash, commitment: commitments[i], agreement, context });
         }
         return entries;
     };

@@ -12,7 +12,8 @@
  * `the_committed_fixture_is_what_the_encoder_produces` holds the committed
  * bytes to the encoder on every cargo run. Its streams carry commits,
  * resolves, wallet-code resolves, wallet-code attestations of both roles and
- * claims of all three kinds. The test-side writer (`operationStreamWriter.ts`)
+ * claims of both shapes: one naming no process design, and a process's first
+ * order naming its process design with the provenance leaf's proof. The test-side writer (`operationStreamWriter.ts`)
  * is held here to the encoder's bytes, entry for entry, on the fixture's two
  * claim-bearing streams, so the hand-written streams below are built from
  * entries the encoder agrees with.
@@ -39,19 +40,12 @@ const streamNamed = (name: string): Hex => {
 };
 
 describe("the usage claims of an operation stream the Rust encoder wrote (test/fixtures/operation-stream-vectors.json)", () => {
-    it("reads the two claims of claimsAfterOperations whole, as operation_stream_vectors.rs:77-94 builds them", () => {
+    it("reads the two claims of claimsAfterOperations whole, as operation_stream_vectors.rs:72-83 builds them", () => {
         expect(usageClaimsOfOperationStream(streamNamed("claimsAfterOperations"))).toEqual([
+            { order: FIRST, provenance: null },
             {
-                order: FIRST,
-                clause_or_process: rep("80", 32),
-                kind: { Clause: { clause_data_hash: rep("81", 32) } },
-                inclusion_proof: [rep("82", 32)],
-            },
-            {
-                order: SECOND,
-                clause_or_process: rep("90", 32),
-                kind: { Process: { agreement_hash: rep("91", 32), agreement_content_hash: rep("92", 32), membership_proof: [rep("93", 32), rep("94", 32)] } },
-                inclusion_proof: [],
+                order: vectorCommitment(1, rep("00", 32), 100n),
+                provenance: { agreement_hash: rep("91", 32), process_design_hash: rep("92", 32), inclusion_proof: [rep("93", 32)] },
             },
         ]);
     });
@@ -64,23 +58,21 @@ describe("the usage claims of an operation stream the Rust encoder wrote (test/f
     });
 
     it("the test-side writer reproduces the encoder's bytes for the claim-bearing stream", () => {
-        const [claim, assemblyClaim] = usageClaimsOfOperationStream(streamNamed("claimsAfterOperations"));
+        const [claim, firstOrderClaim] = usageClaimsOfOperationStream(streamNamed("claimsAfterOperations"));
         const commit = concatHex(["0x01", packCommitment(FIRST), concatHex([rep("63", 32), rep("73", 32), "0x1c"]), concatHex([rep("64", 32), rep("74", 32), "0x1b"])]);
-        expect(concatHex([commit, claimEntry(claim), claimEntry(assemblyClaim)]).toLowerCase()).toBe(streamNamed("claimsAfterOperations"));
+        expect(concatHex([commit, claimEntry(claim), claimEntry(firstOrderClaim)]).toLowerCase()).toBe(streamNamed("claimsAfterOperations"));
     });
 });
 
-describe("wallet-code attestations of both roles and an agreement claim, as the Rust encoder wrote them (walletCodeAttestationsAndAnAgreementClaim)", () => {
+describe("wallet-code attestations of both roles and a first order's claim, as the Rust encoder wrote them (walletCodeAttestationsAndAFirstOrderClaim)", () => {
     // operation_stream_vectors.rs:72-260, `vectors()`: `root` is commitment(1, 0, 100),
     // committed under signature(1) and signature(2); the seller of `first`
     // attests with seed 1 and 17 bytes, the buyer of `root` with seed 2 and
     // none (clause id 0xD0+seed, stage seed, content ref 0xE0+seed).
     const ROOT = vectorCommitment(1, rep("00", 32), 100n);
-    const AGREEMENT_CLAIM: SequencerUsageClaim = {
-        order: SECOND,
-        clause_or_process: rep("a1", 32),
-        kind: { Agreement: { process_design_hash: rep("a2", 32) } },
-        inclusion_proof: [rep("a3", 32), rep("a4", 32)],
+    const FIRST_ORDER_CLAIM: SequencerUsageClaim = {
+        order: ROOT,
+        provenance: { agreement_hash: rep("a1", 32), process_design_hash: rep("a2", 32), inclusion_proof: [rep("a3", 32), rep("a4", 32)] },
     };
     const SELLER_AUTHORIZATION = stringToHex("seller-guardian-1");
     const entries: [string, Hex, number][] = [
@@ -90,13 +82,13 @@ describe("wallet-code attestations of both roles and an agreement claim, as the 
         ["the seller's wallet-code attestation", attestEntry(0, FIRST, SELLER_AUTHORIZATION, { clauseId: rep("d1", 32), stage: 1, contentRef: rep("e1", 32) }), 1 + 1 + 252 + 32 + 1 + 32 + 2 + 17],
         // The same with no authorization byte.
         ["the buyer's wallet-code attestation", attestEntry(1, ROOT, "0x", { clauseId: rep("d2", 32), stage: 2, contentRef: rep("e2", 32) }), 1 + 1 + 252 + 32 + 1 + 32 + 2],
-        // 0x03, a commitment, key, kind 0x02, assembly hash, a proof of two words.
-        ["the agreement claim", claimEntry(AGREEMENT_CLAIM), 1 + 252 + 32 + 1 + 32 + 2 + 2 * 32],
+        // 0x03, a commitment, flag 0x01, the agreement, the process design, a proof of two words.
+        ["the first order's claim", claimEntry(FIRST_ORDER_CLAIM), 1 + 252 + 1 + 32 + 32 + 2 + 2 * 32],
     ];
-    const stream = streamNamed("walletCodeAttestationsAndAnAgreementClaim");
+    const stream = streamNamed("walletCodeAttestationsAndAFirstOrderClaim");
 
-    it("reads the agreement claim whole", () => {
-        expect(usageClaimsOfOperationStream(stream)).toEqual([AGREEMENT_CLAIM]);
+    it("reads the first order's claim whole", () => {
+        expect(usageClaimsOfOperationStream(stream)).toEqual([FIRST_ORDER_CLAIM]);
     });
 
     it("the test-side writer reproduces the encoder's bytes, entry for entry", () => {
@@ -118,18 +110,11 @@ describe("wallet-code attestations of both roles and an agreement claim, as the 
 });
 
 describe("a stream that mixes commits, resolves, wallet-code attestations and usage claims", () => {
-    const AGREEMENT_CLAIM: SequencerUsageClaim = {
-        order: SECOND,
-        clause_or_process: rep("a1", 32),
-        kind: { Agreement: { process_design_hash: rep("a2", 32) } },
-        inclusion_proof: [rep("a3", 32), rep("a4", 32)],
+    const FIRST_ORDER_CLAIM: SequencerUsageClaim = {
+        order: vectorCommitment(1, rep("00", 32), 100n),
+        provenance: { agreement_hash: rep("a1", 32), process_design_hash: rep("a2", 32), inclusion_proof: [] },
     };
-    const CLAUSE_CLAIM: SequencerUsageClaim = {
-        order: FIRST,
-        clause_or_process: rep("80", 32),
-        kind: { Clause: { clause_data_hash: rep("81", 32) } },
-        inclusion_proof: [],
-    };
+    const PLAIN_CLAIM: SequencerUsageClaim = { order: FIRST, provenance: null };
     const authorization300 = concatHex(Array.from({ length: 300 }, (_, i) => numberToHex(i % 256, { size: 1 })));
     const mixed = concatHex([
         commitEntry(FIRST),
@@ -138,12 +123,12 @@ describe("a stream that mixes commits, resolves, wallet-code attestations and us
         resolveEntry(PROCESS, [FIRST, SECOND]),
         attestEntry(0, FIRST, "0x"),
         attestEntry(1, SECOND, authorization300),
-        claimEntry(AGREEMENT_CLAIM),
-        claimEntry(CLAUSE_CLAIM),
+        claimEntry(FIRST_ORDER_CLAIM),
+        claimEntry(PLAIN_CLAIM),
     ]);
 
     it("skips each other entry by its own length and reads the claims in order", () => {
-        expect(usageClaimsOfOperationStream(mixed)).toEqual([AGREEMENT_CLAIM, CLAUSE_CLAIM]);
+        expect(usageClaimsOfOperationStream(mixed)).toEqual([FIRST_ORDER_CLAIM, PLAIN_CLAIM]);
     });
 
     it("an empty stream and a stream of commits and resolves carry no claim", () => {
@@ -158,7 +143,8 @@ describe("a malformed stream is refused whole, as decode_operation_stream refuse
         ["a short read", good.slice(0, -2) as Hex, /ends at byte/],
         ["a trailing byte", concatHex([good, "0x03"]), /ends at byte/],
         ["an unknown tag", concatHex([good, "0x06"]), /unknown stream tag 0x06/],
-        ["an unknown usage kind", concatHex(["0x03", packCommitment(FIRST), rep("80", 32), "0x03", rep("81", 32), u16(0)]), /unknown usage claim kind 0x03/],
+        ["an unknown usage claim flag", concatHex(["0x03", packCommitment(FIRST), "0x02"]), /unknown usage claim flag 0x02/],
+        ["a flag of a first order's claim with its proof cut short", concatHex(["0x03", packCommitment(FIRST), "0x01", rep("a1", 32), rep("a2", 32), u16(1)]), /ends at byte/],
         ["an unknown attester role", attestEntry(2, FIRST, "0x"), /unknown attester role 0x02/],
         ["a commit after a usage claim", concatHex([good, commitEntry(FIRST)]), /a commit after a usage claim/],
         ["a resolve after a wallet-code attestation", concatHex([attestEntry(0, FIRST, "0x"), resolveEntry(PROCESS, [FIRST])]), /a resolve after/],

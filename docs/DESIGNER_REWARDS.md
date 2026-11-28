@@ -1,8 +1,8 @@
 # Designer Rewards — Design Document
 
-The 600M florins reserved for the designers whose clauses, registered
-agreements and assemblies the network actually uses. This document owns the mechanism's reasoning: who earns,
-on what meter, on what schedule, and what deliberately does not exist.
+The 600M florins reserved for the designers whose process designs the network
+actually runs. This document owns the mechanism's reasoning: who earns, on what
+meter, on what schedule, and what deliberately does not exist.
 
 The contract surfaces — `UsageCounter`, `RpgfMinter`, their proof shapes and
 revert reasons — are `docs/CONTRACTS.md` § "Designer rewards". The stake's
@@ -15,163 +15,205 @@ of the allocation table in `docs/FLORIN_TOKEN.md`.
 
 ## Who earns
 
-**Designers of record.** A designer is the wallet that first registered a
-clause, a registered agreement or an assembly, whether or not it wrote it. Two things are true of it and
-of different objects: the registration binding is permanent (first-write-wins,
-below), and the designer earns as designer of record for as long as it holds a
-live stake against that entry in the entry's own registry. An entry is a (kind, key) pair — a clause key under the clause kind
-(0), an assembly's `processDesignHash` under the assembly kind (1), a registered
-agreement's `agreementHash` under the agreement kind (2) — and the meter, the
-claim and the check of the designer of record are all keyed by it, so a stake
-in one family never earns another family's usage at the same bytes
-(`DESIGN_DECISIONS.md` § 23). Clauses, registered agreements and assemblies
-earn on the same terms, from the same pool, through the same call — there is no seniority
-between them, and no distinction between a designer who registered one clause
-and one who registered fifty.
+**Designers of record of process designs, and no one else.** A designer is the
+wallet that first registered a process design in `ProcessRegistry`, whether or
+not it wrote it. Two things are true of it and of different objects: the
+registration binding is permanent (first-write-wins, below), and the designer
+earns as designer of record for as long as it holds a live stake against that
+process design. The meter, the claim and the check of the designer of record
+are all keyed by the `processDesignHash`. Every process design earns on the
+same terms, from the same reserve, through the same call: there is no seniority
+between them, and no distinction between a designer who registered one process
+design and one who registered fifty.
 
-Two things follow that people expect to be otherwise.
+**A clause and a registered agreement earn nothing from the reserve.** Their
+registries list them under a stake, and the stake is each entry's listing
+price; no contract of the designer rewards reads either registry
+(`src/rewards/UsageCounter.sol`, `src/rewards/RpgfMinter.sol`). The reason is
+what one use is: a buyer buys one process, and a process is one run of one
+process design. A count per clause or per agreement would turn one fabricated
+process into many counts, and the cheapest way to earn would be one more
+registered key, never one more real process. The designer of a process design
+chooses the clauses and agreements it composes, and earns when strangers run
+it. Whoever develops clauses and agreements for others to compose is funded,
+when it is, by the DAO's judgment (`docs/DAO.md`).
 
-**The DAO's clauses earn where designers compose them.** `figaro-commerce`
-is the DAO's registration, and it rides on the orders whose agreements a
-designer composed with it, scored for its designer of record like any other
-clause. No clause rides on every order: nothing on chain or in the tooling
-writes a clause into an agreement, and nothing on chain exempts the DAO's
-clauses from the meter. The DAO earns as any designer earns, by developing
-clauses designers choose to compose (`docs/DAO.md` § "Its income").
-
-**Registering is the whole of the claim.** First-write-wins: whoever
-registers a clause key under their wallet holds that registration for good, and
-the binding is irreversible; what the stake decides is whether the registrant
-earns on it (§ "Who earns", above). The key is the hash of the canonical spec without its `block`, so
-what is registered is one exact spec, never a name. Competing with a better clause under one's own wallet is
-equally permissionless and equally welcome.
+**Registering is the whole of the claim.** First-write-wins: whoever registers
+a process design key under its wallet holds that registration for good, and the
+binding is irreversible; what the stake decides is whether the registrant
+earns on it. The key is the merkle root of the process design, so what is
+registered is one exact design, never a name. Competing with a better process
+design under one's own wallet is equally permissionless and equally welcome.
 
 ---
 
 ## The meter is uniform
 
-A clause's, a registered agreement's or an assembly's score in a period is its
-**real usage alone**:
+**What a use is.** A resolved process is one use of exactly one process design:
+the one named by the provenance leaf of its first order. The first order is
+the one whose signed `processId` field is zero, so that its order hash is the
+process id; its buyer and its seller both signed the leaf as part of the
+order's `checkoutHash`. The counter stores that attribution once, in
+`processUse[processId]`, emits `ProcessAttributed(processId,
+processDesignHash)`, and never changes it. Every other order of the process is
+matched by its signed `processId` and carries no proof. A process that one
+order names under one process design counts under no other.
+
+A process design's score in a period is its **real usage alone**:
 
     score = icbrt(c · d² · 1e18)
 
-where `c` is the count of uses and `d` the number of distinct live-staked
-sellers who carried it. A designer is rewarded by how much its contribution is
-used, and what one use is follows what was bought. A buyer buys one process, so
-a resolved process is one use of its process design, whatever the number of its
-sellers (`UsageCounter.processCounted`). Each seller's order runs one agreement,
-so a clause and an agreement have one use for each seller of the process that
-carries them: a process of three sellers, two under agreement A and one under
-agreement B, is one use of the process design, two of A, one of B, two of each
-clause of A and one of each clause of B. A second order of the same seller in
-the same process adds nothing (`UsageCounter.sellerCounted`). Every seller of a
-process enters `d` under each key its order carries, the process design
-included, so for a clause and an agreement `d <= c`, and for a process design
-`d` may exceed `c`. A process belongs whole to the period of its use: a seller
-of it first presented in a later period adds nothing under the process design
-(`docs/DESIGN_DECISIONS.md` § 43). The tally is one and route-blind: a use is
-a use whichever way its process reached the chain, through `FigaroCore` or in a
-proved batch, so each use and each seller is counted once across
-both routes, and the score never depends on the route. Distinct sellers are weighted above raw
-volume, and below a minimum-support floor of distinct staked sellers the score
-is zero — counting continues, and the full score springs when the floor is met.
+where `c` is the count of its uses in the period and `d` the number of distinct
+sellers, each live and seasoned (§ "Seasoning"), counted under it in the
+period. Since each seller of a counted process can join `d`, `d` can be larger than
+`c`, and the two are zero at once. A seller of a process is counted once ever
+(`UsageCounter.sellerCounted`), so a second order of the same seller in the
+same process adds nothing. A process belongs whole to the period in which its
+first seller was counted: while that period is open each further seller adds
+breadth and no use, and a seller of it first presented in a later period adds
+nothing (`docs/DESIGN_DECISIONS.md` § 43). Distinct sellers are weighted above
+raw volume, and below a minimum-support floor of three distinct sellers the
+score is zero: counting continues, and the full score springs when the floor
+is met.
+
+The tally is one and route-blind: a use is a use whichever way its process
+reached the chain, through `FigaroCore` or in a proved batch, so each process
+and each seller is counted once across both routes, and the score never
+depends on the route.
 
 **There is no tag, category, weight, per-wallet cap, match round, or quadratic
-component, and none may be added.** A per-clause multiplier is a way of saying
+component, and none may be added.** A per-design multiplier is a way of saying
 some kinds of contribution are worth more than their use, which is a judgment
 the mechanism exists to avoid making. The human-judgment layer is the DAO's
-treasury (`docs/DAO.md`), funded and governed separately for exactly that
-purpose.
+treasury (`docs/DAO.md`), governed separately for exactly that purpose.
 
-**Neutrality comes from the stake, not from weighting.** What keeps the meter
-honest against a wallet that manufactures usage is not a cap on what it can
-earn but the two live stakes any manufactured trade must carry.
+**Neutrality comes from the stake, the seasoning and the ceiling, not from
+weighting.** What keeps the meter honest against a wallet that manufactures
+usage is not a cap on what it can earn but the live, seasoned stakes any
+manufactured trade must carry, and the ceiling on what a unit of score earns
+in a period (§ "The schedule").
 
 ---
 
 ## Counting follows the resolve
 
-`UsageCounter` counts a clause's, a registered agreement's or an assembly's
-usage once the order has resolved, permissionlessly, from facts the chain
-already holds: the order is resolved, and the clause — or the provenance leaf
-naming the registered agreement and the assembly, with the agreement's
-membership proof under the assembly's root — was merkle-committed in the signed
-`checkoutHash`.
-Anyone may call it; the proof is what is trusted, never the caller. On the
-direct path the count is a separate transaction, never part of the resolve:
-`FigaroCore.resolveProcess` calls no contract. The buyer's wallet in this
-frontend sends the usage calls right after its resolve confirms
+`UsageCounter.recordUse(order, agreementHash, processDesignHash, proof)` counts
+one seller of one resolved process, permissionlessly, from facts the chain
+already holds: the order is resolved (`FigaroCore.orderStatus == 2`) and, for a
+first order, the provenance leaf naming the registered agreement and the
+process design is merkle-committed under the order's `checkoutHash`. The
+counter rebuilds the leaf's bytes from the two keys, so a wrong key on either
+side derives a leaf that is not in the tree. For any other order, or a first
+order whose process the counter already attributed, a zero
+`processDesignHash` and no proof are passed, and the count runs under the stored
+attribution. Anyone may call it; the proof is what is trusted, never the
+caller.
+
+The gates, each read from the chain's state when the count is made, in order: a period is open;
+the process is attributed; the process design holds a live registration that has
+stood the seasoning time; the seller's member stake is
+live and has stood for the seasoning time; the process did not become a use in
+some earlier period; this seller of this process is not already counted. A
+refused gate reverts the call, except when the same call attributed the
+process: then the attribution stands, the call returns without counting, and
+the seller may be counted later with no proof.
+
+On the direct path the count is a separate transaction, never part of the
+resolve: `FigaroCore.resolveProcess` calls no contract. The buyer's wallet in
+this frontend sends the calls right after its resolve confirms
 (`frontend/lib/semantic/createCapabilityExecutors.ts`, through
-`frontend/lib/rewards/useUsageRecorder.ts`), and the SDK's agent sends them
-with `recordProcessUsage` (`sdk/src/agent/autonomous.ts`). A resolve that no
-usage call follows leaves its uses uncounted until someone sends one. A use in a
-proved batch reaches the counter through the verifier alone, in the batch's own
-transaction, its resolution and its inclusion proved by the batch's own proof,
-and the counter counts it into the same tally a direct call feeds, checking the
-open period, the seller's live stake, the entry's live registration in its own
-registry and whether that seller of the process is already counted, as it does for a direct
-call (`CONTRACTS.md` § "Usage accounting" owns the two routes). A batch whose
-call to the counter reverts whole still lands, with no use counted, and the
+`frontend/lib/rewards/useUsageRecorder.ts`), the first order first, and the
+SDK's agent sends them with `recordProcessUsage`
+(`sdk/src/agent/autonomous.ts`), which reports each seller not yet seasoned as
+deferred, with the time from which it is countable. The attribution needs the
+first order's leaf siblings, which only the parties hold; every later count
+needs only the public order, so anyone may send it once the seller is
+seasoned. Until someone sends a call, a resolved process stays uncounted.
+
+A use in a proved batch reaches the counter through the verifier alone, in the
+batch's own transaction. The proof program proves that each claim's order is
+resolved and, for a first order, that its provenance leaf names the process
+design; `applyBatchAccrual` then applies the same gates and the same count as
+a direct call, and skips a use that fails one where the direct path reverts
+(`CONTRACTS.md` § "Usage accounting" owns the two routes). A batch whose call
+to the counter reverts whole still lands, with no use counted, and the
 verifier emits `BatchAccrualSkipped` (`DESIGN_DECISIONS.md` § 19). The relay
 keeps no claim once its batch lands. The verifier logs the batch's operation
 stream in `BatchOperations` in the same transaction, on every call route, and
 the stream carries each usage claim whole. So anyone, with the chain alone and
 without the agreement, finds the batch's claims and uses with the SDK's
-`fetchSkippedBatchUses` (which reads them with
-`usageClaimsOfOperationStream`), sends the claims again with
-`SequencerClient.submitUsageClaim`, and a later batch may prove them while a
-period is open: once the last period has closed (`AccrualClosed`), no batch
-counts them. Nothing is
-posted, bonded, challenged, or adjudicated, and there is no recurring cost to
-anyone.
+`fetchSkippedBatchUses` (which reads them with `usageClaimsOfOperationStream`),
+sends the claims again with `SequencerClient.submitUsageClaim`, and a later
+batch may prove them while a period is open: once the last period has closed
+(`AccrualClosed`), no batch counts them. Nothing is posted, bonded,
+challenged, or adjudicated, and there is no recurring cost to anyone.
 
 The timing is forced, not chosen. **The chain cannot look backwards** — the
-Core never calls the registries, and no contract can read an
-event. Reconstructing usage after the fact is what would require the posting,
+Core never calls the registries, and no contract can read an event.
+Reconstructing usage after the fact is what would require the posting,
 bonding, challenge, and forum apparatus this mechanism does without. So a use
-is counted by a usage call that proves it from the chain's current state, and the
-software that resolves sends that usage call right after the resolve; a use left
-uncounted waits on its seller's stake — a seller can unstake before it is
-counted — and can never count once the last period has closed.
+is counted by a call that proves it from the chain's current state; a use left
+uncounted waits on its seller's stake and its seasoning, and can never count
+once the last period has closed.
 
-Only the clause's data hash reaches calldata, so a private clause's plaintext
-never becomes public in the counting.
+Only the provenance leaf's two keys reach calldata, so a private clause's
+plaintext never becomes public in the counting.
+
+---
+
+## Seasoning
+
+A seller adds to a process design's breadth only if its member stake has stood
+unbroken for the seasoning time at the count, and a process design counts only
+once it has been registered for that time. The rule's value is the counter's
+immutable `seasoning`, 90 days on every network (`script/DeployBase.s.sol`
+`SEASONING`). Each registry holds a start time and no rule about it:
+`MembersRegistry.liveSince(member)` is written by `register`, cleared by
+`requestWithdrawal`, and written again by the next `register`;
+`ProcessRegistry.bindings(processDesignHash).registeredAt` is set at
+registration, and a process design key is never registered twice. The counter
+compares them with `block.timestamp` at the count, on both paths: for a proved batch
+the time is that of the block carrying it. Resolution time is not
+read, because the chain stores none (`DESIGN_DECISIONS.md` § 20).
+
+A fabricator must therefore stake its wallets and register its process design
+in public that long before either earns, and honest designers can watch it
+coming.
+A use refused for seasoning is deferred, never lost: it may be counted later,
+in the period open at that time, except when its process became a use in a
+period before (`DESIGN_DECISIONS.md` § 43).
 
 ---
 
 ## The two-sided live stake
 
-Both sides of a counted usage must have something at stake, in the base chain's
-own currency, at the moment it counts:
+Both sides of a counted use must have something at stake, in the base chain's
+own currency:
 
-- **Seller side** — a use counts only for a seller whose members
-  registry stake is live; each seller of a process is recorded by itself. `UsageCounter` gates every use on it, on either
-  route: a direct call reverts and a batch skips that one use, which may be
-  presented again. A seller enters a period's breadth once, whichever route
-  carried their trade.
-- **Designer side** — two live stakes, both read at the claim. The claimant
-  holds a live members registry stake, the same arrow the counter draws for
-  the seller of each use: `RpgfMinter.claim` refuses a non-member
-  (`NotLiveMember`) before it reads any key, and `claimable` quotes a
-  non-member zero; membership ends at the withdrawal request, and a wallet
-  that registers again is paid again. And a claim rewards only entries whose
-  registration stake is live and registered by the claimant. A claim names
-  `(kind, key)` pairs, and `RpgfMinter` verifies each against the one
-  registry its kind names — `ClauseRegistry` for the clause kind,
-  `ProcessRegistry` for the assembly kind, `AgreementRegistry` for the
-  agreement kind. The entry's stake is also read when each use counts, so the
-  check runs at both ends.
+- **Seller side**: a use counts only for a seller whose members registry stake
+  is live and seasoned at the count; each seller of a process is counted by
+  itself. `UsageCounter` gates every use on it, on either route: a direct call
+  reverts and a batch skips that one use, which may be presented again. A
+  seller enters a period's breadth once, whichever route carried its trade.
+- **Designer side**: the process design's stake is read at the count (live and
+  seasoned) and again at the claim. At the claim the claimant holds a live
+  members registry stake: `RpgfMinter.claim` refuses a non-member
+  (`NotLiveMember`) before it reads any process design, and `claimable` quotes
+  zero to a wallet that is not a member; a request to withdraw ends the membership, and a wallet
+  that registers again may claim again. A claim names process designs, and
+  `RpgfMinter._isDesigner` requires each to have been registered by the
+  claimant in `ProcessRegistry`, its stake not withdrawn.
 
-The stake is reclaimable in one call, `withdrawDeposit(key)`, by the wallet
-that registered the entry, with no wait. The withdrawal ends the entry's
-earning, and it forfeits every closed period of the entry not yet claimed: the
-claim refuses a key whose stake is withdrawn, the share stays in the period's
-total, and nobody mints it. Nothing restores it, because the key can never be
-registered again. So a designer claims its closed periods first and withdraws
-its stake after. The chain clears no binding, and every order already
-committed against the entry still resolves. Whether a frontend hides a
-withdrawn entry from new compositions is that frontend's choice
-(`docs/DESIGN_DECISIONS.md` § 7).
+The process design's stake is reclaimable in one call,
+`withdrawDeposit(processDesignHash)`, by the wallet that registered it, with
+no wait. Withdrawing ends the process design's earning and gives up each
+closed period still unclaimed: the claim refuses a process design
+whose stake is withdrawn, its share stays allocated, and nobody mints it.
+Nothing restores it, because the key can never be registered again. So a
+designer claims its closed periods first and withdraws its stake after. The
+chain clears no binding, and every order already committed against the process
+design still resolves. Whether a frontend hides a withdrawn process design from
+new checkouts is that frontend's choice (`docs/DESIGN_DECISIONS.md` § 7).
 
 What the stake does and does not do against Sybil attacks is stated at its
 honest strength in `docs/DATA_LAYER.md`; it is not restated here.
@@ -180,68 +222,96 @@ honest strength in `docs/DATA_LAYER.md`; it is not restated here.
 
 ## The schedule
 
-**Nine annual periods.** Accrual buckets into fixed annual periods. A period's
-counts are final once it ends, each period's budget pays for that period alone,
-and claims never expire — a closed period's arithmetic is stable forever, so a
-consumer reads a number that cannot move.
+**Half-year periods, by arithmetic.** Period `p` runs from `genesis + p·L` to
+`genesis + (p+1)·L`, where `L` is half a year, for 256 periods; the period
+index is one byte. A period's counts are final once it ends, and claims never
+expire, so a closed period's arithmetic is stable forever.
 
-**Budgets rise across three groups** — 15% of the reserve over years 1–2, 30%
-over years 3–5, 55% over years 6–9, split equally within each group. The
-largest share pays on the most-measured evidence: the early network is the
-thinnest and most manipulable denominator, and funding an evidence-poor early
-network is the DAO treasury's job, not the meter's.
+**Eighteen scheduled budgets rise across three groups**: 22.5M florins in each
+of periods 0 to 3, 30M in each of periods 4 to 9, 41.25M in each of periods 10
+to 17, which is 15%, 30% and 55% of the reserve. After them a period's own
+budget is zero. The largest share is minted on the most-measured evidence: the
+early network is the thinnest and most manipulable denominator, and funding an
+evidence-poor early network is the DAO treasury's job, not the meter's.
 
-**The pool is fixed.** A wallet that manufactures usage only ever dilutes the
-period's pool; it can never inflate it. `RpgfMinter.claim` pays uniform pro
-rata from the period's fixed budget, once per key per closed period, with no
-per-wallet cap. The key, not the wallet, is the unit claimed: a designer may
-claim its keys in one call or in several and forfeits none by claiming some,
-and a list that names a claimed key again mints for the rest. Each call
-floors its own share, so several calls can mint at most one unit less per
-extra call than one would, and never more.
+**What a period allocates.** With `carry(−1) = 0`, period `p`'s effective
+budget is `B(p) = amountOf(p) + carry(p−1)`. It allocates
 
-**Every deployment runs the real annual schedule** — a testnet is the
-full-dress rehearsal for mainnet and rehearses mainnet's real timing, and the
-devnet runs the same nine annual periods. An end-to-end run that needs a closed
-period advances the chain's clock just past the open period's end (the rewards
-spec); the schedule is never shortened to be crossed.
+    alloc(p) = min(B(p), maxRelease, r(p) · S(p))
+
+where `S(p)` is its total score, `r(p)` its ceiling, counted in florin-wei for each raw unit
+of score (a raw score of 1e6 is one unit), and `maxRelease` the largest
+scheduled budget, 41.25M. What it does not allocate rolls into the next period:
+`carry(p) = B(p) − alloc(p)`, through each successive period, until the whole
+reserve is allocated. So the supply never runs ahead of the schedule, no
+period releases more than the largest budget, and a thin period cannot hand
+one actor its whole budget.
+
+**The ceiling sets itself, and only falls.** `r(0)` is the opening ceiling,
+fixed at deploy. As each period is finalized the next ceiling is
+
+    r(p+1) = max(⌊r(p) / 2⌋, min(r(p), ⌊alloc(p) / S(p)⌋))
+
+or `r(p)` when `S(p)` is zero, and never below one. The same rule runs in all
+256 periods, after the scheduled budgets as well. While the ceiling binds,
+the realized rate is the ceiling and nothing changes; once a period's score
+asks for more than the period releases, the ceiling falls toward the rate that
+period actually allocated, to no less than half of it in one step. No price and
+no setter enters it: a florin has no counter-value fixed at deploy, so no
+table of rates fixed in advance could weigh a unit's earnings against the cost
+of faking it; a period that shares its budget reveals that rate, and the minter
+already holds it. The opening ceiling is still to be chosen before the deploy;
+the deploy script holds a provisional value (`PROVISIONAL_OPENING_CEILING`).
+
+**Finalized in order, then claimed.** A period's allocation depends on every
+earlier one, so `RpgfMinter.finalize(upTo)` writes it once, in period order,
+only for a closed period; anyone may call it, in chunks, and `claim` calls it
+up to its own period. A claim mints `score · alloc(p) / S(p)` for each named
+process design not yet claimed in the period, which is `score · r(p)` while
+the ceiling binds and the pro rata share otherwise. Each process design is
+claimed once per closed period; a designer can name its process designs in one
+call or spread them over several, and naming an already claimed one again
+still mints for the others. Each call floors its own share, so several calls can mint at most
+one unit less per extra call than one would, and never more. The backstop is
+`minted[p] <= alloc[p]`, and the florin's own cap on the minter is the second.
+
+**What is never minted**: the share of a process design whose stake was
+withdrawn before its claim, and the rounding of each claim, both allocated so
+they do not roll over; scores below the floor; uses not counted when the last
+period closes; and the carry left after period 255, which no period follows.
+
+**Every deployment runs the real schedule**: a testnet is the full-dress
+rehearsal for mainnet and rehearses mainnet's real timing, and the devnet runs
+the same half-year periods and the same seasoning. An end-to-end run that
+needs a seasoned stake or a closed period advances the chain's clock (the
+rewards spec); the schedule is never shortened to be crossed.
 
 ---
 
 ## The boundary — the meter earns nothing
 
 The meter is the agreement format's reserved provenance leaf, the link from an
-order to the registered agreement and the assembly it instantiated
+order to the registered agreement and the process design it instantiated
 (`CLAUSES.md` § "Every clause is a merkle leaf"). It is no registration: its
 key, `keccak256("figaro-agreement-provenance")`, is a constant of the format,
-distinct from every clause key under keccak256's second-preimage resistance.
-The format holds one more constant, the assembly terms leaf's key,
-`keccak256("figaro-assembly-terms")`, a leaf of the assembly's root and never
-an agreement. Both are refused at accrual on every kind by comparison with the
-constants whatever a registry holds at them: the direct path reverts
-(`UsageCounter._accrue`), the guest refuses a batch claim keyed on either
-(`apply_usage_claims`), the counter's batch path skips both
-(`applyBatchAccrual`), and `AgreementRegistry` refuses either as a
-registration. No other key is refused by list. The line they draw is **terms
-versus meter**.
+distinct from every clause key under keccak256's second-preimage resistance,
+and `AgreementRegistry` refuses it as a registration, as it refuses the format's
+other constant, the process design's terms leaf key,
+`keccak256("figaro-assembly-terms")`. The line they draw is **terms versus
+meter**.
 
-Commerce is a contract *term* the parties agree to, and a designer
-composes it or leaves it out. That also answers how many clauses the commons
-may hold — as many as the DAO develops and designers keep using.
-
-The provenance leaf is not a term anyone agreed to. It is the reward system's
-own attribution plumbing, structurally singular, with no competing runtime to
-exit to. It meters; it never earns. The registered agreement's designer
-accrues through the agreement leg, which proves that leaf; the assembly's
-designer accrues through the assembly leg, which proves that leaf and the
-agreement's membership under the assembly's root; and every registered clause
-— commerce among them — earns under the uniform rule. The topology leaf,
-the orders an order follows, is the agreement format's own and no clause: no
-key opens it, so it never earns (`docs/CLAUSES.md` § "Every clause is a merkle
-leaf"). Nothing is
-excluded: a registered agreement that carries the DAO's clauses earns for its
-own designer of record on the same meter, and the clauses inside it earn for
-theirs.
+A clause is a contract *term* the parties agree to, and a designer composes it
+or leaves it out. The provenance leaf is not a term anyone agreed to. It is the
+reward's own attribution plumbing, structurally singular, with no competing
+runtime to exit to. It meters; it never earns. The process design's designer
+earns through it; no key is credited from it. No contract proves that the
+agreement the leaf names sits in that process design's tree: every tree is
+public, so such a proof would only show that the declared bytes agree with
+one another. Should a first order carry two provenance leaves, which the SDK never
+writes, the one presented first attributes its process, once
+(`DESIGN_DECISIONS.md` § 47). The topology leaf, the orders an order follows,
+is the agreement format's own and no clause: no key opens it
+(`docs/CLAUSES.md` § "Every clause is a merkle leaf").
 
 ---
 
@@ -250,13 +320,14 @@ theirs.
 Each absence is deliberate, and each is load-bearing.
 
 - **No posting, bonding, challenge, or forum.** Nothing about the reward is
-  asserted and then contested; it is counted from chain facts by a usage call that
+  asserted and then contested; it is counted from chain facts by a call that
   proves them.
 - **No match pool, crowd round, or quadratic funding.** Discretionary,
   human-judged funding is the DAO treasury's, at a different tier.
-- **No per-clause multiplier, tag, category, or weight.**
+- **No count for a clause or a registered agreement**, and no per-design
+  multiplier, tag, category, or weight.
 - **No per-wallet cap, and no claim expiry.**
-- **No admin, pause, sweep, or upgrade.** A closed period cannot be reopened
-  and its arithmetic cannot be revised.
+- **No admin, pause, sweep, setter or upgrade.** A finalized period cannot be
+  reopened and its arithmetic cannot be revised.
 - **No emission tied to resolution.** Florins are not minted per resolved
   process; the reserve is minted only through per-period claims.

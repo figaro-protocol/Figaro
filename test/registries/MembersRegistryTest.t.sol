@@ -80,6 +80,57 @@ contract MembersRegistryTest is Test {
         assertEq(reg.pendingDeposit(alice), REG_DEPOSIT);
     }
 
+    // ── The time a stake began ──────────────────────────────────────────
+
+    /// `liveSince` is the block time at which the member's present stake
+    /// began: what a reader needs to tell how long a stake has stood.
+    function test_liveSince_isTheBlockTimeOfRegistration() public {
+        assertEq(reg.liveSince(alice), 0, "no stake, no time");
+
+        vm.warp(1_000);
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://a");
+        assertEq(reg.liveSince(alice), 1_000, "the block time of the registration");
+        assertEq(reg.liveSince(bob), 0, "another address is untouched");
+
+        vm.warp(5_000);
+        vm.prank(alice);
+        reg.updateProfile("ipfs://b");
+        assertEq(reg.liveSince(alice), 1_000, "a profile update does not restart it");
+    }
+
+    function test_liveSince_isClearedAtTheWithdrawalRequest() public {
+        vm.warp(1_000);
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://a");
+
+        vm.warp(2_000);
+        vm.prank(alice);
+        reg.requestWithdrawal();
+        assertEq(reg.liveSince(alice), 0, "cleared at the request, while the tokens are still locked");
+
+        vm.warp(2_000 + COOLDOWN);
+        vm.prank(alice);
+        reg.withdraw();
+        assertEq(reg.liveSince(alice), 0, "and claiming does not set it");
+    }
+
+    /// A stake that was withdrawn and begun again counts from its new start:
+    /// the earlier standing is not carried over.
+    function test_liveSince_restartsOnReRegistration() public {
+        vm.warp(1_000);
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://a");
+        vm.prank(alice);
+        reg.requestWithdrawal();
+
+        vm.warp(9_000);
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://a");
+        assertEq(reg.liveSince(alice), 9_000, "the new stake's own start");
+        assertTrue(reg.registered(alice), "and the member is registered again");
+    }
+
     // ── Profile update ──────────────────────────────────────────────────
 
     function test_updateProfile_emits_event() public {

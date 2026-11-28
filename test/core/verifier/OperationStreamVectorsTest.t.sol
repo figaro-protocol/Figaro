@@ -6,7 +6,7 @@ import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import "src/rewards/UsageCounter.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -47,18 +47,9 @@ contract OperationStreamVectorsTest is Test {
         members = new MembersRegistry(0, 0);
         uint64[] memory periods = new uint64[](1);
         periods[0] = PERIOD_END;
-        MockClauseOrAssemblyStake stakeGate = new MockClauseOrAssemblyStake();
+        MockProcessDesignStake stakeGate = new MockProcessDesignStake();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(
-            address(core),
-            address(members),
-            address(stakeGate),
-            address(stakeGate),
-            address(stakeGate),
-            predicted,
-            1,
-            periods
-        );
+        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 1, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         vm.warp(PERIOD_END - 1000);
         token = new MockERC20("Mock", "MOCK");
@@ -377,7 +368,8 @@ contract OperationStreamVectorsTest is Test {
     // drawn from a fuzzed seed, in the format of `prover/lib/src/operation_stream.rs`:
     // zero to six commits and resolves (`0x01`, `0x02`, `0x04`), then zero to
     // three wallet-code attestations (`0x05`), then zero to four usage claims
-    // (`0x03`) of the three kinds, with proofs of zero to four words. Each one
+    // (`0x03`), each a first order's (flag 0x01, with a proof of zero to four
+    // words) or another order's (flag 0x00). Each one
     // goes through `settleBatch`, so the verifier's walk reads it twice: at
     // step 4 and at step 6.
 
@@ -449,18 +441,19 @@ contract OperationStreamVectorsTest is Test {
         }
         for (uint256 i = 0; i < claims; i++) {
             uint256 h = _draw(seed, "claim", i);
-            uint256 kind = h % 3;
+            uint256 flag = h % 2;
             bytes memory claim = abi.encodePacked(
-                hex"03",
-                SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96)))),
-                keccak256(abi.encode(h, "key")),
-                uint8(kind),
-                keccak256(abi.encode(h, "first"))
+                hex"03", SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96)))), uint8(flag)
             );
-            if (kind == 1) {
-                claim = bytes.concat(claim, keccak256(abi.encode(h, "agreement")), _packWords(h, (h >> 8) % 5));
+            if (flag == 1) {
+                claim = bytes.concat(
+                    claim,
+                    keccak256(abi.encode(h, "agreement")),
+                    keccak256(abi.encode(h, "process-design")),
+                    _packWords(h, (h >> 8) % 5)
+                );
             }
-            s = bytes.concat(s, claim, _packWords(h >> 1, (h >> 16) % 5));
+            s = bytes.concat(s, claim);
             ends[ops + atts + i] = s.length;
         }
     }
@@ -581,39 +574,40 @@ contract OperationStreamVectorsTest is Test {
         assertEq(bytes4(reason), FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
     }
 
-    /// The generated streams meet every entry kind: a kind-2 (agreement)
-    /// claim and a claim carrying a non-empty inclusion proof among them.
+    /// The generated streams meet every entry kind: a first order's claim,
+    /// another order's claim, and a first order's claim carrying a non-empty
+    /// proof among them.
     function test_theGeneratedStreamsMeetEveryEntryKind() public {
-        uint256[8] memory seen;
+        uint256[7] memory seen;
         for (uint256 seed = 0; seed < 64; seed++) {
             (bytes memory s, uint256[] memory ends) = _generate(uint256(keccak256(abi.encode(seed))), false);
             uint256 start = 0;
             for (uint256 i = 0; i < ends.length; i++) {
                 uint8 tag = uint8(s[start]);
                 if (tag == 0x03) {
-                    uint8 kind = uint8(s[start + 1 + 252 + 32]);
-                    seen[4 + kind]++;
-                    // The inclusion proof's count is the entry's last words' prefix.
-                    uint256 proofAt = start + 1 + 252 + 32 + 1 + 32 + (kind == 1 ? 32 : 0);
-                    if (kind == 1) proofAt += 2 + 32 * (uint256(uint8(s[proofAt])) << 8 | uint8(s[proofAt + 1]));
-                    if ((uint256(uint8(s[proofAt])) << 8 | uint8(s[proofAt + 1])) > 0) seen[7]++;
+                    uint8 flag = uint8(s[start + 1 + 252]);
+                    seen[4 + flag]++;
+                    if (flag == 1) {
+                        // The proof's count follows the agreement and the process design.
+                        uint256 proofAt = start + 1 + 252 + 1 + 64;
+                        if ((uint256(uint8(s[proofAt])) << 8 | uint8(s[proofAt + 1])) > 0) seen[6]++;
+                    }
                 } else {
                     seen[tag == 0x01 ? 0 : tag == 0x02 ? 1 : tag == 0x04 ? 2 : 3]++;
                 }
                 start = ends[i];
             }
         }
-        string[8] memory names = [
+        string[7] memory names = [
             "commit",
             "signed resolve",
             "wallet-code resolve",
             "wallet-code attestation",
-            "clause claim",
-            "assembly claim",
-            "agreement claim (kind 2)",
-            "claim with an inclusion proof"
+            "another order's claim (flag 0)",
+            "a first order's claim (flag 1)",
+            "a first order's claim with a proof"
         ];
-        for (uint256 i = 0; i < 8; i++) {
+        for (uint256 i = 0; i < 7; i++) {
             assertGt(seen[i], 0, names[i]);
         }
     }
@@ -637,23 +631,20 @@ contract OperationStreamVectorsTest is Test {
         new FigaroBatchVerifier(zeroHash, VKEY, address(counter));
     }
 
-    /// @dev One usage claim of kind 1 (a process design), whole: the order, the
-    ///      key, the kind byte, the agreement's two words with a proof of two
-    ///      words, then the claim's own proof of one word. `tag` and `kind`
-    ///      are the two bytes the walk branches on.
-    function _claimOfKindOneShape(uint8 tag, uint8 kind) internal pure returns (bytes memory) {
+    /// @dev One first order's usage claim, whole: the order, the flag, the
+    ///      agreement and the process design, then a proof of two words.
+    ///      `tag` and `flag` are the two bytes the walk branches on.
+    function _firstOrderClaimShape(uint8 tag, uint8 flag) internal pure returns (bytes memory) {
         uint256 h = uint256(keccak256("one-claim"));
         return bytes.concat(
             abi.encodePacked(
                 tag,
                 SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96)))),
-                keccak256(abi.encode(h, "key")),
-                kind,
-                keccak256(abi.encode(h, "first")),
-                keccak256(abi.encode(h, "agreement"))
+                flag,
+                keccak256(abi.encode(h, "agreement")),
+                keccak256(abi.encode(h, "process-design"))
             ),
-            _packWords(h, 2),
-            _packWords(h >> 1, 1)
+            _packWords(h, 2)
         );
     }
 
@@ -668,31 +659,31 @@ contract OperationStreamVectorsTest is Test {
     /// the walk's last branch is the claim's alone, never a catch-all.
     function test_aWholeUsageClaimUnderAnUnknownTagIsRefused() public {
         uint256 snapshot = vm.snapshotState();
-        (bool ok,) = _lands(_claimOfKindOneShape(0x03, 1));
+        (bool ok,) = _lands(_firstOrderClaimShape(0x03, 1));
         assertTrue(ok, "the claim lands under its own tag");
         vm.revertToState(snapshot);
 
         for (uint256 tag = 6; tag < 256; tag += 83) {
-            (bool landed, bytes4 reason) = _lands(_claimOfKindOneShape(uint8(tag), 1));
+            (bool landed, bytes4 reason) = _lands(_firstOrderClaimShape(uint8(tag), 1));
             assertFalse(landed, "an unknown tag never lands");
             assertEq(reason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
         }
-        (bool zeroTag, bytes4 zeroReason) = _lands(_claimOfKindOneShape(0x00, 1));
+        (bool zeroTag, bytes4 zeroReason) = _lands(_firstOrderClaimShape(0x00, 1));
         assertFalse(zeroTag, "the zero tag never lands");
         assertEq(zeroReason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
     }
 
-    /// A claim laid out as kind 1 lands under kind 1, and is refused by name
-    /// under a kind byte beyond the three, whatever follows it.
-    function test_aUsageClaimOfAKindBeyondTheThreeIsRefused() public {
+    /// A first order's claim lands under flag 0x01, and is refused by name
+    /// under a flag beyond the two, whatever follows it.
+    function test_aUsageClaimWithAnUnknownFlagIsRefused() public {
         uint256 snapshot = vm.snapshotState();
-        (bool ok,) = _lands(_claimOfKindOneShape(0x03, 1));
-        assertTrue(ok, "the claim lands under kind 1");
+        (bool ok,) = _lands(_firstOrderClaimShape(0x03, 1));
+        assertTrue(ok, "the claim lands under flag 0x01");
         vm.revertToState(snapshot);
 
-        for (uint256 kind = 3; kind < 256; kind += 84) {
-            (bool landed, bytes4 reason) = _lands(_claimOfKindOneShape(0x03, uint8(kind)));
-            assertFalse(landed, "a kind beyond the three never lands");
+        for (uint256 flag = 2; flag < 256; flag += 84) {
+            (bool landed, bytes4 reason) = _lands(_firstOrderClaimShape(0x03, uint8(flag)));
+            assertFalse(landed, "a flag beyond the two never lands");
             assertEq(reason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
         }
     }

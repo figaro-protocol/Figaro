@@ -141,43 +141,25 @@
                 }
             ]
         },
-        "UsageClaim": {
+        "UsageProvenance": {
+            "description": "What a process's first order (signed process_id zero) carries to name its process design: the registered agreement and the process design its provenance leaf names, and the leaf's proof against the order's checkout_hash.",
             "type": "object",
-            "required": ["order", "clause_or_process", "kind", "inclusion_proof"],
+            "required": ["agreement_hash", "process_design_hash", "inclusion_proof"],
+            "additionalProperties": false,
+            "properties": {
+                "agreement_hash": { "$ref": "#/$defs/Bytes32" },
+                "process_design_hash": { "$ref": "#/$defs/Bytes32" },
+                "inclusion_proof": { "$ref": "#/$defs/Proof" }
+            }
+        },
+        "UsageClaim": {
+            "description": "A request that one resolved order's seller be counted as a seller of its process. A provenance only on the process's first order; null (or absent) on every other, which the counter counts under the process design it stored.",
+            "type": "object",
+            "required": ["order"],
             "additionalProperties": false,
             "properties": {
                 "order": { "$ref": "#/$defs/Commitment" },
-                "clause_or_process": { "$ref": "#/$defs/Bytes32" },
-                "kind": {
-                    "oneOf": [
-                        {
-                            "type": "object", "required": ["Clause"], "additionalProperties": false,
-                            "properties": { "Clause": {
-                                "type": "object", "required": ["clause_data_hash"], "additionalProperties": false,
-                                "properties": { "clause_data_hash": { "$ref": "#/$defs/Bytes32" } }
-                            } }
-                        },
-                        {
-                            "type": "object", "required": ["Agreement"], "additionalProperties": false,
-                            "properties": { "Agreement": {
-                                "type": "object", "required": ["process_design_hash"], "additionalProperties": false,
-                                "properties": { "process_design_hash": { "$ref": "#/$defs/Bytes32" } }
-                            } }
-                        },
-                        {
-                            "type": "object", "required": ["Process"], "additionalProperties": false,
-                            "properties": { "Process": {
-                                "type": "object", "required": ["agreement_hash", "agreement_content_hash", "membership_proof"], "additionalProperties": false,
-                                "properties": {
-                                    "agreement_hash": { "$ref": "#/$defs/Bytes32" },
-                                    "agreement_content_hash": { "$ref": "#/$defs/Bytes32" },
-                                    "membership_proof": { "$ref": "#/$defs/Proof" }
-                                }
-                            } }
-                        }
-                    ]
-                },
-                "inclusion_proof": { "$ref": "#/$defs/Proof" }
+                "provenance": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/UsageProvenance" }] }
             }
         },
         "SubmitRequest": {

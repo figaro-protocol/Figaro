@@ -127,11 +127,7 @@ fn every_operation_publishes_its_documented_entry_and_no_other() {
     }
     let claim = UsageClaim {
         order: commitment(),
-        clause_or_process: B256::repeat_byte(14),
-        kind: UsageClaimKind::Clause {
-            clause_data_hash: B256::repeat_byte(15),
-        },
-        inclusion_proof: vec![],
+        provenance: None,
     };
     let stream = encode_operation_stream(&[], &[claim]);
     assert_eq!(stream[0], 0x03, "a usage claim's entry");

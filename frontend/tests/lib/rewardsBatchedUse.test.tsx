@@ -3,7 +3,7 @@
  *
  * `UsageCounter` emits one event, `UsageRecorded`, from its own address on
  * both paths (`src/rewards/UsageCounter.sol`, `_count`). On the direct path a
- * wallet calls `recordClauseUsage` after the buyer resolves on `FigaroCore`;
+ * wallet calls `recordUse` after the buyer resolves on `FigaroCore`;
  * on the batch path `FigaroBatchVerifier` calls `applyBatchAccrual` inside the
  * batch's own transaction. A log carries no sender and no transaction `to`, so
  * what tells the two apart in a log is only the process id (derived under the
@@ -16,13 +16,11 @@
  * Here the node answers `eth_getLogs` from raw logs (topics and ABI-encoded
  * data), and viem's own decoder turns them into the rows the event cache
  * returns; the real event cache runs. The counter's views answer from the same
- * logs: the last `UsageRecorded` of a key in a period carries its `c`, `d` and
- * score after that use.
+ * logs: the last `UsageRecorded` of a process design in a period carries its
+ * `c`, `d` and score after that count.
  *
- * The counter counts three kinds of key: a clause, an agreement and a process
- * design. Each kind is found in its own registry, so the same two cases run
- * once per kind, each on a chain where the designer registered two keys of
- * that kind.
+ * Only process designs earn: the designer registered two in the process
+ * registry, one used on both paths and one only in a batch.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
@@ -81,18 +79,11 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => {
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => undefined }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 
 import {
-    AGREEMENT_REGISTRY_ABI,
-    CLAUSE_REGISTRY_ABI,
     EV_PROCESS_RESOLVED,
     PROCESS_REGISTRY_ABI,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_AGREEMENT,
-    USAGE_KIND_CLAUSE,
-    USAGE_KIND_PROCESS,
-    type UsageKind,
 } from "@figaro-protocol/sdk";
 import { useRpgfRewards } from "@/lib/rewards/useRpgfRewards";
 import { RewardsView } from "@/app/(app)/rewards/_components/RewardsView";
@@ -106,6 +97,10 @@ const PROCESS_BATCH = word(0xb1);
 const PROCESS_BATCH_2 = word(0xb2);
 const TX_DIRECT_RECORD = word(0xd0d0);
 const TX_BATCH = word(0xbabe);
+
+/** A process design used once on each path in period 0, and one used only in a batch. */
+const DESIGN_BOTH = `0x${"a1".repeat(32)}` as Hex;
+const DESIGN_BATCH_ONLY = `0x${"c1".repeat(32)}` as Hex;
 
 interface RawLog {
     address: `0x${string}`;
@@ -135,78 +130,31 @@ function raw(
     return { address, topics, data, ...at, transactionIndex: 0, blockHash: word(Number(at.blockNumber)), removed: false };
 }
 
-/** One kind of key the counter counts, with the registry it is found in and
- *  the family the reader and the page name it by. */
-interface KindCase {
-    name: string;
-    kind: UsageKind;
-    family: "clause" | "agreement" | "assembly";
-    /** A key of this kind used once on each path in period 0. */
-    keyBoth: Hex;
-    /** A key of this kind used only in a batch, in period 0. */
-    keyBatchOnly: Hex;
-    /** The designer's registration of a key, as its registry logs it. */
-    registered: (key: Hex, uri: string, at: { blockNumber: bigint; logIndex: number; transactionHash: Hex }) => RawLog;
-}
-
-const KINDS: KindCase[] = [
-    {
-        name: "a clause",
-        kind: USAGE_KIND_CLAUSE,
-        family: "clause",
-        keyBoth: `0x${"ab".repeat(32)}` as Hex,
-        keyBatchOnly: `0x${"cd".repeat(32)}` as Hex,
-        registered: (key, uri, at) => raw(A.clauseRegistry, CLAUSE_REGISTRY_ABI as Abi, "ClauseRegistered",
-            { clauseKey: key, contentURI: uri, registeredBy: A.designer }, at),
-    },
-    {
-        name: "an agreement",
-        kind: USAGE_KIND_AGREEMENT,
-        family: "agreement",
-        keyBoth: `0x${"a2".repeat(32)}` as Hex,
-        keyBatchOnly: `0x${"c2".repeat(32)}` as Hex,
-        registered: (key, uri, at) => raw(A.agreementRegistry, AGREEMENT_REGISTRY_ABI as Abi, "AgreementRegistered",
-            { agreementHash: key, registeredBy: A.designer, contentURI: uri }, at),
-    },
-    {
-        name: "a process design",
-        kind: USAGE_KIND_PROCESS,
-        family: "assembly",
-        keyBoth: `0x${"a1".repeat(32)}` as Hex,
-        keyBatchOnly: `0x${"c1".repeat(32)}` as Hex,
-        registered: (key, uri, at) => raw(A.processRegistry, PROCESS_REGISTRY_ABI as Abi, "ProcessRegistered",
-            { processDesignHash: key, registeredBy: A.designer, contentURI: uri }, at),
-    },
-];
+const registered = (design: Hex, uri: string, at: { blockNumber: bigint; logIndex: number; transactionHash: Hex }) =>
+    raw(A.processRegistry, PROCESS_REGISTRY_ABI as Abi, "ProcessRegistered", { processDesignHash: design, registeredBy: A.designer, contentURI: uri }, at);
 
 const USAGE = USAGE_COUNTER_ABI as Abi;
 const usage = (
-    kind: UsageKind, key: Hex, processId: Hex, seller: `0x${string}`, c: bigint, d: bigint, score: bigint,
+    design: Hex, processId: Hex, seller: `0x${string}`, c: bigint, d: bigint, score: bigint,
     at: { blockNumber: bigint; logIndex: number; transactionHash: Hex },
-) => raw(A.counter, USAGE, "UsageRecorded", {
-    kind, clauseOrProcess: key, period: 0, processId, seller, c, d, score,
-}, at);
+) => raw(A.counter, USAGE, "UsageRecorded", { processDesignHash: design, period: 0, processId, seller, c, d, score }, at);
 
-/** The chain: the designer registered two keys of each kind; one process
- *  resolved on `FigaroCore` and its uses were counted by a direct call; two
+/** The chain: the designer registered two process designs; one process
+ *  resolved on `FigaroCore` and its seller was counted by a direct call; two
  *  processes resolved in one batch on `FigaroBatchVerifier`, whose call to the
- *  counter counted their uses in the same transaction. Each process has one
- *  seller, so it counts its clause, its agreement and its process design
- *  once, one `UsageRecorded` each. */
+ *  counter counted their sellers in the same transaction. Each process has
+ *  one seller, so each is one `UsageRecorded`. */
 const CHAIN: RawLog[] = [
-    ...KINDS.flatMap((k, i) => [
-        k.registered(k.keyBoth, `ipfs://${k.family}-both`, { blockNumber: 2n, logIndex: 2 * i, transactionHash: word(0x0200 + 2 * i) }),
-        k.registered(k.keyBatchOnly, `ipfs://${k.family}-batch`, { blockNumber: 3n, logIndex: 2 * i + 1, transactionHash: word(0x0300 + 2 * i) }),
-    ]),
+    registered(DESIGN_BOTH, "ipfs://design-both", { blockNumber: 2n, logIndex: 0, transactionHash: word(0x0200) }),
+    registered(DESIGN_BATCH_ONLY, "ipfs://design-batch", { blockNumber: 3n, logIndex: 0, transactionHash: word(0x0300) }),
     // Direct path: the buyer's resolve on the Core, then a separate call to
-    // `recordClauseUsage` (the transaction's `to` is the counter).
+    // `recordUse` (the transaction's `to` is the counter).
     raw(A.core, [EV_PROCESS_RESOLVED] as Abi, "ProcessResolved",
         { processId: PROCESS_DIRECT, buyer: A.designer, orderCount: 1n },
         { blockNumber: 10n, logIndex: 0, transactionHash: word(0x10) }),
-    ...KINDS.map((k, i) => usage(k.kind, k.keyBoth, PROCESS_DIRECT, SELLER_DIRECT, 1n, 1n, 1_000n,
-        { blockNumber: 11n, logIndex: i, transactionHash: TX_DIRECT_RECORD })),
+    usage(DESIGN_BOTH, PROCESS_DIRECT, SELLER_DIRECT, 1n, 1n, 1_000n, { blockNumber: 11n, logIndex: 0, transactionHash: TX_DIRECT_RECORD }),
     // Batch path: one transaction to the batch verifier; it emits the
-    // process events itself and the counter emits the uses, from the
+    // process events itself and the counter emits the counts, from the
     // counter's address, at later log indexes of the same transaction.
     raw(A.batchVerifier, [EV_PROCESS_RESOLVED] as Abi, "ProcessResolved",
         { processId: PROCESS_BATCH, buyer: A.designer, orderCount: 1n },
@@ -214,12 +162,8 @@ const CHAIN: RawLog[] = [
     raw(A.batchVerifier, [EV_PROCESS_RESOLVED] as Abi, "ProcessResolved",
         { processId: PROCESS_BATCH_2, buyer: A.designer, orderCount: 1n },
         { blockNumber: 20n, logIndex: 1, transactionHash: TX_BATCH }),
-    ...KINDS.flatMap((k, i) => [
-        usage(k.kind, k.keyBoth, PROCESS_BATCH, SELLER_BATCH, 2n, 2n, 1_587n,
-            { blockNumber: 20n, logIndex: 2 + 2 * i, transactionHash: TX_BATCH }),
-        usage(k.kind, k.keyBatchOnly, PROCESS_BATCH_2, SELLER_BATCH, 1n, 1n, 1_000n,
-            { blockNumber: 20n, logIndex: 3 + 2 * i, transactionHash: TX_BATCH }),
-    ]),
+    usage(DESIGN_BOTH, PROCESS_BATCH, SELLER_BATCH, 2n, 2n, 1_587n, { blockNumber: 20n, logIndex: 2, transactionHash: TX_BATCH }),
+    usage(DESIGN_BATCH_ONLY, PROCESS_BATCH_2, SELLER_BATCH, 1n, 1n, 1_000n, { blockNumber: 20n, logIndex: 3, transactionHash: TX_BATCH }),
 ];
 const LATEST = 30n;
 
@@ -238,73 +182,90 @@ async function getLogs({ address, event: one, events, fromBlock, toBlock }: {
     return parseEventLogs({ abi: [event], logs: hits, strict: true });
 }
 
-type UsageRow = { kind: number; clauseOrProcess: Hex; period: number; c: bigint; d: bigint; score: bigint };
+type UsageRow = { processDesignHash: Hex; period: number; c: bigint; d: bigint; score: bigint };
 const usageRows = () => parseEventLogs({ abi: USAGE, logs: CHAIN.filter((l) => l.address === A.counter) })
     .map((l) => l.args as unknown as UsageRow);
 
 /** The counter's state after the logs above: the last `UsageRecorded` of a
- *  (kind, key, period) carries its `c`, `d` and score. */
-function counterState(kind: number, key: Hex, period: number) {
-    const rows = usageRows()
-        .filter((a) => a.kind === kind && a.clauseOrProcess.toLowerCase() === key.toLowerCase() && a.period === period);
+ *  (process design, period) carries its `c`, `d` and score. */
+function counterState(design: Hex, period: number) {
+    const rows = usageRows().filter((a) => a.processDesignHash.toLowerCase() === design.toLowerCase() && a.period === period);
     const last = rows[rows.length - 1];
     return last ? { c: last.c, d: last.d, score: last.score } : { c: 0n, d: 0n, score: 0n };
 }
 
-/** The period's total score: every (kind, key)'s last score in it. */
+/** The period's total score: every process design's last score in it. */
 function totalScoreIn(period: number): bigint {
-    const keys = new Map<string, { kind: number; key: Hex }>();
-    for (const r of usageRows()) if (r.period === period) keys.set(`${r.kind}:${r.clauseOrProcess.toLowerCase()}`, { kind: r.kind, key: r.clauseOrProcess });
-    return [...keys.values()].reduce((sum, k) => sum + counterState(k.kind, k.key, period).score, 0n);
+    const designs = new Set<Hex>();
+    for (const r of usageRows()) if (r.period === period) designs.add(r.processDesignHash);
+    return [...designs].reduce((sum, d) => sum + counterState(d, period).score, 0n);
 }
 
-/** Every key of every kind scores 1587 (both paths) plus 1000 (batch only). */
-const ALL_SCORES = BigInt(KINDS.length) * (1_587n + 1_000n);
+/** The process design used on both paths scores 1587, the batch-only one 1000. */
+const ALL_SCORES = 1_587n + 1_000n;
 
 beforeEach(() => {
     A.client = {
         getBlockNumber: async () => LATEST,
+        // The chain's clock: period 1 is open, so period 0 is closed.
+        getBlock: async () => ({ timestamp: 150n }),
+        // The page waits on the chain's blocks for the open period's end.
+        watchBlocks: () => () => undefined,
         getLogs,
         readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
             switch (functionName) {
-                case "periodCount": return 1n;
-                case "periodAmount": return 1_000_000n;
+                case "genesis": return 0n;
+                case "periodLength": return 100n;
+                case "periodCount": return 256n;
+                case "ceiling": return 10n ** 16n;
+                case "openingCeiling": return 10n ** 16n;
+                case "scheduledPeriods": return 18n;
+                case "carry": return 0n;
+                case "finalizedThrough": return 0n;
+                case "maxRelease": return 10n ** 25n;
+                case "CEILING_STEP_DIVISOR": return 2n;
+                case "amountOf": return 1_000_000n;
+                case "allocation": return [1_000_000n, totalScoreIn(Number(args?.[0]))];
+                case "periodEnd": return (BigInt(args?.[0] as number) + 1n) * 100n;
                 case "minted": return 0n;
-                case "periodClosed": return true;
-                case "totalScoreIn": return totalScoreIn(Number(args?.[0]));
+                case "periodClosed": return Number(args?.[0]) === 0;
                 case "claimable": return 0n;
                 case "registered": return true;
                 case "claimed": return false;
+                case "members": return A.membersRegistry;
+                case "processDesigns": return A.processRegistry;
+                case "seasoning": return 0n;
+                case "liveSince": return 1n;
                 case "accrualOf": {
-                    const s = counterState(Number(args?.[0]), args?.[1] as Hex, Number(args?.[2]));
-                    return [s.c, s.d];
+                    const s = counterState(args?.[0] as Hex, Number(args?.[1]));
+                    return [s.c, s.d, s.score];
                 }
-                case "scoreOf": return counterState(Number(args?.[0]), args?.[1] as Hex, Number(args?.[2])).score;
+                case "scoreOf": return counterState(args?.[0] as Hex, Number(args?.[1])).score;
                 default: throw new Error(`unexpected read ${functionName}`);
             }
         }),
     };
 });
 
-describe.each(KINDS)("the rewards page counts a use of $name from a batched trade beside one from the direct path", (k) => {
-    it("the reader lists a key used on both paths with both uses, and a key used only in a batch", async () => {
+describe("the rewards page counts a use of a process design from a batched trade beside one from the direct path", () => {
+    it("the reader lists a process design used on both paths with both uses, and one used only in a batch", async () => {
         const { result } = renderHook(() => useRpgfRewards());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
         const period = read.value.periods[0];
-        const byKey = new Map(period.accruals.map((a) => [`${a.kind}:${a.clauseOrProcess.toLowerCase()}`, a]));
-        expect(byKey.get(`${k.kind}:${k.keyBoth}`)).toMatchObject({ c: 2n, d: 2n, score: 1_587n, family: k.family, kind: k.kind });
-        expect(byKey.get(`${k.kind}:${k.keyBatchOnly}`)).toMatchObject({ c: 1n, d: 1n, score: 1_000n, family: k.family, kind: k.kind });
+        const byDesign = new Map(period.accruals.map((a) => [a.processDesignHash.toLowerCase(), a]));
+        expect(byDesign.get(DESIGN_BOTH)).toMatchObject({ c: 2n, d: 2n, score: 1_587n });
+        expect(byDesign.get(DESIGN_BATCH_ONLY)).toMatchObject({ c: 1n, d: 1n, score: 1_000n });
         expect(period.myScore).toBe(ALL_SCORES);
         expect(period.totalScore).toBe(ALL_SCORES);
     });
 
-    it("the page shows both keys, the shared one with two uses and two sellers", async () => {
+    it("the page shows both process designs, the shared one with two uses and two sellers", async () => {
         render(<RewardsView />);
-        const both = await screen.findByTestId(`period-accrual-0-${k.family}-${k.keyBoth}`);
-        expect(both.textContent).toMatch(/2 uses, 2 distinct staked sellers, score 1587/);
-        const batchOnly = screen.getByTestId(`period-accrual-0-${k.family}-${k.keyBatchOnly}`);
-        expect(batchOnly.textContent).toMatch(/1 use, 1 distinct staked seller, score 1000/);
+        const both = await screen.findByTestId(`period-accrual-0-${DESIGN_BOTH}`);
+        expect(both.textContent).toMatch(/2 uses, 2 distinct seasoned sellers, score 1587/);
+        const batchOnly = screen.getByTestId(`period-accrual-0-${DESIGN_BATCH_ONLY}`);
+        expect(batchOnly.textContent).toMatch(/1 use, 1 distinct seasoned seller, score 1000/);
     });
 });

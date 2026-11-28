@@ -12,7 +12,7 @@ use axum::http::{Request, StatusCode};
 use tower::util::ServiceExt;
 
 use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::{apply_batch_with_state, derive_commitment_ids};
+use figaro_kernel::kernel::{apply_batch_with_state, derive_commitment_ids, provenance_leaf_bytes};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
@@ -689,16 +689,21 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
 #[test]
 fn claim_filter_quarantines_a_poison_claim_without_dropping_the_valid_one() {
     // The batch resolves the order (canonical ops) and carries a valid claim
-    // for it. A crafted poison claim — same clause-or-assembly + seller (so it
-    // clears the registry pre-filter) but a garbage inclusion proof — would
-    // abort the WHOLE
-    // guest proof and dead-letter the batch, discarding the valid claim and every
-    // co-batched trade. The claim filter must isolate it: keep the valid claim,
-    // drop only the poison.
+    // for it. A crafted poison claim — the same order (so it clears the
+    // pre-filter's chain reads) with a provenance whose proof is garbage —
+    // would abort the WHOLE guest proof and dead-letter the batch, discarding
+    // the valid claim and every co-batched trade. The claim filter must
+    // isolate it: keep the valid claim, drop only the poison.
     let input = build_canonical_batch_input();
     let valid = input.usage_claims[0].clone();
-    let mut poison = valid.clone();
-    poison.inclusion_proof = vec![B256::repeat_byte(0xab)]; // fails the merkle check
+    let poison = UsageClaim {
+        provenance: Some(UsageProvenance {
+            agreement_hash: B256::repeat_byte(0xa1),
+            process_design_hash: B256::repeat_byte(0xa2),
+            inclusion_proof: vec![B256::repeat_byte(0xab)], // fails the merkle check
+        }),
+        ..valid.clone()
+    };
 
     let (kept, dropped) = assembler::filter_applicable_claims(
         CHAIN_ID,
@@ -719,7 +724,7 @@ fn claim_filter_quarantines_a_poison_claim_without_dropping_the_valid_one() {
 
 #[test]
 fn claim_filter_drops_an_intra_batch_duplicate() {
-    // The guest gives each (kind, key, process, seller) one use per batch, so
+    // The guest gives each (process, seller) one use per batch, so
     // a second claim of one the batch already carries would add stream bytes
     // and no use. The filter drops it individually.
     let input = build_canonical_batch_input();
@@ -747,10 +752,10 @@ fn claim_filter_drops_an_intra_batch_duplicate() {
 
 #[test]
 fn claim_filter_keeps_one_claim_per_seller_of_one_process() {
-    // The guest gives each seller of a process one use of a key, so two
-    // claims of the same clause key in the same process by two different
-    // sellers are both kept, in the order given. A third claim repeating the
-    // first seller's is a duplicate and is dropped with the duplicate reason.
+    // The guest gives each seller of a process one use, so two claims of
+    // the same process by two different sellers are both kept, in the order
+    // given. A third claim repeating the first seller's is a duplicate and is
+    // dropped with the duplicate reason.
     let input = build_canonical_batch_input();
     let first = input.usage_claims[0].clone();
     let root_op = input.operations[0].clone();
@@ -801,7 +806,7 @@ fn claim_filter_keeps_one_claim_per_seller_of_one_process() {
     assert!(poison.is_empty(), "the process resolves: {poison:?}");
     let ops: Vec<KernelOp> = valid.into_iter().map(|p| p.op).collect();
 
-    // The same clause key, the same clause content, the second order.
+    // The second order, naming no process design either.
     let second = UsageClaim {
         order: second_order,
         ..first.clone()
@@ -1413,17 +1418,111 @@ async fn mempool_queues_usage_claims_separately_from_ops() {
     assert_eq!(mp.usage_len().await, 0, "draining empties the queue");
 }
 
+/// Only a process's first order names its process design: a provenance on
+/// an order whose signed `processId` is not zero is refused at the door, as
+/// the guest would refuse it, and so is a provenance naming a zero process
+/// design, which names none.
 #[tokio::test]
-async fn mempool_rejects_a_claim_with_no_clause_or_assembly() {
+async fn mempool_refuses_a_provenance_the_guest_would_refuse() {
     let input = build_canonical_batch_input();
-    let mut claim = input.usage_claims[0].clone();
-    claim.clause_or_process = B256::ZERO;
+    let provenance = |process_design_hash: B256| {
+        Some(UsageProvenance {
+            agreement_hash: B256::repeat_byte(0xa1),
+            process_design_hash,
+            inclusion_proof: vec![],
+        })
+    };
+    let mut not_first = input.usage_claims[0].clone();
+    not_first.order.process_id = B256::repeat_byte(0x77);
+    not_first.provenance = provenance(B256::repeat_byte(0xa2));
     let err = mempool()
-        .submit_usage_claim(claim)
+        .submit_usage_claim(not_first)
         .await
         .unwrap_err()
         .to_string();
-    assert!(err.contains("clause-or-assembly"), "{err}");
+    assert!(err.contains("first order"), "{err}");
+
+    let mut zero = input.usage_claims[0].clone();
+    zero.provenance = provenance(B256::ZERO);
+    let err = mempool()
+        .submit_usage_claim(zero)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("zero process design"), "{err}");
+}
+
+/// A first order's claim naming its process design takes the place of a
+/// claim of the same (process, seller) naming none, whatever their order:
+/// the guest keeps the one naming it, so the batch carries that one alone.
+#[test]
+fn claim_filter_keeps_the_first_order_s_claim_naming_its_process_design() {
+    let provenance_key = keccak256(b"figaro-agreement-provenance");
+    let agreement = keccak256(b"an-agreement");
+    let process_design = keccak256(b"a-process-design");
+    let leaf_data = keccak256(provenance_leaf_bytes(&agreement, &process_design));
+    let mut preimage = [0u8; 64];
+    preimage[..32].copy_from_slice(provenance_key.as_slice());
+    preimage[32..].copy_from_slice(leaf_data.as_slice());
+
+    let input = build_canonical_batch_input();
+    let domain = domain();
+    let buyer_key = make_signing_key(BUYER_KEY);
+    let seller_key = make_signing_key(SELLER1_KEY);
+    let order = Commitment {
+        checkout_hash: keccak256(keccak256(preimage)),
+        ..input.usage_claims[0].order.clone()
+    };
+    let (_, process_id) = derive_commitment_ids(&domain, &order);
+    let ops = vec![
+        KernelOp::Commit {
+            commitment: order.clone(),
+            buyer_sig: sign_commitment(&order, &domain, &buyer_key),
+            seller_sig: sign_commitment(&order, &domain, &seller_key),
+        },
+        KernelOp::Resolve {
+            process_id,
+            running_total: order.payment,
+            commitments: vec![order.clone()],
+            buyer_sig: sign_digest(
+                &buyer_key,
+                &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &order.payment)),
+            ),
+        },
+    ];
+    let plain = UsageClaim {
+        order: order.clone(),
+        provenance: None,
+    };
+    let naming = UsageClaim {
+        order,
+        provenance: Some(UsageProvenance {
+            agreement_hash: agreement,
+            process_design_hash: process_design,
+            inclusion_proof: vec![],
+        }),
+    };
+    let as_json = |c: &UsageClaim| serde_json::to_value(c).unwrap();
+    for claims in [
+        vec![plain.clone(), naming.clone()],
+        vec![naming.clone(), plain.clone()],
+    ] {
+        let (kept, dropped) = assembler::filter_applicable_claims(
+            CHAIN_ID,
+            CORE,
+            1000,
+            &empty_snapshot(),
+            &ops,
+            claims,
+        );
+        assert_eq!(
+            kept.iter().map(as_json).collect::<Vec<_>>(),
+            vec![as_json(&naming)],
+            "{dropped:?}"
+        );
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(as_json(&dropped[0].0), as_json(&plain));
+    }
 }
 
 /// A batch carrying ONLY usage claims is a valid batch — its uses ride the
@@ -1464,7 +1563,7 @@ async fn a_claims_only_batch_is_a_valid_state_transition() {
         apply_batch_with_state(&claims_only).expect("claims-only batch applies");
 
     assert!(positions.is_empty(), "no value moves — nothing was traded");
-    assert_eq!(events.uses.len(), 1, "the clause or assembly is credited");
+    assert_eq!(events.uses.len(), 1, "the process's seller is one use");
     assert_eq!(
         pv.prev_state_root, pv.new_state_root,
         "and the root stays: a claim moves no state, its use rides the public values"
@@ -1560,8 +1659,7 @@ async fn a_use_its_batch_left_uncounted_rides_a_later_batch() {
     );
     assert_eq!(events2.usage_period, next_period);
     let (u1, u2) = (&events1.uses[0], &events2.uses[0]);
-    assert_eq!(u2.clause_or_process, u1.clause_or_process);
-    assert_eq!(u2.kind, u1.kind);
+    assert_eq!(u2.process_design_hash, u1.process_design_hash);
     assert_eq!(u2.process_id, u1.process_id);
     assert_eq!(u2.seller, u1.seller);
 }
@@ -1613,7 +1711,7 @@ async fn mempool_at_cap_evicts_the_newcomer() {
         .submit_usage_claim(input.usage_claims[0].clone())
         .await
         .is_ok());
-    other.clause_or_process = B256::repeat_byte(0x42);
+    other.order.salt += alloy_primitives::U256::from(1u64);
     let err = mp.submit_usage_claim(other).await.unwrap_err();
     assert_eq!(err, SubmitError::Full);
 }
@@ -3105,7 +3203,7 @@ async fn a_dropped_usage_claim_is_counted_apart_from_operations() {
     let failures = FailureLog::default();
     let batch = build_canonical_batch_input();
     let claim = UsageClaim {
-        clause_or_process: B256::with_last_byte(9),
+        provenance: None,
         ..batch
             .usage_claims
             .first()

@@ -1,375 +1,566 @@
 // SPDX-License-Identifier: MIT
-// Certora CVL specification for RpgfMinter — the 600M retroactive florin
-// distribution. This is the maintainer-approved formal-coverage gap: RpgfMinter
-// mints florins, and its two worst historical bugs (a tranche-overdraw class,
-// fixed pre-squash, and the former clamp that let a repeated clause-or-assembly entry
-// mint an entire tranche — see the `_entitlement` doc comment in the .sol)
-// were both caught by audit, never by the Foundry suite. This spec proves the
-// six properties that class of bug would have violated, two more on the
-// `claimable` view, two on the designer-side membership gate, and two more on
-// the per-key claim: a claimed key adds nothing to a later claim, and a claimed
-// key is never cleared (twelve rules).
+// Certora CVL specification for RpgfMinter, the designers' reserve paid to the
+// designers of record of process designs (`src/rewards/RpgfMinter.sol`).
 //
-// Scope: only `src/rewards/RpgfMinter.sol` is in the verified scene. Every
-// dependency it calls through an interface — `IUsageCounter` (counter),
-// `IMemberStake` (members), `IFlorinMinter` (florin),
-// `IClauseAuthor`/`IProcessAuthor`/`IAgreementAuthor`
-// (clauses, assemblies, agreements) — is NOT itself verified here (each has, or will have, its own
-// spec / Foundry suite); RpgfMinter's calls into them are summarized so the
-// prover explores RpgfMinter's OWN logic against every possible answer those
-// dependencies could give.
+// WHAT IS PROVED, for every state the rules start from and every input:
 //
-// Summarization choices, and why:
+//   Finalization (`finalize`, and `claim`, which finalizes up to its period)
+//     F1  `finalizedThrough` never falls, and a finalized period's allocation
+//         and total score are never written again: each period is finalized
+//         at most once.
+//     F2  A call that finalizes ends exactly at the period it names, and a
+//         period that is not closed is never finalized: periods are finalized
+//         in order, closed ones only.
+//     F3  For one finalized period, allocated plus carried out equals its own
+//         amount plus carried in; summed over every period finalized since
+//         deploy, allocated plus the present carry equals the scheduled
+//         amounts of those periods (an invariant, through ghost sums).
+//     F4  A period allocates at most the maximum release, and at most the
+//         ceiling it was finalized under times its total score.
+//     F5  The ceiling never rises, falls by at most half per finalized period
+//         (the half rounded down),
+//         is never zero, and follows the rule
+//         r(p+1) = max(r(p)/2, min(r(p), alloc(p)/S(p))), r(p) when S(p) is
+//         zero, never below one.
+//     F6  Finalizing two periods in one call writes what two one-period calls
+//         write.
 //
-//   • `_isAuthor` (INTERNAL to RpgfMinter) is summarized directly to a ghost
-//     boolean per (kind, clauseOrProcess, account), the same idiom BatchVerifierTokenOps.spec
-//     uses for FigaroBatchVerifier's own internal helpers (_hashPositions et
-//     al.): an internal-function summary on the contract UNDER VERIFICATION,
-//     not a mock of an external dependency. This is deliberately NOT a
-//     dispatcher over ClauseRegistry.depositOf / ProcessRegistry.bindings /
-//     AgreementRegistry.bindings — the latter two's auto-generated getters
-//     return a dynamic `string contentURI`
-//     CVL has no reason to model here, and whether THOSE registries correctly
-//     compute (registrar, withdrawn) / (author, depositWithdrawn) is their own
-//     test suite's job. What THIS spec must prove is narrower and sharper:
-//     given an arbitrary answer from the eligibility gate, does RpgfMinter's
-//     own claim path do the right thing with it? That is exactly what rule 5
-//     (`ineligibleClauseOrAssemblyCannotBePaid`) checks, and the summary is fully
-//     behavior-preserving for it: `_isAuthor` has no other observable effect
-//     anywhere in RpgfMinter.sol. Which registry `_isAuthor` reads for each
-//     kind is proved where it runs as written: certora/RpgfMinterAuthor.spec.
+//   Minting
+//     M1  Per period, minted is at most allocated, and nothing is minted for a
+//         period not yet finalized.
+//     M2  Minted per period never falls.
+//     M3  A claim mints exactly the share `alloc · score / total` of the
+//         process designs it names that are not yet claimed, and, in the
+//         period it finalizes first, at most its ceiling times their score.
 //
-//   • `counter.periodClosed` / `counter.totalScoreIn` / `counter.scoreOf` are
-//     real external calls to a contract not in the scene (UsageCounter is a
-//     large, independently-verified surface), so they go through the
-//     wildcard `_.` dispatch pattern to ghost reads — same shape as
-//     BatchVerifierTokenOps.spec's `_.balanceOf` / `_.registered`.
-//     `counter.periodCount()` is called ONLY from RpgfMinter's constructor,
-//     which no rule below executes (parametric `method f` rules range over
-//     the ABI's external/public functions, never the constructor), so it is
-//     deliberately left unsummarized.
+//   Claims
+//     C1  A claim succeeds only for a caller holding a live member stake and
+//         being, for every process design it names, the designer of record
+//         with a live stake (`_isDesigner`).
+//     C2  A process design is paid at most once per period: a claimed one is
+//         never cleared, adds nothing to a later claim, and a claim naming it
+//         alone reverts. A list naming one twice reverts.
+//     C3  No claim while the period is open.
+//     C4  `claimable` quotes what `claim` would: zero for a non-member and for
+//         a claimed process design, a revert for a duplicate.
 //
-//   • `florin.mint` is summarized to NONDET. In `claim`, BOTH state writes
-//     this spec protects (`claimed[periodId][kind][key] = true` for every
-//     listed key, and
-//     `minted[periodId] = spent`) happen BEFORE `florin.mint` is called — the
-//     call is the last statement in the function, checks-effects-interactions
-//     — so no outcome of `florin.mint` (including a hypothetical reentrant
-//     call back into RpgfMinter) can change what those rules watch. Florin's
-//     own supply-cap/registry invariants are FlorinToken.spec's job.
+//   State
+//     S1  No function other than `finalize` and `claim` changes the minter's
+//         storage.
 //
-// Rule numbering below follows the maintainer's brief exactly (rules 1-6);
-// two supplementary rules (S1, S2) extend the same eligibility/no-double-claim
-// properties to the `claimable` VIEW path, because a divergent quote there is
-// exactly the shape of bug an audit catches and a test suite calling only
-// `claim` would miss (`RpgfMinterTest.t.sol`'s own
-// `test_claimableRejectsDuplicatesToo` exists for the same reason — this
-// generalizes it to every input, not one example); two more (M1, M2) prove
-// the designer-side membership gate on `claim` and on `claimable`.
+// TOTAL MINTED IS AT MOST THE SCHEDULE. M1 holds for every period p, and F3
+// states sum(alloc) + carry = sum of the amounts of the finalized periods, each
+// finalized once (F1), with carry >= 0. Summing M1 over the periods gives
+// sum(minted) <= sum(alloc) <= sum of the scheduled amounts. That last
+// summation over the periods is arithmetic over the proved per-period facts;
+// the prover does not carry it out (a sum over every key of a mapping is not
+// an inductive statement it can check).
+//
+// BOUNDS. The conf sets `loop_iter: 3` with `optimistic_loop`: a call that
+// finalizes more than three periods at once, and a claim naming more than
+// three process designs, are not explored. F6 relates a two-period call to two
+// one-period calls; that every longer call equals a chain of one-period calls
+// is the same loop body repeated, an induction these rules do not
+// machine-check. The rules that fix a list's length say so.
+//
+// SCOPE AND SUMMARIES. Only `src/rewards/RpgfMinter.sol` is in the scene.
+//   - `_isDesigner` (internal to the minter) is summarized to a ghost per
+//     (process design, account): the rules here prove what the claim path does
+//     with any answer. What `_isDesigner` itself reads is proved where it runs
+//     as written, against a registry with arbitrary storage:
+//     `certora/RpgfMinterAuthor.spec`.
+//   - The counter's `periodClosed`, `totalScoreIn` and `scoreOf`, and the
+//     members registry's `registered`, are ghost reads: the rules hold for
+//     every answer they could give. ASSUMPTION: each answers the same value
+//     every time it is asked within a rule (a ghost does not move between two
+//     calls), which is the counter's own property for a closed period.
+//   - The counter's `periodCount` is summarized to 256. ASSUMPTION: it is the
+//     counter's constant `PERIOD_COUNT` (`src/rewards/UsageCounter.sol`).
+//   - `florin.mint` is NONDET: it is the last statement of `claim`, after both
+//     writes these rules watch (checks, effects, interactions), so no outcome
+//     of it reaches them. The florin's cap is `FlorinToken.spec`'s.
 
-ghost mapping(uint8 => mapping(bytes32 => mapping(address => bool))) g_isAuthor;
-// The designer-side membership gate: MembersRegistry.registered(account),
-// read on the claimant at the claim. Out of scene like the counter; a ghost.
+ghost mapping(bytes32 => mapping(address => bool)) g_isDesigner;
 ghost mapping(address => bool) g_isMember;
 ghost mapping(uint8 => bool) g_periodClosed;
 ghost mapping(uint8 => uint256) g_totalScoreIn;
-ghost mapping(uint8 => mapping(bytes32 => mapping(uint8 => uint256))) g_scoreOf;
+ghost mapping(bytes32 => mapping(uint8 => uint256)) g_scoreOf;
 
 methods {
-    // RpgfMinter's own storage getters — none read msg.sender/block.*, all envfree.
-    // `periodAmount` is a `uint256[]`, so its auto-generated Solidity getter is
-    // indexed by `uint256`, unlike every other period-keyed mapping here
-    // (which are keyed by `uint8` directly).
+    // The minter's own getters read no msg.sender and no block field.
     function periodAmount(uint256) external returns (uint256) envfree;
+    function amountOf(uint8) external returns (uint256) envfree;
+    function maxRelease() external returns (uint256) envfree;
+    function ceiling() external returns (uint256) envfree;
+    function carry() external returns (uint256) envfree;
+    function finalizedThrough() external returns (uint256) envfree;
+    function alloc(uint8) external returns (uint256) envfree;
+    function total(uint8) external returns (uint256) envfree;
     function minted(uint8) external returns (uint256) envfree;
-    function claimed(uint8, uint8, bytes32) external returns (bool) envfree;
-    function claimable(uint8, address, RpgfMinter.ClauseOrProcessKey[]) external returns (uint256) envfree;
+    function claimed(uint8, bytes32) external returns (bool) envfree;
+    function claimable(uint8, address, bytes32[]) external returns (uint256) envfree;
+    function finalize(uint8) external envfree;
 
-    // Eligibility gate — internal-function summary on the verified contract
-    // itself. See the file header for why this boundary, not the registries.
-    function _isAuthor(uint8 kind, bytes32 clauseOrProcess, address account) internal returns (bool) => summarizeIsAuthor(kind, clauseOrProcess, account);
+    // The designer-of-record gate: an internal summary on the verified
+    // contract itself. See the header.
+    function _isDesigner(bytes32 design, address account) internal returns (bool) => summarizeIsDesigner(design, account);
 
-    // UsageCounter surface — real contract out of scene; every call wildcard-
-    // dispatched to a ghost read.
+    // The counter and the members registry, out of the scene: ghost reads.
     function _.periodClosed(uint8 period) external => summarizePeriodClosed(period) expect (bool);
-    // MembersRegistry surface — the claimant's live member stake, a ghost read.
-    function _.registered(address member) external => summarizeIsMember(member) expect (bool);
     function _.totalScoreIn(uint8 period) external => summarizeTotalScoreIn(period) expect (uint256);
-    function _.scoreOf(uint8 kind, bytes32 clauseOrProcess, uint8 period) external => summarizeScoreOf(kind, clauseOrProcess, period) expect (uint256);
+    function _.scoreOf(bytes32 design, uint8 period) external => summarizeScoreOf(design, period) expect (uint256);
+    function _.periodCount() external => summarizePeriodCount() expect (uint256);
+    function _.registered(address member) external => summarizeIsMember(member) expect (bool);
 
-    // FlorinToken.mint — no-op summary; see file header for the CEI argument.
+    // FlorinToken.mint: see the header.
     function _.mint(address, uint256) external => NONDET;
 }
 
-function summarizeIsAuthor(uint8 kind, bytes32 clauseOrProcess, address account) returns bool {
-    return g_isAuthor[kind][clauseOrProcess][account];
+function summarizeIsDesigner(bytes32 design, address account) returns bool {
+    return g_isDesigner[design][account];
 }
 
 function summarizePeriodClosed(uint8 period) returns bool {
     return g_periodClosed[period];
 }
 
-function summarizeIsMember(address member) returns bool {
-    return g_isMember[member];
-}
-
 function summarizeTotalScoreIn(uint8 period) returns uint256 {
     return g_totalScoreIn[period];
 }
 
-function summarizeScoreOf(uint8 kind, bytes32 clauseOrProcess, uint8 period) returns uint256 {
-    return g_scoreOf[kind][clauseOrProcess][period];
+function summarizeScoreOf(bytes32 design, uint8 period) returns uint256 {
+    return g_scoreOf[design][period];
+}
+
+function summarizePeriodCount() returns uint256 {
+    return 256;
+}
+
+function summarizeIsMember(address member) returns bool {
+    return g_isMember[member];
+}
+
+// The ceiling rule, written once: max(r/2, min(r, realized)), never below one.
+function stepped(mathint r, mathint realized) returns mathint {
+    mathint m = realized < r ? realized : r;
+    mathint half = r / 2;
+    mathint n = m < half ? half : m;
+    return n == 0 ? 1 : n;
+}
+
+// ── Ghost sums for F3 ────────────────────────────────────────────────
+//
+// `amountOf(p)` reads `periodAmount.length` and, when p is inside the
+// schedule, `periodAmount[p]`; `_finalizeThrough` calls it for a period and
+// then writes that period's `alloc`, with no other read of `periodAmount`
+// between. So the last value read is the period's own amount at the moment its
+// allocation is written: zero when the length read was the last (p past the
+// schedule), the element otherwise.
+
+ghost mathint g_amountRead;
+
+ghost mathint g_allocWritten {
+    init_state axiom g_allocWritten == 0;
+}
+
+ghost mathint g_scheduledFinalized {
+    init_state axiom g_scheduledFinalized == 0;
+}
+
+hook Sload uint256 len currentContract.periodAmount.length {
+    g_amountRead = 0;
+}
+
+hook Sload uint256 v currentContract.periodAmount[INDEX uint256 i] {
+    g_amountRead = v;
+}
+
+hook Sstore currentContract.alloc[KEY uint8 p] uint256 v {
+    g_allocWritten = g_allocWritten + v;
+    g_scheduledFinalized = g_scheduledFinalized + g_amountRead;
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// RULE 1: Per-period mint conservation
-//
-// minted[periodId] never exceeds periodAmount[periodId], under ANY sequence
-// of claims by ANY wallets. Written as an inductive preservation rule (the
-// FlorinToken.spec idiom) rather than `invariant`: the init state is trivial
-// (minted starts at 0 for every period, since the constructor never touches
-// it), and every method either leaves `minted` alone or advances it exactly
-// to `spent`, which `claim` itself gates with
-// `if (spent > periodAmount[periodId]) revert PeriodBudgetExceeded(periodId);`
-// immediately before committing it — so the rule is a direct restatement of
-// that guard, proved to hold no matter which method (or which wallet, via
-// the free `method f` and unconstrained calldata) is exercised next.
-//
-// This is the rule the tranche-overdraw bug class (fixed pre-squash) would have
-// failed: any regression that lets `spent` exceed the budget slip through
-// (e.g. dropping the comparison, or computing `spent` after the write)
-// violates this assertion on the very call that overdraws.
+// F1 — each period is finalized at most once
 // ═══════════════════════════════════════════════════════════════════
 
-rule mintedNeverExceedsPeriodBudget(uint8 periodId, method f) {
-    require minted(periodId) <= periodAmount(periodId);
+rule finalizedThroughNeverFalls(method f) {
+    uint256 before = finalizedThrough();
 
     env e;
     calldataarg args;
     f(e, args);
 
-    assert minted(periodId) <= periodAmount(periodId),
-        "minted[periodId] must never exceed periodAmount[periodId], under any sequence of claims";
+    assert finalizedThrough() >= before, "finalizedThrough never falls";
+}
+
+rule aFinalizedPeriodIsNeverWrittenAgain(uint8 p, method f) {
+    require to_mathint(p) < to_mathint(finalizedThrough());
+    uint256 allocBefore = alloc(p);
+    uint256 totalBefore = total(p);
+
+    env e;
+    calldataarg args;
+    f(e, args);
+
+    assert alloc(p) == allocBefore, "a finalized period's allocation is written once";
+    assert total(p) == totalBefore, "a finalized period's total score is written once";
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// RULE 2: One payment per key per period (no double-claim)
-//
-// A claim is per key: `claimed[periodId][kind][key]`. A list whose one key is
-// already claimed scores nothing, so `claim` reverts (`NothingToClaim`).
-// BOUNDS: this rule and `claimableQuotesZeroForAClaimedKey` fix the list at one
-// entry; `claimedKeyAddsNothing` below fixes it at two entries, the claimed one
-// first. Neither proves a list of three or more, nor the claimed key placed
-// second; those rest on the loop being the same for every entry, an argument
-// these rules do not machine-check.
+// F2 — in order, closed periods only
 // ═══════════════════════════════════════════════════════════════════
 
-rule noDoubleClaimPerKeyPerPeriod(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
-    env e;
-    require clausesOrProcesses.length == 1;
-    require claimed(periodId, clausesOrProcesses[0].kind, clausesOrProcesses[0].key);
+// A call naming a period not yet finalized ends with every period up to it
+// finalized; a call naming one already finalized changes nothing.
+rule finalizeEndsAtThePeriodItNames(uint8 upTo) {
+    uint256 ft = finalizedThrough();
+    uint256 c = carry();
+    uint256 r = ceiling();
 
-    claim@withrevert(e, periodId, clausesOrProcesses);
+    finalize(upTo);
 
-    assert lastReverted,
-        "claim must revert when its only key was already claimed this period";
+    assert to_mathint(upTo) >= to_mathint(ft) => to_mathint(finalizedThrough()) == upTo + 1,
+        "finalize(upTo) leaves periods 0 .. upTo finalized";
+    assert to_mathint(upTo) < to_mathint(ft) => (finalizedThrough() == ft && carry() == c && ceiling() == r),
+        "finalize of a period already finalized changes nothing";
 }
 
-// A claimed key in a two-entry list (the claimed entry first) adds nothing: the
-// call mints exactly the share of the other, unclaimed key — what a call naming
-// that key alone mints. So, for two keys, claiming in two calls never rewards a
-// key twice, and claiming one key never forfeits the other. The rule fixes
-// neither kind nor key, so it includes one key under two kinds, the first
-// claimed and the second not: the mark of one kind does not zero the other
-// (Foundry holds the same case concretely:
-// `test_aClaimUnderOneKindLeavesTheSameBytesUnderAnotherKind`).
-rule claimedKeyAddsNothing(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
+// Any period the call would finalize that is not closed makes the call revert,
+// whether it is the period named or one before it.
+rule finalizeRefusesAnOpenPeriod(uint8 upTo, uint8 q) {
+    require to_mathint(finalizedThrough()) <= to_mathint(q) && q <= upTo;
+    require !g_periodClosed[q];
+
+    finalize@withrevert(upTo);
+
+    assert lastReverted, "no period is finalized before it closes";
+}
+
+rule claimRefusesAnOpenPeriodBeforeIt(uint8 periodId, uint8 q, bytes32[] designs) {
+    require to_mathint(finalizedThrough()) <= to_mathint(q) && q <= periodId;
+    require !g_periodClosed[q];
+
     env e;
-    require clausesOrProcesses.length == 2;
-    require claimed(periodId, clausesOrProcesses[0].kind, clausesOrProcesses[0].key);
-    require !claimed(periodId, clausesOrProcesses[1].kind, clausesOrProcesses[1].key);
+    claim@withrevert(e, periodId, designs);
+
+    assert lastReverted, "a claim finalizes no period before it closes";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// F3 — conservation
+// ═══════════════════════════════════════════════════════════════════
+
+rule finalizingOnePeriodConserves(uint8 upTo) {
+    require to_mathint(finalizedThrough()) == to_mathint(upTo);
+    mathint carriedIn = carry();
+    mathint amount = amountOf(upTo);
+
+    finalize(upTo);
+
+    assert alloc(upTo) + carry() == amount + carriedIn,
+        "allocated plus carried out equals the period's amount plus carried in";
+    assert total(upTo) == g_totalScoreIn[upTo],
+        "the stored total is the counter's total for the period";
+}
+
+// Summed over every period finalized since deploy: allocated plus the present
+// carry equals the amounts of those periods.
+invariant allocatedPlusCarryIsTheScheduleFinalized()
+    g_allocWritten + carry() == g_scheduledFinalized;
+
+// ═══════════════════════════════════════════════════════════════════
+// F4 — what a period may allocate
+// ═══════════════════════════════════════════════════════════════════
+
+invariant allocAtMostMaxRelease(uint8 p)
+    to_mathint(p) < to_mathint(finalizedThrough()) => alloc(p) <= maxRelease();
+
+// The first period a call finalizes is allocated under the present ceiling,
+// so it allocates at most that ceiling times its total score. Holds for
+// `finalize` and for `claim`.
+rule allocAtMostCeilingTimesScore(uint8 p, method f) {
+    require to_mathint(finalizedThrough()) == to_mathint(p);
+    mathint r = ceiling();
+
+    env e;
+    calldataarg args;
+    f(e, args);
+
+    assert to_mathint(finalizedThrough()) > to_mathint(p) => alloc(p) <= r * total(p),
+        "a period allocates at most its ceiling times its total score";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// F5 — the ceiling
+// ═══════════════════════════════════════════════════════════════════
+
+invariant ceilingIsNeverZero()
+    ceiling() > 0;
+
+rule ceilingNeverRises(method f) {
+    requireInvariant ceilingIsNeverZero();
+    uint256 before = ceiling();
+
+    env e;
+    calldataarg args;
+    f(e, args);
+
+    assert ceiling() <= before, "the ceiling never rises";
+}
+
+// One finalized period halves it at most, the half rounded down as the
+// contract divides (`present / CEILING_STEP_DIVISOR`): from 3 the ceiling may
+// fall to 1. With the loop bound, a call finalizes at most three periods, and
+// each may halve it once.
+rule ceilingFallsAtMostHalfPerPeriod(method f) {
+    requireInvariant ceilingIsNeverZero();
+    mathint ft = finalizedThrough();
+    mathint r = ceiling();
+
+    env e;
+    calldataarg args;
+    f(e, args);
+
+    mathint n = to_mathint(finalizedThrough()) - ft;
+    assert n == 0 => to_mathint(ceiling()) == r, "no period finalized, no change to the ceiling";
+    assert n == 1 => to_mathint(ceiling()) >= r / 2, "one period lowers the ceiling by at most half";
+    assert n == 2 => to_mathint(ceiling()) >= r / 4, "two periods lower it by at most half each";
+    assert n == 3 => to_mathint(ceiling()) >= r / 8, "three periods lower it by at most half each";
+}
+
+// The rule itself, for one period.
+rule ceilingFollowsItsRule(uint8 upTo) {
+    requireInvariant ceilingIsNeverZero();
+    require to_mathint(finalizedThrough()) == to_mathint(upTo);
+    mathint r = ceiling();
+
+    finalize(upTo);
+
+    mathint s = total(upTo);
+    mathint a = alloc(upTo);
+    assert s == 0 => to_mathint(ceiling()) == r, "a period with no score leaves the ceiling as it is";
+    assert s != 0 => to_mathint(ceiling()) == stepped(r, a / s),
+        "the next ceiling is max(r/2, min(r, alloc/S)), never below one";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// F6 — chunking changes nothing
+// ═══════════════════════════════════════════════════════════════════
+
+rule finalizingTwoPeriodsAtOnceEqualsOneByOne(uint8 a) {
+    require to_mathint(finalizedThrough()) == to_mathint(a);
+    require a < 255;
+    uint8 b = assert_uint8(a + 1);
+    storage init = lastStorage;
+
+    finalize(b);
+    uint256 carryAtOnce = carry();
+    uint256 ceilingAtOnce = ceiling();
+    uint256 ftAtOnce = finalizedThrough();
+    uint256 allocAAtOnce = alloc(a);
+    uint256 allocBAtOnce = alloc(b);
+    uint256 totalBAtOnce = total(b);
+
+    finalize(a) at init;
+    finalize(b);
+
+    assert carry() == carryAtOnce && ceiling() == ceilingAtOnce && finalizedThrough() == ftAtOnce,
+        "the same carry, ceiling and progress";
+    assert alloc(a) == allocAAtOnce && alloc(b) == allocBAtOnce && total(b) == totalBAtOnce,
+        "the same allocations";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// M1, M2, M3 — minting
+// ═══════════════════════════════════════════════════════════════════
+
+invariant mintedAtMostAllocated(uint8 p)
+    minted(p) <= alloc(p) && (to_mathint(p) >= to_mathint(finalizedThrough()) => minted(p) == 0);
+
+rule mintedNeverFalls(uint8 periodId, method f) {
     uint256 before = minted(periodId);
 
-    claim(e, periodId, clausesOrProcesses);
-
-    mathint share = (periodAmount(periodId)
-        * g_scoreOf[clausesOrProcesses[1].kind][clausesOrProcesses[1].key][periodId])
-        / g_totalScoreIn[periodId];
-    assert minted(periodId) - before == share,
-        "a claimed key adds nothing: the call mints the unclaimed key's share alone";
-    assert claimed(periodId, clausesOrProcesses[1].kind, clausesOrProcesses[1].key),
-        "a successful claim marks every listed key claimed";
-}
-
-// A claimed key stays claimed: no method clears it.
-rule claimedIsNeverCleared(uint8 periodId, uint8 kind, bytes32 key, method f) {
-    require claimed(periodId, kind, key);
-
     env e;
     calldataarg args;
     f(e, args);
 
-    assert claimed(periodId, kind, key), "a claimed key is never cleared";
+    assert minted(periodId) >= before, "minted per period never falls";
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// RULE 3: No claim while the period is open (periodEnd / periodClosed gating)
-// ═══════════════════════════════════════════════════════════════════
-
-rule cannotClaimWhilePeriodOpen(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
-    require !g_periodClosed[periodId];
-
+// One process design not yet claimed: the claim mints exactly its share.
+rule claimMintsItsShare(uint8 periodId, bytes32[] designs) {
     env e;
-    claim@withrevert(e, periodId, clausesOrProcesses);
+    require designs.length == 1;
+    require !claimed(periodId, designs[0]);
+    mathint before = minted(periodId);
 
-    assert lastReverted,
-        "claim must revert while counter.periodClosed(periodId) is false";
+    claim(e, periodId, designs);
+
+    mathint share = (alloc(periodId) * g_scoreOf[designs[0]][periodId]) / total(periodId);
+    assert minted(periodId) - before == share, "a claim mints alloc * score / total";
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// RULE 4: A duplicate clause-or-assembly in one claim call cannot increase the payout
-//
-// Matches the contract's ACTUAL mechanism: `_entitlement`'s inner loop
-// reverts with `DuplicateClauseOrProcess` the moment any two (kind, key) entries repeat, rather
-// than silently deduplicating or (the former bug) clamping the sum
-// up to the period total. Proved for an arbitrary repeated pair (i, j) at any
-// positions in an arbitrary-length list — not one example list.
-// ═══════════════════════════════════════════════════════════════════
-
-rule duplicateClauseOrAssemblyReverts(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses, uint256 i, uint256 j) {
-    require i < clausesOrProcesses.length && j < i && clausesOrProcesses[i].kind == clausesOrProcesses[j].kind
-        && clausesOrProcesses[i].key == clausesOrProcesses[j].key;
-
+// In the period a claim finalizes first, the share is at most the ceiling
+// times the score.
+rule claimPaysAtMostCeilingTimesScore(uint8 periodId, bytes32[] designs) {
     env e;
-    // A member, so the revert this rule proves is the dedupe's, not the membership gate's.
-    require g_isMember[e.msg.sender];
-    claim@withrevert(e, periodId, clausesOrProcesses);
+    requireInvariant ceilingIsNeverZero();
+    require designs.length == 1;
+    require to_mathint(finalizedThrough()) == to_mathint(periodId);
+    mathint r = ceiling();
+    mathint before = minted(periodId);
 
-    assert lastReverted,
-        "claim must revert if the clause-or-assembly list contains any duplicate";
+    claim(e, periodId, designs);
+
+    assert minted(periodId) - before <= r * g_scoreOf[designs[0]][periodId],
+        "a claim pays at most the ceiling times its score";
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// RULE 5: Eligibility — a withdrawn/non-author clause-or-assembly receives nothing
-//
-// `_isAuthor(kind, clauseOrProcess, account)` is the live-stake gate, reading
-// the one registry the kind names (clause, assembly or agreement): false
-// whenever the designer of record has withdrawn its registration stake, the
-// caller was never the designer of record at all, or the kind names no
-// registry (the ghost ranges over every uint8 kind, the agreement kind and
-// every kind past it included). Proved
-// against the ghost directly — for ANY (kind, clauseOrProcess, account) the gate
-// would refuse, including one buried anywhere in an arbitrary-length list —
-// `claim` must revert rather than pay. This matches RpgfMinter's actual
-// mechanism (all-or-nothing per call, not a per-entry skip): a claim
-// naming one ineligible clause-or-assembly among otherwise-eligible ones still reverts
-// whole, exactly as `NotAuthorOfRecord` is coded.
+// C1 — who is paid
 // ═══════════════════════════════════════════════════════════════════
 
-rule ineligibleClauseOrAssemblyCannotBePaid(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses, uint256 i) {
+rule aClaimPaysOnlyAMemberWhoIsDesignerOfEveryDesignNamed(uint8 periodId, bytes32[] designs, uint256 i) {
     env e;
-    // A member, so the revert this rule proves is `_isAuthor`'s, not the membership gate's.
-    require g_isMember[e.msg.sender];
-    require i < clausesOrProcesses.length;
-    require !g_isAuthor[clausesOrProcesses[i].kind][clausesOrProcesses[i].key][e.msg.sender];
+    require i < designs.length;
 
-    claim@withrevert(e, periodId, clausesOrProcesses);
+    claim(e, periodId, designs);
 
-    assert lastReverted,
-        "claim must revert if any clause-or-assembly in the list is not msg.sender's live-staked clause-or-assembly of record";
+    assert g_isMember[e.msg.sender], "the claimant holds a live member stake";
+    assert g_isDesigner[designs[i]][e.msg.sender],
+        "the claimant is the designer of record, its stake live, of every design named";
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// RULE 6: Budget backstop — minted[periodId] is monotonic
-//
-// Same shape as FlorinToken.spec's totalRegisteredCapMonotonic: `minted` is
-// only ever assigned `spent = minted[periodId] + amount` with `amount`
-// implicitly > 0 (claim reverts on `amount == 0` via NothingToClaim before
-// reaching the write), so every write can only increase it, and no code path
-// decreases it (no admin, no sweep, no claim expiry — by design; see
-// DESIGN_DECISIONS.md § "No owner, no admin, no escape hatch").
-// ═══════════════════════════════════════════════════════════════════
-
-// The designer-side membership gate: a claimant that holds no live member
-// stake is refused whatever its keys' scores and registrations say, and
-// `claimable` quotes it zero — the page reads the answer the claim would give.
-rule nonMemberCannotBePaid(uint8 periodId, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
+rule nonMemberCannotBePaid(uint8 periodId, bytes32[] designs) {
     env e;
     require !g_isMember[e.msg.sender];
     uint256 before = minted(periodId);
-    claim@withrevert(e, periodId, clausesOrProcesses);
+
+    claim@withrevert(e, periodId, designs);
+
     assert lastReverted, "a non-member's claim reverts";
     assert minted(periodId) == before, "a non-member's claim mints nothing";
 }
 
-rule nonMemberIsQuotedZero(uint8 periodId, address account, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
-    require !g_isMember[account];
-    uint256 quoted = claimable@withrevert(periodId, account, clausesOrProcesses);
-    // An unknown period reverts as before; a known one quotes a non-member zero.
-    assert !lastReverted => quoted == 0, "a non-member is quoted zero";
-}
+// ═══════════════════════════════════════════════════════════════════
+// C2 — once per process design per period
+// ═══════════════════════════════════════════════════════════════════
 
-rule mintedMonotonic(uint8 periodId, method f) {
-    uint256 before = minted(periodId);
+rule claimedIsNeverCleared(uint8 periodId, bytes32 design, method f) {
+    require claimed(periodId, design);
 
     env e;
     calldataarg args;
     f(e, args);
 
-    uint256 afterCall = minted(periodId);
+    assert claimed(periodId, design), "a claimed process design stays claimed";
+}
 
-    assert afterCall >= before,
-        "minted[periodId] must never decrease";
+// BOUND: a list of one.
+rule aClaimedDesignAloneReverts(uint8 periodId, bytes32[] designs) {
+    env e;
+    require designs.length == 1;
+    require claimed(periodId, designs[0]);
+
+    claim@withrevert(e, periodId, designs);
+
+    assert lastReverted, "a claim naming only a claimed process design reverts";
+}
+
+// BOUND: a list of two, the claimed entry first. The call mints the share of
+// the other alone and marks it.
+rule aClaimedDesignAddsNothing(uint8 periodId, bytes32[] designs) {
+    env e;
+    require designs.length == 2;
+    require claimed(periodId, designs[0]);
+    require !claimed(periodId, designs[1]);
+    mathint before = minted(periodId);
+
+    claim(e, periodId, designs);
+
+    mathint share = (alloc(periodId) * g_scoreOf[designs[1]][periodId]) / total(periodId);
+    assert minted(periodId) - before == share, "a claimed process design adds nothing";
+    assert claimed(periodId, designs[1]), "a successful claim marks every design named";
+}
+
+rule aDuplicateReverts(uint8 periodId, bytes32[] designs, uint256 i, uint256 j) {
+    require i < designs.length && j < i && designs[i] == designs[j];
+
+    env e;
+    claim@withrevert(e, periodId, designs);
+
+    assert lastReverted, "a list naming a process design twice reverts";
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// SUPPLEMENTARY S1: `claimable` (the view quote) rejects the same duplicate
-// list `claim` would reject — a divergent quote is a silent quoting bug even
-// with `claim` itself safe (exactly the failure mode
-// `test_claimableRejectsDuplicatesToo` guards one example of in Foundry).
+// C3 — no claim while the period is open
 // ═══════════════════════════════════════════════════════════════════
 
-rule claimableRejectsDuplicatesToo(uint8 periodId, address account, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses, uint256 i, uint256 j) {
-    // Two early returns come before the dedupe loop in `_entitlement`, and
-    // both are legitimate non-revert shapes independent of the
-    // clause-or-assembly list's contents (a claimed key is no early return:
-    // `_entitlement` checks it for duplicates and authorship first, and only
-    // then counts it zero):
-    //   (a) `_entitlement` short-circuits to `(0, 0)` when
-    //       `counter.totalScoreIn(periodId) == 0` — BEFORE its own dedupe
-    //       loop runs. On `claim` this still reverts one step later
-    //       (`amount == 0` => `NothingToClaim`), which is why rule 4 holds
-    //       unconditionally; `claimable` has no such second gate, so a
-    //       genuinely empty period returns 0 for ANY list, dupes included.
-    //   (b) `claimable` returns 0 for a wallet that holds no live member stake,
-    //       BEFORE `_entitlement` (the designer-side membership gate; its own
-    //       rules are `nonMemberCannotBePaid` and `nonMemberIsQuotedZero`).
-    // Excluding both isolates what this rule actually checks: for a member,
-    // in a period with real score to divide, the view path enforces the same
-    // dedupe guard `claim` does, whatever its keys' claimed state.
+rule cannotClaimWhilePeriodOpen(uint8 periodId, bytes32[] designs) {
+    require !g_periodClosed[periodId];
+
+    env e;
+    claim@withrevert(e, periodId, designs);
+
+    assert lastReverted, "claim reverts while the period is open";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// C4 — the quote
+// ═══════════════════════════════════════════════════════════════════
+
+rule nonMemberIsQuotedZero(uint8 periodId, address account, bytes32[] designs) {
+    require !g_isMember[account];
+
+    uint256 quoted = claimable@withrevert(periodId, account, designs);
+
+    assert !lastReverted => quoted == 0, "a non-member is quoted zero";
+}
+
+// For a member, in a period whose total score is not zero (otherwise
+// `_entitlement` returns before its duplicate check, and `claim` reverts one
+// step later with `NothingToClaim`), the quote rejects a duplicate as the
+// claim does. The total read is the counter's present one for a period not
+// yet finalized, and the stored one for a finalized period.
+rule claimableRejectsDuplicatesToo(uint8 periodId, address account, bytes32[] designs, uint256 i, uint256 j) {
     require g_isMember[account];
-    require g_totalScoreIn[periodId] != 0;
-    require i < clausesOrProcesses.length && j < i && clausesOrProcesses[i].kind == clausesOrProcesses[j].kind
-        && clausesOrProcesses[i].key == clausesOrProcesses[j].key;
+    require to_mathint(periodId) < to_mathint(finalizedThrough()) => total(periodId) != 0;
+    require to_mathint(periodId) >= to_mathint(finalizedThrough()) => g_totalScoreIn[periodId] != 0;
+    require i < designs.length && j < i && designs[i] == designs[j];
 
-    claimable@withrevert(periodId, account, clausesOrProcesses);
+    claimable@withrevert(periodId, account, designs);
 
-    assert lastReverted,
-        "claimable must reject the same duplicate-entry list claim() would reject, for a member in a non-empty period";
+    assert lastReverted, "the quote rejects a duplicate as the claim does";
+}
+
+// BOUND: a list of one.
+rule claimableQuotesZeroForAClaimedDesign(uint8 periodId, address account, bytes32[] designs) {
+    require designs.length == 1;
+    require claimed(periodId, designs[0]);
+
+    uint256 quoted = claimable@withrevert(periodId, account, designs);
+
+    assert !lastReverted => quoted == 0, "a claimed process design is quoted zero";
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// SUPPLEMENTARY S2: `claimable` quotes zero for a list whose one key is
-// already claimed this period — the view-side twin of rule 2.
+// S1 — only finalize and claim write
 // ═══════════════════════════════════════════════════════════════════
 
-rule claimableQuotesZeroForAClaimedKey(uint8 periodId, address account, RpgfMinter.ClauseOrProcessKey[] clausesOrProcesses) {
-    require clausesOrProcesses.length == 1;
-    require claimed(periodId, clausesOrProcesses[0].kind, clausesOrProcesses[0].key);
+rule onlyFinalizeAndClaimWrite(method f)
+    filtered {
+        f -> f.selector != sig:finalize(uint8).selector
+            && f.selector != sig:claim(uint8, bytes32[]).selector
+    }
+{
+    storage before = lastStorage;
 
-    uint256 quoted = claimable@withrevert(periodId, account, clausesOrProcesses);
-    bool reverted = lastReverted;
+    env e;
+    calldataarg args;
+    f(e, args);
 
-    assert !reverted => quoted == 0,
-        "claimable must quote zero for a key already claimed this period";
+    storage after = lastStorage;
+    assert before[currentContract] == after[currentContract],
+        "no function other than finalize and claim writes the minter's storage";
 }

@@ -14,8 +14,8 @@ the patterns that look like vulnerabilities and are intended: read it first.
 | Repository | https://github.com/figaro-protocol/Figaro |
 | Baseline commit | none: no audit is engaged (§ "The baseline commit") |
 | Languages in scope | Solidity (`src/`, four deploy scripts) and Rust (`prover/`, three crates) |
-| Solidity in scope | 14 contract files, 1,651 lines of code (4,089 physical); 4 deploy scripts, 350 lines of code (771 physical) |
-| Rust in scope | 3 crates, 20 files under `src/`, 6,646 lines of code (9,648 physical) net of their inline test modules |
+| Solidity in scope | 14 contract files, 1,659 lines of code (3,834 physical); 4 deploy scripts, 344 lines of code (782 physical) |
+| Rust in scope | 3 crates, 20 files under `src/`, 6,605 lines of code (9,563 physical) net of their inline test modules |
 | Configuration in scope | `foundry.toml`, the `Cargo.toml` files and `Cargo.lock`, the Rust toolchain pin (§ "In scope — configuration") |
 | Trusted, not reviewed | SP1 (the zkVM, its crates, the routed on-chain verifier), OpenZeppelin Contracts, Permit2, Uniswap SwapRouter02 |
 | Out of scope | mocks, fuzz harnesses, tests and formal specs, the proving harness crate, the testnet scripts, `frontend/`, `sdk/` |
@@ -25,7 +25,7 @@ the patterns that look like vulnerabilities and are intended: read it first.
 Lines of code are counted with comments, NatSpec and blank lines removed;
 physical lines count every line of the file. The Rust files carry
 `#[cfg(test)]` modules, out of scope like every test, and the Rust figures
-leave them out. Both rows are the tree's at `927013e75`; no check holds them at a later commit.
+leave them out. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method with `scripts/lint-handover-line-counts.sh`, whose commit check is switched off.
 
 ### The baseline commit
 
@@ -60,12 +60,12 @@ processes under one SP1 proof, in four parts:
 |---|---|---|
 | `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (293), 36 (67) |
 | `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (198) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 519 (1,014), 7 (23) |
-| `src/registries/` | `ClauseRegistry.sol`, `AgreementRegistry.sol`, `ProcessRegistry.sol`, `MembersRegistry.sol` | 44 (178), 53 (203), 47 (189), 60 (218) |
-| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol` | 316 (973), 147 (359), 50 (84), 4 (9) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,015), 7 (23) |
+| `src/registries/` | `ClauseRegistry.sol`, `AgreementRegistry.sol`, `ProcessRegistry.sol`, `MembersRegistry.sol` | 44 (177), 53 (204), 47 (194), 60 (229) |
+| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol` | 280 (642), 197 (418), 50 (84), 4 (9) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (281) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 205 (418) |
-| `script/Deploy.s.sol` | The devnet deploy | 122 (290) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 199 (427) |
+| `script/Deploy.s.sol` | The devnet deploy | 122 (292) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (18) |
 | `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 20 (45) |
 
@@ -77,8 +77,8 @@ in scope.
 | Crate | Package | Files, lines of code (physical) | What it is | What a defect costs |
 |---|---|---|---|---|
 | `prover/program/` | `figaro-prover` | 1, 9 (13) | The guest's entry point: reads the batch and the witness of the entries it touches, runs the mirror, commits the public values | A batch the chain resolves wrongly |
-| `prover/lib/` | `figaro-kernel` | 8, 2,016 (3,022) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
-| `prover/sequencer/` | `figaro-sequencer` | 11, 4,621 (6,613) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
+| `prover/lib/` | `figaro-kernel` | 8, 1,933 (2,876) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
+| `prover/sequencer/` | `figaro-sequencer` | 11, 4,663 (6,674) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
 
 The figures count the files under each crate's `src/`, net of their inline
 test modules.
@@ -163,7 +163,7 @@ and environment: `docs/LOCAL_DEV.md` § "Commands"; the harness inventory:
 | Command | Expected |
 |---|---|
 | `MAINNET_RPC_URL=<rpc> SEPOLIA_RPC_URL=<rpc> forge test --via-ir` | 0 failed, 0 skipped. Without the URLs the three fork tests, against mainnet's Permit2 and Sepolia's SwapRouter02, fail, each naming the variable it lacks |
-| `./scripts/test-halmos.sh` | `✅ All 42 Halmos properties proved (7 FigaroCore + 7 MembersRegistry + 10 UsageCounter + 6 ClauseRegistry + 6 ProcessRegistry + 6 AgreementRegistry).` |
+| `./scripts/test-halmos.sh` | `✅ All 43 Halmos properties proved (7 FigaroCore + 8 MembersRegistry + 9 UsageCounter + 1 RpgfMinter + 6 ClauseRegistry + 6 ProcessRegistry + 6 AgreementRegistry).` |
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 10 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property holds on both harnesses (Core, FlorinToken) |
 | `./scripts/test-tla.sh` | all five models verify every invariant in their nine configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s two named assumptions set FALSE is an experiment expected to fail) |
@@ -183,9 +183,9 @@ every noun; the ones this document uses:
 - A **process** is one buyer's run of a trade: its **orders**, resolved together. An order is one buyer–seller commitment, an EIP-712 struct (`CommitmentTypes.Commitment`) both parties sign off-chain and anyone may submit. The **buyer** (`rootBuyer`, the same wallet in every order of a process) pays and is the only party who can resolve; a **seller** adds value in one order.
 - **Payment** P_i is what order i moves from buyer to seller. **Cumulative value** G_i (`runningTotal`) is the total payment through order i; each later order extends the process's accumulator by exactly its payment.
 - `commit` pulls the **bonds** into `FigaroCore` in the process's one ERC-20: the buyer 2·P_i, the seller 2·G_i. **Resolution** is one call by the buyer over every active order: each seller receives 2·G_i + P_i and the buyer P_i per order, every payment made and every bond refunded, atomically. Nothing else moves a bond.
-- A **clause** is a reusable term, registered in `ClauseRegistry` under the keccak256 of its spec's canonical bytes without the top-level `block`. An **agreement** is the clauses composed for one order, every field filled; its merkle root is the commitment's `checkoutHash`. A **registered agreement** (`AgreementRegistry`) and an **assembly** (`ProcessRegistry`, a merkle root over registered agreements) are value-free designs. A **designer** registers any of the three under a stake.
+- A **clause** is a reusable term, registered in `ClauseRegistry` under the keccak256 of its spec's canonical bytes without the top-level `block`. An **agreement** is the clauses composed for one order, every field filled; its merkle root is the commitment's `checkoutHash`. A **registered agreement** (`AgreementRegistry`) and a **process design** (`ProcessRegistry`, a merkle root over registered agreements) are value-free designs. A **designer** registers any of the three under a stake; only a process design earns from the designers' reserve.
 - An **attestation** is a party's statement about a clause of its own open order, bound by merkle proof to the agreement: through `AttestationCoordinator` on the direct path, authorized by `msg.sender`; inside the proof on the batch path, authorized by the party's ECDSA signature or by bytes its own wallet code validates (ERC-1271, asked by the verifier, which reverts the batch on any other answer). On both paths it carries the clause data's hash and the inclusion proof, and neither path validates its content.
-- A **member** is a wallet staked in `MembersRegistry`, with a withdrawal cooldown. **Designer rewards**: `UsageCounter` scores each clause, registered agreement and assembly by use alone (c uses, a use being one seller of one resolved process for a clause and an agreement and one resolved process for an assembly, d distinct staked sellers, `icbrt(c·d²·1e18)`) per annual period, in one tally both paths feed; `RpgfMinter` mints each closed period's budget of **florins** (`FlorinToken`, one billion cap) pro rata to the designers of record.
+- A **member** is a wallet staked in `MembersRegistry`, with a withdrawal cooldown; `liveSince` is the time its present stake began. **Designer rewards**: `UsageCounter` attributes each resolved process once to the one process design its first order's provenance leaf names, and scores each process design by use alone (c resolved processes, d distinct sellers whose member stake has stood the seasoning time, `icbrt(c·d²·1e18)`, zero below 3 sellers) per half-year period, counting a process design only once its own registration has stood the seasoning time, in one tally both paths feed; `RpgfMinter` finalizes each closed period in order, allocating the smallest of its budget plus what rolled over, the maximum release and its ceiling per unit of score times its total score, and mints a share of that allocation of **florins** (`FlorinToken`, one billion cap) to each process design's designer of record. The ceiling sets itself: it falls toward the rate each period realized, by at most half a step, and never rises.
 - **The batch path.** The guest runs inside the zkVM over a stream of signed operations and commits nine public-value words. The relay collects operations, proves, and calls `settleBatch`, which is permissionless: it checks the proof, the public values (previous state root, chain id, its own address, a batch timestamp no later than its own block, of any age) and four calldata hashes, refuses a commit whose deadline is before its own block, asks a buyer's wallet code about a wallet-code resolve and an attesting party's wallet code about a wallet-code attestation (emitting it on the magic value), reverting on a refusal of either, moves the tokens (every pull before any payout), re-emits the Core's events, hands the uses to `UsageCounter` inside a try/catch, and advances the root. The two paths share no state: a process opened on one resolves on it, and `UsageCounter` is where they meet.
 - `WitnessSwapAndCommitCoordinator` sources a commit's bonds through a Permit2 witness transfer and a SwapRouter02 swap in the same transaction, then calls `FigaroCore.commit`.
 
@@ -201,11 +201,11 @@ No contract has a privileged role. `commit` never reads `msg.sender`;
 |---|---|---|
 | Buyer | sign an order; resolve its own process, directly or by a `ResolveProcess` authorization on the batch path (its key, or bytes its wallet code validates under ERC-1271); attest on its own orders | resolve a process it did not open, or part of one |
 | Seller | sign an order; attest on its own orders | move any bond; resolve |
-| Designer | register a clause, registered agreement or assembly under a stake; withdraw the stake once (the binding stays); claim rewards on its keys while its member stake is live | edit or remove a registration |
+| Designer | register a clause, registered agreement or process design under a stake; withdraw the stake once (the binding stays); claim rewards on its process designs while their stakes and its member stake are live | edit or remove a registration |
 | Member | register, update its profile, request withdrawal, withdraw after the cooldown | act for another wallet |
 | Batch submitter (the relay, or anyone) | call `settleBatch` with a valid proof over the current root | fabricate an operation, move a token the public values do not bind, replay a proof whose batch moved the root (`DESIGN_DECISIONS.md` #27 covers one that did not) |
 | `FigaroBatchVerifier` | call `UsageCounter.applyBatchAccrual`, its one caller, fixed at construction | mint, edit a score, block a resolution (`DESIGN_DECISIONS.md` #15, #19) |
-| `RpgfMinter` | mint florins within its registered cap, pro rata to score, per closed period | exceed a period's budget or its cap |
+| `RpgfMinter` | mint florins within its registered cap, by score, per finalized closed period | exceed a period's allocation, the maximum release or its cap |
 | Florin deployer | register minters until `renounceDeployerMint`, which the mainnet script calls in the same broadcast | anything after the renounce |
 | DAO treasury | hold the 300M florins the genesis mint sends it | any protocol write |
 
@@ -219,9 +219,9 @@ Every state-changing external function in scope, and who may call it:
 | `FigaroBatchVerifier` | `settleBatch` | anyone, with a valid proof over the current state root |
 | `ClauseRegistry`, `AgreementRegistry`, `ProcessRegistry` | `registerClause`, `registerAgreement`, `registerProcess` | anyone, with the exact stake; first write wins; the zero key refused, and in `AgreementRegistry` the two reserved keys |
 | the three registries | `withdrawDeposit` | the registrant, once |
-| `UsageCounter` | `recordClauseUsage`, `recordAgreementUsage`, `recordProcessDesignUsage` | anyone, with merkle proofs over a resolved direct-path order |
+| `UsageCounter` | `recordUse` | anyone, over a resolved direct-path order; with the provenance leaf's merkle proof for a process's first order |
 | `UsageCounter` | `applyBatchAccrual` | `FigaroBatchVerifier` only |
-| `RpgfMinter` | `claim` | a live member that registered every key it passes, once per closed period |
+| `RpgfMinter` | `claim`; `finalize` | a live member that registered every process design it passes, once per closed period; anyone, for closed periods in order |
 | `FlorinToken` | `registerMinter`, `renounceDeployerMint` | the deployer, until the renounce |
 | `FlorinToken` | `mint` | a registered minter, within its cap |
 | `MembersRegistry` | `register`; `updateProfile`, `requestWithdrawal`, `withdraw` | anyone, with the stake; the member itself |
@@ -242,9 +242,11 @@ No oracle, no bridge, no upgrade proxy, no pause.
 The mainnet deploy (`script/DeployMainnet.s.sol`, which runs `DeployPublicStack` in `script/DeployBase.s.sol`) fixes these, each immutable
 once deployed: a registration stake of 0.05 ETH for each of the three
 registries; a member stake of 0.05 ETH with a 28-day cooldown; a
-minimum-support floor of 3 distinct staked sellers; nine annual reward periods
-from `RPGF_GENESIS`, budgets 45M, 45M, 60M, 60M, 60M, 82.5M, 82.5M, 82.5M, 82.5M
-(600M, the minter's cap); a genesis mint of 70M (founders), 30M (supporters),
+minimum-support floor of 3 distinct staked sellers; a seasoning of 90 days;
+256 half-year reward periods from `RPGF_GENESIS`, the first eighteen with
+budgets of 22.5M (four), 30M (six) and 41.25M (eight) (600M, the minter's
+cap), a maximum release of 41.25M per period, and an opening ceiling per unit
+of score that is still to be chosen (the script's `PROVISIONAL_OPENING_CEILING`); a genesis mint of 70M (founders), 30M (supporters),
 300M (DAO treasury). In the verifier, `PUBLIC_VALUES_LENGTH` is 288 bytes, and no constant bounds
 the age of a batch's timestamp. The relay's bounds (`MAX_BATCH_OPS`, the
 re-queue count, `DEFER_WINDOW_SECS`, the mempool and rate limits, the gas plan)
@@ -277,10 +279,14 @@ The properties the review is asked to break, by the ids
 - **E-7** Batch usage is proof-gated, counted once ever, route-blind (§ 5)
 - **E-9** Every persistent effect of `settleBatch` is bound by a public value (§ 5)
 - **E-10** Every immutable the deploy scripts set reads back as given (§ 5)
-- **E-11, E-12** Membership in an assembly and in an agreement is proved, never looked up (§ 5)
+- **E-12** Membership in an agreement is proved, never looked up (§ 5)
 - **E-13, E-16** A batched process is a process in every respect a reader or a party can test, and resolves by what resolves it on the Core (§ 5, § "E-13 — the two paths, operation by observable")
 - **E-14** The batch path's resolve authorization pays exactly what the buyer signed (§ 5)
 - **E-15** A batched attestation discloses what a direct one discloses (§ 5)
+- **E-17** A claim mints a share of its period's allocation, once per process design, to its designer of record (§ 5)
+- **E-26** A seller and a process design count only once their stakes have stood the seasoning time (§ 5)
+- **E-27** A process is attributed once, by its first order, to one process design (§ 5)
+- **E-28** Each period allocates within its budget plus the carry, the maximum release and its ceiling; the ceiling never rises and never reaches zero (§ 5)
 
 ## Review goals and areas of concern
 
@@ -293,7 +299,7 @@ have refused.
 
 1. The payoff table the equilibrium rests on: signature or domain-separator replay, accumulator manipulation, reentrancy through the token, an order that resolves a process it does not belong to. The Core is two functions; everything below composes with it.
 2. The batch path's seam between languages. `settleBatch` is the largest function in scope and the guest decides what it moves: a forged or mis-bound proof, public values the Core would refuse, the verifier's one write into `UsageCounter` doing more than accrue, the off-chain state the root commits to. Where two implementations of one rule meet (Core and mirror, relay and its readers) is where this codebase has broken.
-3. Reward and stake economics: inflation or Sybil accrual through `UsageCounter` and `RpgfMinter` under any of the three kinds; the registries' withdrawal accounting.
+3. Reward and stake economics: inflation or Sybil accrual through `UsageCounter` and `RpgfMinter`, an attribution a stranger can steer or race, seasoning read against another time than the count's, a finalization out of order or twice, a ceiling that rises or a carry that grows; the registries' withdrawal accounting.
 4. The token boundary: the Permit2 witness digest and the SwapRouter02 call in `WitnessSwapAndCommitCoordinator`; non-standard ERC-20s beyond the fee-on-transfer rejection.
 5. The attestation gate: inclusion and attest-after-resolve, in the signed form and the wallet-code form, agreeing with `AttestationCoordinator` and the Core.
 6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its one key (`SEQUENCER_PRIVATE_KEY`, which pays gas and grants no protocol privilege), and what it serves.
@@ -312,8 +318,10 @@ have refused.
 
 **Intended behaviour.** `docs/DESIGN_DECISIONS.md` is the catalogue; the
 entries this scope touches are #1–#5, #9, #10 and #12 (the Core), #6 (the
-attestation window), #7 and #14–#20a (registries and rewards), #21 and #23–#27
-(the batch path, the reward's kinds, the assembly tree, the witness form). The
+attestation window), #7 and #14–#20a (registries and rewards), #21 and #24–#27
+(the batch path, the process design tree, the witness form), #38, #41, #43 and
+#46–#48 (the claim's backstop, the forfeit, the use, seasoning, attribution and
+the ceiling). The
 relay's behaviour, each with its test, is `prover/sequencer/README.md`. What
 neither covers:
 
@@ -343,11 +351,16 @@ neither covers:
 | 12 | The relay is not mutation-tested; mutation testing covers the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
 | 13 | The Sepolia verifier pins an earlier guest's key; this tree's guest is not deployed | `docs/VERIFICATION_MAP.md` § 14 |
 | 14 | A verifier deployed after the florin's deploy earns no florins for its uses: the counter names one batch verifier, the minter one counter, and the florin's minter list is closed, each for good. A change to the guest therefore ends the batch path's rewards on that deployment; the direct path keeps counting | `DESIGN_DECISIONS.md` #15 |
+| 15 | A first order built outside the SDK with two provenance leaves attributes its process to whichever is presented first, once | `DESIGN_DECISIONS.md` #47 |
+| 16 | The opening ceiling per unit of score is a deploy parameter still to be chosen; the deploy script holds a provisional constant | `script/DeployBase.s.sol` `PROVISIONAL_OPENING_CEILING`; `DESIGN_DECISIONS.md` #48 |
 
 ## Verification evidence
 
 Each result stands at the revision its row names; most name `927013e75`, where
-the benches last ran (§ "The baseline commit"). Which invariant each bench
+the benches last ran (§ "The baseline commit"). The designer-rewards change is
+in this tree at no commit: for `UsageCounter`, `RpgfMinter`, `MembersRegistry`,
+`FigaroBatchVerifier`, the guest and the relay, a row naming `927013e75` is of
+other code, and `docs/VERIFICATION_MAP.md` § 14 says what ran on this tree. Which invariant each bench
 carries is `docs/VERIFICATION_MAP.md`; its § 14 is the per-component matrix
 these rows summarize, with every run's id and job.
 
@@ -386,7 +399,7 @@ and the statement text, never a line number), in either direction:
 | High | arbitrary-send-erc20 (2) | `_pullExact` in `FigaroCore` and `FigaroBatchVerifier` | Designed: `from` is a recovered EIP-712 signer (Core) or a net position bound by the proof's public values (verifier), never a caller-supplied address |
 | Medium | incorrect-equality (1) | `MembersRegistry.withdraw` (`unlockAt == 0`) | The "nothing pending" sentinel; `DESIGN_DECISIONS.md` #14 |
 | Medium | reentrancy-no-eth (1) | `settleBatch` writes `stateRoot` after calling `UsageCounter` | `nonReentrant`; the callee is fixed at construction, accepts only this caller and calls nothing back; the try/catch keeps its revert from unwinding the token legs |
-| Medium | unused-return (4) | `bindings` tuple reads in `UsageCounter` and `RpgfMinter._isAuthor` | Reads the fields it needs |
+| Medium | unused-return (4) | `bindings` tuple reads in `UsageCounter._refusal` and `RpgfMinter._isDesigner` | Reads the fields it needs |
 
 `cargo audit` sets five advisories aside in `prover/.cargo/audit.toml`, each
 because no release of the crate's dependents takes the fixed version; the file

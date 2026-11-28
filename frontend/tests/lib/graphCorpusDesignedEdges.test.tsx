@@ -13,20 +13,21 @@
  *    buyer's attestation of the provenance leaf at `AttestationCoordinator`
  *    names the process design;
  *  - batch path: `FigaroBatchVerifier` emits the four `OrderCommitted`, and
- *    `UsageCounter` emits a `UsageRecorded` of the process design naming the
- *    process (the counter emits it for a counted use on either path).
+ *    `UsageCounter` emits a `ProcessAttributed` naming the process and its
+ *    process design (the counter emits it once, from the process's first
+ *    order, on either path).
  *
  * The logs are the bytes a node returns, read through the real order reader,
  * the real corpus hook (`useGraphCorpus`) and the real page (`DataExplorer`).
  * The page holds no agreement, so no order's edges are known: the market
  * counts the process as unshaped, and the page's line names the design's
  * entries and never an order. A process with neither link carries no such
- * line, and a failed `UsageRecorded` read links nothing.
+ * line, and a failed `ProcessAttributed` read links nothing.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
-import { PROVENANCE_LEAF_KEY, USAGE_KIND_CLAUSE, USAGE_KIND_PROCESS, provenanceContentRef } from "@figaro-protocol/sdk";
+import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, usageEventsMock, CORE, COORDINATOR, VERIFIER, COUNTER, CLIENT, CHOICES, SPECS, params } = vi.hoisted(() => ({
@@ -175,18 +176,18 @@ describe("/data/explore — siblings committed out of the design's order, direct
     });
 });
 
-describe("/data/explore — siblings committed out of the design's order, batch path, linked by UsageRecorded", () => {
+describe("/data/explore — siblings committed out of the design's order, batch path, linked by ProcessAttributed", () => {
     beforeEach(() => {
         designLoaded();
         // The verifier lands all four commits in one block; no provenance attestation is read.
         chainAnswers([{ at: VERIFIER, event: "OrderCommitted", rows: commits(VERIFIER, () => 9n) }]);
         usageEventsMock.mockReset().mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
-            opts.address === COUNTER && opts.eventName === "UsageRecorded"
-                ? [{ args: { kind: USAGE_KIND_PROCESS, clauseOrProcess: DESIGN, period: 0, processId: PROCESS } }]
+            opts.address === COUNTER && opts.eventName === "ProcessAttributed"
+                ? [{ args: { processId: PROCESS, processDesignHash: DESIGN } }]
                 : []);
     });
 
-    it("the corpus links the design from the counted use alone", async () => {
+    it("the corpus links the design from the counter's attribution alone", async () => {
         const corpus = await readCorpus();
         // The counter's record attributes the process (the SDK's
         // `attributeProcessDesigns`), with no attestation read.
@@ -198,13 +199,16 @@ describe("/data/explore — siblings committed out of the design's order, batch 
         await designLine();
     });
 
-    it("a use of a clause, not of a process design, links nothing", async () => {
-        usageEventsMock.mockResolvedValue([{ args: { kind: USAGE_KIND_CLAUSE, clauseOrProcess: DESIGN, period: 0, processId: PROCESS } }]);
+    it("a count with no attribution links nothing: the corpus reads ProcessAttributed alone", async () => {
+        usageEventsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+            opts.address === COUNTER && opts.eventName === "UsageRecorded"
+                ? [{ args: { processDesignHash: DESIGN, period: 0, processId: PROCESS } }]
+                : []);
         const corpus = await readCorpus();
         expect(corpus.designByProcess.has(PROCESS.toLowerCase())).toBe(false);
     });
 
-    it("a failed UsageRecorded read links nothing, and the corpus still lands", async () => {
+    it("a failed ProcessAttributed read links nothing, and the corpus still lands", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         usageEventsMock.mockRejectedValue(new Error("fetch failed"));
         const corpus = await readCorpus();
@@ -275,8 +279,8 @@ describe("/data/explore — attribution: contested and counted", () => {
 
     it("the counter's record wins over the attestations", async () => {
         usageEventsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
-            opts.address === COUNTER && opts.eventName === "UsageRecorded"
-                ? [{ args: { kind: USAGE_KIND_PROCESS, clauseOrProcess: OTHER, period: 0, processId: PROCESS } }]
+            opts.address === COUNTER && opts.eventName === "ProcessAttributed"
+                ? [{ args: { processId: PROCESS, processDesignHash: OTHER } }]
                 : []);
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.get(PROCESS.toLowerCase())).toBe(OTHER.toLowerCase());

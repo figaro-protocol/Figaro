@@ -29,7 +29,7 @@
  *   audit     the new clauses' evidence surfaces in the audit bundle.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { ATTESTATION_COORDINATOR_ABI, PROVENANCE_LEAF_KEY, USAGE_COUNTER_ABI, USAGE_KIND_AGREEMENT, USAGE_KIND_PROCESS, calculateBonds } from '@figaro-protocol/sdk';
+import { ATTESTATION_COORDINATOR_ABI, USAGE_COUNTER_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
 import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
 import type { Page } from '@playwright/test';
@@ -297,55 +297,34 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
 
-        // ── RPGF USAGE RECORDING (count usage when it happens):
-        //    the resolve capability records every committed
-        //    clause's, agreement's and assembly's use on the UsageCounter — one
-        //    UsageRecorded per DISTINCT (kind, key) for each seller of the
-        //    process (a key two orders of one seller carry is planned once), INCLUDING each agreement's
-        //    agreement hash and the assembly's processDesignHash via the
-        //    agreement's provenance leaf, which the checkout walk sets. Verified out-of-band
-        //    from the chain, never from the UI. ──
+        // ── USAGE RECORDING (count usage when it happens): the resolve
+        //    capability sends one `recordUse` for each seller of the process,
+        //    the first order's first, which names the adopted process design
+        //    through its provenance leaf, set by the checkout walk. The process
+        //    is one use of that process design. Verified out of band from the
+        //    chain, never from the UI. ──
         const usageCounter = config.usageCounter as Hex;
         expect(usageCounter, 'UsageCounter address is deployed + recorded').toBeTruthy();
-        const usageEvents = () => publicClient.getContractEvents({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded',
+        const adopted = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug);
+        expect(adopted?.processDesignHash, 'the adopted process design re-discovers from chain').toBeTruthy();
+        const attributedEvents = () => publicClient.getContractEvents({
+            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed',
             args: { processId }, fromBlock: 0n,
         });
-        await expect.poll(async () => (await usageEvents()).length, {
-            timeout: 120000, message: 'the resolve capability records the process clauses and assemblies on the UsageCounter',
-        }).toBeGreaterThanOrEqual(15);
-        // The provenance leaf carries the adopted assembly's own
-        // processDesignHash, so the ASSEMBLY itself must be among the
-        // recorded clauses and assemblies — the assembly-designer credit leg.
-        const adopted = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug);
-        expect(adopted?.processDesignHash, 'the adopted assembly re-discovers from chain').toBeTruthy();
-        const recorded = await usageEvents();
-        const keysOfKind = (kind: number) => recorded
-            .filter((e) => Number(e.args.kind) === kind)
-            .map((e) => (e.args.clauseOrProcess as string).toLowerCase());
-        expect(
-            keysOfKind(USAGE_KIND_PROCESS),
-            "the assembly's processDesignHash is a recorded assembly (designer credit)",
-        ).toContain(adopted!.processDesignHash!.toLowerCase());
+        await expect.poll(async () => (await attributedEvents()).map((e) => (e.args.processDesignHash as string).toLowerCase()), {
+            timeout: 120000, message: 'the first order attributes the process to the adopted process design on the UsageCounter',
+        }).toEqual([adopted!.processDesignHash!.toLowerCase()]);
 
-        // ── NO USAGE WRITE SENT THAT WAS SURE TO REVERT: the writes are
-        //    planned (one per distinct key) and each is
-        //    simulated before it is sent. Read out of band: every transaction
-        //    the buyer sent to the UsageCounter from the resolve block on. ──
+        // ── NO USAGE WRITE SENT THAT WAS SURE TO REVERT, OR THAT DID
+        //    NOTHING: each write is simulated before it is sent. Read out of
+        //    band: every transaction the buyer sent to the UsageCounter from
+        //    the resolve block on succeeded and left a counter event — the
+        //    attribution, a seller's count, or both. A seller whose member
+        //    stake has not stood the seasoning time is deferred, never sent. ──
         await expect.poll(() => usageSummary, {
             timeout: 180000, message: 'the resolve capability finishes its usage writes',
         }).toBeTruthy();
         console.log(`[tradelens-rt] ${usageSummary}`);
-        // Every write has landed: each agreement's registered agreement is
-        // recorded under its own kind — the agreement designer's credit leg,
-        // beside the assembly's.
-        const agreementHashes = (await usageEvents())
-            .filter((e) => Number(e.args.kind) === USAGE_KIND_AGREEMENT)
-            .map((e) => (e.args.clauseOrProcess as string).toLowerCase());
-        for (const entry of adopted!.agreements) {
-            expect(agreementHashes, `agreement ${entry.id}'s agreement is a recorded agreement`)
-                .toContain(entry.agreementHash.toLowerCase());
-        }
         const resolveEvents = await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
         });
@@ -361,22 +340,20 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
                 }
             }
         }
+        expect(buyerUsageTxs.length, 'the buyer sent at least the first order\'s write').toBeGreaterThan(0);
         for (const hash of buyerUsageTxs) {
             const receipt = await publicClient.getTransactionReceipt({ hash });
             expect(receipt.status, `the buyer's usage write ${hash} succeeded`).toBe('success');
+            expect(receipt.logs.some((l) => l.address.toLowerCase() === usageCounter.toLowerCase()), `the buyer's usage write ${hash} left a counter event`)
+                .toBe(true);
         }
-        const recordedEvents = await usageEvents();
-        for (const event of recordedEvents) {
-            const key = event.args.clauseOrProcess as Hex;
-            // The reserved leaf key is the agreement format's, never a clause:
-            // the assembly is recorded under its processDesignHash, not under it.
-            expect(key.toLowerCase(), `the recorded key ${key} is not the provenance leaf's reserved key`)
-                .not.toBe(PROVENANCE_LEAF_KEY.toLowerCase());
-        }
-        expect(
-            buyerUsageTxs.length,
-            "the buyer's usage transactions equal the process's UsageRecorded events — none sent to revert",
-        ).toBe(recordedEvents.length);
+        const counted = await publicClient.getContractEvents({
+            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', args: { processId }, fromBlock: 0n,
+        });
+        const sellers = counted.map((e) => (e.args.seller as string).toLowerCase());
+        expect(new Set(sellers).size, 'each seller of the process is counted at most once').toBe(sellers.length);
+        expect(counted.every((e) => (e.args.processDesignHash as string).toLowerCase() === adopted!.processDesignHash!.toLowerCase()),
+            'every count is under the adopted process design').toBe(true);
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──

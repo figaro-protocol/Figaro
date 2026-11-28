@@ -14,7 +14,6 @@ import { CONTRACTS } from "@/lib/core/contracts";
 import { OrderState, useOrderStore, type Order } from "@/lib/core/store";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useUsageRecorder } from "@/lib/rewards/useUsageRecorder";
-import { fetchAssemblyByHash } from "@/lib/registries/useProcessRegistry";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
@@ -273,7 +272,6 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         resolveOnBatchPath: async (id, commitments) => keepReceipt(await relayActions.resolveProcess(id, commitments)),
         submitUsageClaims: relayActions.submitUsageClaims,
         fetchUsageClaimContext: usageRecorder.fetchClaimContext,
-        readAssembly: fetchAssemblyByHash,
         simulateUsage: usageRecorder.simulateUsage,
         recordUsage: usageRecorder.recordUsage,
         submitAttestation: attestationActions.submitAttestation,
@@ -287,7 +285,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
                 ? [`Your wallet signs the resolve for the batch verifier ${CONTRACTS.batchVerifier}, and the relay ${knownRelay.url} has it proved. It lands when its batch does.`]
                 : []),
             ...(plannedUsageWrites > 0
-                ? [`Your wallet then signs up to ${plannedUsageWrites} more ${plannedUsageWrites === 1 ? "transaction" : "transactions"} that count which clauses and which assembly this trade used, so their designers are rewarded.`]
+                ? [`Your wallet then signs up to ${plannedUsageWrites} more ${plannedUsageWrites === 1 ? "transaction" : "transactions"} that count each seller of this process as a use of the process design it ran from, so its designer is rewarded.`]
                 : []),
             "Continue?",
         ].join("\n")),

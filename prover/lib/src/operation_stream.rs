@@ -53,7 +53,7 @@
 //! stream   := entry*
 //! entry    := 0x01 commitment sig sig            (Commit)
 //!           | 0x02 processId(32) sig count(2) commitment*   (Resolve)
-//!           | 0x03 commitment key(32) kind proof           (UsageClaim)
+//!           | 0x03 commitment provenance                   (UsageClaim)
 //!           | 0x04 processId(32) len(2) authorization count(2) commitment*
 //!                                                   (ResolveByWalletCode)
 //!           | 0x05 role(1) commitment clauseId(32) stage(1) contentRef(32)
@@ -64,11 +64,9 @@
 //! commitment := processId(32) buyer(20) seller(20) token(20) payment(32)
 //!               runningTotal(32) checkoutHash(32) salt(32) commitDeadline(32)
 //! sig      := r(32) s(32) v(1)
-//! kind     := 0x00 clauseDataHash(32)                        (USAGE_KIND_CLAUSE)
-//!           | 0x01 agreementHash(32) agreementContentHash(32) proof (USAGE_KIND_PROCESS)
-//!           | 0x02 processDesignHash(32)                          (USAGE_KIND_AGREEMENT)
-//! The kind byte is `UsageClaimKind::code()`, the family code `UsageCounter`
-//! keys accruals by, so one byte means one thing across the guest and the chain.
+//! provenance := 0x00                    (a claim naming no process design)
+//!             | 0x01 agreementHash(32) processDesignHash(32) proof
+//!                                       (a process's first order naming one)
 //! proof    := count(2) word(32)*
 //! ```
 //! Counts are big-endian `u16`; every length is prefixed, so the stream
@@ -76,10 +74,7 @@
 
 use alloy_primitives::{keccak256, Address, Bytes, B256, U256};
 
-use crate::types::{
-    AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageClaimKind,
-    USAGE_KIND_AGREEMENT, USAGE_KIND_CLAUSE, USAGE_KIND_PROCESS,
-};
+use crate::types::{AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageProvenance};
 
 /// The tag of a `Commit` entry.
 pub const TAG_COMMIT: u8 = 0x01;
@@ -87,6 +82,11 @@ pub const TAG_COMMIT: u8 = 0x01;
 pub const TAG_RESOLVE: u8 = 0x02;
 /// The tag of a usage claim's entry.
 pub const TAG_USAGE_CLAIM: u8 = 0x03;
+/// A usage claim's flag byte: the claim names no process design.
+pub const USAGE_FLAG_NONE: u8 = 0x00;
+/// A usage claim's flag byte: a process's first order names its process
+/// design, with the provenance leaf's proof.
+pub const USAGE_FLAG_PROVENANCE: u8 = 0x01;
 /// The tag of a `ResolveByWalletCode` entry.
 pub const TAG_RESOLVE_BY_WALLET_CODE: u8 = 0x04;
 /// The tag of an `AttestByWalletCode` entry.
@@ -216,28 +216,15 @@ pub fn encode_stream_parts(
     for claim in claims {
         out.push(TAG_USAGE_CLAIM);
         put_commitment(&mut out, &claim.order);
-        out.extend_from_slice(claim.clause_or_process.as_slice());
-        out.push(claim.kind.code());
-        match &claim.kind {
-            UsageClaimKind::Clause { clause_data_hash } => {
-                out.extend_from_slice(clause_data_hash.as_slice());
-            }
-            UsageClaimKind::Agreement {
-                process_design_hash,
-            } => {
-                out.extend_from_slice(process_design_hash.as_slice());
-            }
-            UsageClaimKind::Process {
-                agreement_hash,
-                agreement_content_hash,
-                membership_proof,
-            } => {
-                out.extend_from_slice(agreement_hash.as_slice());
-                out.extend_from_slice(agreement_content_hash.as_slice());
-                put_words(&mut out, membership_proof);
+        match &claim.provenance {
+            None => out.push(USAGE_FLAG_NONE),
+            Some(p) => {
+                out.push(USAGE_FLAG_PROVENANCE);
+                out.extend_from_slice(p.agreement_hash.as_slice());
+                out.extend_from_slice(p.process_design_hash.as_slice());
+                put_words(&mut out, &p.inclusion_proof);
             }
         }
-        put_words(&mut out, &claim.inclusion_proof);
     }
     out
 }
@@ -340,28 +327,16 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
             }
             TAG_USAGE_CLAIM => {
                 let order = r.commitment()?;
-                let clause_or_process = r.b256()?;
-                let kind = match r.u8()? {
-                    USAGE_KIND_CLAUSE => UsageClaimKind::Clause {
-                        clause_data_hash: r.b256()?,
-                    },
-                    USAGE_KIND_AGREEMENT => UsageClaimKind::Agreement {
-                        process_design_hash: r.b256()?,
-                    },
-                    USAGE_KIND_PROCESS => UsageClaimKind::Process {
+                let provenance = match r.u8()? {
+                    USAGE_FLAG_NONE => None,
+                    USAGE_FLAG_PROVENANCE => Some(UsageProvenance {
                         agreement_hash: r.b256()?,
-                        agreement_content_hash: r.b256()?,
-                        membership_proof: r.words()?,
-                    },
-                    k => return Err(format!("unknown usage claim kind 0x{k:02x}")),
+                        process_design_hash: r.b256()?,
+                        inclusion_proof: r.words()?,
+                    }),
+                    f => return Err(format!("unknown usage claim flag 0x{f:02x}")),
                 };
-                let inclusion_proof = r.words()?;
-                claims.push(UsageClaim {
-                    order,
-                    clause_or_process,
-                    kind,
-                    inclusion_proof,
-                });
+                claims.push(UsageClaim { order, provenance });
             }
             t => {
                 return Err(format!(

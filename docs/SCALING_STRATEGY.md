@@ -69,7 +69,7 @@ returns 0 — UNKNOWN — for it, permanently. And the converse holds: a
 
 - **Anything gated on `orderStatus` cannot see batched trade.** Not "sees it
   late" — cannot see it at all. `AttestationCoordinator` requires an ACTIVE
-  order; `UsageCounter.recordClauseUsage` requires a RESOLVED one. A
+  order; `UsageCounter.recordUse` requires a RESOLVED one. A
   batch-resolved process satisfies neither, forever. That is why the usage
   bridge below exists.
 - **It is also why one counted set serves both routes.** The counter's
@@ -88,8 +88,9 @@ returns 0 — UNKNOWN — for it, permanently. And the converse holds: a
   topic hash; the order events share `FigaroCore`'s).
 
 **What crosses the boundary, and what does not.** Exactly one thing crosses:
-the uses for designer rewards — each a (kind, key, process, seller) the guest
-proved — carried by `settleBatch` into `UsageCounter.applyBatchAccrual`, which
+the uses for designer rewards — each a (process, seller) the guest proved,
+naming the process design when it is proved through the process's first
+order — carried by `settleBatch` into `UsageCounter.applyBatchAccrual`, which
 counts them into the same tally a direct call feeds, never as `FigaroCore`
 state. A use is a use whichever way its process reached the chain.
 Value crosses as net token positions, which is payment, not state. Nothing
@@ -133,7 +134,7 @@ cannot do on the batch path, as the code stands:
 - Through the SDK:
   - The agents start trades on the direct path only: `originateProcess`, the seller loop and `executeAction`'s `initiate-process` commit through `FigaroCore`.
   - `executeAction` sends a batched process's resolve or attestation to a relay only when it is given one (`ExecuteActionConfig.relay`); without one it sends nothing and returns `sent: "nothing"`.
-  - `recordProcessUsage` counts the uses of a direct resolution only; a batched one's go through `buildUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call.
+  - `recordProcessUsage` counts the uses of a direct resolution only; a batched one's go through `buildProcessUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call.
   - `SequencerClient.status` reports the relay's counts, and no reader lists the operations it holds for one process.
 
 `SequencerClient` itself submits every batch-path operation, the commit
@@ -345,7 +346,8 @@ ceiling several-fold and negates the batch path's gas advantage entirely.
    so the order of its events across orders differs from the direct path. It
    emits every `Attestation` before any order event: a wallet-code
    attestation's during the walk that checks the batch, then the proof's
-   attestations, then the order events, then the counter's `UsageRecorded`
+   attestations, then the order events, then the counter's `ProcessAttributed`
+   and `UsageRecorded`
    (`FigaroBatchVerifier`, steps 4, 6 and 7). A reader that depends on the
    order of logs within a transaction treats the two paths apart.
    `CoreBatchEquivalenceTest` compares the two paths' whole sequences under
@@ -402,7 +404,7 @@ security-first, never cost-first.
 
 Permissionless clause composition is an axiom of the protocol, not a forecast.
 `ClauseRegistry.registerClause` is permissionless and first-write-wins;
-designer rewards reach designers across the nine periods; the composition
+designer rewards reach the designers of process designs across 256 periods; the composition
 doctrine assumes third-party clause families forever. An architecture is
 correct only if it serves an unbounded, ever-growing clause population — "is
 there enough demand to justify it" is a product question and has no place
@@ -449,10 +451,11 @@ operation carries a clause's content, so the relay and, under
 The reserved provenance leaf (`PROVENANCE_LEAF_KEY`) is attested like any
 leaf, on inclusion alone (`a_provenance_attestation_is_accepted_on_inclusion_alone`,
 `a_provenance_attestation_of_an_uncommitted_leaf_is_refused`,
-`prover/lib/tests/usage.rs`). The check that the leaf names the registered
-agreement and process design is made at the usage claim: `UsageCounter`, and
-the guest's `apply_usage_claims`, rebuild the leaf from the claim's
-`agreementHash` and `processDesignHash`.
+`prover/lib/tests/usage.rs`). The check that the leaf names the agreement and
+the process design a first order's usage claim gives is made at that claim:
+`UsageCounter`, and the guest's `apply_usage_claims`, rebuild the leaf from the
+claim's `agreementHash` and `processDesignHash`; the counter then reads the
+process design's registration, and no contract reads the agreement's.
 
 The event the verifier re-emits is the coordinator's byte for byte
 (`prover/lib/tests/attestation_vectors.rs`,
@@ -547,16 +550,18 @@ invariant — but they avoid wasting prover compute on batches that would fail.
 **3. Batch assembly.** Operations are drained into a `BatchInput` on a
 trigger — every N seconds, or at M operations, whichever comes first —
 together with the sequencer's local state snapshot, the usage claims for
-batch-resolved orders (kind 0 a clause, 1 an assembly with its agreement's
-`agreementHash`, `agreementContentHash` and membership proof, 2 a registered
-agreement with its assembly's `processDesignHash`) and the period. The provenance
-leaf's key is no input: the guest proves agreement and assembly claims under
-its own constant and commits it in the usage hash. The
-relay's pre-filter checks each claim against its own kind's registry —
-`AgreementRegistry.bindings` for kind 2 — its seller's member stake and the
-counter's `sellerCounted` for its process and seller, and drops a claim keyed on either
-reserved key, one the counter would skip, or one whose read fails; a zero
-registry address does not disable the pre-filter. The local
+batch-resolved orders (each the order and, for a process's first order, its
+provenance: the `agreementHash`, the `processDesignHash` and the provenance
+leaf's proof; the stream's `0x03` entry carries a flag byte, `0x01` before
+those three, `0x00` before nothing) and the period. The provenance leaf's key
+is no input: the guest proves first orders' claims under its own constant and
+commits it in the usage hash. The relay's pre-filter reads, against the
+latest block's time, the counter's open period, its `seasoning`, its
+`processUse` for the claim's process and its `sellerCounted` for the process
+and seller, the process design's `ProcessRegistry.bindings` and the seller's
+`MembersRegistry.liveSince`, and drops a claim the counter would skip or one
+whose read fails; it keeps a first order's claim whose count would be refused,
+since its attribution stands. A zero registry address drops every claim. The local
 state is the sequencer's mirror of the batch path's state, maintained
 by replaying its own landed batches.
 

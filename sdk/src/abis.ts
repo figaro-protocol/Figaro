@@ -280,6 +280,7 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "function requestWithdrawal() external",
     "function withdraw() external",
     "function registered(address member) view returns (bool)",
+    "function liveSince(address member) view returns (uint64)",
     "function registrationDeposit() view returns (uint256)",
     "function withdrawalCooldown() view returns (uint256)",
     "function pendingDeposit(address member) view returns (uint256)",
@@ -403,127 +404,137 @@ export const FLORIN_TOKEN_ABI = parseAbi([
 
 // ── UsageCounter ABI ──────────────────────────────────────────────────────
 //
-// Verified clause-or-assembly usage, counted when it happens. `recordClauseUsage` is
-// permissionless: it proves the order is RESOLVED (`core.orderStatus == 2`)
-// and that the clause or assembly is merkle-included in the signed `checkoutHash` —
-// the same leaf shape `computeClauseLeaf` builds. It carries only the clause
-// FINGERPRINT `clauseDataHash` (`keccak256` of the committed bytes), never the
-// preimage, so a `private` clause's plaintext never touches public calldata.
-// `recordAgreementUsage` and `recordProcessDesignUsage` take no clause at all —
-// the content of the agreement format's reserved provenance leaf
-// (`provenanceLeaf`) is fully determined by the two keys it names
-// (`agreementHash`, `processDesignHash`), so the contract derives it; the
-// assembly claim adds the agreement's membership proof under
-// `processDesignHash`. Accrual
-// buckets into fixed periods; a period's counts are final once `periodClosed`.
+// Each resolved process is ONE use of the one process design its first
+// order names. `recordUse` is permissionless: it proves the order is RESOLVED
+// (`core.orderStatus == 2`); for a process's first order (signed `processId`
+// zero) it also proves the agreement format's reserved provenance leaf
+// (`provenanceLeaf`) under the signed `checkoutHash` — the leaf's bytes are
+// fully determined by the two keys it names (`agreementHash`,
+// `processDesignHash`), so the contract derives them — and attributes the
+// process to that process design, once (`ProcessAttributed`). Every other
+// order is recorded with a zero `processDesignHash` and no proof, and counts
+// under the stored attribution. A seller counts only once its member stake,
+// and a process design only once its registration, has stood `seasoning()`
+// at the count. Periods are arithmetic: period p runs from
+// `genesis + p·periodLength`, 256 of them; a period's counts are final once
+// `periodClosed`.
 //
 // BATCH-RESOLVED trade never touches FigaroCore, so it can never travel that
 // path. Its uses arrive instead through `applyBatchAccrual`, which only
 // FigaroBatchVerifier may call and only with uses an SP1 proof committed, and
-// are counted into the SAME tally (`accrualOf`), the same counted set, a seller of a process,
-// and the same seller set: a use is a use whichever way its process reached
-// the chain, and both routes emit `UsageRecorded`.
+// are counted into the SAME tally (`accrualOf`) through the same gates: a use
+// is a use whichever way its process reached the chain, and both routes emit
+// `ProcessAttributed` and `UsageRecorded`.
 
 export const USAGE_COUNTER_ABI = parseAbi([
     // ── Recording (permissionless) ──────────────────────────────────
-    `function recordClauseUsage(${COMMITMENT_TUPLE} order, bytes32 clauseOrProcess, bytes32 clauseDataHash, bytes32[] proof) external`,
-    `function recordAgreementUsage(${COMMITMENT_TUPLE} order, bytes32 agreementHash, bytes32 processDesignHash, bytes32[] proof) external`,
-    `function recordProcessDesignUsage(${COMMITMENT_TUPLE} order, bytes32 processDesignHash, bytes32 agreementHash, bytes32 agreementContentHash, bytes32[] leafProof, bytes32[] membershipProof) external`,
+    `function recordUse(${COMMITMENT_TUPLE} order, bytes32 agreementHash, bytes32 processDesignHash, bytes32[] proof) external`,
 
     // ── Composition + schedule ──────────────────────────────────────
     "function core() view returns (address)",
     "function members() view returns (address)",
-    "function agreements() view returns (address)",
+    "function processDesigns() view returns (address)",
     "function batchVerifier() view returns (address)",
     "function provenanceLeaf() view returns (bytes32)",
-    "function processTermsLeaf() view returns (bytes32)",
-    "function processLeafDomain() view returns (bytes32)",
-    "function periodEnd(uint256) view returns (uint64)",
-    "function periodCount() view returns (uint256)",
+    "function minSellers() view returns (uint64)",
+    "function seasoning() view returns (uint64)",
+    "function genesis() view returns (uint64)",
+    "function periodLength() view returns (uint64)",
+    "function PERIOD_COUNT() view returns (uint256)",
+    "function periodCount() pure returns (uint256)",
     "function currentPeriod() view returns (uint8)",
+    "function periodEnd(uint8 period) view returns (uint256)",
     "function periodClosed(uint8 period) view returns (bool)",
 
     // ── Accrual ─────────────────────────────────────────────────────
-    // Every accrual is keyed by (kind, key): kind 0 is a clause, 1 an assembly,
-    // 2 a registered agreement; the families never share a entry
-    // (UsageCounter.KIND_CLAUSE / KIND_PROCESS / KIND_AGREEMENT).
-    "function KIND_CLAUSE() view returns (uint8)",
-    "function KIND_PROCESS() view returns (uint8)",
-    "function KIND_AGREEMENT() view returns (uint8)",
-    "function accrualOf(uint8 kind, bytes32 clauseOrProcess, uint8 period) view returns (uint64 c, uint64 d, uint256 score)",
-    "function scoreOf(uint8 kind, bytes32 clauseOrProcess, uint8 period) view returns (uint256)",
+    "function accrualOf(bytes32 processDesignHash, uint8 period) view returns (uint64 c, uint64 d, uint256 score)",
+    "function scoreOf(bytes32 processDesignHash, uint8 period) view returns (uint256)",
     "function totalScoreIn(uint8 period) view returns (uint256)",
-    "function sellerCounted(uint8 kind, bytes32 clauseOrProcess, bytes32 processId, address seller) view returns (bool)",
-    "function processCounted(bytes32 processDesignHash, bytes32 processId) view returns (bool counted, uint8 period)",
-    "function sellerSeen(uint8 kind, bytes32 clauseOrProcess, uint8 period, address seller) view returns (bool)",
-    "function minSellers() view returns (uint64)",
+    "function processUse(bytes32 processId) view returns (bytes32 processDesignHash, bool counted, uint8 period)",
+    "function sellerCounted(bytes32 processId, address seller) view returns (bool)",
+    "function sellerSeen(bytes32 processDesignHash, uint8 period, address seller) view returns (bool)",
     "function icbrt(uint256 n) pure returns (uint256)",
 
     // ── Events ──────────────────────────────────────────────────────
-    "event UsageRecorded(uint8 kind, bytes32 indexed clauseOrProcess, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
+    "event ProcessAttributed(bytes32 indexed processId, bytes32 indexed processDesignHash)",
+    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
 
     // ── Errors ──────────────────────────────────────────────────────
     "error ZeroAddress()",
     "error ZeroMinSellers()",
-    "error EmptyPeriods()",
-    "error TooManyPeriods()",
-    "error PeriodsNotAscending()",
+    "error ZeroPeriodLength()",
+    "error AccrualNotOpen()",
     "error AccrualClosed()",
     "error UnknownOrder()",
     "error OrderNotResolved()",
     "error AlreadyCounted()",
     "error InvalidInclusionProof()",
+    "error NotRootOrder()",
+    "error ProcessNotAttributed(bytes32 processId)",
+    "error AttributedElsewhere(bytes32 processId, bytes32 attributedTo)",
+    "error ProcessDesignNotLive(bytes32 processDesignHash)",
+    "error ProcessDesignNotSeasoned(bytes32 processDesignHash)",
     "error SellerNotStaked(address seller)",
-    "error ClauseAgreementOrProcessNotRegistered(bytes32 clauseOrProcess)",
+    "error SellerNotSeasoned(address seller)",
     "error NotBatchVerifier()",
     "error PeriodMismatch(uint8 open, uint8 claimed)",
     "error ProvenanceLeafMismatch(bytes32 expected, bytes32 claimed)",
-    "error ReservedKeyIsNotARegistration(bytes32 key)",
-    "error InvalidMembershipProof()",
 ]);
 
 export const EV_USAGE_RECORDED = parseAbiItem(
-    "event UsageRecorded(uint8 kind, bytes32 indexed clauseOrProcess, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
+    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
 );
 
 // ── RpgfMinter ABI ────────────────────────────────────────────────────────
 //
-// The 600M retroactive distribution: each key claimed once per closed accrual
-// period, from a per-period budget validated against the counter's schedule
-// at deploy (the
-// reference schedule: nine annual periods, budgets grouped 15/30/55 into
-// three rising tranches — deploy-script data, not contract state). There is
-// nothing to post, nothing to bond and nothing to dispute — a claim is
-// UNIFORM pro rata over a closed period's final counts (no cap), to authors
-// of record with a LIVE stake.
+// The designers' reserve, paid to the designers of record of process designs.
+// A period's effective budget is its scheduled amount (`amountOf`) plus what
+// the last one did not allocate (`carry`); it allocates
+// `min(budget, maxRelease, ceiling · totalScore)`, and the ceiling then steps
+// toward the rate the period actually paid: `max(r/2, min(r, ⌊alloc/S⌋))`, at
+// least one, unchanged on an empty period. `finalize` writes the closed
+// periods in order, anyone may call it, and `claim` finalizes up to its own
+// period first. A claim pays `alloc · score / total` to a designer of record
+// with a live stake. The ceiling each past period used is in its
+// `PeriodFinalized` event; the present one is `ceiling()`. Nothing to post,
+// nothing to bond and nothing to dispute.
 
 export const RPGF_MINTER_ABI = parseAbi([
-    // A claim names (kind, key) pairs; the minter reads only the registry each kind names.
-    "function KIND_CLAUSE() view returns (uint8)",
-    "function KIND_PROCESS() view returns (uint8)",
-    "function KIND_AGREEMENT() view returns (uint8)",
-    "function claim(uint8 periodId, (uint8 kind, bytes32 key)[] clausesOrProcesses) external",
-    "function claimable(uint8 periodId, address account, (uint8 kind, bytes32 key)[] clausesOrProcesses) view returns (uint256)",
+    "function claim(uint8 periodId, bytes32[] designs) external",
+    "function finalize(uint8 upTo) external",
+    "function claimable(uint8 periodId, address account, bytes32[] designs) view returns (uint256 amount)",
+    "function allocation(uint8 p) view returns (uint256 allocated, uint256 totalScore)",
+    "function alloc(uint8) view returns (uint256)",
+    "function total(uint8) view returns (uint256)",
+    "function amountOf(uint8 p) view returns (uint256)",
     "function periodAmount(uint256) view returns (uint256)",
+    "function scheduledPeriods() view returns (uint256)",
     "function periodCount() view returns (uint256)",
-    "function minted(uint8 periodId) view returns (uint256)",
-    "function claimed(uint8 periodId, uint8 kind, bytes32 key) view returns (bool)",
+    "function carry() view returns (uint256)",
+    "function ceiling() view returns (uint256)",
+    "function openingCeiling() view returns (uint256)",
+    "function CEILING_STEP_DIVISOR() view returns (uint256)",
+    "function maxRelease() view returns (uint256)",
+    "function finalizedThrough() view returns (uint256)",
+    "function minted(uint8) view returns (uint256)",
+    "function claimed(uint8, bytes32) view returns (bool)",
     "function florin() view returns (address)",
     "function counter() view returns (address)",
     "function members() view returns (address)",
-    "function clauses() view returns (address)",
     "function processDesigns() view returns (address)",
-    "function agreements() view returns (address)",
     "event Claimed(uint8 indexed periodId, address indexed account, uint256 amount, uint256 score)",
+    "event PeriodFinalized(uint8 indexed periodId, uint256 alloc, uint256 totalScore, uint256 carry, uint256 periodCeiling, uint256 nextCeiling)",
     "error ZeroAddress()",
+    "error ZeroMaxRelease()",
+    "error ZeroCeiling()",
+    "error NoScheduledPeriods()",
+    "error TooManyScheduledPeriods(uint256 amounts, uint256 periods)",
     "error NotLiveMember(address account)",
     "error UnknownPeriod(uint8 periodId)",
-    "error AmountsPeriodsMismatch(uint256 amounts, uint256 periods)",
     "error PeriodStillAccruing(uint8 periodId)",
-    "error NoClausesOrProcesses()",
-    "error DuplicateClauseOrProcess(uint8 kind, bytes32 clauseOrProcess)",
-    "error NotAuthorOfRecord(uint8 kind, bytes32 clauseOrProcess, address caller)",
-    "error UnknownKind(uint8 kind)",
+    "error NoProcessDesigns()",
+    "error DuplicateProcessDesign(bytes32 processDesignHash)",
+    "error NotDesignerOfRecord(bytes32 processDesignHash, address caller)",
     "error NothingToClaim()",
     "error PeriodBudgetExceeded(uint8 periodId)",
 ]);
@@ -531,8 +542,9 @@ export const RPGF_MINTER_ABI = parseAbi([
 // ── FigaroBatchVerifier ABI ──────────────────────────────────────────────────
 // The batch-resolution verifier (proof-based scaling). settleBatch carries the
 // proof, the nine-word public values, net positions, the event data — the
-// attestations to re-emit — and the RPGF usage accrual,
-// each entry naming its kind (clause 0, assembly 1, agreement 2), which it forwards to
+// attestations to re-emit — and the designer rewards' usage accrual, each
+// use one seller of one process, naming the process design only on the use
+// proved through the process's first order, which it forwards to
 // UsageCounter. A batch that
 // credits no usage passes empty arrays; that call is a no-op, which is what
 // lets trade keep resolving after the reward's last period closes. Last, the
@@ -543,7 +555,7 @@ export const RPGF_MINTER_ABI = parseAbi([
 
 export const BATCH_VERIFIER_ABI = parseAbi([
     // ── Batch resolution ────────────────────────────────────────────
-    "function settleBatch(bytes proof, bytes publicValues, (address token, address user, uint256 deposit, uint256 payout)[] positions, ((bytes32 orderHash, bytes32 processId, address attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)[] attestations) events, (uint8 period, bytes32 provenanceLeaf, (bytes32 clauseOrProcess, uint8 kind, bytes32 processId, address seller)[] uses) usage, bytes operations) external",
+    "function settleBatch(bytes proof, bytes publicValues, (address token, address user, uint256 deposit, uint256 payout)[] positions, ((bytes32 orderHash, bytes32 processId, address attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)[] attestations) events, (uint8 period, bytes32 provenanceLeaf, (bytes32 processDesignHash, bytes32 processId, address seller)[] uses) usage, bytes operations) external",
 
     // ── The Core's own order and process events, emitted from the stream ──
     // Filter on the verifier's address beside FigaroCore's: the same events,

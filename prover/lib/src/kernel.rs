@@ -377,42 +377,15 @@ fn require_known_active_commitment(
 
 /// The key of the agreement format's reserved PROVENANCE leaf,
 /// `keccak256("figaro-agreement-provenance")` — the leaf that links an
-/// order's agreement to the registered agreement and the assembly order slot it
+/// order's agreement to the registered agreement and the process design it
 /// instantiates. It is a constant of the agreement format, never a clause,
-/// agreement or assembly key: no spec describes it and no registry
-/// credits anything under it. Every leaf of an agreement is
+/// agreement or process design key: no spec describes it. Every leaf of an agreement is
 /// `keccak256(keccak256(key ‖ keccak256(clauseData)))` (`docs/CLAUSES.md`
 /// § "Every clause is a merkle leaf"); this one's clauseData is
 /// `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`.
 /// `UsageCounter.provenanceLeaf` holds the same constant on chain.
 pub const PROVENANCE_LEAF_KEY: B256 =
     b256!("26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6");
-
-/// The key of an assembly root's terms leaf,
-/// `keccak256("figaro-assembly-terms")` — the leaf over the assembly-scoped
-/// clauses, beside one leaf per agreement. A constant of the format, never
-/// a registration and never an agreementHash, so the terms leaf can never
-/// pass as an agreement's leaf. `UsageCounter.processTermsLeaf` holds the same
-/// constant on chain.
-pub const PROCESS_TERMS_LEAF_KEY: B256 =
-    b256!("efe0eaa5bce6c7b996059fedd6d0e4827f99c474563f43ff55e6e593e5915860");
-
-/// The domain mixed into every leaf of an assembly's tree,
-/// `keccak256("figaro-assembly-leaf")`: an assembly leaf is
-/// `keccak256(keccak256(domain ‖ key ‖ content_hash))` where the agreement
-/// format's leaf is `keccak256(keccak256(key ‖ content_hash))`, so a tree over
-/// agreements never shares a shape with a tree over clauses.
-/// `UsageCounter.processLeafDomain` and the SDK's `PROCESS_LEAF_DOMAIN` hold
-/// the same constant.
-pub const PROCESS_LEAF_DOMAIN: B256 =
-    b256!("b44cab2cf6dbf97cfe57060c8f30ee31552bc93f52859b4f32bd145f2882dfc6");
-
-/// Whether `key` is one of the format's two reserved leaf keys, refused
-/// wherever a key is taken: as a usage claim's key of any kind, and as the
-/// agreementHash of an assembly claim's agreement position.
-pub fn is_reserved_key(key: &B256) -> bool {
-    *key == PROVENANCE_LEAF_KEY || *key == PROCESS_TERMS_LEAF_KEY
-}
 
 /// The gate of one batched attestation's witness, exactly
 /// `AttestationCoordinator._verifyInclusion`: the leaf
@@ -568,18 +541,17 @@ pub fn compute_attestation_events_hash(events: &[AttestationEventData]) -> B256 
 ///
 /// ```text
 /// period(1) ++ provenanceLeaf(32)
-///   ++ len(uses)(8) ++ [clauseOrProcess(32) ++ kind(1) ++ processId(32) ++ seller(20)]*
+///   ++ len(uses)(8) ++ [processDesignHash(32) ++ processId(32) ++ seller(20)]*
 /// ```
 ///
-/// Span `41 + 85n` for n uses.
+/// Span `41 + 84n` for n uses.
 pub fn compute_usage_accrual_hash(period: u8, provenance_leaf: &B256, uses: &[BatchUse]) -> B256 {
-    let mut data = Vec::with_capacity(41 + uses.len() * 85);
+    let mut data = Vec::with_capacity(41 + uses.len() * 84);
     data.push(period);
     data.extend_from_slice(provenance_leaf.as_slice());
     data.extend_from_slice(&(uses.len() as u64).to_be_bytes());
     for u in uses {
-        data.extend_from_slice(u.clause_or_process.as_slice());
-        data.push(u.kind);
+        data.extend_from_slice(u.process_design_hash.as_slice());
         data.extend_from_slice(u.process_id.as_slice());
         data.extend_from_slice(u.seller.as_slice());
     }
@@ -602,8 +574,7 @@ const PROVENANCE_LEAF_LEN: usize = PROVENANCE_AGREEMENT_PREFIX.len()
 /// The canonical-JSON bytes of the reserved provenance leaf's clause data,
 /// `{"agreementHash":"0x…","processDesignHash":"0x…"}` with lowercase hex and
 /// the keys in that order, reproduced from the two keys alone — the Rust
-/// twin of `UsageCounter._toLowerHexString`'s use in `recordAgreementUsage`
-/// and `recordProcessDesignUsage`. Reproduction, never parsing: a wrong key on
+/// twin of `UsageCounter._requireProvenance`. Reproduction, never parsing: a wrong key on
 /// either side derives a leaf that is simply not in the tree.
 pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
     // `hex::encode` writes lowercase digits without a prefix: the 64 digits
@@ -627,71 +598,42 @@ fn format_leaf(key: &B256, content_hash: &B256) -> B256 {
     keccak256(keccak256(preimage))
 }
 
-/// A leaf of an assembly's tree,
-/// `keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ key ‖ content_hash))` — the
-/// convention for an agreement's position in an assembly's root and for the
-/// assembly-terms leaf, distinct in shape from the agreement format's leaf.
-pub fn assembly_leaf(key: &B256, content_hash: &B256) -> B256 {
-    let mut preimage = [0u8; 96];
-    preimage[..32].copy_from_slice(PROCESS_LEAF_DOMAIN.as_slice());
-    preimage[32..64].copy_from_slice(key.as_slice());
-    preimage[64..].copy_from_slice(content_hash.as_slice());
-    keccak256(keccak256(preimage))
-}
-
 /// Credit designer-reward usage for orders the BATCH path has resolved.
 ///
 /// Every claim is proved, never trusted — the same facts the counter's
-/// `recordClauseUsage`, `recordAgreementUsage` and `recordProcessDesignUsage`
-/// prove on the direct path:
-///   1. the order is real and RESOLVED in this batch's post-state,
-///   2. the clause, or the provenance leaf naming the agreement and the
-///      assembly, was committed in the agreement both parties signed
-///      (merkle inclusion against `checkout_hash`), and
-///   3. for an assembly, the order-slot leaf of the named agreement is a leaf of
-///      the processDesignHash (merkle membership against the assembly root).
+/// `recordUse` proves on the direct path:
+///   1. the order is real and RESOLVED in this batch's post-state;
+///   2. a claim with a provenance is made through its process's FIRST order
+///      (signed `processId` zero), and the provenance leaf naming the
+///      registered agreement and the process design is a leaf of the
+///      agreement both parties signed (merkle inclusion against
+///      `checkout_hash`).
 ///
 /// What the guest CANNOT prove is live chain state, and the counter
-/// checks it as it checks a direct call: whether the seller holds a live
-/// MembersRegistry stake, whether a clause, agreement or assembly holds a
-/// live registration, and whether the seller is already counted under the
-/// key in that process — across batches and across the direct path, in the
-/// counter's one `sellerCounted` set. The guest keeps no usage state of its own.
+/// checks it as it checks a direct call: the attribution it stored for the
+/// process, whether the process design's registration is live and seasoned,
+/// whether the seller's member stake is live and seasoned, the open period,
+/// and whether the seller of the process is already counted — across batches
+/// and across the direct path. The guest keeps no usage state of its own,
+/// and reads no clause, no spec, no content and no registry.
 ///
-/// Returns one use per (kind, key, process, seller), in the order of the
-/// claims: each seller of a process is one use, and a second claim of a
-/// (kind, key, process, seller) already in this batch — another order of the
-/// same seller in the same process, or the same claim again — adds nothing,
-/// as a direct call for a seller already counted counts nothing.
+/// Returns one use per (process, seller): a second claim of a (process,
+/// seller) already in this batch adds nothing, except that a claim naming a
+/// process design takes the place of one naming none. The uses naming a
+/// process design come first, then the others, each group in the order of
+/// the claims: the counter reads the uses in order, and a use naming none
+/// before its process is attributed would be skipped.
 fn apply_usage_claims(
     state: &KernelState,
     domain: &B256,
     claims: &[UsageClaim],
 ) -> Result<Vec<BatchUse>, KernelError> {
-    let mut seen: BTreeSet<(u8, B256, B256, Address)> = BTreeSet::new();
-    let mut uses: Vec<BatchUse> = Vec::new();
+    let mut attributing: Vec<BatchUse> = Vec::new();
+    let mut plain: Vec<BatchUse> = Vec::new();
+    let mut seen: BTreeSet<(B256, Address)> = BTreeSet::new();
 
     for claim in claims {
-        // 0. The reserved keys (the provenance leaf's and the assembly
-        //    terms leaf's) are constants of the format, never registrations:
-        //    they name no clause, no agreement and no assembly, so nothing is
-        //    credited under them, whatever kind the claim declares or
-        //    whatever a registry holds at that bytes32. Nor is either ever
-        //    the agreementHash of an agreement position — the terms leaf is not an
-        //    agreement position. The counter refuses both by the same constants.
-        if is_reserved_key(&claim.clause_or_process) {
-            return Err(KernelError::ReservedKeyIsNotARegistration(
-                claim.clause_or_process,
-            ));
-        }
-        if let UsageClaimKind::Process { agreement_hash, .. } = &claim.kind {
-            if is_reserved_key(agreement_hash) {
-                return Err(KernelError::ReservedKeyIsNotARegistration(*agreement_hash));
-            }
-        }
-
         let (order_hash, process_id) = derive_commitment_ids(domain, &claim.order);
-        let kind = claim.kind.code();
 
         // 1. RESOLVED, not merely known. Usage is what a finished process
         //    leaves behind; an open process has not yet added value.
@@ -699,77 +641,59 @@ fn apply_usage_claims(
             return Err(KernelError::UsageOrderNotResolved(order_hash));
         }
 
-        // 2. The key was committed in the signed agreement. A clause
-        //    proves its own leaf; an agreement and an assembly prove the
-        //    PROVENANCE leaf, whose clause content is reproduced from the
-        //    agreementHash and the processDesignHash together, under the format's
-        //    own key: no batch input names it (blind audit F-7).
-        let (leaf_key, clause_data_hash) = match &claim.kind {
-            UsageClaimKind::Clause { clause_data_hash } => {
-                (claim.clause_or_process, *clause_data_hash)
+        // 2. Only the first order names the process design, through the
+        //    provenance leaf of its signed fingerprint, reproduced from the
+        //    two keys under the format's own key: no batch input names it
+        //    (blind audit F-7).
+        let process_design_hash = match &claim.provenance {
+            None => B256::ZERO,
+            Some(p) => {
+                if claim.order.process_id != B256::ZERO {
+                    return Err(KernelError::UsageNotRootOrder(order_hash));
+                }
+                let leaf = format_leaf(
+                    &PROVENANCE_LEAF_KEY,
+                    &keccak256(provenance_leaf_bytes(
+                        &p.agreement_hash,
+                        &p.process_design_hash,
+                    )),
+                );
+                if !crate::merkle::verify_inclusion(
+                    &p.inclusion_proof,
+                    claim.order.checkout_hash,
+                    leaf,
+                ) {
+                    return Err(KernelError::UsageInvalidInclusionProof);
+                }
+                p.process_design_hash
             }
-            UsageClaimKind::Agreement {
-                process_design_hash,
-            } => (
-                PROVENANCE_LEAF_KEY,
-                keccak256(provenance_leaf_bytes(
-                    &claim.clause_or_process,
-                    process_design_hash,
-                )),
-            ),
-            UsageClaimKind::Process { agreement_hash, .. } => (
-                PROVENANCE_LEAF_KEY,
-                keccak256(provenance_leaf_bytes(
-                    agreement_hash,
-                    &claim.clause_or_process,
-                )),
-            ),
         };
-        if !crate::merkle::verify_inclusion(
-            &claim.inclusion_proof,
-            claim.order.checkout_hash,
-            format_leaf(&leaf_key, &clause_data_hash),
-        ) {
-            return Err(KernelError::UsageInvalidInclusionProof);
-        }
 
-        // 2b. An assembly also proves the agreement is one of its own
-        //     agreements: the agreement's leaf opens under the processDesignHash with the same
-        //     sorted-pair verifier. A failed membership proof refuses the
-        //     claim as a failed inclusion proof does.
-        if let UsageClaimKind::Process {
-            agreement_hash,
-            agreement_content_hash,
-            membership_proof,
-        } = &claim.kind
-        {
-            if !crate::merkle::verify_inclusion(
-                membership_proof,
-                claim.clause_or_process,
-                assembly_leaf(agreement_hash, agreement_content_hash),
-            ) {
-                return Err(KernelError::UsageInvalidInclusionProof);
-            }
-        }
-
-        // 3. One use per (kind, key, process, seller) in the batch: each
-        //    seller of the process is one use, as each direct call is.
-        if seen.insert((
-            kind,
-            claim.clause_or_process,
+        // 3. One use per (process, seller) in the batch. The first order
+        //    is one order, so a process has at most one use naming a
+        //    process design.
+        let key = (process_id, claim.order.seller);
+        let used = BatchUse {
+            process_design_hash,
             process_id,
-            claim.order.seller,
-        )) {
-            uses.push(BatchUse {
-                clause_or_process: claim.clause_or_process,
-                kind,
-                process_id,
-                seller: claim.order.seller,
-            });
+            seller: claim.order.seller,
+        };
+        if seen.insert(key) {
+            if process_design_hash == B256::ZERO {
+                plain.push(used);
+            } else {
+                attributing.push(used);
+            }
+        } else if process_design_hash != B256::ZERO {
+            if let Some(i) = plain.iter().position(|u| (u.process_id, u.seller) == key) {
+                plain.remove(i);
+                attributing.push(used);
+            }
         }
     }
 
-    Ok(uses)
+    attributing.extend(plain);
+    Ok(attributing)
 }
 
 // ── Batch execution ───────────────────────────────────────────────

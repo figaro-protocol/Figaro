@@ -192,33 +192,34 @@ const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
 await executeAction(walletClient, publicClient, addresses, resolve);
 
 // AND COUNT THE USAGE — right after the resolve confirms. resolveProcess calls no
-// contract, so the resolve counts nothing; the designer-rewards path rewards the
-// designers of record from usage calls sent to UsageCounter in their own
-// transactions (anyone may send them; the merkle proof is what is trusted). A
-// resolve with no usage call leaves the use uncounted: a deferred usage call waits on
-// the seller's stake and can never land once the last period closes
-// (src/rewards/UsageCounter.sol). One call, the headless twin of what the
-// frontend sends after its resolve. Every committed
-// clause EARNS — commerce is scored for its designer of record like any
-// other; the topology leaf is no clause and earns nothing — and the designers of the registered agreement and of the
-// assembly accrue through recordAgreementUsage and recordProcessDesignUsage from the
-// agreement's provenance leaf (the agreement hash and assembly hash the
-// agreement names; the call reads the counter's provenanceLeaf() and proves
-// that leaf, and the assembly leg adds the agreement's membership proof under
-// the assembly hash). Read the report, not the absence of an exception:
+// contract, so the resolve counts nothing; the designer rewards count each
+// resolved process as ONE use of the one process design its first order names,
+// from UsageCounter.recordUse calls sent in their own transactions (anyone may
+// send them; the merkle proof is what is trusted). The first order's call
+// carries the agreement's provenance leaf (the agreement hash and process design
+// hash it names, proved under the signed checkoutHash) and attributes the
+// process, once; every other seller is counted with a zero process design and
+// no proof. A seller counts only once its member stake, and the process design
+// only once its registration, has stood the counter's seasoning() time: a seller
+// not yet seasoned is reported as deferred, never failed, and may be recorded
+// later while the process's period is open (src/rewards/UsageCounter.sol). One
+// call, the headless twin of what the frontend sends after its resolve. Read
+// the report, not the absence of an exception:
 import { instantiateRootAgreement, recordProcessUsage } from "@figaro-protocol/sdk/agent";
 // The agreement is REBUILT, never stored: step 4's hydrated assembly + the same overrides
 // re-instantiate it identically, and its merkle root IS the committed
-// `checkoutHash` the counter opens each clause's proof against. Note the return
+// `checkoutHash` the counter opens the provenance leaf's proof against. Note the return
 // shape: this is the bare Agreement — when you need its hash, compute it with
 // `computeCheckoutHash(agreement)` (root export); only `buildOrderAgreement`
 // returns the `{ agreement, checkoutHash }` pair.
 const agreement = instantiateRootAgreement(assembly, { buyer, seller: resolve.commitments[0].seller, overrides });
 const report = await recordProcessUsage(walletClient, publicClient, addresses.usageCounter!, [  // optional on the record type; present on every shipped record
-  // the agreement each order carries, and the assembly its provenance names
-  // (the assembly leg's membership proof is built from it)
-  { commitment: resolve.commitments[0], agreement, assembly: assembly.assembly },
+  // each order of the process with the agreement it carries
+  { commitment: resolve.commitments[0], agreement },
 ]);
+// report.attributed: the process design the first order's call attributed the process to;
+// report.recorded: the sellers counted; report.deferred: each seller the seasoning gate
+// refuses today, with the chain time it becomes countable; report.failures: the calls that failed.
 ```
 
 Every order in the process is resolved atomically, `ProcessResolved` lands, and the
@@ -247,20 +248,21 @@ if that reproduces the id the event carried, hands the struct back with
 the lower-level `resolveProcess(walletClient, core, processId, commitments)`
 does NOT, and neither does hand-rolled `cast`.
 
-*`AccrualClosed()`.* `recordClauseUsage`, `recordAgreementUsage` and `recordProcessDesignUsage` all open by
-calling `UsageCounter.currentPeriod()`, which reverts `AccrualClosed()` once the
-last accrual period has ended (`src/rewards/UsageCounter.sol:466-472`) —
-the nine annual periods are the reward's whole life, and after the ninth
-boundary usage is permanently unrecordable. Two consequences before that day: a recording is attributed to the period **open when you call**, not the one the
-process resolved in, so crossing a boundary between resolving and recording moves the
-credit into the next period's budget and denominator; and `recordProcessUsage`
-tolerates per-leg reverts by design, so a closed accrual does not throw — it
-returns a report where every leg sits in `failures` and `recorded` is `0`. Check
-before you trust a run, and never after: `currentPeriod()` (it reverts, so wrap
-it — the revert IS the answer), `periodClosed(uint8)`, `periodCount()`, and
-`periodEnd(uint256)` are all in `USAGE_COUNTER_ABI`, and `AccrualClosed()` is in
-it too so the revert decodes by name instead of arriving as opaque bytes. This
-is the mechanical form of the at-resolution rule: make the recording in the same transaction batch as the resolution and none of this can happen.
+*`AccrualNotOpen()` and `AccrualClosed()`.* `recordUse` opens by calling
+`UsageCounter.currentPeriod()`, which is `(now − genesis) / periodLength`: it
+reverts `AccrualNotOpen()` before `genesis()` and `AccrualClosed()` once the
+256th period has ended (`src/rewards/UsageCounter.sol` `currentPeriod`), after
+which usage is permanently unrecordable. Two consequences before that day: a
+process's use lands in the period **open when its first seller is counted**,
+not the one it resolved in, and the process then belongs to that period whole
+(a seller of it first counted in a later period adds nothing); and
+`recordProcessUsage` tolerates per-call reverts by design, so a closed accrual
+does not throw — it returns a report where every call sits in `failures` and
+`recorded` is empty. Check before you trust a run: `currentPeriod()` (it
+reverts, so wrap it — the revert IS the answer), `periodClosed(uint8)`,
+`periodEnd(uint8)`, `genesis()`, `periodLength()` and `seasoning()` are all in
+`USAGE_COUNTER_ABI`, and both errors are in it too, so a revert decodes by name
+instead of arriving as opaque bytes.
 
 **6. Know the traps before you extend this.** The site's `/pitfalls` page is the
 canonical list; the first one a chain integration hits is **sub-order
@@ -346,11 +348,11 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildProcessDesign` | root | Design time: the assembly of agreements plus the new agreements to register; each new agreement carries exactly the clauses composed for its order; binds a registered agreement as is or composes a new one; each entry carries its own `follows`. |
 | `composeOrderAgreement` | root | ONE agreement's registered agreement from the clauses a designer selected — the scope check, the value-free rule, at least one clause — and its `agreementHash`; `buildProcessDesign` composes every new agreement through it, and a designer registers one on its own through it. |
 | `buildProvenanceInclusionProof` | root | Merkle proof that the agreement's provenance leaf sits under a signed `checkoutHash`. |
-| `buildAgreementInclusionProof` | root | An agreement's membership proof under `processDesignHash`, with its `agreementContentHash` — what the assembly reward claim carries. |
-| `buildProcessUsageClaims` | root | The usage claims of every order of a resolved process, each kind and key once; an order whose claims do not build is reported and skipped. |
+| `buildAgreementInclusionProof` | root | An agreement's membership proof under `processDesignHash`, with its `agreementContentHash` — what a reader opens to see that an agreement is one of a process design's. |
+| `buildProcessUsageClaims` | root | The usage claims of a resolved process: one for each seller, the first order's first, naming the process design; an order whose claim does not build is reported and skipped. |
 | `buildSignedClauseInclusionProof` | root | Merkle proof that one clause sits under a signed `checkoutHash`. |
 | `buildSwapWitnessTypedData` | root | Permit2 witness typed data for the swap-and-commit funding leg. |
-| `buildUsageClaims` | root | Turn a resolved order plus its agreement (and the assembly its provenance names) into the clause, agreement and assembly usage claims. |
+| `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
 | `calculateBonds` | root | `sellerBond = 2 × runningTotal`, `buyerBond = 2 × payment`. |
 | `KERNEL_EQUILIBRIUM` | root | `FigaroCore`'s equilibrium stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorem. |
 | `calculateRootApproval` | root | The ERC-20 approval each party needs before a ROOT commit. |
@@ -367,7 +369,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
 | `clauseKeyPreimage` | root | The bytes a clause key hashes: `canonicalize` of the spec without its top-level `block`. |
 | `computeDeadline` | root | A deadline from CHAIN time; pair with `readChainTimestamp` — there is no wall-clock fallback. |
-| `computeRpgfAllocations` | root | Off-chain mirror of the 600M pro-rata split for a closed accrual period. |
+| `computeRpgfAllocations` | root | Off-chain mirror of `RpgfMinter.claim`: each designer's share, `alloc · score / total`, of a period's allocation. |
+| `finalizeRpgfPeriods` | root | Off-chain mirror of `RpgfMinter`'s finalization: each period's allocation under the ceiling and the maximum release, the carry, and the next ceiling. |
 | `computeClauseLeaf` | root | One merkle leaf — double-hashed, so a leaf preimage can never be replayed as an internal node. |
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
@@ -462,7 +465,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `reconstructOrdersFromProcessDesign` | root | THE hydrated-assembly→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
 | `provenanceContentRef` | root | The provenance leaf's fingerprint for an agreement hash and a assembly hash — its data hash, and the `contentRef` its attestation carries. |
 | `provenanceLeafAttestation` | root | The provenance leaf's attestation inputs — reserved key, fingerprint, proof, content ref — for `attestAsBuyer`. |
-| `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): one leg per distinct clause key plus the agreement and assembly legs from the provenance leaf; a sent leg that reverts lands in `failures`, never thrown. |
+| `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): `recordUse` for the first order with its provenance, then each other seller; a seller not yet seasoned is `deferred`, a call that reverts lands in `failures`, never thrown. |
 | `registerRateQuantitySource` | root | Register a resolver for a catalog's rate-quantity source (a composition tenant, no core edit). |
 | `requestCounterSignatures` | `/agent` | Fan out race drafts, verify each reply by exact struct match, rank cheapest first. |
 | `requestQuotes` | `/agent` | Fan out RFQ requests, verify each reply by reconstruction, rank cheapest first. |
@@ -522,32 +525,36 @@ definition) and `RPGF_*` constant is a **root** export.
 *Lost track of where a name below lives? → [Synopsis](#synopsis--which-entry-point-is-each-export-from).*
 
 Event parsing, state reconstruction, EIP-712 commitments, bond calculations,
-chain gas ceilings. Also home to the rewards mirror —
-`computeRpgfAllocations` (`src/rewards/formula.json`): a deterministic integer
-pipeline that reproduces, off chain, what `UsageCounter` + `RpgfMinter` compute
-on chain for the 600M designer-rewards reserve. Usage is counted by a usage call
-sent against a resolved order, after its resolve — so **there is nothing to post,
-nothing to bond and nothing to dispute**. Trade resolved through
-`FigaroBatchVerifier` never acquires `FigaroCore` status, so it reaches the counter by
-a second route: `buildUsageClaims` turns a batch-resolved order plus its
-agreement into the claims a sequencer proves, and the counter counts each use
-the batch carries into the same tally a direct call feeds. A use is a use
-whichever way its process reached the chain: both routes emit `UsageRecorded`,
-so `fetchUsageRecords` reads one stream and `computeUsageAccruals` folds it, under
-the deployment's floor the caller reads from `UsageCounter.minSellers()`, into
-one tally per `(kind, key, period)`, as `accrualOf` holds it. The two families stay apart: every count,
-accrual and claim is keyed by `(kind, key)` — `kind` is `USAGE_KIND_CLAUSE`
-(0), `USAGE_KIND_PROCESS` (1) or `USAGE_KIND_AGREEMENT` (2), because a registry accepts any bytes32 and
-nothing in a key's bytes says which family it names; the mirror files each
-pair under `usageKeyId(kind, key)`, `computeRpgfAllocations` takes its designers
-keyed the same way, and each allocation's `claims` is the `{ kind, key }` list
-that wallet's `RpgfMinter.claim` takes. The reward is UNIFORM (no tag,
-category or weight — every clause, agreement or assembly's score is `icbrt(c·d²·10^18)`, its real
-usage alone) and UNCAPPED; the only eligibility gate is a two-sided live ETH
-stake (usage counts only for a live-staked seller of record, and a designer earns only while the clause, agreement or assembly's stake stays un-withdrawn). The mirror
-exists to display a distribution, predict a claim, and verify a recorded
-accrual; `formula.json` is the normative prose statement of the mechanism and
-the source of every constant the mirror uses.
+chain gas ceilings. Also home to the designer-rewards mirror
+(`src/rpgf/formula.json`): a deterministic integer pipeline that reproduces,
+off chain, what `UsageCounter` and `RpgfMinter` compute on chain for the 600M
+reserve. Only process designs earn: a resolved process is ONE use of the one
+process design its first order names. Usage is counted by a `recordUse` call
+sent against a resolved order, after its resolve — so **there is nothing to
+post, nothing to bond and nothing to dispute**. Trade resolved through
+`FigaroBatchVerifier` never acquires `FigaroCore` status, so it reaches the
+counter by a second route: `buildProcessUsageClaims` turns a batch-resolved
+process's orders into the claims a relay has proved, and the counter counts each
+use the batch carries into the same tally a direct call feeds. A use is a use
+whichever way its process reached the chain: both routes emit
+`ProcessAttributed` and `UsageRecorded`, so `fetchUsageRecords` reads one
+stream and `computeUsageAccruals` folds it, under the deployment's floor the
+caller reads from `UsageCounter.minSellers()`, into one tally per
+`(processDesignHash, period)`, as `accrualOf` holds it. The score is UNIFORM (no
+tag, category or weight: `icbrt(c·d²·10^18)` above the floor). A seller counts
+only once its member stake, and a process design only once its registration,
+has stood the counter's `seasoning()` (`usageDeferral` says which seller the gate
+refuses today). What a period mints is `finalizeRpgfPeriods`: its budget is its
+scheduled amount plus the carry, it allocates
+`min(budget, maxRelease, ceiling · totalScore)`, and the ceiling steps toward
+the rate the period actually paid, `max(r/2, min(r, ⌊alloc/S⌋))`, at least one,
+unchanged on an empty period; `fetchPeriodFinalizations` reads the ceiling each
+finalized period used. `computeRpgfAllocations` then splits a period's
+allocation among the designers of record, and each allocation's
+`processDesigns` is the list that designer's `RpgfMinter.claim` takes. The
+mirror exists to display a distribution, predict a claim, and verify what the
+chain holds; `formula.json` is the normative prose statement of the mechanism
+and the source of every constant the mirror uses.
 
 ```ts
 import {
@@ -1363,7 +1370,7 @@ await seq.submitSignedAttestation("buyer", at, signature);
 // on the magic value; any other answer reverts the whole batch.
 // The relay asks the same code at its door and refuses bytes it does not validate.
 await seq.submitAttestByWalletCode({ role: "Seller", target, clauseId, stage, contentRef, authorization: walletCodeBytes, clauseDataHash, inclusionProof });
-await seq.submitUsageClaim(claim);  // the usage-claim leg — build with buildUsageClaims
+await seq.submitUsageClaim(claim);  // one seller's usage claim — build with buildProcessUsageClaims
 await seq.status();  // { state_root, pending_ops, pending_usage_claims, batches_settled, … }
 
 // READING BATCHED TRADE BACK. Read the chain, never a relay: the verifier
@@ -2331,10 +2338,9 @@ provenance leaf (`PROVENANCE_LEAF_KEY`, the keccak256 of
 It is a leaf of the agreement, never a clause: no spec declares it,
 and the walk writes it on every order, with or without `specs`. An agreement
 already naming a different key or hash is refused before hashing. The leaf is
-what `UsageCounter.recordAgreementUsage` and `recordProcessDesignUsage` reproduce
-and prove to credit the two designers (the assembly claim adds the order
-agreement's membership proof), and what the buyer attests while the process is
-open (`provenanceLeafAttestation`).
+what `UsageCounter.recordUse` reproduces and proves on a process's first order
+to attribute the process to its process design, and what the buyer attests
+while the process is open (`provenanceLeafAttestation`).
 
 For a single order outside an assembly, use `buildOrderAgreement` (above) directly and
 feed its `checkoutHash` into `buildCommitment` as in the `@figaro-protocol/sdk` entry
@@ -2681,8 +2687,9 @@ freshly registered assembly correctly reads `depositWithdrawn == false`; that fa
 
 `ClauseRegistry`'s parallel stake struct (`depositOf[clauseKey]`, surfaced to the SDK as
 `RegisteredClause.registeredBy`) spells the same field the same way — both registries
-name the registering wallet `registeredBy` (one role, one name), and
-`RpgfMinter._isAuthor` treats it as the clause-or-assembly's designer of record for reward eligibility.
+name the registering wallet `registeredBy` (one role, one name). Only the process
+registry's is read by the designer rewards: `RpgfMinter._isDesigner` treats it as a
+process design's designer of record.
 
 The catalog follows the same shape: `parseMemberCatalogDocument(cat)` →
 `pinJSON(cat)` → set the resulting URI as the profile's `catalogURI` and
@@ -2971,28 +2978,25 @@ particular assembly, only the clauses your buyer and you both sign.
 
 ## Claiming the designer's mint — `RpgfMinter.claim`
 
-Everything above earns. If the wallet registered a clause, an agreement or an assembly and
-other people's trade composed it, the 600M designer-rewards reserve is claimed by the **designer of record** — the wallet each registry stored as `registeredBy`,
-and only while its registration stake is still un-withdrawn (that is the designer-side half of the two-sided live-stake gate; the seller-side half lives in
-`UsageCounter`). Each key is rewarded once per period, whichever call names it: pass the wallet's clauses, agreements and assemblies in one call or in several, and claiming some forfeits none of the rest:
+Everything above earns. If the wallet registered a process design and other
+people's trade ran processes from it, the 600M designer-rewards reserve is
+claimed by its **designer of record** — the wallet `ProcessRegistry` stored as
+`registeredBy`, only while its registration stake is still un-withdrawn, and
+only while the wallet holds a live member stake. No clause and no registered
+agreement has a claim. Each process design is rewarded once per period,
+whichever call names it: name the wallet's process designs in one call or in
+several, and claiming some forfeits none of the rest:
 
 ```ts
-import { USAGE_KIND_AGREEMENT, USAGE_KIND_PROCESS, USAGE_KIND_CLAUSE, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
+import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI, computeRpgfAllocations } from "@figaro-protocol/sdk";
 
-// Each entry is a (kind, key) pair: the kind names the one registry the
-// minter checks you against, so a stake in one family never earns the
-// other's. A clause's key is computeClauseKey(spec), the hash of the spec without its block; a registered
-// agreement's is agreementHashOf(document); an assembly's is its processDesignHash. (`computeRpgfAllocations` hands back this list per
-// wallet as `allocation.claims`.)
-const mine = [
-  { kind: USAGE_KIND_CLAUSE, key: myClauseKey },
-  { kind: USAGE_KIND_AGREEMENT, key: myAgreementHash },
-  { kind: USAGE_KIND_PROCESS, key: myProcessDesignHash },
-];
+// The process designs the wallet registered (`computeRpgfAllocations` hands
+// back this list per designer as `allocation.processDesigns`).
+const mine = [myProcessDesignHash];
 
 // A period must be CLOSED before it can be claimed (claim reverts
-// PeriodStillAccruing otherwise), and `claimable` counts a key already
-// claimed in the period as 0 — not a revert. Read before you write:
+// PeriodStillAccruing otherwise), and `claimable` counts a process design
+// already claimed in the period as 0. Read before you write:
 const closed = await client.readContract({
   address: addresses.usageCounter!, abi: USAGE_COUNTER_ABI,
   functionName: "periodClosed", args: [periodId],
@@ -3010,34 +3014,46 @@ if (closed && amount > 0n) {
 }
 ```
 
-The list is a **lookup key, never a claim of ownership**: each entry is verified
-against its own registry, so a key you did not register reverts `NotAuthorOfRecord`
-and a repeated entry reverts `DuplicateClauseOrProcess`. `claim` adds two of
-its own: `NothingToClaim` (the unclaimed keys score nothing, as when every
-listed key is already claimed; `claimed(periodId, kind, key)` reads one key) and
-`NoClausesOrProcesses` (the empty list). Every one of those fragments is in
-`RPGF_MINTER_ABI`, so they decode by name instead of arriving as opaque bytes.
+The list is a **lookup key, never a claim of ownership**: each entry is checked
+against the process registry, so a process design you did not register, or whose
+stake was withdrawn, reverts `NotDesignerOfRecord`, and a repeated entry reverts
+`DuplicateProcessDesign`. `claim` adds three of its own: `NotLiveMember` (the
+caller holds no live member stake), `NothingToClaim` (the unclaimed process
+designs score nothing, as when every listed one is already claimed;
+`claimed(periodId, processDesignHash)` reads one) and `NoProcessDesigns` (the
+empty list). Every one of those fragments is in `RPGF_MINTER_ABI`, so they
+decode by name instead of arriving as opaque bytes.
 
-**`claimable` is a weaker preflight than it looks, in two ways — measured, not
-inferred.** It shares `claim`'s entitlement path, so a malformed list usually
-reverts there first and you learn it without spending gas; but when the period
-has NO score at all the path short-circuits to `0` before checking anything, and
-a duplicate list, and even a key the caller did not register, both answer `0`
-rather than reverting. And it never checks CLOSURE — during accrual it returns a
-live figure that moves with every recorded usage and cannot yet be claimed;
-`claim` is the one that refuses, with `PeriodStillAccruing`. So a `0` is four
-facts wearing one answer (every key already claimed · nothing scored by you · nothing
-scored at all · a list that would have reverted on a live period), and a
-non-zero on an open period is an estimate, not an entitlement. Read
-`periodClosed` beside it, always. Once a period is closed there is no claim
-expiry, no admin and no sweep — its arithmetic is stable forever, so a late
-claim is exactly the same share as a prompt one.
+**What a period mints.** A period's allocation is written once, in period
+order, only once the period is closed: `finalize(upTo)` writes every period up
+to `upTo`, anyone may call it, and `claim` finalizes up to its own period
+first. A period's budget is its scheduled `amountOf(p)` plus the `carry` the
+period before did not allocate; it allocates
+`min(budget, maxRelease, ceiling · totalScore)`; and the ceiling then steps
+toward the rate that period actually paid, `max(r/2, min(r, ⌊alloc/S⌋))`,
+never below one, unchanged on an empty period, never rising. The present
+ceiling is `ceiling()`; the ceiling each finalized period used is in its
+`PeriodFinalized` event (`fetchPeriodFinalizations`). `allocation(p)` returns a
+final period's stored allocation, or walks the same rule from the present
+state without writing; `finalizeRpgfPeriods` is the same walk off chain.
 
-The amount is `periodAmount · yourScore / totalScoreInPeriod`, uniform: no tag,
-category, weight or cap. To predict it before the period closes, or to audit a
-claim afterwards, run the off-chain mirror `computeRpgfAllocations` (Protocol
-Primitives above) — and fold **both** usage event streams, or every clause whose
-trade moved to the batch path under-reports.
+**`claimable` is a weaker preflight than it looks.** It shares `claim`'s
+entitlement path, so a malformed list reverts there and you learn it without
+spending gas; but when the period has NO score at all the path short-circuits
+to `0` before checking the list, and a caller with no live member stake is
+quoted `0` rather than refused. And it never checks CLOSURE — during accrual it
+returns a live figure, simulated with `allocation(p)`, that moves with every
+count and cannot yet be claimed; `claim` is the one that refuses, with
+`PeriodStillAccruing`. Read `periodClosed` beside it, always. Once a period is
+closed there is no claim expiry, no admin and no sweep: its allocation and its
+total are written once, so a late claim is exactly the same share as a prompt
+one.
+
+The amount is `alloc · yourScore / totalScore`, uniform: no tag, category or
+weight. To predict it before the period closes, or to audit a claim
+afterwards, run the off-chain mirror (`finalizeRpgfPeriods`, then
+`computeRpgfAllocations`; Protocol Primitives above) — and fold the counter's
+one `UsageRecorded` stream, which both paths feed.
 
 ## Design Principles
 

@@ -221,14 +221,9 @@
             "internalType": "struct IUsageCounter.BatchUse[]",
             "components": [
               {
-                "name": "clauseOrProcess",
+                "name": "processDesignHash",
                 "type": "bytes32",
                 "internalType": "bytes32"
-              },
-              {
-                "name": "kind",
-                "type": "uint8",
-                "internalType": "uint8"
               },
               {
                 "name": "processId",

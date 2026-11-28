@@ -167,41 +167,30 @@ contract DeployWiringTest is Test {
 
     // ── The one schedule, in literals ───────────────────────────────
 
-    /// One accrual period: a year, on every chain.
-    uint256 internal constant PERIOD = 365 days;
-    uint256 internal constant PERIOD_COUNT = 9;
+    /// One accrual period: half a year, on every chain.
+    uint256 internal constant PERIOD = 182 days + 12 hours;
+    uint256 internal constant PERIOD_COUNT = 256;
+    uint256 internal constant SCHEDULED_PERIODS = 18;
     uint256 internal constant MIN_SELLERS = 3;
+    uint256 internal constant SEASONING = 90 days;
+    uint256 internal constant MAX_RELEASE = 41_250_000 ether;
+    /// The provisional opening ceiling the deploy script names, 10,000
+    /// florins per unit of score.
+    uint256 internal constant OPENING_CEILING = 1e16;
     uint256 internal constant RPGF_CAP = 600_000_000 ether;
     uint256 internal constant GENESIS_SUPPLY = 400_000_000 ether;
     uint256 internal constant MAX_SUPPLY = 1_000_000_000 ether;
 
-    /// The nine annual budgets: three rising tranches, equal within each.
+    /// The eighteen half-year budgets: three rising tranches, equal within each.
     function _budget(uint256 i) internal pure returns (uint256) {
-        uint256[9] memory b = [
-            uint256(45_000_000 ether),
-            45_000_000 ether,
-            60_000_000 ether,
-            60_000_000 ether,
-            60_000_000 ether,
-            82_500_000 ether,
-            82_500_000 ether,
-            82_500_000 ether,
-            82_500_000 ether
-        ];
-        return b[i];
-    }
-
-    /// The period ends a counter must hold for a genesis.
-    function _periodEnds(uint256 genesis) internal pure returns (uint64[] memory ends) {
-        ends = new uint64[](PERIOD_COUNT);
-        for (uint256 i = 0; i < PERIOD_COUNT; ++i) {
-            ends[i] = uint64(genesis + (i + 1) * PERIOD);
-        }
+        if (i < 4) return 22_500_000 ether;
+        if (i < 10) return 30_000_000 ether;
+        return 41_250_000 ether;
     }
 
     function _budgets() internal pure returns (uint256[] memory amounts) {
-        amounts = new uint256[](PERIOD_COUNT);
-        for (uint256 i = 0; i < PERIOD_COUNT; ++i) {
+        amounts = new uint256[](SCHEDULED_PERIODS);
+        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
             amounts[i] = _budget(i);
         }
     }
@@ -604,15 +593,15 @@ contract DeployWiringTest is Test {
 
         assertEq(address(uc.core()), s.core, "counter -> FigaroCore");
         assertEq(address(uc.members()), s.members, "counter -> members");
-        assertEq(address(uc.clauses()), s.clauses, "counter -> clauses");
         assertEq(address(uc.processDesigns()), s.assemblies, "counter -> process designs");
-        assertEq(address(uc.agreements()), s.agreements, "counter -> agreements");
         assertEq(uc.provenanceLeaf(), PROVENANCE_LEAF, "the agreement format's provenance leaf");
         assertEq(uc.minSellers(), MIN_SELLERS, "the minimum-support floor");
-        assertEq(uc.periodCount(), PERIOD_COUNT, "nine periods");
-        for (uint256 i = 0; i < PERIOD_COUNT; ++i) {
-            assertEq(uc.periodEnd(i), genesis + (i + 1) * PERIOD, string.concat("periodEnd ", vm.toString(i)));
-        }
+        assertEq(uc.seasoning(), SEASONING, "the seasoning");
+        assertEq(uc.genesis(), genesis, "the genesis");
+        assertEq(uc.periodLength(), PERIOD, "half-year periods");
+        assertEq(uc.periodCount(), PERIOD_COUNT, "256 periods");
+        assertEq(uc.periodEnd(0), genesis + PERIOD, "periodEnd 0");
+        assertEq(uc.periodEnd(255), genesis + 256 * PERIOD, "periodEnd 255");
     }
 
     function _assertMinterAndFlorin(Stack memory s, Expected memory e) internal view {
@@ -620,13 +609,18 @@ contract DeployWiringTest is Test {
         assertEq(address(m.florin()), s.florin, "minter -> florin");
         assertEq(address(m.counter()), s.usageCounter, "minter -> counter");
         assertEq(address(m.members()), s.members, "minter -> members");
-        assertEq(address(m.clauses()), s.clauses, "minter -> clauses");
         assertEq(address(m.processDesigns()), s.assemblies, "minter -> process designs");
-        assertEq(address(m.agreements()), s.agreements, "minter -> agreements");
         assertEq(m.periodCount(), PERIOD_COUNT, "one schedule");
-        for (uint256 i = 0; i < PERIOD_COUNT; ++i) {
+        assertEq(m.scheduledPeriods(), SCHEDULED_PERIODS, "eighteen scheduled budgets");
+        uint256 budgets;
+        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
             assertEq(m.periodAmount(i), _budget(i), string.concat("periodAmount ", vm.toString(i)));
+            budgets += m.periodAmount(i);
         }
+        assertEq(budgets, RPGF_CAP, "the budgets are the reserve");
+        assertEq(m.maxRelease(), MAX_RELEASE, "the maximum release is the largest budget");
+        assertEq(m.openingCeiling(), OPENING_CEILING, "the opening ceiling");
+        assertEq(m.ceiling(), OPENING_CEILING, "no period is final at deploy");
 
         FlorinToken f = FlorinToken(s.florin);
         (uint256 minterCap, uint256 minterMinted) = f.minters(s.rpgfMinter);
@@ -676,7 +670,7 @@ contract DeployWiringTest is Test {
         _assertCode(
             s.rpgfMinter,
             "RpgfMinter.sol:RpgfMinter",
-            abi.encode(s.florin, s.usageCounter, s.members, s.clauses, s.assemblies, s.agreements, _budgets()),
+            abi.encode(s.florin, s.usageCounter, s.members, s.assemblies, _budgets(), OPENING_CEILING, MAX_RELEASE),
             "RpgfMinter"
         );
     }
@@ -688,12 +682,12 @@ contract DeployWiringTest is Test {
             abi.encode(
                 s.core,
                 s.members,
-                s.clauses,
                 s.assemblies,
-                s.agreements,
                 s.batchVerifier,
                 uint64(MIN_SELLERS),
-                _periodEnds(genesis)
+                uint64(SEASONING),
+                uint64(genesis),
+                uint64(PERIOD)
             ),
             "UsageCounter"
         );

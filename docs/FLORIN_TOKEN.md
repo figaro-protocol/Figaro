@@ -58,7 +58,9 @@ then refuses an order of a twin in any other token
 (`sdk/tests/florinTwins.test.ts`). The pin is a term of the twin, so each twin
 has its own `processDesignHash`. This is the designer's choice, never the
 protocol's: every original stays registered beside its twin and open to any
-ERC-20 token, so nothing above is a gate on participation.
+ERC-20 token, so nothing above is a gate on participation. The designer
+rewards count a twin and its original by the same rule, each a process design
+of its own (`DESIGNER_REWARDS.md`); no rule prefers the florin.
 
 ---
 
@@ -94,7 +96,7 @@ the initial of Figaro — the visual protocol↔unit bridge.
 | **Founder** | **7%** | **70,000,000** | Genesis mint to founder wallet — **no vesting, no unlock** |
 | **Supporters** | **3%** | **30,000,000** | Genesis mint to supporters wallet (friends & family / early supporters) — **no vesting, no unlock** |
 | **DAO**      | **30%** | **300,000,000** | Genesis mint to DAO wallet — **no vesting, no unlock**. What the DAO is for: `DAO.md` |
-| **Designer rewards** | **60%** | **600,000,000** | `RpgfMinter` — minted lazily, per period, by claim. Who earns it and on what meter: `DESIGNER_REWARDS.md` |
+| **Designer rewards** | **60%** | **600,000,000** | `RpgfMinter` — minted lazily, per half-year period, by claim, to the designers of record of process designs; eighteen scheduled budgets (22.5M four times, 30M six times, 41.25M eight times), what a period does not allocate rolling into the next, no period releasing more than 41.25M. Who earns it and on what meter: `DESIGNER_REWARDS.md` |
 | **Total** | **100%** | **1,000,000,000** | |
 
 The founder, supporters, and the DAO receive tokens directly to their wallets at
@@ -172,9 +174,10 @@ supporters + DAO genesis allocation, then seals minting. `FOUNDER_ALLOC = 70M`,
 
 ```
 1. Deploy FlorinToken (deployer becomes the constructor deployer).
-2. Deploy UsageCounter, then RpgfMinter over it (florin + counter +
-   ClauseRegistry + ProcessRegistry + AgreementRegistry). Periods, budgets, and the
-   minimum-support floor are DESIGNER_REWARDS.md's.
+2. Deploy UsageCounter (over FigaroCore, MembersRegistry and ProcessRegistry),
+   then RpgfMinter over it (florin + counter + MembersRegistry + ProcessRegistry,
+   the budgets, the opening ceiling and the maximum release). Periods, budgets,
+   seasoning, the ceiling and the minimum-support floor are DESIGNER_REWARDS.md's.
 3. fig.registerMinter(rpgfMinter, 600M) — MUST precede renounce (irreversible).
 4. Register the deployer as a one-shot genesis minter with cap 400M (= FOUNDER_ALLOC + SUPPORTERS_ALLOC + DAO_ALLOC).
 5. fig.mint(FOUNDER_WALLET, 70M)     — founder genesis mint.
@@ -197,7 +200,7 @@ registers the RpgfMinter at 600M, registers itself with a 400M cap, mints 100M
 to its own wallet (founder + supporters stand-in; mainnet splits this into 70M
 `FOUNDER_WALLET` + 30M `SUPPORTERS_WALLET`) and 300M to `MockTreasuryMultisig`
 (the DAO stand-in), and renounces. The `UsageCounter` it stands up runs the same
-nine annual periods as mainnet — `DESIGNER_REWARDS.md` owns the schedule and the
+half-year periods and the same seasoning as mainnet — `DESIGNER_REWARDS.md` owns the schedule and the
 gates it wires.
 
 ---

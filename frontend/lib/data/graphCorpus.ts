@@ -27,7 +27,7 @@
  *   resolves to nothing and its entry stays fingerprint-only.
  *
  *   process-design attribution is the SDK's (`attributeProcessDesigns`):
- *   the counter's `UsageRecorded` of the process-design kind first, else a
+ *   the counter's `ProcessAttributed` first, else a
  *   party's attestation of the agreement format's provenance leaf
  *   (`PROVENANCE_LEAF_KEY`), never a clause name. Two attestations naming
  *   two designs leave the process contested, and a contested process is
@@ -213,28 +213,30 @@ async function readCommitFundingLegs(
 }
 
 /**
- * The counter's `UsageRecorded` events, the SDK attribution's first source:
- * a direct call and a proved batch both emit them. A deployment with no
- * counter, or a read that fails, yields none this pass: those processes keep
- * whatever attribution their provenance attestations give.
+ * The counter's `ProcessAttributed` events, the SDK attribution's first
+ * source: a direct call and a proved batch both emit one when a process's
+ * first order names its process design, and it stands even when that
+ * seller's count was refused. A deployment with no counter, or a read that
+ * fails, yields none this pass: those processes keep whatever attribution
+ * their provenance attestations give.
  */
-async function readUsageRecords(
+async function readCounterAttributions(
     client: PublicClient,
     chainId: number,
-): Promise<{ kind: number; clauseOrProcess: Hex; processId: Hex }[]> {
+): Promise<{ processDesignHash: Hex; processId: Hex }[]> {
     const counter = getUsageCounter();
     if (!counter) return [];
     let logs: Awaited<ReturnType<typeof cachedGetContractEvents>>;
     try {
-        logs = await cachedGetContractEvents(client, chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "UsageRecorded" });
+        logs = await cachedGetContractEvents(client, chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "ProcessAttributed" });
     } catch (err) {
-        console.warn("[graphCorpus] UsageRecorded is unreadable this pass; no process is attributed by its counted use:", err);
+        console.warn("[graphCorpus] ProcessAttributed is unreadable this pass; no process is attributed by the counter:", err);
         return [];
     }
     return logs.flatMap((log) => {
-        const a = log.args as { kind?: number | bigint; clauseOrProcess?: Hex; processId?: Hex } | undefined;
-        if (a?.kind === undefined || !a.clauseOrProcess || !a.processId) return [];
-        return [{ kind: Number(a.kind), clauseOrProcess: a.clauseOrProcess, processId: a.processId }];
+        const a = log.args as { processDesignHash?: Hex; processId?: Hex } | undefined;
+        if (!a?.processDesignHash || !a.processId) return [];
+        return [{ processDesignHash: a.processDesignHash, processId: a.processId }];
     });
 }
 
@@ -295,10 +297,10 @@ async function readGraphCorpus(deps?: {
     const chainId = deps?.chainId ?? activeChain.id;
 
     // 1. FETCH — the order events and the attestations, each from both emitters.
-    const [{ events: core, committedLogs }, attestations, usageRecords] = await Promise.all([
+    const [{ events: core, committedLogs }, attestations, counterAttributions] = await Promise.all([
         getCoreEvents(client, chainId),
         getAllAttestationRecords(client, chainId),
-        readUsageRecords(client, chainId),
+        readCounterAttributions(client, chainId),
     ]);
     const fundingLegs = await readCommitFundingLegs(client, chainId, committedLogs, core.orderCommitted);
 
@@ -338,7 +340,7 @@ async function readGraphCorpus(deps?: {
     // denominations, read from the venue's own transfers.
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
 
-    const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [], usageRecords });
+    const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [], counterAttributions });
     const byProcess = new Map<string, string>();
     for (const [processId, { processDesignHash }] of attribution.byProcess) {
         byProcess.set(processId, processDesignHash.toLowerCase());

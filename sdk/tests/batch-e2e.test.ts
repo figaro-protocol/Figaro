@@ -40,7 +40,6 @@ import {
     http,
     parseAbi,
     keccak256,
-    encodePacked,
     hashTypedData,
     stringToHex,
     type Hex,
@@ -62,8 +61,8 @@ import {
     calculateBonds,
     computeOrderHash,
     USAGE_COUNTER_ABI,
-    USAGE_KIND_CLAUSE,
-    buildUsageClaims,
+    buildUsageClaim,
+    buildSignedClauseInclusionProof,
     fetchUsageClaimContext,
     computeCheckoutHash,
     type Agreement,
@@ -166,9 +165,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
     const SEQUENCER_URL = `http://127.0.0.1:${SEQUENCER_PORT}`;
 
-    // The clause, prepared once: exact spec bytes, clause key, content_ref
-    // (canonical ABI encoding at stage 0), and the clause leaf that becomes
-    // the single-clause checkoutHash.
+    // The clause, prepared once: exact spec bytes, clause key and content_ref
+    // (canonical ABI encoding at stage 0); then the first order's agreement,
+    // the clause and the provenance leaf naming the process design, whose
+    // root is the order's checkoutHash.
     const specJson = loadSpecJson("figaro-modalities");
     const parsedSpec = (() => {
         const r = parseClauseSpec(JSON.parse(specJson));
@@ -180,21 +180,24 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     const contentRef = keccak256(
         encodeContentFromSpec(parsedSpec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
     );
-    // Double-hashed leaf (leaf/node domain separation) — must mirror
-    // computeClauseLeaf / the coordinator / the prover's Gate I.
-    const clauseLeaf = keccak256(
-        keccak256(
-            encodePacked(["bytes32", "bytes32"], [clauseKey, keccak256(stringToHex(CLAUSE_DATA))]),
-        ),
-    );
+    // The process design the harness registers, and the registered agreement
+    // the provenance leaf names beside it.
+    const PROCESS_DESIGN = keccak256(stringToHex("batch-e2e-process-design"));
+    const agreement: Agreement = {
+        version: "a1",
+        buyer: buyerAccount.address,
+        seller: sellerAccount.address,
+        clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
+        provenance: { agreementHash: keccak256(stringToHex("batch-e2e-agreement")), processDesignHash: PROCESS_DESIGN },
+    };
+    const checkoutHash = computeCheckoutHash(agreement);
+    // The clause leaf's proof under that root: the attestation carries it.
+    const clauseProof = buildSignedClauseInclusionProof(agreement, clauseKey).proof;
 
     beforeAll(async () => {
-        // ── Deploy the stack; register the clause the usage claim counts ──
+        // ── Deploy the stack; register the process design the usage claim counts under ──
 
-        const stack = await deployBatchStack(publicClient, deployerWallet, {
-            specJson,
-            clauseKey,
-        });
+        const stack = await deployBatchStack(publicClient, deployerWallet, PROCESS_DESIGN);
         tokenAddress = stack.tokenAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
         usageCounterAddress = stack.usageCounterAddress;
@@ -291,8 +294,8 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
     it("full batch lifecycle: commit + attest land in a batch, then resolve pays out", async () => {
         // ── 1. Build commitment ─────────────────────────────────
-        // The single-clause agreement: checkoutHash IS the clause
-        // leaf, so the attestation's inclusion proof is empty.
+        // The first order of its process: its agreement carries the clause and
+        // the provenance leaf, so the attestation proves the clause's leaf.
 
         const domain = buildDomain(31337, batchVerifierAddress);
         const { commitment, typedData } = buildCommitment(
@@ -304,7 +307,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                 token: tokenAddress,
                 payment: PAYMENT,
                 runningTotal: PAYMENT,
-                checkoutHash: clauseLeaf,
+                checkoutHash,
                 salt: 42n,
                 commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
             },
@@ -334,7 +337,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const clauseDataHash = keccak256(stringToHex(CLAUSE_DATA));
         const attestTyped = batchAttestationTypedData(
             "seller",
-            { target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: [] },
+            { target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: clauseProof },
             31337,
             batchVerifierAddress,
         );
@@ -349,7 +352,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             contentRef,
             sellerSig: attestSig,
             clauseDataHash,
-            inclusionProof: [],
+            inclusionProof: clauseProof,
         });
         expect(typeof attestResult.id).toBe("number");
 
@@ -479,32 +482,16 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         );
         expect(typeof resolveResult.id).toBe("number");
 
-        // ── 5b. Claim the RPGF usage for the process this batch resolves ──
+        // ── 5b. Claim the usage of the process this batch resolves ──
         // Claims apply against the batch's POST-state, so a claim for an order
-        // resolved by this very batch is credited by it. The clause-or-assembly set and
-        // the exclusion list are asked of the CHAIN, never assumed.
-        const agreement: Agreement = {
-            version: "a1",
-            buyer: buyerAccount.address,
-            seller: sellerAccount.address,
-            clauses: [
-                {
-                    clause: clauseKey,
-                    data: JSON.parse(CLAUSE_DATA),
-                },
-            ],
-        };
-        // The SDK's checkout hash must equal the leaf this test signed by hand;
-        // if it did not, the inclusion proof below would be proving a different
-        // agreement than the one on chain.
-        expect(computeCheckoutHash(agreement)).toBe(clauseLeaf);
-
+        // resolved by this very batch is counted by it. The order is its
+        // process's first, so its claim names the process design through the
+        // provenance leaf, proved under the signed checkoutHash.
         const claimContext = await fetchUsageClaimContext(publicClient, usageCounterAddress);
-        const claims = buildUsageClaims(commitment, agreement, claimContext);
-        expect(claims).toHaveLength(1);
-        expect(claims[0].clause_or_process).toBe(clauseKey);
+        const claim = buildUsageClaim(commitment, agreement, claimContext);
+        expect(claim.provenance?.process_design_hash).toBe(PROCESS_DESIGN);
 
-        const submitted = await secondClient.submitUsageClaim(claims[0]);
+        const submitted = await secondClient.submitUsageClaim(claim);
         expect(submitted.pending).toBe(1);
 
         // The second relay settles it: its first batch, on the state it
@@ -520,10 +507,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             address: usageCounterAddress,
             abi: USAGE_COUNTER_ABI,
             functionName: "accrualOf",
-            args: [USAGE_KIND_CLAUSE, clauseKey, 0],
+            args: [PROCESS_DESIGN, 0],
         })) as readonly [bigint, bigint, bigint];
 
-        expect(tally[0], "one use: the one seller of the one resolved process").toBe(1n);
+        expect(tally[0], "one use: the one resolved process").toBe(1n);
         expect(tally[1], "one distinct staked seller").toBe(1n);
         expect(tally[2], "and it is scored").toBeGreaterThan(0n);
 
@@ -532,7 +519,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             address: usageCounterAddress,
             abi: USAGE_COUNTER_ABI,
             functionName: "scoreOf",
-            args: [USAGE_KIND_CLAUSE, clauseKey, 0],
+            args: [PROCESS_DESIGN, 0],
         })) as bigint;
         expect(score).toBe(tally[2]);
 
@@ -653,7 +640,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                     token: tokenAddress,
                     payment: PAYMENT,
                     runningTotal: PAYMENT,
-                    checkoutHash: clauseLeaf,
+                    checkoutHash,
                     salt: 43n,
                     commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
                 },
@@ -721,9 +708,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                     submitterKey: relay.privateKey,
                     env: {
                         USAGE_COUNTER_ADDRESS: relay.usageCounterAddress,
-                        CLAUSE_REGISTRY_ADDRESS: relay.registries.clauses,
-                        PROCESS_REGISTRY_ADDRESS: relay.registries.assemblies,
-                        AGREEMENT_REGISTRY_ADDRESS: relay.registries.agreements,
+                        PROCESS_REGISTRY_ADDRESS: relay.registries.processDesigns,
                         MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
                         BATCH_INTERVAL_SECS: "2",
                     },

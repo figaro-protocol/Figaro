@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
-import {MockClauseOrAssemblyStake} from "test/helpers/MockClauseOrAssemblyStake.sol";
+import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {FigaroBatchVerifier} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {IUsageCounter} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
@@ -68,16 +68,8 @@ contract BatchVerifierNeverRegistersTest is Test {
         uint64[] memory periods = new uint64[](1);
         periods[0] = PERIOD_END;
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        UsageCounter counter = new UsageCounter(
-            address(core),
-            address(members),
-            address(clauses),
-            address(assemblies),
-            address(agreements),
-            predicted,
-            1,
-            periods
-        );
+        UsageCounter counter =
+            new UsageCounter(address(core), address(members), address(assemblies), predicted, 1, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         assertEq(address(verifier), predicted, "verifier address prediction");
 
