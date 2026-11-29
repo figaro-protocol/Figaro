@@ -59,7 +59,7 @@ export interface DocumentRow { label: string; ref: ValueRef }
 export interface DocumentLayout {
     /** Genre id, e.g. "commercial-invoice", "bill-of-lading". */
     genre: string;
-    /** Human title, e.g. "Commercial invoice (EN 16931 core)". */
+    /** Human title, e.g. "Commercial invoice (EN 16931-1:2017 core)". */
     title: string;
     /** One document per order, or one per seller (the process's orders grouped by seller). */
     scope: "order" | "seller";

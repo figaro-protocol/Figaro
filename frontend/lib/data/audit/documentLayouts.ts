@@ -23,12 +23,15 @@
 import type { DocumentLayout } from "@/lib/data/audit/documentProjection";
 
 /** Commercial invoice, EN 16931 core — one per SELLER (BG-4 single supplier). The
- *  interpretive VAT class is jurisdiction/graph-supplied and absent from the core.
+ *  edition is EN 16931-1:2017: the business-term and group identifiers below (BT-, BG-)
+ *  were taken from it. EN 16931-1:2026 replaces that edition and adds terms; these
+ *  identifiers have not been read against it, so the title names the edition it holds.
+ *  The interpretive VAT class is jurisdiction/graph-supplied and absent from the core.
  *  Applies wherever a clause whose spec marks priced lines was committed; its currency
  *  is the commitment's token, never a clause's. */
 const COMMERCIAL_INVOICE: DocumentLayout = {
     genre: "commercial-invoice",
-    title: "Commercial invoice (EN 16931 core)",
+    title: "Commercial invoice (EN 16931-1:2017 core)",
     scope: "seller",
     appliesWhen: { hasPricedLines: true },
     header: [
