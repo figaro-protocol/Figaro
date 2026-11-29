@@ -19,7 +19,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "Tokenomics — Figaro",
     description:
-        "The florin: a unit two strangers can converge on when they share no other. One billion, minted once, closed by a one-way latch. 600 million is reserved for designers, drawn in fixed period budgets in proportion to how much processes use their clauses, agreements and assemblies. The rest is held openly: 300 million the DAO treasury, 70 million the founder, 30 million supporters. The page also places the florin among the units a trade can be denominated in.",
+        "The florin: a unit two strangers can converge on when they share no other. One billion, minted once, closed by a one-way latch. 600 million is reserved for the designers of process designs, minted against counted use of their designs over half-year periods, with what a period does not allocate rolling into the next. The rest is held openly: 300 million the DAO treasury, 70 million the founder, 30 million supporters. The page also places the florin among the units a trade can be denominated in.",
 });
 
 export default function Tokenomics() {
@@ -29,7 +29,7 @@ export default function Tokenomics() {
                 title="One billion florins, and where every one of them sits."
                 lead={
                     <>
-                        The florin is the protocol&apos;s own token: a unit two strangers can converge on when they share no other. One billion is the cap, written into the token contract itself, and the ability to add a minter was given up in the same run that used it &mdash; nothing more will ever be created. Nine tenths point at the people who extend the network: 600 million reserved for whoever writes the clauses and composes the assemblies real trade reaches for, 300 million held by the DAO. The remaining tenth is held openly &mdash; 70 million the founder, 30 million supporters &mdash; and stated here rather than left to be found. Nothing on this page is sold, priced, or promised: no florin earns yield, no florin is taken from anyone, and no florin votes on anyone&apos;s trade.
+                        The florin is the protocol&apos;s own token: a unit two strangers can converge on when they share no other. One billion is the cap, written into the token contract itself, and the ability to add a minter was given up in the same run that used it &mdash; nothing more will ever be created. Nine tenths point at the people who extend the network: 600 million reserved for whoever designs the process designs real trade runs, 300 million held by the DAO. The remaining tenth is held openly &mdash; 70 million the founder, 30 million supporters &mdash; and stated here rather than left to be found. Nothing on this page is sold, priced, or promised: no florin earns yield, no florin is taken from anyone, and no florin votes on anyone&apos;s trade.
                     </>
                 }
             />
@@ -77,10 +77,10 @@ export default function Tokenomics() {
                                 <td className="py-2">The treasury, spent by human judgment. Genesis mint, operational from the first block.</td>
                             </tr>
                             <tr>
-                                <td className="py-2 pr-4">Clause, agreement and assembly designers</td>
+                                <td className="py-2 pr-4">Designers of process designs</td>
                                 <td className="py-2 pr-4">60%</td>
                                 <td className="py-2 pr-4">600,000,000</td>
-                                <td className="py-2">A reserve, not a holding: minted only against counted use of the work, over nine annual periods.</td>
+                                <td className="py-2">A reserve, not a holding: minted only against counted use of process designs, over half-year periods whose budgets are scheduled for the first eighteen.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -99,15 +99,15 @@ export default function Tokenomics() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Each year's budget is fixed in advance, at one of three rising levels.">
+            <MarketingSection title="The first eighteen budgets are fixed in advance, at three rising levels.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The largest budgets fall in the later years, against the longest record of use. The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds &mdash; nine annual periods at three rising levels, ending after the ninth. Funding the network before there is evidence to measure is the treasury&apos;s job, not the counter&apos;s. The schedule itself, and how a share is worked out from a period&apos;s usage &mdash; the same rule for every clause, every agreement and every assembly, no weights, no categories, no per-wallet cap, and nothing taken from anyone to fund it &mdash; is set out on <Link href="/rpgf" className="text-ink-heading hover:underline">Designer Rewards</Link>, which owns that mechanism; it is not restated here.
+                    The largest budgets fall in the later periods, against the longest history of use. The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds &mdash; half-year periods, the first eighteen with budgets at three rising levels, and what a period does not allocate rolling into the next. Funding the network before there is evidence to measure is the treasury&apos;s job, not the counter&apos;s. The schedule itself, and how a share is worked out from a period&apos;s usage &mdash; the same rule for every process design, no weights, no categories, no per-wallet cap, and nothing taken from anyone to fund it; a clause and an agreement earn nothing from the reserve &mdash; is set out on <Link href="/rpgf" className="text-ink-heading hover:underline">Designer Rewards</Link>, which owns that mechanism; it is not restated here.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Two limits belong beside the schedule. The pool is fixed, so a wallet manufacturing usage dilutes everyone&apos;s share and inflates nothing &mdash; it can never mint a florin that was not already reserved. And the budgets end: after the ninth period nothing renews them &mdash; by design.
+                    Two limits belong beside the schedule. The reserve is fixed, so a wallet manufacturing usage can never mint a florin that was not already reserved; while a period shares its budget it dilutes everyone&apos;s share, and while the ceiling per unit of score binds it draws on what would otherwise roll into later periods. And the budgets end: after the eighteenth period no new budget opens, and the periods that follow allocate only what rolled into them &mdash; by design.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    That end is the shape of a bootstrap, not the lifespan of the commons. The reserve exists to get the shared graphs built while they are still too thin to pay for themselves; by the late tranches, a designer&apos;s real income is the market their work carries &mdash; the assemblies adopted, the data sold, the trade resolved through their terms. What continues past year nine continues on its own legs: the DAO&apos;s treasury has no clock and spends by judgment for as long as it lasts, donations arrive whenever anyone cares to make one, and nothing stops anyone &mdash; the DAO included &mdash; from standing up a successor rewards program of their own design, funded however they choose. What the treasury is for, how it earns, and how it ends is <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>. The protocol is open, and this program holds no franchise on rewarding the work built above it.
+                    That end is the shape of a bootstrap, not the lifespan of the commons. The reserve exists to get the shared graphs built while they are still too thin to pay for themselves; by the late tranches, a designer&apos;s real income is the market their work carries &mdash; the assemblies adopted, the data sold, the trade resolved through their terms. What continues past the scheduled budgets continues on its own legs: the DAO&apos;s treasury has no clock and spends by judgment for as long as it lasts, donations arrive whenever anyone cares to make one, and nothing stops anyone &mdash; the DAO included &mdash; from standing up a successor rewards program of their own design, funded however they choose. What the treasury is for, how it earns, and how it ends is <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>. The protocol is open, and this program holds no franchise on rewarding the work built above it.
                 </p>
             </MarketingSection>
 

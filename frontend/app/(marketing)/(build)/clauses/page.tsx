@@ -166,7 +166,7 @@ buildOrderAgreement(buyer, seller, { [clauseKey]: {} }, specs);
 
             <MarketingSection title="Add your own." bottomPad="wide">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    Anyone who meets those requirements can register a clause. No permission, no gatekeeper. A registered clause that gets used earns its designer a share of the designer rewards, which follow real use alone; see <Link href="/rpgf" className="underline">Designer Rewards</Link>.
+                    Anyone who meets those requirements can register a clause. No permission, no gatekeeper. A registered clause earns nothing from the designer rewards, which go to the designers of the process designs that resolved processes run from; see <Link href="/rpgf" className="underline">Designer Rewards</Link>.
                 </p>
                 <CtaLink href="/clauses/register" className="mt-5" data-testid="cta-register-clause">
                     Register a clause

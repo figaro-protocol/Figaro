@@ -15,10 +15,10 @@ export type RpgfValueLoopFigureProps = BaseFigureProps;
 // appreciation aligns, it is never promised — keep step/caption text at or
 // below that strength. Public derivation: /papers/substrate-broadening-rpgf.
 const STEPS = [
-    { title: "Stake ETH to register", detail: "clauses, agreements and assemblies go live" },
-    { title: "Real trade uses them", detail: "resolved trades carry your work" },
-    { title: "Every trade pays gas in ETH", detail: "demand for the currency you staked" },
-    { title: "Your work earns florins", detail: "rewarded by how much it is used" },
+    { title: "Stake the chain's own token", detail: "a process design goes live" },
+    { title: "Real trade runs it", detail: "resolved processes carry your design" },
+    { title: "Gas is paid in that token", detail: "demand for the currency you staked" },
+    { title: "Your design earns florins", detail: "rewarded by how much it is used" },
 ] as const;
 
 const BOX_W = 230;
@@ -49,16 +49,16 @@ export function RpgfValueLoopFigure({
             title="The registration stake's value loop"
             desc={
                 <>
-                    Four steps in a closed loop: stake ETH to register, real trade
-                    uses your clauses, agreements and assemblies, every trade pays gas in ETH,
-                    and your work is rewarded in florins by how much it is
-                    used.
+                    Four steps in a closed loop: stake the chain&apos;s own token to
+                    register a process design, real trade runs it, every trade pays gas in
+                    that same token, and your design is rewarded in florins by how much it
+                    is used. A clause or an agreement earns nothing from the reserve.
                 </>
             }
             caption={
                 <>
                     The registration stake is a value loop, not a fee: the same real
-                    trade that pays your work drives demand for the currency you staked.
+                    trade that runs your design drives demand for the currency you staked.
                     The full derivation is in{" "}
                     <Link href="/papers/substrate-broadening-rpgf" className="underline hover:no-underline">
                         the RPGF paper
