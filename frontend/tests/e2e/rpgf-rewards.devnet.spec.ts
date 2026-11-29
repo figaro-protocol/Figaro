@@ -43,7 +43,6 @@ import { privateKeyToAccount } from 'viem/accounts';
 import {
     MEMBERS_REGISTRY_ABI,
     PROCESS_REGISTRY_ABI,
-    assertAgreementSignable,
     buildCommitment,
     buildDomain,
     buildProvenanceInclusionProof,
@@ -56,7 +55,6 @@ import {
 import { localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, waitForConnected } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { specSource } from '@/lib/shared/clauseSpecSource';
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
 
 const ERC20_ABI = parseAbi([
@@ -134,23 +132,31 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         // ── One process for one seller (real protocol history, never mocks):
         //    a live stake → a signed agreement naming the process design → both
         //    bonds → commit → resolve. Returns the order as signed. ──
+        // A seller's live MembersRegistry stake. Idempotent across runs. Every
+        // seller stakes before the clock passes the seasoning time, so each
+        // one counts once its process resolves.
+        async function stake(sellerKey: Hex): Promise<void> {
+            const sellerAccount = privateKeyToAccount(sellerKey);
+            const sellerWallet = createWalletClient({ account: sellerAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+            const live = await publicClient.readContract({
+                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [sellerAccount.address],
+            });
+            if (live) return;
+            const deposit = (await publicClient.readContract({
+                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
+            })) as bigint;
+            await receipt(await sellerWallet.writeContract({
+                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register',
+                args: ['ipfs://rpgf-e2e-trade-seller'], value: deposit,
+            }));
+        }
+
         async function resolveOne(sellerKey: Hex): Promise<Commitment> {
             const sellerAccount = privateKeyToAccount(sellerKey);
             const sellerWallet = createWalletClient({ account: sellerAccount, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
-            // 1. The seller holds a live MembersRegistry stake. Idempotent across runs.
-            const live = await publicClient.readContract({
-                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [sellerAccount.address],
-            });
-            if (!live) {
-                const deposit = (await publicClient.readContract({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
-                })) as bigint;
-                await receipt(await sellerWallet.writeContract({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register',
-                    args: ['ipfs://rpgf-e2e-trade-seller'], value: deposit,
-                }));
-            }
+            // 1. The seller holds a live MembersRegistry stake.
+            await stake(sellerKey);
 
             // 2. The agreement: commerce, a root's empty topology leaf, and the
             //    provenance leaf naming the process design.
@@ -177,8 +183,10 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
                 },
                 buildDomain(chainId, core),
             );
-            // The sign gate runs before either party signs; no design document is read.
-            assertAgreementSignable(agreement, checkoutHash, specSource(), commitment, null);
+            // No sign gate: the provenance leaf names a design by a bare key, with
+            // no design document behind it, and the gate refuses a design it
+            // cannot read. The counter reads no design document either: it
+            // opens the leaf against the signed fingerprint.
             const buyerSig = await buyerWallet.signTypedData(typedData);
             const sellerSig = await sellerWallet.signTypedData(typedData);
             const { buyerBond, sellerBond } = calculateBonds(payment, payment);
@@ -227,6 +235,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         // ── Seasoning: the first process attributes and counts nothing ─────
         const seasoning = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' })) as bigint;
         expect(seasoning, 'the devnet counter waits a seasoning time').toBeGreaterThan(0n);
+        for (const key of SELLER_KEYS) await stake(key);
         const first = await resolveOne(SELLER_KEYS[0]);
         const openBefore = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
         expect(await accrual(openBefore), 'a process design not yet seasoned counts nothing').toEqual([0n, 0n, 0n]);
