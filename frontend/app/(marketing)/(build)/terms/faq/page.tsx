@@ -105,7 +105,7 @@ export default function Faq() {
                     A fixed reserve of florins rewards designers in proportion to real use, and nothing else. No category, no weight, no vote.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Only a process design earns; a clause and an agreement earn nothing from the reserve. A process design&apos;s score in a period counts the resolved processes run from it and the distinct seasoned, staked sellers counted behind them. The formula and its floor are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
+                    Only a process design earns; a clause and an agreement earn nothing from the reserve. A process design&apos;s score in a period counts the resolved processes whose first order names it and the distinct seasoned, staked sellers counted behind them. The formula and its floor are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     Accrual runs in half-year periods, 256 in all. A closed period rewards once, by score, when you claim it on <Link href="/rewards" className="text-ink-heading font-medium hover:underline">Rewards</Link>. The scheduled budgets end with the eighteenth period: no new budget opens after it, what a period does not allocate rolls into the next, and a closed period stays claimable.

@@ -42,9 +42,6 @@
     },
     "registrations": {
         "default": "founder",
-        "byClause": {
-            "figaro-commerce": "daoVault"
-        },
         "assemblies": {
             "aerial-survey": "founder",
             "aerial-survey-open-data": "founder",
