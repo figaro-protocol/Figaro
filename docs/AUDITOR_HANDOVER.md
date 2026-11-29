@@ -401,12 +401,14 @@ and the statement text, never a line number), in either direction:
 | Medium | reentrancy-no-eth (1) | `settleBatch` writes `stateRoot` after calling `UsageCounter` | `nonReentrant`; the callee is fixed at construction, accepts only this caller and calls nothing back; the try/catch keeps its revert from unwinding the token legs |
 | Medium | unused-return (2) | `bindings` tuple reads in `UsageCounter._refusal` and `RpgfMinter._isDesigner` | Reads the fields it needs |
 
-`cargo audit` sets five advisories aside in `prover/.cargo/audit.toml`, each
+`cargo audit` sets six advisories aside in `prover/.cargo/audit.toml`, each
 because no release of the crate's dependents takes the fixed version; the file
 names each one's path and reason: RUSTSEC-2026-0344 (`ruzstd`), -0387
 (`crypto-bigint`, compiled into the guest through SP1's patched `ecdsa`, where
 execution is proven and holds no secret), -0391, -0398 and -0403 (`zstd`,
-`zstd-safe`, outside the guest's graph).
+`zstd-safe`, outside the guest's graph), and -0620 (`curve25519-dalek`, on the
+host only through `sp1-curves`, whose AVX-512 backend compiles only under a
+nightly compiler the host does not use).
 
 ## Reading list
 

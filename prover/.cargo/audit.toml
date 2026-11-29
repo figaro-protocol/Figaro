@@ -23,6 +23,16 @@ ignore = [
     # signing key is the exposure, and the entry is revisited at every SP1
     # release.
     "RUSTSEC-2026-0387",
+    # curve25519-dalek 4.1.3, an arithmetic bug in scalar multiplication on its
+    # AVX-512 backend (fixed at 5.1.0). It reaches the relay and the proving
+    # harness through sp1-curves, which requires ^4.1.3 at every release to
+    # date (6.10.0 the newest), so no dependent takes 5.x. The backend compiles
+    # only under a nightly compiler (`#[cfg(nightly)]` in its backend module);
+    # the host builds with the pinned stable toolchain (prover/rust-toolchain.toml)
+    # and the nightly fuzz build does not compile the crate. The guest does
+    # not compile it (`cargo tree -p figaro-prover` has no curve25519-dalek).
+    # Revisited at every SP1 release.
+    "RUSTSEC-2026-0620",
     # zstd 0.13.3, data from an abandoned stream leaking into the next on a
     # reused context (fixed at 0.14.3), and zstd-safe 7.x, uninitialized memory
     # on a failed legacy-frame decompression and a Vec length set past its
