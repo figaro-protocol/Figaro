@@ -18,7 +18,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "The DAO — Figaro",
     description:
-        "Three hundred million florins, granted once and spent by human judgment: what the treasury is for, the three ways it can spend, why its clauses earn nothing from the designers' reserve, and why it is allowed to run out.",
+        "Three hundred million florins, granted once and spent by human judgment: what the treasury is for, the three ways it can spend, why a clause earns nothing from the designers' reserve, and why it is allowed to run out.",
 });
 
 export default function Dao() {
@@ -54,9 +54,9 @@ export default function Dao() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Its clauses earn nothing from the reserve, and neither does anyone's.">
+            <MarketingSection title="A clause earns nothing from the reserve, the treasury's or anyone's.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The registration plan of each network names the treasury as the designer of record of <code>figaro-commerce</code>, the clause that commits an order&apos;s line items. A clause and a registered agreement earn nothing from the designers&apos; reserve, whoever registered them: the counter counts only process designs, and a resolved process is one use of the one process design its first order names.
+                    The registration plan of each network gives every reference clause, agreement and process design to the founder&apos;s wallet; the treasury is the designer of record of what it registers itself. A clause and a registered agreement earn nothing from the designers&apos; reserve, whoever registered them: the counter counts only process designs, and a resolved process is one use of the one process design its first order names.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Nothing about that is privileged. A trade&apos;s payment moves whole from the buyer to the seller, and the reward comes from the reserve set aside at genesis; no weight tilts the counter. A wallet that registers a process design &mdash; one of the treasury&apos;s included &mdash; is scored on the same terms as every other designer&apos;s, and the format fixes no designer&apos;s share. No parameter sizes that share, and there is nobody to lobby about it.

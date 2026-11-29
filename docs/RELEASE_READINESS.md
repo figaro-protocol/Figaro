@@ -354,12 +354,11 @@ deploy environment before the export is uploaded.
 
 ### Task 13: Genesis Registration Ownership
 
-The rule: the DAO treasury vault is the designer of record for
-`figaro-commerce` only (`deployments/<chainId>.expected.json`
-§ registrations.byClause) and, after genesis, any clause it develops and
-registers; every
-other reference clause and every reference assembly is registered by the founder's
-wallet, from the founder's own balance; each member profile is registered by its
+The rule: every reference clause, every reference agreement and every
+reference assembly is registered by the founder's wallet, from the founder's
+own balance (`deployments/<chainId>.expected.json` § registrations: the
+`default`, with no clause given to another wallet); after genesis the DAO is
+the designer of record of what it develops and registers itself; each member profile is registered by its
 own wallet — the founder direct as a buyer-side member, the DAO under its
 EIP-7702-delegated operator EOA, never the vault address (Task 9). Registrar = designer of record; for a process design, the one the 600M reserve rewards
 (`RpgfMinter._isDesigner(design, account)` reads `ProcessRegistry.bindings(design).registeredBy`,
@@ -430,9 +429,9 @@ the code, the guest key and the gateway. The list below is the procedure around 
 - `AttestationCoordinator.core` == the deployed `FigaroCore` address.
 - After genesis clause registration (`frontend/scripts/populate-clauses.mjs` — NOT
   run by the deploy script, and its signer falls back to the anvil test key when
-  `REGISTRAR_PRIVATE_KEY` is unset): `ClauseRegistry` `registeredBy` for the
-  `figaro-commerce` key == `DAO_WALLET`, as the registration plan names it;
-  nothing else enforces it. After the reference process designs are registered,
+  `REGISTRAR_PRIVATE_KEY` is unset): `ClauseRegistry` `registeredBy` for every
+  reference clause key == the founder's wallet, as the registration plan names
+  it; nothing else enforces it. After the reference process designs are registered,
   `ProcessRegistry` `registeredBy` for each == the founder's wallet, the
   designer of record the reserve rewards.
 - `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` `.registrationDeposit` == 0.05 ETH (NOT the devnet `0.001 ether` / `0` placeholders). Every one is immutable and cannot be corrected after deploy.
