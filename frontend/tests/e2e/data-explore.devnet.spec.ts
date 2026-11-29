@@ -111,6 +111,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
+    BATCH_VERIFIER_ABI,
     CLAUSE_REGISTRY_ABI,
     PROVENANCE_LEAF_KEY,
     USAGE_COUNTER_ABI,
@@ -1032,64 +1033,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
     });
 
     // ── THE BATCH-UNIVERSE LEG ──────────────────────────────────────────────
-    const BATCH_VERIFIER_ABI = [
-        { type: 'function', name: 'stateRoot', stateMutability: 'view', inputs: [], outputs: [{ type: 'bytes32' }] },
-        {
-            type: 'function', name: 'settleBatch', stateMutability: 'nonpayable',
-            inputs: [
-                { name: 'proof', type: 'bytes' },
-                { name: 'publicValues', type: 'bytes' },
-                {
-                    name: 'positions', type: 'tuple[]', components: [
-                        { name: 'token', type: 'address' }, { name: 'user', type: 'address' },
-                        { name: 'deposit', type: 'uint256' }, { name: 'payout', type: 'uint256' },
-                    ],
-                },
-                {
-                    name: 'events', type: 'tuple', components: [
-                        {
-                            name: 'attestations', type: 'tuple[]', components: [
-                                { name: 'orderHash', type: 'bytes32' }, { name: 'processId', type: 'bytes32' },
-                                { name: 'attester', type: 'address' }, { name: 'clauseId', type: 'bytes32' },
-                                { name: 'stage', type: 'uint8' }, { name: 'contentRef', type: 'bytes32' },
-                            ],
-                        },
-                    ],
-                },
-                {
-                    name: 'usage', type: 'tuple', components: [
-                        { name: 'period', type: 'uint8' }, { name: 'provenanceLeaf', type: 'bytes32' },
-                        {
-                            name: 'uses', type: 'tuple[]', components: [
-                                { name: 'clauseOrProcess', type: 'bytes32' }, { name: 'kind', type: 'uint8' },
-                                { name: 'processId', type: 'bytes32' }, { name: 'seller', type: 'address' },
-                            ],
-                        },
-                    ],
-                },
-                { name: 'operations', type: 'bytes' },
-            ],
-            outputs: [],
-        },
-        {
-            type: 'event', name: 'BatchSettled', inputs: [
-                { name: 'batchId', type: 'uint64', indexed: true },
-                { name: 'prevStateRoot', type: 'bytes32', indexed: true },
-                { name: 'newStateRoot', type: 'bytes32', indexed: true },
-                { name: 'positionCount', type: 'uint256', indexed: false },
-            ],
-        },
-        // The verifier's refusals, so a revert here is named in the failure
-        // and never reads "for an unknown reason".
-        { type: 'error', name: 'StateRootMismatch', inputs: [{ name: 'expected', type: 'bytes32' }, { name: 'actual', type: 'bytes32' }] },
-        { type: 'error', name: 'ChainIdMismatch', inputs: [{ name: 'expected', type: 'uint64' }, { name: 'actual', type: 'uint64' }] },
-        { type: 'error', name: 'VerifyingContractMismatch', inputs: [{ name: 'expected', type: 'address' }, { name: 'actual', type: 'address' }] },
-        { type: 'error', name: 'PositionHashMismatch', inputs: [] },
-        { type: 'error', name: 'AttestationHashMismatch', inputs: [] },
-        { type: 'error', name: 'UsageAccrualHashMismatch', inputs: [] },
-        { type: 'error', name: 'BatchTimestampOutOfRange', inputs: [{ name: 'committed', type: 'uint64' }, { name: 'current', type: 'uint64' }] },
-        { type: 'error', name: 'PublicValuesLengthMismatch', inputs: [{ name: 'expected', type: 'uint256' }, { name: 'actual', type: 'uint256' }] },
-    ] as const;
+    // The verifier's ABI is the SDK's, with every error it compiles, so a
+    // revert is named in the failure and never reads "for an unknown reason".
 
     test('the batch-universe leg — one mock-verified settleBatch, and the overlay row folds both universes by ADDRESS', async ({ page }) => {
         const config = readLocalDeploymentConfig();
