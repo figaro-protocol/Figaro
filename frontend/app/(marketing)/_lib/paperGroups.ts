@@ -291,7 +291,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "Substrate-Broadening Retroactive Public-Goods Funding",
                 href: "/papers/substrate-broadening-rpgf",
-                summary: "How a fixed reserve of florins rewards the designers of clauses, agreements, and assemblies after the fact: a fixed run of periods with rising budgets, usage counted on chain as it happens, breadth over volume, and Sybil resistance from a two-sided live stake.",
+                summary: "How a fixed reserve of florins rewards the designers of process designs after the fact: half-year periods with rising scheduled budgets and rollover, usage counted on chain after each process closes, breadth over volume, a ceiling per unit of score that sets itself, and Sybil resistance from a two-sided live, seasoned stake.",
                 keywords: ["retroactive public goods funding", "mechanism design", "resource allocation", "verified usage accounting", "permissionless counting", "deterministic allocation", "clause design", "assembly design", "coordination protocols"],
                 industries: ["Tokens and treasuries", "Builders"],
             },

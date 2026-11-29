@@ -95,7 +95,7 @@ const FRAMES: { line: string; fact: string }[] = [
     },
     {
         line: "Designers are rewarded by use, so they bring their own communities.",
-        fact: "Figaro gives users nothing for joining; it rewards designers. Once a trade closes, each term and each design it used counts once toward its designer, who is rewarded in florins, the protocol's own token, by how much they are used. So designers build their own communities and bring their own buyers and sellers, often around a token of their own whose holders capture that economy's value.",
+        fact: "Figaro gives users nothing for joining; it rewards designers. Once a process closes, it counts as one use of the one process design its first order names. The designers of process designs are rewarded in florins, the protocol's own token, by how much they are used. So designers build their own communities and bring their own buyers and sellers, often around a token of their own whose holders capture that economy's value.",
     },
 ];
 

@@ -55,7 +55,7 @@ export default function WorkingGroups() {
                         .
                     </li>
                     <li>
-                        <span className="text-ink-heading font-medium">Build.</span> Clauses, agreements and assemblies the network uses earn{" "}
+                        <span className="text-ink-heading font-medium">Build.</span> Process designs the network uses earn{" "}
                         <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>, in proportion to use.
                     </li>
                 </ol>

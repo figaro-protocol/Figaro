@@ -227,7 +227,7 @@ assemblyHashOf({ ...assembly, name: "Anything" }) === h;  // true`}</code></pre>
                 </p>
                 <RegistryCountLink family="assemblies" />
                 <p className="text-sm text-ink-body leading-relaxed mt-6">
-                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved trades run through an assembly, its designer of record draws a share of the florins reserved for designers. The formula, the schedule, and the two conditions it carries are on <Link href="/rpgf" className="underline">Designer Rewards</Link>.
+                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved trades run through an assembly, its designer of record draws a share of the florins reserved for designers. The formula, the schedule, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer Rewards</Link>.
                 </p>
             </MarketingSection>
 
