@@ -171,9 +171,10 @@ export function periodFromDeployScript(file) {
     const src = fs.readFileSync(path.resolve(root, file), "utf8");
     const units = { days: 86_400n, weeks: 604_800n, hours: 3_600n };
     const m =
-        src.match(/uint64\s+(?:(?:internal|private|public)\s+)?constant\s+PERIOD\s*=\s*([0-9_]+)\s*(days|weeks|hours)\s*;/) ??
+        src.match(/uint64\s+(?:(?:internal|private|public)\s+)?constant\s+PERIOD\s*=\s*([0-9_]+)\s*(days|weeks|hours)\s*(?:\/\s*([0-9_]+)\s*)?;/) ??
         src.match(/periods\[i\]\s*=[^;]*\*\s*([0-9_]+)\s*(days|weeks|hours)\s*\)\s*;/);
-    if (m) return BigInt(m[1].replace(/_/g, "")) * units[m[2]];
+    // `365 days / 2`: a divisor, when the script states one, divides the length.
+    if (m) return (BigInt(m[1].replace(/_/g, "")) * units[m[2]]) / BigInt((m[3] ?? "1").replace(/_/g, ""));
     for (const [, base] of src.matchAll(/^import\s+\{[^}]*\}\s+from\s+"(\.\/[^"]+\.s\.sol)"\s*;/gm)) {
         try {
             return periodFromDeployScript(path.join(path.dirname(file), base));
