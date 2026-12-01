@@ -12,7 +12,7 @@
  * `--project` filter (Playwright's own matching: case-insensitive, `*`
  * wildcards; no filter selects every project), narrowed by any file filters
  * to the projects that own a matching spec. Every other project
- * (`devnet-standalone`, `mobile`, `smoke`, `stranger`, `sepolia`) and a run
+ * (`devnet-standalone`, `mobile`, `stranger`, `sepolia`) and a run
  * against Sepolia (`E2E_CHAIN=sepolia`) pass through silently.
  */
 import fs from 'fs';
