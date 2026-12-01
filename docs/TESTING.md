@@ -241,19 +241,22 @@ drives the deployed Sepolia SwapRouter02 (`deployments/11155111.json`
 built the documented way (the SDK's `SWAP_ROUTER_02_ABI` shape), proving the
 allowance-pull composition end to end.
 
-## Halmos (`test/`) — 5 harness files, 37 properties
+## Halmos (`test/`) — 5 harness files, 39 properties
 
 Each harness carries one `check_reach_*` property: it sends, by a low-level call, the
 commit, withdrawal, count or release its other properties rely on, and asserts that the
 call succeeds and changes the state. Halmos counts a reverting path as no
 counterexample, so without it a property whose every path reverted would hold
 vacuously. The reachability checks, the rewritten Core conservation and buyer-dominance
-properties, and the rewritten `HalmosUsageCounter` routes compile; they have not run
-under Halmos.
+properties, and the rewritten `HalmosUsageCounter` routes compile. Only the Core
+harness has run under Halmos, before its premises were stated, in the Halmos job of
+pull request 407: two counterexamples, neither reproduced by a concrete run of its
+payment (`VERIFICATION_MAP.md` § 9 says why); the job stopped after that pass, so the
+other harnesses have not run.
 
 | Harness | Properties | Key invariants |
 |---|---|---|
-| `HalmosFigaroCore.t.sol` | 8 | Token conservation as a property of the Core (its gain is exactly the parties' loss, and a funded third wallet that approved it loses nothing), bond amounts, resolution payouts, status transitions, buyer dominance (any caller but the buyer refused with `NotProcessBuyer`, the buyer's call accepted), monotonicity, and `check_reach_aCommitSucceeds` |
+| `HalmosFigaroCore.t.sol` | 10 | Token conservation as a property of the Core (its gain is exactly the parties' loss, and a funded third wallet that approved it loses nothing), bond amounts, resolution payouts, status transitions, buyer dominance (any caller but the buyer refused with `NotProcessBuyer`, the buyer's call accepted), monotonicity, `check_reach_aCommitSucceeds`, and two bounds: a high-`s` signature refused with `ECDSAInvalidSignatureS` (`check_aHighSSignatureIsRefused`), a bond above the balance refused (`check_aBondAboveTheBalanceIsRefused`). The commits run under two premises Halmos leaves open and the EVM gives: the parties are key wallets distinct from the contracts and the third wallet, and signatures are low-`s` |
 | `HalmosMembersRegistry.t.sol` | 9 | The stake mechanics the designer-reward Sybil bound assumes: solvency, no stake recycling, de-surfacing at request, `liveSince` the stake's own start, the counter reads that gate, and `check_reach_aWithdrawalSucceedsOnceItsCooldownElapses` |
 | `HalmosUsageCounter.t.sol` | 10 | The accrual arithmetic above the stake gate: direct-path monotonicity, `check_eachSellerOfAProcessIsOneCount`, `check_aUseCountsTheSameOnEitherRoute`, `check_thePeriodTotalIsTheSumOfTheTallies`, the open period by arithmetic, a wrong period rejected, isolation across process designs, `check_anAttributionIsWrittenOnceAndNeverChanges`, `check_seasoningReadAtTheCount`, and `check_reach_aUseCountsOnEitherRoute`. The direct route is `recordUse` itself, over a one-leaf provenance tree and a Core stand-in that reports every order resolved. Each one's statement: `VERIFICATION_MAP.md` § "9) Halmos symbolic testing — current posture". |
 | `HalmosRpgfMinter.t.sol` | 2 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally; `check_reach_aPeriodWithUseReleasesTheRule` |
