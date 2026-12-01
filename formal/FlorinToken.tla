@@ -146,15 +146,18 @@ Inv_DeployerCannotMintAfterRenounce ==
 \* No minter mints more than their cap
 Inv_MinterCap == \A m \in Minters : minterMinted[m] <= minterCaps[m]
 
-\* No minter cap exceeds MAX_SUPPLY. Implied by
-\* Inv_RegisteredCapsWithinMaxSupply; kept as the per-minter statement.
+\* No minter cap exceeds MAX_SUPPLY. COROLLARY, not counted as an invariant:
+\* implied by Inv_RegisteredCapsWithinMaxSupply (the caps sum to at most
+\* MAX_SUPPLY) together with Inv_NonNegative (each cap is at least 0).
 Inv_CapBelowMaxSupply == \A m \in Minters : minterCaps[m] <= MAX_SUPPLY
 
 \* Total supply equals the sum of all minters' minted amounts (covers ALL minters)
 Inv_SupplyEqualsSumMinted ==
   totalSupply = SumSet(minterMinted, Minters)
 
-\* All state variables are non-negative
+\* All state variables are non-negative. Counted: the model has no TypeOK,
+\* so it follows from the guards alone (Transfer's subtraction is guarded and
+\* every other update adds), and it catches that guard dropped.
 Inv_NonNegative ==
   /\ totalSupply >= 0
   /\ \A m \in Minters : minterCaps[m] >= 0
@@ -163,7 +166,8 @@ Inv_NonNegative ==
   /\ deployerMintedAtRenounce >= 0
   /\ \A r \in Recipients : balances[r] >= 0
 
-\* Zero address receives no tokens
+\* Zero address receives no tokens. Counted: it follows from the guards
+\* `to # "0x0"` of Mint and Transfer, and catches either dropped.
 Inv_NoMintToZero == balances["0x0"] = 0
 
 \* Balances sum to total supply (excludes zero address, which holds nothing)
