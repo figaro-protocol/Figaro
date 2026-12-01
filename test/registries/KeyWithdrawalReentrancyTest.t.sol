@@ -13,7 +13,7 @@ contract ReenteringRegistrant {
     bytes32 public key;
     uint256 public innerCalls;
     bool public innerSucceeded;
-    bytes4 public innerSelector;
+    bytes public innerRevertData;
 
     constructor(KeyRegistry registry_) {
         registry = registry_;
@@ -32,7 +32,7 @@ contract ReenteringRegistrant {
         innerCalls++;
         (bool ok, bytes memory ret) = address(registry).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, key)));
         innerSucceeded = ok;
-        if (ret.length >= 4) innerSelector = bytes4(ret);
+        if (!ok) innerRevertData = ret;
     }
 }
 
@@ -51,6 +51,11 @@ contract KeyBurner {
 ///         even to a registrant that calls back from inside the transfer: the
 ///         withdrawn flag is set before the transfer. A second registrant's
 ///         stake sits in the registry throughout, as what a drain would take.
+///         `KeyRegistry` carries no reentrancy guard; the flag is what refuses
+///         the inner call. The control is the outer call: the same bytes,
+///         `withdrawDeposit(KIND, key)`, from the same registrant, succeed and
+///         pay one stake, so the inner call differs from it only in finding the
+///         flag set, and its revert data is `AlreadyWithdrawn()` and nothing else.
 contract KeyWithdrawalReentrancyTest is Test {
     uint256 internal constant STAKE = 0.01 ether;
     bytes32 internal constant KIND = keccak256("a kind");
@@ -77,7 +82,11 @@ contract KeyWithdrawalReentrancyTest is Test {
 
         assertEq(attacker.innerCalls(), 1, "the receive hook ran once");
         assertFalse(attacker.innerSucceeded(), "the call from inside the transfer is refused");
-        assertEq(attacker.innerSelector(), KeyRegistry.AlreadyWithdrawn.selector, "refused as already withdrawn");
+        assertEq(
+            attacker.innerRevertData(),
+            abi.encodeWithSelector(KeyRegistry.AlreadyWithdrawn.selector),
+            "refused as already withdrawn, and for nothing else"
+        );
         assertEq(address(attacker).balance, STAKE, "the registrant holds one stake");
         assertEq(address(registry).balance, STAKE, "the other registrant's stake stays in the registry");
 

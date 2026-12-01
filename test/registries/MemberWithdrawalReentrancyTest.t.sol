@@ -15,7 +15,7 @@ contract ReenteringMember {
     uint256 public innerCalls;
     bool public registerSucceeded;
     bool public withdrawSucceeded;
-    bytes4 public withdrawSelector;
+    bytes public withdrawRevertData;
 
     constructor(MembersRegistry registry_, bool reenterRegister_) {
         registry = registry_;
@@ -43,7 +43,7 @@ contract ReenteringMember {
         }
         (bool ok, bytes memory ret) = address(registry).call(abi.encodeCall(MembersRegistry.withdraw, ()));
         withdrawSucceeded = ok;
-        if (ret.length >= 4) withdrawSelector = bytes4(ret);
+        if (!ok) withdrawRevertData = ret;
     }
 }
 
@@ -51,7 +51,12 @@ contract ReenteringMember {
 ///         member that calls back from inside the transfer. It clears
 ///         `pendingDeposit` and `releaseAt` before it sends the stake; these
 ///         tests hold that order. A second member's stake sits in the registry
-///         throughout, as what a drain would take.
+///         throughout, as what a drain would take. `MembersRegistry` carries no
+///         reentrancy guard; the cleared state is what refuses the inner call.
+///         The control is the outer call: the same bytes, `withdraw()`, from
+///         the same member, succeed and pay one stake, so the inner call differs
+///         from it only in finding nothing pending, and its revert data is
+///         `NothingPending()` and nothing else.
 contract MemberWithdrawalReentrancyTest is Test {
     uint256 internal constant STAKE = 0.01 ether;
     uint256 internal constant COOLDOWN = 1 days;
@@ -85,7 +90,11 @@ contract MemberWithdrawalReentrancyTest is Test {
 
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
         assertFalse(member.withdrawSucceeded(), "the withdraw from inside the transfer is refused");
-        assertEq(member.withdrawSelector(), MembersRegistry.NothingPending.selector, "refused as nothing pending");
+        assertEq(
+            member.withdrawRevertData(),
+            abi.encodeWithSelector(MembersRegistry.NothingPending.selector),
+            "refused as nothing pending, and for nothing else"
+        );
         assertEq(address(member).balance, STAKE, "the member holds one stake");
         assertEq(address(registry).balance, STAKE, "the other member's stake stays in the registry");
         assertEq(registry.pendingDeposit(address(member)), 0, "nothing pending");
@@ -111,7 +120,11 @@ contract MemberWithdrawalReentrancyTest is Test {
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
         assertTrue(member.registerSucceeded(), "the registration from inside the transfer is taken");
         assertFalse(member.withdrawSucceeded(), "the withdraw after it is refused");
-        assertEq(member.withdrawSelector(), MembersRegistry.NothingPending.selector, "refused as nothing pending");
+        assertEq(
+            member.withdrawRevertData(),
+            abi.encodeWithSelector(MembersRegistry.NothingPending.selector),
+            "refused as nothing pending, and for nothing else"
+        );
         assertTrue(registry.registered(address(member)), "the member is registered again");
         assertEq(address(member).balance, 0, "the stake received went into the new registration");
         assertEq(address(registry).balance, 2 * STAKE, "the registry holds the new stake and the other member's");

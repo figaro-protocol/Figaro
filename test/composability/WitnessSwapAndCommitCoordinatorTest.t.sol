@@ -520,9 +520,12 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
     // ── No call re-enters while a swap is under way ──────────────
 
     /// @notice The input token is the party's choice, so its code runs inside
-    ///         `swapAndCommit`. A token that calls `swapAndCommit` again while
-    ///         Permit2 pulls it is refused by the guard, by the guard's own
-    ///         error, and the order it was funding still commits.
+    ///         `swapAndCommit`. A token that calls `swapAndCommit` again, with
+    ///         the same arguments, while Permit2 pulls it is refused by the
+    ///         guard, by the guard's own error and nothing else, and the order
+    ///         it was funding still commits. The control: the same call, sent
+    ///         by the same token outside any token movement, commits the order,
+    ///         so nothing but the guard refuses it inside the pull.
     function test_AnInputTokenThatCallsBackIsRefusedByTheGuard() public {
         MockReentrantToken hostile = new MockReentrantToken();
         MockERC20 input = MockERC20(address(hostile));
@@ -535,15 +538,22 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, input, 2 * P, BUYER_KEY);
 
         hostile.arm(address(coord), abi.encodeCall(coord.swapAndCommit, (c, bSig, sSig, leg, _disabled())));
+
+        uint256 snapshot = vm.snapshotState();
+        (bool controlOk,) = hostile.replay();
+        assertTrue(controlOk, "control: the same call, from the same token, commits outside the guard");
+        assertEq(bond.balanceOf(address(core)), 4 * P, "control: the order committed with both bonds");
+        vm.revertToState(snapshot);
+
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
 
         assertTrue(hostile.reentryAttempted(), "the token called back");
-        assertTrue(hostile.reentryBlocked(), "the call back was refused");
+        assertTrue(hostile.reentryReverted(), "the call back reverted");
         assertEq(
-            hostile.reentryRevertSelector(),
-            ReentrancyGuard.ReentrancyGuardReentrantCall.selector,
-            "refused by the guard, by its own error"
+            hostile.reentryRevertData(),
+            abi.encodeWithSelector(ReentrancyGuard.ReentrancyGuardReentrantCall.selector),
+            "refused by the guard, by its own error and nothing else"
         );
         assertEq(bond.balanceOf(address(core)), 4 * P, "the order committed once, with both bonds");
         assertEq(hostile.balanceOf(address(coord)), 0, "the coordinator holds none of the input");

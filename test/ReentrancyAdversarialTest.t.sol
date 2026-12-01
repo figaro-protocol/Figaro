@@ -15,13 +15,32 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
+/// @title BuyerWalletForwarder — the buyer's wallet code, called back by the bond token
+/// @notice Etched at the buyer's address, as code an EIP-7702 delegation
+///         installs, so a call the token makes through it reaches the Core
+///         with the buyer as `msg.sender`. It hands back the target's answer or
+///         its revert data unchanged.
+contract BuyerWalletForwarder {
+    function forward(address target, bytes calldata data) external returns (bytes memory) {
+        (bool ok, bytes memory ret) = target.call(data);
+        if (!ok) {
+            assembly {
+                revert(add(ret, 0x20), mload(ret))
+            }
+        }
+        return ret;
+    }
+}
+
 /// @title ReentrancyAdversarialTest — a malicious denomination token tries to
 ///        re-enter FigaroCore and the batch verifier during a token movement.
-/// @notice FigaroCore's and the verifier's `nonReentrant` guards are load-bearing
-///         but were adversarially untested: no test ever handed the protocol a
-///         token that calls back mid-transfer. This does exactly that, and
-///         asserts the guard fires (the nested call reverts) while the outer
-///         resolution still completes with correct balances.
+/// @notice Each test arms `MockReentrantToken` with a call that is well formed:
+///         `replay` first sends the same bytes from the token, outside any
+///         token movement, under a state snapshot, and the call succeeds. The
+///         test then lets the token send it from inside a transfer of the
+///         guarded function and asserts that it reverted with the guard's own
+///         error, `ReentrancyGuardReentrantCall()`, and nothing else, while the
+///         outer call still completes with correct balances.
 contract ReentrancyAdversarialTest is Test {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -48,9 +67,39 @@ contract ReentrancyAdversarialTest is Test {
         token.approve(address(core), type(uint256).max);
     }
 
+    // ── The control and the guard's verdict ──────────────────────────────
+
+    /// @dev Before the outer call runs: the armed call, sent by the token
+    ///      outside any token movement, succeeds, so its arguments, the
+    ///      approvals and the state it needs are all in order. The state is
+    ///      then put back, the token still armed.
+    function _assertArmedCallSucceedsOutsideTheGuard() internal {
+        uint256 snapshot = vm.snapshotState();
+        (bool ok,) = token.replay();
+        assertTrue(ok, "control: the same call, from the same caller, succeeds outside the guard");
+        vm.revertToState(snapshot);
+    }
+
+    /// @dev After the outer call: the token sent the armed call from inside a
+    ///      transfer, and it reverted with the guard's own error and no other
+    ///      data. Any other cause of a revert fails the comparison.
+    function _assertRefusedByTheGuard() internal view {
+        assertTrue(token.reentryAttempted(), "the token must have attempted re-entry");
+        assertTrue(token.reentryReverted(), "the call from inside the transfer reverted");
+        assertEq(
+            token.reentryRevertData(),
+            abi.encodeWithSelector(ReentrancyGuard.ReentrancyGuardReentrantCall.selector),
+            "it reverted with the guard's own error, and nothing else"
+        );
+    }
+
     // ── Signing helpers (FigaroCore EIP-712) ─────────────────────────────
 
     function _root(uint256 payment) internal view returns (CommitmentTypes.Commitment memory) {
+        return _root(payment, 1);
+    }
+
+    function _root(uint256 payment, uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
         return CommitmentTypes.Commitment({
             processId: bytes32(0),
             buyer: buyer,
@@ -59,7 +108,7 @@ contract ReentrancyAdversarialTest is Test {
             payment: payment,
             runningTotal: payment,
             checkoutHash: keccak256("reentry-agreement"),
-            salt: 1,
+            salt: salt,
             commitDeadline: block.timestamp + 1 hours
         });
     }
@@ -73,28 +122,37 @@ contract ReentrancyAdversarialTest is Test {
         bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
         bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
 
-        // Arm the token to re-enter commit() with the SAME (would-be valid)
-        // args during the buyer-bond pull. A working guard makes the nested
-        // commit revert (ReentrancyGuardReentrantCall); the token records that.
-        token.arm(address(core), abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
+        // The inner call is a second root order both parties signed (another
+        // salt), so nothing the outer commit writes refuses it: any wallet may
+        // send it, and both parties hold the balance and the approval. Only the
+        // guard stands between it and a commit inside the buyer-bond pull.
+        CommitmentTypes.Commitment memory inner = _root(50 ether, 2);
+        token.arm(
+            address(core),
+            abi.encodeCall(
+                core.commit,
+                (
+                    inner,
+                    SigningTestHelper.signCommitment(address(core), inner, BUYER_KEY),
+                    SigningTestHelper.signCommitment(address(core), inner, SELLER_KEY)
+                )
+            )
+        );
+        _assertArmedCallSucceedsOutsideTheGuard();
 
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 sellerBefore = token.balanceOf(seller);
 
         core.commit(c, buyerSig, sellerSig);
 
-        assertTrue(token.reentryAttempted(), "the token must have attempted re-entry");
-        assertTrue(token.reentryBlocked(), "the nonReentrant guard must block the nested commit");
-        assertEq(
-            token.reentryRevertSelector(),
-            ReentrancyGuard.ReentrancyGuardReentrantCall.selector,
-            "the nested commit reverted on the guard itself, not on a later check"
-        );
+        _assertRefusedByTheGuard();
 
         // The outer commit still completed correctly, exactly once: buyer bonds
-        // 2×payment, seller bonds 2×runningTotal — no double-pull.
+        // 2×payment, seller bonds 2×runningTotal — no double-pull, and the
+        // inner order was never committed.
         assertEq(buyerBefore - token.balanceOf(buyer), 100 ether, "buyer bonds 2x payment, once");
         assertEq(sellerBefore - token.balanceOf(seller), 100 ether, "seller bonds 2x cumulative, once");
+        assertEq(token.balanceOf(address(core)), 200 ether, "the Core holds one order's bonds");
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -112,9 +170,19 @@ contract ReentrancyAdversarialTest is Test {
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
         commitments[0] = c;
 
-        // Arm the token to re-enter resolveProcess during the first payout
-        // transfer. The nested resolve must be blocked by the guard.
-        token.arm(address(core), abi.encodeCall(core.resolveProcess, (processId, commitments)));
+        // The buyer's wallet carries code that forwards a call, so the token
+        // reaches the Core as the buyer, the one sender `resolveProcess`
+        // accepts. Arm the token to re-enter resolveProcess, with the same
+        // arguments, through it during the first payout transfer.
+        vm.etch(buyer, address(new BuyerWalletForwarder()).code);
+        token.arm(
+            buyer,
+            abi.encodeCall(
+                BuyerWalletForwarder.forward,
+                (address(core), abi.encodeCall(core.resolveProcess, (processId, commitments)))
+            )
+        );
+        _assertArmedCallSucceedsOutsideTheGuard();
 
         uint256 sellerBefore = token.balanceOf(seller);
         uint256 buyerBefore = token.balanceOf(buyer);
@@ -122,13 +190,7 @@ contract ReentrancyAdversarialTest is Test {
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
-        assertTrue(token.reentryAttempted(), "the token must have attempted re-entry");
-        assertTrue(token.reentryBlocked(), "the nonReentrant guard must block the nested resolve");
-        assertEq(
-            token.reentryRevertSelector(),
-            ReentrancyGuard.ReentrancyGuardReentrantCall.selector,
-            "the nested resolve reverted on the guard itself, not on a later check"
-        );
+        _assertRefusedByTheGuard();
 
         // Payouts are exactly once: seller 2×cum + payment = 150, buyer 50.
         assertEq(token.balanceOf(seller) - sellerBefore, 150 ether, "seller paid once");
@@ -193,19 +255,16 @@ contract ReentrancyAdversarialTest is Test {
         FigaroBatchVerifier.BatchUsageData memory usage;
         usage.uses = new IUsageCounter.BatchUse[](0);
 
-        // Arm the token to re-enter settleBatch during the payout push.
+        // Arm the token to re-enter settleBatch, with the same arguments,
+        // during the payout push. The state root moves only after the push,
+        // so without the guard the same proven batch would land twice.
         token.arm(address(verifier), abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, usage, hex"")));
+        _assertArmedCallSucceedsOutsideTheGuard();
 
         uint256 sellerBefore = token.balanceOf(seller);
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
-        assertTrue(token.reentryAttempted(), "the token must have attempted re-entry");
-        assertTrue(token.reentryBlocked(), "the nonReentrant guard must block the nested settleBatch");
-        assertEq(
-            token.reentryRevertSelector(),
-            ReentrancyGuard.ReentrancyGuardReentrantCall.selector,
-            "the nested settleBatch reverted on the guard itself, not on a later check"
-        );
+        _assertRefusedByTheGuard();
 
         // The outer resolution paid the seller exactly once and advanced state.
         assertEq(token.balanceOf(seller) - sellerBefore, 10 ether, "seller paid once");
