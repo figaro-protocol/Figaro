@@ -25,6 +25,7 @@ import {
 import type { Hex } from "../src/types.js";
 import { validateContent } from "../src/clauses/index.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { narrow } from "./narrow.js";
 
 const ROOT = path.join(__dirname, "../..");
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8")) as object;
@@ -64,7 +65,7 @@ describe("the written reference leaves its denomination pin unfilled", () => {
         const spec = SPECS.get(keyOf("figaro-utility-token"))!;
         const unfilled = validateContent({}, spec);
         expect(unfilled.ok).toBe(false);
-        if (!unfilled.ok) expect(unfilled.errors.map((e) => e.message).join(" ")).toMatch(/required/);
+        expect(narrow(unfilled, "ok", false).errors.map((e) => e.message).join(" ")).toMatch(/required/);
         expect(validateContent({ currency: TOKEN }, spec).ok).toBe(true);
     });
 });

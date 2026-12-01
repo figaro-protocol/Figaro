@@ -454,8 +454,9 @@ describe("every write site — one simulate → send → verify", () => {
             const caught = await invokeCaught(call);
             expect(caught).toBeInstanceOf(Error);
             const text = (caught as Error).message;
-            if (typeof message === "string") expect(text).toBe(message);
-            else expect(text).toMatch(message);
+            // A string is the whole message; a pattern matches it.
+            const pattern = typeof message === "string" ? new RegExp(`^${message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : message;
+            expect(text).toMatch(pattern);
             expect(w.write).not.toHaveBeenCalled();
         });
     }

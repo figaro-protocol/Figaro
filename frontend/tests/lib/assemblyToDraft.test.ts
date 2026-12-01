@@ -13,6 +13,7 @@ import {
     assemblyToDraft,
     parseAssemblyJson,
 } from "@/lib/designer/assemblyToDraft";
+import { narrow } from "../support/narrow";
 
 /** A two-order assembly over the loaded commerce key, the second following the first. */
 const authoredOf = () => ({
@@ -39,7 +40,7 @@ describe("parseAssemblyJson", () => {
     it("rejects text that is not JSON", () => {
         const r = parseAssemblyJson("not json {");
         expect(r.ok).toBe(false);
-        if (!r.ok) expect(r.error).toMatch(/valid JSON/);
+        expect(narrow(r, "ok", false).error).toMatch(/valid JSON/);
     });
 
     it("rejects JSON that is not a assembly-shaped object", () => {
@@ -52,7 +53,7 @@ describe("parseAssemblyJson", () => {
     it("rejects an agreement missing its id, agreement hash or clauses map", () => {
         const r = parseAssemblyJson(JSON.stringify({ agreements: [{ id: "agreement-0" }] }));
         expect(r.ok).toBe(false);
-        if (!r.ok) expect(r.error).toMatch(/agreementHash/);
+        expect(narrow(r, "ok", false).error).toMatch(/agreementHash/);
     });
 
     it("rejects a clause named by anything but its key — a name is no identity", () => {
@@ -60,7 +61,7 @@ describe("parseAssemblyJson", () => {
         const entry = { ...assembly.agreements[0], clauses: { "figaro-commerce": {} } };
         const r = parseAssemblyJson(JSON.stringify({ agreements: [entry] }));
         expect(r.ok).toBe(false);
-        if (!r.ok) expect(r.error).toMatch(/clause key/);
+        expect(narrow(r, "ok", false).error).toMatch(/clause key/);
         const terms = parseAssemblyJson(JSON.stringify({ ...assembly, assemblyClauses: { "some-term": {} } }));
         expect(terms.ok).toBe(false);
     });
@@ -69,13 +70,12 @@ describe("parseAssemblyJson", () => {
         const { assembly, agreements } = hydrateAuthored(authoredOf());
         const bare = parseAssemblyJson(JSON.stringify(assembly));
         expect(bare.ok).toBe(true);
-        if (bare.ok) {
-            expect(bare.assembly.agreements).toHaveLength(2);
-            expect(bare.agreements).toEqual({});
-        }
+        const parsedBare = narrow(bare, "ok", true);
+        expect(parsedBare.assembly.agreements).toHaveLength(2);
+        expect(parsedBare.agreements).toEqual({});
         const bundle = parseAssemblyJson(canonicalize({ assembly, agreements }));
         expect(bundle.ok).toBe(true);
-        if (bundle.ok) expect(Object.keys(bundle.agreements)).toEqual(Object.keys(agreements));
+        expect(Object.keys(narrow(bundle, "ok", true).agreements)).toEqual(Object.keys(agreements));
     });
 });
 

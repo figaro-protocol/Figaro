@@ -30,6 +30,17 @@ with each workflow run's own arguments. The `test-selection` job of
 `develop`, with no paths filter. Foundry and cargo compile every test in the
 tree, so no file there falls out of a run.
 
+**No test that cannot fail.** ESLint reads every Vitest file of `sdk/` and
+`frontend/` and every Playwright file under `frontend/tests/e2e/`
+(`npm run eslint:tests` in each package; the configs are `sdk/eslint.config.mjs`
+and `frontend/eslint.config.mjs`, with `@vitest/eslint-plugin` and
+`eslint-plugin-playwright`). It refuses a case with no assertion, an expect
+inside a branch, an expect never awaited or never called, a focused case, a
+commented-out case, two cases with one title, and a Playwright call never
+awaited. A test helper counts as an assertion only when the config names it,
+and the config names only helpers that call `expect` themselves. The `sdk-ci`
+and `frontend-ci` workflows run it as the step "Lint the test files".
+
 ## Foundry (`test/`)
 
 The test tree mirrors `src/` (`test/core/{kernel,attestation,verifier}/`, `test/registries/`, `test/rewards/`, `test/composability/`,
@@ -1183,7 +1194,7 @@ Per workflow, what it runs and when:
 - **`sdk-ci`** — push/PR, path-filtered (re-triggers on
   `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**` and
   `docs/DATA_LAYER.md`, whose event-field table `sdk/tests/abiParity.test.ts`
-  reads, too): tsc type-check,
+  reads, too): tsc type-check, the test-file lint,
   `npm test`, build, and the typedoc freshness gate — the committed API reference
   (`frontend/public/sdk-api`) must equal what typedoc emits from source. A second job runs the agent runtime's `node --test` suite
   (`ecosystem-agents/runtime/tests/`) against the SDK's build, on every push
@@ -1192,7 +1203,7 @@ Per workflow, what it runs and when:
   sandbox tests (`ecosystem-agents/runtime/tests/sandbox.test.mjs`) on a macOS runner, which ships
   `sandbox-exec`; the live model test needs a model account and runs in no
   workflow.
-- **`frontend-ci`** — push/PR, path-filtered: type-check, ESLint, Vitest
+- **`frontend-ci`** — push/PR, path-filtered: type-check, ESLint, the test-file lint, Vitest
   (+coverage), the **mobile** Playwright project, production build (its
   postbuild typesets the paper PDFs; the job installs Tectonic, pinned by
   version and checksum). The production build is the static export, built from

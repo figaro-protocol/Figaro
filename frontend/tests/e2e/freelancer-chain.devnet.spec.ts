@@ -248,8 +248,8 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             const events = await queryCommitted();
             const event = events[events.length - 1];
             expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
-            if (!processId) processId = event.args.processId as `0x${string}`;
-            else expect(event.args.processId, `${s.label} extends the SAME process`).toBe(processId);
+            processId ??= event.args.processId as `0x${string}`;
+            expect(event.args.processId, `${s.label} extends the SAME process`).toBe(processId);
             const payment = parseUnits(s.price, 18);
             expectedCumulative += payment;
             expect(event.args.payment, `${s.label}'s payment = its catalog price`).toBe(payment);
@@ -499,43 +499,52 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 await gotoAsWallet(page, s.address, '/sign?e2e=devnet');
                 await waitForConnected(page);
                 await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
-                if (expectListed) {
-                    await expect(page.getByTestId('sign-listed-prices'), `${s.label} reads its listed price beside the amount`)
-                        .toBeVisible({ timeout: 60000 });
-                    await expect(page.getByTestId(`sign-listed-price-listed-chain-${s.label}`), 'its listed price, read from its catalog')
-                        .toHaveText(expectListed.listed);
-                    await expect(page.getByTestId(`sign-listed-price-signed-chain-${s.label}`), 'the amount the buyer signed')
-                        .toHaveText(expectListed.signed);
-                } else {
-                    await expect(page.getByTestId('sign-listed-prices'), `${s.label} lists in the denomination: nothing is translated`)
-                        .toHaveCount(0);
-                }
+                // A seller that lists in another token reads its listed price
+                // beside the signed amount; one that lists in the denomination
+                // reads no translation at all.
+                await expect(page.getByTestId('sign-listed-prices'), expectListed
+                    ? `${s.label} reads its listed price beside the amount`
+                    : `${s.label} lists in the denomination: nothing is translated`)
+                    .toHaveCount(expectListed ? 1 : 0, { timeout: 60000 });
+                await expect(page.getByTestId(`sign-listed-price-listed-chain-${s.label}`), 'its listed price, read from its catalog')
+                    .toHaveText(expectListed ? [expectListed.listed] : []);
+                await expect(page.getByTestId(`sign-listed-price-signed-chain-${s.label}`), 'the amount the buyer signed')
+                    .toHaveText(expectListed ? [expectListed.signed] : []);
                 const counterSign = page.getByTestId('btn-counter-sign');
                 const approveBond = page.getByRole('button', { name: /Authorize Payment/ });
-                if (funded) {
+                /** The seller bonds through a swap from another token. */
+                const fundFromOtherToken = async () => {
                     // A seller short of the denomination (a CHAIN FACT read
                     // here, never the screen's word) has no other way through:
                     // the panel opens on its own, and until a funding token is
                     // chosen the bond authorization reads the balance as short
                     // and offers nothing — no counter-sign, no authorize step.
+                    // A seller whose bond is covered sees the panel collapsed,
+                    // and the toggle opens it.
                     const short = (await balanceOf(mockToken, s.address)) < bondAtLink;
-                    if (short) {
-                        await expect(page.getByTestId('seller-funding-toggle'), 'the balance read auto-opened the funding panel (short of the bond)')
-                            .toHaveText(/Bond from the order's token instead/, { timeout: 30000 });
-                        await expect(page.getByText(/Insufficient balance/), 'the bond authorization reads the balance as short until a funding token is chosen')
-                            .toBeVisible({ timeout: 30000 });
-                        await expect(counterSign).toHaveCount(0);
-                        await expect(approveBond).toHaveCount(0);
-                    } else {
-                        // The seller's choice: the panel is collapsed while the
-                        // bond is covered in the denomination; the toggle opens it.
-                        await expect(page.getByTestId('seller-funding-toggle')).toHaveText(/Fund bond from another token/, { timeout: 30000 });
-                        await page.getByTestId('seller-funding-toggle').click();
-                    }
+                    await expect(page.getByTestId('seller-funding-toggle'), short
+                        ? 'the balance read auto-opened the funding panel (short of the bond)'
+                        : 'the funding panel stays collapsed when the bond is covered')
+                        .toHaveText(short ? /Bond from the order's token instead/ : /Fund bond from another token/, { timeout: 30000 });
+                    // The sign page's TokenApprovalFlow reads the balance: short,
+                    // it shows "Insufficient balance" and offers neither the
+                    // authorize step nor the counter-sign; covered, it offers
+                    // one of the two (the counter-sign renders only once the
+                    // authorization is done, so never both).
+                    await expect(page.getByText(/Insufficient balance/), short
+                        ? 'the bond authorization reads the balance as short until a funding token is chosen'
+                        : 'a covered bond reads no shortfall')
+                        .toHaveCount(short ? 1 : 0, { timeout: 30000 });
+                    await expect(counterSign.or(approveBond), short
+                        ? 'short of the bond: no counter-sign, no authorize step'
+                        : 'covered: the authorize step or the counter-sign is offered')
+                        .toHaveCount(short ? 0 : 1, { timeout: 30000 });
+                    if (!short) await page.getByTestId('seller-funding-toggle').click();
                     await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
                     await page.getByTestId(`funding-token-option-${otherToken.toLowerCase()}`).click();
                     await authorizeFundingToken(page);
-                }
+                };
+                if (funded) await fundFromOtherToken();
                 // With the funding token chosen the bond is supplied at commit,
                 // so the authorization is offered whatever the balance; it
                 // auto-completes when a prior run's allowance survives.
@@ -545,7 +554,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 await expect(counterSign).toBeEnabled({ timeout: 60000 });
                 await counterSign.click();
                 await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-                if (funded) await expect(page.getByTestId('preview-swap'), 'the funding leg is surfaced in the confirm').toBeVisible();
+                await expect(page.getByTestId('preview-swap'), funded
+                    ? 'the funding leg is surfaced in the confirm'
+                    : 'an order bonded in the denomination shows no funding leg').toHaveCount(funded ? 1 : 0);
                 await page.getByTestId('preview-confirm').click();
                 await expect.poll(async () => (await queryCommitted()).length, {
                     timeout: 60000, message: `${s.label}'s countersignature lands OrderCommitted`,

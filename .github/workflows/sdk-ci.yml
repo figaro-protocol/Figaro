@@ -54,6 +54,14 @@ jobs:
               working-directory: ./sdk
               run: npm run lint
 
+            # The test files, under the rules that refuse a test which cannot
+            # fail (eslint.config.mjs): no assertion, a conditional expect, an
+            # expect never awaited or called, a focused or commented-out case,
+            # a repeated title.
+            - name: Lint the test files
+              working-directory: ./sdk
+              run: npm run eslint:tests
+
             - name: Run tests
               working-directory: ./sdk
               run: npm test -- --run

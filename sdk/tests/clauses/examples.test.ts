@@ -27,6 +27,7 @@ import courierSpecRaw from "../../../clauses/figaro-courier-process.json" with {
 import dimweightSpecRaw from "../../../clauses/figaro-dimweight.json" with { type: "json" };
 import handoffSpecRaw from "../../../clauses/figaro-handoff.json" with { type: "json" };
 import scheduleSpecRaw from "../../../clauses/figaro-schedule.json" with { type: "json" };
+import { narrow } from "../narrow.js";
 
 describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-commerce ──
@@ -153,11 +154,10 @@ describe("example clause specs — parse + validate sample content", () => {
             destination: "9q8yyk",
         }, parsed.spec);
         expect(door.ok).toBe(false);
-        if (!door.ok) {
-            expect(door.errors).toHaveLength(1);
-            expect(door.errors[0].path).toBe("$.origin");
-            expect(door.errors[0].message).toMatch(/public geohash carries at most 6 characters/);
-        }
+        const doorErrors = narrow(door, "ok", false).errors;
+        expect(doorErrors).toHaveLength(1);
+        expect(doorErrors[0].path).toBe("$.origin");
+        expect(doorErrors[0].message).toMatch(/public geohash carries at most 6 characters/);
         expect(validateContent({
             geocodeStandard: "geohash",
             origin: "u4pruy",
@@ -190,7 +190,7 @@ describe("example clause specs — parse + validate sample content", () => {
             blinding: `0x${"5a".repeat(32)}`,
         }, parsed.spec);
         expect(finer.ok).toBe(false);
-        if (!finer.ok) expect(finer.errors.map((e) => e.path)).toEqual(["$.origin"]);
+        expect(narrow(finer, "ok", false).errors.map((e) => e.path)).toEqual(["$.origin"]);
     });
 
     it.each([
@@ -203,7 +203,7 @@ describe("example clause specs — parse + validate sample content", () => {
         expect(validateContent({ geocodeStandard: standard, origin: atCap, destination: atCap }, parsed.spec).ok).toBe(true);
         const finer = validateContent({ geocodeStandard: standard, origin: atCap, destination: past }, parsed.spec);
         expect(finer.ok).toBe(false);
-        if (!finer.ok) expect(finer.errors.map((e) => e.path)).toEqual(["$.destination"]);
+        expect(narrow(finer, "ok", false).errors.map((e) => e.path)).toEqual(["$.destination"]);
         // A value that is no code of the standard has no grain to read, and is refused.
         expect(validateContent({ geocodeStandard: standard, origin: atCap, destination: "x".repeat(8) }, parsed.spec).ok).toBe(false);
     });
@@ -831,7 +831,7 @@ describe("example clause specs — parse + validate sample content", () => {
             occurredAt: "2026-08-01T10:00:00Z",
         }, parsed.spec, { stage: 1 });
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors.map((e) => e.path)).toEqual(["$.locationGeohash"]);
+        expect(narrow(result, "ok", false).errors.map((e) => e.path)).toEqual(["$.locationGeohash"]);
     });
 
     it("figaro-chain-of-custody rejects a missing scheme and an undeclared custody event", () => {

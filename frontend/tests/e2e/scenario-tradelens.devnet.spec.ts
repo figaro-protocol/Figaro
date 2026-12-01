@@ -95,7 +95,9 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
 
         // ── AUTHOR (idempotent): discover by shape; absent → the real canvas. ──
         let slug = await findTradelensAssembly();
-        if (!slug) {
+        // The canvas steps run only when the chain does not hold the design yet;
+        // the check after them runs on every run.
+        const authorTradelensAssembly = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -161,10 +163,11 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            const published = await publishOrAdoptReviewed(page, handle!);
-            slug = await findTradelensAssembly();
-            expect(slug, 'the published Tradelens assembly is discoverable by shape').toBe(published);
-        }
+            return await publishOrAdoptReviewed(page, handle!);
+        };
+        const published = slug ?? await authorTradelensAssembly();
+        slug = await findTradelensAssembly();
+        expect(slug, 'the published Tradelens assembly is discoverable by shape').toBe(published);
 
         // ── ONBOARD + BIND the six sellers (idempotent re-assert). ──
         const token = readLocalDeploymentConfig().tokenAddress!;

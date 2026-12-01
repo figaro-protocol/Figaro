@@ -26,6 +26,7 @@ import {
     buildDomain, computeCommitmentProcessId, computeOrderHash, orderToCommitment, ZERO_PROCESS_ID,
 } from "../src/commitments.js";
 import type { Address, Commitment, FigaroAddresses, Hex } from "../src/types.js";
+import { narrow } from "./narrow.js";
 
 const CORE = "0x00000000000000000000000000000000000c0e00" as Address;
 const VERIFIER = "0x0000000000000000000000000000000000ba7c00" as Address;
@@ -215,10 +216,9 @@ describe("executeAction on a batched process", () => {
         for (const action of [resolve, attest]) {
             const result = await executeAction(wallet, chainPub, BOTH, action);
             expect(result.sent).toBe("nothing");
-            if (result.sent === "nothing") {
-                expect(result.reason).toBe("batch-path-without-relay");
-                expect(result.detail).toMatch(/batch path/);
-            }
+            const nothing = narrow(result, "sent", "nothing");
+            expect(nothing.reason).toBe("batch-path-without-relay");
+            expect(nothing.detail).toMatch(/batch path/);
         }
         expect(writes).toEqual([]);
         expect(sigs).toEqual([]);

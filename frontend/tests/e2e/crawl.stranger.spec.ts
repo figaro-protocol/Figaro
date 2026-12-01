@@ -515,7 +515,7 @@ test.describe('The stranger: the blind visitor', () => {
             const answer = await context.request
                 .post(RPC_URL, { data: { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] } })
                 .then((r) => r.ok(), () => false);
-            expect(answer, `the chain the build reads (${RPC_URL}) does not answer: start it (scripts/devup.sh) before the crawl`).toBe(true);
+            if (!answer) throw new Error(`the chain the build reads (${RPC_URL}) does not answer: start it (scripts/devup.sh) before the crawl`);
         }
 
         // The census and the app's own source, both read before the crawl.

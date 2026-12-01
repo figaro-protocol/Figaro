@@ -344,13 +344,13 @@ describe("SequencerClient", () => {
             }) as typeof globalThis.fetch,
         });
         const orderHash = computeOrderHash(at.target, chainId, verifier);
+        // The buyer's typed data also names the process.
+        expect(batchAttestationTypedData("buyer", at, chainId, verifier).message)
+            .toMatchObject({ processId: computeCommitmentProcessId(at.target, chainId, verifier) });
         for (const role of ["seller", "buyer"] as const) {
             const typed = batchAttestationTypedData(role, at, chainId, verifier);
             expect(typed.domain).toEqual(buildDomain(chainId, verifier));
             expect(typed.message).toMatchObject({ orderHash, clauseId: at.clauseId, stage: at.stage, contentRef: at.contentRef });
-            if (role === "buyer") {
-                expect(typed.message).toMatchObject({ processId: computeCommitmentProcessId(at.target, chainId, verifier) });
-            }
             const signature = await party.signTypedData(typed);
             expect(await recoverTypedDataAddress({ ...typed, signature })).toBe(party.address);
             const { id } = await client.submitSignedAttestation(role, at, signature);

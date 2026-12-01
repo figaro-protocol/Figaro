@@ -155,9 +155,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // ═══ 0. SELLER — accept the funding token (idempotent) ═══════════
             const before = await latestProfile();
             const accepts = (before.doc?.acceptedTokens ?? []).some((t) => t.address.toLowerCase() === fundingToken.toLowerCase());
-            if (accepts) {
-                testInfo.annotations.push({ type: 'seller-profile', description: `already accepts ${fundingSymbol} (idempotent rerun)` });
-            } else {
+            // The profile edit runs only when the seller does not accept the
+            // token yet; the served profile is checked on every run.
+            const addFundingToken = async () => {
                 await switchTo(seller.address, '/members/edit/identity?e2e=devnet');
                 await expect(page.locator('#profile-name')).not.toHaveValue('', { timeout: 120_000 });
                 await page.getByRole('button', { name: '+ Add token' }).click();
@@ -165,11 +165,16 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
                 await expect(page.getByText(fundingSymbol, { exact: false }).last(), 'the funding token symbol resolved from chain').toBeVisible({ timeout: 60_000 });
                 await page.getByRole('button', { name: 'Save changes' }).click();
                 await expect.poll(async () => (await latestProfile()).updates, { timeout: 300_000, intervals: [5_000], message: 'MemberProfileUpdated lands' }).toBe(before.updates + 1);
-                await expect.poll(async () => {
-                    const { doc } = await latestProfile();
-                    return (doc?.acceptedTokens ?? []).some((t) => t.address.toLowerCase() === fundingToken.toLowerCase());
-                }, { timeout: 300_000, intervals: [5_000], message: 'the served profile lists the funding token' }).toBe(true);
+            };
+            if (accepts) {
+                testInfo.annotations.push({ type: 'seller-profile', description: `already accepts ${fundingSymbol} (idempotent rerun)` });
+            } else {
+                await addFundingToken();
             }
+            await expect.poll(async () => {
+                const { doc } = await latestProfile();
+                return (doc?.acceptedTokens ?? []).some((t) => t.address.toLowerCase() === fundingToken.toLowerCase());
+            }, { timeout: 300_000, intervals: [5_000], message: 'the served profile lists the funding token' }).toBe(true);
 
             // ═══ 1. BUYER — checkout with the on-ramp ═════════════════════════
             const buyerFundingBefore = await balanceOf(fundingToken, buyer.address);
@@ -198,13 +203,15 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // stays hidden while the allowance is still being read).
             const permit2 = config.permit2 as Hex;
             const allowance = () => publicClient.readContract({ address: fundingToken, abi: ERC20_ABI, functionName: 'allowance', args: [buyer.address, permit2] }) as Promise<bigint>;
-            if (await allowance() < buyerFundingBefore) {
+            const authorizeFunding = async () => {
                 const authorize = page.getByTestId('funding-authorize');
                 await authorize.waitFor({ state: 'visible', timeout: 120_000 });
                 await authorize.click();
                 await expect.poll(allowance, { timeout: 300_000, intervals: [3_000], message: 'the Permit2 allowance for the funding token lands' }).toBeGreaterThanOrEqual(buyerFundingBefore);
                 await authorize.waitFor({ state: 'hidden', timeout: 120_000 });
-            }
+            };
+            if (await allowance() < buyerFundingBefore) await authorizeFunding();
+            expect(await allowance(), 'the Permit2 allowance covers the funding').toBeGreaterThanOrEqual(buyerFundingBefore);
             const place = page.getByTestId('btn-place-order');
             await expect(place).toHaveText(/Place order/, { timeout: 60_000 });
             await place.click();

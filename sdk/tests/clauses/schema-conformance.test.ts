@@ -153,7 +153,8 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         expect(validateAgainstSchema(spec), JSON.stringify(validateAgainstSchema.errors)).toBe(accepted);
         const parsed = parseClauseSpec(spec);
         expect(parsed.ok).toBe(accepted);
-        if (parsed.ok) expect(parsed.spec.emptyAnchor).toBe(true);
+        // An accepted spec keeps the anchor; a refused one has no spec to read.
+        expect(parsed.ok ? parsed.spec.emptyAnchor : undefined).toBe(accepted ? true : undefined);
     });
 
     // A stage key has one spelling, the decimal of an integer 0..255; the

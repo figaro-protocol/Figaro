@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { validateContent } from "../../src/clauses/validate.js";
+import { narrow } from "../narrow.js";
 
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */
 const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
@@ -138,7 +139,7 @@ describe("validateContent — happy paths", () => {
         ]);
         const result = validateContent({}, spec);
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors[0].path).toBe("$.x");
+        expect(narrow(result, "ok", false).errors[0].path).toBe("$.x");
     });
 
     it("rejects unknown fields not declared in clause", () => {
@@ -147,7 +148,7 @@ describe("validateContent — happy paths", () => {
         ]);
         const result = validateContent({ x: "ok", extra: "nope" }, spec);
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors.some(e => e.message.includes("unknown field"))).toBe(true);
+        expect(narrow(result, "ok", false).errors.some(e => e.message.includes("unknown field"))).toBe(true);
     });
 
     it("uses stage override when provided", () => {
@@ -190,7 +191,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
         for (const spec of [stranger("public"), stranger()]) {
             const result = validateContent({ grid: "geohash", pickup: "dr5regw3p" }, spec);
             expect(result.ok).toBe(false);
-            if (!result.ok) expect(result.errors.map((e) => e.path)).toEqual(["$.pickup"]);
+            expect(narrow(result, "ok", false).errors.map((e) => e.path)).toEqual(["$.pickup"]);
             expect(validateContent({ grid: "geohash", pickup: "dr5reg" }, spec).ok).toBe(true);
         }
     });
@@ -227,7 +228,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
             expect(validateContent({ loc: "dr5reg" }, spec).ok).toBe(true);
             const result = validateContent({ loc: "dr5regw" }, spec);
             expect(result.ok).toBe(false);
-            if (!result.ok) expect(result.errors.map((e) => e.path)).toEqual(["$.loc"]);
+            expect(narrow(result, "ok", false).errors.map((e) => e.path)).toEqual(["$.loc"]);
         }
     });
 
@@ -250,7 +251,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
             expect(validateContent({ stops: ["dr5reg", "u4pruy"] }, spec).ok).toBe(true);
             const result = validateContent({ stops: ["dr5reg", "u4pruyd"] }, spec);
             expect(result.ok).toBe(false);
-            if (!result.ok) expect(result.errors.map((e) => e.path)).toEqual(["$.stops[1]"]);
+            expect(narrow(result, "ok", false).errors.map((e) => e.path)).toEqual(["$.stops[1]"]);
         }
         const fine = arrayOf("private");
         expect(validateContent({ stops: ["dr5regw3pzzz"], blinding: BLINDING_VALUE }, fine).ok).toBe(true);
@@ -268,10 +269,9 @@ describe("validateContent — a lone UTF-16 surrogate", () => {
         for (const text of ['{"s":"\\ud800"}', '{"s":"a\\udfffb"}', '{"s":"\\udc00\\ud800"}', '{"s":"\\ud83d"}']) {
             const result = validateContent(JSON.parse(text), spec);
             expect(result.ok, text).toBe(false);
-            if (!result.ok) {
-                expect(result.errors.map((e) => e.path)).toEqual(["$.s"]);
-                expect(result.errors[0].message).toMatch(/^string /);
-            }
+            const { errors } = narrow(result, "ok", false);
+            expect(errors.map((e) => e.path)).toEqual(["$.s"]);
+            expect(errors[0].message).toMatch(/^string /);
         }
     });
 

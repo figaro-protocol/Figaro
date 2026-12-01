@@ -119,11 +119,11 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
             await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(async () =>
-                (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
-                timeout: 60000, message: "the merchant's re-pinned profile carries the (undesignated) binding",
-            }).toBe(true);
         }
+        await expect.poll(async () =>
+            (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
+            timeout: 60000, message: "the merchant's re-pinned profile carries the (undesignated) binding",
+        }).toBe(true);
         const binding = (await memberProfileBindings(MERCHANT)).find((b) => isBindingOf(b, deliveryHash));
         expect(
             (binding?.coSellerBindings ?? []).some((cb) => cb.clauseKey.toLowerCase() === deliveryClauseKeys().courier),

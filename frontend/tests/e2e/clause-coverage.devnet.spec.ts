@@ -515,15 +515,9 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             // registry by declared scope). Everything else keeps the per-order
             // drawer leg. Derived from the registered spec, never a hardcoded
             // clause list.
-            if (clauseIsAssemblyScoped(rungKey)) {
-                const checkbox = page.getByTestId(`assembly-terms-clause-${rungKey}`);
-                await expect(
-                    checkbox,
-                    `the assembly-terms panel surfaces ${rung.clauseId} from the live registry (drawer leg)`,
-                ).toHaveCount(1, { timeout: 20000 });
-                await checkbox.check();
-                if (rung.design) await rung.design(page);
-            } else {
+            /** Opens the root order's drawer on its registry tab, checks the
+             *  clauses the rung composes first, and returns the rung's own box. */
+            const drawerCheckbox = async () => {
                 await rootNode.click();
                 await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
                 await page.getByTestId('drawer-tab-registry').click();
@@ -532,18 +526,22 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
                 for (const host of rung.composeFirst ?? []) {
                     await page.getByTestId(`drawer-registry-clause-${keyOf(host)}`).check();
                 }
-                const checkbox = rung.nestedUnder
+                return rung.nestedUnder
                     ? page
                         .getByTestId(`drawer-nested-${rung.nestedUnder}-${rungKey}`)
                         .getByTestId(`drawer-registry-clause-${rungKey}`)
                     : page.getByTestId(`drawer-registry-clause-${rungKey}`);
-                await expect(
-                    checkbox,
-                    `the drawer surfaces ${rung.clauseId} from the live registry (drawer leg)`,
-                ).toHaveCount(1, { timeout: 20000 });
-                await checkbox.check();
-                if (rung.design) await rung.design(page);
-            }
+            };
+            const assemblyScoped = clauseIsAssemblyScoped(rungKey);
+            const checkbox = assemblyScoped
+                ? page.getByTestId(`assembly-terms-clause-${rungKey}`)
+                : await drawerCheckbox();
+            await expect(
+                checkbox,
+                `the ${assemblyScoped ? 'assembly-terms panel' : 'drawer'} surfaces ${rung.clauseId} from the live registry (drawer leg)`,
+            ).toHaveCount(1, { timeout: 20000 });
+            await checkbox.check();
+            if (rung.design) await rung.design(page);
 
             await page.getByTestId('designer-name-input').fill(assemblyName);
             await page.getByTestId('designer-summary-input').fill(`Per-clause coverage rung: ${rung.clauseId}.`);
@@ -689,7 +687,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             expect(registeredSpec, `${rung.clauseId} is anchored on the list of keys under the clause kind and its pinned spec loads`).toBeTruthy();
             const declaredStages = Object.keys(registeredSpec!.stages ?? {}).map(Number);
             let witnessStage: number | null = null;
-            if (declaredStages.length > 0) {
+            const fileWitness = async () => {
                 expect(
                     rung.witness,
                     `${rung.clauseId} declares witness stages [${declaredStages.join(', ')}] — the rung MUST carry witness fills (coverage gap)`,
@@ -746,7 +744,8 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
                             e.args.stage === witnessStage
                             && (e.args.attester as string).toLowerCase() === SELLER.toLowerCase());
                 }, { timeout: 60000, message: 'the witness Attestation event lands at the declared stage' }).toBe(true);
-            }
+            };
+            if (declaredStages.length > 0) await fileWitness();
 
             // ── RE-ASSERT (derived, never enumerated): every committed clause
             //    without a declared stage-0 witness offers the generic
@@ -756,7 +755,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             //    chooser of its not-yet-re-asserted clauses; drive the target
             //    clause's row and certify ON THE WIRE, from the tx calldata
             //    the UI sent, that content === clauseData. ──
-            if (!declaredStages.includes(0)) {
+            const reassertCommittedClause = async () => {
                 const reassertBaseline = (await publicClient.getContractEvents({
                     address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
                     eventName: 'Attestation', args: { processId }, fromBlock: 0n,
@@ -827,20 +826,25 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
                 // bytes, same contentRef) — the clause leaves the chooser and
                 // the card's count falls by one; at zero the card, and its
                 // chooser with it, is gone.
-                if (reassertCountBefore > 1) {
-                    await expect(
-                        reassertRow,
-                        'the re-asserted clause leaves the chooser',
-                    ).toHaveCount(0, { timeout: 30000 });
-                    await expect(
-                        reassertOpen,
-                        'the card\'s count falls by one',
-                    ).toHaveText(`Re-assert committed clauses (${reassertCountBefore - 1})`, { timeout: 30000 });
-                } else {
-                    await expect(reassertCard, 'the last clause re-asserted retires the card').toHaveCount(0, { timeout: 30000 });
-                    await expect(chooser, 'the chooser closes with its card').toHaveCount(0);
-                }
-            }
+                const remaining = reassertCountBefore - 1;
+                await expect(
+                    reassertRow,
+                    'the re-asserted clause leaves the chooser',
+                ).toHaveCount(0, { timeout: 30000 });
+                await expect(
+                    reassertCard,
+                    remaining > 0 ? 'the card stays while clauses remain' : 'the last clause re-asserted retires the card',
+                ).toHaveCount(remaining > 0 ? 1 : 0, { timeout: 30000 });
+                await expect(
+                    reassertOpen,
+                    'the card\'s count falls by one',
+                ).toHaveText(remaining > 0 ? [`Re-assert committed clauses (${remaining})`] : [], { timeout: 30000 });
+                await expect(
+                    chooser,
+                    remaining > 0 ? 'the chooser stays open on the clauses left' : 'the chooser closes with its card',
+                ).toHaveCount(remaining > 0 ? 1 : 0);
+            };
+            if (!declaredStages.includes(0)) await reassertCommittedClause();
 
             // ── AUDIT: the target clause's committed leaf surfaces, labeled
             //    from its spec, and the merkle root over ALL leaves matches the
@@ -857,7 +861,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
                     `the audit surfaces "${text}" for ${rung.clauseId}, read from its registered spec`,
                 ).toBeVisible({ timeout: 15000 });
             }
-            if (witnessStage !== null) {
+            const auditWitnessRecord = async () => {
                 // The witness's structured values, DECODED from transaction
                 // calldata against the declared stage's fields and rendered
                 // with the spec's own labels — the read side of the loop.
@@ -872,7 +876,8 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
                         `the audit renders the witness value "${text}" through the spec's labels`,
                     ).toBeVisible({ timeout: 15000 });
                 }
-            }
+            };
+            if (witnessStage !== null) await auditWitnessRecord();
 
             // The committed tree, from the network SSoT: fetch the agreement the
             // audit resolves (IPFS, pinned), assert the target leaf's DATA, then

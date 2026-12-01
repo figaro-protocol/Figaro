@@ -52,6 +52,8 @@ const TWINS = names("assemblies").filter((f) => written(f).deployTimeCurrency !=
 /** The open design a twin doubles: `assemblies/<base>.json` when one exists,
  *  else the one agreement `agreements/<base>.json` as a single order. */
 const baseOf = (twin: string) => twin.replace(/-florin\.json$/, "");
+/** The twins whose base is a written process design; every other twin's base is one agreement. */
+const TWINS_OF_A_DESIGN = ["local-commerce-florin.json", "tradelens-florin.json"];
 
 describe("the florin-gated twins — the reference set holds them", () => {
     it("carries a twin of tradelens, of local-commerce and of each transport agreement", () => {
@@ -64,6 +66,10 @@ describe("the florin-gated twins — the reference set holds them", () => {
         ]);
     });
 
+    it("doubles a written process design for tradelens and local-commerce, and one agreement for each transport twin", () => {
+        expect(TWINS.filter((twin) => existsSync(path.join(ROOT, "assemblies", `${baseOf(twin)}.json`)))).toEqual(TWINS_OF_A_DESIGN);
+    });
+
     for (const twin of TWINS) {
         describe(twin, () => {
             const base = baseOf(twin);
@@ -74,22 +80,27 @@ describe("the florin-gated twins — the reference set holds them", () => {
                 expect((written(twin).assemblyClauses as Record<string, unknown>)["figaro-utility-token"]).toEqual({});
             });
 
-            it("composes the same agreements as its original, unchanged, and adds only the pin", () => {
-                const t = built(twin).assembly;
-                if (original) {
+            // A twin of a written process design, and a twin of one agreement,
+            // are two cases; TWINS_OF_A_DESIGN above fixes which is which.
+            if (original) {
+                it("composes the same agreements as its original, unchanged, and adds only the pin", () => {
+                    const t = built(twin).assembly;
                     const o = built(original).assembly;
                     expect(t.agreements).toEqual(o.agreements);
                     expect(t.assemblyClauses).toEqual({ ...(o.assemblyClauses ?? {}), [keyOf("figaro-utility-token")]: {} });
                     // The original stays open: it composes no pin.
                     expect(o.assemblyClauses?.[keyOf("figaro-utility-token")]).toBeUndefined();
-                } else {
+                });
+            } else {
+                it("composes its one agreement as a single order, unchanged, and adds only the pin", () => {
+                    const t = built(twin).assembly;
                     expect(t.agreements).toHaveLength(1);
                     // The one order binds the written agreement itself: the same key, the same clauses.
                     expect(t.agreements[0].agreementHash).toBe(agreementHashOf(AGREEMENTS[base]));
                     expect(t.agreements[0].follows).toEqual([]);
                     expect(t.assemblyClauses).toEqual({ [keyOf("figaro-utility-token")]: {} });
-                }
-            });
+                });
+            }
 
             it("is filled with the deployment's florin, never the deployment's token, and the florin picks its hash", () => {
                 const token = deployTimeCurrencyOf(written(twin), DEPLOYMENT, DEPLOYMENT_TOKEN);
@@ -98,8 +109,14 @@ describe("the florin-gated twins — the reference set holds them", () => {
                 expect(filled.assemblyClauses?.[keyOf("figaro-utility-token")]).toEqual({ currency: FLORIN });
                 const withOther = fillDeployTimeCurrency(built(twin).assembly, DEPLOYMENT_TOKEN, SPECS);
                 expect(processDesignHashOf(filled)).not.toBe(processDesignHashOf(withOther));
-                if (original) expect(processDesignHashOf(filled)).not.toBe(processDesignHashOf(built(original).assembly));
             });
+
+            if (original) {
+                it("filled, hashes apart from its open original", () => {
+                    const filled = fillDeployTimeCurrency(built(twin).assembly, FLORIN, SPECS);
+                    expect(processDesignHashOf(filled)).not.toBe(processDesignHashOf(built(original).assembly));
+                });
+            }
         });
     }
 });

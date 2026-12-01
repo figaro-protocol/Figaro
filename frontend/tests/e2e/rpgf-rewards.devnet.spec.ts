@@ -255,12 +255,18 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         const authorLive = await publicClient.readContract({
             address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [AUTHOR],
         });
+        // The period card names the stake a claim needs exactly when the
+        // chain says the author holds none (RewardsView reads the same
+        // `registered` the minter reads, in the read that renders the card).
+        await gotoAsWallet(page, AUTHOR, '/rewards?e2e=devnet');
+        await page.getByTestId('rewards-page').waitFor({ timeout: 30000 });
+        await waitForConnected(page);
+        await page.getByTestId(`period-card-${period}`).waitFor({ timeout: 60000 });
+        await expect(page.getByTestId(`member-stake-note-${period}`), authorLive
+            ? 'the author holds a live member stake: no note asks for one'
+            : 'the page names the live member stake a claim needs')
+            .toHaveCount(authorLive ? 0 : 1, { timeout: 60000 });
         if (!authorLive) {
-            await gotoAsWallet(page, AUTHOR, '/rewards?e2e=devnet');
-            await page.getByTestId('rewards-page').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await expect(page.getByTestId(`member-stake-note-${period}`), 'the page names the live member stake a claim needs')
-                .toBeVisible({ timeout: 60000 });
             const deposit = (await publicClient.readContract({
                 address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
             })) as bigint;

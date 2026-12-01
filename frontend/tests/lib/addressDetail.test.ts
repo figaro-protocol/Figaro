@@ -23,6 +23,7 @@ import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { verifyEcdhMessageAuth } from "@figaro-protocol/sdk/handoff";
 import { asWireMessage, recordingChannel } from "../support/recordingChannel";
+import { narrow } from "../support/narrow";
 
 // Deterministic test wallets (anvil #1 / #2) — addresses DERIVED from the
 // keys so the wallet auth in every message is real and verifiable.
@@ -100,10 +101,9 @@ describe("the private-address ceremony", () => {
         // 1-in-64 no-op that makes the message identical and the test flake).
         const blobMsg = asWireMessage(sent.find((m) => m.kind === "blob")!);
         expect(blobMsg.type).toBe("ECDH_WRAPPED_KEY");
-        if (blobMsg.type === "ECDH_WRAPPED_KEY") {
-            const flipped = blobMsg.wrappedKeyB64.slice(0, -1) + (blobMsg.wrappedKeyB64.endsWith("A") ? "B" : "A");
-            expect(await verifyEcdhMessageAuth({ ...blobMsg, wrappedKeyB64: flipped })).toBe(false);
-        }
+        const wrapped = narrow(blobMsg, "type", "ECDH_WRAPPED_KEY");
+        const flipped = wrapped.wrappedKeyB64.slice(0, -1) + (wrapped.wrappedKeyB64.endsWith("A") ? "B" : "A");
+        expect(await verifyEcdhMessageAuth({ ...wrapped, wrappedKeyB64: flipped })).toBe(false);
         // A cross-order replay of a valid message fails.
         expect(await verifyEcdhMessageAuth({ ...sellerOffer, orderId: "0x" + "cd".repeat(32) })).toBe(false);
     });

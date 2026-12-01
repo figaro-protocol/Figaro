@@ -85,11 +85,11 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
             await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(async () =>
-                (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
-                timeout: 60000, message: "the merchant's binding lands",
-            }).toBe(true);
         }
+        await expect.poll(async () =>
+            (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
+            timeout: 60000, message: "the merchant's binding lands",
+        }).toBe(true);
         const seedCourier = async (walletKey: `0x${string}`, address: Hex, name: string, price: string) => {
             const { uri: catalogURI } = await pinJSONToIPFS({
                 subjectAddress: address,

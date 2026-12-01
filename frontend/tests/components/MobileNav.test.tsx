@@ -42,15 +42,12 @@ describe("MobileNav", () => {
         openDrawer();
 
         expect(MARKETING_MAP.map((g) => g.section)).toEqual(["Participate", "Build", "Research"]);
-        for (const group of MARKETING_MAP) {
+        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
+        expect(sectionButton("Build")).toHaveAttribute("aria-current", "true");
+        for (const group of MARKETING_MAP.filter((g) => g.section !== "Build")) {
             const trigger = sectionButton(group.section);
-            if (group.section === "Build") {
-                expect(trigger).toHaveAttribute("aria-expanded", "true");
-                expect(trigger).toHaveAttribute("aria-current", "true");
-            } else {
-                expect(trigger).toHaveAttribute("aria-expanded", "false");
-                expect(trigger).not.toHaveAttribute("aria-current");
-            }
+            expect(trigger).toHaveAttribute("aria-expanded", "false");
+            expect(trigger).not.toHaveAttribute("aria-current");
         }
     });
 
@@ -74,11 +71,8 @@ describe("MobileNav", () => {
         openDrawer();
 
         const open = MARKETING_MAP.find((g) => g.section === "Build")!;
-        for (const group of MARKETING_MAP) {
-            if (group.section === "Build") {
-                expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
-                continue;
-            }
+        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
+        for (const group of MARKETING_MAP.filter((g) => g.section !== "Build")) {
             const trigger = sectionButton(group.section);
             expect(trigger).toHaveAttribute("aria-expanded", "false");
             expect(document.getElementById(trigger.getAttribute("aria-controls"))).toBeNull();

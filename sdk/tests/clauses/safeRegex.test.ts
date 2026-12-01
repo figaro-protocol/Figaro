@@ -14,6 +14,7 @@ import {
     MAX_CONTENT_PATTERN_WORK,
 } from "../../src/clauses/safeRegex.js";
 import { parseClauseSpec, validateContent } from "../../src/clauses/index.js";
+import { narrow } from "../narrow.js";
 
 /**
  * A clause's `pattern` is untrusted: anyone registers a spec. The SDK matches
@@ -46,7 +47,7 @@ describe("safeRegexTest — linear-time pattern matching", () => {
         const start = performance.now();
         const verdict = validateContent({ s: "a".repeat(100_000) + "!" }, parsed.spec);
         expect(performance.now() - start).toBeLessThan(1000);
-        if (!verdict.ok) expect(verdict.errors.map((e) => e.message)).toEqual(["string does not match pattern ^(a|a)*$"]);
+        expect(narrow(verdict, "ok", false).errors.map((e) => e.message)).toEqual(["string does not match pattern ^(a|a)*$"]);
         expect(verdict.ok).toBe(false);
     });
 
@@ -93,7 +94,7 @@ describe("safeRegexTest — linear-time pattern matching", () => {
         };
         const verdict = validateContent({ s: "abc" }, spec);
         expect(verdict.ok).toBe(false);
-        if (!verdict.ok) expect(verdict.errors.map((e) => e.message)).toEqual(["pattern ^(?=a).*$ cannot be run"]);
+        expect(narrow(verdict, "ok", false).errors.map((e) => e.message)).toEqual(["pattern ^(?=a).*$ cannot be run"]);
         const parsed = parseClauseSpec(spec);
         expect(parsed.ok).toBe(false);
     });
@@ -237,10 +238,10 @@ describe("the work budget — a long value is refused, never counted as matching
         };
         const over = validateContent({ s: "a".repeat(1025) }, spec({}));
         expect(over.ok).toBe(false);
-        if (!over.ok) expect(over.errors.map((e) => e.message)).toEqual(["string too long for pattern (?:a{31}){64}"]);
+        expect(narrow(over, "ok", false).errors.map((e) => e.message)).toEqual(["string too long for pattern (?:a{31}){64}"]);
         const capped = validateContent({ s: "a".repeat(1025) }, spec({ maxLength: 1024 }));
         expect(capped.ok).toBe(false);
-        if (!capped.ok) expect(capped.errors.map((e) => e.message)).toEqual(["string longer than maxLength 1024"]);
+        expect(narrow(capped, "ok", false).errors.map((e) => e.message)).toEqual(["string longer than maxLength 1024"]);
     });
 
     // The costliest patterns found at the size limit, each on the longest

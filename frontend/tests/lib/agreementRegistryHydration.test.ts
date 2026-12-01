@@ -53,6 +53,7 @@ import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
 import { createSyntheticRootOrder, createSyntheticSubOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { narrow } from "../support/narrow";
 
 const REGISTRANT = "0x0000000000000000000000000000000000005e11";
 
@@ -196,7 +197,7 @@ describe("the designer binds a registered agreement to one agreement and compose
             clausesByOrderId: { [base.rootId]: { [keyOf("figaro-schedule")]: {} } },
         });
         expect(review.ok).toBe(false);
-        if (!review.ok) expect(review.error).toMatch(/binds a registered agreement and also composes clauses/);
+        expect(narrow(review, "ok", false).error).toMatch(/binds a registered agreement and also composes clauses/);
     });
 
     it("binds a registered agreement that names no topology: the entry carries the canvas edges", async () => {
@@ -218,6 +219,6 @@ describe("the designer binds a registered agreement to one agreement and compose
         const base = snapshot({});
         const review = projectSnapshotForReview({ ...base, registeredByOrderId: { [base.rootId]: `0x${"6c".repeat(32)}` } });
         expect(review.ok).toBe(false);
-        if (!review.ok) expect(review.error).toMatch(/has not been read/);
+        expect(narrow(review, "ok", false).error).toMatch(/has not been read/);
     });
 });

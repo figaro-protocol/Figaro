@@ -52,8 +52,20 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         expect(clauseKeys.size, 'the registry holds clauses').toBeGreaterThan(0);
         expect(agreementHashes.size, 'the registry holds agreements').toBeGreaterThan(0);
         expect(slugs.size, 'the registry holds assemblies').toBeGreaterThan(0);
-        // The public network's genesis registers the founder's and the DAO's profiles; a bare devnet genesis registers none.
-        if (E2E_CHAIN === 'sepolia') expect(members.size, 'the registry holds members').toBeGreaterThan(0);
+        // The members with a live stake: `MembersRegistry.registered` reads the
+        // live stake, which a withdrawal request ends at once. The public
+        // network's genesis registers the founder's and the DAO's profiles; a
+        // bare devnet genesis registers none, so only the public network must
+        // hold one.
+        const liveMembers = new Set<string>();
+        for (const member of members) {
+            const live = await publicClient.readContract({
+                address: config.membersRegistry as `0x${string}`, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [member as `0x${string}`],
+            });
+            if (live) liveMembers.add(member);
+        }
+        expect(liveMembers.size, E2E_CHAIN === 'sepolia' ? 'the registry holds members with a live stake' : 'the member count is read')
+            .toBeGreaterThanOrEqual(E2E_CHAIN === 'sepolia' ? 1 : 0);
 
         // ── Clauses: the row set is the chain's; every spec resolved; every heading a real article ──
         await page.goto('/registries?family=clauses');
@@ -107,11 +119,12 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         //    line renders only once the registry read has finished, so it holds
         //    the explorer to the chain's set even where that set is empty (the
         //    devnet genesis registers no member). ──
+        // The explorer's default view is the live-stake set.
         await page.goto('/registries?family=members');
-        await expect(page.getByTestId('registry-count')).toContainText(`${members.size} of ${members.size} members`, { timeout: 60_000 });
+        await expect(page.getByTestId('registry-count')).toContainText(`${liveMembers.size} of ${liveMembers.size} members with a live stake`, { timeout: 60_000 });
         const memberRows = page.locator('li[data-testid^="member-row-"]');
         await expect.poll(async () => (await memberRows.evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace(/^member-row-/, '')))).sort(), { timeout: 60_000 })
-            .toEqual([...members].sort());
+            .toEqual([...liveMembers].sort());
         await expect(page.getByTestId('content-resolving')).toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
     });
 });

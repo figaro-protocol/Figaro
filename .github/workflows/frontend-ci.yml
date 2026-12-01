@@ -78,7 +78,14 @@ jobs:
         run: npm run knip:prod
 
       - name: Run ESLint
-        run: npm run lint
+        run: npm run lint:source
+
+      # The test files, under the rules that refuse a test which cannot fail
+      # (eslint.config.mjs): no assertion, a conditional expect, an expect
+      # never awaited or called, a focused or commented-out case, a repeated
+      # title, a Playwright call never awaited.
+      - name: Lint the test files
+        run: npm run eslint:tests
 
       - name: Run unit tests
         run: npm run test -- --run

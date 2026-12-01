@@ -261,16 +261,15 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
             (e) => !resolvedProcesses.has((e.args.processId as string).toLowerCase()),
         ).length;
         const caveat = page.getByTestId('withdraw-caveat');
-        if (foreignInFlight > 0) {
-            await expect(
-                caveat,
-                `${foreignInFlight} foreign in-flight trade(s) → the party-private caveat renders (informational, not blocking)`,
-            ).toBeVisible({ timeout: 30000 });
-            await expect(caveat).toContainText(/could not be checked/);
-            await expect(caveat).toContainText(/party-private/);
-        } else {
-            await expect(caveat, 'no unverifiable trades → no caveat').toBeHidden();
-        }
+        // The chain read above decides the one right outcome: a foreign
+        // in-flight trade renders the party-private caveat (informational, not
+        // blocking), and none renders no caveat at all.
+        const caveatCount = foreignInFlight > 0 ? 1 : 0;
+        await expect(
+            caveat.filter({ hasText: /could not be checked/ }).filter({ hasText: /party-private/ }),
+            `${foreignInFlight} foreign in-flight trade(s) → ${caveatCount} party-private caveat`,
+        ).toHaveCount(caveatCount, { timeout: 30000 });
+        await expect(caveat, 'no other caveat renders').toHaveCount(caveatCount);
 
         // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands; the registry
         //    escrow drops by exactly the deposit and the registeredBy's ETH rises by

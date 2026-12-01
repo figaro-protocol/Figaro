@@ -166,9 +166,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
                     : null;
                 alreadyBound = !!doc && doc.name === sellerName && (doc.processBindings ?? []).some((b) => isBindingOf(b, posHash));
             }
-            if (alreadyBound) {
-                testInfo.annotations.push({ type: 'wizard', description: 'skipped — member already registered and bound to pos (idempotent rerun)' });
-            } else {
+            // The onboarding wizard runs only when the seller is not yet bound;
+            // the chain facts after it are asserted on every run.
+            const runWizard = async () => {
             await switchTo(seller.address, '/members/identity?e2e=devnet');
             await expect(page.locator('#profile-name')).toBeVisible({ timeout: 60_000 });
             await page.locator('#profile-name').fill(sellerName);
@@ -182,7 +182,8 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
                 await picker.click();
             } else {
                 await page.locator('input[placeholder="0x… token address"]').first().fill(token);
-                await expect(page.locator('input[name="defaultTokenAddress"]').first(), 'the token symbol resolved from chain').toBeVisible({ timeout: 60_000 });
+                // The row's radio renders once the token symbol resolves from chain.
+                await page.locator('input[name="defaultTokenAddress"]').first().waitFor({ state: 'visible', timeout: 60_000 });
             }
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
@@ -212,6 +213,11 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await expect(page.getByText(sellerName)).toBeVisible();
             await page.getByTestId('review-confirm-publish').click();
             await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 300_000 });
+            };
+            if (alreadyBound) {
+                testInfo.annotations.push({ type: 'wizard', description: 'skipped — member already registered and bound to pos (idempotent rerun)' });
+            } else {
+                await runWizard();
             }
             // Chain fact: registered, stake held, profile URI on the registry.
             expect(await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [seller.address] }), 'MembersRegistry.registered(seller)').toBe(true);
