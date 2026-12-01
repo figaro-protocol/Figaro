@@ -79,7 +79,7 @@ export async function pin(text, name = "doc.json") {
     return `ipfs://${(await res.json()).Hash}`;
 }
 
-// The network: the four registries' events folded into one catalog.
+// The network: the two registries' events (the list of keys, by kind, and the members) folded into one catalog.
 export const ctx = new FigaroContext(pub, addresses);
 await ctx.sync();
 
@@ -136,7 +136,7 @@ export async function printDeltas(label, before) {
 
 ## 3. Find the assembly
 
-The assembly is found on the chain, not in the repository: `ProcessRegistry` emits its `processDesignHash` and `contentURI`, and `hydrate` keeps it only when the pinned document hashes to that key (`anchorProcessDesign`) and each registered agreement it binds verifies against its own key (`hydrateProcessDesign`). Selecting it by the name its designer gave it is a reader's choice; the identity is the hash.
+The assembly is found on the chain, not in the repository: the list of keys emits its `processDesignHash` and `contentURI` under `PROCESS_DESIGN_KIND`, and `hydrate` keeps it only when the pinned document hashes to that key (`anchorProcessDesign`) and each registered agreement it binds verifies against its own key (`hydrateProcessDesign`). Selecting it by the name its designer gave it is a reader's choice; the identity is the hash.
 
 ```bash
 node -e '
@@ -583,10 +583,10 @@ cast logs --from-block 0 --address "$(jq -r .figaroCore "$DEPLOYMENT_FILE")" \
 
 Six lines, each the seller's payout then the importer's.
 
-The resolve itself counts nothing for designer rewards, since `resolveProcess` calls no contract. A usage call sent after it does, and anyone may send it: `UsageCounter.recordUse` counts each seller of the resolved process once, as one use of the one process design the first order's provenance leaf names. The SDK's `recordProcessUsage` sends the first order's call, which attributes the process, then one call per other seller:
+The resolve itself counts nothing for designer rewards, since `resolveProcess` calls no contract. A usage call sent after it does, and anyone may send it: `UsageCounter.recordUse` counts each seller of the resolved process once, as one count of the one process design the first order's provenance leaf names. The SDK's `recordProcessUsage` sends the first order's call, which attributes the process, then one call per other seller:
 
 ```js title="usage.mjs"
-// usage.mjs — count the resolved process as one use of its process design, one seller at a time.
+// usage.mjs — count each seller of the resolved process for its process design, one seller at a time.
 import { readFileSync } from "node:fs";
 import { recordProcessUsage, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { addresses, pub, walletOf, BUYER } from "./figaro.mjs";
@@ -609,7 +609,7 @@ cast rpc evm_mine --rpc-url "$RPC_URL"
 node usage.mjs
 ```
 
-Now the six sellers land in `recorded`, `deferred` and `failures` are empty, and the process design's tally for the open period, `accrualOf(processDesignHash, period)`, gains one use (`c`) and six distinct sellers (`d`). Run it a third time and each call lands in `failures` (`AlreadyCounted`): a seller of a process counts once ever. No clause and no registered agreement of the composition gains a count; only process designs earn from the designers' reserve. Why the usage call follows the resolve, and what refuses it, is on [Sharp edges](/protocol/sharp-edges/) and [Designer rewards](/token/designer-rewards/).
+Now the six sellers land in `recorded`, `deferred` and `failures` are empty, and the process design's tally for the open period, `tallyOf(processDesignHash, period)`, gains six counts, one for each seller. Run it a third time and each call lands in `failures` (`AlreadyCounted`): a seller of a process counts once ever. No clause and no registered agreement of the composition gains a count; only process designs earn from the designers' reserve. Why the usage call follows the resolve, and what refuses it, is on [Sharp edges](/protocol/sharp-edges/) and [Designer rewards](/token/designer-rewards/).
 
 ## What the run shows, and what it does not
 

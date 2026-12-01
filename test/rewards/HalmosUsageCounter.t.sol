@@ -36,13 +36,10 @@ contract UsageCounterHarness is UsageCounter {
         address _members,
         address _processDesigns,
         address _batchVerifier,
-        uint64 _minSellers,
         uint64 _seasoning,
         uint64 _genesis,
         uint64 _periodLength
-    )
-        UsageCounter(_core, _members, _processDesigns, _batchVerifier, _minSellers, _seasoning, _genesis, _periodLength)
-    {}
+    ) UsageCounter(_core, _members, _processDesigns, _batchVerifier, _seasoning, _genesis, _periodLength) {}
 
     function accrue(bytes32 processDesignHash, uint8 period, bytes32 processId, address seller) external {
         (bytes32 design,) = _attribute(processId, processDesignHash);
@@ -61,12 +58,13 @@ contract UsageCounterHarness is UsageCounter {
 ///
 /// @notice Nine properties, symbolically:
 ///           1  direct accrual is monotone (check_directAccrualMonotone);
-///           2  a process is one use of its process design, and a seller of
-///              it in a later period adds nothing
-///              (check_aProcessIsOneUseOfItsProcessDesign);
+///           2  each seller of a process is one count of its process design,
+///              and a seller of it in a later period adds nothing
+///              (check_eachSellerOfAProcessIsOneCount);
 ///           3  a use counts the same on either route
 ///              (check_aUseCountsTheSameOnEitherRoute);
-///           4  `scoreOf` is the one tally (check_scoreOfIsTheOneTally);
+///           4  the period total is the sum of the tallies, one count at a
+///              time (check_thePeriodTotalIsTheSumOfTheTallies);
 ///           5  periods are arithmetic from the genesis
 ///              (check_currentPeriod_isTheElapsedTimeOverThePeriodLength);
 ///           6  a batch claiming another period is refused and touches
@@ -77,25 +75,17 @@ contract UsageCounterHarness is UsageCounter {
 ///              (check_anAttributionIsWrittenOnceAndNeverChanges);
 ///           9  seasoning is read at the count, on both stakes
 ///              (check_seasoningReadAtTheCount).
-///
-/// @dev    `_score` runs a binary search whose trip count follows the
-///         magnitude of `c · d² · 1e18`. No property here bounds it: `c` and
-///         `d` are the counter's own, incremented by 0 or 1 per use, so two
-///         or three uses keep them small. `icbrt` itself is fuzzed over the
-///         whole uint256 domain in `UsageCounterTest`.
 contract HalmosUsageCounter is Test {
     bytes32 internal constant PROVENANCE_LEAF = keccak256("figaro-agreement-provenance");
     uint64 internal constant PERIOD = 1_000_000;
 
     struct Snapshot {
-        uint64 c;
-        uint64 d;
-        uint256 score;
+        uint256 tally;
         uint256 total;
     }
 
     /// @dev One counter per check, from an empty state: genesis 0, periods
-    ///      of 1,000,000 seconds, no seasoning, the floor disabled. The clock
+    ///      of 1,000,000 seconds, no seasoning. The clock
     ///      is set inside period 0; a check that needs another instant warps
     ///      after the deploy.
     function _deploy() internal returns (UsageCounterHarness) {
@@ -105,7 +95,6 @@ contract HalmosUsageCounter is Test {
             address(new MockMemberSince()),
             address(new MockProcessDesignStake()),
             address(this),
-            1,
             0,
             0,
             PERIOD
@@ -117,8 +106,8 @@ contract HalmosUsageCounter is Test {
         view
         returns (Snapshot memory s)
     {
-        (s.c, s.d, s.score) = counter.accrualOf(design, period);
-        s.total = counter.totalScoreIn(period);
+        s.tally = counter.tallyOf(design, period);
+        s.total = counter.totalTallyIn(period);
     }
 
     function _oneUse(bytes32 design, bytes32 processId, address seller)
@@ -164,22 +153,20 @@ contract HalmosUsageCounter is Test {
 
         address(counter).call(abi.encodeCall(counter.accrue, (design, period, processId1, seller1)));
         Snapshot memory s1 = _snapshot(counter, design, period);
-        assertGe(s1.c, s0.c);
-        assertGe(s1.d, s0.d);
-        assertGe(s1.score, s0.score);
-        assertGe(s1.total, s0.total);
+        assertGe(s1.tally, s0.tally);
+        assertLe(s1.tally, s0.tally + 1, "one count at most");
+        assertEq(s1.total - s0.total, s1.tally - s0.tally, "the total moves with the tally");
 
         address(counter).call(abi.encodeCall(counter.accrue, (design, period, processId2, seller2)));
         Snapshot memory s2 = _snapshot(counter, design, period);
-        assertGe(s2.c, s1.c);
-        assertGe(s2.d, s1.d);
-        assertGe(s2.score, s1.score);
-        assertGe(s2.total, s1.total);
+        assertGe(s2.tally, s1.tally);
+        assertLe(s2.tally, s1.tally + 1, "one count at most");
+        assertEq(s2.total - s1.total, s2.tally - s1.tally, "the total moves with the tally");
     }
 
-    // ── 2. A process is one use of its process design ────────────────
+    // ── 2. Each seller of a process is one count ─────────────────────
 
-    function check_aProcessIsOneUseOfItsProcessDesign(
+    function check_eachSellerOfAProcessIsOneCount(
         bytes32 design,
         bytes32 processId,
         address seller1,
@@ -192,9 +179,7 @@ contract HalmosUsageCounter is Test {
 
         counter.accrue(design, 0, processId, seller1);
         counter.accrue(design, 0, processId, seller2);
-        (uint64 c, uint64 d,) = counter.accrualOf(design, 0);
-        assertEq(c, 1, "one process is one use");
-        assertEq(d, 2, "and both sellers are breadth");
+        assertEq(counter.tallyOf(design, 0), 2, "two sellers of one process are two counts");
         (bytes32 attributed, bool counted, uint8 inPeriod) = counter.processUse(processId);
         assertEq(attributed, design);
         assertTrue(counted);
@@ -202,9 +187,7 @@ contract HalmosUsageCounter is Test {
 
         (bool ok,) = address(counter).call(abi.encodeCall(counter.accrue, (design, 1, processId, seller3)));
         assertFalse(ok, "a seller of a process used in an earlier period is refused");
-        (c, d,) = counter.accrualOf(design, 1);
-        assertEq(c, 0);
-        assertEq(d, 0);
+        assertEq(counter.tallyOf(design, 1), 0);
     }
 
     // ── 3. A use counts the same on either route ─────────────────────
@@ -229,29 +212,31 @@ contract HalmosUsageCounter is Test {
 
         Snapshot memory d = _snapshot(direct, design, 0);
         Snapshot memory m = _snapshot(mixed, design, 0);
-        assertEq(m.c, d.c, "c is route-blind");
-        assertEq(m.d, d.d, "d is route-blind");
-        assertEq(m.score, d.score, "the score is route-blind");
+        assertEq(m.tally, d.tally, "the tally is route-blind");
         assertEq(m.total, d.total, "the period total is route-blind");
         assertEq(mixed.sellerCounted(processId1, seller1), direct.sellerCounted(processId1, seller1));
         assertEq(mixed.sellerCounted(processId2, seller2), direct.sellerCounted(processId2, seller2));
-        assertEq(mixed.sellerSeen(design, 0, seller1), direct.sellerSeen(design, 0, seller1));
-        assertEq(mixed.sellerSeen(design, 0, seller2), direct.sellerSeen(design, 0, seller2));
     }
 
-    // ── 4. One tally ─────────────────────────────────────────────────
+    // ── 4. The period total is the sum of the tallies ────────────────
 
-    function check_scoreOfIsTheOneTally(bytes32 design, address seller, bytes32 processId, bool doDirect, bool doBatch)
-        public
-    {
-        vm.assume(design != bytes32(0));
+    function check_thePeriodTotalIsTheSumOfTheTallies(
+        bytes32 designA,
+        bytes32 designB,
+        address seller,
+        bytes32 processId,
+        bool aViaBatch,
+        bool bViaBatch
+    ) public {
+        vm.assume(designA != designB && designA != bytes32(0) && designB != bytes32(0));
         UsageCounterHarness counter = _deploy();
-        if (doDirect) _tryCount(counter, design, processId, seller, false);
-        if (doBatch) _tryCount(counter, design, keccak256(abi.encode(processId)), seller, true);
-
-        (,, uint256 score) = counter.accrualOf(design, 0);
-        assertEq(counter.scoreOf(design, 0), score, "scoreOf reads the one tally");
-        assertEq(counter.totalScoreIn(0), score, "the period total is that score");
+        _tryCount(counter, designA, processId, seller, aViaBatch);
+        _tryCount(counter, designB, keccak256(abi.encode(processId)), seller, bViaBatch);
+        assertEq(
+            counter.totalTallyIn(0),
+            counter.tallyOf(designA, 0) + counter.tallyOf(designB, 0),
+            "the total is the sum of the tallies"
+        );
     }
 
     // ── 5. Periods by arithmetic ─────────────────────────────────────
@@ -286,8 +271,8 @@ contract HalmosUsageCounter is Test {
         assertEq(attributed, bytes32(0), "the refused batch attributed nothing");
 
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, uses);
-        (,, uint256 other) = counter.accrualOf(design, 1);
-        assertEq(other, 0, "recording in period 0 never touches period 1");
+        assertEq(counter.tallyOf(design, 1), 0, "recording in period 0 never touches period 1");
+        assertEq(counter.totalTallyIn(1), 0);
     }
 
     // ── 7. One process design never touches another's ───────────────
@@ -304,11 +289,10 @@ contract HalmosUsageCounter is Test {
         Snapshot memory before = _snapshot(counter, designB, 0);
         _tryCount(counter, designA, processId, seller, viaBatch);
         Snapshot memory afterA = _snapshot(counter, designB, 0);
-        (,, uint256 aScore) = counter.accrualOf(designA, 0);
-        assertEq(afterA.c, before.c);
-        assertEq(afterA.d, before.d);
-        assertEq(afterA.score, before.score);
-        assertEq(afterA.total - before.total, aScore, "the shared total moves by exactly A's score");
+        assertEq(afterA.tally, before.tally);
+        assertEq(
+            afterA.total - before.total, counter.tallyOf(designA, 0), "the shared total moves by exactly A's count"
+        );
     }
 
     // ── 8. E-27: a process is attributed once ────────────────────────
@@ -331,9 +315,7 @@ contract HalmosUsageCounter is Test {
         (bytes32 attributed,,) = counter.processUse(processId);
         assertEq(attributed, expected, "the first naming fixes the process design");
         if (second != expected && second != bytes32(0)) {
-            (uint64 c, uint64 d,) = counter.accrualOf(second, 0);
-            assertEq(c, 0, "another process design never counts the process");
-            assertEq(d, 0);
+            assertEq(counter.tallyOf(second, 0), 0, "another process design never counts the process");
         }
     }
 
@@ -357,7 +339,7 @@ contract HalmosUsageCounter is Test {
         members_.setLiveSince(seller, sellerSince);
         designs_.setRegisteredAt(design, designAt);
         UsageCounterHarness counter = new UsageCounterHarness(
-            address(0xC0FFEE), address(members_), address(designs_), address(this), 1, seasoning, 0, type(uint32).max
+            address(0xC0FFEE), address(members_), address(designs_), address(this), seasoning, 0, type(uint32).max
         );
         vm.warp(t);
 

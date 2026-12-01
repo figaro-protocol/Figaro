@@ -201,14 +201,12 @@ contract CoreBatchEquivalenceTest is Test {
 
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
-        counterD =
-            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 1, 0, 0, periods[0]);
+        counterD = new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 0, 0, periods[0]);
 
         FigaroCore unusedCore = new FigaroCore();
         MockSP1Verifier sp1 = new MockSP1Verifier();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counterB =
-            new UsageCounter(address(unusedCore), address(members), address(stake), predicted, 1, 0, 0, periods[0]);
+        counterB = new UsageCounter(address(unusedCore), address(members), address(stake), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), keccak256("vkey"), address(counterB));
         assertEq(address(verifier), predicted, "the counter names this verifier");
 
@@ -882,7 +880,7 @@ contract CoreBatchEquivalenceTest is Test {
             return (true, E_ATTESTATION, abi.encode(_oid(t, l.topics[1]), _pid(t, l.topics[2]), l.topics[3], l.data));
         }
         if (sig == UsageCounter.UsageRecorded.selector) {
-            // data: seller, c, d, score — no id
+            // data: seller, tally — no id
             return (true, E_USAGE, abi.encode(l.topics[1], l.topics[2], _pid(t, l.topics[3]), l.data));
         }
         if (sig == UsageCounter.ProcessAttributed.selector) {

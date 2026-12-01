@@ -15,7 +15,7 @@
 <div class="tsd-comment tsd-typography"><p>@figaro-protocol/sdk/clauses — clause-spec format + content validator + encoder.</p>
 <p>The single off-chain source of truth for clause-content validation and ABI
 encoding. Fully generic: it parses the spec JSON (fetched from
-<code>ClauseRegistry</code> → IPFS at runtime) and applies the same rules to ANY
+the list of keys (clause kind) → IPFS at runtime) and applies the same rules to ANY
 clause — no clause is known to this module, nothing is bundled. The chain
 does not validate content; well-formedness is this layer's job (honest
 authors) plus a read-time concern (downstream forums reject garbage).</p>

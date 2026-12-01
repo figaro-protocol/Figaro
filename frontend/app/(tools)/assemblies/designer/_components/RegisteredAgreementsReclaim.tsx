@@ -2,13 +2,13 @@
 
 /**
  * RegisteredAgreementsReclaim — one address's registered agreements, each
- * with a stake-reclaim affordance (`AgreementRegistry.withdrawDeposit`
+ * with a stake-reclaim affordance (the list of keys' `withdrawDeposit`
  * through `useWithdrawAgreement`) when the connected wallet registered it.
  *
  * The address is the connected wallet's or the one `?wallet=0x…` names
  * (`OneAddressList`); with neither, the list's place says so and reads
  * nothing. Derived from chain events only: `usePublishedAgreements(subject)`
- * filters `AgreementRegistered` to `registeredBy == subject` and folds
+ * filters `Registered` to `registeredBy == subject` and folds
  * `DepositWithdrawn` in as `stakeWithdrawn` (the wallet-scoped read KEEPS
  * withdrawn rows, flagged). The rows are narrowed again to the address. Each
  * row is labeled by its pinned document's name, read and verified against its

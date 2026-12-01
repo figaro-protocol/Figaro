@@ -6,15 +6,11 @@ import {
     computeRpgfAllocations,
     computeUsageAccruals,
     finalizeRpgfPeriods,
-    allocateRpgfPeriod,
-    nextRpgfCeiling,
-    icbrt,
-    usageScore,
+    releaseRpgfPeriod,
     usageDeferral,
     recordUseArgs,
-    RPGF_SCORE_SCALE,
-    RPGF_MIN_SELLERS,
     RPGF_PERIOD_COUNT,
+    RPGF_RELEASE_DIVISOR,
     type UsagePeriodAccrual,
     type ProcessDesignAccrual,
     type UsageRecord,
@@ -25,8 +21,9 @@ import {
     fetchProcessAttributions,
     fetchPeriodFinalizations,
     fetchSkippedBatchUses,
+    fetchUsageSeasoning,
 } from "../src/rpgf/index.js";
-import { BATCH_VERIFIER_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "../src/abis.js";
+import { BATCH_VERIFIER_ABI, PROCESS_DESIGN_KIND, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "../src/abis.js";
 import {
     PROVENANCE_LEAF_KEY,
     computeCheckoutHash,
@@ -42,92 +39,9 @@ import { keyOf } from "./specFixtures.js";
 
 const ZERO: Hex = `0x${"00".repeat(32)}`;
 
-// ── Integer math ─────────────────────────────────────────────────────
-
-describe("icbrt", () => {
-    it("floors exactly around perfect cubes", () => {
-        expect(icbrt(0n)).toBe(0n);
-        expect(icbrt(1n)).toBe(1n);
-        expect(icbrt(7n)).toBe(1n);
-        expect(icbrt(8n)).toBe(2n);
-        expect(icbrt(26n)).toBe(2n);
-        expect(icbrt(27n)).toBe(3n);
-        expect(icbrt(10n ** 18n)).toBe(10n ** 6n);
-        const big = 123456789n;
-        expect(icbrt(big * big * big)).toBe(big);
-        expect(icbrt(big * big * big - 1n)).toBe(big - 1n);
-    });
-
-    it("agrees with UsageCounter.icbrt on the values the Solidity suite pins", () => {
-        // test/rewards/UsageCounterTest.t.sol `test_icbrtMatchesCubes`:
-        // icbrt(type(uint256).max) == 48740834812604276470692694. (A prior
-        // revision clamped its search at floor(cbrt(2^64-1)) = 2642245, which
-        // saturated every score above c * d^2 >= 19; this is the regression.)
-        expect(icbrt(2n ** 256n - 1n)).toBe(48740834812604276470692694n);
-        expect(icbrt(10n ** 18n)).toBe(10n ** 6n);
-        // `test_scoreDoesNotSaturateAtRealUsage`: _score(c, d) = icbrt(c * d^2 * 1e18).
-        expect(icbrt(20n * RPGF_SCORE_SCALE)).toBe(2714417n); // _score(5, 2)
-        expect(icbrt(10000n * RPGF_SCORE_SCALE)).toBe(21544346n); // _score(100, 10)
-    });
-});
-
-// The floor a test passes as the deployment's UsageCounter.minSellers(): the
-// SDK's reference value, held below to the value the mainnet deploy passes.
-const FLOOR = RPGF_MIN_SELLERS;
-
-describe("usageScore", () => {
-    it("is zero without both a process and a seller", () => {
-        expect(usageScore(0n, 3n, FLOOR)).toBe(0n);
-        expect(usageScore(3n, 0n, 1n)).toBe(0n);
-    });
-
-    it("weights breadth twice as heavily as volume", () => {
-        // c^(1/3) * d^(2/3): doubling d must beat doubling c.
-        const moreProcesses = usageScore(6n, 3n, FLOOR);
-        const moreSellers = usageScore(3n, 6n, FLOOR);
-        expect(moreSellers).toBeGreaterThan(moreProcesses);
-    });
-
-    it("is the counter's score on every (c, d) the Solidity suite pins, with the floor off", () => {
-        // test/rewards/UsageCounterTest.t.sol: `test_scoreDoesNotSaturateAtRealUsage`
-        // pins _score(4, 2), _score(5, 2), _score(100, 10), _score(1000, 50) and
-        // _score(10000, 1000); the clause-usage test pins the score of (1, 1) at 1e6.
-        const pinned: [bigint, bigint, bigint][] = [
-            [1n, 1n, 1_000_000n],
-            [4n, 2n, 2_519_842n],
-            [5n, 2n, 2_714_417n],
-            [100n, 10n, 21_544_346n],
-            [1000n, 50n, 135_720_880n],
-            [10000n, 1000n, 2_154_434_690n],
-        ];
-        for (const [c, d, score] of pinned) expect(usageScore(c, d, 1n), `(${c}, ${d})`).toBe(score);
-    });
-
-    it("takes the floor from the caller (the chain's UsageCounter.minSellers), never a bundled default", () => {
-        const noFloor = undefined as unknown as bigint;
-        expect(() => usageScore(10n, 2n, noFloor)).toThrow(/minSellers/);
-        expect(() => computeUsageAccruals([record(DESIGN_A, "p1", sellerOf("seller1"))], noFloor)).toThrow(/minSellers/);
-    });
-
-    it("floors below minSellers — the minimum-support floor", () => {
-        // Below the floor nothing scores; at it the FULL score springs —
-        // deferred, never lost. The SDK's reference floor is the one the
-        // deploy scripts' one base hands the counter (script/DeployBase.s.sol).
-        const deploy = readFileSync(path.resolve(__dirname, "../../script/DeployBase.s.sol"), "utf8");
-        const deployed = /uint64 internal constant MIN_SELLERS = (\d+);/.exec(deploy);
-        expect(deployed, "the deploy scripts' base states the floor it passes to UsageCounter").not.toBeNull();
-        expect(RPGF_MIN_SELLERS).toBe(BigInt(deployed![1]!));
-        // UsageCounterTest pins _score(4, 2) = 2519842: under a floor of 3
-        // the two sellers score nothing; under a floor of 2 they score it whole.
-        expect(usageScore(4n, 2n, 3n)).toBe(0n);
-        expect(usageScore(4n, 2n, 2n)).toBe(2_519_842n);
-    });
-});
-
-
 // ── The counter's counting rules ─────────────────────────────────────
 //
-// One kind: a use is a resolved process, counted under the one process
+// One count is one seller of one resolved process, under the one process
 // design its first order names (src/rewards/UsageCounter.sol `_count`).
 
 const DESIGN_A = "0x00000000000000000000000000000000000000000000000000000000000000a1" as Hex;
@@ -137,7 +51,7 @@ const DESIGNER_A = "0x1000000000000000000000000000000000000001" as Address;
 const DESIGNER_B = "0x2000000000000000000000000000000000000002" as Address;
 
 const seed = (s: string): Hex => `0x${Buffer.from(s).toString("hex").padEnd(64, "0").slice(0, 64)}` as Hex;
-/** A deterministic seller address from a label — the priced identity breadth counts. */
+/** A deterministic seller address from a label. */
 const sellerOf = (s: string): Address => `0x${keccak256(encodePacked(["string"], [s])).slice(26)}` as Address;
 /** The mirror's map key of a process design: its lowercased hash. */
 const id = (design: Hex): string => design.toLowerCase();
@@ -149,8 +63,8 @@ function record(
     seller: Address,
     overrides: Partial<UsageRecord> = {},
 ): UsageRecord {
-    // c/d/score on the event are the chain's own running values; the mirror
-    // recomputes them, so the fixtures leave them at zero unless a test cares.
+    // The tally on the event is the chain's own running value; the mirror
+    // recomputes it, so the fixtures leave it at zero unless a test cares.
     return {
         blockNumber: 100n,
         logIndex: logCounter++,
@@ -158,70 +72,60 @@ function record(
         period: 0,
         processId: seed(processId),
         seller,
-        c: 0n,
-        d: 0n,
-        score: 0n,
+        tally: 0n,
         ...overrides,
     };
 }
 
+const tallyOf = (accruals: Map<number, UsagePeriodAccrual>, period: number, design: Hex) =>
+    accruals.get(period)?.byProcessDesign.get(id(design))?.tally ?? 0n;
+
 describe("computeUsageAccruals", () => {
-    it("counts a process as ONE use of its process design, and every seller of it in the breadth", () => {
+    it("counts every seller of a process as one count of its process design", () => {
         const accruals = computeUsageAccruals([
             record(DESIGN_A, "pd-1", sellerOf("seller1")),
             record(DESIGN_A, "pd-1", sellerOf("seller2")),
             record(DESIGN_A, "pd-1", sellerOf("seller3")),
-        ], 1n);
-        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toEqual({
-            processDesignHash: DESIGN_A, c: 1n, d: 3n, score: usageScore(1n, 3n, 1n),
-        });
+        ]);
+        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toEqual({ processDesignHash: DESIGN_A, tally: 3n });
+        expect(accruals.get(0)!.totalTally).toBe(3n);
     });
 
-    it("counts a second process as a second use; a seller already seen in the period adds no breadth", () => {
-        const s1 = sellerOf("seller1");
-        const accruals = computeUsageAccruals([
-            record(DESIGN_A, "pd-2", s1),
-            record(DESIGN_A, "pd-2", sellerOf("seller2")),
-            record(DESIGN_A, "pd-3", s1),
-            record(DESIGN_A, "pd-3", sellerOf("seller4")),
-        ], 1n);
-        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 2n, d: 3n });
-    });
-
-    it("many buyers through one seller are volume, never breadth", () => {
+    it("one seller in several processes is one count for each", () => {
         const s1 = sellerOf("seller1");
         const accruals = computeUsageAccruals([
             record(DESIGN_A, "q1", s1),
             record(DESIGN_A, "q2", s1),
             record(DESIGN_A, "q3", s1),
-        ], 1n);
-        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 3n, d: 1n });
+        ]);
+        expect(tallyOf(accruals, 0, DESIGN_A)).toBe(3n);
     });
 
     it("counts a seller of a process once ever: a replay, and a second order of the same seller, add nothing", () => {
         const s1 = sellerOf("seller1");
-        const once = computeUsageAccruals([record(DESIGN_A, "p1", s1)], 1n);
-        const twice = computeUsageAccruals([record(DESIGN_A, "p1", s1), record(DESIGN_A, "p1", s1)], 1n);
+        const once = computeUsageAccruals([record(DESIGN_A, "p1", s1)]);
+        const twice = computeUsageAccruals([record(DESIGN_A, "p1", s1), record(DESIGN_A, "p1", s1)]);
         expect(twice.get(0)!.byProcessDesign.get(id(DESIGN_A))).toEqual(once.get(0)!.byProcessDesign.get(id(DESIGN_A)));
+        expect(twice.get(0)!.totalTally).toBe(1n);
     });
 
     it("keeps a process whole in the period of its first counted seller: a seller of it in a later period adds nothing", () => {
         const accruals = computeUsageAccruals([
             record(DESIGN_A, "pd-4", sellerOf("seller1")),
             record(DESIGN_A, "pd-4", sellerOf("seller2"), { period: 1, blockNumber: 200n }),
-        ], 1n);
-        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 1n, d: 1n });
+        ]);
+        expect(tallyOf(accruals, 0, DESIGN_A)).toBe(1n);
         expect(accruals.get(1)).toBeUndefined();
     });
 
-    it("a new process in a later period is a use there, and the same seller starts over in its breadth", () => {
+    it("a new process in a later period counts there", () => {
         const s1 = sellerOf("seller1");
         const accruals = computeUsageAccruals([
             record(DESIGN_A, "pf-0", s1, { period: 0 }),
             record(DESIGN_A, "pf-1", s1, { period: 1, blockNumber: 200n }),
-        ], 1n);
-        expect(accruals.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 1n, d: 1n });
-        expect(accruals.get(1)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 1n, d: 1n });
+        ]);
+        expect(tallyOf(accruals, 0, DESIGN_A)).toBe(1n);
+        expect(tallyOf(accruals, 1, DESIGN_A)).toBe(1n);
     });
 
     it("keeps each process design's tally apart, and sums the period total over them", () => {
@@ -229,46 +133,37 @@ describe("computeUsageAccruals", () => {
             record(DESIGN_A, "pa-1", sellerOf("s1")),
             record(DESIGN_A, "pa-2", sellerOf("s2")),
             record(DESIGN_B, "pb-1", sellerOf("s1")),
-        ], 1n);
-        const period = accruals.get(0)!;
-        expect(period.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 2n, d: 2n });
-        expect(period.byProcessDesign.get(id(DESIGN_B))!).toMatchObject({ c: 1n, d: 1n });
-        expect(period.totalScore).toBe(usageScore(2n, 2n, 1n) + usageScore(1n, 1n, 1n));
+        ]);
+        expect(tallyOf(accruals, 0, DESIGN_A)).toBe(2n);
+        expect(tallyOf(accruals, 0, DESIGN_B)).toBe(1n);
+        expect(accruals.get(0)!.totalTally).toBe(3n);
     });
 
-    it("reproduces the running score the chain emitted", () => {
-        // icbrt(1e18) = 1e6 and icbrt(8e18) = 2e6, both exact cubes.
+    it("the same pairs give the same total however they are split among process designs", () => {
+        const pairs: Array<[string, string]> = [["p1", "s1"], ["p1", "s2"], ["p2", "s1"], ["p3", "s3"]];
+        const whole = computeUsageAccruals(pairs.map(([p, s]) => record(DESIGN_A, p, sellerOf(s))));
+        const split = computeUsageAccruals(pairs.map(([p, s], i) => record(i % 2 === 0 ? DESIGN_A : DESIGN_B, p, sellerOf(s))));
+        expect(split.get(0)!.totalTally).toBe(whole.get(0)!.totalTally);
+        expect(tallyOf(split, 0, DESIGN_A) + tallyOf(split, 0, DESIGN_B)).toBe(tallyOf(whole, 0, DESIGN_A));
+    });
+
+    it("reproduces the running tally the chain emitted", () => {
         const emitted = [
-            record(DESIGN_A, "ph-0", sellerOf("s1"), { c: 1n, d: 1n, score: 1_000_000n }),
-            record(DESIGN_A, "ph-1", sellerOf("s2"), { c: 2n, d: 2n, score: 2_000_000n }),
+            record(DESIGN_A, "ph-0", sellerOf("s1"), { tally: 1n }),
+            record(DESIGN_A, "ph-0", sellerOf("s2"), { tally: 2n }),
         ];
-        const accrual = computeUsageAccruals(emitted, 1n).get(0)!.byProcessDesign.get(id(DESIGN_A))!;
-        expect(accrual).toMatchObject({ c: 2n, d: 2n, score: 2_000_000n });
+        const accrual = computeUsageAccruals(emitted).get(0)!.byProcessDesign.get(id(DESIGN_A))!;
+        expect(accrual.tally).toBe(emitted[emitted.length - 1]!.tally);
     });
 
-    it("folds a use from either path into one tally, replayed in (blockNumber, logIndex) order", () => {
+    it("folds a count from either path into one tally, replayed in (blockNumber, logIndex) order", () => {
         const s1 = sellerOf("seller1");
         const records = Array.from({ length: 5 }, (_, i) => record(DESIGN_A, `pi-${i}`, s1, { blockNumber: BigInt(100 + i) }));
-        const forward = computeUsageAccruals(records, 1n).get(0)!;
-        const reversed = computeUsageAccruals([...records].reverse(), 1n).get(0)!;
-        expect(forward.byProcessDesign.get(id(DESIGN_A))).toMatchObject({ c: 5n, d: 1n, score: usageScore(5n, 1n, 1n) });
+        const forward = computeUsageAccruals(records).get(0)!;
+        const reversed = computeUsageAccruals([...records].reverse()).get(0)!;
+        expect(forward.byProcessDesign.get(id(DESIGN_A))).toMatchObject({ tally: 5n });
         expect(reversed.byProcessDesign.get(id(DESIGN_A))).toEqual(forward.byProcessDesign.get(id(DESIGN_A)));
-        expect(reversed.totalScore).toBe(forward.totalScore);
-    });
-
-    it("scores nothing below the floor, and the full score springs when it is crossed", () => {
-        const below = computeUsageAccruals([
-            record(DESIGN_A, "pf-a", sellerOf("s1")),
-            record(DESIGN_A, "pf-b", sellerOf("s2")),
-        ], FLOOR);
-        expect(below.get(0)!.byProcessDesign.get(id(DESIGN_A))!).toMatchObject({ c: 2n, d: 2n, score: 0n });
-        expect(below.get(0)!.totalScore).toBe(0n);
-        const crossed = computeUsageAccruals([
-            record(DESIGN_A, "pf-a", sellerOf("s1")),
-            record(DESIGN_A, "pf-b", sellerOf("s2")),
-            record(DESIGN_A, "pf-c", sellerOf("s3")),
-        ], FLOOR);
-        expect(crossed.get(0)!.totalScore).toBe(usageScore(3n, 3n, FLOOR));
+        expect(reversed.totalTally).toBe(forward.totalTally);
     });
 
     it("the period count is the counter's (src/rewards/UsageCounter.sol PERIOD_COUNT)", () => {
@@ -282,110 +177,59 @@ describe("computeUsageAccruals", () => {
 // ── How much a period releases (RpgfMinter._finalizeThrough, mirrored) ──
 
 const FLORIN = 10n ** 18n;
-const RULE = { maxRelease: 100_000_000n * FLORIN, ceilingStepDivisor: 2n };
-const R0 = 10n ** 16n;
+const RESERVE = 600_000_000n * FLORIN;
+const RULE = { reserve: RESERVE, divisor: 32n };
 
-describe("finalizeRpgfPeriods — the ceiling that sets itself, the maximum release and the carry", () => {
-    it("the plan's worked number, to the wei (test/rewards/RpgfMinterTest.t.sol test_theWorkedNumber)", () => {
-        const [p0, p1, p2] = finalizeRpgfPeriods({ finalizedThrough: 0, carry: 0n, ceiling: R0 }, RULE, [
-            { amount: 45_000_000n * FLORIN, totalScore: 2_080_083n },
-            { amount: 45_000_000n * FLORIN, totalScore: 10n ** 10n },
-            { amount: 0n, totalScore: 0n },
-        ]);
-        // Period 0: the ceiling binds, so 20,800.83 florins are paid and the rest rolls over.
-        expect(p0).toEqual({
-            periodId: 0, alloc: 20_800_830_000_000_000_000_000n, totalScore: 2_080_083n,
-            carry: 44_979_199_170_000_000_000_000_000n, periodCeiling: R0, nextCeiling: R0,
-        });
-        // Period 1: 10,000 units ask 100M, above the effective budget: the budget is shared.
-        expect(p1.alloc).toBe(89_979_199_170_000_000_000_000_000n);
-        expect(p1.carry).toBe(0n);
-        expect(p1.periodCeiling).toBe(R0);
-        // The realized rate, 8,997.919917 florins per unit, is period 2's ceiling.
-        expect(p1.nextCeiling).toBe(8_997_919_917_000_000n);
-        expect(p2.periodCeiling).toBe(8_997_919_917_000_000n);
-        // One unit of score (a raw score of 1e6) in period 1 is paid 8,997.919917 florins.
-        const accrual: UsagePeriodAccrual = {
-            byProcessDesign: new Map([
-                [id(DESIGN_A), { processDesignHash: DESIGN_A, c: 1n, d: 3n, score: 1_000_000n }],
-                [id(DESIGN_B), { processDesignHash: DESIGN_B, c: 1n, d: 3n, score: 10n ** 10n - 1_000_000n }],
-            ]),
-            totalScore: 10n ** 10n,
-        };
-        const [a] = computeRpgfAllocations(accrual, new Map([[id(DESIGN_A), DESIGNER_A]]), p1.alloc);
-        expect(a.amount).toBe(8_997_919_917_000_000_000_000n);
+describe("finalizeRpgfPeriods — a thirty-second of the reserve left, from each period with use", () => {
+    it("the reference divisor is the one the deploy scripts' one base passes the minter", () => {
+        const deploy = readFileSync(path.resolve(__dirname, "../../script/DeployBase.s.sol"), "utf8");
+        const deployed = /uint256 internal constant RELEASE_DIVISOR = (\d+);/.exec(deploy);
+        expect(deployed, "the deploy scripts' base states the divisor it passes to RpgfMinter").not.toBeNull();
+        expect(RPGF_RELEASE_DIVISOR).toBe(BigInt(deployed![1]!));
     });
 
-    it("the ceiling falls to the realized rate when a period shares its budget", () => {
-        const [p] = finalizeRpgfPeriods({ finalizedThrough: 0, carry: 0n, ceiling: R0 }, { maxRelease: 82_500_000n * FLORIN, ceilingStepDivisor: 2n }, [
-            { amount: 45_000_000n * FLORIN, totalScore: 6n * 10n ** 9n },
+    it("the first period with use releases 18,750,000 florins, and each later one a thirty-second of what is left", () => {
+        const [p0, p1, p2] = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, RULE, [
+            { totalTally: 1n },
+            { totalTally: 10n ** 9n },
+            { totalTally: 3n },
         ]);
-        expect(p.alloc).toBe(45_000_000n * FLORIN);
-        expect(p.nextCeiling).toBe(7_500_000_000_000_000n);
+        expect(p0).toEqual({ periodId: 0, alloc: 18_750_000n * FLORIN, totalTally: 1n, released: 18_750_000n * FLORIN });
+        expect(p1.alloc).toBe((RESERVE - p0.released) / 32n);
+        expect(p2.alloc).toBe((RESERVE - p1.released) / 32n);
+        expect(p2.released).toBe(p0.alloc + p1.alloc + p2.alloc);
     });
 
-    it("never falls by more than half in one step, and never rises", () => {
-        const [busy, thin] = finalizeRpgfPeriods({ finalizedThrough: 0, carry: 0n, ceiling: R0 }, { maxRelease: 82_500_000n * FLORIN, ceilingStepDivisor: 2n }, [
-            { amount: 45_000_000n * FLORIN, totalScore: 10n ** 12n },
-            { amount: 60_000_000n * FLORIN, totalScore: 1n },
+    it("a period with no counted use releases nothing and leaves the reserve as it was", () => {
+        const [empty, next] = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, RULE, [
+            { totalTally: 0n },
+            { totalTally: 5n },
         ]);
-        expect(busy.nextCeiling).toBe(R0 / 2n);
-        expect(thin.periodCeiling).toBe(R0 / 2n);
-        expect(thin.nextCeiling).toBe(R0 / 2n);
-        expect(thin.alloc).toBe(R0 / 2n);
+        expect(empty).toEqual({ periodId: 0, alloc: 0n, totalTally: 0n, released: 0n });
+        expect(next.alloc).toBe(18_750_000n * FLORIN);
     });
 
-    it("an empty period allocates nothing, rolls its whole budget and leaves the ceiling unchanged", () => {
-        const [empty, next] = finalizeRpgfPeriods({ finalizedThrough: 0, carry: 0n, ceiling: R0 }, RULE, [
-            { amount: 45_000_000n * FLORIN, totalScore: 0n },
-            { amount: 45_000_000n * FLORIN, totalScore: 0n },
-        ]);
-        expect(empty).toMatchObject({ alloc: 0n, carry: 45_000_000n * FLORIN, periodCeiling: R0, nextCeiling: R0 });
-        expect(next.carry).toBe(90_000_000n * FLORIN);
-    });
-
-    it("the maximum release binds a period whose budget and ask exceed it", () => {
-        const [p] = finalizeRpgfPeriods({ finalizedThrough: 0, carry: 50_000_000n * FLORIN, ceiling: R0 }, { maxRelease: 41_250_000n * FLORIN, ceilingStepDivisor: 2n }, [
-            { amount: 45_000_000n * FLORIN, totalScore: 10n ** 13n },
-        ]);
-        expect(p.alloc).toBe(41_250_000n * FLORIN);
-        expect(p.carry).toBe(53_750_000n * FLORIN);
+    it("the release never depends on how much use the period counted", () => {
+        for (const totalTally of [1n, 7n, 10n ** 30n]) {
+            expect(releaseRpgfPeriod(RESERVE, 32n, totalTally)).toBe(RESERVE / 32n);
+        }
+        expect(releaseRpgfPeriod(RESERVE, 32n, 0n)).toBe(0n);
     });
 
     it("starts from the minter's state: period ids count from finalizedThrough", () => {
-        const [p] = finalizeRpgfPeriods({ finalizedThrough: 7, carry: 3n, ceiling: 5n }, RULE, [{ amount: 0n, totalScore: 1n }]);
-        expect(p).toEqual({ periodId: 7, alloc: 3n, totalScore: 1n, carry: 0n, periodCeiling: 5n, nextCeiling: 3n });
+        const [p] = finalizeRpgfPeriods({ finalizedThrough: 7, released: 600n }, { reserve: 1000n, divisor: 4n }, [{ totalTally: 1n }]);
+        expect(p).toEqual({ periodId: 7, alloc: 100n, totalTally: 1n, released: 700n });
     });
 
-    it("the ceiling never reaches zero", () => {
-        expect(nextRpgfCeiling(1n, 0n, 10n, 2n)).toBe(1n);
-        expect(nextRpgfCeiling(3n, 0n, 10n, 2n)).toBe(1n);
-        expect(nextRpgfCeiling(R0, 0n, 0n, 2n)).toBe(R0);
+    it("never releases past the reserve, and never the whole of it, over all 256 periods with use", () => {
+        const [last] = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, RULE, Array.from({ length: 256 }, () => ({ totalTally: 1n }))).slice(-1);
+        expect(last!.released < RESERVE).toBe(true);
+        expect(last!.released > (RESERVE * 99n) / 100n).toBe(true);
     });
 
-    it("allocates min(budget, maxRelease, ceiling × score), never forming a product above the cap", () => {
-        expect(allocateRpgfPeriod(10n, 2n ** 255n, 2n ** 255n, 100n)).toBe(10n);
-        expect(allocateRpgfPeriod(1000n, 3n, 7n, 100n)).toBe(21n);
-        expect(allocateRpgfPeriod(1000n, 3n, 7n, 20n)).toBe(20n);
-        expect(allocateRpgfPeriod(1000n, 0n, 7n, 100n)).toBe(0n);
-    });
-
-    it("conserves the budget: what is allocated plus what rolls over is what came in", () => {
-        let state = { finalizedThrough: 0, carry: 0n, ceiling: R0 };
-        let paid = 0n;
-        let scheduled = 0n;
-        const scores = [0n, 2_080_083n, 10n ** 10n, 3n, 10n ** 14n, 0n, 999_999n];
-        for (const [i, totalScore] of scores.entries()) {
-            const amount = BigInt(i + 1) * 7_000_000n * FLORIN;
-            scheduled += amount;
-            const [p] = finalizeRpgfPeriods(state, RULE, [{ amount, totalScore }]);
-            expect(p.alloc <= RULE.maxRelease).toBe(true);
-            expect(p.alloc <= p.periodCeiling * totalScore).toBe(true);
-            expect(p.nextCeiling <= p.periodCeiling && p.nextCeiling >= 1n).toBe(true);
-            paid += p.alloc;
-            state = { finalizedThrough: p.periodId + 1, carry: p.carry, ceiling: p.nextCeiling };
-        }
-        expect(paid + state.carry).toBe(scheduled);
+    it("refuses a divisor below one and a reserve already passed", () => {
+        expect(() => releaseRpgfPeriod(RESERVE, 0n, 1n)).toThrow(/divisor/);
+        expect(() => releaseRpgfPeriod(-1n, 32n, 1n)).toThrow(/reserve/);
     });
 });
 
@@ -393,24 +237,24 @@ describe("finalizeRpgfPeriods — the ceiling that sets itself, the maximum rele
 
 function periodOf(entries: Array<[Hex, bigint]>): UsagePeriodAccrual {
     const byProcessDesign = new Map<string, ProcessDesignAccrual>();
-    let totalScore = 0n;
-    for (const [processDesignHash, score] of entries) {
-        byProcessDesign.set(id(processDesignHash), { processDesignHash, c: 1n, d: 1n, score });
-        totalScore += score;
+    let totalTally = 0n;
+    for (const [processDesignHash, tally] of entries) {
+        byProcessDesign.set(id(processDesignHash), { processDesignHash, tally });
+        totalTally += tally;
     }
-    return { byProcessDesign, totalScore };
+    return { byProcessDesign, totalTally };
 }
 
 describe("computeRpgfAllocations", () => {
-    it("pays score × allocation / total, summed over a designer's process designs", () => {
+    it("pays tally × allocation / total, summed over a designer's process designs", () => {
         const DESIGN_C = `0x${"c3".repeat(32)}` as Hex;
         const period = periodOf([[DESIGN_A, 50n], [DESIGN_C, 50n], [DESIGN_B, 900n]]);
         const out = computeRpgfAllocations(period, new Map([
             [id(DESIGN_A), DESIGNER_A], [id(DESIGN_C), DESIGNER_A], [id(DESIGN_B), DESIGNER_B],
         ]), 1_000_000n);
         expect(out).toEqual([
-            { account: DESIGNER_A.toLowerCase(), amount: 100_000n, score: 100n, processDesigns: [DESIGN_A, DESIGN_C] },
-            { account: DESIGNER_B.toLowerCase(), amount: 900_000n, score: 900n, processDesigns: [DESIGN_B] },
+            { account: DESIGNER_A.toLowerCase(), amount: 100_000n, tally: 100n, processDesigns: [DESIGN_A, DESIGN_C] },
+            { account: DESIGNER_B.toLowerCase(), amount: 900_000n, tally: 900n, processDesigns: [DESIGN_B] },
         ]);
     });
 
@@ -419,8 +263,8 @@ describe("computeRpgfAllocations", () => {
         expect(out.map((a) => a.amount)).toEqual([100_000n]);
     });
 
-    it("returns nothing for a period with no score, and floors dust", () => {
-        expect(computeRpgfAllocations({ byProcessDesign: new Map(), totalScore: 0n }, new Map(), 1_000n)).toEqual([]);
+    it("returns nothing for a period with no count, and floors dust", () => {
+        expect(computeRpgfAllocations({ byProcessDesign: new Map(), totalTally: 0n }, new Map(), 1_000n)).toEqual([]);
         const out = computeRpgfAllocations(periodOf([[DESIGN_A, 1n], [DESIGN_B, 2n]]), new Map([[id(DESIGN_A), DESIGNER_A], [id(DESIGN_B), DESIGNER_B]]), 100n);
         expect(out.reduce((sum, x) => sum + x.amount, 0n)).toBeLessThanOrEqual(100n);
     });
@@ -546,6 +390,38 @@ describe("usageDeferral", () => {
     });
 });
 
+describe("fetchUsageSeasoning — the facts the counter's seasoning gate reads", () => {
+    it("reads the process design's registration through the list of keys' `standing`, the counter's own read, under the process design kind", async () => {
+        const COUNTER = getAddress("0x00000000000000000000000000000000000c0047");
+        const MEMBERS = getAddress("0x000000000000000000000000000000000000beef");
+        const KEYS = getAddress("0x000000000000000000000000000000000000cafe");
+        const SELLER = getAddress("0x00000000000000000000000000000000000005e1");
+        const DESIGN = keccak256(concatHex(["0x01"]));
+        const calls: { address: Address; functionName: string; args?: readonly unknown[] }[] = [];
+        const client = {
+            readContract: vi.fn(async (call: { address: Address; functionName: string; args?: readonly unknown[] }) => {
+                calls.push(call);
+                switch (call.functionName) {
+                    case "seasoning": return 90n;
+                    case "members": return MEMBERS;
+                    case "processDesigns": return KEYS;
+                    case "liveSince": return 7n;
+                    case "standing": return [SELLER, 42n, false] as const;
+                    default: throw new Error(`unexpected read ${call.functionName}`);
+                }
+            }),
+            getBlock: vi.fn(async () => ({ timestamp: 1_000n })),
+        } as unknown as PublicClient;
+
+        const s = await fetchUsageSeasoning(client, COUNTER, [SELLER], DESIGN);
+        expect(s.processDesignRegisteredAt).toBe(42n);
+        expect(s.seasoning).toBe(90n);
+        expect(s.liveSince.get(SELLER.toLowerCase())).toBe(7n);
+        const read = calls.find((c) => c.address === KEYS);
+        expect(read).toMatchObject({ functionName: "standing", args: [PROCESS_DESIGN_KIND, DESIGN] });
+    });
+});
+
 // ── Chain readers ────────────────────────────────────────────────────
 
 describe("fetchUsageRecords and fetchProcessAttributions — the counter's events", () => {
@@ -553,10 +429,10 @@ describe("fetchUsageRecords and fetchProcessAttributions — the counter's event
     const seller = getAddress("0x00000000000000000000000000000000000005e1");
     const processId = `0x${"9a".repeat(32)}` as Hex;
 
-    const used = (design: Hex, period: number, c: bigint, d: bigint, score: bigint, blockNumber: bigint, logIndex: number): Log => ({
+    const used = (design: Hex, period: number, tally: bigint, blockNumber: bigint, logIndex: number): Log => ({
         address: USAGE_COUNTER,
         topics: encodeEventTopics({ abi: USAGE_COUNTER_ABI, eventName: "UsageRecorded", args: { processDesignHash: design, period, processId } }) as [Hex, ...Hex[]],
-        data: encodeAbiParameters([{ type: "address" }, { type: "uint64" }, { type: "uint64" }, { type: "uint256" }], [seller, c, d, score]),
+        data: encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [seller, tally]),
         blockNumber, logIndex, blockHash: null, transactionHash: null, transactionIndex: null, removed: false,
     });
     const attributed = (design: Hex, blockNumber: bigint, logIndex: number): Log => ({
@@ -574,11 +450,11 @@ describe("fetchUsageRecords and fetchProcessAttributions — the counter's event
     });
 
     it("decodes UsageRecorded and ProcessAttributed, each in chain order, and passes over the other's logs", async () => {
-        const logs = [used(DESIGN_B, 1, 4n, 2n, 2_519_842n, 7n, 0), attributed(DESIGN_A, 5n, 2), used(DESIGN_A, 0, 1n, 1n, 1_000_000n, 5n, 3)];
+        const logs = [used(DESIGN_B, 1, 4n, 7n, 0), attributed(DESIGN_A, 5n, 2), used(DESIGN_A, 0, 1n, 5n, 3)];
         const client = { getLogs: vi.fn(async () => logs) } as unknown as PublicClient;
         expect(await fetchUsageRecords(client, USAGE_COUNTER, 10n)).toEqual([
-            { blockNumber: 5n, logIndex: 3, processDesignHash: DESIGN_A, period: 0, processId, seller, c: 1n, d: 1n, score: 1_000_000n },
-            { blockNumber: 7n, logIndex: 0, processDesignHash: DESIGN_B, period: 1, processId, seller, c: 4n, d: 2n, score: 2_519_842n },
+            { blockNumber: 5n, logIndex: 3, processDesignHash: DESIGN_A, period: 0, processId, seller, tally: 1n },
+            { blockNumber: 7n, logIndex: 0, processDesignHash: DESIGN_B, period: 1, processId, seller, tally: 4n },
         ]);
         expect(await fetchProcessAttributions(client, USAGE_COUNTER, 10n)).toEqual([
             { blockNumber: 5n, logIndex: 2, processId, processDesignHash: DESIGN_A },
@@ -586,25 +462,27 @@ describe("fetchUsageRecords and fetchProcessAttributions — the counter's event
     });
 });
 
-describe("fetchPeriodFinalizations — each period's ceiling, read from the minter's events", () => {
+describe("fetchPeriodFinalizations — each period's release, read from the minter's events", () => {
     const MINTER = "0x000000000000000000000000000000000000beef" as Address;
-    const finalized = (periodId: number, fields: [bigint, bigint, bigint, bigint, bigint], blockNumber: bigint, logIndex: number): Log => ({
+    const finalized = (periodId: number, fields: [bigint, bigint, bigint], blockNumber: bigint, logIndex: number): Log => ({
         address: MINTER,
         topics: encodeEventTopics({ abi: RPGF_MINTER_ABI, eventName: "PeriodFinalized", args: { periodId } }) as [Hex, ...Hex[]],
-        data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }], fields),
+        data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }], fields),
         blockNumber, logIndex, blockHash: null, transactionHash: null, transactionIndex: null, removed: false,
     });
 
-    it("decodes every PeriodFinalized in period order, with the ceiling each period used and the next", async () => {
+    it("decodes every PeriodFinalized in period order, with its allocation, its total tally and the sum released", async () => {
+        const first = 18_750_000n * FLORIN;
+        const second = (RESERVE - first) / 32n;
         const client = {
             getLogs: vi.fn(async () => [
-                finalized(1, [89_979_199_170_000_000_000_000_000n, 10n ** 10n, 0n, R0, 8_997_919_917_000_000n], 9n, 0),
-                finalized(0, [20_800_830_000_000_000_000_000n, 2_080_083n, 44_979_199_170_000_000_000_000_000n, R0, R0], 8n, 1),
+                finalized(1, [second, 9n, first + second], 9n, 0),
+                finalized(0, [first, 3n, first], 8n, 1),
             ]),
         } as unknown as PublicClient;
         expect(await fetchPeriodFinalizations(client, MINTER, { fromBlock: 0n, toBlock: 10n })).toEqual([
-            { periodId: 0, alloc: 20_800_830_000_000_000_000_000n, totalScore: 2_080_083n, carry: 44_979_199_170_000_000_000_000_000n, periodCeiling: R0, nextCeiling: R0 },
-            { periodId: 1, alloc: 89_979_199_170_000_000_000_000_000n, totalScore: 10n ** 10n, carry: 0n, periodCeiling: R0, nextCeiling: 8_997_919_917_000_000n },
+            { periodId: 0, alloc: first, totalTally: 3n, released: first },
+            { periodId: 1, alloc: second, totalTally: 9n, released: first + second },
         ]);
     });
 

@@ -9,10 +9,10 @@ import "../src/core/attestation/AttestationCoordinator.sol";
 // Named import: the coordinator declares its own local-minimal `IFigaroCore`
 // (the coordinator exemplar), which would collide with AttestationCoordinator's.
 import {WitnessSwapAndCommitCoordinator} from "../src/composability/WitnessSwapAndCommitCoordinator.sol";
-import {ClauseRegistry} from "../src/registries/ClauseRegistry.sol";
+// The list of keys: clauses, agreements and process designs, each entry under
+// its kind, in one deployment by `_deployRegistries`.
+import {KeyRegistry} from "../src/registries/KeyRegistry.sol";
 import {MembersRegistry} from "../src/registries/MembersRegistry.sol";
-import {ProcessRegistry} from "../src/registries/ProcessRegistry.sol";
-import {AgreementRegistry} from "../src/registries/AgreementRegistry.sol";
 import {FlorinToken} from "../src/rewards/FlorinToken.sol";
 import {RpgfMinter} from "../src/rewards/RpgfMinter.sol";
 import {UsageCounter} from "../src/rewards/UsageCounter.sol";
@@ -21,7 +21,7 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 /// @title DeployBase — the one deployment every chain's script runs
 ///
 /// @notice Holds, once, what every deploy script shares: the reward schedule
-///         (half-year periods and eighteen scheduled budgets), the florin allocation, the
+///         (half-year periods and the release divisor), the florin allocation, the
 ///         registries, the counter↔verifier pair with its address prediction,
 ///         the minter, the florin and its genesis, the swap-router probe and the
 ///         coordinator. A chain's script adds its own parameters and its genuine
@@ -30,17 +30,16 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 ///         what they name. test/script/DeployWiringTest.t.sol runs every script
 ///         and reads each parameter back against one schedule stated in literals.
 ///
-///         The schedule: 256 HALF-YEAR accrual periods from genesis, the first
-///         eighteen with a budget of their own. The budgets group into three
-///         RISING tranches — 15% over years 1–2, 30% over 3–5, 55% over 6–9,
-///         equal slices within each — so the largest share pays on the
-///         most-measured evidence. 22.5·4 + 30·6 + 41.25·8 = 600M. What a
-///         period does not allocate rolls into the next, no period releases
-///         more than the largest budget, and every period pays at most its
-///         ceiling per unit of score, which starts at the opening ceiling and
-///         only falls, set by what each period actually paid. Every network, the devnet
-///         included, runs this same schedule: a test that needs a closed period
-///         advances the chain's clock past its end.
+///         The rule: 256 HALF-YEAR accrual periods from genesis. Each period
+///         with counted use releases 1/32 of the florins still in the
+///         designers' reserve (600M at deploy); a period with no counted use
+///         releases nothing. A period's release is shared among process
+///         designs in proportion to their tallies: one count for each seller
+///         of each closed process that names the design. No budget table, no
+///         ceiling, no maximum release: the release depends only on the
+///         reserve left, and the reserve is never released whole. Every
+///         network, the devnet included, runs this same rule: a test that
+///         needs a closed period advances the chain's clock past its end.
 ///
 /// florin allocation (1B cap):
 ///    70M   (7%)  founders   — genesis mint (no vesting, no unlock)
@@ -56,24 +55,14 @@ abstract contract DeployBase is Script {
 
     /// @dev One accrual period: half a year, on every chain.
     uint64 internal constant PERIOD = 365 days / 2;
-    /// @dev The periods with a budget of their own; the counter holds 256.
-    uint256 internal constant SCHEDULED_PERIODS = 18;
-    /// @dev The minimum-support floor: d >= 3 distinct staked sellers before
-    ///      a process design scores.
-    uint64 internal constant MIN_SELLERS = 3;
+    /// @dev Each period with counted use releases 1/RELEASE_DIVISOR of the
+    ///      florins still in the reserve (RPGF_ALLOC at deploy, the cap the
+    ///      florin registers for the minter): 18,750,000 florins for the first.
+    ///      Immutable in the minter, the same on every chain.
+    uint256 internal constant RELEASE_DIVISOR = 32;
     /// @dev How long a seller's member stake and a process design's
     ///      registration must have stood before they count.
     uint64 internal constant SEASONING = 90 days;
-    /// @dev The most one period releases: the largest scheduled budget.
-    uint256 internal constant MAX_RELEASE = 41_250_000 ether;
-    /// @dev PROVISIONAL — NOT A DECIDED VALUE. The opening ceiling: the most
-    ///      a unit of score earns in period 0, in florin-wei per raw score unit
-    ///      (a raw score of 1e6 is one unit). 1e16 is 10,000 florins per unit,
-    ///      the plan's worked number. Later ceilings are not parameters: the
-    ///      minter lowers its ceiling from what each period actually paid. The
-    ///      opening value states how much counted use the first release is
-    ///      meant to buy, and is chosen before the deploy.
-    uint256 internal constant PROVISIONAL_OPENING_CEILING = 1e16;
 
     // ── The florin allocation ───────────────────────────────────────
 
@@ -89,9 +78,9 @@ abstract contract DeployBase is Script {
     address internal _core;
     address internal _attestation;
     address internal _swapCoordinator;
-    address internal _clauses;
-    address internal _assemblies;
-    address internal _agreements;
+    /// @dev The list of keys (`KeyRegistry`): one deployment holding every
+    ///      kind's entries, clauses, agreements and process designs.
+    address internal _keys;
     address internal _members;
     address internal _usageCounter;
     address internal _batchVerifier;
@@ -99,23 +88,6 @@ abstract contract DeployBase is Script {
     address internal _rpgfMinter;
 
     // ── The schedule's values ───────────────────────────────────────
-
-    /// @dev The eighteen half-year budgets, with the shares of the three
-    ///      tranches: 22.5M for periods 0–3, 30M for 4–9, 41.25M for 10–17.
-    ///      They must sum to the registered minter cap (RPGF_ALLOC), and the
-    ///      largest is the maximum release; both are asserted at deploy.
-    function _rpgfAmounts() internal pure returns (uint256[] memory a) {
-        a = new uint256[](SCHEDULED_PERIODS);
-        uint256 sum;
-        uint256 largest;
-        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
-            a[i] = i < 4 ? 22_500_000 ether : i < 10 ? 30_000_000 ether : 41_250_000 ether;
-            sum += a[i];
-            if (a[i] > largest) largest = a[i];
-        }
-        require(sum == RPGF_ALLOC, "RPGF period budgets must sum to the allocation");
-        require(largest == MAX_RELEASE, "the maximum release is the largest budget");
-    }
 
     /// @dev A genesis whose first period has already ended would open the
     ///      schedule on a closed period.
@@ -157,13 +129,13 @@ abstract contract DeployBase is Script {
         _swapCoordinator = address(new WitnessSwapAndCommitCoordinator(core, permit2, router));
     }
 
-    /// @dev The four registries, in one order: clauses, process designs,
-    ///      agreements, members. The three designer-side registries share one
-    ///      stake; the members registry has its own stake and cooldown.
+    /// @dev The two registries, in one order: the list of keys (one stake for
+    ///      every kind: clauses, agreements, process designs), then members,
+    ///      its own contract with its own stake and cooldown. The counter and
+    ///      the minter read the list under the process design kind
+    ///      (`src/rewards/ProcessDesignKind.sol`).
     function _deployRegistries(uint256 designerStake, uint256 memberStake, uint256 memberCooldown) internal {
-        _clauses = address(new ClauseRegistry(designerStake));
-        _assemblies = address(new ProcessRegistry(designerStake));
-        _agreements = address(new AgreementRegistry(designerStake));
+        _keys = address(new KeyRegistry(designerStake));
         _members = address(new MembersRegistry(memberStake, memberCooldown));
     }
 
@@ -173,7 +145,7 @@ abstract contract DeployBase is Script {
     ///      counter binds the verifier's predicted address, the verifier binds
     ///      the counter's real one, and the prediction is required to have
     ///      held. A wrong guess fails the deploy instead of producing a counter
-    ///      no verifier can write to. Reads `_core` and the four registries.
+    ///      no verifier can write to. Reads `_core` and the two registries.
     ///      The verifier's genesis root is its own (`genesisRoot()`, zero: the
     ///      guest's state tree over no entries). Not a florin minter, never will be.
     function _deployPair(address deployer, address sp1Verifier, bytes32 vkey, uint64 genesis) internal {
@@ -184,9 +156,8 @@ abstract contract DeployBase is Script {
             new UsageCounter(
                 _core,
                 _members, // the seller's live, seasoned member stake
-                _assemblies, // the process design's live, seasoned registration
+                _keys, // the process design's live, seasoned registration, under its kind
                 predictedVerifier, // proof-gated writer of the batch-path accrual
-                MIN_SELLERS,
                 SEASONING,
                 genesis,
                 PERIOD
@@ -196,19 +167,16 @@ abstract contract DeployBase is Script {
         require(_batchVerifier == predictedVerifier, "verifier address prediction failed");
     }
 
-    /// @dev The florin, then the RPGF minter registered at its 600M cap. The
-    ///      minter must exist at genesis: registerMinter only works before
-    ///      renounce, and renounce is irreversible. Nothing is posted, bonded or
-    ///      challenged: the counter records verified usage as it happens and the
-    ///      minter pays pro rata from a period that has closed.
+    /// @dev The florin, then the RPGF minter over a reserve of RPGF_ALLOC,
+    ///      registered at that same cap. The minter must exist at genesis:
+    ///      registerMinter only works before renounce, and renounce is
+    ///      irreversible. Nothing is posted, bonded or challenged: the counter
+    ///      records verified usage as it happens and the minter pays pro rata
+    ///      from a period that has closed.
     function _deployFlorinAndMinter() internal {
         FlorinToken florin = new FlorinToken();
         _florin = address(florin);
-        _rpgfMinter = address(
-            new RpgfMinter(
-                _florin, _usageCounter, _members, _assemblies, _rpgfAmounts(), PROVISIONAL_OPENING_CEILING, MAX_RELEASE
-            )
-        );
+        _rpgfMinter = address(new RpgfMinter(_florin, _usageCounter, _members, _keys, RPGF_ALLOC, RELEASE_DIVISOR));
         florin.registerMinter(_rpgfMinter, RPGF_ALLOC);
     }
 
@@ -325,38 +293,39 @@ abstract contract DeployPublicStack is DeployBase {
         // stake is held for that long before it earns anything. A clause or a
         // registered agreement earns nothing from the reserve.
         //
-        // ── MembersRegistry — sized from the published bound ──
-        // The two parameters are ONE Sybil price (RPGF paper §7 is the proof;
-        // RELEASE_READINESS "Resolve Mainnet Registry Parameters" the working):
-        // a fabricated staked-seller identity costs δ = D·T/P of committed
-        // capital per period (one deposit recycles through at most P/T
-        // identities), and the attacker's committed capital per unit of
-        // fabricated score is γ = δ + g below δ = 2g, else ≈1.89·δ^(2/3)·g^(1/3)
-        // — linear in score, published, recomputable by anyone.
+        // ── MembersRegistry — the stake and the wait ──
+        // What the two parameters price, read from the code:
+        //   - A count needs a member stake. `UsageCounter._refusal` refuses
+        //     the seller of an order unless `MembersRegistry.liveSince(seller)`
+        //     is non-zero and at least SEASONING old, so each wallet a count
+        //     names holds a stake of its own that has stood that long.
+        //   - The wait stops one stake serving many wallets in turn.
+        //     `requestWithdrawal` ends the member's standing at once (it clears
+        //     `liveSince`) and `withdraw` returns the deposit only after
+        //     `withdrawalCooldown`, so a deposit moves to a next wallet at most
+        //     once per T.
         //   - D = 0.05 ether: ~100× the registration gas (the spam floor) while
         //     staying inside what a genuine small seller commits to be
         //     discoverable at all; denominated in ETH only — no fiat anchor.
-        //   - T = 28 days: against half-year periods (P = 182.5 days) this
-        //     makes P/T ≈ 6.5, so δ = D/6.5 ≈ 7.7e-3 ETH per identity-period.
-        //     Seasoning adds to it: a stake counts only after standing
-        //     SEASONING, so a recycled deposit also waits that long again.
-        //     De-surfacing stays immediate at request; only the ETH release
-        //     waits. Costless to a seller who stays; only identity churn pays it.
-        // Stated honestly, as §7 does: above δ = 2g the deposit's bite grows
-        // only as δ^(2/3) (gas-bought volume substitutes under the cube root),
-        // so these values buy a published, convex capture-cost curve — not
-        // farm-proofness, which no scoring shape can buy.
+        //   - T = 28 days: against half-year periods (P = 182.5 days)
+        //     P/T ≈ 6.5, so by the wait alone one deposit stands behind at
+        //     most about six wallets in turn in one period. Seasoning adds to
+        //     it: the next wallet's stake counts only once it has stood
+        //     SEASONING, so it counts no sooner than T + SEASONING after the
+        //     last wallet requested withdrawal. De-surfacing stays immediate
+        //     at request; only the ETH release waits. Costless to a seller who
+        //     stays; only a change of wallet pays it.
+        // The stake and the wait price a change of identity; they do not
+        // prevent it.
         //
         // Clauses are NOT registered here. Their content is pinned to IPFS +
-        // anchored on ClauseRegistry by frontend/scripts/populate-clauses.mjs —
+        // anchored in the list of keys by frontend/scripts/populate-clauses.mjs —
         // the single clause-population path, so each on-chain (clauseKey,
         // contentURI) points at a REAL pinned spec whose bytes hash to the key.
         // There is no per-clause on-chain validator to bind. Run
         // populate-clauses.mjs after broadcast.
         _deployRegistries(0.05 ether, 0.05 ether, 28 days);
-        console.log("ClauseRegistry:         ", _clauses);
-        console.log("ProcessRegistry:       ", _assemblies);
-        console.log("AgreementRegistry:      ", _agreements);
+        console.log("KeyRegistry:           ", _keys);
         console.log("MembersRegistry:       ", _members);
 
         // ── FigaroBatchVerifier (proof-based batch resolution) ─────
@@ -413,9 +382,7 @@ abstract contract DeployPublicStack is DeployBase {
         console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
         console.log("  NEXT_PUBLIC_SWAP_ROUTER=", vm.envAddress("SWAP_ROUTER"));
         console.log("  NEXT_PUBLIC_PERMIT2=", vm.envAddress("PERMIT2"));
-        console.log("  NEXT_PUBLIC_CLAUSE_REGISTRY=          ", _clauses);
-        console.log("  NEXT_PUBLIC_PROCESS_REGISTRY=        ", _assemblies);
-        console.log("  NEXT_PUBLIC_AGREEMENT_REGISTRY=       ", _agreements);
+        console.log("  NEXT_PUBLIC_KEY_REGISTRY=             ", _keys);
         console.log("  NEXT_PUBLIC_MEMBERS_REGISTRY=       ", _members);
         console.log("  NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=        ", _florin);
         console.log("  NEXT_PUBLIC_USAGE_COUNTER=            ", _usageCounter);

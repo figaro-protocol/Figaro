@@ -132,7 +132,7 @@ test("the command tries every contract, keeps going past a failure, and exits 1"
     assert.match(r.stdout, /usageCounter: forge verify-contract exited 1/);
     assert.ok(!r.stdout.includes("test-key"), "forge's echo of the request URL is printed without the key");
     assert.match(r.stdout, /apikey=<redacted>/);
-    assert.match(r.stdout, /10 verified, 1 did not/);
+    assert.match(r.stdout, /8 verified, 1 did not/);
 });
 
 test("--dry-run needs no key and runs no forge", () => {
@@ -140,7 +140,7 @@ test("--dry-run needs no key and runs no forge", () => {
     const r = spawnSync("node", [path.join(here, "verify-etherscan.mjs"), w.recordPath, "--broadcast", w.broadcast, "--artifacts", w.out, "--dry-run"],
         { encoding: "utf8", env: { ...process.env, FORGE_BIN: "/nonexistent", ETHERSCAN_API_KEY: "" } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /11 planned, 0 did not/);
+    assert.match(r.stdout, /9 planned, 0 did not/);
 });
 
 test("the key is cut from forge's text, in a query string or bare", () => {

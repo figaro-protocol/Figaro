@@ -6,7 +6,7 @@
  * ZERO code changes —
  *
  *   drawer   → the event-driven designer drawer surfaces it (read from the live
- *              ClauseRegistry → IPFS, never a bundled list)
+ *              the list of keys (clause kind) → IPFS, never a bundled list)
  *   encode   → composing it into an assembly carries its clause into the
  *              published agreement
  *   commit   → a real bilateral order commits that agreement on-chain
@@ -23,7 +23,7 @@
  * members-onboarding do, importing no closed-world scenario apparatus (no
  * pre-computed slugs, no UI-bypassing place/accept shortcuts); the only
  * non-UI step is the documented permissionless
- * clause registration (ClauseRegistry.registerClause — the clause key, which
+ * clause registration (the list of keys' register — the clause key, which
  * is the hash of the canonical spec without `block`, + its URI, NO merkle tree, NO per-clause validator, no on-chain content
  * validation) — network seeding, the same path the protocol's own clauses use,
  * NOT a bypass. That a never-seen clause attests with zero per-clause on-chain
@@ -163,9 +163,9 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         const slug = await publishOrAdoptReviewed(page, handle!);
 
         // ── PUBLIC INVENTORY: the freshly-published assembly is discoverable on the
-        //    public /registries explorer (on-chain ProcessRegistered → standalone
+        //    public /registries explorer (on-chain Registered → standalone
         //    indexer → render), adoptable by any reader exactly as on mainnet. This
-        //    closes the author → IPFS pin → ProcessRegistered → visible round-trip. ──
+        //    closes the author → IPFS pin → Registered → visible round-trip. ──
         await page.goto('/registries?family=assemblies&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await expect(page.locator(`#assembly-${slug}`)).toBeVisible({ timeout: 30000 });
 

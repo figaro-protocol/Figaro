@@ -2,7 +2,7 @@
  * The batch-path harness shared by the relay's chain-touching suites
  * (`batch-e2e.test.ts`, `batch-revoke-e2e.test.ts`): the chain probe, the
  * stack deployment (MockERC20, MockSP1Verifier, FigaroCore, MembersRegistry,
- * ProcessRegistry with one process design registered, UsageCounter,
+ * the process design KeyRegistry with one process design registered, UsageCounter,
  * FigaroBatchVerifier), and the relay's process management.
  *
  * Requires Anvil at http://127.0.0.1:8545 (or at `ANVIL_URL`) and the release
@@ -26,7 +26,7 @@ import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { BATCH_VERIFIER_ABI, readChainTimestamp } from "../src/index.js";
+import { BATCH_VERIFIER_ABI, PROCESS_DESIGN_KIND, readChainTimestamp } from "../src/index.js";
 import { clauseKeyPreimage } from "../src/discovery.js";
 import type { SequencerClient } from "../src/agent/sequencer.js";
 
@@ -141,7 +141,7 @@ type Wallet = WalletClient<Transport, Chain, Account>;
 
 /**
  * Deploy the batch-path stack from `deployerWallet` and register
- * `processDesignHash` on the ProcessRegistry, the deployer its designer. The
+ * `processDesignHash` on the list of keys under the process design kind, the deployer its designer. The
  * verifier reads no registry; the registration is for `UsageCounter`, which
  * counts a use only under a registered process design. The counter is
  * deployed with no seasoning time, so a seller counts as soon as it holds a
@@ -213,12 +213,12 @@ export async function deployBatchStack(
     // A zero-stake registry keeps the e2e's value legs about bonds only.
     const PROCESS_REGISTRY_DEPLOY_ABI = parseAbi([
         "constructor(uint256 _registrationDeposit)",
-        "function registerProcess(bytes32 processDesignHash, string contentURI) external payable",
-        "function bindings(bytes32 processDesignHash) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
+        "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
+        "function bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
     ]);
     const processRegistryHash = await deployerWallet.deployContract({
         abi: PROCESS_REGISTRY_DEPLOY_ABI,
-        bytecode: loadBytecode("ProcessRegistry.sol/ProcessRegistry.json"),
+        bytecode: loadBytecode("KeyRegistry.sol/KeyRegistry.json"),
         args: [0n],
     });
     const processRegistryAddress = (
@@ -228,15 +228,15 @@ export async function deployBatchStack(
         .writeContract({
             address: processRegistryAddress,
             abi: PROCESS_REGISTRY_DEPLOY_ABI,
-            functionName: "registerProcess",
-            args: [processDesignHash, "ipfs://process-design"],
+            functionName: "register",
+            args: [PROCESS_DESIGN_KIND, processDesignHash, "ipfs://process-design"],
         })
         .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
     const [registeredBy] = await publicClient.readContract({
         address: processRegistryAddress,
         abi: PROCESS_REGISTRY_DEPLOY_ABI,
         functionName: "bindings",
-        args: [processDesignHash],
+        args: [PROCESS_DESIGN_KIND, processDesignHash],
     });
     expect(registeredBy.toLowerCase()).toBe(deployer.toLowerCase());
 
@@ -251,7 +251,7 @@ export async function deployBatchStack(
 
     const usageCounterHash = await deployerWallet.deployContract({
         abi: parseAbi([
-            "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _minSellers, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
+            "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
         ]),
         bytecode: loadBytecode("UsageCounter.sol/UsageCounter.json"),
         args: [
@@ -259,10 +259,6 @@ export async function deployBatchStack(
             membersAddress,
             processRegistryAddress,
             predictedVerifier,
-            // minSellers = 1: this fixture drives ONE seller end to end and
-            // proves the bridge's plumbing; the floor's own behavior is
-            // proven in UsageCounterTest's floor clause.
-            1n,
             // No seasoning: a stake counts as soon as it is live.
             0n,
             // Period 0 opens at the chain's clock, which UsageCounter
@@ -389,7 +385,7 @@ export function startSequencer(
             // address(0), every read fails, and each claim is dropped — the
             // batch resolves with EMPTY accruals and the counter counts
             // nothing, silently.
-            PROCESS_REGISTRY_ADDRESS: relay.registries.processDesigns,
+            KEY_REGISTRY_ADDRESS: relay.registries.processDesigns,
             MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
             // FigaroCore uses this as the EIP-712 verifyingContract.
             // For the batch path, it must be the batch verifier address.

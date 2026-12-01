@@ -5,7 +5,7 @@
  *
  *   ACTION (UI): on the canvas, the root agreement binds a registered
  *   agreement from the drawer's agreements tab (one row per live
- *   `AgreementRegistry` registration), and the sub-order composes a per-run
+ *   the list of keys (agreement kind) registration), and the sub-order composes a per-run
  *   probe clause — a new agreement. The review states each agreement's
  *   agreement hash and the assembly root; confirming registers the new
  *   agreement, then anchors the assembly.
@@ -154,7 +154,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         expect(Object.keys(subAgreement!.clauses).map((k) => k.toLowerCase()), 'the new agreement composes the probe clause')
             .toContain(probeKey.toLowerCase());
         const newBinding = await readAgreementBinding(subAgreement!.agreementHash);
-        expect(newBinding, 'the publish registered the new agreement on AgreementRegistry').not.toBeNull();
+        expect(newBinding, 'the publish registered the new agreement on the list of keys under the agreement kind').not.toBeNull();
         await expect(page.getByTestId('assembly-publish-receipt')).toContainText(subAgreement!.agreementHash);
 
         // ── CHECK OUT a process from the hydrated assembly (the SDK's one
@@ -223,8 +223,8 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         expect(resolved.status, 'the buyer resolves the process').toBe('success');
 
         // ── RECORD usage (permissionless) and read the attribution back. ──
-        // The process is one use of the process design its first order names;
-        // each seller is counted, or deferred while its member stake has not
+        // Each seller of the process is one count of the process design its first
+        // order names; each seller is counted, or deferred while its member stake has not
         // stood the counter's seasoning time.
         const report = await recordProcessUsage(buyerWallet, publicClient as never, usageCounter, orders.map((o) => ({
             commitment: o.commitment, agreement: o.agreement,
@@ -286,7 +286,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         // ── CHAIN FACTS: the registry binds the key to the publishing wallet,
         //    and the pinned document hashes to it, carrying exactly what was composed. ──
         const read = await readRegisteredAgreementDocument(agreementHash);
-        expect(read, 'AgreementRegistry binds the key').not.toBeNull();
+        expect(read, 'the list of keys (agreement kind) binds the key').not.toBeNull();
         expect(read!.binding.registeredBy.toLowerCase()).toBe(ANVIL_ACCOUNTS[0].toLowerCase());
         expect(read!.binding.stakeWithdrawn).toBe(false);
         expect(agreementHashOf(read!.document).toLowerCase(), 'the pinned document keys to the registry key').toBe(agreementHash.toLowerCase());

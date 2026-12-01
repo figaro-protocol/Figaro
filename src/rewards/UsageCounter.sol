@@ -3,6 +3,7 @@ pragma solidity 0.8.26;
 
 import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import "src/core/kernel/CommitmentTypes.sol";
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 
 /// @notice The minimal FigaroCore surface this contract reads. Local-minimal binding
 ///         per the coordinator exemplar — never a vendored dependency.
@@ -18,23 +19,24 @@ interface IMemberStake {
     function liveSince(address member) external view returns (uint64);
 }
 
-/// @notice The ProcessRegistry field this contract reads: a process design's
-///         registrant, its registration time and whether its stake was
-///         withdrawn.
+/// @notice The fields this contract reads from the list of keys (`KeyRegistry.standing`),
+///         under the process design kind: a process design's registrant, its registration
+///         time and whether its stake was withdrawn. It never reads the content address,
+///         so the length a registrant chose for it does not change the gas of a count.
 interface IProcessStake {
-    function bindings(bytes32 processDesignHash)
+    function standing(bytes32 kind, bytes32 key)
         external
         view
-        returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string memory contentURI);
+        returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn);
 }
 
-/// @title UsageCounter — each resolved process, counted once as one use of one process design
+/// @title UsageCounter — each seller of each resolved process, counted once under one process design
 /// @custom:security-contact figarosecurity@gmail.com
 /// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 ///
-/// @notice Counts, on chain and when it happens, the resolved processes each
-///         process design was run as, and the distinct sellers who took part
-///         in them. Only process designs are counted: no clause and no
+/// @notice Counts, on chain and when it happens, the sellers each process
+///         design served: one count for each seller of each resolved process
+///         that names it. Only process designs are counted: no clause and no
 ///         registered agreement has a count here. This exists because the
 ///         chain cannot look backwards: `FigaroCore` never calls the
 ///         registries and carries no usage, and contracts cannot read events,
@@ -59,21 +61,31 @@ interface IProcessStake {
 ///         provenance leaf naming the process design is committed under the
 ///         order's `checkoutHash`. A process resolved in a proved batch never
 ///         acquires FigaroCore status; the guest proves the same facts, and
-///         `applyBatchAccrual` counts its uses into the same tally through the
-///         same gates and the same `_count`.
+///         `applyBatchAccrual` counts its sellers into the same tally through
+///         the same gates and the same `_count`.
 ///
 /// @dev    THE GATES, read at the count from live chain state, on both paths:
 ///         a period is open; the process design is registered, its stake not
 ///         withdrawn, and registered at least `seasoning` seconds ago; the
 ///         seller's member stake is live and began at least `seasoning`
-///         seconds ago; the process is not already a use in an earlier
+///         seconds ago; the process does not already belong to an earlier
 ///         period; this seller of this process is not already counted.
 ///
+/// @dev    THE TALLY. A process design's tally in a period is the number of
+///         (process, seller) pairs counted under it there: a process of three
+///         sellers is three counts, and one seller in three processes is three
+///         counts. Nothing else enters it: no payment, no token, no count of
+///         processes apart from their sellers, no count of distinct sellers.
+///         The same pairs give the same total however they are split among
+///         process designs. A period's total is the sum of its tallies.
+///
 /// @dev    PERIODS, BY ARITHMETIC. Period `p` runs from `genesis + p·L` to
-///         `genesis + (p+1)·L`, for 256 periods. A period's counts are final
-///         once it ends, so a consumer paying for period `p` reads numbers
-///         that can no longer move. A process belongs whole to the period in
-///         which its first seller was counted.
+///         `genesis + (p+1)·L`, for 256 periods. A count lands in the period
+///         open when it is submitted, not when its process resolved. A
+///         period's counts are final once it ends, so a consumer paying for
+///         period `p` reads numbers that can no longer move. A process belongs
+///         whole to the period in which its first seller was counted: once a
+///         later period is open, a seller of it not yet counted adds nothing.
 ///
 /// @dev    NO OWNER, NO ADMIN, NO PAUSE, NO PARAMETER THAT CHANGES. Recording
 ///         is permissionless. Nothing here can be revoked, re-weighted or
@@ -86,16 +98,18 @@ contract UsageCounter {
     IFigaroCore public immutable core;
 
     /// @notice MembersRegistry, read for the seller of each counted order.
-    ///         A seller adds to a process design's breadth only while its
-    ///         member stake is live and has stood for the seasoning time, so
-    ///         every unit of breadth costs one stake held for that long.
+    ///         A seller is counted only while its member stake is live and has
+    ///         stood for the seasoning time.
     IMemberStake public immutable members;
 
-    /// @notice ProcessRegistry, read for each counted process design: it
-    ///         counts only while registered, its stake live, and registered
-    ///         for the seasoning time. A process design key nobody staked is
-    ///         a self-chosen `bytes32` and earns nothing.
+    /// @notice The list of keys (`KeyRegistry`), read under `processDesignKind` for each
+    ///         counted process design: it counts only while registered, its stake live, and
+    ///         registered for the seasoning time. A key nobody staked under that kind, a key
+    ///         listed under another kind included, is a self-chosen `bytes32` and earns nothing.
     IProcessStake public immutable processDesigns;
+
+    /// @notice The kind this contract reads entries of (`ProcessDesignKind.sol`).
+    bytes32 public constant processDesignKind = PROCESS_DESIGN_KIND;
 
     /// @notice `FigaroBatchVerifier` — the ONLY address that may hand this
     ///         contract a batch's uses: a proof-gated writer, not an owner.
@@ -119,13 +133,6 @@ contract UsageCounter {
     ///         clause whose committed bytes happen to name the two keys.
     bytes32 public constant provenanceLeaf = keccak256("figaro-agreement-provenance");
 
-    /// @notice The minimum-support floor: a process design scores ZERO in a
-    ///         period until at least this many distinct live, seasoned sellers
-    ///         have been counted under it there. Counting is unaffected below
-    ///         the floor; the score springs to its full value when the floor
-    ///         is crossed. Set at deploy.
-    uint64 public immutable minSellers;
-
     /// @notice Seconds a seller's member stake and a process design's
     ///         registration must have stood, at the count, before they count.
     ///         Set at deploy.
@@ -145,45 +152,32 @@ contract UsageCounter {
 
     // ── Accrual ─────────────────────────────────────────────────────
 
-    struct Accrual {
-        /// @dev The uses: resolved processes attributed to this process
-        ///      design, counted in this period.
-        uint64 c;
-        /// @dev Distinct live, seasoned sellers counted under this process
-        ///      design in this period. Every seller of a counted process may
-        ///      add to it, so `d` may exceed `c`; it is zero where `c` is.
-        uint64 d;
-        /// @dev `icbrt(c * d^2 * 1e18)`, zero below the floor, cached so the
-        ///      period total moves by a delta on every count.
-        uint256 score;
-    }
+    /// @notice processDesignHash → period → the (process, seller) pairs
+    ///         counted under it there: the ONE tally of a process design,
+    ///         whichever path brought each count.
+    mapping(bytes32 => mapping(uint8 => uint256)) public tallyOf;
 
-    /// @notice processDesignHash → period → accrual: the ONE tally of a
-    ///         process design, whichever path brought each use.
-    mapping(bytes32 => mapping(uint8 => Accrual)) public accrualOf;
-
-    /// @notice period → summed score of every process design in it. Final
+    /// @notice period → the sum of every process design's tally in it. Final
     ///         once the period ends.
-    mapping(uint8 => uint256) public totalScoreIn;
+    mapping(uint8 => uint256) public totalTallyIn;
 
-    /// @dev A process's attribution and its use. Two storage slots.
+    /// @dev A process's attribution and its period. Two storage slots.
     struct ProcessUse {
         /// @dev The process design the process's first order names; zero
         ///      until attributed, and never changed once set.
         bytes32 processDesignHash;
-        /// @dev Whether the process is already a use of it.
+        /// @dev Whether a seller of the process is already counted.
         bool counted;
-        /// @dev The period that use landed in.
+        /// @dev The period its first counted seller landed in.
         uint8 period;
     }
 
     /// @notice processId → the process design it is attributed to, whether
-    ///         it is already a use of it, and in which period.
-    /// @dev    A process is ONE use of its process design, counted in the
-    ///         period open when its first seller is counted. While that
-    ///         period is open every further seller of the process adds
-    ///         breadth and no use; once a later period is open, a seller of
-    ///         it not yet counted adds nothing. A batch-resolved process's id
+    ///         a seller of it is already counted, and in which period.
+    /// @dev    A process belongs to the period open when its first seller is
+    ///         counted. While that period is open every further seller of the
+    ///         process adds one count; once a later period is open, a seller
+    ///         of it not yet counted adds nothing. A batch-resolved process's id
     ///         is derived under the verifier's EIP-712 domain and a direct one's
     ///         under `FigaroCore`'s, so the two paths never present one id.
     mapping(bytes32 => ProcessUse) public processUse;
@@ -198,14 +192,6 @@ contract UsageCounter {
     ///         every period, paying for recording gas instead of adoption.
     mapping(bytes32 => mapping(address => bool)) public sellerCounted;
 
-    /// @notice processDesignHash → period → seller → already counted in the
-    ///         breadth of that period. Its only job is `d`.
-    /// @dev    Breadth counts distinct staked sellers, never (buyer, seller)
-    ///         pairs: n units of breadth cost n live, seasoned stakes, exactly
-    ///         linear. No scoring function can tell a fabricated counterparty
-    ///         from a genuine one, so the score weights only what a stake priced.
-    mapping(bytes32 => mapping(uint8 => mapping(address => bool))) public sellerSeen;
-
     // ── Events ──────────────────────────────────────────────────────
 
     /// @notice A resolved process was attributed to a process design, once,
@@ -218,23 +204,18 @@ contract UsageCounter {
     /// @param period    The period the count landed in.
     /// @param processId The resolved process.
     /// @param seller    The counted order's seller.
-    /// @param c         The process design's uses in the period after this count.
-    /// @param d         Its distinct sellers in the period after this count.
-    /// @param score     Its score in the period after this count.
+    /// @param tally     The process design's tally in the period after this count.
     event UsageRecorded(
         bytes32 indexed processDesignHash,
         uint8 indexed period,
         bytes32 indexed processId,
         address seller,
-        uint64 c,
-        uint64 d,
-        uint256 score
+        uint256 tally
     );
 
     // ── Errors ──────────────────────────────────────────────────────
 
     error ZeroAddress();
-    error ZeroMinSellers();
     error ZeroPeriodLength();
     /// @notice Before `genesis`, no period is open.
     error AccrualNotOpen();
@@ -268,13 +249,12 @@ contract UsageCounter {
 
     /// @param _core            FigaroCore — the order-status and domain source.
     /// @param _members         MembersRegistry — the seller's stake and its start.
-    /// @param _processDesigns  ProcessRegistry — the process design's stake and its registration time.
+    /// @param _processDesigns  The process designs' `KeyRegistry` — the process design's stake and its registration time.
     /// @param _batchVerifier   FigaroBatchVerifier — the proof-gated writer of a
     ///                         batch's uses. The verifier needs this contract's
     ///                         address too, so the deploy predicts the verifier's
     ///                         address and deploys this contract first; the
     ///                         verifier's constructor refuses a wrong prediction.
-    /// @param _minSellers      The minimum-support floor, at least 1 (1 disables it).
     /// @param _seasoning       Seconds a stake and a registration must have stood.
     /// @param _genesis         The start of period 0, in unix seconds.
     /// @param _periodLength    The length of every period, in seconds, not zero.
@@ -283,7 +263,6 @@ contract UsageCounter {
         address _members,
         address _processDesigns,
         address _batchVerifier,
-        uint64 _minSellers,
         uint64 _seasoning,
         uint64 _genesis,
         uint64 _periodLength
@@ -294,13 +273,11 @@ contract UsageCounter {
         ) {
             revert ZeroAddress();
         }
-        if (_minSellers == 0) revert ZeroMinSellers();
         if (_periodLength == 0) revert ZeroPeriodLength();
         core = IFigaroCore(_core);
         members = IMemberStake(_members);
         processDesigns = IProcessStake(_processDesigns);
         batchVerifier = _batchVerifier;
-        minSellers = _minSellers;
         seasoning = _seasoning;
         genesis = _genesis;
         periodLength = _periodLength;
@@ -331,13 +308,6 @@ contract UsageCounter {
     ///         A consumer paying out for a period requires this.
     function periodClosed(uint8 period) external view returns (bool) {
         return block.timestamp >= periodEnd(period);
-    }
-
-    /// @notice A process design's score for a period: the one tally's,
-    ///         whichever path each use took. A reward consumer divides it by
-    ///         `totalScoreIn`.
-    function scoreOf(bytes32 processDesignHash, uint8 period) external view returns (uint256) {
-        return accrualOf[processDesignHash][period].score;
     }
 
     // ── Recording (permissionless) ──────────────────────────────────
@@ -425,7 +395,8 @@ contract UsageCounter {
 
     /// @notice One use a proved batch carries: one seller of one resolved
     ///         batch-path process, and the process design its first order
-    ///         names when the use is that order's.
+    ///         names when the use is that order's. A use the gates pass is one
+    ///         count.
     struct BatchUse {
         /// @dev Non-zero only for a use proved through the process's first
         ///      order, whose provenance leaf the guest proved names it. Zero
@@ -521,7 +492,8 @@ contract UsageCounter {
         returns (bytes memory)
     {
         // The process design: registered, its stake live, and seasoned.
-        (address registeredBy, uint64 registeredAt, bool depositWithdrawn,) = processDesigns.bindings(processDesignHash);
+        (address registeredBy, uint64 registeredAt, bool depositWithdrawn) =
+            processDesigns.standing(PROCESS_DESIGN_KIND, processDesignHash);
         if (registeredBy == address(0) || registeredAt == 0 || depositWithdrawn) {
             return abi.encodeWithSelector(ProcessDesignNotLive.selector, processDesignHash);
         }
@@ -545,68 +517,23 @@ contract UsageCounter {
     }
 
     /// @dev The count itself, the one path both routes take once the gates
-    ///      have passed: the seller is counted, the process becomes a use if
-    ///      it is not one yet, and the first count of the seller under the
-    ///      process design in the period adds breadth.
+    ///      have passed: the seller of the process is counted once ever, the
+    ///      process takes the period if it has none yet, and the process
+    ///      design's tally and the period's total each rise by one.
     function _count(bytes32 processDesignHash, uint8 period, bytes32 processId, address seller) internal {
-        bool firstSeller = !sellerSeen[processDesignHash][period][seller];
         sellerCounted[processId][seller] = true;
-        if (firstSeller) sellerSeen[processDesignHash][period][seller] = true;
 
         ProcessUse storage pu = processUse[processId];
-        bool newUse = !pu.counted;
-        if (newUse) {
+        if (!pu.counted) {
             pu.counted = true;
             pu.period = period;
         }
 
-        Accrual storage a = accrualOf[processDesignHash][period];
-        unchecked {
-            if (newUse) a.c += 1;
-            if (firstSeller) a.d += 1;
-        }
+        uint256 tally = tallyOf[processDesignHash][period] + 1;
+        tallyOf[processDesignHash][period] = tally;
+        totalTallyIn[period] += 1;
 
-        uint256 previous = a.score;
-        uint256 updated = _score(a.c, a.d);
-        a.score = updated;
-        // The running total moves by the delta, never a sum.
-        totalScoreIn[period] = totalScoreIn[period] + updated - previous;
-
-        emit UsageRecorded(processDesignHash, period, processId, seller, a.c, a.d, updated);
-    }
-
-    // ── Scoring ─────────────────────────────────────────────────────
-
-    /// @notice `icbrt(c * d^2 * 1e18)`: breadth weighted twice as heavily as
-    ///         volume, ZERO below the floor (`d < minSellers`).
-    /// @dev    Value traded is deliberately not a term: the adoption signal is
-    ///         the same per staked seller whatever the amounts. The floor sits
-    ///         here, not in `_count`, so counting below it is never refused,
-    ///         only unscored until support arrives.
-    function _score(uint64 c, uint64 d) internal view returns (uint256) {
-        if (c == 0 || d < minSellers) return 0;
-        return icbrt(uint256(c) * uint256(d) * uint256(d) * 1e18);
-    }
-
-    /// @notice The largest x whose cube fits a uint256, floor(cbrt(2^256 - 1)),
-    ///         so `mid * mid * mid` below never overflows.
-    uint256 internal constant CUBE_MAX = 48740834812604276470692694;
-
-    /// @notice Floor integer cube root. Mirrors the SDK's `icbrt` so the on-chain
-    ///         score and any off-chain recompute agree exactly.
-    function icbrt(uint256 n) public pure returns (uint256) {
-        if (n < 8) return n > 0 ? 1 : 0;
-        uint256 lo = 1;
-        uint256 hi = n < CUBE_MAX ? n : CUBE_MAX;
-        while (lo < hi) {
-            uint256 mid = (lo + hi + 1) >> 1;
-            if (mid * mid * mid <= n) {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        return lo;
+        emit UsageRecorded(processDesignHash, period, processId, seller, tally);
     }
 
     // ── Internals ───────────────────────────────────────────────────

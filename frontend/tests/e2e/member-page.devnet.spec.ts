@@ -11,7 +11,7 @@
  *   2. Register/update the seller through the canonical idempotent
  *      seeder (devnet-helpers.seedRegisteredMember) with a profile
  *      pointing at the catalog AND binding an assembly DISCOVERED
- *      from the ProcessRegistry (frontend/scripts/populate-test-data.mjs anchors
+ *      from the list of keys under the process design kind (frontend/scripts/populate-test-data.mjs anchors
  *      them before Playwright runs). The surfacing rule applies EVENLY:
  *      a seller without ≥1 anchored binding is absent on
  *      /discover, /s, and checkout alike.
@@ -42,29 +42,29 @@ import {
     LOCAL_ANVIL,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { PROCESS_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 
 
 /** Discover an anchored assembly slug from chain (never a roster) — the
  *  seeded profile must bind one to satisfy the even surfacing rule. */
 async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     const config = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY
-        ?? config.processRegistry ?? '') as Hex;
+    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY
+        ?? config.keyRegistry ?? '') as Hex;
     if (!registry || registry.length !== 42) {
-        throw new Error('NEXT_PUBLIC_PROCESS_REGISTRY not set — run ./deploy-local.sh');
+        throw new Error('NEXT_PUBLIC_KEY_REGISTRY not set — run ./deploy-local.sh');
     }
     const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     const events = await publicClient.getContractEvents({
         address: registry,
-        abi: PROCESS_REGISTRY_ABI,
-        eventName: 'ProcessRegistered',
+        abi: KEY_REGISTRY_ABI,
+        eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND },
         fromBlock: 0n,
     });
     if (events.length === 0) {
         throw new Error('no anchored assemblies on this devnet — run frontend/scripts/populate-test-data.mjs first');
     }
-    return events[events.length - 1].args.processDesignHash as Hex;
+    return events[events.length - 1].args.key as Hex;
 }
 
 const SELLER_KEY = ANVIL_KEYS[1];

@@ -35,8 +35,8 @@ const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
 const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
 const LEAD = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const PROCESS_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
-const AGREEMENT_REGISTRY = `0x${"a6".repeat(20)}` as Hex;
+/** The one list of keys every kind is read from. */
+const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 const ROOT_ORDER = `0x${"01".repeat(32)}` as Hex;
 const STRAY_ORDER = `0x${"03".repeat(32)}` as Hex;
@@ -50,7 +50,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, processRegistry: PROCESS_REGISTRY, agreementRegistry: AGREEMENT_REGISTRY } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
 });
 
 const bindings = new Map<string, string>();
@@ -59,8 +59,8 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
     return {
         ...actual,
         publicClient: {
-            readContract: async ({ args }: { args: [Hex] }) => {
-                const uri = bindings.get(args[0].toLowerCase());
+            readContract: async ({ args }: { args: [Hex, Hex] }) => {
+                const uri = bindings.get(args[1].toLowerCase());
                 return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
             },
         },

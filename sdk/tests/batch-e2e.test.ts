@@ -16,8 +16,8 @@
  * named. `npm test` does not select this file; `npm run test:chain` does.
  *
  * Flow:
- *   1. Deploy MockERC20, MockSP1Verifier, ClauseRegistry, FigaroBatchVerifier
- *   2. Register figaro-modalities on ClauseRegistry under its key (the hash of
+ *   1. Deploy MockERC20, MockSP1Verifier, the clause KeyRegistry, FigaroBatchVerifier
+ *   2. Register figaro-modalities on the list of keys under the clause kind under its key (the hash of
  *      its canonical spec without `block`): the usage claim of step 7 counts
  *      only a registered clause; the attestation needs no registration
  *   3. Mint tokens, approve bonds to FigaroBatchVerifier
@@ -506,22 +506,19 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const tally = (await publicClient.readContract({
             address: usageCounterAddress,
             abi: USAGE_COUNTER_ABI,
-            functionName: "accrualOf",
-            args: [PROCESS_DESIGN, 0],
-        })) as readonly [bigint, bigint, bigint];
-
-        expect(tally[0], "one use: the one resolved process").toBe(1n);
-        expect(tally[1], "one distinct staked seller").toBe(1n);
-        expect(tally[2], "and it is scored").toBeGreaterThan(0n);
-
-        // The reward reads the one tally's score, whichever route each use took.
-        const score = (await publicClient.readContract({
-            address: usageCounterAddress,
-            abi: USAGE_COUNTER_ABI,
-            functionName: "scoreOf",
+            functionName: "tallyOf",
             args: [PROCESS_DESIGN, 0],
         })) as bigint;
-        expect(score).toBe(tally[2]);
+        expect(tally, "one count: the one seller of the one resolved process").toBe(1n);
+
+        // The reward divides the one tally by the period's total, whichever route each count took.
+        const total = (await publicClient.readContract({
+            address: usageCounterAddress,
+            abi: USAGE_COUNTER_ABI,
+            functionName: "totalTallyIn",
+            args: [0],
+        })) as bigint;
+        expect(total).toBe(tally);
 
         // ── 6. Verify final token balances ──────────────────────
 
@@ -708,7 +705,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                     submitterKey: relay.privateKey,
                     env: {
                         USAGE_COUNTER_ADDRESS: relay.usageCounterAddress,
-                        PROCESS_REGISTRY_ADDRESS: relay.registries.processDesigns,
+                        KEY_REGISTRY_ADDRESS: relay.registries.processDesigns,
                         MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
                         BATCH_INTERVAL_SECS: "2",
                     },

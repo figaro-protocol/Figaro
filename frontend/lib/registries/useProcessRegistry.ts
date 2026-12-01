@@ -1,5 +1,5 @@
 /**
- * useProcessRegistry — on-chain hooks for the `ProcessRegistry`. Parallel
+ * useProcessRegistry — on-chain hooks for the list of keys (process design kind). Parallel
  * to `useMembersRegistry` (members) and the clause-registry wiring (clauses)
  * per the separation-of-concerns doctrine.
  *
@@ -15,9 +15,9 @@
 
 import { isValidAddress } from "@/lib/shared/evm";
 import { anchorProcessDesign, parseProcessRegistryLogs, type Anchored, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { PROCESS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { safeJsonParse } from "@/lib/shared/safeJson";
-import { sharedRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
+import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
@@ -32,17 +32,13 @@ import {
 // chain's block gas limit; it is never a hardcoded literal. Callers that
 // need the chain-aware cap import `maxOrdersResolvablePerProcess` directly.
 
-export function getProcessRegistry(): `0x${string}` | null {
-    const a = REGISTRY_CONTRACTS.processRegistry;
-    return isValidAddress(a) ? a : null;
-}
 
 export interface PublishOutcome {
     hash: `0x${string}`;
     ipfsURI: string;
     /** The content-derived slug the assembly was registered under. */
     slug: string;
-    /** Each agreement this publish registered on `AgreementRegistry` before
+    /** Each agreement this publish registered on the list of keys under the agreement kind before
      *  the assembly (a newly agreement no registry bound yet): its
      *  key, the registration's transaction and the pinned document's URI. */
     agreements: { agreementHash: `0x${string}`; hash: `0x${string}`; ipfsURI: string }[];
@@ -51,7 +47,7 @@ export interface PublishOutcome {
 // ── Read hooks (event-derived) ────────────────────────────────────────────────
 
 /**
- * A single registered assembly, reconstructed from an `ProcessRegistered`
+ * A single registered assembly, reconstructed from an `Registered`
  * event. processDesignHash + registeredBy come from indexed topics; contentURI is
  * event data. The slug exists nowhere on-chain — it is derived here as a
  * pure function of processDesignHash (`deriveProcessDesignSlug`).
@@ -70,26 +66,20 @@ interface PublishedAssembly {
     stakeWithdrawn: boolean;
 }
 
-/** The `ProcessRegistry.registerProcess` revert table, by error name. Used
+/** The list of keys' `register` revert table, by error name. Used
  *  by `publish()` to surface a specific cause (composition already anchored,
  *  wrong deposit, empty fields) instead of viem's default "execution
  *  reverted" message; a name it leaves unmapped falls to the shared
  *  error-name translation. */
 export function assemblyRegisterRevertMessage(attemptedSlug: string): RevertMessage {
-    return (name, args) => {
-        switch (name) {
-            case "ProcessAlreadyRegistered":
-                return `This assembly is already published — an identical composition is anchored on-chain as "${attemptedSlug}". Identity is the composition, so the same composition always maps to one binding; adopt the existing one rather than re-publishing.`;
-            case "ZeroProcessDesignHash":
-                return "Computed an empty assembly hash — likely a assembly-builder bug.";
-            default:
-                return sharedRegisterRevertMessage(name, args);
-        }
-    };
+    return keyRegisterRevertMessage(
+        `This assembly is already published — an identical composition is anchored on-chain as "${attemptedSlug}". Identity is the composition, so the same composition always maps to one binding; adopt the existing one rather than re-publishing.`,
+        "Computed an empty assembly hash — likely a assembly-builder bug.",
+    );
 }
 
 /**
- * Reads `ProcessRegistered` events from the registry, optionally filtered
+ * Reads the list of keys' `Registered` events, optionally filtered
  * to a specific registering wallet. Returns the most-recent-first list — the
  * composition binding is first-write-wins on-chain, so duplicates per
  * processDesignHash shouldn't occur, but if they do (e.g. a stale fork
@@ -109,9 +99,10 @@ export function assemblyRegisterRevertMessage(attemptedSlug: string): RevertMess
  * up a newly published assembly after mount, call `refetch`.
  */
 const useProcessRegistryScan = createRegistryEventScan<PublishedAssembly>({
-    getRegistry: getProcessRegistry,
-    abi: PROCESS_REGISTRY_ABI,
-    registeredEventName: "ProcessRegistered",
+    getRegistry: getKeyRegistry,
+    kind: PROCESS_DESIGN_KIND,
+    abi: KEY_REGISTRY_ABI,
+    registeredEventName: "Registered",
     withdrawnEventName: "DepositWithdrawn",
     label: "usePublishedAssemblies",
     toRows: (registeredLogs, withdrawnLogs, registeredBy) => {
@@ -180,7 +171,7 @@ export async function fetchAssembly(
 ): Promise<Anchored<ProcessDesign> | null> {
     // Size-capped fetch (F4) and a reviver-backed parse: the processDesignHash proves
     // DESIGNER-integrity, not prototype-pollution safety — the registering wallet is
-    // untrusted (the ProcessRegistry is permissionless), so a hostile assembly can be
+    // untrusted (the list of keys (process design kind) is permissionless), so a hostile assembly can be
     // anchored under its own hash and pass verification. Matches the clause-spec path;
     // strips __proto__/constructor/prototype.
     return fetchPinnedDocument(
@@ -198,7 +189,7 @@ export async function fetchAssembly(
 /**
  * The assembly a checkout, a view or a member profile consumes: the assembly
  * read and verified against its assembly root (`fetchAssembly`),
- * then every agreement's registered agreement read from `AgreementRegistry`
+ * then every agreement's registered agreement read from the list of keys under the agreement kind
  * by key and verified against it (`hydrateAnchoredAssembly`). Null when the
  * assembly or any agreement's agreement is absent — the assembly is not
  * offered, and nothing falls back to a bundled copy.
@@ -225,7 +216,7 @@ export async function fetchHydratedAssembly(
 }
 
 /**
- * The assembly an `ProcessRegistry` binding names, read BY ITS COMPOSITION
+ * The process design a process design registry binding names, read BY ITS COMPOSITION
  * ROOT (whatever the stake: bindings are never cleared) and verified against
  * it — the first read of `fetchHydratedAssemblyByHash` below.
  * Null when unbound, unreachable or not the assembly the root names.
@@ -233,9 +224,9 @@ export async function fetchHydratedAssembly(
 async function fetchAssemblyByHash(
     processDesignHash: `0x${string}`,
 ): Promise<Anchored<ProcessDesign> | null> {
-    const registry = getProcessRegistry();
+    const registry = getKeyRegistry();
     if (!registry) return null;
-    const binding = await readRegistryBinding(registry, PROCESS_REGISTRY_ABI, processDesignHash);
+    const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, processDesignHash);
     return binding ? fetchAssembly(binding[3], processDesignHash) : null;
 }
 

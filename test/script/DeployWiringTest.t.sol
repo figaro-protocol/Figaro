@@ -14,9 +14,7 @@ import {WitnessSwapAndCommitCoordinator} from "src/composability/WitnessSwapAndC
 import {FigaroBatchVerifier} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
-import {ClauseRegistry} from "src/registries/ClauseRegistry.sol";
-import {ProcessRegistry} from "src/registries/ProcessRegistry.sol";
-import {AgreementRegistry} from "src/registries/AgreementRegistry.sol";
+import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {FlorinToken} from "src/rewards/FlorinToken.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
@@ -32,9 +30,7 @@ struct Stack {
     address swapCoordinator;
     address permit2;
     address router;
-    address clauses;
-    address assemblies;
-    address agreements;
+    address keys;
     address members;
     address usageCounter;
     address batchVerifier;
@@ -53,9 +49,7 @@ contract DevnetDeployHarness is Deploy {
         s.swapCoordinator = address(_swapCoordinator);
         s.permit2 = address(_permit2);
         s.router = address(_router);
-        s.clauses = address(_clauses);
-        s.assemblies = address(_assemblies);
-        s.agreements = address(_agreements);
+        s.keys = address(_keys);
         s.members = address(_members);
         s.usageCounter = address(_usageCounter);
         s.batchVerifier = address(_batchVerifier);
@@ -79,9 +73,7 @@ contract MainnetDeployHarness is DeployMainnet {
         s.core = address(_core);
         s.attestation = address(_attestation);
         s.swapCoordinator = address(_swapCoordinator);
-        s.clauses = address(_clauses);
-        s.assemblies = address(_assemblies);
-        s.agreements = address(_agreements);
+        s.keys = address(_keys);
         s.members = address(_members);
         s.usageCounter = address(_usageCounter);
         s.batchVerifier = address(_batchVerifier);
@@ -97,9 +89,7 @@ contract SepoliaDeployHarness is DeploySepolia {
         s.core = address(_core);
         s.attestation = address(_attestation);
         s.swapCoordinator = address(_swapCoordinator);
-        s.clauses = address(_clauses);
-        s.assemblies = address(_assemblies);
-        s.agreements = address(_agreements);
+        s.keys = address(_keys);
         s.members = address(_members);
         s.usageCounter = address(_usageCounter);
         s.batchVerifier = address(_batchVerifier);
@@ -170,30 +160,12 @@ contract DeployWiringTest is Test {
     /// One accrual period: half a year, on every chain.
     uint256 internal constant PERIOD = 182 days + 12 hours;
     uint256 internal constant PERIOD_COUNT = 256;
-    uint256 internal constant SCHEDULED_PERIODS = 18;
-    uint256 internal constant MIN_SELLERS = 3;
     uint256 internal constant SEASONING = 90 days;
-    uint256 internal constant MAX_RELEASE = 41_250_000 ether;
-    /// The provisional opening ceiling the deploy script names, 10,000
-    /// florins per unit of score.
-    uint256 internal constant OPENING_CEILING = 1e16;
+    /// Each period with counted use releases a thirty-second of the reserve left.
+    uint256 internal constant RELEASE_DIVISOR = 32;
     uint256 internal constant RPGF_CAP = 600_000_000 ether;
     uint256 internal constant GENESIS_SUPPLY = 400_000_000 ether;
     uint256 internal constant MAX_SUPPLY = 1_000_000_000 ether;
-
-    /// The eighteen half-year budgets: three rising tranches, equal within each.
-    function _budget(uint256 i) internal pure returns (uint256) {
-        if (i < 4) return 22_500_000 ether;
-        if (i < 10) return 30_000_000 ether;
-        return 41_250_000 ether;
-    }
-
-    function _budgets() internal pure returns (uint256[] memory amounts) {
-        amounts = new uint256[](SCHEDULED_PERIODS);
-        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
-            amounts[i] = _budget(i);
-        }
-    }
 
     // ── The deployer's address sequence, in literals ────────────────
     // `cast compute-address 0xf39F…2266 --nonce n`: the address the deployer's
@@ -306,12 +278,12 @@ contract DeployWiringTest is Test {
         Stack memory s = d.stack();
         // Devnet's deployer nonces: 0 MockERC20, 1 MockPermitToken, 2 Core,
         // 3 attestation, 4 MockWitnessPermit2, 5 MockSwapVenue, 6 coordinator,
-        // 7–8 router liquidity mints, 9 clauses, 10 process designs,
-        // 11 agreements, 12 members, 13 MockDisperse, 14 MockSP1Verifier,
-        // 15 counter, 16 verifier, 17 florin, 18 minter, 19 the minter's
-        // registration, 20 MockTreasuryMultisig, 21 the deployer's
-        // registration, 22–23 the genesis mints, 24 the renounce, 25–64 the
-        // test-token mints to anvil[0..19].
+        // 7–8 router liquidity mints, 9 the list of keys, 10 members,
+        // 11 MockDisperse, 12 MockSP1Verifier, 13 counter, 14 verifier,
+        // 15 florin, 16 minter, 17 the minter's registration,
+        // 18 MockTreasuryMultisig, 19 the deployer's registration, 20–21 the
+        // genesis mints, 22 the renounce, 23–62 the test-token mints to
+        // anvil[0..19].
         assertEq(d.token(), AT_0, "nonce 0: MockERC20");
         assertEq(d.permitToken(), AT_1, "nonce 1: MockPermitToken");
         assertEq(s.core, AT_2, "nonce 2: FigaroCore");
@@ -319,18 +291,16 @@ contract DeployWiringTest is Test {
         assertEq(s.permit2, AT_4, "nonce 4: MockWitnessPermit2");
         assertEq(s.router, AT_5, "nonce 5: MockSwapVenue");
         assertEq(s.swapCoordinator, AT_6, "nonce 6: WitnessSwapAndCommitCoordinator");
-        assertEq(s.clauses, AT_9, "nonce 9: ClauseRegistry");
-        assertEq(s.assemblies, AT_10, "nonce 10: ProcessRegistry");
-        assertEq(s.agreements, AT_11, "nonce 11: AgreementRegistry");
-        assertEq(s.members, AT_12, "nonce 12: MembersRegistry");
-        address disperse = AT_13;
-        address mockSp1 = AT_14;
-        assertEq(s.usageCounter, AT_15, "nonce 15: UsageCounter");
-        assertEq(s.batchVerifier, AT_16, "nonce 16: FigaroBatchVerifier");
-        assertEq(s.florin, AT_17, "nonce 17: FlorinToken");
-        s.rpgfMinter = AT_18;
-        address treasury = AT_20;
-        assertEq(vm.getNonce(DEPLOYER), 65, "devnet: 65 transactions");
+        assertEq(s.keys, AT_9, "nonce 9: KeyRegistry, the list of keys");
+        assertEq(s.members, AT_10, "nonce 10: MembersRegistry");
+        address disperse = AT_11;
+        address mockSp1 = AT_12;
+        assertEq(s.usageCounter, AT_13, "nonce 13: UsageCounter");
+        assertEq(s.batchVerifier, AT_14, "nonce 14: FigaroBatchVerifier");
+        assertEq(s.florin, AT_15, "nonce 15: FlorinToken");
+        s.rpgfMinter = AT_16;
+        address treasury = AT_18;
+        assertEq(vm.getNonce(DEPLOYER), 63, "devnet: 63 transactions");
 
         Expected memory e;
         // Devnet: 0.001 ETH stakes and no cooldown, for test wallets.
@@ -437,23 +407,20 @@ contract DeployWiringTest is Test {
     }
 
     /// @dev Mainnet and Sepolia: 0 Core, 1 attestation, 2 coordinator,
-    ///      3 clauses, 4 process designs, 5 agreements, 6 members, 7 counter,
-    ///      8 verifier, 9 florin, 10 minter, 11 the minter's registration,
-    ///      12 the deployer's registration, 13–15 the three genesis mints,
-    ///      16 the renounce.
+    ///      3 the list of keys, 4 members, 5 counter, 6 verifier, 7 florin,
+    ///      8 minter, 9 the minter's registration, 10 the deployer's
+    ///      registration, 11–13 the three genesis mints, 14 the renounce.
     function _assertPublicSequence(Stack memory s) internal view {
         assertEq(s.core, AT_0, "nonce 0: FigaroCore");
         assertEq(s.attestation, AT_1, "nonce 1: AttestationCoordinator");
         assertEq(s.swapCoordinator, AT_2, "nonce 2: WitnessSwapAndCommitCoordinator");
-        assertEq(s.clauses, AT_3, "nonce 3: ClauseRegistry");
-        assertEq(s.assemblies, AT_4, "nonce 4: ProcessRegistry");
-        assertEq(s.agreements, AT_5, "nonce 5: AgreementRegistry");
-        assertEq(s.members, AT_6, "nonce 6: MembersRegistry");
-        assertEq(s.usageCounter, AT_7, "nonce 7: UsageCounter");
-        assertEq(s.batchVerifier, AT_8, "nonce 8: FigaroBatchVerifier");
-        assertEq(s.florin, AT_9, "nonce 9: FlorinToken");
-        assertEq(s.rpgfMinter, AT_10, "nonce 10: RpgfMinter");
-        assertEq(vm.getNonce(DEPLOYER), 17, "public stack: 17 transactions");
+        assertEq(s.keys, AT_3, "nonce 3: KeyRegistry, the list of keys");
+        assertEq(s.members, AT_4, "nonce 4: MembersRegistry");
+        assertEq(s.usageCounter, AT_5, "nonce 5: UsageCounter");
+        assertEq(s.batchVerifier, AT_6, "nonce 6: FigaroBatchVerifier");
+        assertEq(s.florin, AT_7, "nonce 7: FlorinToken");
+        assertEq(s.rpgfMinter, AT_8, "nonce 8: RpgfMinter");
+        assertEq(vm.getNonce(DEPLOYER), 15, "public stack: 15 transactions");
     }
 
     // ── Sepolia pair-only redeploy ───────────────────────────────
@@ -469,9 +436,7 @@ contract DeployWiringTest is Test {
         Stack memory s;
         s.core = address(new FigaroCore());
         s.members = address(new MembersRegistry(0.05 ether, 28 days));
-        s.clauses = address(new ClauseRegistry(0.05 ether));
-        s.assemblies = address(new ProcessRegistry(0.05 ether));
-        s.agreements = address(new AgreementRegistry(0.05 ether));
+        s.keys = address(new KeyRegistry(0.05 ether));
         address gateway = address(new MockSP1Verifier());
         bytes32 vkey = keccak256("pair-vkey");
         // A genesis in the past, as a live schedule's is: the derived value is
@@ -480,7 +445,7 @@ contract DeployWiringTest is Test {
         uint64 genesis = uint64(block.timestamp - 1000);
 
         SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
-        d.runWith(DEPLOYER_KEY, s.core, s.members, s.clauses, s.assemblies, s.agreements, gateway, vkey, genesis);
+        d.runWith(DEPLOYER_KEY, s.core, s.members, s.keys, gateway, vkey, genesis);
 
         s.usageCounter = d.usageCounter();
         s.batchVerifier = d.batchVerifier();
@@ -498,9 +463,7 @@ contract DeployWiringTest is Test {
     ///      pair must never bind to an address that merely exists.
     function test_sepoliaPairDeploy_refusesAnExistingAddressWithoutCode() public {
         MembersRegistry members = new MembersRegistry(0.05 ether, 28 days);
-        ClauseRegistry clauses = new ClauseRegistry(0.05 ether);
-        ProcessRegistry assemblies = new ProcessRegistry(0.05 ether);
-        AgreementRegistry agreements = new AgreementRegistry(0.05 ether);
+        KeyRegistry keys = new KeyRegistry(0.05 ether);
         address gateway = address(new MockSP1Verifier());
 
         SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
@@ -509,9 +472,7 @@ contract DeployWiringTest is Test {
             DEPLOYER_KEY,
             makeAddr("no-code-core"),
             address(members),
-            address(clauses),
-            address(assemblies),
-            address(agreements),
+            address(keys),
             gateway,
             keccak256("pair-vkey"),
             uint64(block.timestamp)
@@ -571,9 +532,10 @@ contract DeployWiringTest is Test {
         assertEq(swap.router(), s.router, "swap coordinator -> router");
 
         // The registries.
-        assertEq(ClauseRegistry(s.clauses).registrationDeposit(), e.designerStake, "clause stake");
-        assertEq(ProcessRegistry(s.assemblies).registrationDeposit(), e.designerStake, "process design stake");
-        assertEq(AgreementRegistry(s.agreements).registrationDeposit(), e.designerStake, "agreement stake");
+        // Two registries: one list of keys, one stake for every kind, beside
+        // the members registry.
+        assertEq(KeyRegistry(s.keys).registrationDeposit(), e.designerStake, "the list's one stake");
+        assertTrue(s.keys != s.members, "the list of keys and the members registry are two contracts");
         assertEq(MembersRegistry(s.members).registrationDeposit(), e.memberStake, "member stake");
         assertEq(MembersRegistry(s.members).withdrawalCooldown(), e.cooldown, "member cooldown");
 
@@ -593,9 +555,8 @@ contract DeployWiringTest is Test {
 
         assertEq(address(uc.core()), s.core, "counter -> FigaroCore");
         assertEq(address(uc.members()), s.members, "counter -> members");
-        assertEq(address(uc.processDesigns()), s.assemblies, "counter -> process designs");
+        assertEq(address(uc.processDesigns()), s.keys, "counter -> the list of keys");
         assertEq(uc.provenanceLeaf(), PROVENANCE_LEAF, "the agreement format's provenance leaf");
-        assertEq(uc.minSellers(), MIN_SELLERS, "the minimum-support floor");
         assertEq(uc.seasoning(), SEASONING, "the seasoning");
         assertEq(uc.genesis(), genesis, "the genesis");
         assertEq(uc.periodLength(), PERIOD, "half-year periods");
@@ -609,22 +570,16 @@ contract DeployWiringTest is Test {
         assertEq(address(m.florin()), s.florin, "minter -> florin");
         assertEq(address(m.counter()), s.usageCounter, "minter -> counter");
         assertEq(address(m.members()), s.members, "minter -> members");
-        assertEq(address(m.processDesigns()), s.assemblies, "minter -> process designs");
+        assertEq(address(m.processDesigns()), s.keys, "minter -> the list of keys");
         assertEq(m.periodCount(), PERIOD_COUNT, "one schedule");
-        assertEq(m.scheduledPeriods(), SCHEDULED_PERIODS, "eighteen scheduled budgets");
-        uint256 budgets;
-        for (uint256 i = 0; i < SCHEDULED_PERIODS; ++i) {
-            assertEq(m.periodAmount(i), _budget(i), string.concat("periodAmount ", vm.toString(i)));
-            budgets += m.periodAmount(i);
-        }
-        assertEq(budgets, RPGF_CAP, "the budgets are the reserve");
-        assertEq(m.maxRelease(), MAX_RELEASE, "the maximum release is the largest budget");
-        assertEq(m.openingCeiling(), OPENING_CEILING, "the opening ceiling");
-        assertEq(m.ceiling(), OPENING_CEILING, "no period is final at deploy");
+        assertEq(m.reserve(), RPGF_CAP, "the reserve is the 600M");
+        assertEq(m.divisor(), RELEASE_DIVISOR, "a thirty-second of the reserve left");
+        assertEq(m.released(), 0, "nothing released at deploy");
 
         FlorinToken f = FlorinToken(s.florin);
         (uint256 minterCap, uint256 minterMinted) = f.minters(s.rpgfMinter);
         assertEq(minterCap, RPGF_CAP, "the minter's cap is the 600M");
+        assertEq(minterCap, m.reserve(), "the florin's cap on the minter is the minter's reserve");
         assertEq(minterMinted, 0, "nothing minted by the minter at genesis");
         (uint256 deployerCap, uint256 deployerMinted) = f.minters(DEPLOYER);
         assertEq(deployerCap, GENESIS_SUPPLY, "the deployer's one-shot cap is the genesis 400M");
@@ -657,11 +612,7 @@ contract DeployWiringTest is Test {
             abi.encode(s.core, s.permit2, s.router),
             "WitnessSwapAndCommitCoordinator"
         );
-        _assertCode(s.clauses, "ClauseRegistry.sol:ClauseRegistry", abi.encode(e.designerStake), "ClauseRegistry");
-        _assertCode(s.assemblies, "ProcessRegistry.sol:ProcessRegistry", abi.encode(e.designerStake), "ProcessRegistry");
-        _assertCode(
-            s.agreements, "AgreementRegistry.sol:AgreementRegistry", abi.encode(e.designerStake), "AgreementRegistry"
-        );
+        _assertCode(s.keys, "KeyRegistry.sol:KeyRegistry", abi.encode(e.designerStake), "KeyRegistry");
         _assertCode(
             s.members, "MembersRegistry.sol:MembersRegistry", abi.encode(e.memberStake, e.cooldown), "MembersRegistry"
         );
@@ -670,7 +621,7 @@ contract DeployWiringTest is Test {
         _assertCode(
             s.rpgfMinter,
             "RpgfMinter.sol:RpgfMinter",
-            abi.encode(s.florin, s.usageCounter, s.members, s.assemblies, _budgets(), OPENING_CEILING, MAX_RELEASE),
+            abi.encode(s.florin, s.usageCounter, s.members, s.keys, RPGF_CAP, RELEASE_DIVISOR),
             "RpgfMinter"
         );
     }
@@ -679,16 +630,7 @@ contract DeployWiringTest is Test {
         _assertCode(
             s.usageCounter,
             "UsageCounter.sol:UsageCounter",
-            abi.encode(
-                s.core,
-                s.members,
-                s.assemblies,
-                s.batchVerifier,
-                uint64(MIN_SELLERS),
-                uint64(SEASONING),
-                uint64(genesis),
-                uint64(PERIOD)
-            ),
+            abi.encode(s.core, s.members, s.keys, s.batchVerifier, uint64(SEASONING), uint64(genesis), uint64(PERIOD)),
             "UsageCounter"
         );
         _assertCode(

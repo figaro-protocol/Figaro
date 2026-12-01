@@ -2,12 +2,12 @@
 
 /**
  * usePublishedCheckedRead — a read of the members registry that is checked
- * against the process designs published on the ProcessRegistry (the registry
+ * against the process designs published on the list of keys under the process design kind (the registry
  * is the authority; a member's profile only claims its bindings).
  *
  * The read is `absent` with no client or no configured registry. While the
- * ProcessRegistry read is pending or absent, so is this one: the unchecked
- * list is never rendered, and a failed ProcessRegistry read never rejects
+ * the list of keys (process design kind) read is pending or absent, so is this one: the unchecked
+ * list is never rendered, and a failed the list of keys (process design kind) read never rejects
  * every member. Once the published hashes are present, `load` runs with them
  * (lowercased) and its answer lands unless the inputs changed first; a throw
  * is `absent`.

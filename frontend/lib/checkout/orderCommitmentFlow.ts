@@ -47,7 +47,7 @@ import {
     type FollowedOrderRead,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS } from "@/lib/core/contracts";
-import { CLAUSE_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
@@ -219,7 +219,7 @@ async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessD
     }
 }
 
-/** The specs of the agreement's clauses, resolved through `ClauseRegistry`
+/** The specs of the agreement's clauses, resolved through the list of keys under the clause kind
  *  before the sign gate runs: every clause key the cache does not hold is
  *  looked up among the registry's registrations and its pinned spec loaded.
  *  The gate refuses a clause whose spec is still not loaded (the maintainer's
@@ -229,18 +229,18 @@ async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessD
 async function readSigningSpecs(agreement: Agreement, client: { getBlockNumber?: unknown } | undefined, chainId: number): Promise<void> {
     const missing = agreement.clauses.map((c) => c.clause).filter((key) => getClauseSpec(key) === undefined);
     if (missing.length === 0 || !client) return;
-    const registry = REGISTRY_CONTRACTS.clauseRegistry;
+    const registry = getKeyRegistry();
     if (!registry) return;
-    let rows: { args?: { clauseKey?: `0x${string}`; contentURI?: string; registeredBy?: `0x${string}` } }[] = [];
+    let rows: { args?: { kind?: `0x${string}`; key?: `0x${string}`; contentURI?: string; registeredBy?: `0x${string}` } }[] = [];
     try {
         rows = await cachedGetContractEvents(client as Parameters<typeof cachedGetContractEvents>[0], chainId, {
-            address: registry as `0x${string}`, abi: CLAUSE_REGISTRY_ABI, eventName: "ClauseRegistered",
+            address: registry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: "Registered",
         }) as typeof rows;
     } catch {
         return;
     }
     for (const key of missing) {
-        const row = rows.find((r) => hexEqual(String(r.args?.clauseKey ?? ""), key));
+        const row = rows.find((r) => hexEqual(String(r.args?.kind ?? ""), CLAUSE_KIND) && hexEqual(String(r.args?.key ?? ""), key));
         if (!row?.args?.contentURI) continue;
         try { await loadClauseSpec(key as `0x${string}`, row.args.contentURI); } catch { /* the gate refuses an unloaded spec */ }
     }
@@ -288,7 +288,7 @@ export async function readFollowedOrders(
 }
 
 /** What the sign gate reads before it judges an agreement: its clause specs,
- *  resolved through `ClauseRegistry` into the cache (`readSigningSpecs`),
+ *  resolved through the list of keys under the clause kind into the cache (`readSigningSpecs`),
  *  then the design its provenance leaf names (`readSigningDesign`). Every
  *  sign, the commit broadcast and the `/sign` review call this one read, so
  *  the review's verdict is the one the action's gate would give. Returns the

@@ -40,7 +40,7 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
 } from './devnet-helpers';
-import { PROCESS_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 
@@ -60,7 +60,7 @@ function getMembersRegistry(): Hex {
 
 function getProcessRegistry(): Hex {
     const config = readLocalDeploymentConfig();
-    return (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry ?? '') as Hex;
+    return (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as Hex;
 }
 
 /**
@@ -284,18 +284,18 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         //    a fresh slug per run burns a deposit and squats a permanent
         //    slug on the persisted devnet (mainnet rehearsal). The
         //    devnet-authoring project anchored the scenario assemblies
-        //    (assembly pinned to IPFS, ProcessRegistered on-chain) before
+        //    (assembly pinned to IPFS, Registered on-chain) before
         //    this project runs — exactly what `useAssemblyChoices` needs
         //    to render the row.
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const registered = await publicClient.getContractEvents({
             address: getProcessRegistry(),
-            abi: PROCESS_REGISTRY_ABI,
-            eventName: 'ProcessRegistered',
+            abi: KEY_REGISTRY_ABI,
+            eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND },
             fromBlock: 0n,
         });
         expect(registered.length, 'no anchored assemblies on this devnet — run the devnet-authoring project first').toBeGreaterThan(0);
-        const processDesignHash = registered[registered.length - 1].args.processDesignHash as `0x${string}`;
+        const processDesignHash = registered[registered.length - 1].args.key as `0x${string}`;
         const slug = deriveProcessDesignSlug(processDesignHash);
 
         // 2. Register the seller (separate from the assembly author —

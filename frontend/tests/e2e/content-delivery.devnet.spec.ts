@@ -27,7 +27,7 @@
  *              sees the rehash match the on-chain evidence, and saves the
  *              artifact
  *
- * Out-of-band: the REGISTERED spec (ClauseRegistered → IPFS — the same read
+ * Out-of-band: the REGISTERED spec (Registered → IPFS — the same read
  * every consumer does) declares the stage-1 set private. The Attestation
  * event's contentRef equals keccak of the content the seller's browser kept,
  * which holds the artifact's keccak256 and a blinding value drawn for this
@@ -331,13 +331,13 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         ).toBeVisible({ timeout: 60000 });
 
         // Out-of-band: the Attestation event landed at stage 1, by the
-        // seller. The REGISTERED spec (ClauseRegistered → IPFS) declares the
+        // seller. The REGISTERED spec (Registered → IPFS) declares the
         // stage-1 set private, so the event's contentRef is keccak of the
         // content the seller's browser kept: the artifact hash and a
         // blinding value drawn for this attestation. The hash alone, encoded
         // with any value an outsider could invent, gives another reference.
         const registeredSpec = getClauseSpec(TARGET_CLAUSE);
-        expect(registeredSpec, 'the clause is anchored on ClauseRegistry and its pinned spec loads').toBeTruthy();
+        expect(registeredSpec, 'the clause is anchored on the list of keys under the clause kind and its pinned spec loads').toBeTruthy();
         const sellerFilings = async () => (await publicClient.getContractEvents({
             address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
             eventName: 'Attestation', args: { processId }, fromBlock: 0n,

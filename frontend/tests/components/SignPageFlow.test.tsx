@@ -18,7 +18,7 @@ import React from "react";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { buildOrderAgreement, calculateBonds, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -39,8 +39,8 @@ const m = vi.hoisted(() => ({
     swap: undefined as unknown as { fundingToken: Hex | null; authorization: string },
     // What the seller typed in the chooser's slippage margin field (null: untouched).
     marginText: null as string | null,
-    // The ClauseRegistry registrations the review reads a spec's address from.
-    registryRows: [] as Array<{ args: { clauseKey: string; contentURI: string } }>,
+    // The clause registrations in the list of keys the review reads a spec's address from.
+    registryRows: [] as Array<{ args: { kind: string; key: string; contentURI: string } }>,
     // The path the payload's signature names, as the page reads it
     // (`usePayloadPath`): the read itself is pinned in relayTransport.test.ts.
     path: { status: "present", value: "direct" } as { status: "pending" } | { status: "absent" } | { status: "present"; value: "direct" | "batch" },
@@ -74,7 +74,7 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, clauseRegistry: "0x00000000000000000000000000000000000000c1" } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000000c1" }, getKeyRegistry: () => "0x00000000000000000000000000000000000000c1" };
 });
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
@@ -296,8 +296,8 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     it("clause specs the cache lacks but the registry holds are loaded before the check: the unread design is the only refusal", async () => {
         const { payload: p, commerce } = await unreadPayloadWithColdCache();
         m.registryRows = [
-            { args: { clauseKey: commerce, contentURI: COMMERCE_FILE } },
-            { args: { clauseKey: EXTRA.clauseKey, contentURI: "mem://extra" } },
+            { args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } },
+            { args: { kind: CLAUSE_KIND, key: EXTRA.clauseKey, contentURI: "mem://extra" } },
         ];
         m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(p))}`;
         render(<SignPage />);
@@ -309,7 +309,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
 
     it("a clause spec no registry holds stays unloaded: the review names that clause beside the unread design", async () => {
         const { payload: p, commerce } = await unreadPayloadWithColdCache();
-        m.registryRows = [{ args: { clauseKey: commerce, contentURI: COMMERCE_FILE } }];
+        m.registryRows = [{ args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } }];
         m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(p))}`;
         render(<SignPage />);
         await flush();

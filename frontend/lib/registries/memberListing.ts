@@ -16,7 +16,7 @@ import { hexEqual } from "@/lib/shared/evm";
  * the primary.
  */
 interface ListingBinding {
-    /** `ProcessRegistry` assembly hash of the assembly this binding
+    /** the list of keys (process design kind) assembly hash of the assembly this binding
      *  targets; a slug shown for it is derived (`deriveProcessDesignSlug`). */
     assemblyHash: `0x${string}`;
 }

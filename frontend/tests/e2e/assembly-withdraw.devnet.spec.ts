@@ -8,7 +8,7 @@
  * ONE spec, registeredBy-driven (not a scenario/runtime pair): the subject is the
  * REGISTERED_BY's registration lifecycle — publish (staked intent) → verified
  * in-flight trade blocks → atomic resolve unblocks → reclaim + exact refund.
- * `ProcessRegistry.withdrawDeposit` is once-only per PERMANENT binding, so
+ * The list of keys' `withdrawDeposit` is once-only per PERMANENT binding, so
  * nothing survives for a runtime spec to consume (the assembly ends
  * de-surfaced), and the buyer/seller commit+resolve legs are supporting
  * participants already covered by orders-accept — splitting would duplicate
@@ -27,7 +27,7 @@
  * IPFS). Nothing about the network is hardcoded.
  *
  * The gate is OFF-CHAIN and advisory (the chain carries no composition
- * provenance — ProcessRegistry.withdrawDeposit's own NatSpec): VERIFIED
+ * provenance — the list of keys' withdrawDeposit's own NatSpec): VERIFIED
  * in-flight trades disable the button with the count; agreements this
  * browser context never witnessed are party-private → surfaced as the
  * caveat strip, never blocking. The buyer's checkout runs in THIS context,
@@ -47,7 +47,7 @@ import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
-import { calculateBonds, PROCESS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { calculateBonds, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 
@@ -63,7 +63,7 @@ const REGISTERED_BY = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 18 }).ad
 // clause-authoring and content-delivery (its profile binding is rewritten every run).
 const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
 
-test.describe('ProcessRegistry withdraw — the commits==resolves gate (devnet)', () => {
+test.describe('The list of keys (process design kind) withdraw — the commits==resolves gate (devnet)', () => {
     test.setTimeout(360_000);
 
     test('registeredBy reclaims the stake only after every composed trade resolves; registry refunds exactly the deposit', async ({ page }) => {
@@ -72,7 +72,7 @@ test.describe('ProcessRegistry withdraw — the commits==resolves gate (devnet)'
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const registry = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry) as Hex;
+        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) =>
             publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
@@ -86,14 +86,14 @@ test.describe('ProcessRegistry withdraw — the commits==resolves gate (devnet)'
         const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page);
 
         // The binding this run anchors — processDesignHash found by deriving each
-        // ProcessRegistered event's slug (the slug exists nowhere on-chain).
+        // Registered event's slug (the slug exists nowhere on-chain).
         const registered = await publicClient.getContractEvents({
-            address: registry, abi: PROCESS_REGISTRY_ABI, eventName: 'ProcessRegistered',
-            args: { registeredBy: REGISTERED_BY }, fromBlock: 0n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
+            args: { kind: PROCESS_DESIGN_KIND, registeredBy: REGISTERED_BY }, fromBlock: 0n,
         });
-        const binding = registered.find((e) => deriveProcessDesignSlug(e.args.processDesignHash as Hex) === slug);
+        const binding = registered.find((e) => deriveProcessDesignSlug(e.args.key as Hex) === slug);
         expect(binding, 'the publish anchored a binding whose derived slug matches the receipt').toBeTruthy();
-        const processDesignHash = binding!.args.processDesignHash as Hex;
+        const processDesignHash = binding!.args.key as Hex;
 
         // ── BIND: onboard the dedicated member through the real wizard — one
         //    catalog item, EXACTLY this run's assembly bound (a prior run's
@@ -276,7 +276,7 @@ test.describe('ProcessRegistry withdraw — the commits==resolves gate (devnet)'
         //    escrow drops by exactly the deposit and the registeredBy's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
         const deposit = await publicClient.readContract({
-            address: registry, abi: PROCESS_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         }) as bigint;
         const blockBefore = await publicClient.getBlockNumber();
         const [registryEthBefore, authorEthBefore] = await Promise.all([
@@ -294,8 +294,8 @@ test.describe('ProcessRegistry withdraw — the commits==resolves gate (devnet)'
         // The event, from strictly after the pre-click head (pattern 17),
         // keyed by THIS run's processDesignHash.
         const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: PROCESS_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { processDesignHash }, fromBlock: blockBefore + 1n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
+            args: { kind: PROCESS_DESIGN_KIND, key: processDesignHash }, fromBlock: blockBefore + 1n,
         });
         expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
         expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(REGISTERED_BY.toLowerCase());

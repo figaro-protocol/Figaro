@@ -23,7 +23,7 @@ import { pinSpec } from "../lib/primeClauseSpecs";
 const m = vi.hoisted(() => ({
     model: null as unknown,
     attestations: [] as unknown[],
-    /** The clause registry's read, one object for the test's life, as the
+    /** The list of keys' read, one object for the test's life, as the
      *  registry hook keeps it between renders. */
     registry: { status: "present", value: [] } as { status: "present"; value: Array<{ clauseKey: string; contentURI: string }> },
 }));

@@ -1,6 +1,6 @@
 /**
  * ViewAssemblyClient — only a registration whose stake is read surfaces. A
- * failed `ProcessRegistry.bindings` read renders nothing, so the page never
+ * failed the list of keys' `bindings` read renders nothing, so the page never
  * offers "Reclaim stake" on a live-stake assumption built from the event's
  * registeredBy; a read binding offers the author the reclaim.
  */
@@ -23,9 +23,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.connected ? AUTHOR : undefined, client: () => CLIENT }));
 // The one registry reader answers with the registration the slug derives from.
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
+}));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    getProcessRegistry: () => "0x3333333333333333333333333333333333333333",
     usePublishedAssemblies: () => PUBLISHED.value,
     fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [] }, agreements: {} }),
 }));

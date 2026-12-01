@@ -17,7 +17,7 @@
 <div class="tsd-signature tsd-anchor-link" id="computeclausekey"><span class="tsd-kind-call-signature">computeClauseKey</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">spec</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">unknown</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span><a href="#computeclausekey" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>The on-chain clause key: <code>keccak256</code> of <code>clauseKeyPreimage(spec)</code> — the key
-<code>ClauseRegistry.registerClause</code> takes and every leaf, attestation and usage
+the list of keys' <code>register</code> takes and every leaf, attestation and usage
 count is keyed by. A clause IS the protocol half of its spec: a reader
 verifies a fetched spec by parsing it, dropping <code>block</code>, canonicalizing and
 hashing (<code>anchorClauseSpec</code>), so the bytes pinned may carry any <code>block</code> and
@@ -30,7 +30,7 @@ document; they reach the key only as bytes, like every other attribute.</p>
 <li><span><span class="tsd-kind-parameter">spec</span>: <span class="tsd-signature-type">unknown</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/discovery.ts#L101">discovery.ts:101</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/discovery.ts#L96">discovery.ts:96</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

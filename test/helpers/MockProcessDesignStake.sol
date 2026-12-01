@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
+
 /// @notice Test double for the one registry `UsageCounter` reads besides the
-///         members registry: the process registry's `bindings` shape. Every
+///         members registry: the `standing` shape of the process designs' `KeyRegistry`. Every
 ///         key is LIVE by default and registered at time 1, so a counting test
 ///         need not register anything and a process design is seasoned once
 ///         the clock passes `1 + seasoning`. `kill(key)` makes a key read as
@@ -10,10 +12,10 @@ pragma solidity 0.8.26;
 ///         time, to exercise seasoning. This keeps the counter's properties
 ///         apart from the registry's own mechanics, exactly as `batchVerifier`
 ///         is a plain address in the counter's suite.
-/// @dev    It returns an empty content address. The real registry's
-///         `bindings` read also copies the content address out of storage,
-///         so a gas figure measured over this stand-in is a lower bound of
-///         the figure over the real registry.
+/// @dev    The real registry's `standing` reads one storage slot and no
+///         content address; this stand-in reads two mappings, so a gas figure
+///         measured over it is close to, not equal to, the figure over the
+///         real registry.
 contract MockProcessDesignStake {
     /// @dev Keys that read as never registered.
     mapping(bytes32 => bool) public dead;
@@ -30,14 +32,15 @@ contract MockProcessDesignStake {
         _registeredAt[processDesignHash] = at;
     }
 
-    /// @dev `ProcessRegistry.bindings` shape.
-    function bindings(bytes32 processDesignHash)
+    /// @dev `KeyRegistry.standing` shape. Every key is live under the process
+    ///      design kind and unlisted under every other kind.
+    function standing(bytes32 kind, bytes32 processDesignHash)
         external
         view
-        returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string memory contentURI)
+        returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn)
     {
-        if (dead[processDesignHash]) return (address(0), 0, false, "");
+        if (kind != PROCESS_DESIGN_KIND || dead[processDesignHash]) return (address(0), 0, false);
         uint64 at = _registeredAt[processDesignHash];
-        return (STAKER, at == 0 ? 1 : at, false, "");
+        return (STAKER, at == 0 ? 1 : at, false);
     }
 }

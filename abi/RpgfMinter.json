@@ -23,35 +23,17 @@
         "internalType": "address"
       },
       {
-        "name": "_amounts",
-        "type": "uint256[]",
-        "internalType": "uint256[]"
-      },
-      {
-        "name": "_openingCeiling",
+        "name": "_reserve",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "_maxRelease",
+        "name": "_divisor",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "CEILING_STEP_DIVISOR",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -89,52 +71,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "totalScore",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "amountOf",
-    "inputs": [
-      {
-        "name": "p",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "carry",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "ceiling",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
+        "name": "totalTally",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -227,6 +164,19 @@
   },
   {
     "type": "function",
+    "name": "divisor",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "finalize",
     "inputs": [
       {
@@ -266,19 +216,6 @@
   },
   {
     "type": "function",
-    "name": "maxRelease",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "members",
     "inputs": [],
     "outputs": [
@@ -298,38 +235,6 @@
         "name": "",
         "type": "uint8",
         "internalType": "uint8"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "openingCeiling",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "periodAmount",
-    "inputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
       }
     ],
     "outputs": [
@@ -369,7 +274,20 @@
   },
   {
     "type": "function",
-    "name": "scheduledPeriods",
+    "name": "released",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reserve",
     "inputs": [],
     "outputs": [
       {
@@ -422,7 +340,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "score",
+        "name": "tally",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -447,25 +365,13 @@
         "internalType": "uint256"
       },
       {
-        "name": "totalScore",
+        "name": "totalTally",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
       },
       {
-        "name": "carry",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "periodCeiling",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "nextCeiling",
+        "name": "released",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -486,12 +392,18 @@
   },
   {
     "type": "error",
-    "name": "NoProcessDesigns",
-    "inputs": []
+    "name": "MintAboveAllocation",
+    "inputs": [
+      {
+        "name": "periodId",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ]
   },
   {
     "type": "error",
-    "name": "NoScheduledPeriods",
+    "name": "NoProcessDesigns",
     "inputs": []
   },
   {
@@ -528,39 +440,12 @@
   },
   {
     "type": "error",
-    "name": "PeriodBudgetExceeded",
-    "inputs": [
-      {
-        "name": "periodId",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ]
-  },
-  {
-    "type": "error",
     "name": "PeriodStillAccruing",
     "inputs": [
       {
         "name": "periodId",
         "type": "uint8",
         "internalType": "uint8"
-      }
-    ]
-  },
-  {
-    "type": "error",
-    "name": "TooManyScheduledPeriods",
-    "inputs": [
-      {
-        "name": "amounts",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "periods",
-        "type": "uint256",
-        "internalType": "uint256"
       }
     ]
   },
@@ -582,12 +467,12 @@
   },
   {
     "type": "error",
-    "name": "ZeroCeiling",
+    "name": "ZeroDivisor",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "ZeroMaxRelease",
+    "name": "ZeroReserve",
     "inputs": []
   }
 ]

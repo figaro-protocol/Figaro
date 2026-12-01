@@ -6,8 +6,8 @@ set -e
 #   frontend/.env.local            (frontend)
 #   .deployments/local.json         (downstream/manual consumption)
 #
-# Stack: FigaroCore, AttestationCoordinator, ClauseRegistry, ProcessRegistry,
-#        MembersRegistry, WitnessSwapAndCommitCoordinator (+ MockWitnessPermit2,
+# Stack: FigaroCore, AttestationCoordinator, the clause, process design and
+#        agreement registries (three KeyRegistry deployments), MembersRegistry, WitnessSwapAndCommitCoordinator (+ MockWitnessPermit2,
 #        MockSwapVenue), FlorinToken, MockERC20, MockPermitToken.
 #
 # Usage:
@@ -93,10 +93,8 @@ ATTESTATION_ADDR=$(echo "$FORGE_OUT" | grep 'AttestationCoordinator deployed at:
 SWAP_COORD_ADDR=$(echo "$FORGE_OUT"  | grep 'WitnessSwapAndCommitCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 PERMIT2_ADDR=$(echo "$FORGE_OUT"     | grep 'MockWitnessPermit2 deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
 SWAP_ROUTER_ADDR=$(echo "$FORGE_OUT" | grep 'MockSwapVenue deployed at:'     | grep -oE '0x[0-9a-fA-F]+')
-CLAUSE_ADDR=$(echo "$FORGE_OUT"      | grep 'ClauseRegistry deployed at:'         | grep -oE '0x[0-9a-fA-F]+')
+KEY_ADDR=$(echo "$FORGE_OUT"         | grep 'KeyRegistry deployed at:'            | grep -oE '0x[0-9a-fA-F]+')
 MEMBERS_ADDR=$(echo "$FORGE_OUT"    | grep 'MembersRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
-ASSEMBLY_ADDR=$(echo "$FORGE_OUT"    | grep 'ProcessRegistry deployed at:'       | grep -oE '0x[0-9a-fA-F]+')
-AGREEMENT_ADDR=$(echo "$FORGE_OUT"   | grep 'AgreementRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
 FLORIN_TOKEN_ADDR=$(echo "$FORGE_OUT"   | grep 'FlorinToken deployed at:'               | grep -oE '0x[0-9a-fA-F]+')
 RPGF_MINTER_ADDR=$(echo "$FORGE_OUT" | grep 'RpgfMinter deployed at:'             | grep -oE '0x[0-9a-fA-F]+')
 USAGE_COUNTER_ADDR=$(echo "$FORGE_OUT" | grep 'UsageCounter deployed at:'           | grep -oE '0x[0-9a-fA-F]+')
@@ -170,10 +168,8 @@ update_env "$CORE_ENV" "NEXT_PUBLIC_ATTESTATION_COORDINATOR"   "$ATTESTATION_ADD
 update_env "$CORE_ENV" "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_COORD_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_PERMIT2"                    "$PERMIT2_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_SWAP_ROUTER"                "$SWAP_ROUTER_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_CLAUSE_REGISTRY"           "$CLAUSE_ADDR"
+update_env "$CORE_ENV" "NEXT_PUBLIC_KEY_REGISTRY"              "$KEY_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_MEMBERS_REGISTRY"         "$MEMBERS_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_PROCESS_REGISTRY"         "$ASSEMBLY_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_AGREEMENT_REGISTRY"        "$AGREEMENT_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS"         "$FLORIN_TOKEN_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_USAGE_COUNTER"             "$USAGE_COUNTER_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_RPGF_MINTER"               "$RPGF_MINTER_ADDR"
@@ -208,10 +204,8 @@ cat > "$CORE_DEPLOYMENT" <<EOF
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
   "permit2": "$PERMIT2_ADDR",
   "swapRouter": "$SWAP_ROUTER_ADDR",
-  "clauseRegistry": "$CLAUSE_ADDR",
+  "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
-  "processRegistry": "$ASSEMBLY_ADDR",
-  "agreementRegistry": "$AGREEMENT_ADDR",
   "florinToken": "$FLORIN_TOKEN_ADDR",
   "usageCounter": "$USAGE_COUNTER_ADDR",
   "rpgfMinter": "$RPGF_MINTER_ADDR",
@@ -250,17 +244,15 @@ echo "   NEXT_PUBLIC_ATTESTATION_COORDINATOR=$ATTESTATION_ADDR"
 echo "   NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=$SWAP_COORD_ADDR"
 echo "   NEXT_PUBLIC_PERMIT2=$PERMIT2_ADDR"
 echo "   NEXT_PUBLIC_SWAP_ROUTER=$SWAP_ROUTER_ADDR"
-echo "   NEXT_PUBLIC_CLAUSE_REGISTRY=$CLAUSE_ADDR"
+echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR"
 echo "   NEXT_PUBLIC_MEMBERS_REGISTRY=$MEMBERS_ADDR"
-echo "   NEXT_PUBLIC_PROCESS_REGISTRY=$ASSEMBLY_ADDR"
-echo "   NEXT_PUBLIC_AGREEMENT_REGISTRY=$AGREEMENT_ADDR"
 echo "   NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=$FLORIN_TOKEN_ADDR"
 echo "   NEXT_PUBLIC_USAGE_COUNTER=$USAGE_COUNTER_ADDR"
 echo "   NEXT_PUBLIC_RPGF_MINTER=$RPGF_MINTER_ADDR"
 echo "   NEXT_PUBLIC_IPFS_API_URL / NEXT_PUBLIC_IPFS_GATEWAY_URL / NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL — local Kubo defaults (set only if absent)"
 echo "   Deployment: $CORE_DEPLOYMENT"
 
-# ── Clauses — pin specs to IPFS + anchor on ClauseRegistry ───────────────────
+# ── Clauses — pin specs to IPFS + anchor on the list of keys under the clause kind ─────────────
 # Deploy.s.sol deploys the registry but registers NO clauses — Solidity cannot pin
 # to IPFS (Deploy.s.sol:77-80). populate-clauses.mjs is the single clause-population
 # path (same script prod/testnet/mainnet use) and is idempotent: a clause already on
@@ -271,16 +263,14 @@ echo "   Deployment: $CORE_DEPLOYMENT"
 # with "clause specs not loaded: no structural clauses in the cache".
 # The same invocation registers the reference assemblies, as the Sepolia
 # genesis does: each assembly's distinct registered agreements on
-# AgreementRegistry, then the assembly on ProcessRegistry, with the devnet's
+# the list of keys' agreement entries, then the assembly on the list of keys under the process design kind, with the devnet's
 # MockERC20 filled into the denomination pin a written reference leaves
 # unfilled (the token populate-test-data.mjs and the e2e specs fill too).
 
 echo ""
-echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS, anchor → ClauseRegistry, AgreementRegistry, ProcessRegistry)..."
+echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS, anchor → the list of keys, each under its kind)..."
 (cd "$REPO_ROOT/frontend" && \
-    NEXT_PUBLIC_CLAUSE_REGISTRY="$CLAUSE_ADDR" \
-    NEXT_PUBLIC_AGREEMENT_REGISTRY="$AGREEMENT_ADDR" \
-    NEXT_PUBLIC_PROCESS_REGISTRY="$ASSEMBLY_ADDR" \
+    NEXT_PUBLIC_KEY_REGISTRY="$KEY_ADDR" \
     ASSEMBLY_TOKEN_ADDRESS="$TOKEN_ADDR" \
     DEPLOYMENT_RECORD="$CORE_DEPLOYMENT" \
     node scripts/populate-clauses.mjs)

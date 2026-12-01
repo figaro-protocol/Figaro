@@ -9,7 +9,7 @@
  *
  * Chain facts are read out of band, never from the screen that shows them:
  * each populate seller's latest profile, fetched from the registry → IPFS,
- * carries at least one binding whose slug is anchored in the ProcessRegistry.
+ * carries at least one binding whose slug is anchored in the list of keys under the process design kind.
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */

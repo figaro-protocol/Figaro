@@ -158,8 +158,7 @@ contract ResolutionWindowReadersTest is Test {
         MembersRegistry members = new MembersRegistry(0, 0);
         uint64[] memory periods = new uint64[](1);
         periods[0] = uint64(block.timestamp + 365 days);
-        counter =
-            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 1, 0, 0, periods[0]);
+        counter = new UsageCounter(address(core), address(members), address(stake), address(0xBA7C4), 0, 0, periods[0]);
 
         token.mint(buyer, 100_000 ether);
         vm.prank(buyer);
@@ -240,9 +239,8 @@ contract ResolutionWindowReadersTest is Test {
     // ═══════════════════════════════════════════════════════════════
 
     struct LaterCount {
-        uint64 c;
-        uint64 d;
-        uint256 score;
+        uint256 tally;
+        uint256 total;
     }
 
     function test_eachReaderInsideAResolutionsTransfers_readsWhatTheEntrySays() public {
@@ -278,8 +276,8 @@ contract ResolutionWindowReadersTest is Test {
         vm.prank(buyer);
         core.resolveProcess(pid, o);
         counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
-        (later.c, later.d, later.score) = counter.accrualOf(DESIGN, 0);
-        assertEq(later.c, 1, "the later transaction counts order 0's seller");
+        (later.tally, later.total) = (counter.tallyOf(DESIGN, 0), counter.totalTallyIn(0));
+        assertEq(later.tally, 1, "the later transaction counts order 0's seller");
         vm.revertToState(snap);
     }
 
@@ -322,10 +320,8 @@ contract ResolutionWindowReadersTest is Test {
         assertEq(core.orderStatus(h[1]), 2, "order 1 resolved");
         (,,, uint256 open) = core.processes(pid);
         assertEq(open, 0, "no open order");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(DESIGN, 0);
-        assertEq(c, later.c, "c: as a later transaction");
-        assertEq(d, later.d, "d: as a later transaction");
-        assertEq(score, later.score, "score: as a later transaction");
+        assertEq(counter.tallyOf(DESIGN, 0), later.tally, "the tally: as a later transaction");
+        assertEq(counter.totalTallyIn(0), later.total, "the period total: as a later transaction");
         assertTrue(counter.sellerCounted(pid, sellers[0]), "order 0's seller is counted");
         assertFalse(counter.sellerCounted(pid, sellers[1]), "order 1 resolved after the last callback");
     }
@@ -342,9 +338,7 @@ contract ResolutionWindowReadersTest is Test {
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
         counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
         counter.recordUse(o[1], bytes32(0), bytes32(0), new bytes32[](0));
-        (uint64 c, uint64 d,) = counter.accrualOf(DESIGN, 0);
-        assertEq(c, 1, "the process is one use of its process design");
-        assertEq(d, 2, "and both its sellers are breadth");
+        assertEq(counter.tallyOf(DESIGN, 0), 2, "each of the process's two sellers is one count");
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
         counter.recordUse(o[1], bytes32(0), bytes32(0), new bytes32[](0));
     }
@@ -420,8 +414,7 @@ contract ResolutionWindowReadersTest is Test {
         assertFalse(counter.sellerCounted(pid, sellers[0]), "the count reverted");
         (bytes32 attributed,,) = counter.processUse(pid);
         assertEq(attributed, bytes32(0), "the attribution reverted");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(DESIGN, 0);
-        assertEq(c + d + score, 0, "the accrual is untouched");
+        assertEq(counter.tallyOf(DESIGN, 0) + counter.totalTallyIn(0), 0, "the tally is untouched");
         // The callbacks did attest and count inside the call: `recordLogs`
         // keeps each log as it is emitted, a reverted frame's included.
         // Callbacks 0 and 1 attest on all three orders, 2 and 3 on orders 1
@@ -452,8 +445,7 @@ contract ResolutionWindowReadersTest is Test {
         // count the use once.
         vm.prank(buyer);
         core.resolveProcess(pid, o);
-        (c,,) = counter.accrualOf(DESIGN, 0);
-        assertEq(c, 1, "counted once");
+        assertEq(counter.tallyOf(DESIGN, 0), 1, "counted once");
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
         counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
     }

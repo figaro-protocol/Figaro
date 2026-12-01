@@ -1,7 +1,7 @@
 /**
- * recordProcessUsage — the headless usage recording after a resolve. A
- * resolved process is one use of the one process design its first order
- * names: that order's call carries the provenance leaf and its proof, and
+ * recordProcessUsage — the headless usage recording after a resolve. Each
+ * seller of a resolved process is one count of the process design its first
+ * order names: that order's call carries the provenance leaf and its proof, and
  * attributes the process; every other seller is counted with a zero process
  * design and no proof. A seller whose member stake, or a process design whose
  * registration, has not yet stood the counter's seasoning time is reported as
@@ -83,7 +83,7 @@ function clients(opts: {
                 if (functionName === "processUse") return [opts.attributedTo ?? ZERO, false, 0];
             }
             if (address === MEMBERS && functionName === "liveSince") return liveSince[(args![0] as string).toLowerCase()] ?? 1n;
-            if (address === DESIGNS && functionName === "bindings") return [BUYER, opts.registeredAt ?? 1n, false, "ipfs://design"];
+            if (address === DESIGNS && functionName === "standing") return [BUYER, opts.registeredAt ?? 1n, false];
             throw new Error(`unexpected read ${address}.${functionName}(${(args ?? []).join(",")})`);
         },
         waitForTransactionReceipt: async () => ({ status: "success" }),

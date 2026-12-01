@@ -12,7 +12,7 @@
 <li><a href="" aria-current="page">SpecSource</a></li></ul>
 <h1>Interface SpecSource</h1></div>
 <section class="tsd-panel tsd-comment">
-<div class="tsd-comment tsd-typography"><p>The consumer's window onto its loaded clause specs (ClauseRegistry → IPFS).
+<div class="tsd-comment tsd-typography"><p>The consumer's window onto its loaded clause specs (the list of keys (clause kind) → IPFS).
 A clause's identity is its KEY, <code>keccak256</code> of the canonical spec without
 its <code>block</code> (<code>computeClauseKey</code>), so <code>get</code> reads one registration by key and nothing
 reads a clause by name; <code>list</code> returns every spec the source surfaces, each

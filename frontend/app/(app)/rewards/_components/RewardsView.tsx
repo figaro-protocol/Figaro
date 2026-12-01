@@ -3,18 +3,17 @@
 /**
  * RewardsView — the designer-rewards minter's runtime surface at `/rewards`. Not an admin
  * panel and not an application form: usage is COUNTED ON CHAIN as it happens
- * (a resolved process is one use of the process design its first order
- * names, proven present in the agreement both parties signed), a period's
+ * (each seller of a resolved process is one count of the process design its
+ * first order names, proven present in the agreement both parties signed), a period's
  * counts stop moving the moment it ends, and the designer who registered
  * it then claims its process designs' share of that period's allocation. There is
  * nothing to post, bond, challenge or adjudicate. The marketing telling lives
  * on the designer-rewards page it links; this page is the doing surface.
  *
  * What it reads, and for whom. The periods are public and read with no
- * address: each one's scheduled budget (`amountOf`), its allocation and the
- * ceiling it is allocated under, what rolls on, what was minted from it,
- * whether it closed, and its total score; and the minter's present ceiling and
- * carry. One address's part (its accrual, `claimable`, `claimed`, its live
+ * address: each one's allocation, the sum released through it, what was
+ * minted from it, whether it closed, and its total tally; and the minter's
+ * reserve, divisor and the sum released so far. One address's part (its accrual, `claimable`, `claimed`, its live
  * member stake, its seasoning as a seller and its sales not yet counted) is
  * read for the connected wallet or for the address `?wallet=0x…` names; with
  * neither, the hook reads none of it and the page shows none of it. The claim
@@ -49,12 +48,6 @@ function periodStatus(t: RpgfPeriodState, addressNamed: boolean): string {
         return t.claimed ? "claimed" : "claimable";
     }
     return "accruing";
-}
-
-/** A ceiling, in florin-wei per raw score unit, as florins per unit of score:
- *  a raw score of 1e6 is one unit (`UsageCounter._score`). */
-function perUnit(ceiling: bigint, decimals: number | undefined): string {
-    return tokenFigure(ceiling * 1_000_000n, decimals);
 }
 
 /** A chain time, in UTC. */
@@ -114,15 +107,14 @@ export function RewardsView() {
             <h1 className="text-heading-h1 text-ink-heading mb-3">Claim rewards</h1>
             <p className="text-base text-ink-body leading-relaxed mb-8">
                 The 600M florins reserved for the designers of process designs. Usage is
-                counted on chain as it happens: each resolved process is one use of the process design
-                its first order names, proven present in the agreement both parties signed, and each
-                seller of it counts once its member stake has stood the seasoning time. Uses fall into
-                fixed periods. Once a period ends its counts are final, and the minter allocates it:
-                its budget and what earlier periods did not allocate, at most the period&apos;s maximum
-                release and at most the ceiling per unit of score. The ceiling then moves toward the
-                rate the period actually paid, by at most half, and never rises. Each designer
-                claims its process designs&apos; score over the period&apos;s total. Nothing is
-                posted, bonded, or disputed; there is no committee and no application.
+                counted on chain as it happens: each seller of a resolved process is one count of the
+                process design its first order names, proven present in the agreement both parties
+                signed, once the seller&apos;s member stake has stood the seasoning time. Counts fall
+                into fixed periods. Once a period ends its counts are final, and the minter allocates
+                it: a period with counted use releases a fixed fraction of the florins still in the
+                reserve, and a period with none releases nothing. Each designer claims its process
+                designs&apos; count over the period&apos;s total. Nothing is posted, bonded, or
+                disputed; there is no committee and no application.
             </p>
             <p className="text-sm text-ink-muted mb-8">
                 <Link href="/rpgf" className="hover:underline text-ink-heading">
@@ -150,13 +142,10 @@ export function RewardsView() {
 
             {minterState && (
                 <p className="text-sm text-ink-muted mt-6" data-testid="minter-state">
-                    Present ceiling: <span className="font-mono">{perUnit(minterState.ceiling, florinDecimals)}</span> FLORIN
-                    per unit of score · carried into the next period to allocate:{" "}
-                    <span className="font-mono">{tokenFigure(minterState.carry, florinDecimals)}</span> FLORIN ·
-                    periods allocated: <span className="font-mono">{minterState.finalizedThrough}</span> · most
-                    released in one period: <span className="font-mono">{tokenFigure(minterState.maxRelease, florinDecimals)}</span> FLORIN ·
-                    opening ceiling: <span className="font-mono">{perUnit(minterState.openingCeiling, florinDecimals)}</span> FLORIN ·
-                    periods with a scheduled budget: <span className="font-mono">{minterState.scheduledPeriods}</span>
+                    Reserve: <span className="font-mono">{tokenFigure(minterState.reserve, florinDecimals)}</span> FLORIN ·
+                    released so far: <span className="font-mono">{tokenFigure(minterState.released, florinDecimals)}</span> FLORIN ·
+                    each period with counted use releases 1/<span className="font-mono">{minterState.divisor.toString()}</span> of
+                    what is left · periods allocated: <span className="font-mono">{minterState.finalizedThrough}</span>
                 </p>
             )}
 
@@ -224,7 +213,7 @@ export function RewardsView() {
                         >
                             <div className="flex items-baseline justify-between mb-2">
                                 <h2 className="text-base font-semibold text-ink-heading">
-                                    Period {t.periodId + 1} — {tokenFigure(t.amount, florinDecimals)} FLORIN
+                                    Period {t.periodId + 1}
                                 </h2>
                                 <span className="text-sm text-ink-muted" data-testid={`period-status-${t.periodId}`}>
                                     {status}
@@ -242,24 +231,21 @@ export function RewardsView() {
                             <p className="text-sm text-ink-muted mb-1" data-testid={`period-allocation-${t.periodId}`}>
                                 {t.finalized ? "Allocated" : "Allocated if it were allocated now"}:{" "}
                                 <span className="font-mono">{tokenFigure(t.allocation, florinDecimals)}</span> FLORIN
-                                {/* Each place below is its own read: one that failed is left out. */}
-                                {t.ceiling.status === "present" && (
-                                    <> · ceiling <span className="font-mono">{perUnit(t.ceiling.value, florinDecimals)}</span> FLORIN per unit of score</>
-                                )}
-                                {t.carry.status === "present" && (
-                                    <> · rolls on <span className="font-mono">{tokenFigure(t.carry.value, florinDecimals)}</span> FLORIN</>
+                                {/* Its own read: one that failed is left out. */}
+                                {t.released.status === "present" && (
+                                    <> · released through it <span className="font-mono">{tokenFigure(t.released.value, florinDecimals)}</span> FLORIN</>
                                 )}
                             </p>
-                            <p className="text-sm text-ink-muted mb-1" data-testid={`period-total-score-${t.periodId}`}>
-                                period score across all process designs:{" "}
-                                <span className="font-mono">{t.totalScore.toString()}</span> · minted so far{" "}
+                            <p className="text-sm text-ink-muted mb-1" data-testid={`period-total-tally-${t.periodId}`}>
+                                period count across all process designs:{" "}
+                                <span className="font-mono">{t.totalTally.toString()}</span> · minted so far{" "}
                                 {tokenFigure(t.minted, florinDecimals)} FLORIN
                             </p>
                             {t.accruals.length > 0 && (
                                 <div className="mt-3 mb-3" data-testid={`period-accruals-${t.periodId}`}>
                                     <p className="text-sm text-ink-body mb-1">
-                                        {whose} process designs in this period (score{" "}
-                                        <span className="font-mono">{t.myScore.toString()}</span>):
+                                        {whose} process designs in this period (count{" "}
+                                        <span className="font-mono">{t.myTally.toString()}</span>):
                                     </p>
                                     <ul className="text-sm text-ink-muted space-y-1">
                                         {t.accruals.map((a) => (
@@ -268,11 +254,8 @@ export function RewardsView() {
                                                 className="font-mono break-all"
                                                 data-testid={`period-accrual-${t.periodId}-${a.processDesignHash.toLowerCase()}`}
                                             >
-                                                <span className="font-sans">process design </span>{a.label} — {a.c.toString()} use
-                                                {a.c === 1n ? "" : "s"},{" "}
-                                                {a.d.toString()} distinct seasoned seller
-                                                {a.d === 1n ? "" : "s"}, score{" "}
-                                                {a.score.toString()}
+                                                <span className="font-sans">process design </span>{a.label} — {a.tally.toString()} count
+                                                {a.tally === 1n ? "" : "s"}: one for each seller of each process
                                             </li>
                                         ))}
                                     </ul>

@@ -37,7 +37,7 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   `ISP1Verifier.sol`, the SP1 verifier gateway's ABI. In the
   audit's scope with everything else the handover lists
   (`docs/AUDITOR_HANDOVER.md` § "Scope").
-- **Protocol contracts** — `src/registries/`, `src/rewards/` and `src/composability/`: the four registries
+- **Protocol contracts** — `src/registries/`, `src/rewards/` and `src/composability/`: the two registries
   (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
   stake), the swap-and-commit coordinator, and the usage counter. Inventory:
   `docs/CONTRACTS.md`.
@@ -75,7 +75,7 @@ src/                        Solidity contracts (0.8.26, Foundry)
   core/kernel/              FigaroCore, CommitmentTypes
   core/attestation/         AttestationCoordinator
   core/verifier/            FigaroBatchVerifier, ISP1Verifier
-  build/registries/         ClauseRegistry, ProcessRegistry
+  build/registries/         KeyRegistry (clauses, agreements, process designs)
   build/rewards/            UsageCounter, RpgfMinter
   build/florin/             FlorinToken, IFlorinMinter
   app/                      MembersRegistry, WitnessSwapAndCommitCoordinator

@@ -162,7 +162,6 @@ contract ReentrancyAdversarialTest is Test {
             address(new MembersRegistry(0, 0)),
             address(new MockProcessDesignStake()),
             vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1),
-            1,
             0,
             0,
             periods[0]

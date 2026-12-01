@@ -17,18 +17,17 @@
 
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import type { Abi } from "viem";
-import { AGREEMENT_REGISTRY_ABI } from "@figaro-protocol/sdk";
-import { PROCESS_REGISTRY_ABI, CLAUSE_REGISTRY_ABI } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
-import { clauseWithdrawRevertMessage, getClauseRegistry } from "@/lib/registries/useClauseRegistry";
-import { getProcessRegistry } from "@/lib/registries/useProcessRegistry";
-import { getAgreementRegistry } from "@/lib/registries/useAgreementRegistry";
+import { clauseWithdrawRevertMessage } from "@/lib/registries/useClauseRegistry";
 
 interface WithdrawStakeConfig {
     /** The registry address if configured and well-formed, else null. */
     getRegistry: () => `0x${string}` | null;
-    /** The registry's ABI — must declare `withdrawDeposit(bytes32)`. */
+    /** The family's kind in the list of keys. */
+    kind: `0x${string}`;
+    /** The registry's ABI — must declare `withdrawDeposit(bytes32,bytes32)`. */
     abi: Abi;
     /** Thrown verbatim when `getRegistry()` returns null. */
     notConfiguredMessage: string;
@@ -41,7 +40,7 @@ interface WithdrawStakeConfig {
  *  returned function is itself the hook — call it unconditionally at a
  *  component's top level, same as any other hook. */
 function createUseWithdrawStake(config: WithdrawStakeConfig) {
-    const { getRegistry, abi, notConfiguredMessage, revertMessage } = config;
+    const { getRegistry, kind, abi, notConfiguredMessage, revertMessage } = config;
 
     return function useWithdrawStake() {
         const client = usePublicClient();
@@ -59,7 +58,7 @@ function createUseWithdrawStake(config: WithdrawStakeConfig) {
                 address: registry,
                 abi,
                 functionName: "withdrawDeposit",
-                args: [key],
+                args: [kind, key],
                 account,
                 revertMessage: (errorName) => revertMessage(errorName),
                 failureMessage: "The stake was not reclaimed.",
@@ -71,7 +70,7 @@ function createUseWithdrawStake(config: WithdrawStakeConfig) {
 }
 
 /**
- * Reclaim a clause's registration stake (`ClauseRegistry.withdrawDeposit`).
+ * Reclaim a clause's registration stake (the list of keys' `withdrawDeposit`).
  * Mirrors `useWithdrawAssembly` exactly: the binding is permanent — withdraw
  * only moves the stake and de-surfaces the clause for NEW compositions;
  * committed orders keep resolving under the clause. Gating on in-flight trades is
@@ -81,14 +80,15 @@ function createUseWithdrawStake(config: WithdrawStakeConfig) {
  * failure.
  */
 export const useWithdrawClause = createUseWithdrawStake({
-    getRegistry: getClauseRegistry,
-    abi: CLAUSE_REGISTRY_ABI,
-    notConfiguredMessage: "ClauseRegistry address not configured (NEXT_PUBLIC_CLAUSE_REGISTRY).",
+    getRegistry: getKeyRegistry,
+    kind: CLAUSE_KIND,
+    abi: KEY_REGISTRY_ABI,
+    notConfiguredMessage: "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).",
     revertMessage: clauseWithdrawRevertMessage,
 });
 
 /**
- * Reclaim an assembly's registration stake (`ProcessRegistry.withdrawDeposit`).
+ * Reclaim an assembly's registration stake (the list of keys' `withdrawDeposit`).
  * The binding is permanent — withdraw only moves the stake and de-surfaces
  * the assembly for NEW orders; committed processes keep resolving. Gating on
  * in-flight trades is the caller's job via `useWithdrawGate` (advisory,
@@ -97,20 +97,22 @@ export const useWithdrawClause = createUseWithdrawStake({
  * `success` receipt. Throws on any failure.
  */
 export const useWithdrawAssembly = createUseWithdrawStake({
-    getRegistry: getProcessRegistry,
-    abi: PROCESS_REGISTRY_ABI,
-    notConfiguredMessage: "ProcessRegistry address not configured (NEXT_PUBLIC_PROCESS_REGISTRY).",
+    getRegistry: getKeyRegistry,
+    kind: PROCESS_DESIGN_KIND,
+    abi: KEY_REGISTRY_ABI,
+    notConfiguredMessage: "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).",
     revertMessage: withdrawRevertMessage("assembly"),
 });
 
-/** Reclaim an agreement's registration stake (`AgreementRegistry.withdrawDeposit`).
+/** Reclaim an agreement's registration stake (the list of keys' `withdrawDeposit`).
  *  The binding is permanent; withdraw de-surfaces the agreement for new
  *  compositions while every assembly already composed from it keeps reading it.
  *  Consumed by `RegisteredAgreementsReclaim` on the designer landing (gated per
  *  row by `useWithdrawGate({ kind: "agreement", agreementHash })`). */
 export const useWithdrawAgreement = createUseWithdrawStake({
-    getRegistry: getAgreementRegistry,
-    abi: AGREEMENT_REGISTRY_ABI,
-    notConfiguredMessage: "AgreementRegistry address not configured (NEXT_PUBLIC_AGREEMENT_REGISTRY).",
+    getRegistry: getKeyRegistry,
+    kind: AGREEMENT_KIND,
+    abi: KEY_REGISTRY_ABI,
+    notConfiguredMessage: "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).",
     revertMessage: withdrawRevertMessage("agreement"),
 });

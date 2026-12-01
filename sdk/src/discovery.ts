@@ -27,12 +27,7 @@
  */
 
 import { type PublicClient, type Log } from "viem";
-import {
-    CLAUSE_REGISTRY_ABI,
-    MEMBERS_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
-    AGREEMENT_REGISTRY_ABI,
-} from "./abis.js";
+import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./abis.js";
 import { decodeLogs, fetchLogsChunked } from "./events.js";
 import type {
     Hex,
@@ -91,7 +86,7 @@ export function clauseKeyPreimage(spec: unknown): string {
 
 /**
  * The on-chain clause key: `keccak256` of `clauseKeyPreimage(spec)` — the key
- * `ClauseRegistry.registerClause` takes and every leaf, attestation and usage
+ * the list of keys' `register` takes and every leaf, attestation and usage
  * count is keyed by. A clause IS the protocol half of its spec: a reader
  * verifies a fetched spec by parsing it, dropping `block`, canonicalizing and
  * hashing (`anchorClauseSpec`), so the bytes pinned may carry any `block` and
@@ -104,28 +99,43 @@ export function computeClauseKey(spec: unknown): Hex {
 
 // ── Log decoders ─────────────────────────────────────────────────────────────
 
+/** The list of keys' events of one kind, by key. Every kind is one stream from
+ *  one address; the kind is an indexed topic of each event, so one decoder
+ *  keeps the entries of the kind it is asked for and drops every other. */
+interface KeyRegistryEvents {
+    registered: { key: Hex; registeredBy: Address; contentURI: string; blockNumber: number; logIndex: number; transactionHash: Hex | null }[];
+    withdrawn: { key: Hex; registeredBy: Address; blockNumber: number; logIndex: number }[];
+}
+
+function parseKeyRegistryLogs(logs: Log[], kind: Hex): KeyRegistryEvents {
+    const ofKind = decodeLogs(logs, KEY_REGISTRY_ABI).filter((d) => String(d.args.kind).toLowerCase() === kind.toLowerCase());
+    return {
+        registered: ofKind.filter((d) => d.eventName === "Registered").map((d) => ({
+            key: d.args.key as Hex,
+            registeredBy: d.args.registeredBy as Address,
+            contentURI: d.args.contentURI as string,
+            ...d.at,
+        })),
+        withdrawn: ofKind.filter((d) => d.eventName === "DepositWithdrawn").map((d) => ({
+            key: d.args.key as Hex,
+            registeredBy: d.args.registeredBy as Address,
+            blockNumber: d.at.blockNumber,
+            logIndex: d.at.logIndex,
+        })),
+    };
+}
+
 export interface ClauseRegistryEvents {
     registered: ClauseRegisteredEvent[];
     withdrawn: ClauseWithdrawnEvent[];
 }
 
+/** The list of keys' entries of `CLAUSE_KIND`: the clauses, by clause key. */
 export function parseClauseRegistryLogs(logs: Log[]): ClauseRegistryEvents {
-    const decoded = decodeLogs(logs, CLAUSE_REGISTRY_ABI);
-    // Both clause events index the clause key first: read it from the
-    // topic, so the decode does not depend on the argument's name.
+    const { registered, withdrawn } = parseKeyRegistryLogs(logs, CLAUSE_KIND);
     return {
-        registered: decoded.filter((d) => d.eventName === "ClauseRegistered").map((d) => ({
-            clauseKey: d.log.topics[1] as Hex,
-            contentURI: d.args.contentURI as string,
-            registeredBy: d.args.registeredBy as Address,
-            ...d.at,
-        })),
-        withdrawn: decoded.filter((d) => d.eventName === "DepositWithdrawn").map((d) => ({
-            clauseKey: d.log.topics[1] as Hex,
-            registeredBy: d.args.registeredBy as Address,
-            blockNumber: d.at.blockNumber,
-            logIndex: d.at.logIndex,
-        })),
+        registered: registered.map(({ key, ...rest }) => ({ clauseKey: key, ...rest })),
+        withdrawn: withdrawn.map(({ key, ...rest }) => ({ clauseKey: key, ...rest })),
     };
 }
 
@@ -160,21 +170,12 @@ export interface ProcessRegistryEvents {
     withdrawn: ProcessWithdrawnEvent[];
 }
 
+/** The list of keys' entries of `PROCESS_DESIGN_KIND`: the process designs, by `processDesignHash`. */
 export function parseProcessRegistryLogs(logs: Log[]): ProcessRegistryEvents {
-    const decoded = decodeLogs(logs, PROCESS_REGISTRY_ABI);
+    const { registered, withdrawn } = parseKeyRegistryLogs(logs, PROCESS_DESIGN_KIND);
     return {
-        registered: decoded.filter((d) => d.eventName === "ProcessRegistered").map((d) => ({
-            processDesignHash: d.args.processDesignHash as Hex,
-            registeredBy: d.args.registeredBy as Address,
-            contentURI: d.args.contentURI as string,
-            ...d.at,
-        })),
-        withdrawn: decoded.filter((d) => d.eventName === "DepositWithdrawn").map((d) => ({
-            processDesignHash: d.args.processDesignHash as Hex,
-            registeredBy: d.args.registeredBy as Address,
-            blockNumber: d.at.blockNumber,
-            logIndex: d.at.logIndex,
-        })),
+        registered: registered.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),
+        withdrawn: withdrawn.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),
     };
 }
 
@@ -183,21 +184,12 @@ export interface AgreementRegistryEvents {
     withdrawn: AgreementWithdrawnEvent[];
 }
 
+/** The list of keys' entries of `AGREEMENT_KIND`: the registered agreements, by `agreementHash`. */
 export function parseAgreementRegistryLogs(logs: Log[]): AgreementRegistryEvents {
-    const decoded = decodeLogs(logs, AGREEMENT_REGISTRY_ABI);
+    const { registered, withdrawn } = parseKeyRegistryLogs(logs, AGREEMENT_KIND);
     return {
-        registered: decoded.filter((d) => d.eventName === "AgreementRegistered").map((d) => ({
-            agreementHash: d.args.agreementHash as Hex,
-            registeredBy: d.args.registeredBy as Address,
-            contentURI: d.args.contentURI as string,
-            ...d.at,
-        })),
-        withdrawn: decoded.filter((d) => d.eventName === "DepositWithdrawn").map((d) => ({
-            agreementHash: d.args.agreementHash as Hex,
-            registeredBy: d.args.registeredBy as Address,
-            blockNumber: d.at.blockNumber,
-            logIndex: d.at.logIndex,
-        })),
+        registered: registered.map(({ key, ...rest }) => ({ agreementHash: key, ...rest })),
+        withdrawn: withdrawn.map(({ key, ...rest }) => ({ agreementHash: key, ...rest })),
     };
 }
 
@@ -216,9 +208,10 @@ export interface DiscoveryEvents {
 
 
 /**
- * Fetch registry events across the given block range. Each family degrades
- * gracefully: a registry whose address is unconfigured contributes nothing,
- * so an agent pointed at a partial deployment still discovers what it can.
+ * Fetch registry events across the given block range: the list of keys once,
+ * split by kind, and the members registry. Each degrades gracefully: a
+ * registry whose address is unconfigured contributes nothing, so an agent
+ * pointed at a partial deployment still discovers what it can.
  *
  * `chunkSize` overrides `DEFAULT_LOG_CHUNK_SIZE` for providers with a
  * different (or no) block-range cap — see `fetchLogsChunked` (events.ts).
@@ -230,20 +223,17 @@ export async function fetchDiscoveryEvents(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ): Promise<DiscoveryEvents> {
-    const [clause, seller, assembly, agreement] = await Promise.all([
-        addresses.clauseRegistry
-            ? fetchLogsChunked(client, { address: addresses.clauseRegistry, fromBlock, toBlock, chunkSize }).then(parseClauseRegistryLogs)
-            : Promise.resolve({ registered: [], withdrawn: [] } as ClauseRegistryEvents),
+    const [keyLogs, seller] = await Promise.all([
+        addresses.keyRegistry
+            ? fetchLogsChunked(client, { address: addresses.keyRegistry, fromBlock, toBlock, chunkSize })
+            : Promise.resolve([] as Log[]),
         addresses.membersRegistry
             ? fetchLogsChunked(client, { address: addresses.membersRegistry, fromBlock, toBlock, chunkSize }).then(parseMembersRegistryLogs)
             : Promise.resolve({ registered: [], withdrawn: [] } as MembersRegistryEvents),
-        addresses.processRegistry
-            ? fetchLogsChunked(client, { address: addresses.processRegistry, fromBlock, toBlock, chunkSize }).then(parseProcessRegistryLogs)
-            : Promise.resolve({ registered: [], withdrawn: [] } as ProcessRegistryEvents),
-        addresses.agreementRegistry
-            ? fetchLogsChunked(client, { address: addresses.agreementRegistry, fromBlock, toBlock, chunkSize }).then(parseAgreementRegistryLogs)
-            : Promise.resolve({ registered: [], withdrawn: [] } as AgreementRegistryEvents),
     ]);
+    const clause = parseClauseRegistryLogs(keyLogs);
+    const assembly = parseProcessRegistryLogs(keyLogs);
+    const agreement = parseAgreementRegistryLogs(keyLogs);
 
     return {
         clauseRegistered: clause.registered,

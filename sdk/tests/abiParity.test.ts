@@ -19,8 +19,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Abi, AbiEvent, AbiParameter } from "viem";
 import {
-    CORE_ABI, ATTESTATION_COORDINATOR_ABI, CLAUSE_REGISTRY_ABI, MEMBERS_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI, AGREEMENT_REGISTRY_ABI, FLORIN_TOKEN_ABI, USAGE_COUNTER_ABI, RPGF_MINTER_ABI, BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+    CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI,
+    FLORIN_TOKEN_ABI, USAGE_COUNTER_ABI, RPGF_MINTER_ABI, BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 } from "../src/abis.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -72,10 +72,8 @@ function missing(kind: "error" | "event", sdkAbi: Abi, compiledAbi: Abi): string
 const PAIRS: [string, Abi, string, (() => Abi)?][] = [
     ["CORE_ABI", CORE_ABI, "FigaroCore", tokenErrors],
     ["ATTESTATION_COORDINATOR_ABI", ATTESTATION_COORDINATOR_ABI, "AttestationCoordinator"],
-    ["CLAUSE_REGISTRY_ABI", CLAUSE_REGISTRY_ABI, "ClauseRegistry"],
+    ["KEY_REGISTRY_ABI", KEY_REGISTRY_ABI, "KeyRegistry"],
     ["MEMBERS_REGISTRY_ABI", MEMBERS_REGISTRY_ABI, "MembersRegistry"],
-    ["PROCESS_REGISTRY_ABI", PROCESS_REGISTRY_ABI, "ProcessRegistry"],
-    ["AGREEMENT_REGISTRY_ABI", AGREEMENT_REGISTRY_ABI, "AgreementRegistry"],
     ["FLORIN_TOKEN_ABI", FLORIN_TOKEN_ABI, "FlorinToken"],
     ["USAGE_COUNTER_ABI", USAGE_COUNTER_ABI, "UsageCounter"],
     ["RPGF_MINTER_ABI", RPGF_MINTER_ABI, "RpgfMinter"],
@@ -203,16 +201,8 @@ describe("a composed contract changes state only by its one act", () => {
 describe("the registries change state only by registering, updating a profile and returning a stake", () => {
     // Each registry's state-changing functions, whole: an added or a removed
     // one, an owner, a pause or a sweep among them, fails the exact set.
-    it("ClauseRegistry changes state only through registerClause and withdrawDeposit", () => {
-        expect(stateChanging(compiled("ClauseRegistry"))).toEqual(["registerClause", "withdrawDeposit"]);
-    });
-
-    it("AgreementRegistry changes state only through registerAgreement and withdrawDeposit", () => {
-        expect(stateChanging(compiled("AgreementRegistry"))).toEqual(["registerAgreement", "withdrawDeposit"]);
-    });
-
-    it("ProcessRegistry changes state only through registerProcess and withdrawDeposit", () => {
-        expect(stateChanging(compiled("ProcessRegistry"))).toEqual(["registerProcess", "withdrawDeposit"]);
+    it("KeyRegistry (the list of keys) changes state only through register and withdrawDeposit", () => {
+        expect(stateChanging(compiled("KeyRegistry"))).toEqual(["register", "withdrawDeposit"]);
     });
 
     it("MembersRegistry changes state only through register, updateProfile, requestWithdrawal and withdraw", () => {
@@ -374,24 +364,15 @@ const DYNAMIC_ALLOWED: Record<string, Record<string, string>> = {
         "function eip712Domain(out.version): string": EIP5267,
     },
     UsageCounter: {},
-    // The four registries carry a designer's or a member's URI in plain text:
-    // a pointer to a public document, never a trade's content. The clause,
-    // agreement and assembly URIs point at documents the key verifies
-    // (keccak256 of the spec's bytes, a merkle root); the member's URI is not
-    // verified by any hash on chain (MembersRegistry.register @param metadataURI:
-    // "IPFS or HTTPS URI").
-    ClauseRegistry: {
-        "function registerClause(in.contentURI): string": "the pointer to the spec's pinned bytes, which its clause key verifies",
-        "event ClauseRegistered(contentURI): string": "the same pointer, logged for readers",
-    },
-    AgreementRegistry: {
-        "function registerAgreement(in.contentURI): string": "the pointer to the pinned agreement document, which the agreementHash verifies",
-        "event AgreementRegistered(contentURI): string": "the same pointer, logged for readers",
-        "function bindings(out.contentURI): string": "the same pointer, stored with the binding",
-    },
-    ProcessRegistry: {
-        "function registerProcess(in.contentURI): string": "the pointer to the pinned assembly document, which the processDesignHash verifies",
-        "event ProcessRegistered(contentURI): string": "the same pointer, logged for readers",
+    // The registries carry a designer's or a member's URI in plain text: a
+    // pointer to a public document, never a trade's content. The clause,
+    // agreement and process design registries are one source, KeyRegistry,
+    // whose URI points at a document the key verifies (keccak256 of the spec's
+    // bytes, a merkle root); the member's URI is not verified by any hash on
+    // chain (MembersRegistry.register @param metadataURI: "IPFS or HTTPS URI").
+    KeyRegistry: {
+        "function register(in.contentURI): string": "the pointer to the pinned document, which its key verifies",
+        "event Registered(contentURI): string": "the same pointer, logged for readers",
         "function bindings(out.contentURI): string": "the same pointer, stored with the binding",
     },
     MembersRegistry: {
@@ -496,7 +477,7 @@ describe("data: every field an event carries has a row in docs/DATA_LAYER.md, wi
         ) as Abi;
         const retyped = compiled("UsageCounter").map((i) =>
             i.type === "event" && i.name === "UsageRecorded"
-                ? { ...i, inputs: i.inputs.map((p) => (p.name === "c" ? { ...p, type: "uint256" } : p)) }
+                ? { ...i, inputs: i.inputs.map((p) => (p.name === "tally" ? { ...p, type: "uint64" } : p)) }
                 : i,
         ) as Abi;
         const documented = new Set(tableFields(rows));
@@ -504,7 +485,7 @@ describe("data: every field an event carries has a row in docs/DATA_LAYER.md, wi
             "FigaroCore.OrderCommitted #10 note: bytes32",
         ]);
         expect(eventFields("UsageCounter", retyped).filter((f) => !documented.has(f))).toEqual([
-            "UsageCounter.UsageRecorded #4 c: uint256",
+            "UsageCounter.UsageRecorded #4 tally: uint64",
         ]);
     });
 });

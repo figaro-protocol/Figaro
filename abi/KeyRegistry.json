@@ -12,8 +12,13 @@
   },
   {
     "type": "function",
-    "name": "depositOf",
+    "name": "bindings",
     "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
       {
         "name": "",
         "type": "bytes32",
@@ -27,19 +32,34 @@
         "internalType": "address"
       },
       {
-        "name": "withdrawn",
+        "name": "registeredAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "depositWithdrawn",
         "type": "bool",
         "internalType": "bool"
+      },
+      {
+        "name": "contentURI",
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "registerClause",
+    "name": "register",
     "inputs": [
       {
-        "name": "clauseKey",
+        "name": "kind",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
         "type": "bytes32",
         "internalType": "bytes32"
       },
@@ -51,25 +71,6 @@
     ],
     "outputs": [],
     "stateMutability": "payable"
-  },
-  {
-    "type": "function",
-    "name": "registered",
-    "inputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -86,10 +87,49 @@
   },
   {
     "type": "function",
+    "name": "standing",
+    "inputs": [
+      {
+        "name": "kind",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "registeredBy",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "registeredAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "depositWithdrawn",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "withdrawDeposit",
     "inputs": [
       {
-        "name": "clauseKey",
+        "name": "kind",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -99,35 +139,16 @@
   },
   {
     "type": "event",
-    "name": "ClauseRegistered",
+    "name": "DepositWithdrawn",
     "inputs": [
       {
-        "name": "clauseKey",
+        "name": "kind",
         "type": "bytes32",
         "indexed": true,
         "internalType": "bytes32"
       },
       {
-        "name": "contentURI",
-        "type": "string",
-        "indexed": false,
-        "internalType": "string"
-      },
-      {
-        "name": "registeredBy",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "DepositWithdrawn",
-    "inputs": [
-      {
-        "name": "clauseKey",
+        "name": "key",
         "type": "bytes32",
         "indexed": true,
         "internalType": "bytes32"
@@ -148,11 +169,47 @@
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "Registered",
+    "inputs": [
+      {
+        "name": "kind",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "registeredBy",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "contentURI",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "AlreadyRegistered",
     "inputs": [
       {
-        "name": "clauseKey",
+        "name": "kind",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -173,7 +230,12 @@
     "name": "NotRegistered",
     "inputs": [
       {
-        "name": "clauseKey",
+        "name": "kind",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "key",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -218,7 +280,12 @@
   },
   {
     "type": "error",
-    "name": "ZeroClauseKey",
+    "name": "ZeroKey",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroKind",
     "inputs": []
   }
 ]

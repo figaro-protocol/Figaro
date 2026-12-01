@@ -42,10 +42,10 @@ the whole model first.
   `@figaro-protocol/sdk/agent`, guided by the owner's policy (HITL by default; refuse-all until a
   rule is set).
 - **`figaro-clause-author`** — author (or version) a clause: a spec → IPFS → a permissionless
-  `ClauseRegistry` registration under the user's wallet. No on-chain code.
+  a registration in the list of keys, under the clause kind and the user's wallet. No on-chain code.
 - **`figaro-assembly-designer`** — compose a new assembly, or **fork** an existing one, from
-  registered agreements (registering a new `RegisteredAgreement` on `AgreementRegistry` only
-  when none fits): an `ProcessDesign` → IPFS → a permissionless `ProcessRegistry`
+  registered agreements (registering a new `RegisteredAgreement` on the list of keys under the agreement kind only
+  when none fits): an `ProcessDesign` → IPFS → a permissionless process design registry
   registration under the user's wallet.
 - **`figaro-analyst`** — *read and analyze* a market's public graphs (`@figaro-protocol/sdk/derive`):
   it holds no key and signs nothing; substance it was not given it BUYS as an ordinary

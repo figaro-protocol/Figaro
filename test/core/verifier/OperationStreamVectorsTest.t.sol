@@ -49,7 +49,7 @@ contract OperationStreamVectorsTest is Test {
         periods[0] = PERIOD_END;
         MockProcessDesignStake stakeGate = new MockProcessDesignStake();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 1, 0, 0, periods[0]);
+        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         vm.warp(PERIOD_END - 1000);
         token = new MockERC20("Mock", "MOCK");

@@ -403,7 +403,7 @@ security-first, never cost-first.
 ## The proof program reads no clause
 
 Permissionless clause composition is an axiom of the protocol, not a forecast.
-`ClauseRegistry.registerClause` is permissionless and first-write-wins;
+The list of keys' `register` is permissionless and first-write-wins;
 designer rewards reach the designers of process designs across 256 periods; the composition
 doctrine assumes third-party clause families forever. An architecture is
 correct only if it serves an unbounded, ever-growing clause population — "is
@@ -422,7 +422,7 @@ per-clause validator contracts — is permanently rejected (`CONTRACTS.md`
 **The live architecture.** The guest reads no clause: no spec, no content, no
 embedded table and no per-clause code path anywhere in `prover/`. It checks a
 batched attestation as `AttestationCoordinator` checks a direct one, and
-`FigaroBatchVerifier` reads no registry. Adding a clause is a `ClauseRegistry`
+`FigaroBatchVerifier` reads no registry. Adding a clause is the list of keys' clause entries
 transaction and nothing else: no guest rebuild, no vkey change, no verifier
 redeploy. A clause key nobody registered is attested through a batch as it is
 through the coordinator
@@ -558,7 +558,7 @@ is no input: the guest proves first orders' claims under its own constant and
 commits it in the usage hash. The relay's pre-filter reads, against the
 latest block's time, the counter's open period, its `seasoning`, its
 `processUse` for the claim's process and its `sellerCounted` for the process
-and seller, the process design's `ProcessRegistry.bindings` and the seller's
+and seller, the process design's entry in the list of keys (`standing`) and the seller's
 `MembersRegistry.liveSince`, and drops a claim the counter would skip or one
 whose read fails; it keeps a first order's claim whose count would be refused,
 since its attribution stands. A zero registry address drops every claim. The local

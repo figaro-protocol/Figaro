@@ -42,7 +42,7 @@ describe("useMemberListings — a failed registry read is absent, never resolved
         expect(result.current.read).toEqual({ status: "absent" });
     });
 
-    it("the ProcessRegistry read failed: absent — the binding cross-check never rejects every member against an empty set", async () => {
+    it("the list of keys (process design kind) read failed: absent — the binding cross-check never rejects every member against an empty set", async () => {
         assembliesMock.mockReturnValue({ read: { status: "absent" } });
         activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
         profileMock.mockResolvedValue({});

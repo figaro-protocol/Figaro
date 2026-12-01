@@ -280,8 +280,7 @@ jobs:
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0",
                       "Medium reentrancy-no-eth src/core/verifier/FigaroBatchVerifier.sol:FigaroBatchVerifier.settleBatch :: _applyAccrual(usage) ; usageCounter.applyBatchAccrual(usage.period,usage.provenanceLeaf,usage.uses) ; newBatchId = ++ batchCount ; stateRoot = pv.newRoot",
-                      "Medium unused-return src/rewards/RpgfMinter.sol:RpgfMinter._isDesigner :: (registeredBy,None,depositWithdrawn,None) = processDesigns.bindings(design)",
-                      "Medium unused-return src/rewards/UsageCounter.sol:UsageCounter._refusal :: (registeredBy,registeredAt,depositWithdrawn,None) = processDesigns.bindings(processDesignHash)",
+                      "Medium unused-return src/rewards/RpgfMinter.sol:RpgfMinter._isDesigner :: (registeredBy,None,depositWithdrawn) = processDesigns.standing(PROCESS_DESIGN_KIND,design)",
                   ])
                   if found != triaged:
                       print("Slither High/Medium results differ from docs/AUDITOR_HANDOVER.md § Static analysis:")

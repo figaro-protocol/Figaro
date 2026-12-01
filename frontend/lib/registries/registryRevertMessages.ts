@@ -7,6 +7,8 @@
  * (`useWithdrawStake.ts`) take the withdraw table from here.
  */
 
+import type { RevertMessage } from "@/lib/shared/errors";
+
 /**
  * The register/publish reverts every registry shares — the stake that changed
  * between read and send, and the empty pin — as a message, or null for a
@@ -27,6 +29,24 @@ export function sharedRegisterRevertMessage(
         default:
             return null;
     }
+}
+
+/**
+ * The `register` revert table of an entry in the list of keys (`KeyRegistry`): the two
+ * reverts every kind shares by name, `AlreadyRegistered` and `ZeroKey`, worded by the
+ * kind's own reader, then the reverts every registry shares.
+ */
+export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: string): RevertMessage {
+    return (name, args) => {
+        switch (name) {
+            case "AlreadyRegistered":
+                return alreadyRegistered;
+            case "ZeroKey":
+                return zeroKey;
+            default:
+                return sharedRegisterRevertMessage(name, args);
+        }
+    };
 }
 
 /**

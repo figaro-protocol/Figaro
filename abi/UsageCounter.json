@@ -23,11 +23,6 @@
         "internalType": "address"
       },
       {
-        "name": "_minSellers",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
         "name": "_seasoning",
         "type": "uint64",
         "internalType": "uint64"
@@ -52,40 +47,6 @@
     "outputs": [
       {
         "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "accrualOf",
-    "inputs": [
-      {
-        "name": "",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "c",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "d",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "score",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -186,25 +147,6 @@
   },
   {
     "type": "function",
-    "name": "icbrt",
-    "inputs": [
-      {
-        "name": "n",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "pure"
-  },
-  {
-    "type": "function",
     "name": "members",
     "inputs": [],
     "outputs": [
@@ -212,19 +154,6 @@
         "name": "",
         "type": "address",
         "internalType": "contract IMemberStake"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "minSellers",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -289,6 +218,19 @@
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "processDesignKind",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "stateMutability": "view"
@@ -425,30 +367,6 @@
   },
   {
     "type": "function",
-    "name": "scoreOf",
-    "inputs": [
-      {
-        "name": "processDesignHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "period",
-        "type": "uint8",
-        "internalType": "uint8"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "seasoning",
     "inputs": [],
     "outputs": [
@@ -486,7 +404,7 @@
   },
   {
     "type": "function",
-    "name": "sellerSeen",
+    "name": "tallyOf",
     "inputs": [
       {
         "name": "",
@@ -497,25 +415,20 @@
         "name": "",
         "type": "uint8",
         "internalType": "uint8"
-      },
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
       }
     ],
     "outputs": [
       {
         "name": "",
-        "type": "bool",
-        "internalType": "bool"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "totalScoreIn",
+    "name": "totalTallyIn",
     "inputs": [
       {
         "name": "",
@@ -580,19 +493,7 @@
         "internalType": "address"
       },
       {
-        "name": "c",
-        "type": "uint64",
-        "indexed": false,
-        "internalType": "uint64"
-      },
-      {
-        "name": "d",
-        "type": "uint64",
-        "indexed": false,
-        "internalType": "uint64"
-      },
-      {
-        "name": "score",
+        "name": "tally",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -746,11 +647,6 @@
   {
     "type": "error",
     "name": "ZeroAddress",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "ZeroMinSellers",
     "inputs": []
   },
   {

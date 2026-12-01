@@ -29,10 +29,10 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    its cooldown. That is the anti-rage-quit property the contract's own
  *    comment names — without it, one deposit is recyclable across identities.
  *
- * `src/registries/ClauseRegistry.sol` + `ProcessRegistry.sol`
- *  - `registerClause(...)` / `registerAgreement(...)` / `registerProcess(...)` take the exact deposit
- *    (`WrongDeposit`), keep `registeredBy`, and are first-write-wins:
- *    `AlreadyRegistered(clauseKey)` / `ProcessAlreadyRegistered(hash)`.
+ * `src/registries/KeyRegistry.sol` (the clause, agreement and process design
+ * registries: one source, three deployments)
+ *  - `register(...)` takes the exact deposit (`WrongDeposit`), keeps
+ *    `registeredBy`, and is first-write-wins: `AlreadyRegistered(key)`.
  *    First-write-wins is anti-DISPLACEMENT: a clause key is `keccak256` of the
  *    canonical spec without `block`, so there is nothing to squat but bytes — a
  *    lookalike spec of the same name is another key. What the registry
@@ -49,9 +49,9 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *  - `withdrawDeposit(key)` is callable ONLY by the recorded `registeredBy`
  *    (`NotRegisteredBy`), exactly once (`AlreadyWithdrawn`), with no cooldown
  *    of any kind — one call, no waiting.
- *  - The binding is NOT cleared by that call: `registered[clauseKey]` is never
- *    cleared ("the binding is permanent even
- *    after the deposit is withdrawn"), so orders already committed still resolve
+ *  - The binding is NOT cleared by that call: `bindings[key]` keeps its
+ *    registrant, time and URI, and only `depositWithdrawn` flips, so orders
+ *    already committed still resolve
  *    while readers de-surface the entry for NEW compositions.
  *
  * Prose counterpart: /faq § "Can someone hijack your registration or clause?"
@@ -108,9 +108,9 @@ const MEMBER: Machine = {
 const CLAUSE: Machine = {
     heading: "A clause, agreement or assembly",
     subheading: [
-        "ClauseRegistry — hash of the spec without block",
-        "AgreementRegistry — root of its composed clauses",
-        "ProcessRegistry — hash of the pinned composition",
+        "Clause registry — hash of the spec without block",
+        "Agreement registry — root of its composed clauses",
+        "Process design registry — hash of the pinned composition",
     ],
     states: [
         { label: "unregistered", note: "nothing anchored under the key" },
@@ -118,7 +118,7 @@ const CLAUSE: Machine = {
         { label: "stake withdrawn", note: "de-surfaced for NEW compositions" },
     ],
     edges: [
-        { call: "register{Clause|Agreement|Assembly}", note: "first-write-wins, exact deposit" },
+        { call: "register(key, contentURI)", note: "first-write-wins, exact deposit" },
         { call: "withdrawDeposit(key)", note: "registeredBy only, once, no cooldown" },
     ],
     nonTransition: [

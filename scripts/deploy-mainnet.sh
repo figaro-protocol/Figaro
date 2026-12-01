@@ -162,10 +162,8 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "chainId": $ACTUAL_CHAIN_ID,
   "figaroCore": "$CORE_ADDR",
   "attestationCoordinator": "$ATTESTATION_ADDR",
-  "clauseRegistry": "$CLAUSE_ADDR",
+  "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
-  "processRegistry": "$ASSEMBLY_ADDR",
-  "agreementRegistry": "$AGREEMENT_ADDR",
   "florinToken": "$FLORIN_TOKEN_ADDR",
   "daoTreasury": "$DAO_WALLET",
   "usageCounter": "$USAGE_COUNTER_ADDR",
@@ -195,10 +193,8 @@ echo "✅ Deployment complete!"
 echo ""
 echo "   FigaroCore              = $CORE_ADDR"
 echo "   AttestationCoordinator  = $ATTESTATION_ADDR"
-echo "   ClauseRegistry          = $CLAUSE_ADDR"
+echo "   KeyRegistry             = $KEY_ADDR"
 echo "   MembersRegistry         = $MEMBERS_ADDR"
-echo "   ProcessRegistry        = $ASSEMBLY_ADDR"
-echo "   AgreementRegistry       = $AGREEMENT_ADDR"
 echo "   FlorinToken             = $FLORIN_TOKEN_ADDR"
 echo "   UsageCounter            = $USAGE_COUNTER_ADDR"
 echo "   RpgfMinter              = $RPGF_MINTER_ADDR"
@@ -209,5 +205,5 @@ echo ""
 echo "⚠️  Clauses are NOT registered by this script (Solidity cannot pin to"
 echo "   IPFS — see DeployMainnet.s.sol's comment). Run"
 echo "   frontend/scripts/populate-clauses.mjs against the new"
-echo "   NEXT_PUBLIC_CLAUSE_REGISTRY=$CLAUSE_ADDR with production IPFS"
+echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR with production IPFS"
 echo "   pinning credentials before the deployment is usable."

@@ -14,8 +14,8 @@ that shape; the populate path builds the registered shape from it at deploy:
 names resolved to keys, the key derived — and
 `composeAuthoredProcessDesign` builds each assembly over the agreements its agreements
 name (each binds the agreement's hash and carries its written `follows`), then the seeding pins and registers each DISTINCT agreement once on
-`AgreementRegistry` (one stake each; a key already registered is skipped) and
-registers the assembly on `ProcessRegistry`. Identity is content-derived on
+the list of keys' agreement entries (one stake each; a key already registered is skipped) and
+registers the assembly on the list of keys under the process design kind. Identity is content-derived on
 both registries (the `agreementHash`, a merkle root over the composed clauses;
 the `processDesignHash`, a merkle root over the agreements), first-write-wins,
 so re-anchoring is a no-op and independently composing the same design

@@ -63,7 +63,7 @@ contract PublicValuesVectorsTest is Test {
     }
 
     function _counterFor(address verifier) internal returns (UsageCounter) {
-        return new UsageCounter(address(core), address(members), address(stakeGate), verifier, 1, 0, 0, periods[0]);
+        return new UsageCounter(address(core), address(members), address(stakeGate), verifier, 0, 0, periods[0]);
     }
 
     /// A verifier at the fixture's address, on the genesis root.

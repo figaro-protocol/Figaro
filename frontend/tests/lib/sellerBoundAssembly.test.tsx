@@ -35,8 +35,8 @@ import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
 const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const PROCESS_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
-const AGREEMENT_REGISTRY = `0x${"a6".repeat(20)}` as Hex;
+/** The one list of keys every kind is read from. */
+const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
 // The order of the accept path's acts: the sign (which follows the terms
 // confirm), the caller's pre-broadcast step, the broadcast.
@@ -51,10 +51,10 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, processRegistry: PROCESS_REGISTRY, agreementRegistry: AGREEMENT_REGISTRY } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
 });
 
-// The chain: each registry's `bindings(key)` → the contentURI the key is
+// The chain: the list's `bindings(kind, key)` → the contentURI the key is
 // pinned at.
 const bindings = new Map<string, string>();
 vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
@@ -62,8 +62,8 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
     return {
         ...actual,
         publicClient: {
-            readContract: async ({ args }: { args: [Hex] }) => {
-                const uri = bindings.get(args[0].toLowerCase());
+            readContract: async ({ args }: { args: [Hex, Hex] }) => {
+                const uri = bindings.get(args[1].toLowerCase());
                 return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
             },
         },

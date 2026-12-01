@@ -16,7 +16,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { createPublicClient, http } from 'viem';
-import { AGREEMENT_REGISTRY_ABI, PROCESS_REGISTRY_ABI, CLAUSE_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, readRegisteredAgreementDocument, scanContractEvents } from './devnet-helpers';
 
@@ -31,22 +31,22 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         // ── Truth: the four event streams, from the deployment block ──
-        const clauseEvents = await scanContractEvents(publicClient, { address: config.clauseRegistry as `0x${string}`, abi: CLAUSE_REGISTRY_ABI, eventName: 'ClauseRegistered' });
-        const clauseKeys = new Set(clauseEvents.map((e) => String((e.args as { clauseKey?: string }).clauseKey ?? '').toLowerCase()).filter(Boolean));
-        const agreementEvents = await scanContractEvents(publicClient, { address: config.agreementRegistry as `0x${string}`, abi: AGREEMENT_REGISTRY_ABI, eventName: 'AgreementRegistered' });
-        const agreementHashes = new Set(agreementEvents.map((e) => String((e.args as { agreementHash?: string }).agreementHash ?? '').toLowerCase()).filter(Boolean));
-        const assemblyEvents = await scanContractEvents(publicClient, { address: config.processRegistry as `0x${string}`, abi: PROCESS_REGISTRY_ABI, eventName: 'ProcessRegistered' });
-        const slugs = new Set(assemblyEvents.map((e) => deriveProcessDesignSlug((e.args as { processDesignHash: `0x${string}` }).processDesignHash)));
+        const clauseEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND } });
+        const clauseKeys = new Set(clauseEvents.map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
+        const agreementEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: AGREEMENT_KIND } });
+        const agreementHashes = new Set(agreementEvents.map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
+        const assemblyEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND } });
+        const slugs = new Set(assemblyEvents.map((e) => deriveProcessDesignSlug((e.args as { key: `0x${string}` }).key)));
         // A registration whose stake is withdrawn keeps its binding readable (a
         // row in the explorer, never cleared), and nothing about its content is
         // asserted here — on the public network a withdrawn registration's
         // document may be keyed under another format than the one in force, so
         // it need not key to its registration and an assembly over it need not
         // hydrate.
-        const withdrawnAgreements = new Set((await scanContractEvents(publicClient, { address: config.agreementRegistry as `0x${string}`, abi: AGREEMENT_REGISTRY_ABI, eventName: 'DepositWithdrawn' }))
-            .map((e) => String((e.args as { agreementHash?: string }).agreementHash ?? '').toLowerCase()).filter(Boolean));
-        const withdrawnSlugs = new Set((await scanContractEvents(publicClient, { address: config.processRegistry as `0x${string}`, abi: PROCESS_REGISTRY_ABI, eventName: 'DepositWithdrawn' }))
-            .map((e) => deriveProcessDesignSlug((e.args as { processDesignHash: `0x${string}` }).processDesignHash)));
+        const withdrawnAgreements = new Set((await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: AGREEMENT_KIND } }))
+            .map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
+        const withdrawnSlugs = new Set((await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND } }))
+            .map((e) => deriveProcessDesignSlug((e.args as { key: `0x${string}` }).key)));
         const memberEvents = await scanContractEvents(publicClient, { address: config.membersRegistry as `0x${string}`, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered' });
         const members = new Set(memberEvents.map((e) => String((e.args as { member?: string }).member ?? '').toLowerCase()).filter(Boolean));
         expect(clauseKeys.size, 'the registry holds clauses').toBeGreaterThan(0);
@@ -74,7 +74,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const agreementBindings = new Map<string, `0x${string}`>();
         for (const key of agreementHashes) {
             const read = await readRegisteredAgreementDocument(key as `0x${string}`);
-            expect(read, `${key} is bound on the AgreementRegistry`).not.toBeNull();
+            expect(read, `${key} is bound on the list of keys under the agreement kind`).not.toBeNull();
             if (withdrawnAgreements.has(key)) continue; // withdrawn: the binding stands, its content is not held to the key
             expect(agreementHashOf(read!.document).toLowerCase(), `the document pinned for ${key} keys to it`).toBe(key);
             agreementBindings.set(key, read!.binding.registeredBy);

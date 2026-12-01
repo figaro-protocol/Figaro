@@ -139,16 +139,17 @@ async function main() {
 
     console.log("\nThree deposits withdrawn in the window");
     const clauses = parseAbi([
-        "function registerClause(bytes32 clauseKey, string contentURI) payable",
-        "function withdrawDeposit(bytes32 idHash)",
+        "function register(bytes32 kind, bytes32 key, string contentURI) payable",
+        "function withdrawDeposit(bytes32 kind, bytes32 key)",
         "function registrationDeposit() view returns (uint256)",
     ]);
-    const deposit = await pub.readContract({ address: base.clauseRegistry, abi: clauses, functionName: "registrationDeposit" });
+    const deposit = await pub.readContract({ address: base.keyRegistry, abi: clauses, functionName: "registrationDeposit" });
+    const kind = keccak256(toHex("figaro:clause"));
     const stamp = Date.now();
     for (let i = 0; i < 3; i++) {
         const id = `monitor-test-${stamp}-${i}`;
-        await send(KEYS.registrant, base.clauseRegistry, clauses, "registerClause", [keccak256(toHex(id)), `ipfs://${id}`], deposit);
-        await send(KEYS.registrant, base.clauseRegistry, clauses, "withdrawDeposit", [keccak256(toHex(id))]);
+        await send(KEYS.registrant, base.keyRegistry, clauses, "register", [kind, keccak256(toHex(id)), `ipfs://${id}`], deposit);
+        await send(KEYS.registrant, base.keyRegistry, clauses, "withdrawDeposit", [kind, keccak256(toHex(id))]);
     }
     const withdrawn = await watch("withdrawals", base);
     check("withdrawal-burst-… raised", keysOf(withdrawn).some((k) => k.startsWith("withdrawal-burst-")), withdrawn.failed ?? JSON.stringify(keysOf(withdrawn)));
@@ -180,7 +181,7 @@ async function main() {
     check("insolvent-… raised", keysOf(short).some((k) => k.startsWith("insolvent-")), short.failed ?? JSON.stringify(keysOf(short)));
 
     console.log("\nA record address that holds no code");
-    const empty = await watch("nocode", { ...base, clauseRegistry: account(KEYS.registrant).address });
+    const empty = await watch("nocode", { ...base, keyRegistry: account(KEYS.registrant).address });
     check("the watcher fails", typeof empty.failed === "string" && /holds no code/.test(empty.failed), JSON.stringify(empty));
 
     console.log("\nRelays: queued work against the chain's clock");

@@ -14,6 +14,25 @@ release lives under **Unreleased**.
 
 ### Changed
 
+- **One list of keys, one deployment: clauses, agreements and process designs are entries found by
+  their kind and their key.** `ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` are gone;
+  `KeyRegistry.register(kind, key, contentURI)`, `withdrawDeposit(kind, key)` and
+  `bindings(kind, key)` take their place, and `Registered` and `DepositWithdrawn` carry the kind as
+  an indexed topic. The kind is an open namespace (zero refused, `ZeroKind`); the SDK exports
+  `CLAUSE_KIND`, `AGREEMENT_KIND` and `PROCESS_DESIGN_KIND` and `KEY_REGISTRY_ABI`, and the
+  deployment record names one `keyRegistry`. The designer rewards read the process design kind only.
+- **The designer rewards count sellers and release a fixed fraction of what is left.** A process
+  design gets one count for each seller of each closed process that names it
+  (`UsageCounter.tallyOf`, `totalTallyIn`; `UsageRecorded` carries the tally); the score, the cube
+  root, the distinct-seller count and the minimum-support floor are gone. Each half-year with
+  counted use releases `(reserve − released) / divisor` of the designers' reserve (`RpgfMinter`
+  constructed with `reserve` and `divisor`, 600M and 32 in the reference deploy); a half-year with
+  none releases nothing. The budget table, the carry, the ceiling and the maximum release are
+  gone. In the SDK, `icbrt`, `usageScore`, `allocateRpgfPeriod`, `nextRpgfCeiling`,
+  `RPGF_SCORE_SCALE`, `RPGF_MIN_SELLERS` and `UsageAccrual` are deleted; `releaseRpgfPeriod` and
+  `RPGF_RELEASE_DIVISOR` are added; `computeUsageAccruals` takes the records alone, and
+  `finalizeRpgfPeriods`, `computeRpgfAllocations` and `fetchPeriodFinalizations` speak in tallies
+  and the sum released.
 - **The batch path emits `OrderCommitted`, then `OrderSeller`, for each commit, as `FigaroCore.commit`
   does.** A reader that depends on the two events' log order within one commit reads both paths
   alike.

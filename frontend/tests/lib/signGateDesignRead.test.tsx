@@ -3,8 +3,8 @@
  * refuses what it cannot read or verify. `useOrderCommitmentFlow`'s sign step
  * (`acceptOrder` → `signAs`, the path every signature takes) and its
  * broadcast of a fully signed payload (`commitOrder`) read the assembly the
- * agreement's provenance leaf names from `ProcessRegistry` → IPFS, every
- * registered agreement from `AgreementRegistry` → IPFS, verify each against
+ * agreement's provenance leaf names from the list of keys under the process design kind → IPFS, every
+ * registered agreement from the list of keys under the agreement kind → IPFS, verify each against
  * its root or key, and run `assertAgreementSignable` with it. An assembly
  * that cannot be fetched, one that does not hash to its root, a registered
  * agreement whose content does not match its key, an order missing a clause
@@ -17,6 +17,7 @@ import { renderHook } from "@testing-library/react";
 import {
     agreementHashOf,
     processDesignHashOf,
+    CLAUSE_KIND,
     buildOrderAgreement,
     computeCheckoutHash,
     deriveProcessDesignSlug,
@@ -38,8 +39,8 @@ import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource"
 const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
 const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const PROCESS_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
-const AGREEMENT_REGISTRY = `0x${"a6".repeat(20)}` as Hex;
+/** The one list of keys every kind is read from. */
+const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => SELLER, client: () => chainClient }, {
     useWalletClient: () => ({ data: null }),
@@ -50,11 +51,11 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, processRegistry: PROCESS_REGISTRY, agreementRegistry: AGREEMENT_REGISTRY, clauseRegistry: `0x${"c1".repeat(20)}` } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
 });
 
-// The chain: each registry's `bindings(key)` → the contentURI the key is
-// pinned at, or unregistered; and ClauseRegistry's `ClauseRegistered` events
+// The chain: the list's `bindings(kind, key)` → the contentURI the key is
+// pinned at, or unregistered; and the list of keys' `Registered` events of the clause kind
 // (the sign path resolves a clause key the cache has not warmed through them).
 const bindings = new Map<string, string>();
 const registeredClauses: { clauseKey: Hex; contentURI: string }[] = [];
@@ -68,14 +69,14 @@ const chainClient = {
     getBlockNumber: async () => head(),
     // The event comes as viem takes it, `event` or a one-item `events`.
     getLogs: async ({ event, events, fromBlock }: { event?: { name?: string }; events?: readonly { name?: string }[]; fromBlock?: bigint }) =>
-        (event ?? events?.[0])?.name === "ClauseRegistered"
+        (event ?? events?.[0])?.name === "Registered"
             ? registeredClauses.map((r, i) => ({
-                args: { clauseKey: r.clauseKey, contentURI: r.contentURI, registeredBy: BUYER },
-                blockNumber: head(), logIndex: i, transactionHash: `0x${"ab".repeat(32)}`, address: `0x${"c1".repeat(20)}`,
+                args: { kind: CLAUSE_KIND, key: r.clauseKey, contentURI: r.contentURI, registeredBy: BUYER },
+                blockNumber: head(), logIndex: i, transactionHash: `0x${"ab".repeat(32)}`, address: KEY_REGISTRY,
             })).filter((l) => fromBlock === undefined || l.blockNumber >= fromBlock)
             : [],
-    readContract: async ({ args }: { args: [Hex] }) => {
-        const uri = bindings.get(args[0].toLowerCase());
+    readContract: async ({ args }: { args: [Hex, Hex] }) => {
+        const uri = bindings.get(args[1].toLowerCase());
         return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
     },
 };
@@ -277,7 +278,7 @@ describe("the sign gate refuses what it cannot read — and reads a registered s
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 
-    it("signs an order whose clause the registry holds: the spec is read through ClauseRegistered and the gate runs on it", async () => {
+    it("signs an order whose clause the registry holds: the spec is read through Registered and the gate runs on it", async () => {
         const d = design({ [geoKey]: {} });
         d.anchor();
         registeredClauses.push({ clauseKey: geoKey, contentURI: "ipfs://geo-spec" });

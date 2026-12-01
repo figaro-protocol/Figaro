@@ -6,7 +6,7 @@
  * commitment signs) and `processDesignHash` (assembly identity).
  *
  * The SDK holds NO clause-spec cache. Every function takes a `SpecSource` —
- * the consumer's window onto the live ClauseRegistry→IPFS spec set. A spec
+ * the consumer's window onto the live the list of keys (clause kind)→IPFS spec set. A spec
  * that is not (yet) loaded returns `undefined` from `get`, and the
  * projection degrades exactly as the registry-reading frontend does: no
  * defaults injected, validation skipped for that clause, field lookups
@@ -181,7 +181,7 @@ export interface CatalogueMeasure {
 export type ProjectionSpecView = ClauseSpec & { clauseKey: Hex; hints?: ProjectionHints };
 
 /**
- * The consumer's window onto its loaded clause specs (ClauseRegistry → IPFS).
+ * The consumer's window onto its loaded clause specs (the list of keys (clause kind) → IPFS).
  * A clause's identity is its KEY, `keccak256` of the canonical spec without
  * its `block` (`computeClauseKey`), so `get` reads one registration by key and nothing
  * reads a clause by name; `list` returns every spec the source surfaces, each
@@ -1272,7 +1272,7 @@ export function validateCommitmentAgreement(
             issues.push({
                 clause: clauseEntry.clause,
                 path: "clause",
-                message: "the clause's spec is not loaded, so its terms cannot be checked — resolve the key through ClauseRegistry before signing; a key no registry holds is not signed",
+                message: "the clause's spec is not loaded, so its terms cannot be checked — resolve the key through the list of keys under the clause kind before signing; a key no registry holds is not signed",
             });
             continue;
         }
@@ -1374,13 +1374,13 @@ export interface ProcessOrderNode {
 }
 
 /** An agreement is a composition of at least one clause: an empty one's
- *  root is bytes32(0), which `AgreementRegistry.registerAgreement` refuses
- *  (`ZeroAgreementHash`). Throws, naming `label`. No clause of any shape is
+ *  root is bytes32(0), which the list of keys' `register` refuses
+ *  (`ZeroKey`). Throws, naming `label`. No clause of any shape is
  *  required: the commitment carries the payment and the token, and the
  *  agreement format carries the topology (`Agreement.follows`). */
 function assertComposesAClause(clauses: Readonly<Record<Hex, Record<string, unknown>>>, label: string): void {
     if (Object.keys(clauses).length === 0) {
-        throw new Error(`${label}: composes no clause — its key would be bytes32(0), which the agreement registry refuses`);
+        throw new Error(`${label}: composes no clause — its key would be bytes32(0), which the list of keys (agreement kind) refuses`);
     }
 }
 
@@ -1411,7 +1411,7 @@ function clauseLabel(clauseKey: string, spec: ProjectionSpecView | undefined): s
 /** What a design-time build produces: the assembly (one agreement per
  *  canvas order, each binding a registered agreement by key) and the
  *  agreements newly composed for it, keyed by `agreementHashOf` — the ones to
- *  pin and register on `AgreementRegistry` (one stake each; a key already
+ *  pin and register on the list of keys under the agreement kind (one stake each; a key already
  *  registered is skipped) before the assembly is registered. */
 export interface BuiltProcessDesign {
     assembly: ProcessDesign;
@@ -1424,7 +1424,7 @@ export interface BuiltProcessDesign {
  *  `block.design.fills` values survive), and the floor (at least one clause,
  *  `assertComposesAClause`).
  *  The result is the registered agreement's
- *  document and its key — what `AgreementRegistry` takes, whether the
+ *  document and its key — what the list of keys (agreement kind) takes, whether the
  *  designer registers it on its own or an assembly's publish registers it
  *  for an agreement. `buildProcessDesign` composes every new agreement through
  *  this one function.

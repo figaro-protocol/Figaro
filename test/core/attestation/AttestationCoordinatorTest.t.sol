@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
-import "src/registries/ClauseRegistry.sol";
+import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import "src/mocks/MockPermitToken.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
@@ -20,7 +20,9 @@ contract AttestationCoordinatorTest is Test {
 
     FigaroCore core;
     AttestationCoordinator coordinator;
-    ClauseRegistry clauses;
+    KeyRegistry clauses;
+    /// @dev The kind this project's tools list clauses under (`CLAUSE_KIND`, sdk/src/abis.ts).
+    bytes32 constant CLAUSE_KIND = keccak256("figaro:clause");
     MockPermitToken token;
 
     uint256 constant BUYER_KEY = 0xB0B;
@@ -62,14 +64,14 @@ contract AttestationCoordinatorTest is Test {
             token.approve(address(core), type(uint256).max);
         }
 
-        // ── ClauseRegistry: register all local-commerce clauses ────────
-        clauses = new ClauseRegistry(0); // zero-deposit deploy keeps this suite focused on attestation
+        // ── The list of keys' clause entries: register all local-commerce clauses ──
+        clauses = new KeyRegistry(0); // zero-deposit deploy keeps this suite focused on attestation
         string memory testUri = "ipfs://figaro-test-uri";
-        clauses.registerClause(LIFECYCLE_CLAUSE, testUri);
-        clauses.registerClause(EMISSIONS_CLAUSE, testUri);
-        clauses.registerClause(PROXIMITY_CLAUSE, testUri);
-        clauses.registerClause(COMMERCE_CLAUSE, testUri);
-        clauses.registerClause(MODALITIES_CLAUSE, testUri);
+        clauses.register(CLAUSE_KIND, LIFECYCLE_CLAUSE, testUri);
+        clauses.register(CLAUSE_KIND, EMISSIONS_CLAUSE, testUri);
+        clauses.register(CLAUSE_KIND, PROXIMITY_CLAUSE, testUri);
+        clauses.register(CLAUSE_KIND, COMMERCE_CLAUSE, testUri);
+        clauses.register(CLAUSE_KIND, MODALITIES_CLAUSE, testUri);
 
         // There is no on-chain clause-content validation: the coordinator
         // merkle-binds each attestation to its signed agreement and content-hash-
@@ -505,8 +507,14 @@ contract AttestationCoordinatorTest is Test {
         coordinator.attestAsBuyer(c2, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
     }
 
+    /// @dev A key the list of keys' clause entries holds: its binding carries a time.
+    function _registered(bytes32 key) internal view returns (bool) {
+        (, uint64 registeredAt,,) = clauses.bindings(CLAUSE_KIND, key);
+        return registeredAt != 0;
+    }
+
     // ═══════════════════════════════════════════════════════════════
-    // TEST 20: Full local-commerce lifecycle with ClauseRegistry
+    // TEST 20: Full local-commerce lifecycle with the list of keys' clause entries
     //
     // Verifies that all 5 delivery lifecycle stages can be attested
     // with properly registered clause IDs, and that the AttestationCoordinator
@@ -519,11 +527,11 @@ contract AttestationCoordinatorTest is Test {
 
     function test_eatsFull_lifecycleWithClause() public {
         // ── Clause registry invariants ────────────────────────────
-        assertTrue(clauses.registered(LIFECYCLE_CLAUSE), "lifecycle clause registered");
-        assertTrue(clauses.registered(PROXIMITY_CLAUSE), "proximity clause registered");
-        assertTrue(clauses.registered(EMISSIONS_CLAUSE), "emissions clause registered");
-        assertTrue(clauses.registered(COMMERCE_CLAUSE), "commerce clause registered");
-        assertTrue(clauses.registered(MODALITIES_CLAUSE), "modalities clause registered");
+        assertTrue(_registered(LIFECYCLE_CLAUSE), "lifecycle clause registered");
+        assertTrue(_registered(PROXIMITY_CLAUSE), "proximity clause registered");
+        assertTrue(_registered(EMISSIONS_CLAUSE), "emissions clause registered");
+        assertTrue(_registered(COMMERCE_CLAUSE), "commerce clause registered");
+        assertTrue(_registered(MODALITIES_CLAUSE), "modalities clause registered");
 
         // ── Multi-clause agreement ───────────────────────────────
         // Both root and driver commitments use the same two-clause agreement:

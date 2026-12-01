@@ -311,11 +311,11 @@ describe("RegistryLifecycleFigure", () => {
     it("names each hash-keyed registry's key on its own line — the hashes cover different things", () => {
         const { container } = render(<RegistryLifecycleFigure />);
         const text = container.textContent ?? "";
-        expect(text).toContain("ClauseRegistry — hash of the spec without block");
-        expect(text).toContain("AgreementRegistry — root of its composed clauses");
-        expect(text).toContain("ProcessRegistry — hash of the pinned composition");
-        // Collapsing both into one "by hash" line loses the distinction.
-        expect(text).not.toContain("ClauseRegistry / ProcessRegistry — by hash");
+        expect(text).toContain("Clause registry — hash of the spec without block");
+        expect(text).toContain("Agreement registry — root of its composed clauses");
+        expect(text).toContain("Process design registry — hash of the pinned composition");
+        // Collapsing them into one "by hash" line loses the distinction.
+        expect(text).not.toContain("— by hash");
     });
 
     it("states the withdraw gate as a PROTOCOL-SURFACE refusal, not a contract check", () => {

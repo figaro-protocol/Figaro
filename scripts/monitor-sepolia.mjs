@@ -117,7 +117,7 @@ const deployBlock = BigInt(record.deploymentBlock);
 // Every address the watch reads must hold code: a wrong address in the record
 // answers every event query with nothing, and a watcher reading nothing
 // raises nothing. A record the chain does not carry is a heartbeat failure.
-const WATCHED = ["figaroCore", "florinToken", "rpgfMinter", "batchVerifier", "membersRegistry", "clauseRegistry", "processRegistry"];
+const WATCHED = ["figaroCore", "florinToken", "rpgfMinter", "batchVerifier", "membersRegistry", "keyRegistry"];
 for (const key of WATCHED) {
     const code = await client.getCode({ address: record[key] });
     if (!code || code === "0x") throw new Error(`record ${key} ${record[key]} holds no code on chain ${chainId} — the record is not this chain's deployment`);
@@ -191,8 +191,7 @@ if (RELAYS.length > 0) {
 
 const withdrawals = [
     ...(await eventsChunked({ address: record.membersRegistry, abi: abiOf("MembersRegistry"), eventName: "MemberWithdrawalRequested", fromBlock: windowFrom, toBlock: head })),
-    ...(await eventsChunked({ address: record.clauseRegistry, abi: abiOf("ClauseRegistry"), eventName: "DepositWithdrawn", fromBlock: windowFrom, toBlock: head })),
-    ...(await eventsChunked({ address: record.processRegistry, abi: abiOf("ProcessRegistry"), eventName: "DepositWithdrawn", fromBlock: windowFrom, toBlock: head })),
+    ...(await eventsChunked({ address: record.keyRegistry, abi: abiOf("KeyRegistry"), eventName: "DepositWithdrawn", fromBlock: windowFrom, toBlock: head })),
 ];
 if (withdrawals.length >= BURST) {
     alert("notice", `withdrawal-burst-${windowFrom}`,

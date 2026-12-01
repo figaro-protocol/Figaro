@@ -28,7 +28,7 @@ import { expect, type Page } from '@playwright/test';
 import { sellerPageHref } from '@/lib/registries/memberListing';
 import { test, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { PROCESS_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import {
     discoverAnchoredAssemblies,
@@ -100,17 +100,17 @@ async function pinnedCatalog(): Promise<CatalogDoc> {
 async function expectedAssemblyOrder(): Promise<string[]> {
     const client = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const address = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry) as Hex;
+    const address = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
     const [registered, withdrawn] = await Promise.all([
-        client.getContractEvents({ address, abi: PROCESS_REGISTRY_ABI, eventName: 'ProcessRegistered', fromBlock: 0n }),
-        client.getContractEvents({ address, abi: PROCESS_REGISTRY_ABI, eventName: 'DepositWithdrawn', fromBlock: 0n }),
+        client.getContractEvents({ address, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n }),
+        client.getContractEvents({ address, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n }),
     ]);
-    const gone = new Set(withdrawn.map((e) => String(e.args.processDesignHash).toLowerCase()));
+    const gone = new Set(withdrawn.map((e) => String(e.args.key).toLowerCase()));
     return registered
-        .filter((e) => !gone.has(String(e.args.processDesignHash).toLowerCase()))
+        .filter((e) => !gone.has(String(e.args.key).toLowerCase()))
         .map((e, i) => ({ e, i }))
         .sort((a, b) => Number(b.e.blockNumber! - a.e.blockNumber!) || a.i - b.i)
-        .map(({ e }) => deriveProcessDesignSlug(e.args.processDesignHash as Hex));
+        .map(({ e }) => deriveProcessDesignSlug(e.args.key as Hex));
 }
 
 /** The slugs the Assemblies step lists right now, top to bottom. */

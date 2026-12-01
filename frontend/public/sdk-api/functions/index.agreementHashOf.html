@@ -19,7 +19,7 @@
 <div class="tsd-comment tsd-typography"><p>A registered agreement's hash — the merkle root over its composed clause
 leaves (<code>agreementClauseLeaves</code>), built by the agreement format's own tree
 (<code>buildMerkleRoot</code>): a one-clause agreement's hash is its leaf. This is the
-key <code>AgreementRegistry.registerAgreement</code> takes. Editorial prose is
+key the list of keys' <code>register</code> takes. Editorial prose is
 excluded, so renaming never forks the key. A reader recomputes it from a
 fetched document (<code>anchorRegisteredAgreement</code>); a clause's membership in it
 is a proof under it (<code>buildRegisteredClauseInclusionProof</code>).</p>

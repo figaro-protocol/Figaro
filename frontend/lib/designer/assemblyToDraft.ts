@@ -1,6 +1,6 @@
 /**
  * assemblyToDraft — hydrates a `DesignSnapshot` from a HYDRATED
- * assembly (the assembly pinned on ProcessRegistry beside every agreement's
+ * assembly (the assembly pinned on the list of keys under the process design kind beside every agreement's
  * registered agreement, each verified). Powers the "Fork" button: a published
  * assembly is read, this helper turns it into a localStorage draft under a
  * new slug, and the canvas opens at /assemblies/designer/edit?slug=<new-slug>.
@@ -162,7 +162,7 @@ export function parseAssemblyJson(text: string): ParsedAssemblyResult {
 /**
  * Hydrate a parsed import: each agreement's agreement is read from the
  * pasted documents (verified against its key) or, when the paste does not
- * carry it, from `AgreementRegistry`. Every pasted agreement comes back among
+ * carry it, from the list of keys under the agreement kind. Every pasted agreement comes back among
  * `composeKeys` — the agent's composition lands on the canvas as composition
  * (publish registers it unless a registry already binds its key); an order
  * entry the paste names only by key binds that registered agreement. An
@@ -188,7 +188,7 @@ export async function hydrateImportedAssembly(
         return fetchRegisteredAgreement(agreementHash);
     });
     if (!hydrated) {
-        return { error: "An agreement binds an agreement that is neither in the pasted composition nor registered on this network's AgreementRegistry." };
+        return { error: "An agreement binds an agreement that is neither in the pasted composition nor registered on this network's agreement registry." };
     }
     return { hydrated, composeKeys };
 }

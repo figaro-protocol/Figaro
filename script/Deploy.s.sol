@@ -14,8 +14,9 @@ import "../src/mocks/MockSP1Verifier.sol";
 import {MockDisperse} from "../src/mocks/MockDisperse.sol";
 
 /// @title Deploy — Full protocol stack to local Anvil
-/// @notice Deploys: FigaroCore, AttestationCoordinator, ClauseRegistry,
-///         ProcessRegistry, AgreementRegistry, MembersRegistry, WitnessSwapAndCommitCoordinator
+/// @notice Deploys: FigaroCore, AttestationCoordinator, the list of keys
+///         (`KeyRegistry`: clauses, agreements and process designs, each entry
+///         under its kind), MembersRegistry, WitnessSwapAndCommitCoordinator
 ///         (+ MockWitnessPermit2 / MockSwapVenue as its devnet Permit2 and
 ///         swap venue), FlorinToken, MockERC20, MockPermitToken.
 ///         Clauses are populated post-deploy (populate-clauses.mjs). Mints test
@@ -95,14 +96,14 @@ contract Deploy is DeployBase {
         _token.mint(address(_router), 10_000_000 ether);
         _permitToken.mint(address(_router), 10_000_000 ether);
 
-        // ── The four registries ─────────────────────────────────────
+        // ── The two registries: the list of keys and the members ───
         // Deposit = staked intent (K4): registering is reclaimable via
         // withdrawDeposit — which de-surfaces the entry. No time lock;
-        // pollution is priced by deposit × time-surfaced. Each family has its
-        // own anchor per the separation-of-concerns doctrine.
+        // pollution is priced by deposit × time-surfaced. Every kind of key is
+        // one entry of the one list, found by its kind and its key.
         //
         // Clauses are NOT registered here. They are pinned to IPFS + anchored
-        // on ClauseRegistry by frontend/scripts/populate-clauses.mjs — the single
+        // in the list of keys by frontend/scripts/populate-clauses.mjs — the single
         // clause-population path for prod/testnet/mainnet, so each on-chain
         // (clauseKey, contentURI) points at a REAL pinned spec whose bytes
         // hash to the key (not a placeholder). Run it after deploy.
@@ -122,9 +123,7 @@ contract Deploy is DeployBase {
         // frontend. The cooldown's BEHAVIOR is covered in Foundry against a
         // non-zero parameter (MembersRegistryTest), not here.
         _deployRegistries(0.001 ether, 0.001 ether, 0);
-        console.log("ClauseRegistry deployed at:", _clauses);
-        console.log("ProcessRegistry deployed at:", _assemblies);
-        console.log("AgreementRegistry deployed at:", _agreements);
+        console.log("KeyRegistry deployed at:", _keys);
         console.log("MembersRegistry deployed at:", _members);
 
         // ── Multisender (composition target; mock on devnet) ────────
@@ -206,10 +205,8 @@ contract Deploy is DeployBase {
         console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
         console.log("  NEXT_PUBLIC_PERMIT2=", address(_permit2));
         console.log("  NEXT_PUBLIC_SWAP_ROUTER=", address(_router));
-        console.log("  NEXT_PUBLIC_CLAUSE_REGISTRY=", _clauses);
+        console.log("  NEXT_PUBLIC_KEY_REGISTRY=", _keys);
         console.log("  NEXT_PUBLIC_MEMBERS_REGISTRY=", _members);
-        console.log("  NEXT_PUBLIC_PROCESS_REGISTRY=", _assemblies);
-        console.log("  NEXT_PUBLIC_AGREEMENT_REGISTRY=", _agreements);
         console.log("  NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=", _florin);
         console.log("  NEXT_PUBLIC_BATCH_VERIFIER=", _batchVerifier);
     }

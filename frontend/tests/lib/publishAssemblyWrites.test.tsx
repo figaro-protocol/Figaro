@@ -3,8 +3,8 @@
  *
  * `useRegisterDesignedAgreement` composes one order's clauses through the SDK's one
  * composition rule (exactly the clauses the designer selected), pins the
- * document and sends `AgreementRegistry.registerAgreement(key, uri)` with the
- * registry's stake, the key being the pinned document's own agreement hash.
+ * document and sends the list of keys' `register(AGREEMENT_KIND, key, uri)` with the
+ * list's stake, the key being the pinned document's own agreement hash.
  *
  * `usePublishAssembly` refuses, before anything is pinned or simulated, an
  * assembly with more orders than the SDK plans to fit in one atomic
@@ -13,21 +13,19 @@
  * reviewed; otherwise it pins the assembly and simulates its registration,
  * pins and simulates each newly composed agreement no registry binds yet —
  * every check before any write — then sends each agreement's registration
- * and last `ProcessRegistry.registerProcess(processDesignHash, uri)`, each with
- * its registry's stake and each simulated, sent and held to a success
+ * and last the list of keys' `register(PROCESS_DESIGN_KIND, processDesignHash, uri)`,
+ * each with the list's one stake and each simulated, sent and held to a success
  * receipt in that order.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { PROCESS_REGISTRY_ABI, agreementHashOf, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, agreementHashOf, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
-const PROCESS_REGISTRY = "0x00000000000000000000000000000000000a5501";
-const AGREEMENT_REGISTRY = "0x00000000000000000000000000000000000a9e01";
+const KEY_REGISTRY = "0x00000000000000000000000000000000000a5501";
 const DESIGNER = "0x1111111111111111111111111111111111111111";
-const ASSEMBLY_STAKE = 7n * 10n ** 16n;
-const AGREEMENT_STAKE = 5n * 10n ** 16n;
+const STAKE = 7n * 10n ** 16n;
 const TX = `0x${"77".repeat(32)}` as Hex;
 
 const s = vi.hoisted(() => ({
@@ -45,7 +43,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, processRegistry: "0x00000000000000000000000000000000000a5501", agreementRegistry: "0x00000000000000000000000000000000000a9e01" } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a5501" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a5501" };
 });
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
@@ -72,6 +70,10 @@ import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
 type Call = { address: string; functionName: string; args: readonly unknown[]; value?: bigint; chainId?: number };
 const shape = ({ address, functionName, args, value }: Call) => ({ address: address.toLowerCase(), functionName, args, value });
+/** A call named by its function and the kind it lists under: one list of keys
+ *  holds both, so the kind (its first argument) says which entry it is. */
+const label = ({ address, functionName, args }: Pick<Call, "address" | "functionName" | "args">) =>
+    `${functionName}@${address.toLowerCase() !== KEY_REGISTRY ? address : args[0] === PROCESS_DESIGN_KIND ? "processDesigns" : args[0] === AGREEMENT_KIND ? "agreements" : String(args[0])}`;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce", "figaro-schedule", "figaro-acceptance-criteria"]);
@@ -82,19 +84,19 @@ beforeEach(() => {
     s.bound = new Set();
     s.cap = 10;
     s.client = {
-        readContract: vi.fn(async ({ address, functionName, args }: { address: string; functionName: string; args?: [string] }) => {
-            if (functionName === "registrationDeposit") return address.toLowerCase() === PROCESS_REGISTRY ? ASSEMBLY_STAKE : AGREEMENT_STAKE;
+        readContract: vi.fn(async ({ functionName, args }: { address: string; functionName: string; args?: [string, string] }) => {
+            if (functionName === "registrationDeposit") return STAKE;
             if (functionName === "bindings") {
-                return s.bound.has(String(args?.[0]).toLowerCase())
+                return args?.[0] === AGREEMENT_KIND && s.bound.has(String(args?.[1]).toLowerCase())
                     ? [DESIGNER, 1n, false, "ipfs://already"]
                     : [ZERO_ADDRESS, 0n, false, ""];
             }
             throw new Error(`unstubbed read ${functionName}`);
         }),
-        simulateContract: vi.fn(async (call: Call) => { s.calls.push(`simulate:${call.functionName}`); return { request: {} }; }),
+        simulateContract: vi.fn(async (call: Call) => { s.calls.push(`simulate:${label(call)}`); return { request: {} }; }),
         waitForTransactionReceipt: vi.fn(async () => { s.calls.push("receipt"); return { status: "success" }; }),
     };
-    s.write = vi.fn(async (call: Call) => { s.calls.push(`write:${call.functionName}`); return TX; });
+    s.write = vi.fn(async (call: Call) => { s.calls.push(`write:${label(call)}`); return TX; });
 });
 
 /** A root and one sub-order, each composing a clause of its own, so the
@@ -136,10 +138,10 @@ describe("useRegisterDesignedAgreement — one order's agreement registered on i
         expect(pinned.name).toBe("Scheduled work");
         const key = agreementHashOf(pinned);
         expect(s.write.mock.calls.map(([c]) => shape(c))).toEqual([
-            { address: AGREEMENT_REGISTRY, functionName: "registerAgreement", args: [key, "ipfs://pin-1"], value: AGREEMENT_STAKE },
+            { address: KEY_REGISTRY, functionName: "register", args: [AGREEMENT_KIND, key, "ipfs://pin-1"], value: STAKE },
         ]);
         expect(s.write.mock.calls[0][0].chainId).toBe(activeChain.id);
-        expect(s.calls).toEqual(["pin:1", "simulate:registerAgreement", "write:registerAgreement", "receipt"]);
+        expect(s.calls).toEqual(["pin:1", "simulate:register@agreements", "write:register@agreements", "receipt"]);
         expect(outcome).toEqual({ agreementHash: key, hash: TX, ipfsURI: "ipfs://pin-1" });
     });
 
@@ -163,18 +165,18 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
         expect(keys).toHaveLength(2);
         expect(assemblyDoc.agreements.map((a) => a.agreementHash)).toEqual(keys);
         expect(s.write.mock.calls.map(([c]) => shape(c))).toEqual([
-            { address: AGREEMENT_REGISTRY, functionName: "registerAgreement", args: [keys[0], "ipfs://pin-2"], value: AGREEMENT_STAKE },
-            { address: AGREEMENT_REGISTRY, functionName: "registerAgreement", args: [keys[1], "ipfs://pin-3"], value: AGREEMENT_STAKE },
-            { address: PROCESS_REGISTRY, functionName: "registerProcess", args: [processDesignHash, "ipfs://pin-1"], value: ASSEMBLY_STAKE },
+            { address: KEY_REGISTRY, functionName: "register", args: [AGREEMENT_KIND, keys[0], "ipfs://pin-2"], value: STAKE },
+            { address: KEY_REGISTRY, functionName: "register", args: [AGREEMENT_KIND, keys[1], "ipfs://pin-3"], value: STAKE },
+            { address: KEY_REGISTRY, functionName: "register", args: [PROCESS_DESIGN_KIND, processDesignHash, "ipfs://pin-1"], value: STAKE },
         ]);
         for (const [c] of s.write.mock.calls) expect(c.chainId).toBe(activeChain.id);
         expect(s.calls).toEqual([
-            "pin:1", "simulate:registerProcess",
-            "pin:2", "simulate:registerAgreement",
-            "pin:3", "simulate:registerAgreement",
-            "simulate:registerAgreement", "write:registerAgreement", "receipt",
-            "simulate:registerAgreement", "write:registerAgreement", "receipt",
-            "simulate:registerProcess", "write:registerProcess", "receipt",
+            "pin:1", "simulate:register@processDesigns",
+            "pin:2", "simulate:register@agreements",
+            "pin:3", "simulate:register@agreements",
+            "simulate:register@agreements", "write:register@agreements", "receipt",
+            "simulate:register@agreements", "write:register@agreements", "receipt",
+            "simulate:register@processDesigns", "write:register@processDesigns", "receipt",
         ]);
         expect(outcome).toMatchObject({
             hash: TX, ipfsURI: "ipfs://pin-1",
@@ -195,15 +197,15 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
         s.bound.add(boundKey.toLowerCase());
         const { result } = renderHook(() => usePublishAssembly());
         await act(async () => { await result.current.publish(snap); });
-        expect(s.write.mock.calls.map(([c]) => [c.functionName, c.args[0]])).toEqual([
-            ["registerAgreement", otherKey],
-            ["registerProcess", processDesignHashOf(s.pins[0] as ProcessDesign)],
+        expect(s.write.mock.calls.map(([c]) => [label(c), c.args[1]])).toEqual([
+            ["register@agreements", otherKey],
+            ["register@processDesigns", processDesignHashOf(s.pins[0] as ProcessDesign)],
         ]);
     });
 
     it("a registration that would revert sends nothing at all — no agreement registered, no stake placed", async () => {
         s.client.simulateContract.mockImplementationOnce(async () => {
-            throw revertOf(PROCESS_REGISTRY_ABI, "ProcessAlreadyRegistered", [`0x${"00".repeat(32)}`], "registerProcess");
+            throw revertOf(KEY_REGISTRY_ABI, "AlreadyRegistered", [PROCESS_DESIGN_KIND, `0x${"00".repeat(32)}`], "register");
         });
         const { result } = renderHook(() => usePublishAssembly());
         const e = await caught(() => result.current.publish(snapshot()));

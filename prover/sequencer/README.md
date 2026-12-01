@@ -120,7 +120,7 @@ RPC_URL=http://127.0.0.1:8545 \
 FIGARO_CORE_ADDRESS=0x... \
 BATCH_VERIFIER_ADDRESS=0x... \
 USAGE_COUNTER_ADDRESS=0x... \
-PROCESS_REGISTRY_ADDRESS=0x... \
+KEY_REGISTRY_ADDRESS=0x... \
 MEMBERS_REGISTRY_ADDRESS=0x... \
 cargo run -p figaro-sequencer --bin sequencer
 ```
@@ -150,7 +150,7 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `FIGARO_CORE_ADDRESS` | zero | EIP-712 verifying contract: the batch verifier, whose domain the batch path signs under; with `BATCH_VERIFIER_ADDRESS` set, any other value is a refusal to start |
 | `BATCH_VERIFIER_ADDRESS` | zero | `FigaroBatchVerifier`; zero = prove-only dry run |
 | `USAGE_COUNTER_ADDRESS` | zero | The designer-reward `UsageCounter`; zero = credit no usage |
-| `PROCESS_REGISTRY_ADDRESS` | zero | `ProcessRegistry`, read by the usage-claim pre-filter for a process design's registration and its time, as the counter reads it |
+| `KEY_REGISTRY_ADDRESS` | zero | `KeyRegistry`, the list of keys, read by the usage-claim pre-filter for a process design's registration and its time under the counter's `processDesignKind`, as the counter reads it |
 | `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter for a seller's stake and its time (`liveSince`); with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
 | `SP1_PROVER` | `mock` | `mock` (devnet), `cpu`, `cuda` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users') — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the deployed gateway |

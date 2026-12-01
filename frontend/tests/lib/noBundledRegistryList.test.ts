@@ -3,7 +3,7 @@
  * docs/OPEN_WORLD.md § 1): a page renders what it read from the chain, the
  * registries and IPFS, and no list is bundled.
  *
- * The repository's seed sets of the four registries' objects
+ * The repository's seed sets of the two registries' objects
  * (`clauses/`, `agreements/`, `assemblies/`, `members/` at the repository
  * root) are the seeding's source, registered on the network like any
  * stranger's. No module of the app imports one of them, and the site's

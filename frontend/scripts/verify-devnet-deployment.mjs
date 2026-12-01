@@ -20,10 +20,8 @@ const requiredContracts = [
 ];
 
 const optionalContracts = [
-    { key: 'NEXT_PUBLIC_CLAUSE_REGISTRY', label: 'ClauseRegistry' },
+    { key: 'NEXT_PUBLIC_KEY_REGISTRY', label: 'KeyRegistry, the list of keys' },
     { key: 'NEXT_PUBLIC_MEMBERS_REGISTRY', label: 'MembersRegistry' },
-    { key: 'NEXT_PUBLIC_PROCESS_REGISTRY', label: 'ProcessRegistry' },
-    { key: 'NEXT_PUBLIC_AGREEMENT_REGISTRY', label: 'AgreementRegistry' },
 ];
 
 function fail(message) {

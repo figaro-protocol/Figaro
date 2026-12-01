@@ -35,18 +35,13 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) => {
         ...actual,
         REGISTRY_CONTRACTS: {
             ...actual.REGISTRY_CONTRACTS,
-            clauseRegistry: "0x3333333333333333333333333333333333333333",
-            agreementRegistry: "0x4444444444444444444444444444444444444444",
-            processRegistry: "0x5555555555555555555555555555555555555555",
+            keyRegistry: "0x3333333333333333333333333333333333333333",
         },
+        getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
     };
 });
 
-import {
-    AGREEMENT_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
-    CLAUSE_REGISTRY_ABI,
-} from "@figaro-protocol/sdk";
+import { KEY_REGISTRY_ABI, AGREEMENT_KIND, CLAUSE_KIND, PROCESS_DESIGN_KIND } from "@figaro-protocol/sdk";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useAllPublishedAssemblies, usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
@@ -84,14 +79,14 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
     });
 
     it("agreements: the network-wide read drops the withdrawn one; the wallet's read and includeWithdrawn keep it flagged", async () => {
-        const abi = AGREEMENT_REGISTRY_ABI as Abi;
+        const abi = KEY_REGISTRY_ABI as Abi;
         chainHolds(
             [
-                rawLog(abi, "AgreementRegistered", { agreementHash: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
-                rawLog(abi, "AgreementRegistered", { agreementHash: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
+                rawLog(abi, "Registered", { kind: AGREEMENT_KIND, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
+                rawLog(abi, "Registered", { kind: AGREEMENT_KIND, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
             ],
-            [rawLog(abi, "DepositWithdrawn", { agreementHash: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "AgreementRegistered",
+            [rawLog(abi, "DepositWithdrawn", { kind: AGREEMENT_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
+            "Registered",
         );
 
         const all = renderHook(() => usePublishedAgreements(undefined));
@@ -112,14 +107,14 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
     });
 
     it("assemblies: the network-wide read drops the withdrawn one; the wallet's read keeps it flagged", async () => {
-        const abi = PROCESS_REGISTRY_ABI as Abi;
+        const abi = KEY_REGISTRY_ABI as Abi;
         chainHolds(
             [
-                rawLog(abi, "ProcessRegistered", { processDesignHash: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
-                rawLog(abi, "ProcessRegistered", { processDesignHash: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
+                rawLog(abi, "Registered", { kind: PROCESS_DESIGN_KIND, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
+                rawLog(abi, "Registered", { kind: PROCESS_DESIGN_KIND, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
             ],
-            [rawLog(abi, "DepositWithdrawn", { processDesignHash: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "ProcessRegistered",
+            [rawLog(abi, "DepositWithdrawn", { kind: PROCESS_DESIGN_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
+            "Registered",
         );
 
         const all = renderHook(() => useAllPublishedAssemblies());
@@ -136,14 +131,14 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
     });
 
     it("clauses: the hook flags the withdrawn one, and the offering predicate drops it", async () => {
-        const abi = CLAUSE_REGISTRY_ABI as Abi;
+        const abi = KEY_REGISTRY_ABI as Abi;
         chainHolds(
             [
-                rawLog(abi, "ClauseRegistered", { clauseKey: KEY_LIVE, contentURI: "ipfs://live", registeredBy: REGISTRANT }, 5n),
-                rawLog(abi, "ClauseRegistered", { clauseKey: KEY_GONE, contentURI: "ipfs://gone", registeredBy: REGISTRANT }, 4n),
+                rawLog(abi, "Registered", { kind: CLAUSE_KIND, key: KEY_LIVE, contentURI: "ipfs://live", registeredBy: REGISTRANT }, 5n),
+                rawLog(abi, "Registered", { kind: CLAUSE_KIND, key: KEY_GONE, contentURI: "ipfs://gone", registeredBy: REGISTRANT }, 4n),
             ],
-            [rawLog(abi, "DepositWithdrawn", { clauseKey: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "ClauseRegistered",
+            [rawLog(abi, "DepositWithdrawn", { kind: CLAUSE_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
+            "Registered",
         );
 
         const { result } = renderHook(() => useAllRegisteredClauses());

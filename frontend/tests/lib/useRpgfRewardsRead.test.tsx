@@ -9,9 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 
 const w = vi.hoisted(() => {
-    process.env.NEXT_PUBLIC_CLAUSE_REGISTRY = "0x00000000000000000000000000000000000c1a01";
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    process.env.NEXT_PUBLIC_PROCESS_REGISTRY = "0x00000000000000000000000000000000000a5501";
+    process.env.NEXT_PUBLIC_KEY_REGISTRY = "0x00000000000000000000000000000000000a5501";
     return {
         address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
         key: `0x${"ab".repeat(32)}` as `0x${string}`,
@@ -43,7 +42,8 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
 vi.mock("@/lib/core/eventCache", () => ({
     cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
         const keys = w.twoKeys ? [w.key, w.key2] : [w.key];
-        if (eventName === "ProcessRegistered") return keys.map((k) => ({ args: { registeredBy: w.address, processDesignHash: k } }));
+        // The list's entries of the process design kind, keccak256("figaro:process-design").
+        if (eventName === "Registered") return keys.map((k) => ({ args: { kind: "0xe1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617", registeredBy: w.address, key: k } }));
         if (eventName === "UsageRecorded") return keys.map((k) => ({ args: { processDesignHash: k, period: 0 } }));
         return [];
     },
@@ -62,19 +62,14 @@ const READS: Record<string, unknown> = {
     periodCount: 256n,
     genesis: GENESIS,
     periodLength: LENGTH,
-    ceiling: 10n ** 16n,
-    openingCeiling: 10n ** 16n,
-    scheduledPeriods: 18n,
-    carry: 0n,
+    reserve: 6n * 10n ** 26n,
+    divisor: 32n,
+    released: 0n,
     finalizedThrough: 0n,
-    maxRelease: 10n ** 25n,
-    CEILING_STEP_DIVISOR: 2n,
-    amountOf: 1000n,
     allocation: [1000n, 10n],
     minted: 0n,
     claimable: 5n,
-    accrualOf: [1n, 3n, 10n],
-    scoreOf: 10n,
+    tallyOf: 10n,
     registered: true,
     balanceOf: 0n,
 };
@@ -121,7 +116,7 @@ describe("useRpgfRewards — one NetworkRead", () => {
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
         expect(read.value.periods.map((p) => p.periodId)).toEqual([0]);
-        expect(read.value.periods[0].myScore).toBe(10n);
+        expect(read.value.periods[0].myTally).toBe(10n);
         expect(read.value.memberLive).toBe(true);
     });
 
@@ -273,23 +268,24 @@ describe("the period's end, as the chain holds it", () => {
         });
     });
 
-    it("the ceiling each period is allocated under: the present one, walked forward by the minter's rule", async () => {
+    it("the sum released through each period: the minter's present sum, walked forward by its rule", async () => {
         w.client.getBlock = vi.fn(async () => ({ timestamp: END_0 + 1n }));
         const { result } = renderHook(() => useRpgfRewards());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
-        // 1000 florin-wei over a score of 10 is a realized rate of 100, far
-        // below half the ceiling: the next ceiling falls by half.
-        expect(read.value.periods.map((p) => p.ceiling)).toEqual([
-            { status: "present", value: 10n ** 16n },
-            { status: "present", value: 5n * 10n ** 15n },
+        // Each period counted use (a total tally of 10): period 0 releases a
+        // thirty-second of the 600M reserve, period 1 a thirty-second of what is left.
+        const reserve = 6n * 10n ** 26n;
+        const first = reserve / 32n;
+        expect(read.value.periods.map((p) => p.released)).toEqual([
+            { status: "present", value: first },
+            { status: "present", value: first + (reserve - first) / 32n },
         ]);
-        expect(read.value.periods[0].carry).toEqual({ status: "present", value: 0n });
-        expect(read.value.minter).toEqual({ ceiling: 10n ** 16n, openingCeiling: 10n ** 16n, carry: 0n, finalizedThrough: 0, maxRelease: 10n ** 25n, scheduledPeriods: 18 });
+        expect(read.value.minter).toEqual({ reserve, divisor: 32n, released: 0n, finalizedThrough: 0 });
         render(<RewardsView />);
-        expect((await screen.findByTestId("minter-state")).textContent).toContain("10000 FLORIN per unit of score");
-        expect((await screen.findByTestId("period-allocation-1")).textContent).toContain("ceiling 5000 FLORIN per unit of score");
+        expect((await screen.findByTestId("minter-state")).textContent).toContain("releases 1/32");
+        expect((await screen.findByTestId("period-allocation-0")).textContent).toContain("released through it 18750000 FLORIN");
     });
 
     it("resolved empty: no period, so no end is read or shown", async () => {

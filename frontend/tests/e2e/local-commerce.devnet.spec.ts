@@ -14,7 +14,7 @@
  *              hand-off clause (face-to-face), the proximity policy nested
  *              under it (a single zone-wifi band — the hand-off witness),
  *              and geolocation with its public geohash cells — drawn, never
- *              spawned) and published to the ProcessRegistry. Idempotent:
+ *              spawned) and published to the list of keys under the process design kind. Idempotent:
  *              the composition is content-addressed, so a re-run discovers
  *              the anchored assembly by SHAPE and consumes it.
  *   bind     → the merchant (Meridian Books, a pre-populated seller) pins the
@@ -169,7 +169,7 @@ const PICKUP = {
 };
 
 // The two transfer ladders' stage labels are DERIVED from the registered
-// specs at run time — ClauseRegistered → contentURI → IPFS, the same read
+// specs at run time — Registered → contentURI → IPFS, the same read
 // every consumer does. No stage roster lives in this file: if the spec's
 // ladder changes, the walk follows it (`ladderLabelsOf`, below).
 

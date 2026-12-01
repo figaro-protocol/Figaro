@@ -10,8 +10,8 @@
  * estate's retired-term list:
  *   1. SITE  — every sitemap route's HTML and machine-facing index.txt,
  *              plus /llms.txt and /_headers.
- *   2. PINS  — every contentURI registered in ClauseRegistry /
- *              ProcessRegistry / MembersRegistry (event enumeration from
+ *   2. PINS  — every contentURI registered in the list of keys under the clause kind /
+ *              the list of keys (process design kind) / MembersRegistry (event enumeration from
  *              deploymentBlock), fetched through the IPFS gateway.
  *
  * Read-only everywhere. Exit 1 on any hit so the end-of-session hygiene turn
@@ -33,9 +33,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPublicClient, http } from "viem";
 import {
-    CLAUSE_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
-    AGREEMENT_REGISTRY_ABI,
+    KEY_REGISTRY_ABI,
     MEMBERS_REGISTRY_ABI,
     DEFAULT_LOG_CHUNK_SIZE,
     fetchLogsChunked,
@@ -134,14 +132,9 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
         return logs.map(pick);
     };
     const sources = [
-        ["clause", record.clauseRegistry,
-            eventItem(CLAUSE_REGISTRY_ABI, "ClauseRegistered"),
-            (l) => l.args.contentURI],
-        ["agreement", record.agreementRegistry,
-            eventItem(AGREEMENT_REGISTRY_ABI, "AgreementRegistered"),
-            (l) => l.args.contentURI],
-        ["assembly", record.processRegistry,
-            eventItem(PROCESS_REGISTRY_ABI, "ProcessRegistered"),
+        // The list of keys: every kind's registrations in one stream.
+        ["key", record.keyRegistry,
+            eventItem(KEY_REGISTRY_ABI, "Registered"),
             (l) => l.args.contentURI],
         ["member", record.membersRegistry,
             eventItem(MEMBERS_REGISTRY_ABI, "MemberRegistered"),
@@ -160,7 +153,7 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
         if (uris.length === 0 && kind === "clause") {
             // publicnode's silent-empty failure mode: clauses can never be zero
             // on a seeded network — treat as an RPC fault, not a clean estate.
-            console.error("[estate] zero ClauseRegistered logs — suspect RPC (publicnode returns silent empties); set RPC_URL to the Infura endpoint");
+            console.error("[estate] zero Registered logs — suspect RPC (publicnode returns silent empties); set RPC_URL to the Infura endpoint");
             process.exit(2);
         }
         for (const uri of uris) {

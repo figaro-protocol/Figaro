@@ -738,8 +738,9 @@ sol! {
 }
 
 // The UsageCounter facts a batch's uses must agree with: the open period,
-// the seasoning time, each process's attribution and period, and whether a
-// seller of a process is already counted. All are re-checked by the counter
+// the seasoning time, the kind it reads process designs under in the list of
+// keys, each process's attribution and period, and whether a seller of a
+// process is already counted. All are re-checked by the counter
 // at resolution, so reading them here is an optimization (don't prove what
 // the counter would not count), never a source of authority.
 sol! {
@@ -747,6 +748,7 @@ sol! {
     interface IUsageCounter {
         function currentPeriod() external view returns (uint8);
         function seasoning() external view returns (uint64);
+        function processDesignKind() external view returns (bytes32);
         function processUse(bytes32 processId) external view returns (bytes32 processDesignHash, bool counted, uint8 period);
         function sellerCounted(bytes32 processId, address seller) external view returns (bool);
     }
@@ -754,15 +756,17 @@ sol! {
 
 // The process-design-side and seller-side gates the counter applies to each
 // use at resolution, skipping a use that fails either: a live, seasoned
-// registration of the process design, and a live, seasoned member stake of
-// the seller. Reading them HERE is a pre-filter, never a source of authority.
+// registration of the process design in the list of keys, under the kind the
+// counter reads, and a live, seasoned member stake of the seller. Reading them
+// HERE is a pre-filter, never a source of authority. The registration is read
+// through `standing`, the counter's own read, which carries no content address.
 sol! {
     #[sol(rpc)]
-    interface IProcessRegistry {
-        function bindings(bytes32 processDesignHash)
+    interface IKeyRegistry {
+        function standing(bytes32 kind, bytes32 key)
             external
             view
-            returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI);
+            returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn);
     }
 }
 
@@ -785,12 +789,12 @@ pub struct SubmitterConfig {
     /// what a deployment with no counter should do.
     pub usage_counter_address: Address,
     /// The two registries the usage-claim pre-filter reads, the ones the
-    /// counter reads: the process registry (a process design's registration
-    /// and its time) and the members registry (a seller's stake and its
-    /// time). With no counter configured the pre-filter passes every claim
+    /// counter reads: the list of keys (a process design's registration and
+    /// its time, under the counter's `processDesignKind`) and the members
+    /// registry (a seller's stake and its time). With no counter configured the pre-filter passes every claim
     /// through; with one configured, a read against a registry left
     /// `Address::ZERO` fails and drops the claim (see `filter_usage_claims`).
-    pub process_registry_address: Address,
+    pub key_registry_address: Address,
     pub members_registry_address: Address,
     pub private_key: String,
 }
@@ -857,14 +861,14 @@ pub async fn filter_usage_claims(
         Err(_) => return (claims, Vec::new()), // unparsable RPC — leave to the on-chain backstop
     };
     let counter = IUsageCounter::new(config.usage_counter_address, &provider);
-    let designs = IProcessRegistry::new(config.process_registry_address, &provider);
+    let designs = IKeyRegistry::new(config.key_registry_address, &provider);
     let members = IMembersRegistry::new(config.members_registry_address, &provider);
     let read_failed = |what: &str, e: &dyn std::fmt::Display| {
         format!("{what} read failed: {}", without_urls(&e.to_string()))
     };
 
-    // The counter's period and seasoning, once for the batch. With no open
-    // period the counter counts nothing.
+    // The counter's period, seasoning and process design kind, once for the
+    // batch. With no open period the counter counts nothing.
     let context = async {
         let open = counter
             .currentPeriod()
@@ -876,10 +880,15 @@ pub async fn filter_usage_claims(
             .call()
             .await
             .map_err(|e| read_failed("counter seasoning", &e))?;
-        Ok::<(u8, u64), String>((open, seasoning))
+        let kind = counter
+            .processDesignKind()
+            .call()
+            .await
+            .map_err(|e| read_failed("counter process design kind", &e))?;
+        Ok::<(u8, u64, B256), String>((open, seasoning, kind))
     }
     .await;
-    let (open, seasoning) = match context {
+    let (open, seasoning, kind) = match context {
         Ok(c) => c,
         Err(why) => {
             return (
@@ -968,17 +977,17 @@ pub async fn filter_usage_claims(
                 if let std::collections::hash_map::Entry::Vacant(slot) = design_reads.entry(design)
                 {
                     let read = designs
-                        .bindings(design)
+                        .standing(kind, design)
                         .call()
                         .await
                         .map(|b| (b.registeredBy, b.registeredAt, b.depositWithdrawn))
-                        .map_err(|e| read_failed("process registry bindings", &e));
+                        .map_err(|e| read_failed("list of keys standing", &e));
                     slot.insert(read);
                 }
                 let (by, at, withdrawn) = design_reads[&design].clone()?;
                 if by == Address::ZERO || at == 0 || withdrawn {
                     return Err(
-                        "the process design is not live in the process registry".to_string()
+                        "the process design is not live in the list of keys".to_string()
                     );
                 }
                 if !seasoned(at) {
@@ -1575,7 +1584,7 @@ mod tests {
             rpc_url: "http://127.0.0.1:1".to_string(),
             verifier_address: Address::ZERO,
             usage_counter_address: Address::ZERO,
-            process_registry_address: Address::ZERO,
+            key_registry_address: Address::ZERO,
             members_registry_address: Address::ZERO,
             private_key: String::new(),
         }
@@ -1644,6 +1653,10 @@ mod tests {
 
     const COUNTER: Address = Address::repeat_byte(0xC0);
     const PROCESS_DESIGNS: Address = Address::repeat_byte(0xC2);
+    /// `keccak256("figaro:process-design")`, the counter's `processDesignKind`
+    /// (`src/rewards/ProcessDesignKind.sol`).
+    const PROCESS_DESIGN_KIND: B256 =
+        alloy::primitives::b256!("e1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617");
     const MEMBERS: Address = Address::repeat_byte(0xC4);
     const SEASONING: u64 = 90 * 86_400;
     /// The chain's clock in these tests.
@@ -1664,15 +1677,15 @@ mod tests {
         counted: Vec<(B256, Address)>,
         /// `members.liveSince(seller)`; absent is zero.
         live_since: Vec<(Address, u64)>,
-        /// `processDesigns.bindings(design).registeredAt`; absent is unregistered.
+        /// `keys.standing(processDesignKind, design).registeredAt`; absent is unregistered.
         registered_at: Vec<(B256, u64)>,
     }
 
     /// A JSON-RPC double (`rpc_double`) answering `eth_call` for the counter,
-    /// the process registry and the members registry from `chain`. Every read
+    /// the list of keys and the members registry from `chain`. Every read
     /// must go to the contract that holds it: the counter for the period,
     /// the seasoning, the attribution and the counted sellers; the members
-    /// registry for a seller's stake; the process registry for a process
+    /// registry for a seller's stake; the list of keys for a process
     /// design's registration.
     async fn chain_double(chain: CounterChain) -> crate::rpc_double::RpcDouble {
         use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
@@ -1693,6 +1706,9 @@ mod tests {
                 } else if selector == IUsageCounter::seasoningCall::SELECTOR {
                     assert_eq!(to, COUNTER);
                     SEASONING.abi_encode()
+                } else if selector == IUsageCounter::processDesignKindCall::SELECTOR {
+                    assert_eq!(to, COUNTER, "the kind the rewards read is the counter's");
+                    PROCESS_DESIGN_KIND.abi_encode()
                 } else if selector == IUsageCounter::processUseCall::SELECTOR {
                     assert_eq!(to, COUNTER, "the attribution is the counter's");
                     let call = IUsageCounter::processUseCall::abi_decode(&input).unwrap();
@@ -1720,25 +1736,21 @@ mod tests {
                         .map(|(_, t)| *t)
                         .unwrap_or(0)
                         .abi_encode()
-                } else if selector == IProcessRegistry::bindingsCall::SELECTOR {
-                    assert_eq!(
-                        to, PROCESS_DESIGNS,
-                        "the registration is the process registry's"
-                    );
-                    let call = IProcessRegistry::bindingsCall::abi_decode(&input).unwrap();
+                } else if selector == IKeyRegistry::standingCall::SELECTOR {
+                    assert_eq!(to, PROCESS_DESIGNS, "the registration is the list of keys'");
+                    let call = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
+                    // Only the process design kind holds the chain's
+                    // registrations: a read under any other kind is a key
+                    // the list does not hold for the rewards.
                     match chain
                         .registered_at
                         .iter()
-                        .find(|(d, _)| *d == call.processDesignHash)
+                        .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
                     {
-                        Some((_, at)) => (
-                            Address::repeat_byte(0xDE),
-                            *at,
-                            false,
-                            "ipfs://design".to_string(),
-                        )
-                            .abi_encode_params(),
-                        None => (Address::ZERO, 0u64, false, String::new()).abi_encode_params(),
+                        Some((_, at)) => {
+                            (Address::repeat_byte(0xDE), *at, false).abi_encode_params()
+                        }
+                        None => (Address::ZERO, 0u64, false).abi_encode_params(),
                     }
                 } else {
                     panic!("unexpected call to {to}");
@@ -1756,7 +1768,7 @@ mod tests {
             rpc_url,
             verifier_address: Address::ZERO,
             usage_counter_address: COUNTER,
-            process_registry_address: PROCESS_DESIGNS,
+            key_registry_address: PROCESS_DESIGNS,
             members_registry_address: MEMBERS,
             private_key: String::new(),
         }
@@ -3136,9 +3148,10 @@ mod abi_drift_tests {
         same_call::<IUsageCounter::sellerCountedCall>(&u, "UsageCounter", "sellerCounted");
         same_call::<IUsageCounter::seasoningCall>(&u, "UsageCounter", "seasoning");
         same_call::<IUsageCounter::processUseCall>(&u, "UsageCounter", "processUse");
+        same_call::<IUsageCounter::processDesignKindCall>(&u, "UsageCounter", "processDesignKind");
 
-        let p = tracked("ProcessRegistry");
-        same_call::<IProcessRegistry::bindingsCall>(&p, "ProcessRegistry", "bindings");
+        let p = tracked("KeyRegistry");
+        same_call::<IKeyRegistry::standingCall>(&p, "KeyRegistry", "standing");
         let m = tracked("MembersRegistry");
         same_call::<IMembersRegistry::liveSinceCall>(&m, "MembersRegistry", "liveSince");
     }

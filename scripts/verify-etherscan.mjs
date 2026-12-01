@@ -49,10 +49,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const VERIFIED_CONTRACTS = [
     { key: "figaroCore", name: "FigaroCore" },
     { key: "attestationCoordinator", name: "AttestationCoordinator" },
-    { key: "clauseRegistry", name: "ClauseRegistry" },
+    { key: "keyRegistry", name: "KeyRegistry" },
     { key: "membersRegistry", name: "MembersRegistry" },
-    { key: "processRegistry", name: "ProcessRegistry" },
-    { key: "agreementRegistry", name: "AgreementRegistry" },
     { key: "florinToken", name: "FlorinToken" },
     { key: "usageCounter", name: "UsageCounter" },
     { key: "rpgfMinter", name: "RpgfMinter" },

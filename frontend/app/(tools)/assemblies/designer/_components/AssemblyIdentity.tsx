@@ -5,7 +5,7 @@
  *
  * The assembly's identity IS its composition: `processDesignHash` = the merkle
  * root over its agreements (each agreement's agreement hash and its own fills) and
- * its assembly terms, which is the ProcessRegistry key (first-write-wins,
+ * its assembly terms, which is the process design key in the list of keys (first-write-wins,
  * immutable), and the published slug is a pure function of it. Editorial prose (name / summary / description) is excluded from the
  * subset, so renaming never forks identity.
  *
@@ -75,7 +75,7 @@ export function AssemblyIdentity({ snapshot }: { snapshot: DesignSnapshot | null
                         {truncateHex(identity.processDesignHash, { head: 10, tail: 6 })}
                     </p>
                     <p className="text-[11px] text-ink-muted leading-relaxed">
-                        The ProcessRegistry key, derived from the composed clauses and
+                        the process design key in the list of keys, derived from the composed clauses and
                         their design-time values. Change any of them — including a
                         clause&rsquo;s composed value — and this becomes a different
                         assembly, anchored beside the one you started from rather than

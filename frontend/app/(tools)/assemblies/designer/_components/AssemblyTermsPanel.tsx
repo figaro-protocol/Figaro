@@ -4,7 +4,7 @@
  * AssemblyTermsPanel — the ASSEMBLY-LEVEL composition surface:
  * every registered clause declaring `design.scope: "assembly"`
  * (a term of the composition itself — a denomination pin, a dispute forum),
- * read live from `ClauseRegistry`, a checkbox each, composed ONCE for the
+ * read live from the list of keys under the clause kind, a checkbox each, composed ONCE for the
  * whole design. Field editors render exactly for `design.fills` — the same
  * rule as the per-order drawer. The drawer excludes these clauses; this panel
  * offers only these — the two surfaces partition the registry by declared
@@ -43,8 +43,8 @@ function CompositionAgreements({ composition }: { composition: { processDesignHa
         <section data-testid="assembly-composition" className="border border-default rounded bg-paper p-3 space-y-2">
             <p className="text-xs font-semibold text-ink-body">Composition</p>
             <p className="text-xs text-ink-muted leading-relaxed">
-                The root is the ProcessRegistry key: the merkle root over the agreements, each
-                binding one registered agreement by its AgreementRegistry key, and the assembly terms.
+                The root is the process design key in the list of keys: the merkle root over the agreements, each
+                binding one registered agreement by its agreement registry key, and the assembly terms.
             </p>
             <p className="font-mono text-[10px] text-ink-body break-all" data-testid="assembly-composition-root" title={composition.processDesignHash}>
                 {composition.processDesignHash}

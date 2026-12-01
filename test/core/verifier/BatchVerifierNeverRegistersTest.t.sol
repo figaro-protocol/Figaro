@@ -10,9 +10,7 @@ import {IUsageCounter} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
-import {ClauseRegistry} from "src/registries/ClauseRegistry.sol";
-import {AgreementRegistry} from "src/registries/AgreementRegistry.sol";
-import {ProcessRegistry} from "src/registries/ProcessRegistry.sol";
+import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
@@ -21,9 +19,9 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// A contract that does call a registry's register function: the control that
 /// shows the recording below catches such a call.
-contract CallsRegisterClause {
+contract CallsRegister {
     function go(address registry) external payable {
-        ClauseRegistry(registry).registerClause{value: msg.value}(bytes32(uint256(1)), "ipfs://x");
+        KeyRegistry(registry).register{value: msg.value}(keccak256("figaro:clause"), bytes32(uint256(1)), "ipfs://x");
     }
 }
 
@@ -32,7 +30,7 @@ contract CallsRegisterClause {
 /// `settleBatch` (a deposit leg, a payout leg, an attestation of a clause key no
 /// registry holds, and a resolution) under Foundry's state-diff recording, which
 /// lists every call made during it. The test reads that list: no one calls a
-/// write function of any of the four registries, and the verifier itself makes
+/// write function of either registry (the list of keys, the members registry), and the verifier itself makes
 /// no call at all, read or write, to any of them. The usage counter the
 /// verifier hands each batch's uses to reads the registries on its own account;
 /// the assertion on reads is about the verifier's own calls only. The operation
@@ -47,9 +45,8 @@ contract BatchVerifierNeverRegistersTest is Test {
     uint256 constant PAYMENT = 10 ether;
 
     FigaroBatchVerifier verifier;
-    ClauseRegistry clauses;
-    AgreementRegistry agreements;
-    ProcessRegistry assemblies;
+    /// The one list of keys every kind is registered in.
+    KeyRegistry keys;
     MembersRegistry members;
     MockERC20 token;
 
@@ -59,9 +56,7 @@ contract BatchVerifierNeverRegistersTest is Test {
 
     function setUp() public {
         MockSP1Verifier sp1 = new MockSP1Verifier();
-        clauses = new ClauseRegistry(DEPOSIT);
-        agreements = new AgreementRegistry(0);
-        assemblies = new ProcessRegistry(0);
+        keys = new KeyRegistry(DEPOSIT);
         members = new MembersRegistry(0, 0);
         FigaroCore core = new FigaroCore();
 
@@ -69,7 +64,7 @@ contract BatchVerifierNeverRegistersTest is Test {
         periods[0] = PERIOD_END;
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
         UsageCounter counter =
-            new UsageCounter(address(core), address(members), address(assemblies), predicted, 1, 0, 0, periods[0]);
+            new UsageCounter(address(core), address(members), address(keys), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         assertEq(address(verifier), predicted, "verifier address prediction");
 
@@ -82,15 +77,12 @@ contract BatchVerifierNeverRegistersTest is Test {
         token.approve(address(verifier), type(uint256).max);
     }
 
-    /// Every write function of the four registries: the signature of each.
-    function _writes() internal pure returns (bytes4[10] memory sels) {
+    /// Every write function of the two registries, the list of keys and the
+    /// members registry: the signature of each.
+    function _writes() internal pure returns (bytes4[6] memory sels) {
         sels = [
-            ClauseRegistry.registerClause.selector,
-            ClauseRegistry.withdrawDeposit.selector,
-            AgreementRegistry.registerAgreement.selector,
-            AgreementRegistry.withdrawDeposit.selector,
-            ProcessRegistry.registerProcess.selector,
-            ProcessRegistry.withdrawDeposit.selector,
+            KeyRegistry.register.selector,
+            KeyRegistry.withdrawDeposit.selector,
             MembersRegistry.register.selector,
             MembersRegistry.updateProfile.selector,
             MembersRegistry.requestWithdrawal.selector,
@@ -127,12 +119,12 @@ contract BatchVerifierNeverRegistersTest is Test {
     }
 
     /// Calls in the log, by anyone, to any registry in `regs`, carrying a write selector.
-    function _registryWrites(VmSafe.AccountAccess[] memory log, address[4] memory regs)
+    function _registryWrites(VmSafe.AccountAccess[] memory log, address[2] memory regs)
         internal
         pure
         returns (uint256 n)
     {
-        bytes4[10] memory sels = _writes();
+        bytes4[6] memory sels = _writes();
         for (uint256 r = 0; r < regs.length; r++) {
             for (uint256 s = 0; s < sels.length; s++) {
                 n += _count(log, address(0), regs[r], sels[s]);
@@ -140,8 +132,8 @@ contract BatchVerifierNeverRegistersTest is Test {
         }
     }
 
-    function _registries() internal view returns (address[4] memory) {
-        return [address(clauses), address(agreements), address(assemblies), address(members)];
+    function _registries() internal view returns (address[2] memory) {
+        return [address(keys), address(members)];
     }
 
     /// The `0x04` resolve entry the stream carries: processId, len(2), authorization, count(2), commitment.
@@ -238,22 +230,20 @@ contract BatchVerifierNeverRegistersTest is Test {
         address v = address(verifier);
         assertGt(_count(log, v, address(0), bytes4(0)), 0, "the recording sees the verifier's calls");
         assertEq(verifier.batchCount(), 1, "the batch attested an unregistered clause key and landed");
-        assertEq(_count(log, v, address(clauses), bytes4(0)), 0, "no call to the clause registry");
-        assertEq(_count(log, v, address(agreements), bytes4(0)), 0, "no call to the agreement registry");
-        assertEq(_count(log, v, address(assemblies), bytes4(0)), 0, "no call to the process registry");
+        assertEq(_count(log, v, address(keys), bytes4(0)), 0, "no call to the list of keys");
         assertEq(_count(log, v, address(members), bytes4(0)), 0, "no call to the members registry");
     }
 
-    function test_theRecordingCatchesAContractThatDoesCallRegisterClause() public {
-        CallsRegisterClause caller = new CallsRegisterClause();
+    function test_theRecordingCatchesAContractThatDoesCallRegister() public {
+        CallsRegister caller = new CallsRegister();
         vm.deal(address(this), 1 ether);
         vm.startStateDiffRecording();
-        caller.go{value: DEPOSIT}(address(clauses));
+        caller.go{value: DEPOSIT}(address(keys));
         VmSafe.AccountAccess[] memory log = vm.stopAndReturnStateDiff();
         assertEq(
-            _count(log, address(caller), address(clauses), ClauseRegistry.registerClause.selector),
+            _count(log, address(caller), address(keys), KeyRegistry.register.selector),
             1,
-            "the recording sees the caller's registerClause"
+            "the recording sees the caller's register"
         );
         assertEq(_registryWrites(log, _registries()), 1, "the registry-write count is not zero for a writer");
     }

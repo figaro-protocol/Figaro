@@ -11,14 +11,15 @@ import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
-/// @notice UsageCounter — a resolved process is one use of the one process
-///         design its first order names, counted when it happens. Every test
-///         here is a property of that count: nothing is trusted but the proof
-///         and the chain's own state, a process is attributed once and never
-///         again, a seller of a process counts once ever, breadth counts
-///         distinct live and seasoned sellers, a process design counts only
-///         while its stake is live and seasoned, it scores nothing below the
-///         floor, and a period's numbers stop moving when it ends.
+/// @notice UsageCounter — each seller of a resolved process is one count for
+///         the one process design its first order names, counted when it is
+///         submitted. Every test here is a property of that count: nothing is
+///         trusted but the proof and the chain's own state, a process is
+///         attributed once and never again, a seller of a process counts once
+///         ever, a seller counts only while its member stake is live and
+///         seasoned, a process design counts only while its stake is live and
+///         seasoned, the tally is the number of (process, seller) pairs and
+///         nothing else, and a period's numbers stop moving when it ends.
 contract UsageCounterTest is Test {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -89,10 +90,7 @@ contract UsageCounterTest is Test {
             members.register("ipfs://seller");
         }
 
-        // minSellers = 1: the floor is disabled in the main fixture so each
-        // test isolates its own property; the floor has its own section on a
-        // counter at the mainnet value of 3.
-        counter = _newCounter(1);
+        counter = _newCounter();
 
         address[6] memory ppl = [buyer, buyer2, seller1, seller2, seller3, seller4];
         for (uint256 i = 0; i < ppl.length; i++) {
@@ -105,10 +103,9 @@ contract UsageCounterTest is Test {
         vm.warp(SEASONED);
     }
 
-    function _newCounter(uint64 minSellers) internal returns (UsageCounter) {
-        return new UsageCounter(
-            address(core), address(members), address(stake), batchVerifier, minSellers, SEASONING, GENESIS, PERIOD
-        );
+    function _newCounter() internal returns (UsageCounter) {
+        return
+            new UsageCounter(address(core), address(members), address(stake), batchVerifier, SEASONING, GENESIS, PERIOD);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────
@@ -215,30 +212,30 @@ contract UsageCounterTest is Test {
         return keccak256(abi.encodePacked("\x19\x01", core.DOMAIN_SEPARATOR(), CommitmentTypes.hashStruct(root)));
     }
 
-    function _assertAccrual(UsageCounter target, bytes32 design, uint8 period, uint64 uses, uint64 breadth)
-        internal
-        view
-    {
-        (uint64 c, uint64 d, uint256 score) = target.accrualOf(design, period);
-        assertEq(c, uses, "the uses");
-        assertEq(d, breadth, "the breadth");
-        assertEq(score, _score(target, c, d), "the score is the score of (c, d)");
-    }
-
-    /// @dev `_score(c, d)` as the counter computes it, floor included.
-    function _score(UsageCounter target, uint64 c, uint64 d) internal view returns (uint256) {
-        if (c == 0 || d < target.minSellers()) return 0;
-        return target.icbrt(uint256(c) * uint256(d) * uint256(d) * 1e18);
+    /// @dev The (process, seller) pairs counted under `design` in `period`.
+    function _assertTally(UsageCounter target, bytes32 design, uint8 period, uint256 pairs) internal view {
+        assertEq(target.tallyOf(design, period), pairs, "the tally is the pairs counted");
     }
 
     // ── Recording ───────────────────────────────────────────────────
 
-    function test_recordsAResolvedProcessAsOneUseOfItsProcessDesign() public {
+    function test_recordsTheSellerOfAResolvedProcessAsOneCountOfItsProcessDesign() public {
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1), 1);
         _recordRoot(counter, o[0], DESIGN);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
-        assertEq(counter.totalScoreIn(0), _score(counter, 1, 1));
-        assertEq(counter.scoreOf(DESIGN, 0), _score(counter, 1, 1), "scoreOf reads the accrual");
+        _assertTally(counter, DESIGN, 0, 1);
+        assertEq(counter.totalTallyIn(0), 1, "the period's total");
+    }
+
+    /// Every count is a public event carrying the tally after it.
+    function test_everyCountIsAPublicEventCarryingTheTally() public {
+        CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2), 2);
+        bytes32 pid = _pid(o[0]);
+        vm.expectEmit(true, true, true, true, address(counter));
+        emit UsageCounter.UsageRecorded(DESIGN, 0, pid, seller1, 1);
+        _recordRoot(counter, o[0], DESIGN);
+        vm.expectEmit(true, true, true, true, address(counter));
+        emit UsageCounter.UsageRecorded(DESIGN, 0, pid, seller2, 2);
+        _recordSeller(counter, o[1]);
     }
 
     function test_recordIsPermissionless() public {
@@ -247,7 +244,7 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
         vm.prank(address(0xBEEF));
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     function test_revertsWhenTheOrderIsStillOpen() public {
@@ -301,7 +298,7 @@ contract UsageCounterTest is Test {
         counter.recordUse(o[0], AGR, DESIGN, new bytes32[](0));
 
         counter.recordUse(o[0], AGR, DESIGN, proof);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     /// The provenance leaf is keyed by the format's constant, never by a
@@ -325,7 +322,7 @@ contract UsageCounterTest is Test {
 
         (bytes32 design, bool counted, uint8 period) = counter.processUse(pid);
         assertEq(design, DESIGN, "the process is attributed to the design its first order names");
-        assertTrue(counted, "and is a use");
+        assertTrue(counted, "and has its period");
         assertEq(period, 0, "in the open period");
 
         _recordSeller(counter, o[1]);
@@ -367,8 +364,8 @@ contract UsageCounterTest is Test {
         vm.prank(batchVerifier);
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, u);
 
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
-        _assertAccrual(counter, DESIGN2, 0, 0, 0);
+        _assertTally(counter, DESIGN, 0, 1);
+        _assertTally(counter, DESIGN2, 0, 0);
         (bytes32 design,,) = counter.processUse(pid);
         assertEq(design, DESIGN, "the attribution never changes");
     }
@@ -385,7 +382,7 @@ contract UsageCounterTest is Test {
 
         _recordRoot(counter, o[0], DESIGN);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     /// The first order may be counted again with no proof once its process
@@ -402,19 +399,19 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
         (bytes32 design, bool counted,) = counter.processUse(_pid(o[0]));
         assertEq(design, DESIGN, "the attribution is kept when the count is refused");
-        assertFalse(counted, "and no use is counted yet");
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        assertFalse(counted, "and no seller is counted yet");
+        _assertTally(counter, DESIGN, 0, 0);
 
         vm.warp(SEASONED + 10 + SEASONING);
         _recordSeller(counter, o[0]);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     // ── E-26: seasoning ─────────────────────────────────────────────
 
     /// A seller whose stake has not stood for the seasoning time adds no
-    /// breadth: its count is refused, and it counts once seasoned.
-    function test_unseasonedSellerAddsNoBreadth() public {
+    /// count: its count is refused, and it counts once seasoned.
+    function test_unseasonedSellerAddsNoCount() public {
         address fresh = vm.addr(0x55);
         vm.prank(fresh);
         members.register("ipfs://fresh");
@@ -432,7 +429,7 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
         vm.expectRevert(abi.encodeWithSelector(UsageCounter.SellerNotSeasoned.selector, fresh));
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
 
         vm.warp(freshSince + SEASONING - 1);
         vm.expectRevert(abi.encodeWithSelector(UsageCounter.SellerNotSeasoned.selector, fresh));
@@ -440,7 +437,7 @@ contract UsageCounterTest is Test {
 
         vm.warp(freshSince + SEASONING);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     /// A stake withdrawn and begun again seasons again from its new start.
@@ -460,7 +457,7 @@ contract UsageCounterTest is Test {
 
         vm.warp(block.timestamp + SEASONING);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     /// A process design registered less than the seasoning time ago counts
@@ -472,16 +469,16 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
         (bytes32 design, bool counted,) = counter.processUse(_pid(o[0]));
         assertEq(design, DESIGN, "attributed");
-        assertFalse(counted, "but not a use");
+        assertFalse(counted, "but no seller counted");
         vm.expectRevert(abi.encodeWithSelector(UsageCounter.ProcessDesignNotSeasoned.selector, DESIGN));
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
-        assertEq(counter.totalScoreIn(0), 0);
+        _assertTally(counter, DESIGN, 0, 0);
+        assertEq(counter.totalTallyIn(0), 0);
 
         vm.warp(block.timestamp + SEASONING);
         _recordSeller(counter, o[0]);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     /// The process design's seasoning, at its boundary: refused one second
@@ -496,7 +493,7 @@ contract UsageCounterTest is Test {
         _recordSeller(counter, o[0]);
         vm.warp(at + SEASONING);
         _recordSeller(counter, o[0]);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     /// A process design with no live stake counts nothing.
@@ -506,7 +503,7 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
         vm.expectRevert(abi.encodeWithSelector(UsageCounter.ProcessDesignNotLive.selector, DESIGN));
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        _assertTally(counter, DESIGN, 0, 0);
     }
 
     /// The seasoning is read at the count, from the block's time: the same
@@ -515,13 +512,13 @@ contract UsageCounterTest is Test {
         vm.warp(STAKED_AT);
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1), 24);
         _recordRoot(counter, o[0], DESIGN);
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        _assertTally(counter, DESIGN, 0, 0);
         vm.warp(SEASONED - 1);
         vm.expectRevert(abi.encodeWithSelector(UsageCounter.SellerNotSeasoned.selector, seller1));
         _recordSeller(counter, o[0]);
         vm.warp(SEASONED);
         _recordSeller(counter, o[0]);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     function test_seasoningIsADeployConstant() public view {
@@ -537,23 +534,22 @@ contract UsageCounterTest is Test {
         _recordSeller(counter, o[0]);
     }
 
-    /// One buyer buys one process: a process is one use of its process
-    /// design however many sellers it has, and every seller is breadth.
-    function test_aProcessIsOneUse_andEverySellerIsBreadth() public {
+    /// One buyer buys one process of three sellers: three counts.
+    function test_everySellerOfAProcessIsOneCount() public {
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2, seller3), 31);
         _recordRoot(counter, o[0], DESIGN);
         _recordSeller(counter, o[2]);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 3);
+        _assertTally(counter, DESIGN, 0, 3);
     }
 
-    /// Two orders of one seller in one process are one use and one seller.
+    /// Two orders of one seller in one process are one count.
     function test_twoOrdersOfOneSellerInOneProcessAreOneSeller() public {
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller1), 32);
         _recordRoot(counter, o[0], DESIGN);
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     /// The tally of a process does not depend on the sequence its non-first
@@ -568,23 +564,25 @@ contract UsageCounterTest is Test {
             _recordSeller(counter, o[1]);
             _recordSeller(counter, o[2]);
         }
-        _assertAccrual(counter, DESIGN, 0, 1, 3);
+        _assertTally(counter, DESIGN, 0, 3);
     }
 
-    function test_aSecondProcessIsASecondUse() public {
+    /// One seller in two processes is two counts.
+    function test_aSellerInASecondProcessIsASecondCount() public {
         CommitmentTypes.Commitment[] memory a = _process(DESIGN, _list(seller1), 34);
         CommitmentTypes.Commitment[] memory b = _process(DESIGN, _list(seller1), 35);
         _recordRoot(counter, a[0], DESIGN);
         _recordRoot(counter, b[0], DESIGN);
-        _assertAccrual(counter, DESIGN, 0, 2, 1);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
-    function test_manyBuyersOneSellerIsVolumeNotBreadth() public {
+    /// Two buyers, one seller: one count for each process the seller served.
+    function test_manyBuyersOneSellerIsOneCountEach() public {
         CommitmentTypes.Commitment[] memory a = _processOf(buyer, BUYER_KEY, DESIGN, _list(seller1), 36);
         CommitmentTypes.Commitment[] memory b = _processOf(buyer2, BUYER2_KEY, DESIGN, _list(seller1), 37);
         _recordRoot(counter, a[0], DESIGN);
         _recordRoot(counter, b[0], DESIGN);
-        _assertAccrual(counter, DESIGN, 0, 2, 1);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     /// Processes under two process designs never share a tally.
@@ -594,9 +592,9 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, a[0], DESIGN);
         _recordSeller(counter, a[1]);
         _recordRoot(counter, b[0], DESIGN2);
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
-        _assertAccrual(counter, DESIGN2, 0, 1, 1);
-        assertEq(counter.totalScoreIn(0), _score(counter, 1, 2) + _score(counter, 1, 1), "the total is their sum");
+        _assertTally(counter, DESIGN, 0, 2);
+        _assertTally(counter, DESIGN2, 0, 1);
+        assertEq(counter.totalTallyIn(0), 3, "the total is their sum");
     }
 
     /// A process belongs whole to the period its first counted seller was
@@ -608,20 +606,20 @@ contract UsageCounterTest is Test {
         assertEq(counter.currentPeriod(), 1);
         vm.expectRevert(UsageCounter.AlreadyCounted.selector);
         _recordSeller(counter, o[1]);
-        _assertAccrual(counter, DESIGN, 1, 0, 0);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 1, 0);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
-    /// A process attributed but not yet a use in one period becomes a use in
-    /// the period its first seller is counted in.
-    function test_aProcessAttributedInOnePeriodIsAUseWhereItsFirstSellerCounts() public {
+    /// A process attributed but not yet counted in one period is counted in
+    /// the period open when its first seller is submitted.
+    function test_aCountLandsInThePeriodOpenWhenItIsSubmitted() public {
         stake.setRegisteredAt(DESIGN, uint64(block.timestamp));
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1), 41);
         _recordRoot(counter, o[0], DESIGN);
         vm.warp(GENESIS + PERIOD);
         _recordSeller(counter, o[0]);
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
-        _assertAccrual(counter, DESIGN, 1, 1, 1);
+        _assertTally(counter, DESIGN, 0, 0);
+        _assertTally(counter, DESIGN, 1, 1);
     }
 
     // ── Periods, by arithmetic ──────────────────────────────────────
@@ -653,7 +651,7 @@ contract UsageCounterTest is Test {
 
     function test_noPeriodIsOpenBeforeGenesis() public {
         UsageCounter later = new UsageCounter(
-            address(core), address(members), address(stake), batchVerifier, 1, SEASONING, 10_000_000, PERIOD
+            address(core), address(members), address(stake), batchVerifier, SEASONING, 10_000_000, PERIOD
         );
         vm.expectRevert(UsageCounter.AccrualNotOpen.selector);
         later.currentPeriod();
@@ -664,19 +662,19 @@ contract UsageCounterTest is Test {
         vm.warp(GENESIS + PERIOD + 5);
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1), 50);
         _recordRoot(counter, o[0], DESIGN);
-        _assertAccrual(counter, DESIGN, 1, 1, 1);
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        _assertTally(counter, DESIGN, 1, 1);
+        _assertTally(counter, DESIGN, 0, 0);
     }
 
     function test_aClosedPeriodStopsMoving() public {
         CommitmentTypes.Commitment[] memory a = _process(DESIGN, _list(seller1), 51);
         _recordRoot(counter, a[0], DESIGN);
-        uint256 closedTotal = counter.totalScoreIn(0);
+        uint256 closedTotal = counter.totalTallyIn(0);
         vm.warp(GENESIS + PERIOD);
         CommitmentTypes.Commitment[] memory b = _process(DESIGN, _list(seller2), 52);
         _recordRoot(counter, b[0], DESIGN);
-        assertEq(counter.totalScoreIn(0), closedTotal, "period 0 no longer moves");
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        assertEq(counter.totalTallyIn(0), closedTotal, "period 0 no longer moves");
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     function test_accrualClosesAfterTheLastPeriod() public {
@@ -686,27 +684,7 @@ contract UsageCounterTest is Test {
         _recordRoot(counter, o[0], DESIGN);
     }
 
-    // ── Scoring ─────────────────────────────────────────────────────
-
-    function test_icbrtMatchesCubes() public view {
-        assertEq(counter.icbrt(0), 0);
-        assertEq(counter.icbrt(1), 1);
-        assertEq(counter.icbrt(7), 1);
-        assertEq(counter.icbrt(8), 2);
-        assertEq(counter.icbrt(26), 2);
-        assertEq(counter.icbrt(27), 3);
-        assertEq(counter.icbrt(1e18), 1e6);
-        assertEq(counter.icbrt(type(uint256).max), 48740834812604276470692694);
-    }
-
-    /// The defining property, over the whole uint256 domain the function accepts.
-    function testFuzz_icbrtIsFloorCubeRoot(uint256 n) public view {
-        uint256 root = counter.icbrt(n);
-        assertLe(root * root * root, n);
-        if (root + 1 <= 48740834812604276470692694) {
-            assertGt((root + 1) * (root + 1) * (root + 1), n);
-        }
-    }
+    // ── The tally ───────────────────────────────────────────────────
 
     /// @dev A seller beyond the fixture's, staked long enough to be seasoned.
     function _staked(uint256 i) internal returns (address who) {
@@ -722,159 +700,62 @@ contract UsageCounterTest is Test {
         }
     }
 
-    /// @dev `c` processes of `design` on the batch path, each attributed by
-    ///      its own first use, carried by `d` distinct seasoned sellers.
-    function _cd(bytes32 design, uint64 c, uint64 d, uint256 seed) internal returns (UsageCounter.BatchUse[] memory u) {
-        require(c >= d && d > 0, "c >= d > 0");
-        u = new UsageCounter.BatchUse[](c);
-        for (uint256 i = 0; i < c; ++i) {
-            u[i] =
-                UsageCounter.BatchUse(design, keccak256(abi.encode("batch-process", seed, i)), _staked(i < d ? i : 0));
-        }
-    }
-
-    /// @dev Count `c` uses of `design` by `d` sellers on the batch route, in
-    ///      chunks of 1,000, and return the score the counter stored.
-    function _scoreAfter(bytes32 design, uint64 c, uint64 d, uint256 seed) internal returns (uint256) {
-        UsageCounter.BatchUse[] memory all = _cd(design, c, d, seed);
-        for (uint256 from = 0; from < all.length; from += 1000) {
-            uint256 to = from + 1000 < all.length ? from + 1000 : all.length;
-            UsageCounter.BatchUse[] memory chunk = new UsageCounter.BatchUse[](to - from);
-            for (uint256 i = from; i < to; ++i) {
-                chunk[i - from] = all[i];
+    /// @dev Hand the counter, on the batch route, `processes` processes of
+    ///      `sellersEach` seasoned sellers each, process `i`'s first use
+    ///      naming `designs[i % designs.length]`.
+    function _batch(bytes32[] memory designs, uint256 processes, uint256 sellersEach, uint256 seed) internal {
+        for (uint256 i = 0; i < processes; ++i) {
+            UsageCounter.BatchUse[] memory u = new UsageCounter.BatchUse[](sellersEach);
+            bytes32 pid = keccak256(abi.encode("batch-process", seed, i));
+            for (uint256 j = 0; j < sellersEach; ++j) {
+                u[j] = UsageCounter.BatchUse(j == 0 ? designs[i % designs.length] : bytes32(0), pid, _staked(j));
             }
             vm.prank(batchVerifier);
-            counter.applyBatchAccrual(0, PROVENANCE_LEAF, chunk);
+            counter.applyBatchAccrual(0, PROVENANCE_LEAF, u);
         }
-        (uint64 cc, uint64 dd, uint256 score) = counter.accrualOf(design, 0);
-        assertEq(cc, c, "the counter counted every use");
-        assertEq(dd, d, "the counter counted every seller once");
-        return score;
     }
 
-    /// Real usage never saturates: each figure is the cube root of
-    /// `c · d² · 1e18`, written out, never computed by the counter.
-    function test_scoreDoesNotSaturateAtRealUsage() public {
-        assertEq(_scoreAfter(keccak256("s-4-2"), 4, 2, 1), 2519842);
-        assertEq(_scoreAfter(keccak256("s-5-2"), 5, 2, 2), 2714417);
-        assertEq(_scoreAfter(keccak256("s-100-10"), 100, 10, 3), 21544346);
-        assertEq(_scoreAfter(keccak256("s-1000-50"), 1000, 50, 4), 135720880);
+    /// The tally is the number of (process, seller) pairs, whatever the mix:
+    /// `processes` processes of `sellersEach` sellers each are that product.
+    function testFuzz_theTallyIsTheNumberOfPairs(uint8 processes, uint8 sellersEach) public {
+        uint256 n = bound(processes, 1, 12);
+        uint256 k = bound(sellersEach, 1, 6);
+        bytes32[] memory one = new bytes32[](1);
+        one[0] = DESIGN;
+        _batch(one, n, k, 1);
+        _assertTally(counter, DESIGN, 0, n * k);
+        assertEq(counter.totalTallyIn(0), n * k);
     }
 
-    /// One more use by a counted seller raises the score; one more by a new
-    /// seller raises it further.
-    function testFuzz_scoreSeparatesRealUsage(uint64 c, uint64 d) public {
-        c = uint64(bound(c, 1, 32));
-        d = uint64(bound(d, 1, c));
-        bytes32 design = keccak256(abi.encode("separation", c, d));
-        uint256 base = _scoreAfter(design, c, d, 6);
-
-        UsageCounter.BatchUse[] memory one = new UsageCounter.BatchUse[](1);
-        one[0] = UsageCounter.BatchUse(design, keccak256(abi.encode("one-more", c, d)), _staked(0));
-        vm.prank(batchVerifier);
-        counter.applyBatchAccrual(0, PROVENANCE_LEAF, one);
-        uint256 moreUse = counter.scoreOf(design, 0);
-        assertGt(moreUse, base, "one more use raises the score");
-
-        one[0] = UsageCounter.BatchUse(design, keccak256(abi.encode("a-new-seller", c, d)), _staked(d));
-        vm.prank(batchVerifier);
-        counter.applyBatchAccrual(0, PROVENANCE_LEAF, one);
-        uint256 moreSeller = counter.scoreOf(design, 0);
-        assertGt(moreSeller - moreUse, moreUse - base, "a new seller's use raises the score more than a repeat");
-    }
-
-    // ── The minimum-support floor ───────────────────────────────────
-
-    function test_floor_belowFloorAccruesButScoresZero() public {
-        UsageCounter floored = _newCounter(3);
-        CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2), 60);
-        _recordRoot(floored, o[0], DESIGN);
-        _recordSeller(floored, o[1]);
-        (uint64 c, uint64 d, uint256 score) = floored.accrualOf(DESIGN, 0);
-        assertEq(c, 1);
-        assertEq(d, 2);
-        assertEq(score, 0, "two sellers are below the floor of three");
-        assertEq(floored.totalScoreIn(0), 0);
-    }
-
-    function test_floor_crossingSpringsTheFullScore() public {
-        UsageCounter floored = _newCounter(3);
-        CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2, seller3), 61);
-        _recordRoot(floored, o[0], DESIGN);
-        _recordSeller(floored, o[1]);
-        _recordSeller(floored, o[2]);
-        (,, uint256 score) = floored.accrualOf(DESIGN, 0);
-        assertEq(score, floored.icbrt(1 * 9 * 1e18), "the full score at the third seller");
-        assertEq(floored.totalScoreIn(0), score);
-    }
-
-    function test_floor_isMetBySellersOnEitherRoute() public {
-        UsageCounter floored = new UsageCounter(
-            address(core), address(members), address(stake), address(this), 3, SEASONING, GENESIS, PERIOD
-        );
-        CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2), 62);
-        _recordRoot(floored, o[0], DESIGN);
-        _recordSeller(floored, o[1]);
-        UsageCounter.BatchUse[] memory u = new UsageCounter.BatchUse[](1);
-        u[0] = UsageCounter.BatchUse(DESIGN, keccak256("a-batch-process"), seller3);
-        floored.applyBatchAccrual(0, PROVENANCE_LEAF, u);
-        (uint64 c, uint64 d, uint256 score) = floored.accrualOf(DESIGN, 0);
-        assertEq(c, 2);
-        assertEq(d, 3, "three distinct sellers across both routes");
-        assertEq(score, floored.icbrt(2 * 9 * 1e18));
-    }
-
-    function test_floor_isADeployConstant() public {
-        assertEq(counter.minSellers(), 1);
-        assertEq(_newCounter(3).minSellers(), 3);
-    }
-
-    // ── The worked example (plan § A) ───────────────────────────────
-
-    /// Process design D composes two agreements. P1: buyer B, seller S1
-    /// first, then S2 and S3. P2: S1 first, then S2 and S4. Floor 3. Only
-    /// D counts: after P1 it is (c 1, d 3, score cbrt 9); after P2 it is
-    /// (c 2, d 4, score cbrt 32), or (c 2, d 3, score cbrt 18) while S4 is
-    /// not yet seasoned. No clause and no registered agreement is counted.
-    function test_theWorkedExample() public {
-        UsageCounter floored = _newCounter(3);
-        CommitmentTypes.Commitment[] memory p1 = _process(DESIGN, _list(seller1, seller2, seller3), 70);
-        _recordRoot(floored, p1[0], DESIGN);
-        _recordSeller(floored, p1[1]);
-        _recordSeller(floored, p1[2]);
-        (uint64 c, uint64 d, uint256 score) = floored.accrualOf(DESIGN, 0);
-        assertEq(c, 1);
-        assertEq(d, 3);
-        assertEq(score, 2_080_083, "cbrt(9e18)");
-
-        // S4 restakes now, so it is not seasoned for the second process.
-        vm.prank(seller4);
-        members.requestWithdrawal();
-        vm.prank(seller4);
-        members.register("ipfs://again");
+    /// The same pairs give the same total however they are split among
+    /// process designs: two designs sharing the processes hold between them
+    /// what one design holding all of them would.
+    function testFuzz_theTotalIsTheSameHoweverThePairsAreSplit(uint8 processes, uint8 sellersEach) public {
+        uint256 n = bound(processes, 1, 12);
+        uint256 k = bound(sellersEach, 1, 6);
         uint256 snap = vm.snapshotState();
-
-        CommitmentTypes.Commitment[] memory p2 = _process(DESIGN, _list(seller1, seller2, seller4), 80);
-        _recordRoot(floored, p2[0], DESIGN);
-        _recordSeller(floored, p2[1]);
-        vm.expectRevert(abi.encodeWithSelector(UsageCounter.SellerNotSeasoned.selector, seller4));
-        _recordSeller(floored, p2[2]);
-        (c, d, score) = floored.accrualOf(DESIGN, 0);
-        assertEq(c, 2);
-        assertEq(d, 3);
-        assertEq(score, 2_620_741, "cbrt(18e18): S4 not yet seasoned");
+        bytes32[] memory one = new bytes32[](1);
+        one[0] = DESIGN;
+        _batch(one, n, k, 2);
+        uint256 whole = counter.totalTallyIn(0);
 
         vm.revertToState(snap);
-        vm.warp(block.timestamp + SEASONING);
-        p2 = _process(DESIGN, _list(seller1, seller2, seller4), 80);
-        _recordRoot(floored, p2[0], DESIGN);
-        _recordSeller(floored, p2[1]);
-        _recordSeller(floored, p2[2]);
-        (c, d, score) = floored.accrualOf(DESIGN, 0);
-        assertEq(c, 2);
-        assertEq(d, 4);
-        assertEq(score, 3_174_802, "cbrt(32e18)");
-        assertEq(floored.totalScoreIn(0), score, "the period holds the process design's score alone");
+        bytes32[] memory two = new bytes32[](2);
+        (two[0], two[1]) = (DESIGN, DESIGN2);
+        _batch(two, n, k, 2);
+        assertEq(counter.totalTallyIn(0), whole, "the same total");
+        assertEq(counter.tallyOf(DESIGN, 0) + counter.tallyOf(DESIGN2, 0), whole, "the split sums to it");
+    }
+
+    /// The payment and the token play no part: two processes of one seller,
+    /// one paying a hundred times the other, are one count each.
+    function test_thePaymentIsNoTermOfTheTally() public {
+        CommitmentTypes.Commitment[] memory a = _process(DESIGN, _list(seller1), 60);
+        _recordRoot(counter, a[0], DESIGN);
+        uint256 afterOne = counter.tallyOf(DESIGN, 0);
+        CommitmentTypes.Commitment[] memory b = _process(DESIGN, _list(seller2), 61);
+        _recordRoot(counter, b[0], DESIGN);
+        assertEq(counter.tallyOf(DESIGN, 0) - afterOne, afterOne, "each count adds one");
     }
 
     // ── The batch path ──────────────────────────────────────────────
@@ -920,7 +801,7 @@ contract UsageCounterTest is Test {
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
         (bytes32 design,,) = counter.processUse(pid);
         assertEq(design, DESIGN);
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     /// A use naming no process design counts under the stored attribution,
@@ -929,13 +810,13 @@ contract UsageCounterTest is Test {
         bytes32 pid = keccak256("a-batch-process");
         vm.startPrank(batchVerifier);
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(bytes32(0), pid, seller2));
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        _assertTally(counter, DESIGN, 0, 0);
         assertFalse(counter.sellerCounted(pid, seller2), "skipped while unattributed");
 
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(bytes32(0), pid, seller2));
         vm.stopPrank();
-        _assertAccrual(counter, DESIGN, 0, 1, 2);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     function test_batch_unseasonedSellerIsSkipped() public {
@@ -947,7 +828,7 @@ contract UsageCounterTest is Test {
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(bytes32(0), pid, fresh));
         vm.stopPrank();
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
         assertFalse(counter.sellerCounted(pid, fresh));
     }
 
@@ -958,15 +839,15 @@ contract UsageCounterTest is Test {
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
         (bytes32 design, bool counted,) = counter.processUse(pid);
         assertEq(design, DESIGN, "attributed");
-        assertFalse(counted, "not a use");
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        assertFalse(counted, "no seller counted");
+        _assertTally(counter, DESIGN, 0, 0);
     }
 
     function test_batch_anUnstakedSellerIsSkipped() public {
         bytes32 pid = keccak256("a-batch-process");
         vm.prank(batchVerifier);
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, address(0x0123)));
-        _assertAccrual(counter, DESIGN, 0, 0, 0);
+        _assertTally(counter, DESIGN, 0, 0);
     }
 
     function test_batch_aRepeatIsSkipped() public {
@@ -976,7 +857,7 @@ contract UsageCounterTest is Test {
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(bytes32(0), pid, seller1));
         vm.stopPrank();
-        _assertAccrual(counter, DESIGN, 0, 1, 1);
+        _assertTally(counter, DESIGN, 0, 1);
     }
 
     function test_batch_aLaterPeriodAddsNothingForAnEarlierPeriodsProcess() public {
@@ -986,17 +867,17 @@ contract UsageCounterTest is Test {
         vm.warp(GENESIS + PERIOD);
         vm.prank(batchVerifier);
         counter.applyBatchAccrual(1, PROVENANCE_LEAF, _one(bytes32(0), pid, seller2));
-        _assertAccrual(counter, DESIGN, 1, 0, 0);
+        _assertTally(counter, DESIGN, 1, 0);
         assertFalse(counter.sellerCounted(pid, seller2));
     }
 
-    /// A use is a use whichever route brought it: one tally, one seller set.
-    function test_oneTally_aSellerOnBothRoutesIsOneSeller() public {
+    /// A count is a count whichever route brought it: one tally for both.
+    function test_oneTally_aSellerOnBothRoutesCountsOnEach() public {
         CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1), 90);
         _recordRoot(counter, o[0], DESIGN);
         vm.prank(batchVerifier);
         counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, keccak256("a-batch-process"), seller1));
-        _assertAccrual(counter, DESIGN, 0, 2, 1);
+        _assertTally(counter, DESIGN, 0, 2);
     }
 
     function test_batch_anEmptyBatchSettlesAfterAccrualCloses() public {
@@ -1016,23 +897,18 @@ contract UsageCounterTest is Test {
 
     function test_constructor_rejectsZeroAddresses() public {
         vm.expectRevert(UsageCounter.ZeroAddress.selector);
-        new UsageCounter(address(0), address(members), address(stake), batchVerifier, 1, SEASONING, GENESIS, PERIOD);
+        new UsageCounter(address(0), address(members), address(stake), batchVerifier, SEASONING, GENESIS, PERIOD);
         vm.expectRevert(UsageCounter.ZeroAddress.selector);
-        new UsageCounter(address(core), address(0), address(stake), batchVerifier, 1, SEASONING, GENESIS, PERIOD);
+        new UsageCounter(address(core), address(0), address(stake), batchVerifier, SEASONING, GENESIS, PERIOD);
         vm.expectRevert(UsageCounter.ZeroAddress.selector);
-        new UsageCounter(address(core), address(members), address(0), batchVerifier, 1, SEASONING, GENESIS, PERIOD);
+        new UsageCounter(address(core), address(members), address(0), batchVerifier, SEASONING, GENESIS, PERIOD);
         vm.expectRevert(UsageCounter.ZeroAddress.selector);
-        new UsageCounter(address(core), address(members), address(stake), address(0), 1, SEASONING, GENESIS, PERIOD);
-    }
-
-    function test_constructor_rejectsZeroMinSellers() public {
-        vm.expectRevert(UsageCounter.ZeroMinSellers.selector);
-        new UsageCounter(address(core), address(members), address(stake), batchVerifier, 0, SEASONING, GENESIS, PERIOD);
+        new UsageCounter(address(core), address(members), address(stake), address(0), SEASONING, GENESIS, PERIOD);
     }
 
     function test_constructor_rejectsAZeroPeriodLength() public {
         vm.expectRevert(UsageCounter.ZeroPeriodLength.selector);
-        new UsageCounter(address(core), address(members), address(stake), batchVerifier, 1, SEASONING, GENESIS, 0);
+        new UsageCounter(address(core), address(members), address(stake), batchVerifier, SEASONING, GENESIS, 0);
     }
 
     // ── Gas anchor ──────────────────────────────────────────────────

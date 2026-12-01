@@ -243,9 +243,7 @@ printed_number() { echo "$FORGE_OUT" | grep "$1" | grep -oE '[0-9]+$' || true; }
 parse_stack_addresses() {
   CORE_ADDR=$(printed_address 'NEXT_PUBLIC_FIGARO_CORE=')
   ATTESTATION_ADDR=$(printed_address 'NEXT_PUBLIC_ATTESTATION_COORDINATOR=')
-  CLAUSE_ADDR=$(printed_address 'NEXT_PUBLIC_CLAUSE_REGISTRY=')
-  ASSEMBLY_ADDR=$(printed_address 'NEXT_PUBLIC_PROCESS_REGISTRY=')
-  AGREEMENT_ADDR=$(printed_address 'NEXT_PUBLIC_AGREEMENT_REGISTRY=')
+  KEY_ADDR=$(printed_address 'NEXT_PUBLIC_KEY_REGISTRY=')
   MEMBERS_ADDR=$(printed_address 'NEXT_PUBLIC_MEMBERS_REGISTRY=')
   FLORIN_TOKEN_ADDR=$(printed_address 'NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=')
   USAGE_COUNTER_ADDR=$(printed_address 'NEXT_PUBLIC_USAGE_COUNTER=')
@@ -286,7 +284,7 @@ read_call() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}"; }
 
 # The pair's bindings: the verifier's three, the counter's six. Reads
 # BATCH_VERIFIER_ADDR, USAGE_COUNTER_ADDR, CORE_ADDR, MEMBERS_ADDR,
-# CLAUSE_ADDR, ASSEMBLY_ADDR, AGREEMENT_ADDR; sets PROGRAM_VKEY_ONCHAIN.
+# KEY_ADDR; sets PROGRAM_VKEY_ONCHAIN.
 _expect_pair_wiring() {
   expect_eq "batchVerifier.usageCounter()"  "$(read_call "$BATCH_VERIFIER_ADDR" 'usageCounter()(address)')"   "$USAGE_COUNTER_ADDR"
   expect_eq "batchVerifier.verifier()"       "$(read_call "$BATCH_VERIFIER_ADDR" 'verifier()(address)')"       "$SP1_VERIFIER"
@@ -295,9 +293,7 @@ _expect_pair_wiring() {
   expect_eq "usageCounter.batchVerifier()"   "$(read_call "$USAGE_COUNTER_ADDR" 'batchVerifier()(address)')"   "$BATCH_VERIFIER_ADDR"
   expect_eq "usageCounter.core()"            "$(read_call "$USAGE_COUNTER_ADDR" 'core()(address)')"            "$CORE_ADDR"
   expect_eq "usageCounter.members()"         "$(read_call "$USAGE_COUNTER_ADDR" 'members()(address)')"         "$MEMBERS_ADDR"
-  expect_eq "usageCounter.clauses()"         "$(read_call "$USAGE_COUNTER_ADDR" 'clauses()(address)')"         "$CLAUSE_ADDR"
-  expect_eq "usageCounter.processDesigns()"  "$(read_call "$USAGE_COUNTER_ADDR" 'processDesigns()(address)')"      "$ASSEMBLY_ADDR"
-  expect_eq "usageCounter.agreements()"      "$(read_call "$USAGE_COUNTER_ADDR" 'agreements()(address)')"      "$AGREEMENT_ADDR"
+  expect_eq "usageCounter.processDesigns()"  "$(read_call "$USAGE_COUNTER_ADDR" 'processDesigns()(address)')"      "$KEY_ADDR"
 }
 
 # The full stack: the pair, then the compositions, the minter and the
@@ -314,9 +310,7 @@ read_back_stack_wiring() {
   expect_eq "swapCoordinator.router()"       "$(read_call "$SWAP_COORD_ADDR" 'router()(address)')"             "$SWAP_ROUTER"
   expect_eq "rpgfMinter.florin()"            "$(read_call "$RPGF_MINTER_ADDR" 'florin()(address)')"            "$FLORIN_TOKEN_ADDR"
   expect_eq "rpgfMinter.counter()"           "$(read_call "$RPGF_MINTER_ADDR" 'counter()(address)')"           "$USAGE_COUNTER_ADDR"
-  expect_eq "rpgfMinter.clauses()"           "$(read_call "$RPGF_MINTER_ADDR" 'clauses()(address)')"           "$CLAUSE_ADDR"
-  expect_eq "rpgfMinter.processDesigns()"    "$(read_call "$RPGF_MINTER_ADDR" 'processDesigns()(address)')"        "$ASSEMBLY_ADDR"
-  expect_eq "rpgfMinter.agreements()"        "$(read_call "$RPGF_MINTER_ADDR" 'agreements()(address)')"        "$AGREEMENT_ADDR"
+  expect_eq "rpgfMinter.processDesigns()"    "$(read_call "$RPGF_MINTER_ADDR" 'processDesigns()(address)')"        "$KEY_ADDR"
   expect_eq "florin.deployerMintRenounced()" "$(read_call "$FLORIN_TOKEN_ADDR" 'deployerMintRenounced()(bool)')" "true"
   expect_eq "florin.balanceOf(founder)"      "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$FOUNDER_WALLET" | awk '{print $1}')"    "$GENESIS_FOUNDER_WEI"
   expect_eq "florin.balanceOf(supporters)"   "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$SUPPORTERS_WALLET" | awk '{print $1}')" "$GENESIS_SUPPORTERS_WEI"
@@ -329,8 +323,8 @@ read_back_stack_wiring() {
     echo ""
     echo "❌ The deployed wiring does not match what this script was given. The"
     echo "   broadcast above has happened; these are the addresses it produced:"
-    echo "   core=$CORE_ADDR attestation=$ATTESTATION_ADDR clauses=$CLAUSE_ADDR"
-    echo "   assemblies=$ASSEMBLY_ADDR agreements=$AGREEMENT_ADDR members=$MEMBERS_ADDR florin=$FLORIN_TOKEN_ADDR"
+    echo "   core=$CORE_ADDR attestation=$ATTESTATION_ADDR keys=$KEY_ADDR"
+    echo "   members=$MEMBERS_ADDR florin=$FLORIN_TOKEN_ADDR"
     echo "   usageCounter=$USAGE_COUNTER_ADDR rpgfMinter=$RPGF_MINTER_ADDR"
     echo "   batchVerifier=$BATCH_VERIFIER_ADDR swapCoordinator=$SWAP_COORD_ADDR"
     echo "   No record is written; a stack with a wrong immutable is redeployed, never recorded."

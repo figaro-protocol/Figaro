@@ -178,7 +178,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         Record<string, Record<string, Record<string, unknown>>>
     >(() => initial.clausesByOrderId);
     // Per-order registered agreement (the drawer's "registered agreement"
-    // pick): order id → the AgreementRegistry key the agreement binds as is.
+    // pick): order id → the agreement key in the list of keys the agreement binds as is.
     const [registeredByOrderId, setRegisteredByOrderId] = useState<
         Record<string, `0x${string}`>
     >(() => initial.registeredByOrderId);
@@ -361,7 +361,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     /** Register one order's agreement on its own (the drawer's
      *  action): the order's clauses compose through the SDK's one rule, pin,
-     *  stake and register on `AgreementRegistry`; then the agreement binds
+     *  stake and register on the list of keys under the agreement kind; then the agreement binds
      *  the registered key and its composed clauses clear — a entry binds OR
      *  composes, never both. */
     const { registerDesignedAgreement } = useRegisterDesignedAgreement();
@@ -604,7 +604,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     }, [buildSnapshot, router, searchParams, slug]);
 
     // The designer "Review" button only NAVIGATES to the review page; the
-    // actual publish (IPFS pin + wallet deposit + registerProcess) happens
+    // actual publish (IPFS pin + the registration stake + the list of keys' register) happens
     // there via `review-confirm-publish`. No publish state lives here.
     const handleReview = useCallback(() => {
         // Pre-review validation: the review page resolves by slug, so the

@@ -4,7 +4,7 @@
  *
  * Why a per-run nonce: devnet is a mainnet REHEARSAL — specs leave their state
  * on-chain and DON'T snapshot/revert (lint-no-devnet-revert). Assembly identity
- * is the processDesignHash, and `ProcessRegistry.registerProcess` reverts on an
+ * is the processDesignHash, and the list of keys' `register` reverts on an
  * anchored composition, so a FIXED composition would collide with a prior run.
  * The nonce lives in the spec's name (`figaro-probe-attest-<Date.now()>`), so
  * each run pins different bytes → a fresh clause key → a genuinely unique
@@ -23,7 +23,7 @@ import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
 import { readLocalDeploymentConfig, pinClauseSpec, localPublicClient, publishOrAdoptReviewed } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { CLAUSE_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 
 const RPC_URL = 'http://127.0.0.1:8545';
 const LOCAL_ANVIL = defineChain({
@@ -111,33 +111,33 @@ export function makeProbeWitnessSpec(clauseId: string, title: string, version: n
 }
 
 /** Register a clause spec permissionlessly via
- *  `ClauseRegistry.registerClause(clauseKey, contentURI)` — the documented
+ *  the list of keys' `register(clauseKey, contentURI)` — the documented
  *  registration path the protocol's own clauses use: pin the spec's CANONICAL
  *  bytes, and name the key they hash to. Idempotent: skips an already
  *  registered key (the bytes ARE the identity, so a re-run of the same spec is
  *  the same clause). Returns the clause key. */
 export async function registerProbeClause(spec: unknown): Promise<Hex> {
     const cfg = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_CLAUSE_REGISTRY ?? cfg.clauseRegistry) as Hex;
+    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? cfg.keyRegistry) as Hex;
     const pub = localPublicClient();
     const { clauseKey, uri } = await pinClauseSpec(spec);
 
-    const already = await pub.readContract({
-        address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registered', args: [clauseKey],
+    const [, registeredAt] = await pub.readContract({
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, clauseKey],
     });
-    if (already) return clauseKey;
+    if (registeredAt > 0n) return clauseKey;
 
     const registeredBy = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
     const wallet = createWalletClient({ account: registeredBy, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     // Registering = staked intent (K4): the probe posts the registry's
     // deposit like any registeredBy.
     const deposit = await pub.readContract({
-        address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registrationDeposit',
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
     });
     const { request } = await pub.simulateContract({
-        account: registeredBy.address, address: registry, abi: CLAUSE_REGISTRY_ABI,
-        functionName: 'registerClause',
-        args: [clauseKey, uri],
+        account: registeredBy.address, address: registry, abi: KEY_REGISTRY_ABI,
+        functionName: 'register',
+        args: [CLAUSE_KIND, clauseKey, uri],
         value: deposit,
     });
     await pub.waitForTransactionReceipt({ hash: await wallet.writeContract(request) });

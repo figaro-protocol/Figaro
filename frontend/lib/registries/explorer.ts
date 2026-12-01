@@ -105,8 +105,8 @@ export interface ExplorerRow {
      *  member's own and not anchored by a registration hash. */
     contentURI: string;
     /** The digest the CHAIN anchors for this row: the clause key (the hash of
-     *  the spec without its `block`) for a clause, `AgreementRegistry`'s agreement
-     *  hash for an agreement, `ProcessRegistry`'s `processDesignHash` for an
+     *  the spec without its `block`) for a clause, the list of keys' agreement
+     *  hash for an agreement, the list of keys' `processDesignHash` for an
      *  assembly.
      *  Empty where the family anchors none. */
     anchoredHash: string;
@@ -151,18 +151,18 @@ function compareRows(a: ExplorerRow, b: ExplorerRow, sort: RegistrySort): number
  * same shape, and a surface that showed one note for all would misstate one
  * of them:
  *
- *   `content-hash` — clauses. The clause KEY `ClauseRegistry` registers is the
+ *   `content-hash` — clauses. The clause KEY the list of keys (clause kind) registers is the
  *   keccak256 of the canonical bytes of the spec without its top-level `block`
  *   (`computeClauseKey`), so parsing what the gateway served, dropping `block`,
  *   canonicalizing and hashing must reproduce it. The `block` rides in the same
  *   document outside the key.
  *
- *   `agreement-hash` — registered agreements. `AgreementRegistry`'s key is the
+ *   `agreement-hash` — registered agreements. the list of keys' key is the
  *   merkle root over the document's composed clauses alone
  *   (`agreementHashOf`); the designer's editorial fields ride in the same
  *   document outside the key.
  *
- *   `assembly-hash` — assemblies. `ProcessRegistry`'s `processDesignHash` is
+ *   `assembly-hash` — assemblies. the list of keys' `processDesignHash` is
  *   the merkle root over the assembly's agreements (each agreement's agreement
  *   hash and its own fills) and, where composed, its assembly-scoped clauses
  *   (`processDesignHashOf`). The designer's editorial

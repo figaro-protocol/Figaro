@@ -6,7 +6,8 @@ import {BatchHashes} from "test/helpers/BatchHashes.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
-import "src/registries/ClauseRegistry.sol";
+import {KeyRegistry} from "src/registries/KeyRegistry.sol";
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
@@ -16,7 +17,6 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {MockERC20NoReturn} from "src/mocks/MockERC20NoReturn.sol";
 import {MockERC20Blocklist} from "src/mocks/MockERC20Blocklist.sol";
-import {ProcessRegistry} from "src/registries/ProcessRegistry.sol";
 import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
 import {FlorinToken} from "src/rewards/FlorinToken.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
@@ -31,7 +31,7 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///      through this contract).
 contract FigaroBatchVerifierTest is Test {
     FigaroBatchVerifier verifier;
-    ClauseRegistry registry;
+    KeyRegistry registry;
     MockSP1Verifier sp1;
     MockERC20 token;
     /// @dev A REAL counter, not a mock: the verifier→counter call is the
@@ -62,7 +62,7 @@ contract FigaroBatchVerifierTest is Test {
 
     function setUp() public {
         sp1 = new MockSP1Verifier();
-        registry = new ClauseRegistry(DEPOSIT);
+        registry = new KeyRegistry(DEPOSIT);
         core = new FigaroCore();
         members = new MembersRegistry(0, 0);
         vm.prank(seller);
@@ -76,7 +76,7 @@ contract FigaroBatchVerifierTest is Test {
         periods[0] = PERIOD_END;
         MockProcessDesignStake stakeGate = new MockProcessDesignStake();
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 1, 0, 0, periods[0]);
+        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         assertEq(address(verifier), predicted, "verifier address prediction");
         GENESIS = verifier.genesisRoot();
@@ -226,7 +226,8 @@ contract FigaroBatchVerifierTest is Test {
     /// holds the same of all four registries by their recorded calls).
     function test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch() public {
         bytes32 novelKey = keccak256(bytes('{"clauseId":"acme-cold-brew-terms","version":1}'));
-        assertFalse(registry.registered(novelKey), "no registry holds the key");
+        (, uint64 registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
+        assertEq(registeredAt, 0, "no registry holds the key");
 
         (
             ,
@@ -1470,13 +1471,10 @@ contract FigaroBatchVerifierTest is Test {
 
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(designKey, 0);
-        assertEq(c, 3, "distinct resolved processes");
-        assertEq(d, 1, "one staked seller");
-        assertGt(score, 0, "and it is scored");
+        uint256 tally = counter.tallyOf(designKey, 0);
+        assertEq(tally, 3, "one count for the seller of each of three processes");
         assertTrue(counter.sellerCounted(usage.uses[0].processId, usage.uses[0].seller));
-        assertEq(counter.scoreOf(designKey, 0), score, "which is what the reward reads");
-        assertEq(counter.totalScoreIn(0), score, "and what the period total counts");
+        assertEq(counter.totalTallyIn(0), tally, "which is what the period total counts");
     }
 
     /// The uses are calldata; the hash is the proof's. Tampering with a use
@@ -1600,9 +1598,7 @@ contract FigaroBatchVerifierTest is Test {
 
         assertEq(verifier.stateRoot(), newRoot, "resolution advances");
         assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "the seller is still paid");
-        (uint64 c,, uint256 score) = counter.accrualOf(designKey, usage.period);
-        assertEq(c, 0, "the unstaked seller's use is skipped");
-        assertEq(score, 0);
+        assertEq(counter.tallyOf(designKey, usage.period), 0, "the unstaked seller's use is skipped");
     }
 
     /// The whole-call gate: a batch proven for a period that has since ended
@@ -1623,7 +1619,7 @@ contract FigaroBatchVerifierTest is Test {
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
         assertEq(verifier.stateRoot(), newRoot, "resolution advances despite the skipped uses");
-        (uint64 c,,) = counter.accrualOf(designKey, 0);
+        uint256 c = counter.tallyOf(designKey, 0);
         assertEq(c, 0, "nothing counted");
     }
 
@@ -1638,7 +1634,6 @@ contract FigaroBatchVerifierTest is Test {
             address(members),
             address(stakeGate),
             predicted,
-            1,
             0,
             uint64(block.timestamp + 1 days),
             PERIOD_END
@@ -1701,7 +1696,7 @@ contract FigaroBatchVerifierTest is Test {
     // from its constants. Each is a ceiling measured by `BatchGasCeilingTest`;
     // `PLAN_GAS_PER_USE` covers the dearest use: a first order's use that
     // attributes its process to a process design new to the counter, its
-    // seller and its process new too (six fresh storage slots, about 647,000
+    // seller and its process new too (four fresh storage slots, about 416,000
     // under EIP-8037; `BatchGasCeilingTest`).
     uint256 internal constant PLAN_FIXED_EXEC_GAS = 105_000;
     uint256 internal constant PLAN_GAS_PER_POSITION = 120_000;
@@ -1801,7 +1796,7 @@ contract FigaroBatchVerifierTest is Test {
             pr.landedLo = g;
             assertEq(verifier.stateRoot(), pr.newRoot, "a landed batch advances the root");
             assertEq(token.balanceOf(seller) - pr.sellerBefore, 300 ether, "a landed batch pays the seller");
-            (uint64 c,,) = counter.accrualOf(designKey, 0);
+            uint256 c = counter.tallyOf(designKey, 0);
             if (_sawAccrualSkipped(vm.getRecordedLogs())) {
                 assertEq(c, 0, "a skipped accrual counts nothing");
                 if (pr.skippedHi == 0) pr.skippedHi = g;
@@ -1861,7 +1856,7 @@ contract FigaroBatchVerifierTest is Test {
         // at the call to the counter (EIP-150); a caller funds that too.
         this.landWith(full + full / 63, pv, positions, events, usage);
         assertEq(verifier.stateRoot(), newRoot, "the batch lands");
-        (uint64 c,,) = counter.accrualOf(designKey, 0);
+        uint256 c = counter.tallyOf(designKey, 0);
         assertEq(c, 64, "every use counted");
     }
 
@@ -1894,7 +1889,7 @@ contract FigaroBatchVerifierTest is Test {
         this.landWith(plan, pv, positions, events, usage);
         assertEq(verifier.stateRoot(), newRoot, "the relay's batch lands");
         assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "the seller is paid");
-        (uint64 c,,) = counter.accrualOf(designKey, 0);
+        uint256 c = counter.tallyOf(designKey, 0);
         assertEq(c, 64, "every use counted");
     }
 
@@ -1925,7 +1920,7 @@ contract FigaroBatchVerifierTest is Test {
         periods[0] = PERIOD_END;
         MockProcessDesignStake stakeGate = new MockProcessDesignStake();
         UsageCounter misbound =
-            new UsageCounter(address(core), address(members), address(stakeGate), address(0xBAD), 1, 0, 0, periods[0]);
+            new UsageCounter(address(core), address(members), address(stakeGate), address(0xBAD), 0, 0, periods[0]);
         vm.expectRevert(FigaroBatchVerifier.UsageCounterNotBoundToThis.selector);
         new FigaroBatchVerifier(address(sp1), VKEY, address(misbound));
     }
@@ -1974,20 +1969,16 @@ contract FigaroBatchVerifierTest is Test {
         ) = _stateNeutralBatch(usage);
 
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(designKey, 0);
-        uint256 total = counter.totalScoreIn(0);
+        uint256 c = counter.tallyOf(designKey, 0);
+        uint256 total = counter.totalTallyIn(0);
         assertEq(c, 2);
-        assertEq(d, 1);
 
         vm.expectEmit(true, true, true, true, address(verifier));
         emit FigaroBatchVerifier.BatchSettled(2, GENESIS, GENESIS, 0);
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
-        (uint64 c2, uint64 d2, uint256 score2) = counter.accrualOf(designKey, 0);
-        assertEq(c2, c, "the second landing counts nothing");
-        assertEq(d2, d);
-        assertEq(score2, score);
-        assertEq(counter.totalScoreIn(0), total, "the period total does not move");
+        assertEq(counter.tallyOf(designKey, 0), c, "the second landing counts nothing");
+        assertEq(counter.totalTallyIn(0), total, "the period total does not move");
         assertEq(verifier.stateRoot(), GENESIS, "the root stays where it was");
         assertEq(verifier.batchCount(), 2, "the batch is logged again under a new id");
     }
@@ -2006,8 +1997,8 @@ contract FigaroBatchVerifierTest is Test {
         ) = _stateNeutralBatch(usage);
 
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-        (uint64 c, uint64 d, uint256 score) = counter.accrualOf(designKey, 0);
-        uint256 total = counter.totalScoreIn(0);
+        uint256 c = counter.tallyOf(designKey, 0);
+        uint256 total = counter.totalTallyIn(0);
         assertEq(c, 2);
 
         vm.warp(block.timestamp + 2 days);
@@ -2015,11 +2006,8 @@ contract FigaroBatchVerifierTest is Test {
         emit FigaroBatchVerifier.BatchSettled(2, GENESIS, GENESIS, 0);
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
-        (uint64 c2, uint64 d2, uint256 score2) = counter.accrualOf(designKey, 0);
-        assertEq(c2, c, "two days later, the second landing counts nothing");
-        assertEq(d2, d);
-        assertEq(score2, score);
-        assertEq(counter.totalScoreIn(0), total, "the period total does not move");
+        assertEq(counter.tallyOf(designKey, 0), c, "two days later, the second landing counts nothing");
+        assertEq(counter.totalTallyIn(0), total, "the period total does not move");
         assertEq(verifier.stateRoot(), GENESIS, "the root stays where it was");
     }
 
@@ -2036,18 +2024,16 @@ contract FigaroBatchVerifierTest is Test {
         ) = _stateNeutralBatch(usage);
 
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-        (uint64 c,, uint256 score) = counter.accrualOf(designKey, 0);
-        uint256 total = counter.totalScoreIn(0);
+        uint256 c = counter.tallyOf(designKey, 0);
+        uint256 total = counter.totalTallyIn(0);
 
         vm.warp(PERIOD_END + 1 days);
         vm.expectEmit(true, false, false, false, address(verifier));
         emit FigaroBatchVerifier.BatchAccrualSkipped(2, hex"");
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
-        (uint64 c2,, uint256 score2) = counter.accrualOf(designKey, 0);
-        assertEq(c2, c, "after the period, the repeat counts nothing");
-        assertEq(score2, score);
-        assertEq(counter.totalScoreIn(0), total, "the closed period's total does not move");
+        assertEq(counter.tallyOf(designKey, 0), c, "after the period, the repeat counts nothing");
+        assertEq(counter.totalTallyIn(0), total, "the closed period's total does not move");
         assertEq(verifier.batchCount(), 2, "the repeat lands");
     }
 
@@ -2066,16 +2052,14 @@ contract FigaroBatchVerifierTest is Test {
         vm.prank(seller);
         members.requestWithdrawal();
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-        (uint64 c,,) = counter.accrualOf(designKey, 0);
+        uint256 c = counter.tallyOf(designKey, 0);
         assertEq(c, 0, "skipped: the seller holds no live stake");
         assertFalse(counter.sellerCounted(usage.uses[0].processId, usage.uses[0].seller));
 
         vm.prank(seller);
         members.register("ipfs://seller-again");
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-        (uint64 c2, uint64 d2,) = counter.accrualOf(designKey, 0);
-        assertEq(c2, 1, "presented again, the use is counted");
-        assertEq(d2, 1);
+        assertEq(counter.tallyOf(designKey, 0), 1, "presented again, the use is counted");
         assertTrue(counter.sellerCounted(usage.uses[0].processId, usage.uses[0].seller));
     }
 
@@ -2095,17 +2079,18 @@ contract FigaroBatchVerifierTest is Test {
     }
 
     /// @dev Replaces the `counter` and `verifier` fields with a pair over the
-    ///      live process registry `assemblies`, wired as setUp wires its pair,
+    ///      live process registry `processDesigns`, wired as setUp wires its pair,
     ///      funds the new verifier's payout legs, and deploys a minter and
     ///      florin over that counter for one scheduled period.
-    function _rewireOnRealRegistries(ProcessRegistry assemblies)
+    function _rewireOnRealRegistries(KeyRegistry processDesigns)
         internal
         returns (RpgfMinter minter, FlorinToken florin)
     {
         uint64[] memory periods = new uint64[](1);
         periods[0] = PERIOD_END;
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(address(core), address(members), address(assemblies), predicted, 1, 0, 0, periods[0]);
+        counter =
+            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         assertEq(address(verifier), predicted, "verifier address prediction");
         token.mint(address(verifier), 1_000 ether);
@@ -2113,8 +2098,8 @@ contract FigaroBatchVerifierTest is Test {
         token.approve(address(verifier), type(uint256).max);
 
         florin = new FlorinToken();
-        minter = _minterOver(florin, assemblies);
-        florin.registerMinter(address(minter), minter.periodAmount(0));
+        minter = _minterOver(florin, processDesigns);
+        florin.registerMinter(address(minter), minter.reserve());
     }
 
     /// @dev Resolves the canonical batch carrying `usage` through `settleBatch`.
@@ -2137,21 +2122,21 @@ contract FigaroBatchVerifierTest is Test {
         address designer = address(0xDE519);
         vm.prank(designer);
         members.register("ipfs://designer");
-        ProcessRegistry assemblies = new ProcessRegistry(0);
+        KeyRegistry processDesigns = new KeyRegistry(0);
         vm.prank(designer);
-        assemblies.registerProcess(designKey, "ipfs://design");
-        (RpgfMinter minter, FlorinToken florin) = _rewireOnRealRegistries(assemblies);
+        processDesigns.register(PROCESS_DESIGN_KIND, designKey, "ipfs://design");
+        (RpgfMinter minter, FlorinToken florin) = _rewireOnRealRegistries(processDesigns);
         florin.renounceDeployerMint();
         UsageCounter first = counter;
         FigaroBatchVerifier firstVerifier = verifier;
 
-        RpgfMinter laterMinter = _laterPairAndMinter(assemblies, florin);
+        RpgfMinter laterMinter = _laterPairAndMinter(processDesigns, florin);
         FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, 3);
         _settleWithUsage(usage);
 
-        assertGt(counter.scoreOf(designKey, 0), 0, "the later counter counts the use");
-        assertEq(first.scoreOf(designKey, 0), 0, "the first counter does not");
-        assertEq(first.totalScoreIn(0), 0, "and its period total is empty");
+        assertGt(counter.tallyOf(designKey, 0), 0, "the later counter counts the use");
+        assertEq(first.tallyOf(designKey, 0), 0, "the first counter does not");
+        assertEq(first.totalTallyIn(0), 0, "and its period total is empty");
 
         vm.prank(address(verifier));
         vm.expectRevert(UsageCounter.NotBatchVerifier.selector);
@@ -2175,43 +2160,72 @@ contract FigaroBatchVerifierTest is Test {
         assertEq(florin.totalSupply(), 0, "no florin is minted for the later verifier's use");
     }
 
+    /// The rewards read entries of the process design kind only, on the batch
+    /// path as on the direct one. A key a first order names as its process
+    /// design that is listed under the clause kind or the agreement kind is
+    /// skipped exactly as an unlisted key is: the batch lands, the attribution
+    /// stands, and nothing is counted. The same key listed under the process
+    /// design kind counts.
+    function test_settleBatch_aKeyListedUnderAnotherKindIsSkippedAsAnUnlistedKeyIs() public {
+        bytes32 asClause = keccak256("a key listed as a clause");
+        bytes32 asAgreement = keccak256("a key listed as an agreement");
+        bytes32 unlisted = keccak256("a key listed under no kind");
+        KeyRegistry keys = new KeyRegistry(0);
+        keys.register(keccak256("figaro:clause"), asClause, "ipfs://clause");
+        keys.register(keccak256("figaro:agreement"), asAgreement, "ipfs://agreement");
+        _rewireOnRealRegistries(keys);
+
+        bytes32[3] memory named = [unlisted, asClause, asAgreement];
+        for (uint256 i = 0; i < 3; i++) {
+            uint256 start = vm.snapshotState();
+            FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(named[i], 1);
+            bytes32 processId = usage.uses[0].processId;
+            uint256 batchesBefore = verifier.batchCount();
+            _settleWithUsage(usage);
+            assertEq(verifier.batchCount(), batchesBefore + 1, "the batch lands");
+            (bytes32 attributedTo,,) = counter.processUse(processId);
+            assertEq(attributedTo, named[i], "the attribution stands, as for any key");
+            assertEq(counter.tallyOf(named[i], usage.period), 0, "nothing is counted under it");
+            assertEq(counter.totalTallyIn(usage.period), 0, "nor in the period");
+            assertFalse(counter.sellerCounted(processId, seller), "the seller is not counted");
+            vm.revertToState(start);
+        }
+
+        keys.register(PROCESS_DESIGN_KIND, asClause, "ipfs://as-a-process-design");
+        FigaroBatchVerifier.BatchUsageData memory listed = _usageFor(asClause, 1);
+        _settleWithUsage(listed);
+        assertEq(counter.tallyOf(asClause, listed.period), 1, "listed under the process design kind, the key counts");
+    }
+
     /// @dev Replaces the `counter` and `verifier` fields with a later pair over
     ///      the same registries, wired as the first was, and deploys a minter
     ///      over the later counter, which the florin refuses to register.
-    function _laterPairAndMinter(ProcessRegistry assemblies, FlorinToken florin)
+    function _laterPairAndMinter(KeyRegistry processDesigns, FlorinToken florin)
         internal
         returns (RpgfMinter laterMinter)
     {
         uint64[] memory periods = new uint64[](1);
         periods[0] = PERIOD_END;
         address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(address(core), address(members), address(assemblies), predicted, 1, 0, 0, periods[0]);
+        counter =
+            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
         assertEq(address(verifier), predicted, "verifier address prediction");
         token.mint(address(verifier), 1_000 ether);
         vm.prank(buyer);
         token.approve(address(verifier), type(uint256).max);
 
-        laterMinter = _minterOver(florin, assemblies);
-        uint256 cap = laterMinter.periodAmount(0);
+        laterMinter = _minterOver(florin, processDesigns);
+        uint256 cap = laterMinter.reserve();
         vm.expectRevert(FlorinToken.DeployerMintRenounced.selector);
         florin.registerMinter(address(laterMinter), cap);
     }
 
-    /// @dev A minter over `counter` with one scheduled budget of 45M, an
-    ///      opening ceiling that never binds, and a maximum release of the
-    ///      budget.
-    function _minterOver(FlorinToken florin, ProcessRegistry assemblies) internal returns (RpgfMinter) {
-        uint256[] memory amounts = new uint256[](1);
-        amounts[0] = 45_000_000 ether;
+    /// @dev A minter over `counter` with the designers' reserve of 600M,
+    ///      released a thirty-second at a time.
+    function _minterOver(FlorinToken florin, KeyRegistry processDesigns) internal returns (RpgfMinter) {
         return new RpgfMinter(
-            address(florin),
-            address(counter),
-            address(members),
-            address(assemblies),
-            amounts,
-            type(uint128).max,
-            amounts[0]
+            address(florin), address(counter), address(members), address(processDesigns), 600_000_000 ether, 32
         );
     }
 

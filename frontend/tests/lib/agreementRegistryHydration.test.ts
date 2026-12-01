@@ -2,7 +2,7 @@
  * agreementRegistryHydration.test.ts — the registered agreement read at the
  * edge, and the designer's binding of one to an agreement.
  *
- * `fetchRegisteredAgreement` reads the `AgreementRegistry` binding BY KEY, the
+ * `fetchRegisteredAgreement` reads the list of keys (agreement kind) binding BY KEY, the
  * pinned document at its `contentURI`, and verifies the document against the
  * key: no binding, a failed fetch, a document that is not JSON, or one whose
  * clauses key elsewhere is ABSENCE (null), and `hydrateAnchoredAssembly` then
@@ -15,21 +15,24 @@
  */
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { agreementHashOf, canonicalize, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
+import { AGREEMENT_KIND, agreementHashOf, canonicalize, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 
 const reads = vi.hoisted(() => ({
     bindings: new Map<string, readonly [string, bigint, boolean, string]>(),
     documents: new Map<string, string | null>(),
+    /** AGREEMENT_KIND, keccak256("figaro:agreement"); held to the SDK's export below. */
+    agreementKind: "0xc316111140126ef4372b3f81e5d0bcf437f6a46be59dee11adcd6c7602a0d2ba",
 }));
 
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, agreementRegistry: "0x00000000000000000000000000000000000a9e01" } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a9e01" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a9e01" };
 });
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
-        readContract: async ({ args }: { args: [string] }) =>
-            reads.bindings.get(args[0].toLowerCase()) ?? [ZERO_ADDRESS, 0n, false, ""],
+        // Every key here is listed under the agreement kind; any other kind reads unbound.
+        readContract: async ({ args }: { args: [string, string] }) =>
+            (args[0] === reads.agreementKind ? reads.bindings.get(args[1].toLowerCase()) : undefined) ?? [ZERO_ADDRESS, 0n, false, ""],
     },
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
@@ -63,6 +66,10 @@ function register(doc: RegisteredAgreement, uri: string, body: string | null = c
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce", "figaro-schedule", "figaro-acceptance-criteria"]);
+});
+
+it("the stubbed list answers under the SDK's agreement kind", () => {
+    expect(reads.agreementKind).toBe(AGREEMENT_KIND);
 });
 
 describe("fetchRegisteredAgreement — the binding by key, the document verified against it", () => {

@@ -66,9 +66,9 @@ no topology leaf.</p>
 <h3 class="tsd-anchor-link" id="provenance"><code class="tsd-tag">Optional</code><span>provenance</span><a href="#provenance" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">provenance</span><span class="tsd-signature-symbol">?:</span> <a href="index.AgreementProvenance.html" class="tsd-signature-type tsd-kind-interface">AgreementProvenance</a></div>
 <div class="tsd-comment tsd-typography"><p>Where this agreement came from at design time: the registered
-agreement (<code>agreementHash</code>, the <code>AgreementRegistry</code> key) the order's
+agreement (<code>agreementHash</code>, the agreement key in the list of keys) the order's
 entry binds, and the registered assembly (<code>processDesignHash</code>, the
-<code>ProcessRegistry</code> key) the entry sits in. Carried by the agreement
+the process design key in the list of keys) the entry sits in. Carried by the agreement
 FORMAT as one reserved leaf (<code>PROVENANCE_LEAF_KEY</code>), never by a
 clause. Checkout writes it from the entry the order instantiates; a
 design cannot carry it, since neither hash can appear inside the

@@ -34,7 +34,7 @@ function makeJsonResponse(body: unknown): Response {
     } as unknown as Response;
 }
 
-// The ProcessRegistry's anchored assembly hashes the surfacing rule
+// The list of keys' anchored assembly hashes the surfacing rule
 // cross-checks against (applied evenly across every projection).
 const ANCHORED_HASH = `0x${'a1'.repeat(32)}`;
 const ANCHORED = new Set([ANCHORED_HASH]);
@@ -253,7 +253,7 @@ describe('discoveryService', () => {
             },
         ]);
         // Parses fine as a profile — but binds nothing anchored in the
-        // ProcessRegistry, so this frontend does not surface it anywhere.
+        // the list of keys (process design kind), so this frontend does not surface it anywhere.
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
             subjectAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
             name: 'Unbound Seller',

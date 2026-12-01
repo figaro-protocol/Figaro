@@ -3,9 +3,9 @@
  *
  * A clause spec, a registered agreement and an assembly are fetched
  * from IPFS through whatever gateway the host configured, and the registries
- * anchor each one on chain: `ClauseRegistry` keys a clause by the hash of its
- * canonical spec without `block` (the clause key), `AgreementRegistry` keys a registered
- * agreement by `agreementHashOf` of its document, `ProcessRegistry` keys the
+ * anchor each one on chain: the clause key in the list of keyss a clause by the hash of its
+ * canonical spec without `block` (the clause key), the agreement key in the list of keyss a registered
+ * agreement by `agreementHashOf` of its document, the process design key in the list of keyss the
  * assembly by its assembly hash. A gateway can serve any bytes, so the
  * bytes are checked against the anchor before anything reads them, by the
  * SDK's `anchorClauseSpec`, `anchorRegisteredAgreement` and `anchorProcessDesign` —

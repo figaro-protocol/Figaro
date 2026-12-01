@@ -43,7 +43,7 @@ import {
 
 const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Assemblies", members: "Members" };
 // ONE role, plainly phrased: the wallet that registered the row — both
-// contracts spell it `registeredBy` (ClauseRegistry and ProcessRegistry,
+// contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
 // the same per-wallet role); the reader sees one expression.
 const SORT_LABEL: Record<(typeof REGISTRY_SORTS)[number], string> = { article: "Article", name: "Name", block: "Most recent", registeredBy: "Registered by" };
 const STAKE_LABEL: Record<(typeof STAKE_VIEWS)[number], string> = { live: "Live stake", withdrawn: "Stake withdrawn", all: "All" };
@@ -72,7 +72,7 @@ function mergeExplorerPatch(state: ExplorerQuery, patch: Partial<ExplorerQuery>)
 export function RegistryExplorer() {
     const [state, setState] = useUrlQueryState(parseExplorerQuery, serializeExplorerQuery, mergeExplorerPatch);
 
-    // ── The four registries, each through its own walletless reader ──
+    // ── The two registries, each through its own walletless reader ──
     // Each family is a `NetworkRead`: a failed read renders nothing for it.
     const { read: clausesRead } = useAllRegisteredClauses();
     const { version: specVersion } = useClauseSpecs();
@@ -316,7 +316,7 @@ function ClauseRows({ rows, state, onFacet }: { rows: Array<ExplorerRow & RowTex
     );
 }
 
-/** Registered agreements — one row per `AgreementRegistry` registration: its
+/** Registered agreements — one row per the list of keys (agreement kind) registration: its
  *  pinned document's name, its key, its designer of record, its stake state,
  *  the clauses it composes, and the pinned document checked against the key.
  *  Row ids are `agreement-<agreementHash>`. */

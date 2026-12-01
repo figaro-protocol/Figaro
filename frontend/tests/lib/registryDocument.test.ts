@@ -28,6 +28,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 
 const REGISTRY = "0x00000000000000000000000000000000000a9e01" as const;
+const KIND = `0x${"cd".repeat(32)}` as const;
 const KEY = `0x${"ab".repeat(32)}` as const;
 const BINDING = ["0x0000000000000000000000000000000000005e11", 7n, false, "ipfs://x"] as const;
 
@@ -35,13 +36,13 @@ describe("readRegistryBinding", () => {
     const clientFor = (result: unknown) => ({ readContract: async () => { if (result instanceof Error) throw result; return result; } }) as never;
 
     it("returns the bindings tuple of a bound key", async () => {
-        expect(await readRegistryBinding(REGISTRY, [] as never, KEY, clientFor(BINDING))).toEqual(BINDING);
+        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(BINDING))).toEqual(BINDING);
     });
 
     it("is null for an unbound key, a binding with no contentURI, and a failed read", async () => {
-        expect(await readRegistryBinding(REGISTRY, [] as never, KEY, clientFor(["0x0", 0n, false, ""]))).toBeNull();
-        expect(await readRegistryBinding(REGISTRY, [] as never, KEY, clientFor(["0x0", 7n, false, ""]))).toBeNull();
-        expect(await readRegistryBinding(REGISTRY, [] as never, KEY, clientFor(new Error("rpc down")))).toBeNull();
+        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(["0x0", 0n, false, ""]))).toBeNull();
+        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(["0x0", 7n, false, ""]))).toBeNull();
+        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(new Error("rpc down")))).toBeNull();
     });
 });
 

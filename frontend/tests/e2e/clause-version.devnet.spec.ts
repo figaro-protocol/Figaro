@@ -18,7 +18,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
-import { CLAUSE_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
 import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 
@@ -50,11 +50,11 @@ test.describe('clause lookalike (devnet)', () => {
         // write wins on a key, and the lookalike took nothing from the original.
         const config = readLocalDeploymentConfig();
         const pub = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const clauseRegistry = (process.env.NEXT_PUBLIC_CLAUSE_REGISTRY ?? config.clauseRegistry) as Hex;
+        const clauseRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         for (const key of [originalKey, lookalikeKey]) {
-            expect(await pub.readContract({
-                address: clauseRegistry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registered', args: [key],
-            }), `${key} is a live registration`).toBe(true);
+            expect((await pub.readContract({
+                address: clauseRegistry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, key],
+            }))[1], `${key} is a live registration`).toBeGreaterThan(0n);
         }
 
         await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });

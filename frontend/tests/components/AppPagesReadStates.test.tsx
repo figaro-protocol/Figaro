@@ -151,7 +151,7 @@ function setReads(c: ReadCase) {
     const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? ABSENT : c === "pending" ? PENDING : present(value));
     m.workspaceRead = read(null);
     m.listingsRead = read([]);
-    m.rewardsRead = read({ periods: [], memberLive: null, genesis: 1_900_000_000n, minter: { ceiling: 1n, openingCeiling: 1n, carry: 0n, finalizedThrough: 0, maxRelease: 1n, scheduledPeriods: 1 }, seller: null });
+    m.rewardsRead = read({ periods: [], memberLive: null, genesis: 1_900_000_000n, minter: { reserve: 1n, divisor: 32n, released: 0n, finalizedThrough: 0 }, seller: null });
     m.balanceRead = read(0n);
     m.decimals = c === "empty" ? 18 : undefined;
     m.ordersRead = read([]);

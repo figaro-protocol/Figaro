@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * populate-clauses.mjs — the ONE clause-population path for PRODUCTION / TESTNET /
- * MAINNET. Pre-populates ClauseRegistry + IPFS with the protocol's clause specs.
+ * MAINNET. Pre-populates the list of keys (clause kind) + IPFS with the protocol's clause specs.
  *
  * For each Layer-A clause spec in `clauses/*.json` (the canonical seed data,
  * the single origin pinned to IPFS and anchored on-chain):
  *   1. pin the spec's CANONICAL JSON bytes (`canonicalize`, `block` included)
  *      to IPFS (real CID), and
- *   2. `registerClause(clauseKey, contentURI)` on ClauseRegistry, where the
+ *   2. `register(CLAUSE_KIND, clauseKey, contentURI)` on the list of keys, where the
  *      clause key is keccak256 of the canonical bytes of the spec without its
  *      top-level `block` (`computeClauseKey`) — so any reader fetches the
  *      document from chain state alone and checks its spec against the key.
@@ -21,8 +21,8 @@
  * reference assembly is built over the agreements its agreements name
  * (`composeAuthoredProcessDesign`: the entry binds the named agreement's hash and carries
  * its own topology parents); every DISTINCT agreement is pinned and
- * registered once on AgreementRegistry (a key the registry already binds is
- * skipped), then the assembly is registered on ProcessRegistry.
+ * registered once on the list of keys under the agreement kind (a key the registry already binds is
+ * skipped), then the assembly is registered on the list of keys under the process design kind.
  *
  * No deploy script anchors a placeholder hash, and no clause spec ships bundled
  * in the frontend: `clauses/*.json` pinned to IPFS and anchored here is the only
@@ -31,7 +31,7 @@
  * Idempotent: a clause already on the registry is skipped (first-write-wins).
  *
  * Env (from frontend/.env.local unless overridden):
- *   NEXT_PUBLIC_CLAUSE_REGISTRY  — the ClauseRegistry address (required)
+ *   NEXT_PUBLIC_KEY_REGISTRY     — the list of keys' address (required)
  *   NEXT_PUBLIC_IPFS_API_URL     — Kubo API (default http://127.0.0.1:5001)
  *   RPC_URL                      — chain RPC (default http://127.0.0.1:8545)
  *   REGISTRAR_PRIVATE_KEY        — signer; defaults to anvil[0] on the devnet
@@ -57,8 +57,8 @@
  * role — a wallet registers only what it claims ownership of. The default
  * registrar is an EOA (REGISTRAR_PRIVATE_KEY). When the registrar is a
  * multisig VAULT — the DAO's vault for the genesis seed set (the endowment
- * rule: author-of-record is the literal registrar,
- * `RpgfMinter._isAuthor` reads `depositOf(...).registeredBy`) — set:
+ * rule: the registrant of record is the literal registrar, the
+ * `registeredBy` of the registry's `bindings(key)`) — set:
  *   REGISTRAR_VAULT    — the vault's address; it becomes msg.sender/registrar
  *                        via its approve/execute cycle, staking deposits from
  *                        its own ETH balance (fund it first). The vault is a
@@ -90,11 +90,9 @@
  * The vault confers no special role: any wallet — the founder's address, a
  * stranger's — is registrar of its own artifacts through the same registries.
  *
- * REFERENCE ASSEMBLIES ride the same invocation when all three are set:
- *   NEXT_PUBLIC_PROCESS_REGISTRY — the ProcessRegistry address
- *   NEXT_PUBLIC_AGREEMENT_REGISTRY — the AgreementRegistry address (each
- *                                   reference assembly's agreements register
- *                                   there first)
+ * REFERENCE ASSEMBLIES ride the same invocation when the token is set: each
+ * reference assembly's agreements register in the list of keys under the
+ * agreement kind first, then the assembly under the process design kind.
  *   ASSEMBLY_TOKEN_ADDRESS        — the deployment's token, filled into the
  *                                   denomination pin a written reference
  *                                   leaves unfilled (Sepolia: USDC)
@@ -147,7 +145,7 @@ import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 // compiled dist resolves from plain node ESM): the registry ABI, the clause
 // key, and the canonical-JSON convention. Nothing is re-implemented here.
 import {
-    CLAUSE_REGISTRY_ABI, PROCESS_REGISTRY_ABI, AGREEMENT_REGISTRY_ABI, computeClauseKey, canonicalize,
+    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey, canonicalize,
     processDesignHashOf, deriveProcessDesignSlug, parseProjectionHints,
     processDesignComposedClauseKeys, resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign,
     agreementHashOf, fillDeployTimeCurrency, deployTimeCurrencyOf,
@@ -155,7 +153,7 @@ import {
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Canonical Layer-A specs / ClauseRegistry seed data — the single origin,
+// Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
 // pinned to IPFS and anchored on-chain. Nothing bundles a copy.
 export const CLAUSES_DIR = path.resolve(__dirname, '../../clauses');
 /** The authored agreements (`agreements/*.json`, clause names with the
@@ -164,7 +162,7 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
 
 /** The reference assemblies — the user-onboarding set, `clauses/`' sibling:
  *  authored assemblies whose agreements' agreements register on
- *  AgreementRegistry and whose assemblies anchor on ProcessRegistry at
+ *  the list of keys (agreement kind) and whose assemblies anchor on the list of keys under the process design kind at
  *  populate time (affixed documents in `assemblies/documents/`). */
 export const ASSEMBLIES_DIR = path.resolve(__dirname, '../../assemblies');
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
@@ -734,7 +732,7 @@ export function readDeploymentRecordEnv() {
  * The authored clauses a founder's Ledger run leaves out: those the chain's
  * registration plan (`registrations` of `deployments/<chainId>.expected.json`)
  * gives a wallet other than its default. A first registration is permanent
- * (`ClauseRegistry`, `AlreadyRegistered`), so with no expectations file, or
+ * (the list of keys' `AlreadyRegistered`), so with no expectations file, or
  * one with no `registrations`, this throws before any transaction: a run
  * with no plan would register every clause under the founder's wallet.
  * @param expected the parsed expectations file, or undefined when none exists
@@ -762,9 +760,10 @@ export async function populateClauses({ publicClient, walletClient, account, reg
         // SEED_ASSEMBLIES / SEED_CLAUSES: only the selected clauses.
         if (only && !only.has(clauseKey)) continue;
         const label = `${spec.clauseId} v${spec.version}`;
-        if (await publicClient.readContract({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registered', args: [clauseKey],
-        })) {
+        const [, registeredAt] = await publicClient.readContract({
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, clauseKey],
+        });
+        if (registeredAt > 0n) {
             log(`  · ${label} — already registered, skipped`);
             continue;
         }
@@ -784,7 +783,7 @@ export async function populateClauses({ publicClient, walletClient, account, reg
         // here with arithmetic, not mid-run with a revert. Only UNREGISTERED
         // clauses cost a deposit.
         const deposit = await publicClient.readContract({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         });
         const balance = await publicClient.getBalance({ address: vault });
         const need = deposit * BigInt(pending.length);
@@ -804,7 +803,7 @@ export async function populateClauses({ publicClient, walletClient, account, reg
         // registry's deposit, reclaimable via withdrawDeposit (which
         // de-surfaces the clause).
         const deposit = await publicClient.readContract({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         });
         // No reward tag: the 600M reward is UNIFORM — the
         // registry stores no incentive input. The only classification a clause
@@ -819,9 +818,9 @@ export async function populateClauses({ publicClient, walletClient, account, reg
                 to: registry,
                 value: deposit,
                 data: encodeFunctionData({
-                    abi: CLAUSE_REGISTRY_ABI,
-                    functionName: 'registerClause',
-                    args: [clauseKey, contentURI],
+                    abi: KEY_REGISTRY_ABI,
+                    functionName: 'register',
+                    args: [CLAUSE_KIND, clauseKey, contentURI],
                 }),
                 nonce: BigInt(clauseKey),
                 log,
@@ -830,17 +829,17 @@ export async function populateClauses({ publicClient, walletClient, account, reg
             await publicClient.simulateContract({
                 account: account.address,
                 address: registry,
-                abi: CLAUSE_REGISTRY_ABI,
-                functionName: 'registerClause',
-                args: [clauseKey, contentURI],
+                abi: KEY_REGISTRY_ABI,
+                functionName: 'register',
+                args: [CLAUSE_KIND, clauseKey, contentURI],
                 value: deposit,
             });
             // Write through the client's own shape (never the simulated
             // request — it carries a JSON-RPC account and needs the node to
             // hold the key; the devnet's unlocked accounts masked this).
             const hash = await walletClient.writeContract({
-                address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registerClause',
-                args: [clauseKey, contentURI], value: deposit,
+                address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
+                args: [CLAUSE_KIND, clauseKey, contentURI], value: deposit,
             });
             await publicClient.waitForTransactionReceipt({ hash });
         }
@@ -852,14 +851,14 @@ export async function populateClauses({ publicClient, walletClient, account, reg
 
 // ── Reference assemblies (`assemblies/*.json`, `clauses/`' sibling) ─────────
 
-/** Register one agreement on AgreementRegistry (idempotent — the
+/** Register one agreement on the list of keys under the agreement kind (idempotent — the
  *  key is content-derived, first-write-wins: a key the registry already
  *  binds is skipped). The pinned document carries the editorial `name` beside
  *  the keyed clauses. In vault mode the multisig is msg.sender, so the DAO is
  *  the agreement's designer of record. */
 export async function registerAgreement({ publicClient, walletClient, account, registry, ipfsApiUrl, agreementHash, document, vault, ownerClients, log = console.log }) {
     const [, registeredAt] = await publicClient.readContract({
-        address: registry, abi: AGREEMENT_REGISTRY_ABI, functionName: 'bindings', args: [agreementHash],
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
     });
     if (registeredAt !== 0n && registeredAt !== 0) {
         log(`    · agreement ${agreementHash} — already registered, skipped`);
@@ -867,26 +866,26 @@ export async function registerAgreement({ publicClient, walletClient, account, r
     }
     const contentURI = await pinJSON(ipfsApiUrl, canonicalize(document));
     const deposit = await publicClient.readContract({
-        address: registry, abi: AGREEMENT_REGISTRY_ABI, functionName: 'registrationDeposit',
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
     });
     if (vault) {
         await vaultExecute({
             publicClient, vault, ownerClients,
             to: registry,
             value: deposit,
-            data: encodeFunctionData({ abi: AGREEMENT_REGISTRY_ABI, functionName: 'registerAgreement', args: [agreementHash, contentURI] }),
+            data: encodeFunctionData({ abi: KEY_REGISTRY_ABI, functionName: 'register', args: [AGREEMENT_KIND, agreementHash, contentURI] }),
             // Nonce = the agreement hash: unique per agreement, deterministic across re-runs.
             nonce: BigInt(agreementHash),
             log,
         });
     } else {
         await publicClient.simulateContract({
-            account: account.address, address: registry, abi: AGREEMENT_REGISTRY_ABI,
-            functionName: 'registerAgreement', args: [agreementHash, contentURI], value: deposit,
+            account: account.address, address: registry, abi: KEY_REGISTRY_ABI,
+            functionName: 'register', args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
         });
         const hash = await walletClient.writeContract({
-            address: registry, abi: AGREEMENT_REGISTRY_ABI, functionName: 'registerAgreement',
-            args: [agreementHash, contentURI], value: deposit,
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
+            args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
         });
         await publicClient.waitForTransactionReceipt({ hash });
     }
@@ -931,7 +930,7 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
     // works on devnet's short chain but exceeds every public provider's
     // getLogs range cap on a real network (as the Sepolia fork shows).
     const [, registeredAt] = await publicClient.readContract({
-        address: registry, abi: PROCESS_REGISTRY_ABI, functionName: 'bindings', args: [processDesignHash],
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [PROCESS_DESIGN_KIND, processDesignHash],
     });
     if (registeredAt !== 0n && registeredAt !== 0) {
         log(`  · ${slug} — already anchored, skipped`);
@@ -940,7 +939,7 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
 
     const contentURI = await pinJSON(ipfsApiUrl, canonicalize(assembly));
     const deposit = await publicClient.readContract({
-        address: registry, abi: PROCESS_REGISTRY_ABI, functionName: 'registrationDeposit',
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
     });
     if (vault) {
         // Nonce = the processDesignHash itself: unique per assembly,
@@ -950,21 +949,21 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
             to: registry,
             value: deposit,
             data: encodeFunctionData({
-                abi: PROCESS_REGISTRY_ABI,
-                functionName: 'registerProcess',
-                args: [processDesignHash, contentURI],
+                abi: KEY_REGISTRY_ABI,
+                functionName: 'register',
+                args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI],
             }),
             nonce: BigInt(processDesignHash),
             log,
         });
     } else {
         await publicClient.simulateContract({
-            account: account.address, address: registry, abi: PROCESS_REGISTRY_ABI,
-            functionName: 'registerProcess', args: [processDesignHash, contentURI], value: deposit,
+            account: account.address, address: registry, abi: KEY_REGISTRY_ABI,
+            functionName: 'register', args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI], value: deposit,
         });
         const hash = await walletClient.writeContract({
-            address: registry, abi: PROCESS_REGISTRY_ABI, functionName: 'registerProcess',
-            args: [processDesignHash, contentURI], value: deposit,
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
+            args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI], value: deposit,
         });
         await publicClient.waitForTransactionReceipt({ hash });
     }
@@ -1009,9 +1008,9 @@ export async function populateReferenceAssemblies({ publicClient, walletClient, 
 
 async function main() {
     const env = readEnvLocal();
-    const registry = process.env.NEXT_PUBLIC_CLAUSE_REGISTRY ?? env.NEXT_PUBLIC_CLAUSE_REGISTRY;
+    const registry = process.env.NEXT_PUBLIC_KEY_REGISTRY ?? env.NEXT_PUBLIC_KEY_REGISTRY;
     const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    if (!registry) throw new Error('NEXT_PUBLIC_CLAUSE_REGISTRY missing — deploy the contracts first.');
+    if (!registry) throw new Error('NEXT_PUBLIC_KEY_REGISTRY missing — deploy the contracts first.');
 
     const chain = await resolveChain();
     const publicClient = createPublicClient({ chain, transport: http(RPC_URL) });
@@ -1105,7 +1104,7 @@ async function main() {
         throw new Error(`SEED_LIMIT must be a non-negative integer, got "${process.env.SEED_LIMIT}"`);
     }
 
-    console.log(`Populating clauses → ClauseRegistry ${registry} (chain ${chain.id})`);
+    console.log(`Populating clauses → the list of keys ${registry} (chain ${chain.id})`);
     console.log(vault ? `  registrar (vault) ${vault}` : `  registrar ${account.address}`);
     console.log(`  IPFS      ${pinService() ? `pin service (${pinService().api})` : ipfsApiUrl}\n`);
     const n = await populateClauses({ publicClient, walletClient, account, registry, ipfsApiUrl, vault, ownerClients, limit: seedLimit, only: onlyClauses });
@@ -1114,21 +1113,17 @@ async function main() {
     // Reference assemblies ride the same invocation when the registry and the
     // denomination fill are both provided (testnet/mainnet: Sepolia USDC;
     // devnet's populate-test-data passes its mock instead). An assembly's
-    // agreements register on AgreementRegistry before the assembly anchors.
-    const processRegistry = process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? env.NEXT_PUBLIC_PROCESS_REGISTRY;
-    const agreementRegistry = process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY ?? env.NEXT_PUBLIC_AGREEMENT_REGISTRY;
+    // agreements register under the agreement kind before the assembly anchors
+    // under the process design kind, in the same list of keys.
     const assemblyToken = process.env.ASSEMBLY_TOKEN_ADDRESS;
-    if (processRegistry && assemblyToken && !agreementRegistry) {
-        throw new Error('NEXT_PUBLIC_PROCESS_REGISTRY is set but NEXT_PUBLIC_AGREEMENT_REGISTRY is not — a reference assembly\'s agreements register before it');
-    }
-    if (processRegistry && assemblyToken) {
+    if (assemblyToken) {
         const remaining = seedLimit === undefined ? undefined : Math.max(0, seedLimit - n);
         if (remaining === 0) {
             console.log(`\nSEED_LIMIT ${seedLimit} exhausted by clauses — reference assemblies deferred to a later run.`);
         } else {
-            console.log(`\nPopulating reference assemblies → ProcessRegistry ${processRegistry} (token ${assemblyToken})`);
+            console.log(`\nPopulating reference assemblies → the list of keys ${registry} (token ${assemblyToken})`);
             const a = await populateReferenceAssemblies({
-                publicClient, walletClient, account, registry: processRegistry, agreementRegistry, ipfsApiUrl,
+                publicClient, walletClient, account, registry, agreementRegistry: registry, ipfsApiUrl,
                 tokenAddress: assemblyToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyAssemblies,
             });
             console.log(`Done — ${a} reference assembly(ies) newly anchored.`);

@@ -1,7 +1,7 @@
 /**
  * Generic, spec-driven content encoder. ONE encoder drives EVERY clause:
  * a new clause plugs in by declaring its spec (`clauses/<id>.json`, anchored
- * on `ClauseRegistry`) — no encoder code, and no per-clause types, live here.
+ * on the list of keys under the clause kind) — no encoder code, and no per-clause types, live here.
  * The encoder has zero prior knowledge of any clause; it reads the parsed
  * `ClauseSpec` at runtime and applies the canonical ABI mapping:
  *

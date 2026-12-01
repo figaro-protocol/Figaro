@@ -23,13 +23,11 @@ import { pageRecord } from "@/lib/shared/chains";
 
 // fingerprint-fields:start
 const OPERATIVE_FIELDS = [
-    "agreementRegistry",
-    "processRegistry",
     "attestationCoordinator",
     "batchVerifier",
-    "clauseRegistry",
     "figaroCore",
     "florinToken",
+    "keyRegistry",
     "membersRegistry",
     "multisender",
     "permit2",

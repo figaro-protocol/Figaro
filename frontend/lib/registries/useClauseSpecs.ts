@@ -3,7 +3,7 @@
 /**
  * useClauseSpecs — warms the clause-spec cache from chain → IPFS.
  *
- * Reads every `ClauseRegistered` event (`useAllRegisteredClauses`) and fetches
+ * Reads every `Registered` event (`useAllRegisteredClauses`) and fetches
  * each clause's spec from its on-chain `contentURI` into the module cache
  * (`loadClauseSpec`). Once `loaded` is true, the synchronous reads in
  * `clauseSpecSource` (getClauseSpec /

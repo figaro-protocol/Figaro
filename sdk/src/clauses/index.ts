@@ -3,7 +3,7 @@
  *
  * The single off-chain source of truth for clause-content validation and ABI
  * encoding. Fully generic: it parses the spec JSON (fetched from
- * `ClauseRegistry` → IPFS at runtime) and applies the same rules to ANY
+ * the list of keys (clause kind) → IPFS at runtime) and applies the same rules to ANY
  * clause — no clause is known to this module, nothing is bundled. The chain
  * does not validate content; well-formedness is this layer's job (honest
  * authors) plus a read-time concern (downstream forums reject garbage).
@@ -95,5 +95,5 @@ export {
     decodeContentFromSpec,
 } from "./encode.js";
 
-// Clause specs are NOT bundled — they live in ClauseRegistry (→ IPFS) and are
+// Clause specs are NOT bundled — they live in the list of keys under the clause kind (→ IPFS) and are
 // fetched at runtime. There is no embedded catalog.

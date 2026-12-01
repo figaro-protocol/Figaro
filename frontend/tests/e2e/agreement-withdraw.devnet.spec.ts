@@ -7,11 +7,11 @@
  * the deposit.
  *
  * ONE spec, registeredBy-driven, in the shape of assembly-withdraw: publish
- * (staked intent) → reclaim + exact refund. `AgreementRegistry.withdrawDeposit`
+ * (staked intent) → reclaim + exact refund. The list of keys' `withdrawDeposit`
  * is once-only per PERMANENT binding, so nothing survives for a runtime spec.
  *
  * Fresh binding per run — the probeAssembly nonce. An agreement's identity is
- * its composition (`AgreementRegistry`'s notice: the merkle root over one leaf
+ * its composition (the list of keys' notice: the merkle root over one leaf
  * per composed clause; editorial prose is excluded), so a nonce in the NAME
  * alone would hash to the same agreementHash and the second run would revert
  * `AgreementAlreadyRegistered`. The nonce therefore goes into a per-run probe
@@ -68,7 +68,7 @@ import {
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
-import { AGREEMENT_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
@@ -89,7 +89,7 @@ const GATE_DESIGNER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.
 const GATE_SELLER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:seller'));
 const GATE_BUYER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:buyer'));
 
-test.describe('AgreementRegistry withdraw — the designer reclaims an agreement stake (devnet)', () => {
+test.describe('The list of keys (agreement kind) withdraw — the designer reclaims an agreement stake (devnet)', () => {
     test.setTimeout(240_000);
 
     test('designer registers an agreement from the drawer, reclaims it on the designer landing; registry refunds exactly the deposit', async ({ page }) => {
@@ -97,11 +97,11 @@ test.describe('AgreementRegistry withdraw — the designer reclaims an agreement
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const registry = (process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY ?? config.agreementRegistry) as Hex;
-        expect(registry, 'the AgreementRegistry address is configured').toBeTruthy();
+        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
+        expect(registry, 'the list of keys (agreement kind) address is configured').toBeTruthy();
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const deposit = await publicClient.readContract({
-            address: registry, abi: AGREEMENT_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         }) as bigint;
 
         // ── PROBE CLAUSE: the per-run nonce lives in a fresh clause spec, so
@@ -156,14 +156,14 @@ test.describe('AgreementRegistry withdraw — the designer reclaims an agreement
         const drawerHash = (await boundHash.getAttribute('title')) as Hex;
         expect(drawerHash, 'the bound key is a full agreementHash').toMatch(/^0x[0-9a-fA-F]{64}$/);
 
-        // The chain fact: exactly one AgreementRegistered by the designer since
+        // The chain fact: exactly one Registered by the designer since
         // the pre-click head (pattern 17), keyed by the drawer's hash.
         const registeredEvents = await publicClient.getContractEvents({
-            address: registry, abi: AGREEMENT_REGISTRY_ABI, eventName: 'AgreementRegistered',
-            args: { registeredBy: DESIGNER }, fromBlock: registerFrom + 1n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
+            args: { kind: AGREEMENT_KIND, registeredBy: DESIGNER }, fromBlock: registerFrom + 1n,
         });
-        expect(registeredEvents, 'exactly one AgreementRegistered for this run').toHaveLength(1);
-        const agreementHash = registeredEvents[0].args.agreementHash as Hex;
+        expect(registeredEvents, 'exactly one Registered for this run').toHaveLength(1);
+        const agreementHash = registeredEvents[0].args.key as Hex;
         expect(agreementHash.toLowerCase(), 'the registered key is the one the drawer bound').toBe(drawerHash.toLowerCase());
         const binding = await readAgreementBinding(agreementHash);
         expect(binding?.registeredBy.toLowerCase(), 'the binding names the designer of record').toBe(DESIGNER.toLowerCase());
@@ -246,8 +246,8 @@ test.describe('AgreementRegistry withdraw — the designer reclaims an agreement
         // The event, from strictly after the pre-click head (pattern 17), keyed
         // by THIS run's agreementHash.
         const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: AGREEMENT_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { agreementHash }, fromBlock: withdrawFrom + 1n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
+            args: { kind: AGREEMENT_KIND, key: agreementHash }, fromBlock: withdrawFrom + 1n,
         });
         expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
         expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(DESIGNER.toLowerCase());
@@ -298,7 +298,7 @@ test.describe('AgreementRegistry withdraw — the designer reclaims an agreement
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const agreementRegistry = (process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY ?? config.agreementRegistry) as Hex;
+        const agreementRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         const designer = privateKeyToAccount(GATE_DESIGNER_KEY);
@@ -317,11 +317,11 @@ test.describe('AgreementRegistry withdraw — the designer reclaims an agreement
         const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page);
 
         const registered = await publicClient.getContractEvents({
-            address: agreementRegistry, abi: AGREEMENT_REGISTRY_ABI, eventName: 'AgreementRegistered',
-            args: { registeredBy: designer.address }, fromBlock: publishFrom + 1n,
+            address: agreementRegistry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
+            args: { kind: AGREEMENT_KIND, registeredBy: designer.address }, fromBlock: publishFrom + 1n,
         });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
-        const agreementHash = registered[0].args.agreementHash as Hex;
+        const agreementHash = registered[0].args.key as Hex;
         const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
         expect(anchored, 'the published assembly hydrates from chain → IPFS').toBeTruthy();
         expect(

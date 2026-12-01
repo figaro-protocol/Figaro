@@ -2,7 +2,7 @@
  * Clause-spec source — the in-memory cache of clause specs, fed ONLY from
  * chain → IPFS.
  *
- * The on-chain `ClauseRegistry.ClauseRegistered` event carries the clause KEY
+ * The on-chain the list of keys' `Registered` event carries the clause KEY
  * — `keccak256` of the canonical bytes of the spec without its top-level
  * `block` — and a `contentURI` (IPFS) locator. `loadClauseSpec(clauseKey, uri)`
  * fetches the bytes at that locator, parses them, checks that the spec without

@@ -138,7 +138,7 @@ export interface DesignSnapshot {
      *  per-order `clauses`; the build strips general values regardless. */
     clausesByOrderId?: Record<string, Record<string, Record<string, unknown>>>;
     /** Per-order REGISTERED agreement — keyed by order id, the
-     *  `AgreementRegistry` key the agreement binds as is. An order named
+     *  the agreement key in the list of keys the agreement binds as is. An order named
      *  here composes no clauses of its own (`clausesByOrderId`); the build
      *  refuses an agreement that does both. */
     registeredByOrderId?: Record<string, `0x${string}`>;

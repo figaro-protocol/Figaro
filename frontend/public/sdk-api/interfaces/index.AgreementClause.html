@@ -13,7 +13,7 @@
 <h1>Interface AgreementClause</h1></div>
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>A single clause in the agreement. The clause key identifies the vocabulary
-(registered in ClauseRegistry); data is the clause content per that clause.</p>
+(registered in the list of keys under the clause kind); data is the clause content per that clause.</p>
 <p>A clause is one of two forms, and the merkle leaf is identical either way
 (<code>computeClauseLeaf</code> needs only the data FINGERPRINT):</p>
 <ul>
@@ -47,7 +47,7 @@ Exactly one of <code>data</code> / <code>dataHash</code> is set.</li>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="clause"><span>clause</span><a href="#clause" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">clause</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span></div>
-<div class="tsd-comment tsd-typography"><p>The clause KEY — the 32-byte hex identity <code>ClauseRegistry</code> registers,
+<div class="tsd-comment tsd-typography"><p>The clause KEY — the 32-byte hex identity the list of keys (clause kind) registers,
 <code>keccak256</code> of the canonical spec without <code>block</code> (<code>computeClauseKey</code>).
 Never a name: a spec's <code>clauseId</code> and <code>version</code> are its own
 presentation fields, read from the spec the key resolves to.</p>
