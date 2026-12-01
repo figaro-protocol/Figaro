@@ -9,17 +9,17 @@ import { WholeStripFrame } from "@/components/figures/WholeStripFigure";
 export const metadata: Metadata = withOg({
     title: "Figaro",
     description:
-        "Every network collects rent from the people who depend on it. Figaro is a decentralized, permissionless protocol: nobody owns it, so nobody collects rent. Anyone can build an economy of their own on it; nobody stands in the middle, you keep what you earn, and your data is private and yours to sell. Each party locks a bond before the trade, so keeping your word is the better move, and the cost is gas.",
+        "Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Signed terms, one closing that pays every seller at once, and a bond each side locks before the work together make keeping your word the better move. The cost is gas.",
 });
 
 // THE HOME PAGE, told top-down, with the three doors after each stage so a reader can leave
-// or read on. The page tells what Figaro is and gives before how it is safe: readers repeat
-// whatever mechanism comes first, so the bond comes last. The first screen is what sticks,
-// four moves a stranger can repeat: the problem (every network collects rent from the people
-// who depend on it, and the protests on those same networks), what Figaro is and gives (a
-// decentralized, permissionless protocol of general purpose anyone builds an economy on;
-// nobody in the middle; you keep what you earn; your data private and yours to sell; the
-// cost is gas), the builder's paragraph and the proof sentence; then the doors. Next, the
+// or read on. The first screen is what sticks: what Figaro is in one sentence; what changes
+// for the reader, told as causes (today you join something someone else runs, and why;
+// Figaro removes the reason for the middle); the three things at the root, as equals and
+// none alone (the terms, the one closing, the bond last); what each side locks, with one
+// figure and the buyer who never closes; the builder's paragraph and the proof sentence;
+// then the doors. Readers repeat whatever stands at the root, so no one mechanism stands
+// there alone, and the top is told in sentences, never as a table. Next, the
 // problem whole (power, trust and the protests, the line from left to right and the
 // alternative people disagree on, the infrastructures people depend on, the platforms and
 // the AI build-out, with "the way we read it" marking the reading) and a fix (the lineage
@@ -128,10 +128,19 @@ export default function Home() {
         <>
             <MarketingHero
                 title="My word is my bond"
-                lead="Every network collects rent from the people who depend on it, and you depend on many: the railroads and the highways, the power grid, the airlines, the exchanges and the asset managers, ride hailing, subscriptions, and now the cloud. Rent is where the money is. From the Arab Spring to the streets of the West, people have organized against it on those same networks."
+                lead="Figaro is a decentralized, permissionless protocol of general purpose, as TCP/IP is, on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them, and anyone can build an economy of their own on it."
             >
                 <p className="mt-6 text-base text-ink-body leading-relaxed max-w-2xl">
-                    Figaro is a decentralized, permissionless protocol: nobody owns it, so nobody collects rent. It is of general purpose, as TCP/IP is: anyone can build an economy of their own on it, a market, a cooperative or a mutual-aid group, whatever its politics, and anyone can trade through it. Nobody stands in the middle and nobody takes a cut: you keep what you earn, and your data stays private and is yours to sell. The cost is gas.
+                    Today, working with strangers needs someone in the middle, because nothing makes a stranger keep their word before the work is done. So you join something someone else runs: an employer, a platform, a marketplace. Because they run it, they set the rules, take a cut, keep the data your work produces, and can shut you out. When something goes wrong, someone in authority sorts it out afterwards, if you can reach them.
+                </p>
+                <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
+                    Figaro removes the reason for the middle. Three things do the work someone in the middle does today, and none of them does it alone. The terms, written and signed before the work by the buyer and each seller, give the work its direction and say what each person owes. One closing pays every seller at once, so nobody is paid until everybody is, and every seller has a reason to see every other seller finish. And a bond, tokens each side locks before the work, lines people up, each seller standing behind the work done before it. Together they make keeping your word the better move, so nobody has to stand between you and a stranger.
+                </p>
+                <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
+                    Because nobody has to, a community can write its own rules once and publish them as processes, for a market, a cooperative or a mutual-aid group, whatever its politics, and anyone can use them, anywhere, with nobody running them. Because nobody runs them, nobody takes a cut or keeps your data, and nobody can refuse you the rules. So you keep what others hold for you today: whom you work with and on what terms; what you are paid in, including your community&rsquo;s own token; and your data, which becomes your evidence, your books and your filings, and is yours to sell, on the terms you signed. And because the promise is made good before the work, a problem can be put right before the buyer closes, while every bond stays locked; an arbitration forum or a court can still rule on the trade&rsquo;s evidence while it stays open.
+                </p>
+                <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
+                    Each side locks twice the value of what changes hands: for a job worth 100, the buyer locks 200 and the seller locks 200, and a later seller locks more, because it stands behind all the work done before it. Only the buyer closes, once, for everyone: each seller is paid and its bond is refunded, and the buyer&rsquo;s bond is refunded less what it paid. A buyer who takes the work and never closes leaves its own 200 locked, where closing would have cost it 100.
                 </p>
                 <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
                     Build on it. Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and you are rewarded by how much they are used. Whoever trades on them keeps what they earn and the data they produce.
@@ -146,6 +155,9 @@ export default function Home() {
                 <div className="border-t border-default pt-10">
                     <h2 className="text-heading-h2 text-ink-heading mb-5">The problem</h2>
                     <p className="text-base text-ink-body leading-relaxed">
+                        Every network collects rent from the people who depend on it, and you depend on many: the railroads and the highways, the power grid, the airlines, the exchanges and the asset managers, ride hailing, subscriptions, and now the cloud. Rent is where the money is. From the Arab Spring to the streets of the West, people have organized against it on those same networks.
+                    </p>
+                    <p className="mt-4 text-base text-ink-body leading-relaxed">
                         Whoever runs the institutions you depend on holds the power to influence outcomes in your life. Fewer people trust them each year, and the protests that social media organized in the Arab Spring now fill the streets from Indonesia to France. Whether you want the state&rsquo;s institution in the middle or the market&rsquo;s, you have had to pick a side on one line from left to right. Many want an alternative and do not agree on what it is: some will not accept anyone in the middle, and some will not accept a market in data, in dispute resolution, in infrastructure. On Figaro, that choice is written into the terms of each trade, and you make it every time you trade.
                     </p>
                     <p className="mt-4 text-base text-ink-body leading-relaxed">
@@ -159,7 +171,7 @@ export default function Home() {
                         Bitcoin was the first economic system whose rules are all public, so anyone can read them: several markets held together with no central operator. Ethereum made such systems easier to build. Figaro inherits the security of the chain it runs on and gives anyone a primitive to build and use economic systems of their own.
                     </p>
                     <p className="mt-4 text-base text-ink-body leading-relaxed">
-                        Figaro is a fix, not the fix. It is transparent, verifiable, permissionless infrastructure running on a decentralized blockchain, and it secures the two assets the networks have always taken from you: what you earn, and the data you produce. It does this by making a promise good before the trade.
+                        Figaro is a fix, not the fix: nobody owns it, so nobody collects rent. It is transparent, verifiable, permissionless infrastructure running on a decentralized blockchain, and it secures the two assets the networks have always taken from you: what you earn, and the data you produce. It does this by making a promise good before the trade.
                     </p>
                     <p className="mt-4 text-base text-ink-body leading-relaxed">
                         No one in the middle holds power over the outcome. The smart contracts run on any EVM-compatible blockchain and take nothing from a trade: the chain computes the bonds, the payments and the refunds, and what the terms are, whom to trade with and when to close are each a party&rsquo;s decision. It brings the cost of the party in the middle down to the cost of gas, plus the time value of the tokens locked while the trade is open.
@@ -234,7 +246,7 @@ export default function Home() {
                         .
                     </p>
                     <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
-                        Nobody is paid until everyone is, so the sellers finish together with no boss in charge, and the reason a firm needed one goes with it. If the buyer never closes, every bond stays locked, the buyer&rsquo;s own included, and an arbitration forum or a court can rule on the trade&rsquo;s data while it stays open. A stall is what the second mechanism is for: a seller that stalls holds up every other seller&rsquo;s payment and its own bond, and the buyer&rsquo;s bond stays locked until the buyer closes, so the other sellers press the one that stalls, the buyer wants the trade closed, and the stall is put right before the close. That pressure, from every side at once, is why no clock is needed.{" "}
+                        Nobody is paid until everyone is, so the sellers finish together with no boss in charge, and the reason a firm needed one goes with it. A stall is what the second mechanism is for: a seller that stalls holds up every other seller&rsquo;s payment and its own bond, and the buyer&rsquo;s bond stays locked until the buyer closes, so the other sellers press the one that stalls, the buyer wants the trade closed, and the stall is put right before the close. That pressure, from every side at once, is why no clock is needed.{" "}
                         <Link href="/kernel" className="text-ink-heading font-medium italic hover:underline">
                             Why, once the work is delivered, closing is the buyer&apos;s better move and delivering each seller&apos;s.
                         </Link>{" "}
