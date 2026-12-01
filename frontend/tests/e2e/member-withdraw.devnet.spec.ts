@@ -155,7 +155,16 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
 
         await expect
             .poll(async () => (await client.getBalance({ address: registry })).toString(), { timeout: 30000 })
-            .toBe((registryBefore - deposit).toString());
+            // `withdraw` pays the whole pending sum: this request's stake and
+            // any a crashed earlier run left unclaimed.
+            .toBe((registryBefore - pendingBefore - deposit).toString());
+        expect(
+            (await client.readContract({
+                address: registry, abi: MEMBERS_REGISTRY_ABI,
+                functionName: 'pendingDeposit', args: [SELLER_ADDR as Hex],
+            })) as bigint,
+            'nothing stays pending after the reclaim',
+        ).toBe(0n);
 
         // Continue refetches; with nothing owed, the wallet goes to the wizard.
         await reclaimReceipt.getByRole('button', { name: /^Continue$/ }).click();

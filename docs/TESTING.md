@@ -962,8 +962,8 @@ select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
   (`query-param-none`), and with a subject: a process id is the newest the
   chain's `OrderCommitted` logs name, and that visit must show the subject's
   heading and content; a wallet or a slug is a fixture whose visit is not
-  judged by content; with no process on the chain the visit with a subject is
-  reported as skipped, never as a pass. On every page, a <main> that holds a
+  judged by content; with no process on the chain the visit with a subject
+  cannot be made, and the crawl fails. On every page, a <main> that holds a
   connect prompt (`WalletGate`, marked `data-wallet-gate`, or a bare connect
   control) and nothing readable beside it, headings aside, fails the crawl as
   wallet-as-login; a self-check runs the same check on fixture pages, one
@@ -1167,8 +1167,13 @@ out-of-band). A handful of specs define the PATTERNS the rest follow:
 - `agreement-compose` — composing from registered agreements: one agreement
   binds a registered agreement as is, another composes a new one, publish
   registers the new agreement before the process design, checkout runs, and the
-  resolved process is attributed to its process design (`ProcessAttributed`) and each
-  seller counted or deferred for seasoning (`UsageRecorded`), each read from the chain. Its Vitest
+  resolved process is attributed to its process design (`ProcessAttributed`). The
+  counter's gates are read out of band for each seller (`usageGates` in
+  `devnet-helpers.ts`), and the `UsageRecorded` events must name exactly the
+  sellers those gates admit, with `tallyOf` rising by that number: at once,
+  none (the design is not seasoned); after the spec moves the chain's clock
+  past the seasoning time, the root seller, while a sub-order seller staked
+  after the jump is refused `SellerNotSeasoned`. Its Vitest
   twin is `frontend/tests/lib/agreementRegistryHydration.test.ts` (a composed
   agreement hydrates only when its recomputed key matches; anything else is
   absence).
