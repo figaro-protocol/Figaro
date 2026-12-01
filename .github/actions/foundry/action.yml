@@ -1,9 +1,40 @@
 name: Install Foundry
 description: Installs the one Foundry release every workflow uses.
+# The install downloads the release's files from GitHub, and that download
+# fails now and then for a reason outside this repository. One failed download
+# then failed the whole job before any test ran. So the install is tried up to
+# three times, with a pause before each new try, and the job fails only when
+# the third try fails. The release and the action's commit are the same in
+# all three tries.
 runs:
     using: composite
     steps:
         - name: Install Foundry
+          id: first
+          continue-on-error: true
           uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
           with:
               version: v1.5.1
+        - name: Pause before the second try
+          if: steps.first.outcome == 'failure'
+          shell: bash
+          run: sleep 20
+        - name: Install Foundry (second try)
+          id: second
+          if: steps.first.outcome == 'failure'
+          continue-on-error: true
+          uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
+          with:
+              version: v1.5.1
+        - name: Pause before the third try
+          if: steps.second.outcome == 'failure'
+          shell: bash
+          run: sleep 60
+        - name: Install Foundry (third try)
+          if: steps.second.outcome == 'failure'
+          uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
+          with:
+              version: v1.5.1
+        - name: Confirm the installed release
+          shell: bash
+          run: forge --version
