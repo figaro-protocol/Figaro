@@ -2,14 +2,14 @@
 # test-echidna.sh — Reproducible Echidna property-based fuzzing.
 #
 # Runs two harnesses:
-#   1. FigaroCore (src/echidna/EchidnaFuzzer.sol) — 7 invariants
+#   1. FigaroCore (src/echidna/EchidnaFuzzer.sol) — 8 invariants
 #        echidna_solvency                  echidna_token_conservation
 #        echidna_active_count_consistent   echidna_buyer_dominance
 #        echidna_cumulative_accounting     echidna_atomic_resolution
-#        echidna_state_monotonicity
+#        echidna_state_monotonicity        echidna_valid_calls_land
 #
-#   2. FlorinToken (src/echidna/EchidnaFlorinToken.sol) — 8 invariants
-#        echidna_max_supply_never_exceeded            echidna_deployer_can_renounce
+#   2. FlorinToken (src/echidna/EchidnaFlorinToken.sol) — 7 invariants
+#        echidna_max_supply_never_exceeded
 #        echidna_deployer_cannot_mint_after_renounce  echidna_minter_cap_enforced
 #        echidna_no_zero_address_minter               echidna_no_mint_to_zero_address
 #        echidna_total_supply_matches_balances        echidna_contract_transfer_preserves_supply

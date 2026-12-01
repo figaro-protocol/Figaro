@@ -220,6 +220,40 @@ contract RpgfMinterTest is Test {
         assertEq(florin.balanceOf(bob), (FIRST * 50) / 1000);
     }
 
+    /// Every field of `PeriodFinalized` and `Claimed`, which the SDK reads
+    /// (`sdk/src/rpgf/index.ts`): the period, the allocation, the period's
+    /// total tally and the running sum released; the period, the claimant,
+    /// the amount and the tally the amount was shared on.
+    function test_finalizeAndClaimEmitEveryField() public {
+        counter.setTally(A, 0, 100);
+        counter.setTally(B, 0, 50);
+        counter.setTally(A, 1, 7);
+        counter.closeThrough(1);
+        uint256 second = (RESERVE - FIRST) / DIVISOR;
+
+        // A claim of period 0 finalizes it first, then pays alice's share.
+        vm.expectEmit(true, false, false, true, address(minter));
+        emit RpgfMinter.PeriodFinalized(0, FIRST, 150, FIRST);
+        vm.expectEmit(true, true, false, true, address(minter));
+        emit RpgfMinter.Claimed(0, alice, (FIRST * 100) / 150, 100);
+        vm.prank(alice);
+        minter.claim(0, _one(A));
+
+        vm.expectEmit(true, true, false, true, address(minter));
+        emit RpgfMinter.Claimed(0, bob, (FIRST * 50) / 150, 50);
+        vm.prank(bob);
+        minter.claim(0, _one(B));
+
+        vm.expectEmit(true, false, false, true, address(minter));
+        emit RpgfMinter.PeriodFinalized(1, second, 7, FIRST + second);
+        minter.finalize(1);
+
+        vm.expectEmit(true, true, false, true, address(minter));
+        emit RpgfMinter.Claimed(1, alice, second, 7);
+        vm.prank(alice);
+        minter.claim(1, _one(A));
+    }
+
     function test_aSoleDesignerTakesTheWholeRelease() public {
         counter.setTally(C, 0, 3);
         counter.setClosed(0, true);
@@ -290,6 +324,58 @@ contract RpgfMinterTest is Test {
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(RpgfMinter.PeriodStillAccruing.selector, uint8(0)));
         minter.claim(0, _one(A));
+    }
+
+    /// The open period is refused first, before the list or the claimant is
+    /// read: an empty list, or a claimant with no member stake, on a period
+    /// still accruing is told the period is open, not that its list or its
+    /// stake is wrong.
+    function test_anOpenPeriodIsRefusedBeforeTheListOrTheClaimant() public {
+        counter.setTally(A, 0, 100);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(RpgfMinter.PeriodStillAccruing.selector, uint8(0)));
+        minter.claim(0, new bytes32[](0));
+        vm.prank(eve);
+        vm.expectRevert(abi.encodeWithSelector(RpgfMinter.PeriodStillAccruing.selector, uint8(0)));
+        minter.claim(0, _one(E));
+    }
+
+    /// Once a period is finalized, `allocation` and `claimable` read what was
+    /// written for it, never a recomputation: the stored release and total
+    /// tally, and a quote equal to the claim, also after a later period is
+    /// finalized past it.
+    function test_aFinalizedPeriodReadsBackWhatWasWritten() public {
+        counter.setTally(A, 0, 300);
+        counter.setTally(B, 0, 700);
+        counter.setTally(A, 1, 1);
+        counter.closeThrough(1);
+        minter.finalize(1);
+        assertEq(minter.finalizedThrough(), 2, "both periods finalized");
+
+        (uint256 allocated, uint256 totalTally) = minter.allocation(0);
+        assertEq(allocated, FIRST, "period 0's stored release");
+        assertEq(totalTally, 1000, "period 0's stored total tally");
+        (allocated, totalTally) = minter.allocation(1);
+        assertEq(allocated, (RESERVE - FIRST) / DIVISOR, "period 1's stored release");
+        assertEq(totalTally, 1, "period 1's stored total tally");
+
+        uint256 quote = minter.claimable(0, alice, _one(A));
+        assertEq(quote, (FIRST * 300) / 1000, "the quote of a finalized period");
+        vm.prank(alice);
+        minter.claim(0, _one(A));
+        assertEq(florin.balanceOf(alice), quote, "equals the claim");
+    }
+
+    /// A period that counted no use quotes zero for any list, without
+    /// reading the list: a list naming another designer's process design
+    /// is not judged, and the claim is refused as having nothing to claim.
+    function test_aPeriodWithNoUseQuotesZeroForAnyList() public {
+        counter.setClosed(0, true);
+        assertEq(minter.claimable(0, alice, _one(B)), 0, "zero, the list unread");
+        assertEq(minter.claimable(0, alice, _two(A, A)), 0, "zero, the duplicate unread");
+        vm.prank(alice);
+        vm.expectRevert(RpgfMinter.NothingToClaim.selector);
+        minter.claim(0, _one(B));
     }
 
     /// A claim of an earlier period after a later one, and a finalization

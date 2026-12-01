@@ -559,9 +559,14 @@ reading only.
 | `echidna_active_count_consistent` | A-5 | Stored count = actual committed count |
 | `echidna_cumulative_accounting` | A-4, K-5 | Accumulator = sum(payment) |
 | `echidna_state_monotonicity` | K-4 | Status only moves 0→1→2 |
-| `echidna_token_conservation` | A-1 | wallets + contract = totalSupply |
+| `echidna_token_conservation` | A-1 | The Core holds exactly the bonds of the orders it accepted and has not paid out, against a ghost the actions keep; a Core that pulled or paid another amount fails it |
 | `echidna_buyer_dominance` | K-2 | Non-buyer resolve always fails |
 | `echidna_atomic_resolution` | K-3 | Incomplete lists always fail |
+| `echidna_valid_calls_land` | K-1, K-6 | A commit both parties can bond, or the buyer's resolve of every open order, never reverts; without it, a Core that refused every call would satisfy the other properties |
+
+The token conservation property and `echidna_valid_calls_land` compile and pass
+`test/echidna/EchidnaHarnessesLiveTest.t.sol`; they have not run under Echidna or
+Medusa.
 
 ---
 
@@ -580,7 +585,7 @@ actual compiled bytecode satisfies the invariants.
 
 ### Properties proved
 
-**HalmosFigaroCore (7 properties)**
+**HalmosFigaroCore (8 properties)**
 
 | Halmos check | Maps to | Solver | Paths (Foundry CI run 45838368537) |
 |---|---|---|---|
@@ -591,10 +596,25 @@ actual compiled bytecode satisfies the invariants.
 | `check_orderStatusTransition` | K-4 | z3 | 18 |
 | `check_buyerDominance_revert` | K-2 | z3 | 20 |
 | `check_runningTotalMonotonic` | K-5, A-4 | z3 | 30 |
+| `check_reach_aCommitSucceeds` | reachability | z3 | not run |
 
-**HalmosMembersRegistry (8 properties)** — the stake-machine proofs behind invariant E-5; the per-property map is the E-5 row in §5.
+The path counts are those of the run named in the header. Since that run,
+`check_tokenConservation_afterCommit` holds the Core to its own gain (the Core
+gains exactly what the two parties lose, four times the payment, and a funded
+third wallet that approved the Core loses nothing), and `check_buyerDominance_revert`
+takes any caller but the buyer and requires `NotProcessBuyer` itself, then the
+buyer's own call to succeed. Both, and `check_reach_aCommitSucceeds`, compile and have
+not run under Halmos.
 
-**HalmosUsageCounter (9 properties)** — the accrual arithmetic on top of
+Each harness below carries one `check_reach_*` property in the same form: it sends the
+commit, withdrawal, count or release its properties rely on by a low-level call and
+asserts the call succeeded and changed the state, so a property whose every path
+reverted cannot hold vacuously. Every reachability check compiles; none has run under
+Halmos.
+
+**HalmosMembersRegistry (9 properties)** — the stake-machine proofs behind invariant E-5; the per-property map is the E-5 row in §5. The ninth is `check_reach_aWithdrawalSucceedsOnceItsCooldownElapses`.
+
+**HalmosUsageCounter (10 properties)** — the accrual arithmetic on top of
 the E-5 stake gate (which is NOT re-proved here): direct-path accrual monotonicity
 (`check_directAccrualMonotone`), one count at a time; each seller of a process is
 one count of its process design (`check_eachSellerOfAProcessIsOneCount`);
@@ -607,32 +627,40 @@ a wrong-period claim is rejected and the other period's slot is untouched
 (`check_wrongPeriodIsRejected_andOtherPeriodUntouched`); isolation across process
 designs (`check_crossProcessDesignIsolation`); an attribution is written once and
 never changes (`check_anAttributionIsWrittenOnceAndNeverChanges`, E-27); seasoning
-is read at the count (`check_seasoningReadAtTheCount`, E-26). Enters via a
-test-only `UsageCounterHarness` exposing `accrue`, which runs `_attribute`,
-`_refusal` and `_count` as the counter's two entry points do (those require
-ECDSA and merkle proofs unreachable to the solver — the same doctrine as the
-ECDSA workaround in HalmosMembersRegistry). The mutation runs recorded for the
-earlier form of this harness have not been repeated at this tree.
+is read at the count (`check_seasoningReadAtTheCount`, E-26); and a use counts on
+either route (`check_reach_aUseCountsOnEitherRoute`). The direct route is
+`recordUse` itself: each use is the first order of its own process, its agreement
+the one provenance leaf (a one-leaf tree, whose root is the leaf and whose proof is
+empty), and a Core stand-in (`MockResolvedCore`) reports every order resolved;
+`recordUse` checks no signature. Where every gate passes, each property asserts the
+call succeeded. Only `check_eachSellerOfAProcessIsOneCount` still enters through the
+test-only `UsageCounterHarness.accrue` (which runs `_attribute`, `_refusal` and
+`_count` as `recordUse` does), since a later seller of a process is a non-first
+order. The rewritten routes compile and have not run under Halmos; the mutation runs
+recorded for the earlier form of this harness have not been repeated.
 
-**HalmosRpgfMinter (1 property)** — the release rule for every reserve, every
+**HalmosRpgfMinter (2 properties)** — the release rule for every reserve, every
 divisor of one or more, every amount already released up to the reserve and
 every total tally: a release never exceeds what is left of the reserve, a period
 with no use releases nothing, and the release is the same for every non-zero
 total tally (`check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`,
 E-28). The walk over 256 periods is held by Foundry (`RpgfMinterTest`). Enters
-via a test-only `RpgfMinterHarness` exposing `_allocate`.
+via a test-only `RpgfMinterHarness` exposing `_allocate`. The second,
+`check_reach_aPeriodWithUseReleasesTheRule`, requires a period with use to release
+exactly a divisor-th of what is left.
 
-**HalmosKeyRegistry (7 properties, `HalmosKeyRegistry.t.sol`)** — the designer-side stake
+**HalmosKeyRegistry (8 properties, `HalmosKeyRegistry.t.sol`)** — the designer-side stake
 machine of the one list of keys every kind is registered in; its process design entries are
 the ones `UsageCounter` reads when it
 counts a use and `RpgfMinter._isDesigner` reads at the claim: stake solvency under arbitrary
 interleavings by two registering wallets; live stakes withdrawable in full; first-write-wins
 permanence (no second registration ever succeeds, for ANY caller); one-shot
 withdrawal; eligibility ends at withdraw with nothing restoring it; cross-key
-isolation. The mutation check (solvency and first-write-wins, 4/4 counterexamples) was made on
+isolation; and a registration and its withdrawal reached
+(`check_reach_aRegistrationAndItsWithdrawalSucceed`). The mutation check (solvency and first-write-wins, 4/4 counterexamples) was made on
 the three sources this one replaced and has not been made on `KeyRegistry`.
 
-At this tree, uncommitted, the rewritten 9 `HalmosUsageCounter` and 1 `HalmosRpgfMinter` properties were proved, none failed; the 8 `HalmosMembersRegistry` properties were proved at the tree before the tally; the FigaroCore pass keeps the result § 14 states for it, the `HalmosKeyRegistry` pass has not run, and the whole `scripts/test-halmos.sh` has not run at this tree.
+At this tree, uncommitted, the rewritten 9 `HalmosUsageCounter` and 1 `HalmosRpgfMinter` properties were proved, none failed; the 8 `HalmosMembersRegistry` properties were proved at the tree before the tally; the FigaroCore pass keeps the result § 14 states for it, the `HalmosKeyRegistry` pass has not run, and the whole `scripts/test-halmos.sh` has not run at this tree. Those results are of the harnesses before the reachability checks and the rewritten routes were added; no property of the present harnesses has run under Halmos.
 
 Per-property times vary significantly between runs (Z3's search path is
 non-deterministic). `check_resolutionPayouts` — the only property that
@@ -655,9 +683,9 @@ pipx install halmos      # Halmos CLI (Python 3.12+)
 ```
 
 The wrapper (`scripts/test-halmos.sh`) checks for both prerequisites, runs the suite
-in six passes, 32 properties: the 6 fast FigaroCore properties batched in one `halmos` process,
-`check_resolutionPayouts` in a second, fresh process, then the 8
-`HalmosMembersRegistry`, 9 `HalmosUsageCounter`, 1 `HalmosRpgfMinter` and 7 `HalmosKeyRegistry`
+in six passes, 37 properties: 7 FigaroCore properties batched in one `halmos` process,
+`check_resolutionPayouts` in a second, fresh process, then the 9
+`HalmosMembersRegistry`, 10 `HalmosUsageCounter`, 2 `HalmosRpgfMinter` and 8 `HalmosKeyRegistry`
 properties in their own passes. Per-assertion
 timeout defaults to 10 minutes; override with `HALMOS_SOLVER_TIMEOUT_MS`.
 
@@ -976,6 +1004,7 @@ The proof program's key at `927013e75` is `0x00d859555b639b1c2a4be306a25a7c3e594
 |---|---|---|---|---|
 | `FigaroCore` | K-1–K-9, A-1–A-9 on concrete runs: the lifecycle, every revert branch, the events, weird tokens, reentrancy, the resolve gas and a process filled to the SDK's cap resolving under 2^24, the transition vectors the proof program replays, EIP-712 parity with the SDK, conservation after random sequences | Foundry: `FigaroCoreTest` 32, `FigaroCore_RevertBranch` 25, `FigaroCore_EventEmission` 6, `WeirdTokenTest` 6, `ReentrancyAdversarialTest` 3, `GasCeilingTest` 4, `KernelTransitionVectorsTest` 1, `Eip712ParityTest` 4, `FigaroCoreInvariantTest` 4, `ResolutionWindowReadersTest` 2; all passed in Foundry CI run 45838368537 | pass | `927013e75` |
 | `FigaroCore` | conservation, solvency, bond amounts, payouts, status transition, buyer dominance, cumulative monotonicity, for every input the bounded trace admits | Halmos `HalmosFigaroCore`, 7 of 7 (two passes: 6, then `check_resolutionPayouts`), Foundry CI run 45838368537 | pass | `927013e75` |
+| `FigaroCore` | the harness as it now stands, 8 properties: conservation held to the Core's own gain with a funded third wallet that loses nothing, buyer dominance for any caller by `NotProcessBuyer` itself, and `check_reach_aCommitSucceeds` | Halmos `HalmosFigaroCore` | compiles; not run under Halmos | — |
 | `FigaroCore` | the state machine (§10): 9 declared rules and the envfree check, each with its vacuity check | Certora `FigaroCore.spec`, "No errors found by Prover!" (job `1dbde46c28db4ab6ab4bfbc7097a1913`) | pass | `927013e75` |
 | `FigaroCore` | the sums the Core keeps (§10): the running total is the sum of the payments, the open-order count, the Core holds exactly the open bonds, a resolution names every open order once and pays each account its share: 6 invariants and 5 rules, each with its vacuity check, `resolveProcess` bounded at three orders | Certora `FigaroCoreSums.spec`, "No errors found by Prover!" (job `7c8b453217ac4eba872b1d21b9ac4359`) | pass | `927013e75` |
 | `FigaroCore` | the same 11 declarations with `resolveProcess` bounded at six orders | Certora `FigaroCoreSums.spec` on a scratch checkout of `927013e75` whose `loop_iter` alone is 6: no errors (job `4d724e2b46754ecf8a7ed63f69860a82`) | pass, at six orders | `927013e75` |
@@ -983,6 +1012,7 @@ The proof program's key at `927013e75` is `0x00d859555b639b1c2a4be306a25a7c3e594
 | `FigaroCore` | one wallet as both buyer and seller: the bonds it pays at commit and what it is paid at a one-order resolve, 2 rules added at this tree (`commitBuyerIsSellerExactDelta`, `resolveSingleOrderPayoutBuyerIsSeller`) | Certora `TokenOpsVerification.spec` | owed: not proven at this commit; `./scripts/test-certora.sh TokenOpsVerification` must run | — |
 | `FigaroCore` | solvency, active count, cumulative accounting, status monotonicity, conservation, buyer dominance, atomic resolution under random call sequences | Echidna `EchidnaFuzzer`, 7 of 7 passing (48,980 calls) | pass | `927013e75` |
 | `FigaroCore` | the same 7 properties under a second fuzzer | Medusa over `EchidnaFuzzer` (`scripts/test-medusa.sh`): 7 passed, 0 failed | pass | `927013e75` |
+| `FigaroCore` | the harness as it now stands, 8 properties: token conservation against a ghost of the bonds the Core holds, and `echidna_valid_calls_land` (a commit both parties can bond, or the buyer's full resolve, never reverts) | Echidna and Medusa over `EchidnaFuzzer`; Foundry `EchidnaHarnessesLiveTest` calls each property once | compiles and passes the Foundry live test; not run under Echidna or Medusa | — |
 | `FigaroCore` (the model) | the 7 invariants of `formal/FigaroCore.tla` and its 2 type corollaries (then counted as 9 invariants) | TLA+ pass 1 of 9: 8,380,329 states generated, 6,087,113 distinct, depth 9, no error | pass | `927013e75` |
 | `FigaroCore` (the payoff table) | Theorem 1's steps (a) and (b) at each position over the A-8/A-9 table and their instantiation along the chain; step (c) is not in the file | Lean 4, `lake build` in `formal/lean/` (`FigaroEquilibrium.lean`): built, no error, no `sorry` | pass | `927013e75` |
 | `AttestationCoordinator` (the agreement and assembly trees, modeled) | merkle binding: a leaf opens against a root only if it was one of the leaves that root was built from, or two different inputs among those the build and the check hash have one keccak digest (`merkle_binding`, `clause_binding`) | Lean 4, `lake build` in `formal/lean/` (`FigaroMerkle.lean`). The run at `927013e75` was of the earlier statement, which assumed keccak injective on all byte strings and was vacuous; it stands for nothing. At this tree, uncommitted, the restated lemmas built with no error, no `sorry` and no axiom beyond Lean's standard ones: `merkle_binding` and `clause_binding` use `propext` and `Quot.sound` (`#print axioms`). No lemma proves completeness: a check that refused every proof would satisfy them; completeness of the code is held by the parity tests that verify honest proofs (`MerkleParityTest`, `merkle_parity.rs`, `sdk/tests/merkleParity.test.ts`), never in Lean. `clause_binding` models a tree of clause leaves alone: the provenance leaf has a clause leaf's shape and is covered as the pair of its key and data hash; a real agreement also carries the topology leaf (a 96-byte inner input), and a tree holding it is covered by `merkle_binding`, since its outer input is 32 bytes, not by `clause_binding` | owed: not proven at this commit until `lake build` runs on it | — |
@@ -998,19 +1028,25 @@ The proof program's key at `927013e75` is `0x00d859555b639b1c2a4be306a25a7c3e594
 | `FigaroBatchVerifier` | the batch path's token step, two positions of any token addresses, each a standard ERC-20: 4 rules | Certora `BatchVerifierTokenOps.spec`, the via-IR build, "No errors found by Prover!", each rule with its vacuity check (job `ae318d6feae54d9b9dd0a325c0f47c3c`). Mutation-checked at `7e0b3b43` and again at `1d94596e`, three of three mutants caught (§10); not repeated at `927013e75` | owed at a commit: the run is of `927013e75`; at this tree, uncommitted, the unchanged spec reports no errors (§ 10) | `927013e75` |
 | `FigaroBatchVerifier` | the state root's unbroken chain: 3 rules | Certora `BatchVerifierStateRoot.spec`, the via-IR build, "No errors found by Prover!", the envfree check and each rule's vacuity check among them (job `6185d6a7641941f1b79f25f16dde49a1`). Mutation-checked at `7e0b3b43`, each rule failing on its own mutant (job `86bd3ce52d2a4351a0883726b9923921`); at `1d94596e`, four of five mutants caught. The fifth, a `batchCount` write inside the summarized `_walkOperations`, is caught by Foundry's `BatchVerifierStepsWriteNoStorageTest`, which checks the summaries' premise (§10). The mutation checks were not repeated at `927013e75` | owed at a commit: the run is of `927013e75`; at this tree, uncommitted, the unchanged spec reports no errors (§ 10) | `927013e75` |
 | `KeyRegistry` (the list of keys) | E-2, E-23: first-write-wins per (kind, key), the stake returned in one call by the registrant, once, with no reentry; a withdrawn entry never registered again; one key under two kinds is two entries with two stakes; a kind no tool names registers; a key of another kind is unlisted to the counter and the minter; a withdrawn process design key forfeits its unclaimed periods | Foundry: `KeyRegistryTest` 28, `KeyWithdrawalReentrancyTest` 2, `RpgfIntegrationTest` (two of its tests), `KeyWithdrawalRegressionTest` | not run in CI at this change; the local `forge test` of the change passed them (no CI run, no commit) | — |
-| `KeyRegistry` | stake solvency, live stakes withdrawable in full, first-write-wins, one-shot withdrawal, eligibility ends at withdrawal and nothing restores it, key isolation, kind isolation | Halmos `HalmosKeyRegistry`, 7 properties | not run | — |
+| `KeyRegistry` | stake solvency, live stakes withdrawable in full, first-write-wins, one-shot withdrawal, eligibility ends at withdrawal and nothing restores it, key isolation, kind isolation | Halmos `HalmosKeyRegistry`, 8 properties, `check_reach_aRegistrationAndItsWithdrawalSucceed` among them | not run | — |
 | `MembersRegistry` | E-4: the two-step reclaim, the cooldown, a second stake for re-registration, no reentry into the withdrawal | Foundry: `MembersRegistryTest` 26, `MemberWithdrawalReentrancyTest` 2 | owed at a commit: the run is of `927013e75`, whose registry this tree changes; on it, uncommitted, the whole Foundry suite ran 592 tests, 590 passed, the two fork suites failing in `setUp` for want of their network addresses | `927013e75` |
 | `MembersRegistry` | E-5: the stake machine behind the Sybil bound, `liveSince` the stake's own start | Halmos `HalmosMembersRegistry`, 7 of 7 | owed at a commit: the run is of `927013e75`; at this tree, uncommitted, `HalmosMembersRegistry` 8 of 8 proved | `927013e75` |
+| `MembersRegistry` | the same harness as it now stands, 9 properties: `check_reach_aWithdrawalSucceedsOnceItsCooldownElapses` added, which requires the register, request and withdraw the properties rely on to succeed and return the stake | Halmos `HalmosMembersRegistry` | compiles; not run under Halmos or at a commit | — |
 | `UsageCounter` | E-7, E-26, E-27: the one tally across both routes, each seller of a process one count, the attribution by the first order, the per-use gates, seasoning | Foundry `UsageCounterTest` 52 | pass: 52 passed in the job "Forge Test" of Foundry CI run 46644541405 on `main` at `34683750c` (the run's "Forge Coverage" job failed; the rewards contracts are unchanged from `ee58b9701` to `origin/main`) | `34683750c` |
+| `UsageCounter` | the same suite as it now stands, 54 tests: `test_aWithdrawnProcessDesignCountsNothingMore` and `test_batch_aWithdrawnProcessDesignIsSkipped_butAttributed` added (the registry double now answers a withdrawn key), `test_thePaymentIsNoTermOfTheTally` rewritten over two payments, the period the deploy's `365 days / 2` | Foundry `UsageCounterTest` | compiles and passes in Foundry on this tree, uncommitted; not run at a commit | — |
 | `UsageCounter` | the accrual arithmetic: route-blind counting, each seller of a process one count, the period total the sum of the tallies, period arithmetic, process design isolation, the attribution written once, seasoning read at the count | Halmos `HalmosUsageCounter`, 9 properties | pass: 9 of 9 passed in the job "Halmos Symbolic Proofs" of Foundry CI run 46644541405 on `main` at `34683750c` | `34683750c` |
+| `UsageCounter` | the same harness as it now stands, 10 properties: the direct route is `recordUse` itself, each call's success is asserted where every gate passes, and `check_reach_aUseCountsOnEitherRoute` is added | Halmos `HalmosUsageCounter` | compiles; not run under Halmos or at a commit | — |
 | `RpgfMinter` | E-17, E-28: the claim path end to end through the counter and the list of keys; a process design rewards only its designer of record; its stake withdrawn before its claim forfeits the unclaimed period; the release of a thirty-second of the reserve left, nothing from a period with no use | Foundry: `RpgfMinterTest` 35, `RpgfIntegrationTest` 12, `KeyWithdrawalRegressionTest` 15 | pass: each suite passed whole in the job "Forge Test" of Foundry CI run 46644541405 on `main` at `34683750c` | `34683750c` |
+| `RpgfMinter` | the same suites as they now stand: `RpgfMinterTest` 39, with `test_finalizeAndClaimEmitEveryField`, `test_aFinalizedPeriodReadsBackWhatWasWritten`, `test_anOpenPeriodIsRefusedBeforeTheListOrTheClaimant` and `test_aPeriodWithNoUseQuotesZeroForAnyList` added; `RpgfIntegrationTest` 12; `KeyWithdrawalRegressionTest` 3, its own tests, since it inherits `RpgfIntegrationFixture` and runs none of `RpgfIntegrationTest`'s 12 | Foundry | compiles and passes in Foundry on this tree, uncommitted; not run at a commit | — |
 | `RpgfMinter` | E-28: the release never passes the reserve and reads no amount of use | Halmos `HalmosRpgfMinter`, 1 property | pass: 1 of 1 passed in the job "Halmos Symbolic Proofs" of Foundry CI run 46644541405 on `main` at `34683750c` | `34683750c` |
+| `RpgfMinter` | the same harness as it now stands, 2 properties: `check_reach_aPeriodWithUseReleasesTheRule` added | Halmos `HalmosRpgfMinter` | compiles; not run under Halmos or at a commit | — |
 | `RpgfMinter` | E-17, E-28: finalization in order, the release rule, the allocations summing to what was released and never past the reserve, minted at most allocated, once per process design and period, the membership and designer gates, view parity | Certora `RpgfMinter.spec`, rewritten with the release rule, `theReleaseReadsNoAmountOfUse` rewritten again as a two-run rule | not run: not proven at this commit; `./scripts/test-certora.sh RpgfMinter` must run | — |
 | `RpgfMinter` | `_isDesigner` as written: true exactly for the live registrant of the process design, under the process design kind | Certora `RpgfMinterAuthor.spec`, its getter shaped as `standing(kind, key)` | not run: not proven at this commit; `./scripts/test-certora.sh RpgfMinterAuthor` must run | — |
 | `FlorinToken` | E-6: the cap on every mint path, multi-minter, renounce; the treasury procurement | Foundry: `FlorinTokenTest` 29, `TreasuryProcurementTest` 2 | pass | `927013e75` |
 | `FlorinToken` | supply within the cap, the minter registry, the renounce latch and `registerMinter` reverting once renounced: 7 declared rules and the envfree check | Certora `FlorinToken.spec`, "No errors found by Prover!" (job `2c182e7b0b4a4294965e680e9aff704a`) | pass | `927013e75` |
 | `FlorinToken` | supply and minter properties under random call sequences | Echidna `EchidnaFlorinToken`, 8 of 8 passing (50,049 calls) | pass | `927013e75` |
 | `FlorinToken` | the same 8 properties under a second fuzzer | Medusa over `EchidnaFlorinToken` (`scripts/test-medusa.sh`): 8 passed, 0 failed | pass | `927013e75` |
+| `FlorinToken` | the harness as it now stands, 7 properties: the zero-address minter and the mint to the zero address each refused by its own check, by its exact error | Echidna and Medusa over `EchidnaFlorinToken`; Foundry `EchidnaHarnessesLiveTest` calls each property, before and after the renounce | compiles and passes the Foundry live test; not run under Echidna or Medusa | — |
 | `FlorinToken` | the 17 properties of the `crytic/properties` ERC-20 basic group: transfers, allowances, the zero address, balances within the supply | Echidna, 17 of 17 passing; Medusa, the same 17 passed and 0 failed. The harness is kept outside the repository | pass on the same `FlorinToken.sol`; not run at `927013e75` | `26b7cd635` |
 | `FlorinToken` (the model) | the 8 invariants of `formal/FlorinToken.tla` and its 1 corollary (then counted as 9 invariants) | TLA+ pass 2 of 9: 582,688 states generated, 25,454 distinct, depth 10, no error | pass | `927013e75` |
 | the Echidna harnesses | each action of `EchidnaFuzzer` and `EchidnaFlorinToken` lands on the real contracts, so a fuzzing pass explores state | Foundry `EchidnaHarnessesLiveTest` 2 | pass | `927013e75` |
@@ -1019,6 +1055,7 @@ The proof program's key at `927013e75` is `0x00d859555b639b1c2a4be306a25a7c3e594
 | `WitnessSwapAndCommitCoordinator` | the coordinator keeps no token across `swapAndCommit`: 1 declared rule | Certora `SwapCoordinatorTokenOps.spec`, the rule and the envfree check, "No errors found by Prover!" (job `d6fe5741465d4b30b8077aad5823ba94`) | pass | `927013e75` |
 | `WitnessSwapAndCommitCoordinator` (the model) | the 10 invariants of `formal/WitnessSwapAndCommitCoordinator.tla` | TLA+ pass 3 of 9: 38,028,525 states generated, 1,979,101 distinct, depth 17, no error | pass | `927013e75` |
 | every contract under `src/` that holds code | each mutant of the contract fails the Foundry suite (the gas-ceiling tests and the fork suites left out) | `mewt` over twelve contracts, `mewt-dispatch.yml` run 45838398185, 36 jobs: 1,176 mutants, 1,166 caught, 10 uncaught, 0 timeout, 0 skipped; the run ends red on any uncaught mutant. The ten, each read: `FigaroCore.sol` 198 (two, the `DuplicateCommitment` check, preempted earlier by `ProcessAlreadyExists` and `RunningTotalMismatch`, K-9) and 275 (the `RunningTotalOverflow` branch, unreachable while the token keeps the Core's balance); `FigaroBatchVerifier.sol` 340 (`stateRoot = genesisRoot()`) and 347 (`return bytes32(0)`), the genesis root, the zero word fresh storage holds; `FlorinToken.sol` 73 (two, the `MAX_SUPPLY` check in `mint`, unreachable while the registered caps sum to at most the supply cap, E-6); `RpgfMinter.sol` 319 (two, `if (score == 0) return (0, 0)`, a zero score mints zero either way); `UsageCounter.sol` 783 (`if (firstSeller)` to `if (true)`, which writes `true` where it already stands). The same ten as the run before | owed for `UsageCounter`, `RpgfMinter`, `MembersRegistry` and `FigaroBatchVerifier`, whose code this tree changes, and not run at this tree; for the rest, fail at the workflow's gate at `927013e75`, the ten uncaught each read as equivalent or unreachable | `927013e75` |
+| every contract under `src/` that holds code | the same | `mewt`, `mewt-dispatch.yml` run 46645098061 at `34683750c`, 30 jobs: 1,047 mutants, 1,023 caught, 24 uncaught, 0 timeout, 0 skipped; the run ended red. No contract under `src/core`, `src/registries`, `src/rewards` or `src/composability` has changed since `34683750c`. The 24, each with its disposition, as the run left them plus the tests added since (no mutation run has been made with those tests): `FigaroCore.sol` 198 (two, the `DuplicateCommitment` check), unreachable, preempted by `ProcessAlreadyExists` and `RunningTotalMismatch`; `FigaroBatchVerifier.sol` 341 (`stateRoot = genesisRoot()` removed) and 348 (`return bytes32(0)` removed), equivalent, the genesis root being the zero word that fresh storage and a default return hold; `FigaroBatchVerifier.sol` 774 (`flag != 0` to `false`), caught since by `OperationStreamVectorsTest::test_aUsageClaimWithAnUnknownFlagIsRefused`, whose last claim with flag 0x02 the mutant lets land; `UsageCounter.sol` 516 (two, `return ""` removed or written `bytes("")`), equivalent, the default return is the same empty bytes; `UsageCounter.sol` 527 (`if (!pu.counted)` to `if (true)`), equivalent, since `_refusal` has already refused a counted process of another period and the rewrite stores the same period; `RpgfMinter.sol` 186 (four: the early return removed or made `false`, and either returned value zeroed), caught since by `RpgfMinterTest::test_aFinalizedPeriodReadsBackWhatWasWritten`; `RpgfMinter.sol` 204 and 231 (four, `UnknownPeriod`), unreachable, a `uint8` period never reaching the counter's 256; `RpgfMinter.sol` 232 (two, `PeriodStillAccruing` removed or made `false`), caught since by `RpgfMinterTest::test_anOpenPeriodIsRefusedBeforeTheListOrTheClaimant`, the mutant answering `NoProcessDesigns`; `RpgfMinter.sol` 301 (two, `if (totalTally == 0) return (0, 0)` removed or made `false`), caught since by `RpgfMinterTest::test_aPeriodWithNoUseQuotesZeroForAnyList`, the mutant reading the list and refusing `NotDesignerOfRecord`; `RpgfMinter.sol` 311 (two, `if (tally == 0) return (0, 0)`), equivalent, a zero tally computing a zero amount; `FlorinToken.sol` 73 (two, `SupplyCapExceeded` in `mint`), unreachable, the minter caps summing to at most the supply cap. Each "caught since" was shown by applying that one mutant, running the named test and seeing it fail, then restoring the contract and seeing it pass | fail at the workflow's gate at `34683750c`; of the 24, 9 caught by tests added since, 7 equivalent, 8 unreachable | `34683750c` |
 | the proof program (`prover/program`, `prover/lib`) | its rules against the Core (`parity` 28, `usage` 34, `transition_vectors` 2, `attestation_vectors` 1, `merkle_parity` 8, `operation_stream` 10, `operation_stream_vectors` 1, `public_values_vectors` 2, `packers` 2, `eip712_vectors` 3, `bincode_roundtrip` 3, `resolve_lists` 8, `signature_malleability` 1, `kernel_op_kinds` 1), the state tree (`state_tree` 27), the clause keys (`clause_keys` 2) and the proof program run in the executor (`guest_program` 7) | Rust, Prover CI run 45838409093: `cargo test --locked -p figaro-kernel` in the job "cargo test (figaro-kernel)", and `cargo test -p figaro-sequencer -p figaro-prove-test` in the job "SP1 crates + batch e2e"; 0 failed, 0 ignored | owed at a commit: the run is of `927013e75`, whose guest this tree changes; on it, uncommitted, `figaro-kernel` 117 passed, `figaro-sequencer` 62 unit and 131 integration passed, `figaro-prove-test` 9 passed | `927013e75` |
 | the proof program | the operation stream decoder takes any bytes without a crash | `cargo fuzz` over `fuzz/prover/` (`operation_stream`), the Prover CI job "cargo fuzz (operation stream decoder)" of run 45838409093, `-max_total_time=300`: 5,589,292 runs in 301 seconds, no crash | owed: the decoder changes at this tree and the run is not repeated | `927013e75` |
 | the proof program | its bond and payout arithmetic: each bond and each payout leg exact or the call overflows, a resolve signs the exact sum of its payments, one order, a process of two orders and a process of three conserve their bonds | Kani 0.68.0 over `formal/kani/` (`kani-dispatch.yml` run 45838375130, harness=all): 6 successfully verified harnesses, 0 failures. The netting in `TokenTracker` is private and out of the harnesses' reach (`formal/kani/src/lib.rs`) | owed: the crate changes at this tree and the run is not repeated; the six harnesses name no function this tree changes | `927013e75` |

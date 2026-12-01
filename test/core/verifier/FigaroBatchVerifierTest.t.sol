@@ -29,7 +29,8 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///      `figaro-kernel` crate's compute_*_hash functions; the byte-exact cross-language
 ///      lock is the sequencer batch e2e (the proof program's real output resolved
 ///      through this contract).
-contract FigaroBatchVerifierTest is Test {
+/// @dev The verifier suite's state, setUp and helpers, with no test, so a suite that needs them (BatchGasCeilingTest) inherits them without running this suite's tests again.
+abstract contract FigaroBatchVerifierFixture is Test {
     FigaroBatchVerifier verifier;
     KeyRegistry registry;
     MockSP1Verifier sp1;
@@ -161,6 +162,805 @@ contract FigaroBatchVerifierTest is Test {
         );
     }
 
+    // ── What the bound verifier is asked: the key, the values and the proof, once ──
+
+    /// @dev A proof that is not empty, so a settle that hands the verifier an
+    ///      empty or another proof is told apart from one that hands it this one.
+    bytes constant PROOF = hex"5ca1ab1e0000000000000000000000000000000000000000000000000000000000c0ffee";
+
+    // ── The operation stream: a batch publishes what it applied ──────────
+
+    /// The public values a batch of `positions` and `events` commits when its
+    /// operation stream is `operations`: `_canonicalBatch`'s words with the
+    /// ninth the stream's hash.
+    function _pvWithOperations(
+        FigaroBatchVerifier.NetPosition[] memory positions,
+        FigaroBatchVerifier.BatchEventData memory events,
+        bytes32 newRoot,
+        bytes memory operations
+    ) internal view returns (bytes memory) {
+        return _pvProvenAt(positions, events, newRoot, operations, uint64(block.timestamp));
+    }
+
+    /// The same public values with the supplied time `clock` in the eighth
+    /// word: the time the proof program checked each commit's deadline
+    /// against.
+    function _pvProvenAt(
+        FigaroBatchVerifier.NetPosition[] memory positions,
+        FigaroBatchVerifier.BatchEventData memory events,
+        bytes32 newRoot,
+        bytes memory operations,
+        uint64 clock
+    ) internal view returns (bytes memory) {
+        return abi.encode(
+            GENESIS,
+            newRoot,
+            uint64(block.chainid),
+            address(verifier),
+            BatchHashes.positions(positions),
+            _hashAttestations(events.attestations),
+            _hashUsageEmpty(),
+            clock,
+            keccak256(operations)
+        );
+    }
+
+    // ── A resolve authorized by the buyer's wallet code (ERC-1271) ───────
+    //
+    // On FigaroCore a resolve is `msg.sender == rootBuyer`, so code the
+    // buyer's wallet installed while it held its key resolves after the key
+    // is lost. The batch path's second form carries bytes the buyer's code
+    // validates: the guest publishes them in the stream unchecked, and the
+    // verifier derives the `ResolveProcess` digest under its own domain and
+    // asks the buyer's code, refusing the whole batch unless it answers
+    // with the magic value.
+
+    bytes32 constant WALLET_PROCESS = keccak256("wallet-code-process");
+    uint256 constant WALLET_PAYMENT = 10 ether;
+
+    function _walletOrder() internal view returns (CommitmentTypes.Commitment memory c) {
+        c.processId = WALLET_PROCESS;
+        c.buyer = buyer;
+        c.seller = seller;
+        c.token = address(token);
+        c.payment = WALLET_PAYMENT;
+        c.runningTotal = WALLET_PAYMENT;
+        c.checkoutHash = keccak256("wallet-checkout");
+        c.salt = 7;
+        c.commitDeadline = 4_000_000_000;
+    }
+
+    /// The guest's `0x04` entry: processId, len(2), authorization, count(2), commitment.
+    function _walletEntry(bytes memory authorization) internal view returns (bytes memory) {
+        CommitmentTypes.Commitment memory c = _walletOrder();
+        return bytes.concat(
+            hex"04",
+            WALLET_PROCESS,
+            bytes2(uint16(authorization.length)),
+            authorization,
+            bytes2(uint16(1)),
+            abi.encodePacked(
+                c.processId,
+                c.buyer,
+                c.seller,
+                c.token,
+                c.payment,
+                c.runningTotal,
+                c.checkoutHash,
+                c.salt,
+                c.commitDeadline
+            )
+        );
+    }
+
+    /// The digest the buyer's code is asked about: `ResolveProcess` over the
+    /// process and the listed payments, under the verifier's domain.
+    function _walletDigest() internal view returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), WALLET_PROCESS, WALLET_PAYMENT
+            )
+        );
+        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
+    }
+
+    /// The resolution's two payout legs: the seller its 2G + P, the buyer P.
+    function _walletPositions() internal view returns (FigaroBatchVerifier.NetPosition[] memory ps) {
+        ps = new FigaroBatchVerifier.NetPosition[](2);
+        ps[0] = FigaroBatchVerifier.NetPosition(address(token), buyer, 0, WALLET_PAYMENT);
+        ps[1] = FigaroBatchVerifier.NetPosition(address(token), seller, 0, 3 * WALLET_PAYMENT);
+    }
+
+    function _settleWalletResolve(bytes memory authorization) internal {
+        _settleWalletResolveProvenAt(authorization, uint64(block.timestamp));
+    }
+
+    function _settleWalletResolveProvenAt(bytes memory authorization, uint64 clock) internal {
+        FigaroBatchVerifier.NetPosition[] memory positions = _walletPositions();
+        FigaroBatchVerifier.BatchEventData memory events =
+            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes memory operations = _walletEntry(authorization);
+        bytes memory pv = _pvProvenAt(positions, events, keccak256("wallet-root"), operations, clock);
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
+    }
+
+    // ── An attestation authorized by the party's wallet code (ERC-1271) ──
+    //
+    // On AttestationCoordinator an attestation is `msg.sender == target.seller`
+    // (or `target.buyer`), so code the party's wallet installed while it held
+    // its key attests after the key is lost. The batch path's wallet-code form
+    // is the stream's `0x05` entry: the verifier derives the target's ids and
+    // the `AttestSeller` / `AttestBuyer` digest from the entry, asks the role's
+    // party's code, and emits the coordinator's `Attestation` on the magic
+    // value. Any other answer, or no code, reverts the whole batch by name.
+
+    bytes32 constant ATT_CLAUSE = keccak256("wallet-attested-clause");
+    uint8 constant ATT_STAGE = 2;
+    bytes32 constant ATT_CONTENT = keccak256("wallet-attested-content");
+
+    /// The guest's `0x05` entry: role(1), commitment, clauseId, stage, contentRef, len(2), authorization.
+    function _attestEntry(uint8 role, CommitmentTypes.Commitment memory c, bytes memory authorization)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return bytes.concat(
+            hex"05",
+            bytes1(role),
+            abi.encodePacked(
+                c.processId,
+                c.buyer,
+                c.seller,
+                c.token,
+                c.payment,
+                c.runningTotal,
+                c.checkoutHash,
+                c.salt,
+                c.commitDeadline
+            ),
+            ATT_CLAUSE,
+            bytes1(ATT_STAGE),
+            ATT_CONTENT,
+            bytes2(uint16(authorization.length)),
+            authorization
+        );
+    }
+
+    /// The target's process id: its own for an extension order, its EIP-712
+    /// digest under the verifier's domain for a root order.
+    function _attestProcessId(CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
+        if (c.processId != bytes32(0)) return c.processId;
+        return
+            SigningTestHelper.typedDataHash(
+                SigningTestHelper.domainOf(address(verifier)), CommitmentTypes.hashStruct(c)
+            );
+    }
+
+    /// The target's order hash, as FigaroCore derives it.
+    function _attestOrderHash(CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
+        return keccak256(abi.encodePacked(_attestProcessId(c), CommitmentTypes.hashStruct(c)));
+    }
+
+    /// The digest the role's party's code is asked about, written apart from the verifier.
+    function _attestDigest(uint8 role, CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
+        bytes32 orderHash = _attestOrderHash(c);
+        bytes32 structHash = role == 0
+            ? keccak256(
+                abi.encode(
+                    keccak256("AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"),
+                    orderHash,
+                    ATT_CLAUSE,
+                    ATT_STAGE,
+                    ATT_CONTENT
+                )
+            )
+            : keccak256(
+                abi.encode(
+                    keccak256(
+                        "AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"
+                    ),
+                    _attestProcessId(c),
+                    orderHash,
+                    ATT_CLAUSE,
+                    ATT_STAGE,
+                    ATT_CONTENT
+                )
+            );
+        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
+    }
+
+    /// Land a batch whose stream is `operations` and which moves nothing;
+    /// return the `Attestation` logs it emitted.
+    function _settleAttestEntry(bytes memory operations) internal returns (Vm.Log[] memory attestations) {
+        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
+        FigaroBatchVerifier.BatchEventData memory events =
+            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        vm.recordLogs();
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 n;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) n++;
+        }
+        attestations = new Vm.Log[](n);
+        n = 0;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) attestations[n++] = logs[i];
+        }
+        assertEq(verifier.stateRoot(), keccak256("attest-root"), "the batch lands");
+    }
+
+    /// Send a batch whose stream is `operations` and which moves nothing, and
+    /// require that the verifier refuses it with `revertData`.
+    function _refusesAttestEntry(bytes memory operations, bytes memory revertData) internal {
+        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
+        FigaroBatchVerifier.BatchEventData memory events =
+            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        bytes32 before = verifier.stateRoot();
+        vm.expectRevert(revertData);
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
+        assertEq(verifier.stateRoot(), before, "the batch does not land");
+    }
+
+    /// The verifier's refusal of a wallet-code attestation of `c` by `attester`.
+    function _attestationRefused(CommitmentTypes.Commitment memory c, address attester)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return abi.encodeWithSelector(
+            FigaroBatchVerifier.WalletCodeAttestationRefused.selector, _attestOrderHash(c), attester
+        );
+    }
+
+    /// Land `operations` (one validated wallet-code attestation, no token
+    /// moved) under gas limits walked down to half a full run's gas, in steps
+    /// of a two-hundredth of it, from a sixteenth above it (a validation one
+    /// call frame down needs 64/63 of its gas twice over): every landing
+    /// carries the `Attestation`, and the walk reaches both a landing and a
+    /// refusal by name.
+    function _walkAttestationLimits(bytes memory operations) internal {
+        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
+        FigaroBatchVerifier.BatchEventData memory events =
+            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        bytes memory callData =
+            abi.encodeWithSelector(this.landAttestWith.selector, uint256(0), pv, positions, events, operations);
+
+        uint256 snap = vm.snapshotState();
+        uint256 g0 = gasleft();
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
+        uint256 full = g0 - gasleft();
+        vm.revertToState(snap);
+
+        uint256 landedWith;
+        uint256 refused;
+        uint256 step = full / 200;
+        for (uint256 g = full + full / 16; g > full / 2; g -= step) {
+            snap = vm.snapshotState();
+            assembly {
+                mstore(add(callData, 36), g)
+            }
+            vm.recordLogs();
+            (bool ok, bytes memory reason) = address(this).call(callData);
+            if (ok) {
+                Vm.Log[] memory logs = vm.getRecordedLogs();
+                uint256 n;
+                for (uint256 i = 0; i < logs.length; i++) {
+                    if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) n++;
+                }
+                assertEq(n, 1, "a batch that lands under any limit carries the validated attestation");
+                landedWith++;
+            } else if (
+                reason.length >= 4 && bytes4(reason) == FigaroBatchVerifier.WalletCodeAttestationRefused.selector
+            ) {
+                refused++;
+            }
+            vm.revertToState(snap);
+        }
+        emit log_named_uint("full run gas", full);
+        emit log_named_uint("limits landing with the attestation", landedWith);
+        emit log_named_uint("limits refused by name", refused);
+        assertGt(landedWith, 0, "the walk starts above the gas the batch needs");
+        assertGt(refused, 0, "the walk reaches the band where the validation starves");
+    }
+
+    function landAttestWith(
+        uint256 g,
+        bytes calldata pv,
+        FigaroBatchVerifier.NetPosition[] calldata positions,
+        FigaroBatchVerifier.BatchEventData calldata events,
+        bytes calldata operations
+    ) external {
+        require(msg.sender == address(this), "probe");
+        verifier.settleBatch{gas: g}(hex"", pv, positions, events, _emptyUsage(), operations);
+    }
+
+    // ── The deadline, against the landing block ──────────────────────
+
+    /// The guest's `0x01` entry: the commitment, 252 packed bytes, and two
+    /// signatures the verifier does not read (the proof recovered them).
+    function _commitEntry(CommitmentTypes.Commitment memory c) internal pure returns (bytes memory) {
+        return bytes.concat(
+            hex"01",
+            abi.encodePacked(
+                c.processId,
+                c.buyer,
+                c.seller,
+                c.token,
+                c.payment,
+                c.runningTotal,
+                c.checkoutHash,
+                c.salt,
+                c.commitDeadline
+            ),
+            new bytes(130)
+        );
+    }
+
+    /// Land a batch whose stream is one commit of `c`, proven at the supplied
+    /// time `clock`: the verifier holds that time only to be no later than
+    /// this block, so the deadline alone decides.
+    function _landCommitProvenAt(CommitmentTypes.Commitment memory c, uint64 clock) internal {
+        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
+        FigaroBatchVerifier.BatchEventData memory events =
+            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes memory operations = _commitEntry(c);
+        bytes memory pv = _pvProvenAt(positions, events, keccak256("deadline-root"), operations, clock);
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
+    }
+
+    // ── The RPGF usage bridge ───────────────────────────────────────
+
+    /// @dev A batch whose public values commit `usage`. Everything else is
+    ///      the canonical batch, so only the usage leg varies.
+    function _batchWithUsage(FigaroBatchVerifier.BatchUsageData memory usage)
+        internal
+        view
+        returns (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+            bytes32 newRoot
+        )
+    {
+        (, positions, events, newRoot) = _canonicalBatch();
+        pv = abi.encode(
+            GENESIS,
+            newRoot,
+            uint64(block.chainid),
+            address(verifier),
+            BatchHashes.positions(positions),
+            _hashAttestations(events.attestations),
+            _hashUsage(usage),
+            uint64(block.timestamp),
+            keccak256(hex"")
+        );
+    }
+
+    // The relay's per-item plan (`prover/sequencer/src/gas.rs`), restated
+    // from its constants. Each is a ceiling measured by `BatchGasCeilingTest`;
+    // `PLAN_GAS_PER_USE` covers the dearest use: a first order's use that
+    // attributes its process to a process design new to the counter, its
+    // seller and its process new too (four fresh storage slots, about 416,000
+    // under EIP-8037; `BatchGasCeilingTest`).
+    uint256 internal constant PLAN_FIXED_EXEC_GAS = 105_000;
+    uint256 internal constant PLAN_GAS_PER_POSITION = 120_000;
+    uint256 internal constant PLAN_GAS_PER_ATTESTATION = 6_000;
+    uint256 internal constant PLAN_GAS_PER_USE = 700_000;
+
+    /// The part of the relay's plan (`gas::settle_gas_estimate`) spent inside
+    /// the `settleBatch` call this test measures. The plan's other terms only
+    /// add to it: the calldata and the transaction's base cost are charged
+    /// outside the call, the proof's verification (`SETTLE_PROOF_VERIFY_GAS`)
+    /// is the mock's here, and this batch carries an empty operation stream.
+    function _relayPlanInsideTheCall(
+        FigaroBatchVerifier.NetPosition[] memory positions,
+        FigaroBatchVerifier.BatchEventData memory events,
+        uint256 uses
+    ) internal pure returns (uint256) {
+        return PLAN_FIXED_EXEC_GAS + positions.length * PLAN_GAS_PER_POSITION + events.attestations.length
+            * PLAN_GAS_PER_ATTESTATION + uses * PLAN_GAS_PER_USE;
+    }
+
+    /// The probe's working set, in memory so the loop keeps few locals on the
+    /// stack (the default profile compiles without via-IR).
+    struct Probe {
+        bytes callData;
+        bytes32 newRoot;
+        uint256 sellerBefore;
+        uint256 uses;
+        uint256 full; // gas a full run takes
+        uint256 counted; // least gas at which the batch landed with its uses counted
+        uint256 skippedHi; // most gas at which it landed with the accrual skipped
+        uint256 skippedLo; // least gas at which it landed with the accrual skipped
+        uint256 revertedHi; // most gas at which the whole call reverted
+        uint256 landedLo; // least gas at which it landed at all
+        uint256 plan; // the relay's plan for the batch, inside the call (`_relayPlanInsideTheCall`)
+    }
+
+    function _gasStarvationProbe(uint256 uses) internal returns (Probe memory pr) {
+        pr.uses = uses;
+        {
+            FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, uses);
+            (
+                bytes memory pv,
+                FigaroBatchVerifier.NetPosition[] memory positions,
+                FigaroBatchVerifier.BatchEventData memory events,
+                bytes32 newRoot
+            ) = _batchWithUsage(usage);
+            pr.newRoot = newRoot;
+            pr.plan = _relayPlanInsideTheCall(positions, events, uses);
+            pr.sellerBefore = token.balanceOf(seller);
+            uint256 snap = vm.snapshotState();
+            uint256 g0 = gasleft();
+            verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+            pr.full = g0 - gasleft();
+            vm.revertToState(snap);
+            pr.callData = abi.encodeWithSelector(this.landWith.selector, uint256(0), pv, positions, events, usage);
+        }
+
+        // Steps of a two-hundredth of a full run, from a full run down to half of
+        // it: the band, where it exists, sits above the gas at which the accrual
+        // alone can finish. The walk goes on below half until it has passed the
+        // gas at which the call reverts whole by ten steps, since that gas is
+        // sixty-four times the tail and the tail's share of a run is the build's:
+        // the coverage build (no optimizer, instrumented) puts it below half at
+        // sixty-four uses, and the walk must still see the band end above it.
+        uint256 step = pr.full / 200 == 0 ? 1 : pr.full / 200;
+        for (uint256 g = pr.full + step; g > step; g -= step) {
+            if (g <= pr.full / 2 && pr.revertedHi != 0 && g + 10 * step < pr.revertedHi) break;
+            _probeOnce(pr, g);
+        }
+        emit log_named_uint("uses in the batch", pr.uses);
+        emit log_named_uint("full run gas", pr.full);
+        emit log_named_uint("least gas landing with the use counted", pr.counted);
+        emit log_named_uint("most gas landing with the accrual skipped", pr.skippedHi);
+        emit log_named_uint("least gas landing with the accrual skipped", pr.skippedLo);
+        emit log_named_uint("most gas at which the whole call reverted", pr.revertedHi);
+        emit log_named_uint("least gas landing at all", pr.landedLo);
+        emit log_named_uint("the relay's plan inside the call", pr.plan);
+        assertTrue(pr.revertedHi != 0, "the walk reached the gas at which the call reverts whole");
+        assertEq(pr.skippedHi, 0, "no limit lands the batch with the accrual starved");
+        assertTrue(pr.counted != 0, "the walk started at a limit that lands the batch with its uses counted");
+        assertEq(pr.landedLo, pr.counted, "every landing counts its uses");
+        assertGe(pr.plan, pr.landedLo, "the relay's plan covers the lowest gas that lands the batch");
+    }
+
+    /// One probe at gas limit `g`: the batch lands whole, lands with the accrual
+    /// skipped, or the call reverts; the chain is rolled back after each.
+    function _probeOnce(Probe memory pr, uint256 g) internal {
+        uint256 snap = vm.snapshotState();
+        // The gas limit is the selector's first word; the rest of the call is fixed.
+        bytes memory callData = pr.callData;
+        assembly {
+            mstore(add(callData, 36), g)
+        }
+        vm.recordLogs();
+        (bool ok,) = address(this).call(callData);
+        if (ok) {
+            pr.landedLo = g;
+            assertEq(verifier.stateRoot(), pr.newRoot, "a landed batch advances the root");
+            assertEq(token.balanceOf(seller) - pr.sellerBefore, 300 ether, "a landed batch pays the seller");
+            uint256 c = counter.tallyOf(designKey, 0);
+            if (_sawAccrualSkipped(vm.getRecordedLogs())) {
+                assertEq(c, 0, "a skipped accrual counts nothing");
+                if (pr.skippedHi == 0) pr.skippedHi = g;
+                pr.skippedLo = g;
+            } else {
+                assertEq(c, uint64(pr.uses), "a landed, unskipped batch counts its uses");
+                pr.counted = g;
+            }
+        } else if (pr.revertedHi == 0) {
+            pr.revertedHi = g;
+        }
+        vm.revertToState(snap);
+    }
+
+    function landWith(
+        uint256 g,
+        bytes calldata pv,
+        FigaroBatchVerifier.NetPosition[] calldata positions,
+        FigaroBatchVerifier.BatchEventData calldata events,
+        FigaroBatchVerifier.BatchUsageData calldata usage
+    ) external {
+        require(msg.sender == address(this), "probe");
+        verifier.settleBatch{gas: g}(hex"", pv, positions, events, usage, hex"");
+    }
+
+    function _sawAccrualSkipped(Vm.Log[] memory logs) internal pure returns (bool) {
+        bytes32 topic = FigaroBatchVerifier.BatchAccrualSkipped.selector;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length > 0 && logs[i].topics[0] == topic) return true;
+        }
+        return false;
+    }
+
+    /// The gas a full run of `call` on the verifier takes; the chain is rolled back.
+    function _fullRunGas(bytes memory call) internal returns (uint256 full) {
+        uint256 snap = vm.snapshotState();
+        uint256 g0 = gasleft();
+        (bool ok,) = address(verifier).call(call);
+        full = g0 - gasleft();
+        assertTrue(ok, "a full run lands");
+        vm.revertToState(snap);
+    }
+
+    /// A third party's copy of `call`, sent at `limit`: it reverts by name.
+    function _sendCopyStarved(bytes memory call, uint256 limit) internal {
+        vm.prank(address(0xC0B1E5));
+        (bool ok, bytes memory reason) = address(verifier).call{gas: limit}(call);
+        assertFalse(ok, "the starved copy does not land");
+        assertEq(bytes4(reason), bytes4(keccak256("AccrualStarvedOfGas()")), "refused by name");
+    }
+
+    /// A batch that moves no state — claims only — keeps the root where it
+    /// is, so its proof names the current root as both prev and new.
+    function _stateNeutralBatch(FigaroBatchVerifier.BatchUsageData memory usage)
+        internal
+        view
+        returns (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events
+        )
+    {
+        positions = new FigaroBatchVerifier.NetPosition[](0);
+        events = FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        bytes32 root = verifier.stateRoot();
+        pv = abi.encode(
+            root,
+            root,
+            uint64(block.chainid),
+            address(verifier),
+            BatchHashes.positions(positions),
+            _hashAttestations(events.attestations),
+            _hashUsage(usage),
+            uint64(block.timestamp),
+            keccak256(hex"")
+        );
+    }
+
+    /// @dev Replaces the `counter` and `verifier` fields with a pair over the
+    ///      live process registry `processDesigns`, wired as setUp wires its pair,
+    ///      funds the new verifier's payout legs, and deploys a minter and
+    ///      florin over that counter for one scheduled period.
+    function _rewireOnRealRegistries(KeyRegistry processDesigns)
+        internal
+        returns (RpgfMinter minter, FlorinToken florin)
+    {
+        uint64[] memory periods = new uint64[](1);
+        periods[0] = PERIOD_END;
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        counter =
+            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
+        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
+        assertEq(address(verifier), predicted, "verifier address prediction");
+        token.mint(address(verifier), 1_000 ether);
+        vm.prank(buyer);
+        token.approve(address(verifier), type(uint256).max);
+
+        florin = new FlorinToken();
+        minter = _minterOver(florin, processDesigns);
+        florin.registerMinter(address(minter), minter.reserve());
+    }
+
+    /// @dev Resolves the canonical batch carrying `usage` through `settleBatch`.
+    function _settleWithUsage(FigaroBatchVerifier.BatchUsageData memory usage) internal {
+        (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+        ) = _batchWithUsage(usage);
+        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+    }
+
+    /// @dev The same public values proved from `prevRoot`, to a root of their own.
+    function _rebaseOn(bytes memory pv, bytes32 prevRoot) internal pure returns (bytes memory out) {
+        (
+            ,,
+            uint64 chainId,
+            address verifyingContract,
+            bytes32 tokenOps,
+            bytes32 att,
+            bytes32 usage,
+            uint64 clock,
+            bytes32 ops
+        ) = abi.decode(pv, (bytes32, bytes32, uint64, address, bytes32, bytes32, bytes32, uint64, bytes32));
+        out = abi.encode(
+            prevRoot,
+            keccak256(abi.encode("rebased", prevRoot)),
+            chainId,
+            verifyingContract,
+            tokenOps,
+            att,
+            usage,
+            clock,
+            ops
+        );
+    }
+
+    /// @dev Replaces the `counter` and `verifier` fields with a later pair over
+    ///      the same registries, wired as the first was, and deploys a minter
+    ///      over the later counter, which the florin refuses to register.
+    function _laterPairAndMinter(KeyRegistry processDesigns, FlorinToken florin)
+        internal
+        returns (RpgfMinter laterMinter)
+    {
+        uint64[] memory periods = new uint64[](1);
+        periods[0] = PERIOD_END;
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        counter =
+            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
+        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
+        assertEq(address(verifier), predicted, "verifier address prediction");
+        token.mint(address(verifier), 1_000 ether);
+        vm.prank(buyer);
+        token.approve(address(verifier), type(uint256).max);
+
+        laterMinter = _minterOver(florin, processDesigns);
+        uint256 cap = laterMinter.reserve();
+        vm.expectRevert(FlorinToken.DeployerMintRenounced.selector);
+        florin.registerMinter(address(laterMinter), cap);
+    }
+
+    /// @dev A minter over `counter` with the designers' reserve of 600M,
+    ///      released a thirty-second at a time.
+    function _minterOver(FlorinToken florin, KeyRegistry processDesigns) internal returns (RpgfMinter) {
+        return new RpgfMinter(
+            address(florin), address(counter), address(members), address(processDesigns), 600_000_000 ether, 32
+        );
+    }
+
+    // ── Differential fuzz: the assembly packers against the mirrors ──
+
+    /// @dev A full-width pseudo-random word from the fuzzer's seed, so every
+    ///      packed field — including the high bits a misplaced `mstore` offset
+    ///      would clip or overlap — is exercised at arbitrary array lengths.
+    function _word(bytes32 seed, string memory tag, uint256 i) internal pure returns (bytes32) {
+        return keccak256(abi.encode(seed, tag, i));
+    }
+
+    function _fuzzPositions(bytes32 seed, FigaroBatchVerifier.NetPosition memory p0, uint256 n)
+        internal
+        pure
+        returns (FigaroBatchVerifier.NetPosition[] memory ps)
+    {
+        ps = new FigaroBatchVerifier.NetPosition[](n);
+        for (uint256 i = 0; i < n; i++) {
+            ps[i] = i == 0
+                ? p0
+                : FigaroBatchVerifier.NetPosition(
+                    address(uint160(uint256(_word(seed, "token", i)))),
+                    address(uint160(uint256(_word(seed, "user", i)))),
+                    uint256(_word(seed, "deposit", i)),
+                    uint256(_word(seed, "payout", i))
+                );
+        }
+    }
+
+    function _fuzzAttestations(bytes32 seed, FigaroBatchVerifier.AttestationData memory a0, uint256 n)
+        internal
+        pure
+        returns (FigaroBatchVerifier.AttestationData[] memory atts)
+    {
+        atts = new FigaroBatchVerifier.AttestationData[](n);
+        for (uint256 i = 0; i < n; i++) {
+            atts[i] = i == 0
+                ? a0
+                : FigaroBatchVerifier.AttestationData(
+                    _word(seed, "orderHash", i),
+                    _word(seed, "processId", i),
+                    address(uint160(uint256(_word(seed, "attester", i)))),
+                    _word(seed, "clauseId", i),
+                    uint8(uint256(_word(seed, "stage", i))),
+                    _word(seed, "contentRef", i)
+                );
+        }
+    }
+
+    function _fuzzUsage(bytes32 seed, IUsageCounter.BatchUse memory use0, uint8 period, uint256 nUses)
+        internal
+        pure
+        returns (FigaroBatchVerifier.BatchUsageData memory u)
+    {
+        u.period = period;
+        u.provenanceLeaf = _word(seed, "provenance", 0);
+        u.uses = new IUsageCounter.BatchUse[](nUses);
+        for (uint256 i = 0; i < nUses; i++) {
+            u.uses[i] = i == 0
+                ? use0
+                : IUsageCounter.BatchUse(
+                    _word(seed, "use", i),
+                    _word(seed, "processId", i),
+                    address(uint160(uint256(_word(seed, "seller", i))))
+                );
+        }
+    }
+
+    /// The sentinel both locks below end on. `settleBatch` compares each of
+    /// its four calldata hashes to its public value in order (positions,
+    /// attestations, usage, operations), reverting with that hash's own
+    /// `*HashMismatch` on the first disagreement, and only then, in step 4,
+    /// walks the operation stream (`_walkOperations`), before any token moves.
+    /// A stream of one byte carrying no known tag hashes to whatever the
+    /// public value says when the public value is its keccak256, and the walk
+    /// refuses it at its first byte with `MalformedOperationStream`. That
+    /// revert is reachable only past all four hash checks, so reaching it
+    /// proves every one of them passed on the input; nothing before step 4
+    /// raises it.
+    bytes internal constant SENTINEL_STREAM = hex"ff";
+
+    /// THE DIFFERENTIAL LOCK ON THE THREE PACKERS. The contract's
+    /// `_hashPositions`, `_hashAttestations` and `_hashUsage` are internal and
+    /// hand-rolled in assembly; the mirrors above are `abi.encodePacked`. The
+    /// one public route to the three is `settleBatch`. So: hand it random
+    /// inputs with the MIRROR hashes as the public values and the sentinel
+    /// stream, and require exactly the sentinel's `MalformedOperationStream`.
+    /// Reaching it proves every assembly hash equaled its mirror on this
+    /// input; a packing slip in any of the three surfaces instead as the
+    /// corresponding `*HashMismatch`.
+    ///
+    /// Slot 0 of every array carries the fuzzer's own values (its edge cases —
+    /// zero, all-ones — land there); derived full-width words fill the rest, at
+    /// lengths 0..3.
+    /// @dev One struct so the fuzzer's inputs cost one stack slot on the
+    ///      default (non-IR) profile the pre-commit build uses.
+    struct PackerFuzz {
+        bytes32 seed;
+        FigaroBatchVerifier.NetPosition p0;
+        FigaroBatchVerifier.AttestationData a0;
+        IUsageCounter.BatchUse use0;
+        uint8 period;
+        uint8 lengths;
+    }
+
+    function _packerPv(
+        FigaroBatchVerifier.NetPosition[] memory positions,
+        FigaroBatchVerifier.BatchEventData memory events,
+        FigaroBatchVerifier.BatchUsageData memory usage
+    ) internal view returns (bytes memory) {
+        return abi.encode(
+            GENESIS,
+            keccak256("next-root"),
+            uint64(block.chainid),
+            address(verifier),
+            BatchHashes.positions(positions),
+            _hashAttestations(events.attestations),
+            _hashUsage(usage),
+            uint64(block.timestamp),
+            keccak256(SENTINEL_STREAM)
+        );
+    }
+
+    /// True when the slot's first previous value equals its last new value
+    /// across the recorded call — written, but no effect survives it.
+    function _returnsToRest(VmSafe.AccountAccess[] memory accesses, address account, bytes32 slot)
+        internal
+        pure
+        returns (bool)
+    {
+        bytes32 first;
+        bytes32 last;
+        bool seen;
+        for (uint256 i = 0; i < accesses.length; i++) {
+            for (uint256 j = 0; j < accesses[i].storageAccesses.length; j++) {
+                VmSafe.StorageAccess memory w = accesses[i].storageAccesses[j];
+                if (w.account != account || w.slot != slot || !w.isWrite || w.reverted) continue;
+                if (!seen) {
+                    first = w.previousValue;
+                    seen = true;
+                }
+                last = w.newValue;
+            }
+        }
+        return seen && first == last;
+    }
+}
+
+contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── Happy path ──────────────────────────────────────────────────
 
     function test_settleBatch_advancesRoot_reconciles_and_emits() public {
@@ -221,29 +1021,37 @@ contract FigaroBatchVerifierTest is Test {
 
     /// A clause nobody has seen is attested through a batch with no change to
     /// the verifier and no registration anywhere: the key is in no registry,
-    /// the batch settles, the `Attestation` is re-emitted with that key, and
-    /// the settle touches no registry (`BatchVerifierNeverRegistersTest`
-    /// holds the same of all four registries by their recorded calls).
+    /// the batch settles, and the `Attestation` is re-emitted with that key.
+    /// The list of keys is wired to the counter here and the batch carries a
+    /// use, so a registry reader does run: the counter reads the process
+    /// design's standing, and only that. The verifier itself never calls the
+    /// list of keys, nothing writes it, and the clause key stays unlisted.
     function test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch() public {
         bytes32 novelKey = keccak256(bytes('{"clauseId":"acme-cold-brew-terms","version":1}'));
         (, uint64 registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
         assertEq(registeredAt, 0, "no registry holds the key");
+        address designer = address(0xDE519);
+        vm.deal(designer, DEPOSIT);
+        vm.prank(designer);
+        registry.register{value: DEPOSIT}(PROCESS_DESIGN_KIND, designKey, "ipfs://design");
+        _rewireOnRealRegistries(registry);
 
+        FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, 1);
         (
-            ,
+            bytes memory pv,
             FigaroBatchVerifier.NetPosition[] memory positions,
             FigaroBatchVerifier.BatchEventData memory events,
             bytes32 newRoot
-        ) = _canonicalBatch();
+        ) = _batchWithUsage(usage);
         events.attestations[0].clauseId = novelKey;
-        bytes memory pv = abi.encode(
+        pv = abi.encode(
             GENESIS,
             newRoot,
             uint64(block.chainid),
             address(verifier),
             BatchHashes.positions(positions),
             _hashAttestations(events.attestations),
-            _hashUsageEmpty(),
+            _hashUsage(usage),
             uint64(block.timestamp),
             keccak256(hex"")
         );
@@ -253,11 +1061,22 @@ contract FigaroBatchVerifierTest is Test {
             keccak256("order"), keccak256("process"), seller, novelKey, 0, keccak256("content")
         );
         vm.startStateDiffRecording();
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
+        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
         VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
+        uint256 reads;
         for (uint256 i = 0; i < accesses.length; i++) {
-            assertTrue(accesses[i].account != address(registry), "the settle touches no clause registry");
+            if (accesses[i].account != address(registry)) continue;
+            reads++;
+            assertEq(accesses[i].accessor, address(counter), "only the counter calls the list of keys");
+            for (uint256 j = 0; j < accesses[i].storageAccesses.length; j++) {
+                VmSafe.StorageAccess memory sa = accesses[i].storageAccesses[j];
+                if (sa.account == address(registry)) assertFalse(sa.isWrite, "nothing writes the list of keys");
+            }
         }
+        assertGt(reads, 0, "the counter did read the process design's standing");
+        assertEq(counter.tallyOf(designKey, usage.period), 1, "and counted the use");
+        (, registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
+        assertEq(registeredAt, 0, "the clause key is still unlisted");
         assertEq(verifier.stateRoot(), newRoot);
     }
 
@@ -437,12 +1256,6 @@ contract FigaroBatchVerifierTest is Test {
         assertEq(token.balanceOf(buyer), buyerBefore, "no value leg on a rejected proof");
     }
 
-    // ── What the bound verifier is asked: the key, the values and the proof, once ──
-
-    /// @dev A proof that is not empty, so a settle that hands the verifier an
-    ///      empty or another proof is told apart from one that hands it this one.
-    bytes constant PROOF = hex"5ca1ab1e0000000000000000000000000000000000000000000000000000000000c0ffee";
-
     /// Every settle asks the bound verifier exactly once, with the key the
     /// verifier was constructed with, the public values it was handed byte for
     /// byte, and the proof bytes it was handed byte for byte. The mock accepts
@@ -569,122 +1382,6 @@ contract FigaroBatchVerifierTest is Test {
         verifier.settleBatch(hex"", new bytes(320), positions, events, _emptyUsage(), hex"");
     }
 
-    // ── The operation stream: a batch publishes what it applied ──────────
-
-    /// The public values a batch of `positions` and `events` commits when its
-    /// operation stream is `operations`: `_canonicalBatch`'s words with the
-    /// ninth the stream's hash.
-    function _pvWithOperations(
-        FigaroBatchVerifier.NetPosition[] memory positions,
-        FigaroBatchVerifier.BatchEventData memory events,
-        bytes32 newRoot,
-        bytes memory operations
-    ) internal view returns (bytes memory) {
-        return _pvProvenAt(positions, events, newRoot, operations, uint64(block.timestamp));
-    }
-
-    /// The same public values with the supplied time `clock` in the eighth
-    /// word: the time the proof program checked each commit's deadline
-    /// against.
-    function _pvProvenAt(
-        FigaroBatchVerifier.NetPosition[] memory positions,
-        FigaroBatchVerifier.BatchEventData memory events,
-        bytes32 newRoot,
-        bytes memory operations,
-        uint64 clock
-    ) internal view returns (bytes memory) {
-        return abi.encode(
-            GENESIS,
-            newRoot,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            _hashUsageEmpty(),
-            clock,
-            keccak256(operations)
-        );
-    }
-
-    // ── A resolve authorized by the buyer's wallet code (ERC-1271) ───────
-    //
-    // On FigaroCore a resolve is `msg.sender == rootBuyer`, so code the
-    // buyer's wallet installed while it held its key resolves after the key
-    // is lost. The batch path's second form carries bytes the buyer's code
-    // validates: the guest publishes them in the stream unchecked, and the
-    // verifier derives the `ResolveProcess` digest under its own domain and
-    // asks the buyer's code, refusing the whole batch unless it answers
-    // with the magic value.
-
-    bytes32 constant WALLET_PROCESS = keccak256("wallet-code-process");
-    uint256 constant WALLET_PAYMENT = 10 ether;
-
-    function _walletOrder() internal view returns (CommitmentTypes.Commitment memory c) {
-        c.processId = WALLET_PROCESS;
-        c.buyer = buyer;
-        c.seller = seller;
-        c.token = address(token);
-        c.payment = WALLET_PAYMENT;
-        c.runningTotal = WALLET_PAYMENT;
-        c.checkoutHash = keccak256("wallet-checkout");
-        c.salt = 7;
-        c.commitDeadline = 4_000_000_000;
-    }
-
-    /// The guest's `0x04` entry: processId, len(2), authorization, count(2), commitment.
-    function _walletEntry(bytes memory authorization) internal view returns (bytes memory) {
-        CommitmentTypes.Commitment memory c = _walletOrder();
-        return bytes.concat(
-            hex"04",
-            WALLET_PROCESS,
-            bytes2(uint16(authorization.length)),
-            authorization,
-            bytes2(uint16(1)),
-            abi.encodePacked(
-                c.processId,
-                c.buyer,
-                c.seller,
-                c.token,
-                c.payment,
-                c.runningTotal,
-                c.checkoutHash,
-                c.salt,
-                c.commitDeadline
-            )
-        );
-    }
-
-    /// The digest the buyer's code is asked about: `ResolveProcess` over the
-    /// process and the listed payments, under the verifier's domain.
-    function _walletDigest() internal view returns (bytes32) {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), WALLET_PROCESS, WALLET_PAYMENT
-            )
-        );
-        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
-    }
-
-    /// The resolution's two payout legs: the seller its 2G + P, the buyer P.
-    function _walletPositions() internal view returns (FigaroBatchVerifier.NetPosition[] memory ps) {
-        ps = new FigaroBatchVerifier.NetPosition[](2);
-        ps[0] = FigaroBatchVerifier.NetPosition(address(token), buyer, 0, WALLET_PAYMENT);
-        ps[1] = FigaroBatchVerifier.NetPosition(address(token), seller, 0, 3 * WALLET_PAYMENT);
-    }
-
-    function _settleWalletResolve(bytes memory authorization) internal {
-        _settleWalletResolveProvenAt(authorization, uint64(block.timestamp));
-    }
-
-    function _settleWalletResolveProvenAt(bytes memory authorization, uint64 clock) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = _walletPositions();
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory operations = _walletEntry(authorization);
-        bytes memory pv = _pvProvenAt(positions, events, keccak256("wallet-root"), operations, clock);
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
-    }
-
     /// A batch of one resolve lands however long ago it was proven: a resolve
     /// reads no time, so a buyer whose proof took hours, or days, still
     /// closes its process. Two hours and the zero time, each from the same
@@ -763,137 +1460,6 @@ contract FigaroBatchVerifierTest is Test {
             abi.encodeWithSelector(FigaroBatchVerifier.WalletCodeAuthorizationRefused.selector, WALLET_PROCESS, buyer)
         );
         _settleWalletResolve(bytes("guardian-approval"));
-    }
-
-    // ── An attestation authorized by the party's wallet code (ERC-1271) ──
-    //
-    // On AttestationCoordinator an attestation is `msg.sender == target.seller`
-    // (or `target.buyer`), so code the party's wallet installed while it held
-    // its key attests after the key is lost. The batch path's wallet-code form
-    // is the stream's `0x05` entry: the verifier derives the target's ids and
-    // the `AttestSeller` / `AttestBuyer` digest from the entry, asks the role's
-    // party's code, and emits the coordinator's `Attestation` on the magic
-    // value. Any other answer, or no code, reverts the whole batch by name.
-
-    bytes32 constant ATT_CLAUSE = keccak256("wallet-attested-clause");
-    uint8 constant ATT_STAGE = 2;
-    bytes32 constant ATT_CONTENT = keccak256("wallet-attested-content");
-
-    /// The guest's `0x05` entry: role(1), commitment, clauseId, stage, contentRef, len(2), authorization.
-    function _attestEntry(uint8 role, CommitmentTypes.Commitment memory c, bytes memory authorization)
-        internal
-        pure
-        returns (bytes memory)
-    {
-        return bytes.concat(
-            hex"05",
-            bytes1(role),
-            abi.encodePacked(
-                c.processId,
-                c.buyer,
-                c.seller,
-                c.token,
-                c.payment,
-                c.runningTotal,
-                c.checkoutHash,
-                c.salt,
-                c.commitDeadline
-            ),
-            ATT_CLAUSE,
-            bytes1(ATT_STAGE),
-            ATT_CONTENT,
-            bytes2(uint16(authorization.length)),
-            authorization
-        );
-    }
-
-    /// The target's process id: its own for an extension order, its EIP-712
-    /// digest under the verifier's domain for a root order.
-    function _attestProcessId(CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
-        if (c.processId != bytes32(0)) return c.processId;
-        return
-            SigningTestHelper.typedDataHash(
-                SigningTestHelper.domainOf(address(verifier)), CommitmentTypes.hashStruct(c)
-            );
-    }
-
-    /// The target's order hash, as FigaroCore derives it.
-    function _attestOrderHash(CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
-        return keccak256(abi.encodePacked(_attestProcessId(c), CommitmentTypes.hashStruct(c)));
-    }
-
-    /// The digest the role's party's code is asked about, written apart from the verifier.
-    function _attestDigest(uint8 role, CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
-        bytes32 orderHash = _attestOrderHash(c);
-        bytes32 structHash = role == 0
-            ? keccak256(
-                abi.encode(
-                    keccak256("AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"),
-                    orderHash,
-                    ATT_CLAUSE,
-                    ATT_STAGE,
-                    ATT_CONTENT
-                )
-            )
-            : keccak256(
-                abi.encode(
-                    keccak256(
-                        "AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"
-                    ),
-                    _attestProcessId(c),
-                    orderHash,
-                    ATT_CLAUSE,
-                    ATT_STAGE,
-                    ATT_CONTENT
-                )
-            );
-        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
-    }
-
-    /// Land a batch whose stream is `operations` and which moves nothing;
-    /// return the `Attestation` logs it emitted.
-    function _settleAttestEntry(bytes memory operations) internal returns (Vm.Log[] memory attestations) {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
-        vm.recordLogs();
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        uint256 n;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) n++;
-        }
-        attestations = new Vm.Log[](n);
-        n = 0;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) attestations[n++] = logs[i];
-        }
-        assertEq(verifier.stateRoot(), keccak256("attest-root"), "the batch lands");
-    }
-
-    /// Send a batch whose stream is `operations` and which moves nothing, and
-    /// require that the verifier refuses it with `revertData`.
-    function _refusesAttestEntry(bytes memory operations, bytes memory revertData) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
-        bytes32 before = verifier.stateRoot();
-        vm.expectRevert(revertData);
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
-        assertEq(verifier.stateRoot(), before, "the batch does not land");
-    }
-
-    /// The verifier's refusal of a wallet-code attestation of `c` by `attester`.
-    function _attestationRefused(CommitmentTypes.Commitment memory c, address attester)
-        internal
-        view
-        returns (bytes memory)
-    {
-        return abi.encodeWithSelector(
-            FigaroBatchVerifier.WalletCodeAttestationRefused.selector, _attestOrderHash(c), attester
-        );
     }
 
     function test_settleBatch_walletCodeAttestation_emitsTheAttestationWhenTheCodeValidates() public {
@@ -1050,69 +1616,6 @@ contract FigaroBatchVerifierTest is Test {
         _walkAttestationLimits(_attestEntry(0, c, authorization));
     }
 
-    /// Land `operations` (one validated wallet-code attestation, no token
-    /// moved) under gas limits walked down to half a full run's gas, in steps
-    /// of a two-hundredth of it, from a sixteenth above it (a validation one
-    /// call frame down needs 64/63 of its gas twice over): every landing
-    /// carries the `Attestation`, and the walk reaches both a landing and a
-    /// refusal by name.
-    function _walkAttestationLimits(bytes memory operations) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
-        bytes memory callData =
-            abi.encodeWithSelector(this.landAttestWith.selector, uint256(0), pv, positions, events, operations);
-
-        uint256 snap = vm.snapshotState();
-        uint256 g0 = gasleft();
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
-        uint256 full = g0 - gasleft();
-        vm.revertToState(snap);
-
-        uint256 landedWith;
-        uint256 refused;
-        uint256 step = full / 200;
-        for (uint256 g = full + full / 16; g > full / 2; g -= step) {
-            snap = vm.snapshotState();
-            assembly {
-                mstore(add(callData, 36), g)
-            }
-            vm.recordLogs();
-            (bool ok, bytes memory reason) = address(this).call(callData);
-            if (ok) {
-                Vm.Log[] memory logs = vm.getRecordedLogs();
-                uint256 n;
-                for (uint256 i = 0; i < logs.length; i++) {
-                    if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) n++;
-                }
-                assertEq(n, 1, "a batch that lands under any limit carries the validated attestation");
-                landedWith++;
-            } else if (
-                reason.length >= 4 && bytes4(reason) == FigaroBatchVerifier.WalletCodeAttestationRefused.selector
-            ) {
-                refused++;
-            }
-            vm.revertToState(snap);
-        }
-        emit log_named_uint("full run gas", full);
-        emit log_named_uint("limits landing with the attestation", landedWith);
-        emit log_named_uint("limits refused by name", refused);
-        assertGt(landedWith, 0, "the walk starts above the gas the batch needs");
-        assertGt(refused, 0, "the walk reaches the band where the validation starves");
-    }
-
-    function landAttestWith(
-        uint256 g,
-        bytes calldata pv,
-        FigaroBatchVerifier.NetPosition[] calldata positions,
-        FigaroBatchVerifier.BatchEventData calldata events,
-        bytes calldata operations
-    ) external {
-        require(msg.sender == address(this), "probe");
-        verifier.settleBatch{gas: g}(hex"", pv, positions, events, _emptyUsage(), operations);
-    }
-
     function test_settleBatch_walletCodeAttestation_refusesAnUnknownRoleByte() public {
         bytes memory operations = _attestEntry(2, _walletOrder(), bytes("x"));
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
@@ -1156,40 +1659,6 @@ contract FigaroBatchVerifierTest is Test {
         verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
         assertEq(verifier.stateRoot(), newRoot, "root advances with the stream published");
         assertEq(verifier.batchCount(), 1);
-    }
-
-    // ── The deadline, against the landing block ──────────────────────
-
-    /// The guest's `0x01` entry: the commitment, 252 packed bytes, and two
-    /// signatures the verifier does not read (the proof recovered them).
-    function _commitEntry(CommitmentTypes.Commitment memory c) internal pure returns (bytes memory) {
-        return bytes.concat(
-            hex"01",
-            abi.encodePacked(
-                c.processId,
-                c.buyer,
-                c.seller,
-                c.token,
-                c.payment,
-                c.runningTotal,
-                c.checkoutHash,
-                c.salt,
-                c.commitDeadline
-            ),
-            new bytes(130)
-        );
-    }
-
-    /// Land a batch whose stream is one commit of `c`, proven at the supplied
-    /// time `clock`: the verifier holds that time only to be no later than
-    /// this block, so the deadline alone decides.
-    function _landCommitProvenAt(CommitmentTypes.Commitment memory c, uint64 clock) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory operations = _commitEntry(c);
-        bytes memory pv = _pvProvenAt(positions, events, keccak256("deadline-root"), operations, clock);
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), operations);
     }
 
     /// A commitment whose deadline passed one second before the landing
@@ -1428,34 +1897,6 @@ contract FigaroBatchVerifierTest is Test {
         assertLt(gasUsed, 30_000_000, "100-position batch must fit the 30M block budget");
     }
 
-    // ── The RPGF usage bridge ───────────────────────────────────────
-
-    /// @dev A batch whose public values commit `usage`. Everything else is
-    ///      the canonical batch, so only the usage leg varies.
-    function _batchWithUsage(FigaroBatchVerifier.BatchUsageData memory usage)
-        internal
-        view
-        returns (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        )
-    {
-        (, positions, events, newRoot) = _canonicalBatch();
-        pv = abi.encode(
-            GENESIS,
-            newRoot,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            _hashUsage(usage),
-            uint64(block.timestamp),
-            keccak256(hex"")
-        );
-    }
-
     /// THE BRIDGE, end to end: resolving a batch must leave its uses counted
     /// on the COUNTER, in the one tally the direct path feeds. Read back from
     /// the counter's own storage, never from the verifier's return or its
@@ -1475,6 +1916,33 @@ contract FigaroBatchVerifierTest is Test {
         assertEq(tally, 3, "one count for the seller of each of three processes");
         assertTrue(counter.sellerCounted(usage.uses[0].processId, usage.uses[0].seller));
         assertEq(counter.totalTallyIn(0), tally, "which is what the period total counts");
+    }
+
+    /// Every field of the batch's two summary events, which the relay's
+    /// rebuild and the SDK read: `BatchOperations` carries the batch id, the
+    /// proven clock, the usage period and provenance leaf the uses were
+    /// applied under, and the stream; `BatchSettled` the batch id, both roots
+    /// and the number of positions. The batch lands in period 1, so a period
+    /// written as zero cannot pass.
+    function test_settleBatch_summaryEventsCarryEveryField() public {
+        vm.warp(uint256(PERIOD_END) + 1000);
+        FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, 2);
+        assertEq(usage.period, 1, "the batch is proved in period 1");
+        (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+            bytes32 newRoot
+        ) = _batchWithUsage(usage);
+        assertEq(positions.length, 2, "two positions");
+
+        vm.expectEmit(true, false, false, true, address(verifier));
+        emit FigaroBatchVerifier.BatchOperations(1, uint64(block.timestamp), 1, PROVENANCE_LEAF, hex"");
+        vm.expectEmit(true, true, true, true, address(verifier));
+        emit FigaroBatchVerifier.BatchSettled(1, GENESIS, newRoot, 2);
+        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+
+        assertEq(counter.tallyOf(designKey, 1), 2, "the uses counted in period 1");
     }
 
     /// The uses are calldata; the hash is the proof's. Tampering with a use
@@ -1604,8 +2072,11 @@ contract FigaroBatchVerifierTest is Test {
     /// The whole-call gate: a batch proven for a period that has since ended
     /// is caught by the verifier, resolves, and emits `BatchAccrualSkipped`.
     function test_settleBatch_settlesWhenItsPeriodHasPassed() public {
+        // Proven in period 0, submitted once period 1 is open.
         FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, 1);
-        usage.period = counter.currentPeriod() + 1;
+        assertEq(usage.period, 0, "proven in period 0");
+        vm.warp(uint256(PERIOD_END) + 1000);
+        assertEq(counter.currentPeriod(), 1, "period 1 is open");
         (
             bytes memory pv,
             FigaroBatchVerifier.NetPosition[] memory positions,
@@ -1613,14 +2084,17 @@ contract FigaroBatchVerifierTest is Test {
             bytes32 newRoot
         ) = _batchWithUsage(usage);
 
-        // The uses go uncounted (topic1 = batch id 1); reason bytes not asserted.
-        vm.expectEmit(true, false, false, false, address(verifier));
-        emit FigaroBatchVerifier.BatchAccrualSkipped(1, hex"");
+        // The uses go uncounted, and the reason names the open period and the
+        // passed one the proof claimed.
+        vm.expectEmit(true, false, false, true, address(verifier));
+        emit FigaroBatchVerifier.BatchAccrualSkipped(
+            1, abi.encodeWithSelector(UsageCounter.PeriodMismatch.selector, uint8(1), uint8(0))
+        );
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
         assertEq(verifier.stateRoot(), newRoot, "resolution advances despite the skipped uses");
-        uint256 c = counter.tallyOf(designKey, 0);
-        assertEq(c, 0, "nothing counted");
+        assertEq(counter.tallyOf(designKey, 0), 0, "nothing counted in the passed period");
+        assertEq(counter.tallyOf(designKey, 1), 0, "nothing counted in the open one");
     }
 
     /// Before the reward's first period the counter refuses every use
@@ -1692,144 +2166,6 @@ contract FigaroBatchVerifierTest is Test {
         _gasStarvationProbe(64);
     }
 
-    // The relay's per-item plan (`prover/sequencer/src/gas.rs`), restated
-    // from its constants. Each is a ceiling measured by `BatchGasCeilingTest`;
-    // `PLAN_GAS_PER_USE` covers the dearest use: a first order's use that
-    // attributes its process to a process design new to the counter, its
-    // seller and its process new too (four fresh storage slots, about 416,000
-    // under EIP-8037; `BatchGasCeilingTest`).
-    uint256 internal constant PLAN_FIXED_EXEC_GAS = 105_000;
-    uint256 internal constant PLAN_GAS_PER_POSITION = 120_000;
-    uint256 internal constant PLAN_GAS_PER_ATTESTATION = 6_000;
-    uint256 internal constant PLAN_GAS_PER_USE = 700_000;
-
-    /// The part of the relay's plan (`gas::settle_gas_estimate`) spent inside
-    /// the `settleBatch` call this test measures. The plan's other terms only
-    /// add to it: the calldata and the transaction's base cost are charged
-    /// outside the call, the proof's verification (`SETTLE_PROOF_VERIFY_GAS`)
-    /// is the mock's here, and this batch carries an empty operation stream.
-    function _relayPlanInsideTheCall(
-        FigaroBatchVerifier.NetPosition[] memory positions,
-        FigaroBatchVerifier.BatchEventData memory events,
-        uint256 uses
-    ) internal pure returns (uint256) {
-        return PLAN_FIXED_EXEC_GAS + positions.length * PLAN_GAS_PER_POSITION + events.attestations.length
-            * PLAN_GAS_PER_ATTESTATION + uses * PLAN_GAS_PER_USE;
-    }
-
-    /// The probe's working set, in memory so the loop keeps few locals on the
-    /// stack (the default profile compiles without via-IR).
-    struct Probe {
-        bytes callData;
-        bytes32 newRoot;
-        uint256 sellerBefore;
-        uint256 uses;
-        uint256 full; // gas a full run takes
-        uint256 counted; // least gas at which the batch landed with its uses counted
-        uint256 skippedHi; // most gas at which it landed with the accrual skipped
-        uint256 skippedLo; // least gas at which it landed with the accrual skipped
-        uint256 revertedHi; // most gas at which the whole call reverted
-        uint256 landedLo; // least gas at which it landed at all
-        uint256 plan; // the relay's plan for the batch, inside the call (`_relayPlanInsideTheCall`)
-    }
-
-    function _gasStarvationProbe(uint256 uses) internal returns (Probe memory pr) {
-        pr.uses = uses;
-        {
-            FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, uses);
-            (
-                bytes memory pv,
-                FigaroBatchVerifier.NetPosition[] memory positions,
-                FigaroBatchVerifier.BatchEventData memory events,
-                bytes32 newRoot
-            ) = _batchWithUsage(usage);
-            pr.newRoot = newRoot;
-            pr.plan = _relayPlanInsideTheCall(positions, events, uses);
-            pr.sellerBefore = token.balanceOf(seller);
-            uint256 snap = vm.snapshotState();
-            uint256 g0 = gasleft();
-            verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
-            pr.full = g0 - gasleft();
-            vm.revertToState(snap);
-            pr.callData = abi.encodeWithSelector(this.landWith.selector, uint256(0), pv, positions, events, usage);
-        }
-
-        // Steps of a two-hundredth of a full run, from a full run down to half of
-        // it: the band, where it exists, sits above the gas at which the accrual
-        // alone can finish. The walk goes on below half until it has passed the
-        // gas at which the call reverts whole by ten steps, since that gas is
-        // sixty-four times the tail and the tail's share of a run is the build's:
-        // the coverage build (no optimizer, instrumented) puts it below half at
-        // sixty-four uses, and the walk must still see the band end above it.
-        uint256 step = pr.full / 200 == 0 ? 1 : pr.full / 200;
-        for (uint256 g = pr.full + step; g > step; g -= step) {
-            if (g <= pr.full / 2 && pr.revertedHi != 0 && g + 10 * step < pr.revertedHi) break;
-            _probeOnce(pr, g);
-        }
-        emit log_named_uint("uses in the batch", pr.uses);
-        emit log_named_uint("full run gas", pr.full);
-        emit log_named_uint("least gas landing with the use counted", pr.counted);
-        emit log_named_uint("most gas landing with the accrual skipped", pr.skippedHi);
-        emit log_named_uint("least gas landing with the accrual skipped", pr.skippedLo);
-        emit log_named_uint("most gas at which the whole call reverted", pr.revertedHi);
-        emit log_named_uint("least gas landing at all", pr.landedLo);
-        emit log_named_uint("the relay's plan inside the call", pr.plan);
-        assertTrue(pr.revertedHi != 0, "the walk reached the gas at which the call reverts whole");
-        assertEq(pr.skippedHi, 0, "no limit lands the batch with the accrual starved");
-        assertTrue(pr.counted != 0, "the walk started at a limit that lands the batch with its uses counted");
-        assertEq(pr.landedLo, pr.counted, "every landing counts its uses");
-        assertGe(pr.plan, pr.landedLo, "the relay's plan covers the lowest gas that lands the batch");
-    }
-
-    /// One probe at gas limit `g`: the batch lands whole, lands with the accrual
-    /// skipped, or the call reverts; the chain is rolled back after each.
-    function _probeOnce(Probe memory pr, uint256 g) internal {
-        uint256 snap = vm.snapshotState();
-        // The gas limit is the selector's first word; the rest of the call is fixed.
-        bytes memory callData = pr.callData;
-        assembly {
-            mstore(add(callData, 36), g)
-        }
-        vm.recordLogs();
-        (bool ok,) = address(this).call(callData);
-        if (ok) {
-            pr.landedLo = g;
-            assertEq(verifier.stateRoot(), pr.newRoot, "a landed batch advances the root");
-            assertEq(token.balanceOf(seller) - pr.sellerBefore, 300 ether, "a landed batch pays the seller");
-            uint256 c = counter.tallyOf(designKey, 0);
-            if (_sawAccrualSkipped(vm.getRecordedLogs())) {
-                assertEq(c, 0, "a skipped accrual counts nothing");
-                if (pr.skippedHi == 0) pr.skippedHi = g;
-                pr.skippedLo = g;
-            } else {
-                assertEq(c, uint64(pr.uses), "a landed, unskipped batch counts its uses");
-                pr.counted = g;
-            }
-        } else if (pr.revertedHi == 0) {
-            pr.revertedHi = g;
-        }
-        vm.revertToState(snap);
-    }
-
-    function landWith(
-        uint256 g,
-        bytes calldata pv,
-        FigaroBatchVerifier.NetPosition[] calldata positions,
-        FigaroBatchVerifier.BatchEventData calldata events,
-        FigaroBatchVerifier.BatchUsageData calldata usage
-    ) external {
-        require(msg.sender == address(this), "probe");
-        verifier.settleBatch{gas: g}(hex"", pv, positions, events, usage, hex"");
-    }
-
-    function _sawAccrualSkipped(Vm.Log[] memory logs) internal pure returns (bool) {
-        bytes32 topic = FigaroBatchVerifier.BatchAccrualSkipped.selector;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics.length > 0 && logs[i].topics[0] == topic) return true;
-        }
-        return false;
-    }
-
     /// A limit tuned to starve the accrual: 95% of a full run at sixty-four
     /// uses, inside the band the probe above walks under both builds (about
     /// 63% to 99% of a full run without via-IR, 90% to 99% with it).
@@ -1893,24 +2229,6 @@ contract FigaroBatchVerifierTest is Test {
         assertEq(c, 64, "every use counted");
     }
 
-    /// The gas a full run of `call` on the verifier takes; the chain is rolled back.
-    function _fullRunGas(bytes memory call) internal returns (uint256 full) {
-        uint256 snap = vm.snapshotState();
-        uint256 g0 = gasleft();
-        (bool ok,) = address(verifier).call(call);
-        full = g0 - gasleft();
-        assertTrue(ok, "a full run lands");
-        vm.revertToState(snap);
-    }
-
-    /// A third party's copy of `call`, sent at `limit`: it reverts by name.
-    function _sendCopyStarved(bytes memory call, uint256 limit) internal {
-        vm.prank(address(0xC0B1E5));
-        (bool ok, bytes memory reason) = address(verifier).call{gas: limit}(call);
-        assertFalse(ok, "the starved copy does not land");
-        assertEq(bytes4(reason), bytes4(keccak256("AccrualStarvedOfGas()")), "refused by name");
-    }
-
     /// A counter bound to another verifier would refuse every accrual this
     /// verifier hands it, and the catch-all would swallow each refusal: the
     /// pair would resolve batches and count no use. The binding is checked at
@@ -1923,33 +2241,6 @@ contract FigaroBatchVerifierTest is Test {
             new UsageCounter(address(core), address(members), address(stakeGate), address(0xBAD), 0, 0, periods[0]);
         vm.expectRevert(FigaroBatchVerifier.UsageCounterNotBoundToThis.selector);
         new FigaroBatchVerifier(address(sp1), VKEY, address(misbound));
-    }
-
-    /// A batch that moves no state — claims only — keeps the root where it
-    /// is, so its proof names the current root as both prev and new.
-    function _stateNeutralBatch(FigaroBatchVerifier.BatchUsageData memory usage)
-        internal
-        view
-        returns (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events
-        )
-    {
-        positions = new FigaroBatchVerifier.NetPosition[](0);
-        events = FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes32 root = verifier.stateRoot();
-        pv = abi.encode(
-            root,
-            root,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            _hashUsage(usage),
-            uint64(block.timestamp),
-            keccak256(hex"")
-        );
     }
 
     /// A state-neutral batch's proof lands again: the root check is the only
@@ -2028,8 +2319,10 @@ contract FigaroBatchVerifierTest is Test {
         uint256 total = counter.totalTallyIn(0);
 
         vm.warp(PERIOD_END + 1 days);
-        vm.expectEmit(true, false, false, false, address(verifier));
-        emit FigaroBatchVerifier.BatchAccrualSkipped(2, hex"");
+        vm.expectEmit(true, false, false, true, address(verifier));
+        emit FigaroBatchVerifier.BatchAccrualSkipped(
+            2, abi.encodeWithSelector(UsageCounter.PeriodMismatch.selector, uint8(1), uint8(0))
+        );
         verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
 
         assertEq(counter.tallyOf(designKey, 0), c, "after the period, the repeat counts nothing");
@@ -2065,51 +2358,52 @@ contract FigaroBatchVerifierTest is Test {
 
     /// Trade outlives the reward: once accrual closes, batches carrying no
     /// claims must still resolve. This is the liveness leg of the bridge.
+    ///
+    /// The clock is past the last of the 256 periods (the setUp counter's
+    /// genesis is 0 and its period `PERIOD_END` long), where the counter's
+    /// `currentPeriod()` reverts `AccrualClosed`. A batch with no use lands,
+    /// and a batch that still carries a use lands too: the counter refuses
+    /// the use with `AccrualClosed`, the verifier logs that reason, and the
+    /// tokens move.
     function test_settleBatch_stillSettlesAfterAccrualCloses() public {
-        vm.warp(PERIOD_END + 1);
+        vm.warp(uint256(PERIOD_END) * counter.periodCount());
+        vm.expectRevert(UsageCounter.AccrualClosed.selector);
+        counter.currentPeriod();
+
+        uint256 snapshot = vm.snapshotState();
+        {
+            (
+                bytes memory pv,
+                FigaroBatchVerifier.NetPosition[] memory positions,
+                FigaroBatchVerifier.BatchEventData memory events,
+                bytes32 newRoot
+            ) = _canonicalBatch();
+            verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
+            assertEq(verifier.stateRoot(), newRoot, "a batch with no use lands after the last period");
+        }
+        vm.revertToState(snapshot);
+
+        FigaroBatchVerifier.BatchUsageData memory usage;
+        usage.period = uint8(counter.periodCount() - 1);
+        usage.provenanceLeaf = PROVENANCE_LEAF;
+        usage.uses = new IUsageCounter.BatchUse[](1);
+        usage.uses[0] = IUsageCounter.BatchUse(designKey, keccak256("a-late-process"), seller);
         (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
-
-        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
-        assertEq(verifier.stateRoot(), newRoot, "resolution is not hostage to the reward schedule");
-    }
-
-    /// @dev Replaces the `counter` and `verifier` fields with a pair over the
-    ///      live process registry `processDesigns`, wired as setUp wires its pair,
-    ///      funds the new verifier's payout legs, and deploys a minter and
-    ///      florin over that counter for one scheduled period.
-    function _rewireOnRealRegistries(KeyRegistry processDesigns)
-        internal
-        returns (RpgfMinter minter, FlorinToken florin)
-    {
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = PERIOD_END;
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter =
-            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
-        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
-        assertEq(address(verifier), predicted, "verifier address prediction");
-        token.mint(address(verifier), 1_000 ether);
-        vm.prank(buyer);
-        token.approve(address(verifier), type(uint256).max);
-
-        florin = new FlorinToken();
-        minter = _minterOver(florin, processDesigns);
-        florin.registerMinter(address(minter), minter.reserve());
-    }
-
-    /// @dev Resolves the canonical batch carrying `usage` through `settleBatch`.
-    function _settleWithUsage(FigaroBatchVerifier.BatchUsageData memory usage) internal {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
+            bytes memory pvU,
+            FigaroBatchVerifier.NetPosition[] memory positionsU,
+            FigaroBatchVerifier.BatchEventData memory eventsU,
+            bytes32 newRootU
         ) = _batchWithUsage(usage);
-        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+        uint256 sellerBefore = token.balanceOf(seller);
+
+        vm.expectEmit(true, false, false, true, address(verifier));
+        emit FigaroBatchVerifier.BatchAccrualSkipped(1, abi.encodeWithSelector(UsageCounter.AccrualClosed.selector));
+        verifier.settleBatch(hex"", pvU, positionsU, eventsU, usage, hex"");
+
+        assertEq(verifier.stateRoot(), newRootU, "a batch carrying a use lands after the last period");
+        assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "its payout moved");
+        assertEq(counter.tallyOf(designKey, usage.period), 0, "its use counted nothing");
+        assertFalse(counter.sellerCounted(usage.uses[0].processId, seller), "the seller is not marked counted");
     }
 
     /// What a later verifier earns: nothing in florins (docs/DESIGN_DECISIONS.md
@@ -2160,6 +2454,49 @@ contract FigaroBatchVerifierTest is Test {
         assertEq(florin.totalSupply(), 0, "no florin is minted for the later verifier's use");
     }
 
+    /// A process design whose stake was withdrawn from the real list of keys
+    /// counts nothing on the batch path: the batch lands and pays, the use is
+    /// skipped, and a use counted before the withdrawal stays.
+    function test_settleBatch_aWithdrawnProcessDesignIsSkippedOnTheRealRegistry() public {
+        address designer = address(0xDE519);
+        KeyRegistry keys = new KeyRegistry(0);
+        vm.prank(designer);
+        keys.register(PROCESS_DESIGN_KIND, designKey, "ipfs://design");
+        _rewireOnRealRegistries(keys);
+
+        FigaroBatchVerifier.BatchUsageData memory first = _usageFor(designKey, 1);
+        _settleWithUsage(first);
+        assertEq(counter.tallyOf(designKey, 0), 1, "while the stake is live, the use counts");
+
+        vm.prank(designer);
+        keys.withdrawDeposit(PROCESS_DESIGN_KIND, designKey);
+        (address registeredBy,, bool depositWithdrawn) = keys.standing(PROCESS_DESIGN_KIND, designKey);
+        assertEq(registeredBy, designer, "the entry still names its designer");
+        assertTrue(depositWithdrawn, "with its stake withdrawn");
+
+        FigaroBatchVerifier.BatchUsageData memory later;
+        later.period = counter.currentPeriod();
+        later.provenanceLeaf = PROVENANCE_LEAF;
+        later.uses = new IUsageCounter.BatchUse[](1);
+        later.uses[0] = IUsageCounter.BatchUse(designKey, keccak256("a-process-after-the-withdrawal"), seller);
+        (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+        ) = _batchWithUsage(later);
+        // The canonical batch starts from the genesis root; the first landed.
+        pv = _rebaseOn(pv, verifier.stateRoot());
+        uint256 batchesBefore = verifier.batchCount();
+        verifier.settleBatch(hex"", pv, positions, events, later, hex"");
+
+        assertEq(verifier.batchCount(), batchesBefore + 1, "the batch lands");
+        (bytes32 attributedTo,,) = counter.processUse(later.uses[0].processId);
+        assertEq(attributedTo, designKey, "the attribution stands");
+        assertFalse(counter.sellerCounted(later.uses[0].processId, seller), "the seller is not counted");
+        assertEq(counter.tallyOf(designKey, 0), 1, "nothing more is counted");
+        assertEq(counter.totalTallyIn(0), 1, "nor in the period");
+    }
+
     /// The rewards read entries of the process design kind only, on the batch
     /// path as on the direct one. A key a first order names as its process
     /// design that is listed under the clause kind or the agreement kind is
@@ -2195,159 +2532,6 @@ contract FigaroBatchVerifierTest is Test {
         FigaroBatchVerifier.BatchUsageData memory listed = _usageFor(asClause, 1);
         _settleWithUsage(listed);
         assertEq(counter.tallyOf(asClause, listed.period), 1, "listed under the process design kind, the key counts");
-    }
-
-    /// @dev Replaces the `counter` and `verifier` fields with a later pair over
-    ///      the same registries, wired as the first was, and deploys a minter
-    ///      over the later counter, which the florin refuses to register.
-    function _laterPairAndMinter(KeyRegistry processDesigns, FlorinToken florin)
-        internal
-        returns (RpgfMinter laterMinter)
-    {
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = PERIOD_END;
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter =
-            new UsageCounter(address(core), address(members), address(processDesigns), predicted, 0, 0, periods[0]);
-        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
-        assertEq(address(verifier), predicted, "verifier address prediction");
-        token.mint(address(verifier), 1_000 ether);
-        vm.prank(buyer);
-        token.approve(address(verifier), type(uint256).max);
-
-        laterMinter = _minterOver(florin, processDesigns);
-        uint256 cap = laterMinter.reserve();
-        vm.expectRevert(FlorinToken.DeployerMintRenounced.selector);
-        florin.registerMinter(address(laterMinter), cap);
-    }
-
-    /// @dev A minter over `counter` with the designers' reserve of 600M,
-    ///      released a thirty-second at a time.
-    function _minterOver(FlorinToken florin, KeyRegistry processDesigns) internal returns (RpgfMinter) {
-        return new RpgfMinter(
-            address(florin), address(counter), address(members), address(processDesigns), 600_000_000 ether, 32
-        );
-    }
-
-    // ── Differential fuzz: the assembly packers against the mirrors ──
-
-    /// @dev A full-width pseudo-random word from the fuzzer's seed, so every
-    ///      packed field — including the high bits a misplaced `mstore` offset
-    ///      would clip or overlap — is exercised at arbitrary array lengths.
-    function _word(bytes32 seed, string memory tag, uint256 i) internal pure returns (bytes32) {
-        return keccak256(abi.encode(seed, tag, i));
-    }
-
-    function _fuzzPositions(bytes32 seed, FigaroBatchVerifier.NetPosition memory p0, uint256 n)
-        internal
-        pure
-        returns (FigaroBatchVerifier.NetPosition[] memory ps)
-    {
-        ps = new FigaroBatchVerifier.NetPosition[](n);
-        for (uint256 i = 0; i < n; i++) {
-            ps[i] = i == 0
-                ? p0
-                : FigaroBatchVerifier.NetPosition(
-                    address(uint160(uint256(_word(seed, "token", i)))),
-                    address(uint160(uint256(_word(seed, "user", i)))),
-                    uint256(_word(seed, "deposit", i)),
-                    uint256(_word(seed, "payout", i))
-                );
-        }
-    }
-
-    function _fuzzAttestations(bytes32 seed, FigaroBatchVerifier.AttestationData memory a0, uint256 n)
-        internal
-        pure
-        returns (FigaroBatchVerifier.AttestationData[] memory atts)
-    {
-        atts = new FigaroBatchVerifier.AttestationData[](n);
-        for (uint256 i = 0; i < n; i++) {
-            atts[i] = i == 0
-                ? a0
-                : FigaroBatchVerifier.AttestationData(
-                    _word(seed, "orderHash", i),
-                    _word(seed, "processId", i),
-                    address(uint160(uint256(_word(seed, "attester", i)))),
-                    _word(seed, "clauseId", i),
-                    uint8(uint256(_word(seed, "stage", i))),
-                    _word(seed, "contentRef", i)
-                );
-        }
-    }
-
-    function _fuzzUsage(bytes32 seed, IUsageCounter.BatchUse memory use0, uint8 period, uint256 nUses)
-        internal
-        pure
-        returns (FigaroBatchVerifier.BatchUsageData memory u)
-    {
-        u.period = period;
-        u.provenanceLeaf = _word(seed, "provenance", 0);
-        u.uses = new IUsageCounter.BatchUse[](nUses);
-        for (uint256 i = 0; i < nUses; i++) {
-            u.uses[i] = i == 0
-                ? use0
-                : IUsageCounter.BatchUse(
-                    _word(seed, "use", i),
-                    _word(seed, "processId", i),
-                    address(uint160(uint256(_word(seed, "seller", i))))
-                );
-        }
-    }
-
-    /// The sentinel both locks below end on. `settleBatch` compares each of
-    /// its four calldata hashes to its public value in order (positions,
-    /// attestations, usage, operations), reverting with that hash's own
-    /// `*HashMismatch` on the first disagreement, and only then, in step 4,
-    /// walks the operation stream (`_walkOperations`), before any token moves.
-    /// A stream of one byte carrying no known tag hashes to whatever the
-    /// public value says when the public value is its keccak256, and the walk
-    /// refuses it at its first byte with `MalformedOperationStream`. That
-    /// revert is reachable only past all four hash checks, so reaching it
-    /// proves every one of them passed on the input; nothing before step 4
-    /// raises it.
-    bytes internal constant SENTINEL_STREAM = hex"ff";
-
-    /// THE DIFFERENTIAL LOCK ON THE THREE PACKERS. The contract's
-    /// `_hashPositions`, `_hashAttestations` and `_hashUsage` are internal and
-    /// hand-rolled in assembly; the mirrors above are `abi.encodePacked`. The
-    /// one public route to the three is `settleBatch`. So: hand it random
-    /// inputs with the MIRROR hashes as the public values and the sentinel
-    /// stream, and require exactly the sentinel's `MalformedOperationStream`.
-    /// Reaching it proves every assembly hash equaled its mirror on this
-    /// input; a packing slip in any of the three surfaces instead as the
-    /// corresponding `*HashMismatch`.
-    ///
-    /// Slot 0 of every array carries the fuzzer's own values (its edge cases —
-    /// zero, all-ones — land there); derived full-width words fill the rest, at
-    /// lengths 0..3.
-    /// @dev One struct so the fuzzer's inputs cost one stack slot on the
-    ///      default (non-IR) profile the pre-commit build uses.
-    struct PackerFuzz {
-        bytes32 seed;
-        FigaroBatchVerifier.NetPosition p0;
-        FigaroBatchVerifier.AttestationData a0;
-        IUsageCounter.BatchUse use0;
-        uint8 period;
-        uint8 lengths;
-    }
-
-    function _packerPv(
-        FigaroBatchVerifier.NetPosition[] memory positions,
-        FigaroBatchVerifier.BatchEventData memory events,
-        FigaroBatchVerifier.BatchUsageData memory usage
-    ) internal view returns (bytes memory) {
-        return abi.encode(
-            GENESIS,
-            keccak256("next-root"),
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            _hashUsage(usage),
-            uint64(block.timestamp),
-            keccak256(SENTINEL_STREAM)
-        );
     }
 
     function testFuzz_assemblyPackersMatchTheMirrors(PackerFuzz memory f) public {
@@ -2545,29 +2729,5 @@ contract FigaroBatchVerifierTest is Test {
         assertTrue(verifierWrote, "the state root was written");
         assertTrue(tokenWrote, "the positions were written");
         assertTrue(counterWrote, "the accrual was written");
-    }
-
-    /// True when the slot's first previous value equals its last new value
-    /// across the recorded call — written, but no effect survives it.
-    function _returnsToRest(VmSafe.AccountAccess[] memory accesses, address account, bytes32 slot)
-        internal
-        pure
-        returns (bool)
-    {
-        bytes32 first;
-        bytes32 last;
-        bool seen;
-        for (uint256 i = 0; i < accesses.length; i++) {
-            for (uint256 j = 0; j < accesses[i].storageAccesses.length; j++) {
-                VmSafe.StorageAccess memory w = accesses[i].storageAccesses[j];
-                if (w.account != account || w.slot != slot || !w.isWrite || w.reverted) continue;
-                if (!seen) {
-                    first = w.previousValue;
-                    seen = true;
-                }
-                last = w.newValue;
-            }
-        }
-        return seen && first == last;
     }
 }

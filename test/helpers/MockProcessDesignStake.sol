@@ -8,7 +8,8 @@ import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 ///         key is LIVE by default and registered at time 1, so a counting test
 ///         need not register anything and a process design is seasoned once
 ///         the clock passes `1 + seasoning`. `kill(key)` makes a key read as
-///         never registered; `setRegisteredAt(key, t)` moves its registration
+///         never registered; `withdraw(key)` makes it read as registered with
+///         its stake withdrawn; `setRegisteredAt(key, t)` moves its registration
 ///         time, to exercise seasoning. This keeps the counter's properties
 ///         apart from the registry's own mechanics, exactly as `batchVerifier`
 ///         is a plain address in the counter's suite.
@@ -24,8 +25,18 @@ contract MockProcessDesignStake {
 
     address public constant STAKER = address(0x5742E);
 
+    /// @dev Keys whose stake was withdrawn: still registered, by the same
+    ///      registrant at the same time, with `depositWithdrawn` true, as
+    ///      `KeyRegistry.standing` answers after `withdrawDeposit`.
+    mapping(bytes32 => bool) public withdrawn;
+
     function kill(bytes32 processDesignHash) external {
         dead[processDesignHash] = true;
+    }
+
+    /// @dev Make a key read as registered with its stake withdrawn.
+    function withdraw(bytes32 processDesignHash) external {
+        withdrawn[processDesignHash] = true;
     }
 
     function setRegisteredAt(bytes32 processDesignHash, uint64 at) external {
@@ -41,6 +52,6 @@ contract MockProcessDesignStake {
     {
         if (kind != PROCESS_DESIGN_KIND || dead[processDesignHash]) return (address(0), 0, false);
         uint64 at = _registeredAt[processDesignHash];
-        return (STAKER, at == 0 ? 1 : at, false);
+        return (STAKER, at == 0 ? 1 : at, withdrawn[processDesignHash]);
     }
 }

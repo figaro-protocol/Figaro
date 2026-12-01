@@ -87,6 +87,12 @@ contract EchidnaFuzzer {
     bool private buyerDominanceViolated;
     bool private atomicResolutionViolated;
 
+    /// @dev The bonds the Core must hold: added at each commit that landed,
+    ///      removed at each resolve that landed.
+    uint256 private ghostBonds;
+    /// @dev Set when a call the Core must accept reverted.
+    bool private validCallRefused;
+
     // ── Constructor ─────────────────────────────────────────────
 
     constructor() {
@@ -162,11 +168,15 @@ contract EchidnaFuzzer {
         bytes memory buyerSig = _sign(BUYER2_KEY, digest);
         bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
 
+        bool admissible = _canBond(c);
         try core.commit(c, buyerSig, sellerSig) returns (bytes32 processId, bytes32 orderHash) {
             processIds.push(processId);
             trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
             _updateStatus(orderHash);
-        } catch {}
+            _landed(c);
+        } catch {
+            if (admissible) validCallRefused = true;
+        }
     }
 
     /// @notice Create a new root order (new process).
@@ -196,11 +206,15 @@ contract EchidnaFuzzer {
         bytes memory buyerSig = _sign(BUYER_KEY, digest);
         bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
 
+        bool admissible = _canBond(c);
         try core.commit(c, buyerSig, sellerSig) returns (bytes32 processId, bytes32 orderHash) {
             processIds.push(processId);
             trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
             _updateStatus(orderHash);
-        } catch {}
+            _landed(c);
+        } catch {
+            if (admissible) validCallRefused = true;
+        }
     }
 
     /// @notice Add a sub-order to an existing process.
@@ -229,16 +243,18 @@ contract EchidnaFuzzer {
             commitDeadline: block.timestamp + 1 hours
         });
 
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = _digest(structHash);
-
+        bytes32 digest = _digest(c.hashStruct());
         bytes memory buyerSig = _sign(BUYER_KEY, digest);
         bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
 
+        bool admissible = _subAdmissible(c.processId, c);
         try core.commit(c, buyerSig, sellerSig) returns (bytes32, bytes32 orderHash) {
-            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
+            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: c.processId, commitment: c}));
             _updateStatus(orderHash);
-        } catch {}
+            _landed(c);
+        } catch {
+            if (admissible) validCallRefused = true;
+        }
     }
 
     /// @notice Create a root + sub-order in one action, guaranteeing
@@ -268,17 +284,20 @@ contract EchidnaFuzzer {
 
         bytes32 processId;
         bytes32 rootHash;
+        bool rootAdmissible = _canBond(root);
         try core.commit(root, _sign(BUYER_KEY, rootDigest), _sign(SELLER1_KEY, rootDigest)) returns (
             bytes32 pid, bytes32 oh
         ) {
             processId = pid;
             rootHash = oh;
         } catch {
+            if (rootAdmissible) validCallRefused = true;
             return;
         }
         processIds.push(processId);
         trackedOrders.push(TrackedOrder({orderHash: rootHash, processId: processId, commitment: root}));
         _updateStatus(rootHash);
+        _landed(root);
 
         // ── Sub-order (same process, different seller) ──
         (,, uint256 currentCum,) = core.processes(processId);
@@ -299,12 +318,16 @@ contract EchidnaFuzzer {
         bytes32 subStructHash = sub.hashStruct();
         bytes32 subDigest = _digest(subStructHash);
 
+        bool subAdmissible = _canBond(sub);
         try core.commit(sub, _sign(BUYER_KEY, subDigest), _sign(SELLER2_KEY, subDigest)) returns (
             bytes32, bytes32 subHash
         ) {
             trackedOrders.push(TrackedOrder({orderHash: subHash, processId: processId, commitment: sub}));
             _updateStatus(subHash);
-        } catch {}
+            _landed(sub);
+        } catch {
+            if (subAdmissible) validCallRefused = true;
+        }
     }
 
     /// @notice Resolve a process (buyer dominance — prank as the process root buyer).
@@ -327,7 +350,14 @@ contract EchidnaFuzzer {
                     _updateStatus(trackedOrders[i].orderHash);
                 }
             }
-        } catch {}
+            for (uint256 i = 0; i < commitments.length; i++) {
+                ghostBonds -= 2 * commitments[i].payment + 2 * commitments[i].runningTotal;
+            }
+        } catch {
+            // The buyer's own call on the full list of open orders: nothing
+            // in the Core may refuse it.
+            validCallRefused = true;
+        }
     }
 
     // ═════════════════════════════════════════════════════════════
@@ -449,17 +479,23 @@ contract EchidnaFuzzer {
         return true;
     }
 
-    /// @notice Token conservation: total supply of the test token never
-    ///         changes purely from core operations (mint actions excluded
-    ///         by checking ERC-20 totalSupply minus tracked mints).
-    ///         Simplified: sum of all wallets + core balance = totalSupply.
+    /// @notice Token conservation, as a property of the Core: the Core holds
+    ///         exactly the bonds of the orders it accepted and has not paid
+    ///         out (a ghost the actions keep: 2·payment + 2·runningTotal in at
+    ///         each commit that landed, the same out at each resolve), no more
+    ///         and no less. The ERC-20 alone does not give this: a Core that
+    ///         pulled or paid any other amount fails it.
     function echidna_token_conservation() external view returns (bool) {
-        uint256 walletSum = token.balanceOf(buyer) + token.balanceOf(buyer2);
-        for (uint256 i = 0; i < 3; i++) {
-            walletSum += token.balanceOf(sellers[i]);
-        }
-        walletSum += token.balanceOf(address(core));
-        return walletSum == token.totalSupply();
+        return token.balanceOf(address(core)) == ghostBonds;
+    }
+
+    /// @notice A call the Core must accept was accepted: a commit both
+    ///         parties signed and can bond (onto an open process, for a
+    ///         sub-order), or the buyer's resolve with every open order. The
+    ///         actions catch every revert, so without this a Core that
+    ///         refused everything would satisfy every other property.
+    function echidna_valid_calls_land() external view returns (bool) {
+        return !validCallRefused;
     }
 
     /// @notice Buyer dominance: non-buyer resolve must always revert.
@@ -495,6 +531,29 @@ contract EchidnaFuzzer {
         if (x < min) return min;
         if (x > max) return max;
         return x;
+    }
+
+    /// @dev Whether both parties of `c` hold their bonds: the buyer twice the
+    ///      payment, the seller twice the running total (or both together when
+    ///      one wallet is both).
+    function _canBond(CommitmentTypes.Commitment memory c) internal view returns (bool) {
+        uint256 buyerBond = 2 * c.payment;
+        uint256 sellerBond = 2 * c.runningTotal;
+        if (c.buyer == c.seller) return token.balanceOf(c.buyer) >= buyerBond + sellerBond;
+        return token.balanceOf(c.buyer) >= buyerBond && token.balanceOf(c.seller) >= sellerBond;
+    }
+
+    /// @dev A sub-order the Core must accept: onto an open process of the
+    ///      same buyer (a process of buyer2's refuses another buyer's
+    ///      sub-order, as it must), with both bonds held.
+    function _subAdmissible(bytes32 processId, CommitmentTypes.Commitment memory c) internal view returns (bool) {
+        (address rootBuyer,,, uint256 open) = core.processes(processId);
+        return open != 0 && rootBuyer == c.buyer && _canBond(c);
+    }
+
+    /// @dev Add a landed commitment's two bonds to the ghost.
+    function _landed(CommitmentTypes.Commitment memory c) internal {
+        ghostBonds += 2 * c.payment + 2 * c.runningTotal;
     }
 
     /// @dev Record the highest observed status for an order.

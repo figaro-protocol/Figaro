@@ -141,6 +141,107 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         });
     }
 
+    // ── A second order: the seller's bond differs from the buyer's ──
+
+    uint256 internal constant FIRST_SELLER_KEY = 0x5E10;
+
+    /// @dev Commit a root order of payment P straight at the Core, the buyer
+    ///      and a first seller each self-funding their bond. The process's
+    ///      running total is then P, so a second order of payment P is signed
+    ///      for a running total of 2P: its buyer bonds 2P and its seller 4P.
+    ///      A root order cannot show the difference, since the Core admits a
+    ///      root only with `runningTotal == payment` (FigaroCore.commit).
+    function _commitFirstOrder() internal returns (bytes32 processId) {
+        address firstSeller = vm.addr(FIRST_SELLER_KEY);
+        CommitmentTypes.Commitment memory r = _rootCommitment(100);
+        r.seller = firstSeller;
+        bond.mint(buyer, 2 * P);
+        bond.mint(firstSeller, 2 * P);
+        vm.prank(firstSeller);
+        bond.approve(address(core), type(uint256).max);
+        (processId,) = core.commit(
+            r,
+            SigningTestHelper.signCommitment(coreDomain, r, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, r, FIRST_SELLER_KEY)
+        );
+    }
+
+    function _subCommitment(bytes32 processId, uint256 salt)
+        internal
+        view
+        returns (CommitmentTypes.Commitment memory c)
+    {
+        c = _rootCommitment(salt);
+        c.processId = processId;
+        c.runningTotal = 2 * P;
+        c.checkoutHash = keccak256("witness-swap-commit-second-order");
+    }
+
+    /// @notice A swap-funded second order, both legs swapped at 1:1 and each
+    ///         swapping exactly its bond: the buyer's leg funds twice the
+    ///         payment (2P), the seller's twice the running total (4P).
+    function test_SubOrder_EachLegFundsItsOwnBond() public {
+        bytes32 processId = _commitFirstOrder();
+        _fundInput(buyer, buyerInput, 2 * P);
+        _fundInput(seller, sellerInput, 4 * P);
+
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 50);
+        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory bLeg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory sLeg = _leg(c, SELLER, sellerInput, 4 * P, SELLER_KEY);
+
+        vm.prank(relayer);
+        (, bytes32 orderHash) = coord.swapAndCommit(c, bSig, sSig, bLeg, sLeg);
+
+        assertEq(core.orderStatus(orderHash), 1, "the second order committed");
+        assertEq(bond.balanceOf(address(core)), 4 * P + 2 * P + 4 * P, "the first order's bonds, then 2P and 4P");
+        assertEq(buyerInput.balanceOf(buyer), 0, "the buyer swapped exactly its bond");
+        assertEq(sellerInput.balanceOf(seller), 0, "the seller swapped exactly its bond");
+        assertEq(bond.balanceOf(seller), 0, "the seller's whole output went to its bond");
+        assertEq(bond.balanceOf(address(coord)), 0, "the coordinator keeps nothing");
+    }
+
+    /// @notice The seller's leg is held to twice the running total, never to
+    ///         twice the payment: an output of 3P covers 2 x payment (2P) and
+    ///         falls short of 2 x running total (4P), and the coordinator
+    ///         refuses it before the Core is called.
+    function test_RevertWhen_SellerOutputBelowTwiceTheRunningTotal() public {
+        bytes32 processId = _commitFirstOrder();
+        _selfFundBond(buyer, 2 * P);
+        _fundInput(seller, sellerInput, 3 * P);
+
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 51);
+        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, SELLER, sellerInput, 3 * P, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
+
+        vm.prank(relayer);
+        vm.expectRevert(abi.encodeWithSelector(WitnessSwapAndCommitCoordinator.OutputBelowBond.selector, 3 * P, 4 * P));
+        coord.swapAndCommit(c, bSig, sSig, disabled, leg);
+    }
+
+    /// @notice The buyer's leg of a second order is held to twice the
+    ///         payment, never to twice the running total: an output of
+    ///         exactly 2P funds it.
+    function test_SubOrder_BuyerLegIsTwiceThePayment() public {
+        bytes32 processId = _commitFirstOrder();
+        _fundInput(buyer, buyerInput, 2 * P);
+        _selfFundBond(seller, 4 * P);
+
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 52);
+        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
+
+        vm.prank(relayer);
+        coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
+
+        assertEq(bond.balanceOf(address(core)), 4 * P + 2 * P + 4 * P, "the first order's bonds, then 2P and 4P");
+        assertEq(bond.balanceOf(buyer), 0, "the buyer's 2P output was its whole bond");
+    }
+
     function _disabled() internal pure returns (WitnessSwapAndCommitCoordinator.SwapFunding memory f) {
         // all zero, enabled = false
     }
@@ -211,6 +312,11 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         assertEq(sellerInput.balanceOf(seller), 0, "seller input swapped");
     }
 
+    /// @dev The surplus here comes from an exact-input route (2P in, 3P out).
+    ///      The reference SDK signs exact-output routes, whose output equals
+    ///      the bond; the route is the party's signed choice and the
+    ///      coordinator forwards any output, so another builder's exact-input
+    ///      route reaches this path.
     function test_SlippageResidualStaysWithParty() public {
         router.setRate(3, 2); // 2P input -> 3P output, 1P over the bond
         _fundInput(buyer, buyerInput, 2 * P);
@@ -498,7 +604,9 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
     }
 
     /// @dev After a swap-funded order lands with both legs swapped and a surplus
-    ///      on each, the coordinator holds none of the three tokens.
+    ///      on each, the coordinator holds none of the three tokens. The surplus
+    ///      comes from an exact-input route, which another builder's tool may
+    ///      sign; the reference SDK signs exact-output routes.
     function test_CoordinatorHoldsNoTokenAfterBothLegs() public {
         router.setRate(3, 2);
         _fundInput(buyer, buyerInput, 2 * P);

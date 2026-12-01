@@ -66,8 +66,18 @@ contract Eip712ParityTest is Test {
 
     // ── Domain separator ────────────────────────────────────────────
 
-    function test_domainSeparator_matchesSdkVector() public view {
+    /// @dev The SDK's pinned domain separator against the one a real
+    ///      FigaroCore reports, deployed at the fixture's chain id and address
+    ///      (its constructor run there), and against the EIP-712 formula.
+    function test_domainSeparator_matchesSdkVector() public {
         bytes32 expected = vm.parseJsonBytes32(json, ".domainSeparator");
+        vm.chainId(fixtureChainId);
+        deployCodeTo("FigaroCore.sol:FigaroCore", fixtureVerifyingContract);
+        assertEq(
+            FigaroCore(fixtureVerifyingContract).DOMAIN_SEPARATOR(),
+            expected,
+            "the Core at the fixture's chain id and address reports the SDK's domain separator"
+        );
         assertEq(
             _domainSeparator(fixtureChainId, fixtureVerifyingContract),
             expected,
