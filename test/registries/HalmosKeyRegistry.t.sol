@@ -128,6 +128,32 @@ contract HalmosKeyRegistry is Test {
         assertEq(address(r).balance, 0, "and nothing is left owed");
     }
 
+    // ── Reachability ─────────────────────────────────────────────────
+
+    /// Halmos counts a path that reverts as no counterexample, so a property
+    /// whose register or withdrawal always reverted would hold vacuously. The
+    /// same register and withdrawal the properties send, by low-level calls:
+    /// each must succeed, and the withdrawal must pay the stake. This fails
+    /// when the withdrawal is unreachable.
+    function check_reach_aRegistrationAndItsWithdrawalSucceed(uint96 stake, bytes32 key) public {
+        vm.assume(key != bytes32(0));
+        KeyRegistry r = new KeyRegistry(stake);
+        vm.deal(ALICE, uint256(stake) + 1 ether);
+
+        vm.prank(ALICE);
+        (bool registered,) =
+            address(r).call{value: stake}(abi.encodeCall(KeyRegistry.register, (KIND, key, "ipfs://a")));
+        assertTrue(registered, "the registration succeeds");
+
+        uint256 before = ALICE.balance;
+        vm.prank(ALICE);
+        (bool withdrawn,) = address(r).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, key)));
+        assertTrue(withdrawn, "the withdrawal succeeds");
+        assertEq(ALICE.balance, before + stake, "and pays the stake");
+        (,, bool depositWithdrawn) = r.standing(KIND, key);
+        assertTrue(depositWithdrawn, "and the entry reads withdrawn");
+    }
+
     // ── P2: first-write-wins permanence ─────────────────────────────
 
     function check_firstWriteWins_noSecondRegistrationEverSucceeds(

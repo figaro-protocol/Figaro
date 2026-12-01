@@ -3,6 +3,7 @@ pragma solidity 0.8.26;
 
 import "forge-std/Test.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
+import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @notice Members registry stand-in whose stake times a check sets. A
@@ -21,6 +22,17 @@ contract MockMemberSince {
 
     function liveSince(address member) external view returns (uint64) {
         return _set[member] ? _since[member] : 1;
+    }
+}
+
+/// @notice Core stand-in that reports every order RESOLVED, under a fixed
+///         domain, so `recordUse` itself runs symbolically: the counter reads
+///         the Core's status and domain and nothing else of it.
+contract MockResolvedCore {
+    bytes32 public constant DOMAIN_SEPARATOR = keccak256("halmos-core-domain");
+
+    function orderStatus(bytes32) external pure returns (uint8) {
+        return 2;
     }
 }
 
@@ -91,7 +103,7 @@ contract HalmosUsageCounter is Test {
     function _deploy() internal returns (UsageCounterHarness) {
         vm.warp(PERIOD - 1000);
         return new UsageCounterHarness(
-            address(0xC0FFEE),
+            address(new MockResolvedCore()),
             address(new MockMemberSince()),
             address(new MockProcessDesignStake()),
             address(this),
@@ -119,12 +131,57 @@ contract HalmosUsageCounter is Test {
         uses[0] = UsageCounter.BatchUse(design, processId, seller);
     }
 
-    /// @dev One use of `design` by its first order's path or by a one-use
-    ///      batch; a refusal stands, and leaves the state as it was.
-    function _tryCount(UsageCounterHarness counter, bytes32 design, bytes32 processId, address seller, bool viaBatch)
+    bytes32 internal constant AGR = keccak256("an-agreement");
+
+    /// @dev 0x-prefixed lowercase hex of a bytes32, as canonical JSON renders it.
+    function _hex(bytes32 value) internal pure returns (bytes memory out) {
+        bytes16 alphabet = 0x30313233343536373839616263646566;
+        out = new bytes(66);
+        out[0] = "0";
+        out[1] = "x";
+        for (uint256 i = 0; i < 32; i++) {
+            out[2 + i * 2] = alphabet[uint8(value[i]) >> 4];
+            out[3 + i * 2] = alphabet[uint8(value[i]) & 0x0f];
+        }
+    }
+
+    /// @dev A first order of its own process whose agreement is the one
+    ///      provenance leaf naming `AGR` and `design`: a one-leaf tree, whose
+    ///      root is the leaf and whose proof is empty.
+    function _rootOrder(bytes32 design, address seller, uint256 salt)
         internal
-        returns (bool ok)
+        pure
+        returns (CommitmentTypes.Commitment memory c)
     {
+        bytes memory json =
+            abi.encodePacked('{"agreementHash":"', _hex(AGR), '","processDesignHash":"', _hex(design), '"}');
+        c.buyer = address(0xB0B);
+        c.seller = seller;
+        c.token = address(0x70CE);
+        c.payment = 1;
+        c.runningTotal = 1;
+        c.checkoutHash = CommitmentTypes.clauseLeaf(PROVENANCE_LEAF, keccak256(json));
+        c.salt = salt;
+        c.commitDeadline = 1;
+    }
+
+    /// @dev The process id the counter derives for a first order.
+    function _pidOf(UsageCounterHarness counter, CommitmentTypes.Commitment memory c) internal view returns (bytes32) {
+        bytes32 domain = MockResolvedCore(address(counter.core())).DOMAIN_SEPARATOR();
+        return keccak256(abi.encodePacked("\x19\x01", domain, CommitmentTypes.hashStruct(c)));
+    }
+
+    /// @dev One use of `design` by the first order of process `salt`: on the
+    ///      direct route `recordUse` itself, with the provenance proof, on the
+    ///      batch route a one-use batch for the same process. A refusal stands,
+    ///      and leaves the state as it was. Returns whether the call succeeded
+    ///      and the process id.
+    function _tryCount(UsageCounterHarness counter, bytes32 design, uint256 salt, address seller, bool viaBatch)
+        internal
+        returns (bool ok, bytes32 processId)
+    {
+        CommitmentTypes.Commitment memory c = _rootOrder(design, seller, salt);
+        processId = _pidOf(counter, c);
         if (viaBatch) {
             (ok,) = address(counter)
                 .call(
@@ -133,34 +190,52 @@ contract HalmosUsageCounter is Test {
                     )
                 );
         } else {
-            (ok,) = address(counter).call(abi.encodeCall(counter.accrue, (design, 0, processId, seller)));
+            (ok,) = address(counter).call(abi.encodeCall(UsageCounter.recordUse, (c, AGR, design, new bytes32[](0))));
         }
+    }
+
+    // ── 0. Reachability: a property path counts ──────────────────────
+
+    /// The paths the properties below assert over do reach a count. On a
+    /// fresh counter every gate passes (live, seasoned stakes, the open
+    /// period), so `recordUse` itself, with its provenance proof, must
+    /// succeed and count once, and the same use by a batch must count once.
+    /// A property whose every path reverted would hold vacuously; this one
+    /// fails when the count is unreachable.
+    function check_reach_aUseCountsOnEitherRoute(bytes32 design, address seller, uint256 salt, bool viaBatch) public {
+        vm.assume(design != bytes32(0));
+        UsageCounterHarness counter = _deploy();
+        (bool ok, bytes32 processId) = _tryCount(counter, design, salt, seller, viaBatch);
+        assertTrue(ok, "the call succeeds");
+        assertTrue(counter.sellerCounted(processId, seller), "the seller is counted");
+        assertEq(counter.tallyOf(design, 0), 1, "one count");
+        assertEq(counter.totalTallyIn(0), 1, "one in the period");
     }
 
     // ── 1. Direct accrual is monotone ────────────────────────────────
 
-    function check_directAccrualMonotone(
-        bytes32 design,
-        uint8 period,
-        bytes32 processId1,
-        bytes32 processId2,
-        address seller1,
-        address seller2
-    ) public {
+    /// Two uses through `recordUse` itself. The first always counts on a
+    /// fresh counter, and the second counts exactly when it is another
+    /// (process, seller) pair; each call moves the tally and the period
+    /// total by one when it succeeds and by nothing when it is refused.
+    function check_directAccrualMonotone(bytes32 design, uint256 salt1, uint256 salt2, address seller1, address seller2)
+        public
+    {
         vm.assume(design != bytes32(0));
         UsageCounterHarness counter = _deploy();
-        Snapshot memory s0 = _snapshot(counter, design, period);
+        Snapshot memory s0 = _snapshot(counter, design, 0);
 
-        address(counter).call(abi.encodeCall(counter.accrue, (design, period, processId1, seller1)));
-        Snapshot memory s1 = _snapshot(counter, design, period);
-        assertGe(s1.tally, s0.tally);
-        assertLe(s1.tally, s0.tally + 1, "one count at most");
+        (bool ok1, bytes32 pid1) = _tryCount(counter, design, salt1, seller1, false);
+        Snapshot memory s1 = _snapshot(counter, design, 0);
+        assertTrue(ok1, "the first use counts");
+        assertEq(s1.tally, s0.tally + 1, "by one");
         assertEq(s1.total - s0.total, s1.tally - s0.tally, "the total moves with the tally");
 
-        address(counter).call(abi.encodeCall(counter.accrue, (design, period, processId2, seller2)));
-        Snapshot memory s2 = _snapshot(counter, design, period);
-        assertGe(s2.tally, s1.tally);
-        assertLe(s2.tally, s1.tally + 1, "one count at most");
+        (bool ok2, bytes32 pid2) = _tryCount(counter, design, salt2, seller2, false);
+        Snapshot memory s2 = _snapshot(counter, design, 0);
+        bool samePair = pid1 == pid2 && seller1 == seller2;
+        assertEq(ok2, !samePair, "the second counts exactly when it is another pair");
+        assertEq(s2.tally, s1.tally + (ok2 ? 1 : 0), "one count at most, and only on success");
         assertEq(s2.total - s1.total, s2.tally - s1.tally, "the total moves with the tally");
     }
 
@@ -192,10 +267,13 @@ contract HalmosUsageCounter is Test {
 
     // ── 3. A use counts the same on either route ─────────────────────
 
+    /// The two counters are deployed alike, so a process has the same id on
+    /// both. The first use counts on either route; then both counters hold
+    /// the same tally, total and counted sellers whatever routes were taken.
     function check_aUseCountsTheSameOnEitherRoute(
         bytes32 design,
-        bytes32 processId1,
-        bytes32 processId2,
+        uint256 salt1,
+        uint256 salt2,
         address seller1,
         address seller2,
         bool firstViaBatch,
@@ -205,17 +283,21 @@ contract HalmosUsageCounter is Test {
         UsageCounterHarness direct = _deploy();
         UsageCounterHarness mixed = _deploy();
 
-        _tryCount(direct, design, processId1, seller1, false);
-        _tryCount(direct, design, processId2, seller2, false);
-        _tryCount(mixed, design, processId1, seller1, firstViaBatch);
-        _tryCount(mixed, design, processId2, seller2, secondViaBatch);
+        {
+            (bool d1,) = _tryCount(direct, design, salt1, seller1, false);
+            _tryCount(direct, design, salt2, seller2, false);
+            (bool m1,) = _tryCount(mixed, design, salt1, seller1, firstViaBatch);
+            _tryCount(mixed, design, salt2, seller2, secondViaBatch);
+            assertTrue(d1 && m1, "the first use succeeds on either route");
+        }
+        bytes32 pid1 = _pidOf(direct, _rootOrder(design, seller1, salt1));
+        bytes32 pid2 = _pidOf(direct, _rootOrder(design, seller2, salt2));
+        assertTrue(direct.sellerCounted(pid1, seller1), "and counts");
 
-        Snapshot memory d = _snapshot(direct, design, 0);
-        Snapshot memory m = _snapshot(mixed, design, 0);
-        assertEq(m.tally, d.tally, "the tally is route-blind");
-        assertEq(m.total, d.total, "the period total is route-blind");
-        assertEq(mixed.sellerCounted(processId1, seller1), direct.sellerCounted(processId1, seller1));
-        assertEq(mixed.sellerCounted(processId2, seller2), direct.sellerCounted(processId2, seller2));
+        assertEq(mixed.tallyOf(design, 0), direct.tallyOf(design, 0), "the tally is route-blind");
+        assertEq(mixed.totalTallyIn(0), direct.totalTallyIn(0), "the period total is route-blind");
+        assertEq(mixed.sellerCounted(pid1, seller1), direct.sellerCounted(pid1, seller1));
+        assertEq(mixed.sellerCounted(pid2, seller2), direct.sellerCounted(pid2, seller2));
     }
 
     // ── 4. The period total is the sum of the tallies ────────────────
@@ -224,14 +306,17 @@ contract HalmosUsageCounter is Test {
         bytes32 designA,
         bytes32 designB,
         address seller,
-        bytes32 processId,
+        uint256 salt,
         bool aViaBatch,
         bool bViaBatch
     ) public {
         vm.assume(designA != designB && designA != bytes32(0) && designB != bytes32(0));
+        vm.assume(salt < type(uint256).max);
         UsageCounterHarness counter = _deploy();
-        _tryCount(counter, designA, processId, seller, aViaBatch);
-        _tryCount(counter, designB, keccak256(abi.encode(processId)), seller, bViaBatch);
+        (bool okA,) = _tryCount(counter, designA, salt, seller, aViaBatch);
+        (bool okB,) = _tryCount(counter, designB, salt + 1, seller, bViaBatch);
+        assertTrue(okA && okB, "two processes under two designs: both calls succeed");
+        assertEq(counter.tallyOf(designA, 0) + counter.tallyOf(designB, 0), 2, "and both count");
         assertEq(
             counter.totalTallyIn(0),
             counter.tallyOf(designA, 0) + counter.tallyOf(designB, 0),
@@ -281,13 +366,15 @@ contract HalmosUsageCounter is Test {
         bytes32 designA,
         bytes32 designB,
         address seller,
-        bytes32 processId,
+        uint256 salt,
         bool viaBatch
     ) public {
         vm.assume(designA != designB && designA != bytes32(0) && designB != bytes32(0));
         UsageCounterHarness counter = _deploy();
         Snapshot memory before = _snapshot(counter, designB, 0);
-        _tryCount(counter, designA, processId, seller, viaBatch);
+        (bool ok,) = _tryCount(counter, designA, salt, seller, viaBatch);
+        assertTrue(ok, "the use of A succeeds");
+        assertEq(counter.tallyOf(designA, 0), 1, "and counts under A");
         Snapshot memory afterA = _snapshot(counter, designB, 0);
         assertEq(afterA.tally, before.tally);
         assertEq(

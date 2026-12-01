@@ -572,7 +572,50 @@ contract FigaroCore_RevertBranch is Test {
         core.resolveProcess(processId, commitments);
     }
 
+    /// @dev An order already resolved can reach the per-order check only inside
+    ///      the call that resolves it: a second call on a resolved process is
+    ///      refused first by `NoActiveOrders` (test_doubleResolve_reverts). So
+    ///      the list names the root order twice, at the true length: the first
+    ///      listing resolves it (status 2), the second reads status 2 and the
+    ///      whole call reverts with `OrderNotCommitted` for that order, leaving
+    ///      both orders committed and the bonds in place.
     function test_resolve_alreadyResolvedOrder_reverts() public {
+        (bytes32 processId, bytes32 rootHash, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
+
+        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
+            processId: processId,
+            buyer: buyer,
+            seller: seller2,
+            token: address(token),
+            payment: 20 ether,
+            runningTotal: 30 ether,
+            checkoutHash: keccak256("sub"),
+            salt: 2,
+            commitDeadline: block.timestamp + 1 hours
+        });
+        (, bytes32 subHash) = core.commit(
+            subC,
+            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
+        );
+        uint256 held = token.balanceOf(address(core));
+
+        CommitmentTypes.Commitment[] memory twice = new CommitmentTypes.Commitment[](2);
+        twice[0] = rootC;
+        twice[1] = rootC;
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(FigaroCore.OrderNotCommitted.selector, rootHash));
+        core.resolveProcess(processId, twice);
+
+        assertEq(core.orderStatus(rootHash), 1, "the root order is still committed");
+        assertEq(core.orderStatus(subHash), 1, "the sub-order is still committed");
+        assertEq(token.balanceOf(address(core)), held, "every bond is still held");
+    }
+
+    /// @dev A second call on a resolved process of two orders: the open-order
+    ///      count is zero, so `NoActiveOrders` refuses it before any order is
+    ///      read.
+    function test_resolve_aResolvedProcessOfTwoOrders_revertsNoActiveOrders() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
         CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({

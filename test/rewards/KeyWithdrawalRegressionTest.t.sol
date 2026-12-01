@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
-import {RpgfIntegrationTest} from "test/rewards/RpgfIntegrationTest.t.sol";
+import {RpgfIntegrationFixture} from "test/rewards/RpgfIntegrationTest.t.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
@@ -13,7 +13,7 @@ import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
 /// § 41): the live-stake check on a process design runs at the count and at
 /// the claim, so a designer that withdraws its stake before claiming forfeits
 /// its unclaimed closed periods, and a designer that claims first keeps them.
-contract KeyWithdrawalRegressionTest is RpgfIntegrationTest {
+contract KeyWithdrawalRegressionTest is RpgfIntegrationFixture {
     /// A process design whose stake was withdrawn never counts: the counter
     /// reads the flag the withdrawal sets. Its process is still attributed
     /// to it, for good.

@@ -2,12 +2,14 @@
 # test-halmos.sh — Reproducible Halmos symbolic proofs for Figaro.
 #
 # Halmos symbolically executes the harnesses against the Z3 SMT solver and
-# proves 32 properties hold for ALL possible inputs: 7 HalmosFigaroCore +
-# 8 HalmosMembersRegistry + 9 HalmosUsageCounter + 1 HalmosRpgfMinter +
-# 7 HalmosKeyRegistry (the one list the clause, agreement and process design
-# kinds are registered in).
+# proves 37 properties hold for ALL possible inputs: 8 HalmosFigaroCore +
+# 9 HalmosMembersRegistry + 10 HalmosUsageCounter + 2 HalmosRpgfMinter +
+# 8 HalmosKeyRegistry (the one list the clause, agreement and process design
+# kinds are registered in). Each harness carries one check_reach_* property,
+# which fails when the commit, withdrawal, count or release its other
+# properties rely on is unreachable: a reverting path is no counterexample.
 #
-#   HalmosFigaroCore (7 properties):
+#   HalmosFigaroCore (8 properties):
 #     check_tokenConservation_afterCommit
 #     check_contractSolvency_afterCommit
 #     check_correctBondAmounts
@@ -15,10 +17,11 @@
 #     check_orderStatusTransition
 #     check_buyerDominance_revert
 #     check_runningTotalMonotonic
+#     check_reach_aCommitSucceeds
 #
 # The run is split into two halmos processes:
 #
-#   Pass 1 (6 FigaroCore properties): batched in a single halmos process.
+#   Pass 1 (7 FigaroCore properties): batched in a single halmos process.
 #   Pass 2 (1 FigaroCore property, check_resolutionPayouts): fresh process.
 #
 # Why the split: check_resolutionPayouts exercises the full commit + resolve
@@ -40,7 +43,7 @@
 #   HALMOS_SOLVER_TIMEOUT_MS=900000 ./scripts/test-halmos.sh   # raise per-assertion timeout (ms)
 #
 # Exit codes:
-#   0  — all 32 properties proved
+#   0  — all 37 properties proved
 #   >0 — at least one property failed or the environment is misconfigured
 
 set -e
@@ -109,14 +112,14 @@ CORE_ARGS=(
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS"
 )
 
-# ── Pass 1: six fast properties, batched ───────────────────────────────────
+# ── Pass 1: seven fast properties, batched ───────────────────────────────────
 
-echo "▶ Pass 1/6 — 6 batched FigaroCore properties (fast)"
+echo "▶ Pass 1/6 — 7 batched FigaroCore properties (fast)"
 echo ""
 
 run_halmos \
     "${CORE_ARGS[@]}" \
-    --match-test '(tokenConservation|contractSolvency|correctBondAmounts|orderStatusTransition|buyerDominance|runningTotal)' \
+    --match-test '(tokenConservation|contractSolvency|correctBondAmounts|orderStatusTransition|buyerDominance|runningTotal|reach_aCommitSucceeds)' \
     "$@"
 
 echo ""
@@ -208,4 +211,4 @@ run_halmos \
     "$@"
 
 echo ""
-echo "✅ All 32 Halmos properties proved (7 FigaroCore + 8 MembersRegistry + 9 UsageCounter + 1 RpgfMinter + 7 KeyRegistry)."
+echo "✅ All 37 Halmos properties proved (8 FigaroCore + 9 MembersRegistry + 10 UsageCounter + 2 RpgfMinter + 8 KeyRegistry)."

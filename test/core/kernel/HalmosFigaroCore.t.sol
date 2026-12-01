@@ -64,23 +64,67 @@ contract HalmosFigaroCore is Test {
 
     // ── INVARIANT 1: Token Conservation ──────────────────────────
     //
-    // For any payment amount, after commit the sum of all balances
-    // (buyer + seller + contract) equals the initial supply.
+    // For any payment amount, a commit moves tokens only from the two
+    // parties who signed, and only into the Core: what the Core gains is
+    // exactly what the buyer and the seller lose, and a third wallet that
+    // holds tokens and has approved the Core loses nothing. The ERC-20 alone
+    // does not give this: a Core that pulled from the approving third wallet
+    // would conserve the supply and fail here.
+
+    address internal constant BYSTANDER = address(0xB157A4D);
 
     function check_tokenConservation_afterCommit(uint256 payment) public {
         // Bound payment to avoid overflow in 2× multiplication and ensure nonzero
         vm.assume(payment > 0 && payment <= type(uint128).max / 4);
         // Ensure both parties can afford their bonds
         vm.assume(payment * 2 <= INITIAL_BALANCE);
-        vm.assume(payment * 2 <= INITIAL_BALANCE);
 
-        uint256 totalBefore = token.balanceOf(buyer) + token.balanceOf(seller) + token.balanceOf(address(core));
+        token.mint(BYSTANDER, INITIAL_BALANCE);
+        vm.prank(BYSTANDER);
+        token.approve(address(core), type(uint256).max);
+
+        uint256 buyerBefore = token.balanceOf(buyer);
+        uint256 sellerBefore = token.balanceOf(seller);
+        uint256 coreBefore = token.balanceOf(address(core));
+        uint256 bystanderBefore = token.balanceOf(BYSTANDER);
 
         _commitRoot(payment);
 
-        uint256 totalAfter = token.balanceOf(buyer) + token.balanceOf(seller) + token.balanceOf(address(core));
+        uint256 coreGain = token.balanceOf(address(core)) - coreBefore;
+        uint256 partiesLoss = (buyerBefore - token.balanceOf(buyer)) + (sellerBefore - token.balanceOf(seller));
+        assert(coreGain == partiesLoss);
+        assert(coreGain == payment * 4);
+        assert(token.balanceOf(BYSTANDER) == bystanderBefore);
+    }
 
-        assert(totalBefore == totalAfter);
+    // ── Reachability ─────────────────────────────────────────────
+    //
+    // Halmos counts a path that reverts as no counterexample, so a property
+    // whose commit always reverted would hold vacuously. This check sends the
+    // same commit every property here sends, by a low-level call, and
+    // asserts that it succeeds and leaves the order committed: it fails when
+    // the commit is unreachable.
+
+    function check_reach_aCommitSucceeds(uint256 payment) public {
+        vm.assume(payment > 0 && payment <= type(uint128).max / 4);
+        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller,
+            token: address(token),
+            payment: payment,
+            runningTotal: payment,
+            checkoutHash: keccak256("test"),
+            salt: 1,
+            commitDeadline: block.timestamp + 1 hours
+        });
+        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
+
+        (bool ok, bytes memory ret) = address(core).call(abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
+        assert(ok);
+        (, bytes32 orderHash) = abi.decode(ret, (bytes32, bytes32));
+        assert(core.orderStatus(orderHash) == 1);
     }
 
     // ── INVARIANT 2: Contract Solvency ───────────────────────────
@@ -211,8 +255,9 @@ contract HalmosFigaroCore is Test {
     // Only the root buyer can resolve. Any other caller must revert.
     // Uses low-level call instead of vm.expectRevert (Halmos compatibility).
 
-    function check_buyerDominance_revert(uint256 payment) public {
+    function check_buyerDominance_revert(uint256 payment, address caller) public {
         vm.assume(payment > 0 && payment <= type(uint128).max / 4);
+        vm.assume(caller != buyer);
         vm.assume(payment * 2 <= INITIAL_BALANCE);
 
         CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
@@ -235,10 +280,17 @@ contract HalmosFigaroCore is Test {
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
         commitments[0] = c;
 
-        // Seller trying to resolve must revert — use low-level call for Halmos
-        vm.prank(seller);
-        (bool success,) = address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
+        // Any caller but the buyer, the seller included, is refused by the
+        // buyer gate itself — use low-level call for Halmos
+        vm.prank(caller);
+        (bool success, bytes memory reason) =
+            address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
         assert(!success);
+        assert(keccak256(reason) == keccak256(abi.encodeWithSelector(FigaroCore.NotProcessBuyer.selector)));
+        // The control: the buyer's own call on the same list succeeds.
+        vm.prank(buyer);
+        (bool buyerOk,) = address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
+        assert(buyerOk);
     }
 
     // ── INVARIANT 7: Cumulative Value Monotonic ──────────────────

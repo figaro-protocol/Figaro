@@ -115,6 +115,32 @@ contract HalmosMembersRegistry is Test {
         assertEq(r.pendingDeposit(ALICE), 0, "and the debt is cleared");
     }
 
+    // ── Reachability ─────────────────────────────────────────────────
+
+    /// Halmos counts a path that reverts as no counterexample, so a property
+    /// whose withdrawal always reverted would hold vacuously. The same
+    /// register, request and withdraw the properties send, by low-level
+    /// calls: each must succeed, and the withdrawal must pay the deposit.
+    /// This fails when the withdrawal is unreachable.
+    function check_reach_aWithdrawalSucceedsOnceItsCooldownElapses(uint96 deposit, uint32 cooldown) public {
+        MembersRegistry r = new MembersRegistry(deposit, cooldown);
+        vm.deal(ALICE, uint256(deposit) + 1 ether);
+
+        vm.prank(ALICE);
+        (bool registered,) = address(r).call{value: deposit}(abi.encodeCall(MembersRegistry.register, ("ipfs://a")));
+        assertTrue(registered, "the registration succeeds");
+        vm.prank(ALICE);
+        (bool requested,) = address(r).call(abi.encodeCall(MembersRegistry.requestWithdrawal, ()));
+        assertTrue(requested, "the request succeeds");
+
+        vm.warp(r.releaseAt(ALICE));
+        uint256 before = ALICE.balance;
+        vm.prank(ALICE);
+        (bool withdrawn,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, ()));
+        assertTrue(withdrawn, "the withdrawal succeeds");
+        assertEq(ALICE.balance, before + deposit, "and pays the deposit");
+    }
+
     // ── P2: THE anti-recycling property ─────────────────────────────
 
     /// Re-registering while a withdrawal is pending costs a SECOND deposit —

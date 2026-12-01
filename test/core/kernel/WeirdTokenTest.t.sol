@@ -147,6 +147,30 @@ contract WeirdTokenTest is Test {
         assertEq(rbs.balanceOf(address(core)), 400 ether, "the surplus is stranded");
     }
 
+    /// At a multiplier other than 1 the rebasing token, like stETH, rounds a
+    /// transfer down by a share: the Core receives one unit less than it
+    /// pulled and refuses the commit as fee-on-transfer. A party bonding in
+    /// such a token is refused at the commit, before any bond is locked.
+    function test_rebasingToken_aCommitAtARebasedRateIsRefused() public {
+        MockERC20Rebasing rbs = _rebasingToken();
+        rbs.rebase(1.1e18);
+        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller1,
+            token: address(rbs),
+            payment: 100 ether + 1,
+            runningTotal: 100 ether + 1,
+            checkoutHash: keccak256("root-agreement"),
+            salt: 1,
+            commitDeadline: block.timestamp + 1 hours
+        });
+        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY);
+        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        core.commit(c, buyerSig, sellerSig);
+    }
+
     /// A downward rebase leaves FigaroCore short; resolution reverts on the
     /// transfer out and the process waits until the balance recovers.
     function test_rebasingToken_downwardRebaseHoldsTheProcess() public {

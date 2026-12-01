@@ -62,6 +62,7 @@ contract EchidnaHarnessesLiveTest is Test {
         assertTrue(f.echidna_token_conservation(), "conservation");
         assertTrue(f.echidna_buyer_dominance(), "buyer dominance");
         assertTrue(f.echidna_atomic_resolution(), "atomic resolution");
+        assertTrue(f.echidna_valid_calls_land(), "every call the Core must accept landed");
     }
 
     // ── FlorinToken harness ──────────────────────────────────────────
@@ -101,6 +102,10 @@ contract EchidnaHarnessesLiveTest is Test {
         h.action_transfer(1, 2, 1 ether);
         assertEq(token.balanceOf(h.user2()) - user2Before, 1 ether, "the actor's transfer moved a balance");
         assertEq(token.balanceOf(actor), 2 ether);
+
+        // Before the renounce, the zero-address refusals are the token's own.
+        assertTrue(h.echidna_no_zero_address_minter(), "zero minter, before the renounce");
+        assertTrue(h.echidna_no_mint_to_zero_address(), "zero recipient, before the renounce");
 
         // Renounce: the flag is set, and no minter can be registered afterwards.
         h.action_renounce();

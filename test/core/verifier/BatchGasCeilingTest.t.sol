@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-import {FigaroBatchVerifierTest} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
+import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import {IUsageCounter} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
@@ -23,7 +23,7 @@ import {BatchHashes} from "test/helpers/BatchHashes.sol";
 ///         of real proofs (the Rust module's `SETTLE_PROOF_VERIFY_GAS`).
 ///
 ///         `scripts/lint-chain-gas.sh` asserts the Rust copy matches these.
-contract BatchGasCeilingTest is FigaroBatchVerifierTest {
+contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // ── Anchor constants (mirror prover/sequencer/src/gas.rs) ─────────
     // Each is a CEILING on the cold execution marginal measured below on
     // this pre-fork EVM (`foundry.toml`, cancun; the default profile, whose
@@ -522,9 +522,21 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
         assertLe(marginal, SETTLE_GAS_PER_ATTESTATION, "an attestation event rose past its anchor (re-measure)");
     }
 
+    /// @dev The figure is a use that counts: every use measured here attributes
+    ///      its process and adds one to its process design's tally, which the
+    ///      test reads back, so a use the counter skipped cannot pass for one
+    ///      it counted.
     function test_Gas_settleUseMarginal() public {
-        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), _uses(20, 0x50000));
-        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), _uses(70, 0x60000));
+        uint8 period = counter.currentPeriod();
+        FigaroBatchVerifier.BatchUsageData memory u20 = _uses(20, 0x50000);
+        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), u20);
+        assertEq(counter.totalTallyIn(period), 20, "each of the 20 uses counted");
+        FigaroBatchVerifier.BatchUsageData memory u70 = _uses(70, 0x60000);
+        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), u70);
+        assertEq(counter.totalTallyIn(period), 90, "each of the 70 uses counted");
+        for (uint256 i = 0; i < 70; i++) {
+            assertEq(counter.tallyOf(u70.uses[i].processDesignHash, period), 1, "the use counted under its design");
+        }
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_use_marginal", marginal);
         assertGe(marginal, 10_000, "a use dropped unexpectedly (counter change?)");

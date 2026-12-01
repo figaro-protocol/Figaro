@@ -47,4 +47,16 @@ contract HalmosRpgfMinter is Test {
             assertEq(a, h.allocate(released, tallyB), "the same release whatever the amount of use");
         }
     }
+
+    /// Reachability: the property above reads bounds only, which a release of
+    /// zero would meet. On a path that succeeds, a period with use releases
+    /// exactly a divisor-th of what is left: the bounds are met by the rule,
+    /// not by a release that never happens.
+    function check_reach_aPeriodWithUseReleasesTheRule(uint256 reserve, uint256 divisor, uint256 released) public {
+        vm.assume(reserve >= 1 && divisor >= 1 && released <= reserve);
+        RpgfMinterHarness h = new RpgfMinterHarness(reserve, divisor);
+        (bool ok, bytes memory ret) = address(h).call(abi.encodeCall(RpgfMinterHarness.allocate, (released, 1)));
+        assertTrue(ok, "the release is computed");
+        assertEq(abi.decode(ret, (uint256)), (reserve - released) / divisor, "a divisor-th of what is left");
+    }
 }

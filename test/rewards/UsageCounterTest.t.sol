@@ -9,6 +9,7 @@ import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @notice UsageCounter — each seller of a resolved process is one count for
@@ -58,7 +59,8 @@ contract UsageCounterTest is Test {
     /// @dev The schedule: periods of half a year from GENESIS, and the
     ///      mainnet seasoning of 90 days.
     uint64 constant GENESIS = 1;
-    uint64 constant PERIOD = 182 days;
+    /// @dev Half a year, the period `script/DeployBase.s.sol` deploys.
+    uint64 constant PERIOD = 365 days / 2;
     uint64 constant SEASONING = 90 days;
     /// @dev When the fixture's sellers stake.
     uint64 constant STAKED_AT = 1000;
@@ -122,6 +124,10 @@ contract UsageCounterTest is Test {
         return AgreementTestHelper.proofFor(_leaves(design), 1);
     }
 
+    /// @dev The payment of every order `_resolve` commits. A test may change it
+    ///      between two processes.
+    uint256 paymentPerOrder = 100 ether;
+
     /// @dev A resolved process of one buyer and `sellers.length` orders, in
     ///      that order, every order's agreement committing `checkoutHash`.
     function _resolve(
@@ -140,8 +146,8 @@ contract UsageCounterTest is Test {
                 buyer: b,
                 seller: sellers[i],
                 token: address(token),
-                payment: 100 ether,
-                runningTotal: 100 ether * (i + 1),
+                payment: paymentPerOrder,
+                runningTotal: paymentPerOrder * (i + 1),
                 checkoutHash: checkoutHash,
                 salt: salt + i,
                 commitDeadline: block.timestamp + 1 hours
@@ -506,6 +512,24 @@ contract UsageCounterTest is Test {
         _assertTally(counter, DESIGN, 0, 0);
     }
 
+    /// A process design whose stake was withdrawn counts nothing more, though
+    /// its entry still names its registrant and its registration time, as
+    /// `KeyRegistry.standing` answers after `withdrawDeposit`. A count made
+    /// before the withdrawal stays.
+    function test_aWithdrawnProcessDesignCountsNothingMore() public {
+        CommitmentTypes.Commitment[] memory o = _process(DESIGN, _list(seller1, seller2), 25);
+        _recordRoot(counter, o[0], DESIGN);
+        _assertTally(counter, DESIGN, 0, 1);
+
+        stake.withdraw(DESIGN);
+        (address registeredBy, uint64 registeredAt, bool depositWithdrawn) = stake.standing(PROCESS_DESIGN_KIND, DESIGN);
+        assertTrue(registeredBy != address(0) && registeredAt != 0 && depositWithdrawn, "registered, then withdrawn");
+
+        vm.expectRevert(abi.encodeWithSelector(UsageCounter.ProcessDesignNotLive.selector, DESIGN));
+        _recordSeller(counter, o[1]);
+        _assertTally(counter, DESIGN, 0, 1);
+    }
+
     /// The seasoning is read at the count, from the block's time: the same
     /// use refused before the boundary counts at it.
     function test_seasoningIsReadAtTheCount() public {
@@ -750,12 +774,18 @@ contract UsageCounterTest is Test {
     /// The payment and the token play no part: two processes of one seller,
     /// one paying a hundred times the other, are one count each.
     function test_thePaymentIsNoTermOfTheTally() public {
+        paymentPerOrder = 1 ether;
         CommitmentTypes.Commitment[] memory a = _process(DESIGN, _list(seller1), 60);
-        _recordRoot(counter, a[0], DESIGN);
-        uint256 afterOne = counter.tallyOf(DESIGN, 0);
+        paymentPerOrder = 100 ether;
         CommitmentTypes.Commitment[] memory b = _process(DESIGN, _list(seller2), 61);
+        assertEq(b[0].payment, 100 * a[0].payment, "the second process pays a hundred times the first");
+
+        _recordRoot(counter, a[0], DESIGN);
+        assertEq(counter.tallyOf(DESIGN, 0), 1, "the small process is one count");
+        assertEq(counter.totalTallyIn(0), 1, "and one in the period's total");
         _recordRoot(counter, b[0], DESIGN);
-        assertEq(counter.tallyOf(DESIGN, 0) - afterOne, afterOne, "each count adds one");
+        assertEq(counter.tallyOf(DESIGN, 0), 2, "the large process is one count too");
+        assertEq(counter.totalTallyIn(0), 2, "and one in the period's total");
     }
 
     // ── The batch path ──────────────────────────────────────────────
@@ -840,6 +870,20 @@ contract UsageCounterTest is Test {
         (bytes32 design, bool counted,) = counter.processUse(pid);
         assertEq(design, DESIGN, "attributed");
         assertFalse(counted, "no seller counted");
+        _assertTally(counter, DESIGN, 0, 0);
+    }
+
+    /// On the batch path a use under a process design whose stake was
+    /// withdrawn is skipped: the attribution stands, nothing is counted.
+    function test_batch_aWithdrawnProcessDesignIsSkipped_butAttributed() public {
+        stake.withdraw(DESIGN);
+        bytes32 pid = keccak256("a-batch-process");
+        vm.prank(batchVerifier);
+        counter.applyBatchAccrual(0, PROVENANCE_LEAF, _one(DESIGN, pid, seller1));
+        (bytes32 design, bool counted,) = counter.processUse(pid);
+        assertEq(design, DESIGN, "attributed");
+        assertFalse(counted, "no seller counted");
+        assertFalse(counter.sellerCounted(pid, seller1), "the seller is not marked counted");
         _assertTally(counter, DESIGN, 0, 0);
     }
 
