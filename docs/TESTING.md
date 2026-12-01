@@ -236,13 +236,13 @@ Each `.conf` sets `rule_sanity: basic`, so every rule runs with its vacuity chec
 | `FigaroCore.spec` | 9 | Status monotonicity, transitions, active count, buyer dominance, no double-commit, cumulative monotonicity, rootBuyer immutable, currency immutable, and a successful commit leaves the order it returns committed. |
 | `FigaroCoreSums.spec` | 11 | The sums `FigaroCore` keeps, for every reachable state: the running total, the open-order count, the bonds held, and what a resolution pays (`VERIFICATION_MAP.md` § 10 lists each). Six invariants and five rules; the preservation through `resolveProcess` is bounded by the conf's `loop_iter`. |
 | `AttestationCoordinator.spec` | 9 | Role-gate on `attestAsBuyer` and `attestAsSeller` (non-party reverts; success ⟹ caller is the commitment's buyer or seller; a `satisfy` twin shows each success reachable) + parametric Core-immutability (AC cannot change orderStatus or processes[]) + an attestation moves no token and writes no storage of the coordinator, the Core or a standard ERC-20 beside them (`anAttestationMovesNoTokenAndWritesNoStorage`). No on-chain clause-content validator — well-formedness is an off-chain concern. |
-| `TokenOpsVerification.spec` | 7 | Universal FigaroCore token-flow: exact commit deltas (buyer/seller/Core), allowance-drain safety (∀ address), commit + single-order resolve conservation, single-order resolve exact payouts. Generalizes Halmos root-only coverage to arbitrary sub-orders. |
+| `TokenOpsVerification.spec` | 9 | FigaroCore token-flow under one ghost balance per account for every token, amounts below 2^200: exact commit deltas (buyer/seller/Core), allowance-drain safety (∀ address), commit + single-order resolve conservation, single-order resolve exact payouts, each with buyer and seller two wallets; and the commit bonds and the one-order payout of one wallet that is both buyer and seller (two rules not yet run). A resolve of two or more orders is an argument in the spec, not a rule (`FigaroCoreSums.spec` bounds it at three orders). Generalizes Halmos root-only coverage to arbitrary sub-orders. |
 | `FlorinToken.spec` | 7 | Supply cap, registered-cap bound, registered-cap monotonicity, renounce one-way latch (over every function but `registerMinter`), `registerMinter` reverts once the deployer has renounced, minter cap immutability, minter within cap |
 | `BatchVerifierTokenOps.spec` | 4 | FigaroBatchVerifier's token step, `_executePositions`, alone, over two positions of any token addresses (each a standard ERC-20) and users, read through `certora/harness/FigaroBatchVerifierHarness.sol`'s `executePositions`: each user moves by payout−deposit, the verifier by the batch's pulls minus payouts per token, no other balance moves, and no payout asks the verifier for more than it holds once the batch's pulls are in (the two-pass order). The argument for longer lists is stated in the spec. Mutation-checked: all four, against five mutants over two runs (`VERIFICATION_MAP.md` §10). |
 | `BatchVerifierStateRoot.spec` | 3 | FigaroBatchVerifier's state root chains: a resolved batch's `prevRoot` is the root the verifier held and its `newRoot` the root it leaves; each resolved batch advances `batchCount` by one; no other function moves either. So the `BatchSettled` events form one unbroken, gap-free chain from the initial root. Read through `certora/harness/FigaroBatchVerifierHarness.sol` (the contract plus a pure `decodedRoots` view over its own `_decodePV`), with `_executePositions` and `_walkOperations` summarized, since neither writes the verifier's storage. Mutation-checked: all three. A mutant writing `batchCount` inside the summarized `_walkOperations` survives the spec, since the summary hides the body; Foundry's `BatchVerifierStepsWriteNoStorageTest` checks that the two summarized steps write no verifier storage, and catches it (`VERIFICATION_MAP.md` §10). |
 | `RpgfMinter.spec` | 25 | Finalization once, in order, over closed periods; one period's release a fraction of the reserve left, or nothing with no use; the allocations summed equal to what was released, never past the reserve and never falling; the release reading no amount of use; two periods finalized at once equal to one by one; minted at most allocated and never falling; a claim minting its share; only a live member who is designer of record of every process design named minted to; once per process design and period; duplicates refused; no claim while the period is open; `claimable`'s quote; only `finalize` and `claim` write. `loop_iter: 3`; the bounds are in `VERIFICATION_MAP.md` § 10. |
 | `RpgfMinterAuthor.spec` | 1 | `RpgfMinter._isDesigner` as written — what `RpgfMinter.spec` summarizes to a ghost: true exactly when the list of keys' `standing` under the process design kind names the account as a non-zero `registeredBy` with the stake not withdrawn. Read through `certora/harness/RpgfMinterAuthorHarness.sol` (the contract plus a view calling `_isDesigner`) against `certora/harness/AuthorRegistryMocks.sol` (one getter contract shaped like the list of keys' `bindings`). Compiled without via-IR; the reason and the run are in `VERIFICATION_MAP.md` § "10) Certora formal verification — current posture". |
-| `SwapCoordinatorTokenOps.spec` | 1 | `WitnessSwapAndCommitCoordinator` keeps no token: on every completing path of `swapAndCommit`, linked to `FigaroCore` and to the Foundry stand-ins for Permit2 (`MockWitnessPermit2`) and the swap venue (`MockSwapVenue`), the coordinator's balance of each of the two tokens is what it was. The three `_fund` entries of `certora/token-ops.inventory` cite this rule. Its run is in `VERIFICATION_MAP.md` §14. |
+| `SwapCoordinatorTokenOps.spec` | 1 | `WitnessSwapAndCommitCoordinator` keeps no token: on every completing path of `swapAndCommit`, linked to `FigaroCore` and to the Foundry stand-ins for Permit2 (`MockWitnessPermit2`) and the swap venue (`MockSwapVenue`), a coordinator that starts holding none of either token holds none after the call. From a non-zero start the rule does not hold: the coordinator sweeps its whole input-token balance. The three `_fund` entries of `certora/token-ops.inventory` cite this rule. Its run is in `VERIFICATION_MAP.md` §14. |
 
 Run with `./scripts/test-certora.sh` (all ten, in the script's order) or `./scripts/test-certora.sh <Spec>` (the named ones); it needs `CERTORAKEY` and never runs in CI. Before it dispatches any spec, the script fails when a named spec has no `certora/<Spec>.conf`, so a spec that cannot run is a failure, never a skip. `CERTORA_WAIT=1` blocks until the cloud verdict. The last run of each spec, with its job id: `VERIFICATION_MAP.md` § "14) Component status matrix".
 
@@ -295,7 +295,7 @@ call the bond formula `apply_commit` itself calls. The netting in `TokenTracker`
 `kernel.rs`, so no harness outside the crate reaches it. Run with `cd formal/kani && cargo kani`. Success: every harness
 `VERIFICATION:- SUCCESSFUL`.
 
-## TLA+ (`formal/`) — 76 invariants and 5 action properties across 5 models in 9 configurations, each configuration's type invariant counted (FigaroCore 9 + FlorinToken 9 + WitnessSwapAndCommitCoordinator 10 + ResolutionUniverses 22 with 3 action properties + RelayState 8 with 2 action properties + its deferral 10 + its resolve authorization 3 + its attestation authorization 2, `RTypeOK` and `OnlyPartyAttests`, `formal/RelayStateAttest.cfg` + its isolation 3, `ITypeOK`, `HonestNeverDroppedForAnother` and `IsolationBounded`, `formal/RelayStateIsolate.cfg`)
+## TLA+ (`formal/`) — 70 invariants and 5 action properties across 5 models in 9 configurations, each configuration's type invariant counted, and 6 corollaries the configurations evaluate but do not count (FigaroCore 7, and 2 type corollaries + FlorinToken 8, and 1 corollary + WitnessSwapAndCommitCoordinator 10 + ResolutionUniverses 19, and 3 type corollaries, with 3 action properties + RelayState 8 with 2 action properties + its deferral 10 + its resolve authorization 3 + its attestation authorization 2, `RTypeOK` and `OnlyPartyAttests`, `formal/RelayStateAttest.cfg` + its isolation 3, `ITypeOK`, `HonestNeverDroppedForAnother` and `IsolationBounded`, `formal/RelayStateIsolate.cfg`)
 
 `scripts/test-tla.sh` runs one TLC pass per configuration, plus the
 reachability witness after pass 9, and fails unless that witness is reported
@@ -341,34 +341,63 @@ margin result `deterrent_gap`). Optional
 credibility asset, not release path.
 
 The same `lake build` checks two lemmas about the data, each a model of
-the code it names, with keccak a parameter. `FigaroKeccak.lean` states the
-assumption once: `CollisionFree keccak` (equal digests come from equal
-inputs). `FigaroMerkle.lean` models the agreement and assembly tree
-(`sdk/src/agreement.ts` `hashPair` and `buildMerkleRoot`, OpenZeppelin `MerkleProof.verify`,
-`CommitmentTypes.clauseLeaf`, `prover/lib/src/merkle.rs`) and proves `merkle_binding`: if
-`verify(proof, root, leaf)` and `root = buildMerkleRoot(leaves)`, the
-leaves nonempty and each a digest of an input that is not 64 bytes long,
-then `leaf ∈ leaves`; `clause_binding` specializes it to the clause key and
-data hash, so a clause opens against an agreement's `checkoutHash` only if
-it is one of the agreement's clauses. The tree tells leaves from nodes by
-length: a leaf is double-hashed, so its outer input is 32 bytes and a node's
-is 64. `FigaroStateTree.lean` models `prover/lib/src/state_tree.rs`
-whole (the `0x00` and `0x01` prefixes, the lone leaf that rises, the empty
-root zero, the descent over Empty, Leaf, Node and Descend, the refusal of a
-Descend at depth 256 and of an unconsumed proof) and proves `state_tree_update`: when `verifyAndUpdate` accepts a
-witness for a previous root that is the root of a state S, its new root is
-the root of S updated by the batch's writes. That lemma also assumes
-`ZeroUnreached keccak`, because the tree writes the zero word for an empty
-subtree. Each lemma has an `_or_collision` form that assumes nothing: the
-conclusion, or an exhibited keccak collision (or, for the state tree, a
-keccak preimage of zero). Two places differ from the code, both stated in
-the file: the model splits by filtering on the bit where the code splits a
-sorted slice, and it refuses where the code would read bit 256 and panic,
-which strictly increasing paths never reach. The shared vectors
-(`test/fixtures/merkle-vectors.json`, `prover/lib/tests/state_tree.rs`) tie
-the models to the code. Mutation-checked: a single-hashed clause leaf, the
-state tree without its leaf and node prefixes, without the lone leaf's rise,
-or without the depth-256 refusal each fails the build.
+the code it names, with keccak a parameter and nothing assumed of it.
+`FigaroKeccak.lean` defines the 32-byte word and `CollisionIn keccak U`:
+two different inputs in the finite list `U` with one digest. Each lemma
+concludes its property OR a collision among a list its own statement names,
+the inputs its computation hashes. The list holds digests keccak itself
+computed, so it depends on the function; still the disjunct is not true of
+every function: walk the bounded computation bottom-up and give each new
+input a fresh word, distinct from every word given before and from zero,
+which 2^256 words allow for any finite list. A counterexample about
+keccak256 therefore hands over a keccak256 collision between two inputs the
+computation actually hashed. `#print axioms` shows `propext` and
+`Quot.sound` for the merkle lemmas, and `Classical.choice` besides for
+`state_tree_update`; the project declares no axiom. (No lemma assumes keccak
+injective on all byte strings: no function into 32-byte words is, so a
+lemma resting on that would be vacuous.) `FigaroMerkle.lean` models the agreement and
+assembly tree (`sdk/src/agreement.ts` `hashPair` and `buildMerkleRoot`,
+OpenZeppelin `MerkleProof.verify`, `CommitmentTypes.clauseLeaf`,
+`prover/lib/src/merkle.rs`) and proves `merkle_binding`: if
+`verify(proof, buildMerkleRoot(leaves), keccak leafIn)` holds, the leaves
+nonempty and each the digest of an input that is not 64 bytes long, as is
+`leafIn`, then `leafIn` is one of the leaf inputs, or two different inputs
+among the leaf inputs, the build's node inputs (`rootInputs`) and the
+check's node inputs (`foldInputs`) have one digest. `clause_binding`
+specializes it to the clause key and data hash: a clause opens against an
+agreement's `checkoutHash` only if it is one of the agreement's clauses, or
+such a collision exists among those inputs and the clauses' `key ‖ dataHash`
+preimages. `clause_binding` models a tree of clause leaves alone: the
+provenance leaf has a clause leaf's shape and is covered as the pair of its
+key and data hash, while a tree that also holds the topology leaf (a 96-byte
+inner input) is covered by `merkle_binding`, not by `clause_binding`. The tree tells leaves from nodes by length: a leaf is
+double-hashed, so its outer input is 32 bytes and a node's is 64.
+`FigaroStateTree.lean` models `prover/lib/src/state_tree.rs` whole (the
+`0x00` and `0x01` prefixes, the lone leaf that rises, the empty root zero,
+the descent over Empty, Leaf, Node and Descend, the refusal of a Descend at
+depth 256 and of an unconsumed proof) and proves `state_tree_update`: when
+`verifyAndUpdate` accepts a witness for a previous root that is the root of
+a state S, its new root is the root of S updated by the batch's writes, or
+two different inputs among those hashed for the root of S (`TIn`) and by the
+descent (`beforeInputs`) have one digest, or one of those inputs hashes to
+the zero word, which the tree writes for an empty subtree. The model's
+`walk` returns a ghost list of the inputs it hashes for the previous root;
+the code computes no such list, and the ghost changes no other output.
+Two places differ from the code, both stated in the file: the model splits
+by filtering on the bit where the code splits a sorted slice, and it refuses
+where the code would read bit 256 and panic, which strictly increasing paths
+never reach. No lemma proves completeness: a check that refused every
+proof, or a descent that refused every witness, would satisfy them.
+Completeness is held for the code by the parity tests that verify honest
+proofs (`sdk/tests/merkleParity.test.ts`, `MerkleParityTest`,
+`prover/lib/tests/merkle_parity.rs`) and by the state tree's Rust tests. The
+shared vectors (`test/fixtures/merkle-vectors.json`) tie the three codebases
+to each other; no vector runs in Lean, and the models are transcribed from
+the code by hand.
+Mutation-checked against these statements: a single-hashed clause leaf, and
+the state tree without its leaf and node prefixes or without the lone leaf's
+rise, each fails the build. The depth-256 refusal's mutation was checked
+only against the earlier, vacuous statement.
 
 ## Rust — the proof apparatus (`prover/`)
 

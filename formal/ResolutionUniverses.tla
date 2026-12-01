@@ -708,6 +708,8 @@ UniverseDisjointOrders ==
 TokenConservation ==
   SumFn(Participants, wallets) + coreBal + verifBal = TotalSupply
 
+\* TYPE COROLLARIES, not counted as invariants: each follows from TypeOK's
+\* `\in Nat` alone.
 CoreSolvency     == coreBal >= 0
 VerifierSolvency == verifBal >= 0
 WalletNonNegative == \A p \in Participants: wallets[p] >= 0

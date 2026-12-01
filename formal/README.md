@@ -5,12 +5,17 @@ passes and their run times are listed in `docs/TESTING.md` § TLA+; what each mo
 mutation checks and its witnesses in `docs/VERIFICATION_MAP.md` § "7) TLA+ formal models — current
 posture"; the last recorded state counts in its § "14) Component status matrix".
 
+The counts leave out the corollaries a configuration also evaluates: an invariant that follows
+from the model's type invariant alone, or from two invariants that are counted, proves nothing
+more and is marked so in the model and its `.cfg`. An invariant that follows from an action's
+guards is counted: it catches the guard dropped.
+
 | Model | Scope | Invariants |
 |---|---|---|
-| `FigaroCore.tla` + `MC.tla`/`MC.cfg` | `FigaroCore`'s economic mechanism (detailed below) | 9 |
-| `FlorinToken.tla` + `.cfg` | The florin's supply cap and its minter registry | 9 |
+| `FigaroCore.tla` + `MC.tla`/`MC.cfg` | `FigaroCore`'s economic mechanism (detailed below) | 7, and 2 type corollaries |
+| `FlorinToken.tla` + `.cfg` | The florin's supply cap and its minter registry | 8, and 1 corollary |
 | `WitnessSwapAndCommitCoordinator.tla` + `.cfg` | The swap-funded commit, step by step through the EVM | 10 |
-| `ResolutionUniverses.tla` + `.cfg` | Both paths and the usage counter together, interleaved | 22 |
+| `ResolutionUniverses.tla` + `.cfg` | Both paths and the usage counter together, interleaved | 19, and 3 type corollaries; 3 action properties |
 | `RelayState.tla` + `.cfg` | Off chain: whether the state behind the verifier's root survives the relay | 8 + 2 action properties |
 | `RelayState.tla` + `RelayStateDeferral.cfg` (`DeferSpec`) | Off chain: how the relay defers an operation dropped at batch formation | 10 |
 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 |
@@ -26,14 +31,20 @@ resolution correctness) across all reachable states.
 | Invariant | Property |
 |---|---|
 | **TokenConservation** | Sum of all wallets + contract balance = initial supply. No tokens created or destroyed. |
-| **ContractSolvency** | Contract balance is always ≥ 0. |
-| **WalletNonNegative** | No participant balance goes below zero. |
 | **CumulativeIntegrity** | Process runningTotal = sum of all order payments in the process. |
 | **ActiveCountCorrect** | Process activeCount = number of committed (not yet resolved) orders. |
 | **ResolutionAlwaysPossible** | Contract always holds sufficient funds to resolve any active process. |
 | **DeterrentEscrowMagnitudes** | Everything the contract holds is the two bonds of the committed orders, at 2× on both sides — the deterrent magnitude the equilibrium argument reasons over, not merely "enough to pay out". |
 | **SettledNetPositions** | Every wallet = its starting balance − what it currently has locked + what it has resolved. Resolution moved exactly `payment` buyer → seller and refunded both bonds whole. |
 | **TypeOK** | All variables stay within their expected domains. |
+
+`ContractSolvency` (the contract's balance is never negative) and `WalletNonNegative` (no wallet's
+balance is negative) are also in `MC.cfg`. They follow from `TypeOK`, which types both balances as
+natural numbers, so they are type corollaries and are not counted.
+
+The model never explores one wallet as both buyer and seller: `Buyers` and `Sellers` are disjoint
+sets of model values, while the contract allows it (`docs/DESIGN_DECISIONS.md`). Nor does it model
+who calls `resolveProcess`.
 
 ## What Is Abstracted
 
@@ -56,7 +67,7 @@ These concerns are orthogonal to the economic mechanism and are omitted:
 ```
 States generated:  8,380,329
 Distinct states:   6,087,113
-Invariants:        9/9 verified ✓
+Invariants:        9/9 verified ✓ (7 invariants and the 2 type corollaries)
 Time:              7–19 minutes (hardware-dependent)
 TLC exit code:     0 (no errors)
 ```
@@ -82,11 +93,18 @@ no network beyond the pinned toolchain.
 ## The data lemmas (Lean)
 
 The same `lake build` checks two lemmas about the data, each a model of the code it names with
-keccak a parameter, under the assumption `lean/FigaroKeccak.lean` states once:
-`lean/FigaroMerkle.lean` (`merkle_binding`, the agreement and assembly trees) and
-`lean/FigaroStateTree.lean` (`state_tree_update`, the batch path's state tree). What each proves,
-what it models, where it differs from the code and its mutation checks are in `docs/TESTING.md`
-§ "Lean 4 (`formal/lean/`) — the equilibrium, machine-checked".
+keccak a parameter, and nothing assumed of keccak: `lean/FigaroMerkle.lean` (`merkle_binding`,
+`clause_binding`, the agreement and assembly trees) and `lean/FigaroStateTree.lean`
+(`state_tree_update`, the batch path's state tree). Each concludes its property OR a collision
+between two different inputs from a finite list its statement names, the inputs that the build and
+the check hash (`lean/FigaroKeccak.lean`, `CollisionIn`); the state tree's also allows one of those
+inputs to hash to the zero word. The list holds digests keccak itself computed, so it depends on
+the function; still neither disjunct is true of every function: walk the bounded computation
+bottom-up and give each new input a fresh word, distinct from all words given before and from
+zero, which 2^256 words allow for any finite list. A counterexample about keccak256 therefore hands
+over a keccak256 collision among inputs the computation actually hashed. No lemma assumes that keccak
+is injective on all byte strings: no function into 32-byte words is, so a lemma resting on that
+would be vacuous.
 
 ## Files
 
@@ -96,7 +114,7 @@ what it models, where it differs from the code and its mutation checks are in `d
 | `MC.tla` | Model-checking configuration (constants, model values) |
 | `MC.cfg` | TLC configuration (specification, constant bindings, invariant list) |
 | `lean/FigaroEquilibrium.lean` | The best-response inequalities, machine-checked (above) |
-| `lean/FigaroKeccak.lean` | The one cryptographic assumption, stated once (above) |
+| `lean/FigaroKeccak.lean` | The 32-byte word, and `CollisionIn`, the form the data lemmas conclude about keccak (above) |
 | `lean/FigaroMerkle.lean` | Merkle binding for the agreement and assembly trees (above) |
 | `lean/FigaroStateTree.lean` | The state tree's update, for the batch path (above) |
 

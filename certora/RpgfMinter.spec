@@ -16,8 +16,9 @@
 //         exactly that. Summed over every period finalized since deploy, the
 //         allocations equal `released` (an invariant, through a ghost sum).
 //     F4  `released` never passes the reserve, and never falls.
-//     F5  The release reads no amount of use: two states that differ only in
-//         a non-zero total tally write the same allocation.
+//     F5  The release reads no amount of use: two runs from one storage
+//         that differ only in the counter's total tally for the period, both
+//         totals non-zero and different, write the same allocation.
 //     F6  Finalizing two periods in one call writes what two one-period calls
 //         write.
 //
@@ -260,20 +261,31 @@ rule releasedNeverFalls(method f) {
 // F5 — the release reads no amount of use
 // ═══════════════════════════════════════════════════════════════════
 
-// From one state, a non-zero total tally of any size writes the same
-// allocation: only the reserve left decides it.
+// Two runs from one storage that differ only in the counter's total tally for
+// the period, both totals non-zero: the same reserve, the same `released`, the
+// same `finalizedThrough`, the same closed periods. Both runs write the same
+// allocation. The snapshot `init` holds ghost state too, so the second total
+// is written AFTER the snapshot: the first run reads it, and `at init`
+// restores the first total for the second run. The rule asserts that each run
+// read the total meant for it, so a snapshot that carried the write over would
+// fail the rule rather than compare a run with itself. `_finalizeThrough`
+// reads the counter's `periodClosed` and `totalTallyIn` alone, so the per-design
+// tallies (`tallyOf`) cannot reach the allocation; the rule fixes them too.
 rule theReleaseReadsNoAmountOfUse(uint8 upTo, uint256 otherTotal) {
     require to_mathint(finalizedThrough()) == to_mathint(upTo);
-    require g_totalTallyIn[upTo] != 0 && otherTotal != 0;
+    uint256 firstTotal = g_totalTallyIn[upTo];
+    require firstTotal != 0 && otherTotal != 0 && otherTotal != firstTotal;
     storage init = lastStorage;
 
-    finalize(upTo);
-    uint256 allocHere = alloc(upTo);
-
     g_totalTallyIn[upTo] = otherTotal;
-    finalize(upTo) at init;
+    finalize(upTo);
+    uint256 allocOther = alloc(upTo);
+    assert total(upTo) == otherTotal, "the first run read the second total";
 
-    assert alloc(upTo) == allocHere, "the same release whatever the amount of use";
+    finalize(upTo) at init;
+    assert total(upTo) == firstTotal, "the second run read the first total";
+
+    assert alloc(upTo) == allocOther, "the same release whatever the amount of use";
 }
 
 // ═══════════════════════════════════════════════════════════════════

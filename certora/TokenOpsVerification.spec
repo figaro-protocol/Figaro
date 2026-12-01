@@ -35,6 +35,12 @@
 // with arbitrary commitment arrays.
 // ═══════════════════════════════════════════════════════════════════
 //
+// BOUNDS OF THESE RULES, as stated in docs/VERIFICATION_MAP.md: one ghost
+// balance per account for every token (the token is not a variable here; the
+// per-token sums are `FigaroCoreSums.spec`'s), amounts below 2^200, and a
+// resolve of ONE order. Rules 1 to 7 take buyer and seller as two wallets;
+// rules 8 and 9 take one wallet as both.
+//
 // The rules below prove balance invariants for the single-order case
 // (`resolveSingleOrderConservation`, `resolveSingleOrderPayout`). Production
 // `resolveProcess` iterates over a commitment array of length N — potentially
@@ -54,7 +60,9 @@
 //     one debit, no creation / destruction of tokens) and the loop performs
 //     no other balance-touching operations, the invariant holds after k+1.
 //
-// This induction is NOT written as a CVL rule because:
+// This induction is an argument, not a checked rule: no rule of this spec
+// proves a resolve of two or more orders (the bounded multi-order sums are
+// `FigaroCoreSums.spec`'s). It is NOT written as a CVL rule because:
 //   (a) The prover would have to re-derive it symbolically per iteration,
 //       burning search time on a claim the summary already makes mechanical.
 //   (b) Token conservation under the summary is a *definitional* property of
@@ -125,6 +133,19 @@ function ghostBalanceOf(address a) returns uint256 {
 
 definition MAX_VALUE() returns uint256 = 2^200;
 
+// The amounts and the deadline every rule assumes. The bound 2^200 keeps the
+// ghost arithmetic clear of uint256 overflow; it is a bound of these rules.
+function validAmounts(env e, CommitmentTypes.Commitment c) returns bool {
+    return
+        c.payment > 0 &&
+        c.payment < MAX_VALUE() &&
+        c.runningTotal >= c.payment &&
+        c.runningTotal < MAX_VALUE() &&
+        c.commitDeadline >= e.block.timestamp;
+}
+
+// Rules 1 to 7 take a buyer and a seller that are two wallets. The Core lets
+// one wallet be both (`docs/DESIGN_DECISIONS.md`); rules 8 and 9 take that case.
 function validCommitInputs(env e, CommitmentTypes.Commitment c) returns bool {
     return
         c.buyer   != c.seller &&
@@ -335,6 +356,67 @@ rule resolveSingleOrderConservation(
 
     assert !reverted => totalBefore == totalAfter,
         "on successful resolve, sum of (rootBuyer + seller + FigaroCore) balances is preserved";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RULE 8: One wallet as buyer and seller pays both bonds on commit
+// ═══════════════════════════════════════════════════════════════════
+
+rule commitBuyerIsSellerExactDelta(
+    CommitmentTypes.Commitment c,
+    bytes buyerSig,
+    bytes sellerSig
+) {
+    env e;
+    require validAmounts(e, c);
+    require c.buyer == c.seller;
+    require c.buyer != currentContract && c.buyer != 0;
+
+    mathint before     = balance[c.buyer];
+    mathint coreBefore = balance[currentContract];
+    commit@withrevert(e, c, buyerSig, sellerSig);
+    bool reverted = lastReverted;
+
+    assert !reverted
+        => before - balance[c.buyer] == 2 * to_mathint(c.payment) + 2 * to_mathint(c.runningTotal),
+        "a wallet that is buyer and seller bonds 2*payment + 2*runningTotal";
+    assert !reverted
+        => balance[currentContract] - coreBefore == 2 * to_mathint(c.payment) + 2 * to_mathint(c.runningTotal),
+        "FigaroCore receives both bonds from the one wallet";
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RULE 9: One wallet as buyer and seller is paid both shares on resolve
+// ═══════════════════════════════════════════════════════════════════
+
+rule resolveSingleOrderPayoutBuyerIsSeller(
+    bytes32 processId,
+    CommitmentTypes.Commitment[] commitments
+) {
+    env e;
+    require commitments.length == 1;
+
+    CommitmentTypes.Commitment c = commitments[0];
+    require validAmounts(e, c);
+
+    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
+    (rootBuyer, curr, cumVal, cnt) = processes(processId);
+    require rootBuyer != 0;
+    require rootBuyer == c.seller;
+    require rootBuyer != currentContract;
+
+    mathint walletBefore = balance[rootBuyer];
+    mathint coreBefore   = balance[currentContract];
+
+    resolveProcess@withrevert(e, processId, commitments);
+    bool reverted = lastReverted;
+
+    assert !reverted
+        => balance[rootBuyer] - walletBefore == 2 * to_mathint(c.runningTotal) + 2 * to_mathint(c.payment),
+        "the one wallet receives the seller's 2*runningTotal + payment and the buyer's payment";
+    assert !reverted
+        => coreBefore - balance[currentContract] == 2 * to_mathint(c.runningTotal) + 2 * to_mathint(c.payment),
+        "FigaroCore pays out both bonds";
 }
 
 // ═══════════════════════════════════════════════════════════════════

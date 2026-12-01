@@ -5,21 +5,23 @@
 # configurations:
 #
 #   1. FigaroCore — via formal/MC.tla + formal/MC.cfg
-#      (2 buyers, 2-3 sellers, InitialBalance 30, Payments 1-3, MaxProcesses 2,
-#       MaxSubOrders 2). Verifies all 9 safety invariants exhaustively:
-#        TypeOK                     CumulativeIntegrity
-#        TokenConservation          ActiveCountCorrect
-#        ContractSolvency           ResolutionAlwaysPossible
-#        WalletNonNegative          DeterrentEscrowMagnitudes
+#      (2 buyers, 2 sellers, InitialBalance 30, Payments 1-3, MaxProcesses 2,
+#       MaxSubOrders 2). Verifies 7 safety invariants exhaustively:
+#        TypeOK                     ActiveCountCorrect
+#        TokenConservation          ResolutionAlwaysPossible
+#        CumulativeIntegrity        DeterrentEscrowMagnitudes
 #                                   SettledNetPositions
+#      and evaluates 2 type corollaries, not counted (each follows from
+#      TypeOK alone): ContractSolvency, WalletNonNegative.
 #
 #   2. FlorinToken — via formal/FlorinToken.tla + formal/FlorinToken.cfg
-#      (MAX_SUPPLY=5, 3 minters, 6 recipients). Verifies 9 safety invariants:
-#        Inv_MaxSupply                    Inv_NonNegative
-#        Inv_DeployerCannotMintAfterRenounce  Inv_NoMintToZero
-#        Inv_MinterCap                    Inv_BalancesSumToSupply
-#        Inv_CapBelowMaxSupply            Inv_SupplyEqualsSumMinted
-#        Inv_RegisteredCapsWithinMaxSupply
+#      (MAX_SUPPLY=5, 3 minters, 6 recipients). Verifies 8 safety invariants:
+#        Inv_MaxSupply                    Inv_BalancesSumToSupply
+#        Inv_DeployerCannotMintAfterRenounce  Inv_SupplyEqualsSumMinted
+#        Inv_MinterCap                    Inv_RegisteredCapsWithinMaxSupply
+#        Inv_NonNegative                  Inv_NoMintToZero
+#      and evaluates 1 corollary, not counted: Inv_CapBelowMaxSupply follows
+#      from Inv_RegisteredCapsWithinMaxSupply with Inv_NonNegative.
 #
 #   3. WitnessSwapAndCommitCoordinator — via
 #      formal/WitnessSwapAndCommitCoordinator.tla + .cfg
@@ -40,7 +42,9 @@
 #      UsageCounter + the off-chain guest mirror, under arbitrary
 #      interleavings — the only harness that can see the two-resolution-
 #      universes crease (Foundry/Halmos/Certora are all per-contract).
-#      Verifies 26 safety invariants and 3 action properties exhaustively:
+#      Verifies 19 safety invariants (TypeOK counted) and 3 action
+#      properties exhaustively, and evaluates 3 type corollaries, not
+#      counted (CoreSolvency, VerifierSolvency, WalletNonNegative):
 #      no double payout across the universes; token conservation + exact
 #      per-pool escrow; the one usage tally both routes feed, a process
 #      attributed once by its first order to one process design
@@ -117,7 +121,8 @@
 #   TLA2TOOLS=/path/to/tla2tools.jar ./scripts/test-tla.sh
 #
 # Exit codes:
-#   0  — all 80 invariants, each configuration's type invariant counted (and
+#   0  — all 70 invariants, each configuration's type invariant counted (the
+#        6 corollaries the configurations also evaluate are not counted; and
 #        five action properties: RelayState's two, ResolutionUniverses'
 #        three), hold across the
 #        explored state space (five models, nine configurations)
@@ -154,7 +159,7 @@ echo ""
 # without fragile absolute paths.
 cd formal
 
-echo "▶ Pass 1/9 — FigaroCore (9 invariants)"
+echo "▶ Pass 1/9 — FigaroCore (7 invariants + 2 type corollaries)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config MC.cfg \
@@ -164,7 +169,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 2/9 — FlorinToken (9 invariants)"
+echo "▶ Pass 2/9 — FlorinToken (8 invariants + 1 corollary)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config FlorinToken.cfg \
@@ -184,7 +189,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 4/9 — Composed resolution universes (26 invariants + 3 action properties)"
+echo "▶ Pass 4/9 — Composed resolution universes (19 invariants + 3 type corollaries + 3 action properties)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config ResolutionUniverses.cfg \

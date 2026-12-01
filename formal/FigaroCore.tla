@@ -321,13 +321,14 @@ TokenConservation ==
 
 
 \* ── Contract solvency ────────────────────────────────────────
-\* The contract always holds non-negative tokens. It never
-\* promises more than it has.
+\* TYPE COROLLARY, not counted as an invariant: it follows from
+\* TypeOK's `contractBalance \in Nat` alone.
 ContractSolvency == contractBalance >= 0
 
 
 \* ── Wallet non-negativity ────────────────────────────────────
-\* No participant's balance ever goes below zero.
+\* TYPE COROLLARY, not counted as an invariant: it follows from
+\* TypeOK's `wallets[p] \in Nat` alone.
 WalletNonNegative == \A p \in Participants: wallets[p] >= 0
 
 
