@@ -191,9 +191,13 @@ fields, and the blinding field").
   SDK's one entropy source (`withFreshBlinding`, `withClauseBlinding`,
   `prepareAttestationContent`, on `generateSalt`, which refuses to run without
   Web Crypto). In the SDK and the reference frontend no designer, catalog or
-  profile value stands in for it. The fill keeps only a value the party's own
-  data carries and draws over one a design's clause data carried
-  (`withAgreementBlinding`, `withCheckoutBlinding`). The SDK's sign gate
+  profile value stands in for it. The SDK's fill of a committed set draws
+  over every value its input carries, the party's own included
+  (`withClauseBlinding`, `withAgreementBlinding`), since a seed carried into a
+  second commitment would open a field disclosed from one to guesses in the
+  other (§ "One field of a private clause, disclosed alone"); the reference
+  checkout draws once per draft into a store of its own and draws over a
+  value the fills carry (`withCheckoutBlinding`). The SDK's sign gate
   refuses a spec that names the field in a fills list, a design whose clause
   data carries a value for it, and an agreement that carries the design's
   value. A stranger's tools sign what they choose, and the contracts read no
@@ -207,11 +211,23 @@ fields, and the blinding field").
   the deadline, so the attempt rebuilds the same orders, and the winner's
   countersignature still matches the raced order. A race reset ("Race
   again", "Try again") empties the store, so the next race's drafts share no
-  private leaf with the structs the last race's candidates hold.
+  private leaf with the structs the last race's candidates hold. Kept values
+  stand only for the exact orders they were drawn for: they are bound to a
+  fingerprint of everything the orders sign apart from the values themselves
+  and the race (`signedInputsOf`, `seedsForSignedInputs` in
+  `frontend/lib/checkout/checkoutBlinding.ts`), checked where values leave
+  the page (`buildWalkParams` in `CheckoutView.tsx`). A changed fill, process
+  design, quantity, price or token, by whatever path, empties the store and
+  resets the race, so a value is never signed under a seed an earlier attempt
+  signed with other values; a retry with nothing changed signs the same
+  orders again.
 - **It travels with the content.** It is a field of the set, so it is inside
   the committed `data` the counterparty receives in the commitment payload,
   inside the encoded bytes of a witness, and inside whatever a party discloses
-  to a forum or sells to a buyer. The evidence file a party builds lists each
+  whole to a forum or sells to a buyer. A party that discloses one field of a
+  committed clause hands over that field's own blinding value, derived from
+  the set's, and never the set's value (§ "One field of a private clause,
+  disclosed alone"). The evidence file a party builds lists each
   private clause's blinding value and the private witness content it holds,
   its own or received from the counterparty, says which, and names as missing
   each piece it does not hold. The evidence file a party pins in public for a
@@ -327,6 +343,49 @@ Four limits, stated plainly:
 What the blinding value does not hide: that a clause, a private stage and a
 field set were used; the spec's structure, since the spec is public; who
 traded, when, and the clause key and stage of every attestation.
+
+### One field of a private clause, disclosed alone
+
+The holder of a private committed clause can hand a forum or a buyer of data
+one field and keep the rest sealed. The format is owned by `docs/CLAUSES.md`
+§ "Clause-spec format", "One field of a private set", and the reasoning by
+`docs/DESIGN_DECISIONS.md` § 33; what follows is what it means for the data.
+
+- **Who holds what.** The holder keeps the clause's whole data, the set's
+  blinding value among it, as before. What it hands over for one field is
+  that field's value, a blinding value derived for that field alone, the
+  list of names the clause's data holds, and the sibling hashes on two paths
+  (`discloseClauseField`). The recipient learns no other field's value and
+  cannot derive the set's blinding value or a sibling's, provided keccak256
+  behaves as a pseudorandom function keyed by the seed (the reasoning is
+  `docs/DESIGN_DECISIONS.md` § 33). It does learn the tree's shape: which
+  names are present, so how many fields there are and which optional ones
+  are absent.
+- **What the recipient can rely on.** The data hash commits to the list of
+  present names and to every leaf's place, so a disclosure that verifies is
+  the one value the entry holds for that name; no party, not even one that
+  signed both sides of an order and built the tree by hand, can show two
+  values for one name, or a field at a place its name does not hold. A name
+  the spec never declares can still sit in such a hand-built tree: a
+  recipient that passes the clause's spec to the check refuses it, and
+  refuses a value the field's type refuses.
+- **Who checks it, against what.** The recipient, against the `checkoutHash`
+  the chain holds (`verifyClauseFieldInAgreement`), or against a clause data
+  hash it already has, from the withheld public form or an attestation
+  (`verifyClauseFieldDisclosure`). No contract takes part.
+- **One seed per commitment.** A field's blinding value follows from the
+  seed and the name, so a seed used in two orders gives the same value for
+  the same field in both, and a value disclosed from one would let anyone
+  confirm that field in the other by guessing. The SDK's fill therefore
+  always draws a new seed; a tool that reuses one gives that protection up.
+- **What stays as it was.** The public form still withholds the whole set.
+  A public clause's fingerprint is still reproduced by anyone from its
+  published content. A private witness is still disclosed whole, since a
+  stage's `contentRef` did not change. An entry a party signed before this
+  format carries no `dataHashFormat`, keeps its fingerprint and is disclosed
+  whole with its one blinding value.
+
+A field holding an object or an array is disclosed whole.
 
 The voluntary data market around that capacity is Core-native and needs no
 contract of its own: data products are catalog items; the disclosure regime for
@@ -468,9 +527,9 @@ it.
 The check knows a design entry only by the registered agreement it binds: an
 order's provenance names an `agreementHash`, never an entry, so the entries an
 order may instantiate are those that bind its agreement
-(`sdk/src/projection.ts:1078`), and a followed order sits at the place an entry
+(`sdk/src/projection.ts:1115`), and a followed order sits at the place an entry
 names when its agreement is the one that entry binds
-(`sdk/src/projection.ts:1100`). Two parentless entries that bind the same
+(`sdk/src/projection.ts:1137`). Two parentless entries that bind the same
 agreement are therefore one entry to the check: an order that should follow
 the first passes when it follows an order of the second, and the counter-signer
 cannot tell which of the two the followed order fills. A designer who wants

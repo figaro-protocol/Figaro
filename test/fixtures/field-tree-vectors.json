@@ -1,0 +1,452 @@
+{
+  "description": "Frozen vectors of a private set's field tree (data-hash format 2). Computed once by sdk/tests/fieldTreeReference.ts, a second implementation written from the normative statement in docs/CLAUSES.md § \"Clause-spec format\", \"One field of a private set\". Every value is lowercase hex. `names` is the tree's order; `paths[i]` is the sibling list of position i, leaf level first. Never edited by hand: a change here changes a format the parties have signed.",
+  "domains": {
+    "leaf": "keccak256(\"figaro-clause-field\")",
+    "blinding": "keccak256(\"figaro-clause-field-blinding\")",
+    "tree": "keccak256(\"figaro-clause-field-tree\")"
+  },
+  "vectors": [
+    {
+      "label": "one private field beside the blinding field",
+      "blindingField": "blinding",
+      "data": {
+        "grade": "b",
+        "blinding": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "names": [
+        "grade",
+        "blinding"
+      ],
+      "nameHashes": [
+        "0x08e1ec9b1b54002f93fd04c8195a36be67f2b6b212f18cc951984bc2411b08ee",
+        "0x3c6e9d1aae1b63250ee7f33ea51d0324eca173e34d753ea15a6a243500b9a923"
+      ],
+      "blindings": [
+        "0x595046bbb3a586043a1e1e37c55301a378755e4a0451c490b7e6f125baf9a2ea",
+        "0xacd2b1003a8b87f9b254e275863df77b9504f4e89630094a0703044af0f6fe9b"
+      ],
+      "valueHashes": [
+        "0xa78c7e6cf27e778ce55aaa2a786943f1578bc76edcb296abc95981c786bb89c1",
+        "0x5fb73cf6145df40fb492782f58482d08285dc1b52877a1b58e822d0a9c1a5b96"
+      ],
+      "leaves": [
+        "0xfcf51f4279bfbc746b1a1a08e8613d46490ced7d40a02bb728d7d423a04f5756",
+        "0x94da4019c3fc834bd057dbc096ef043b4d70092eeaeb3b4c0ae4c2e84a25bfea"
+      ],
+      "fieldRoot": "0x5fe081890c025f3f1c05176da776132bc4f34ee85aa90350dfeaae88bcd4d244",
+      "namesHash": "0x937f488021b6d2c96a65402d161a591adb95024be5655443941ab6ebefb90979",
+      "dataHash": "0x9f7c11e3759fd7df8122fee5c289e2ffaab739dce65e7d31120f28f82b436b53",
+      "paths": [
+        [
+          "0x94da4019c3fc834bd057dbc096ef043b4d70092eeaeb3b4c0ae4c2e84a25bfea"
+        ],
+        [
+          "0xfcf51f4279bfbc746b1a1a08e8613d46490ced7d40a02bb728d7d423a04f5756"
+        ]
+      ]
+    },
+    {
+      "label": "two private fields",
+      "blindingField": "blinding",
+      "data": {
+        "grade": "a",
+        "lot": "L-7",
+        "blinding": "0x2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "names": [
+        "grade",
+        "blinding",
+        "lot"
+      ],
+      "nameHashes": [
+        "0x08e1ec9b1b54002f93fd04c8195a36be67f2b6b212f18cc951984bc2411b08ee",
+        "0x3c6e9d1aae1b63250ee7f33ea51d0324eca173e34d753ea15a6a243500b9a923",
+        "0xea36af0d873795173305bb4f6b4786aa2051e88a40d60afe4c44bacdb45a1e5a"
+      ],
+      "blindings": [
+        "0x5afb059576f9a42e1a87c97360805dfc07c4de44274130838a08a6655eee266e",
+        "0x229dba6a89c5da7ac00408042858da019b6c8189630356b6c137e84cf32a79e7",
+        "0x0c481892dd77067e98dbe84a0514888ea5f6b168b5f367ff11fa80d54a52da5b"
+      ],
+      "valueHashes": [
+        "0x660c9a8d0051d07b1abd38e8a6f68076d98fdf948abd2a13e2870fe08a1343cc",
+        "0x14ac967f3c8e4e6e8acc0bd2cf4e976df22c7c84f1e7e35f1967188bc4da32a6",
+        "0xa32512d71f9594cc4fc3cae64113df0a03f470b2136c5f27bd3115401e82f35a"
+      ],
+      "leaves": [
+        "0xc0008176c22a9873fb5c9adf4901c6be3bc1cfa0dc224df8ada0d02222d367af",
+        "0x5fbcd2ac0d50872b9ff7d326cc21e9b3409252b154726470963ada17d5f4668e",
+        "0xde0823d75f41f29f503af33f3ac9a04470cecf077db51b96e82c73768ec1cd70"
+      ],
+      "fieldRoot": "0x209f87b713f380b57636538cdf6762b03e2a591b848d653224a13ecc8b246622",
+      "namesHash": "0x3015692cd2beeefe06633460ecc9ee3228844bcfc14e31a5d0773e1fc464f14e",
+      "dataHash": "0x4aff323ba27d0cfded092d565738896e9865b0429d27920ac071419256ec6aba",
+      "paths": [
+        [
+          "0x5fbcd2ac0d50872b9ff7d326cc21e9b3409252b154726470963ada17d5f4668e",
+          "0xde0823d75f41f29f503af33f3ac9a04470cecf077db51b96e82c73768ec1cd70"
+        ],
+        [
+          "0xc0008176c22a9873fb5c9adf4901c6be3bc1cfa0dc224df8ada0d02222d367af",
+          "0xde0823d75f41f29f503af33f3ac9a04470cecf077db51b96e82c73768ec1cd70"
+        ],
+        [
+          "0x04a1300dab0cc2cf29400c5c39a8002133c4cef8c8138b0446e3a5ea24d283ef"
+        ]
+      ]
+    },
+    {
+      "label": "an optional field absent (note), so three leaves",
+      "blindingField": "seal",
+      "data": {
+        "grade": "c",
+        "lot": "L-8",
+        "seal": "0x3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "names": [
+        "grade",
+        "seal",
+        "lot"
+      ],
+      "nameHashes": [
+        "0x08e1ec9b1b54002f93fd04c8195a36be67f2b6b212f18cc951984bc2411b08ee",
+        "0x2558f7ceaebc63887b5bd1e58b0529aab8f95ab832ea2b64ddf977e3eedb53dc",
+        "0xea36af0d873795173305bb4f6b4786aa2051e88a40d60afe4c44bacdb45a1e5a"
+      ],
+      "blindings": [
+        "0x117944d7b1f035ed608ef2a20d8f60c38d6b25c0713726b14b5aa921f3100e87",
+        "0x629b1a33fa5800b078ba8004e1b0f73890563b3cd058ee3a6e2f83c91eedf7c0",
+        "0x880b6c85ecc8a9722844ee17fe45757721e7cde1030619d3e8c826c33c22f2b3"
+      ],
+      "valueHashes": [
+        "0x33188b87745559cf85a6126686a23d59f332f66f91dd3428c0c5b9b94570c00c",
+        "0xe0137a6f624664a1e1e462180a64fe6f13c5267ec4ea190c6b1911966ac1cda9",
+        "0x21139c2553c2ceb6a7588b6d58e99e93b2ff9e23fd08ff79c127bd9a838e21a4"
+      ],
+      "leaves": [
+        "0x62bdb31692e90268192e4e2d3e192573b8eb71e75a37f22de4bc16527397f084",
+        "0xc990bb59e6f36212c55ee4a32a52e3b8f797cd652d52eccdbd42d1fd8223dc15",
+        "0x9856bc09153397c5e2629795ec939484e6d28c396ba62c3942932c5156cff8c4"
+      ],
+      "fieldRoot": "0xaea1fe713c4803fa39c5371b2f955873d032b0d1bbcf6e7a9237174eb13d7cf9",
+      "namesHash": "0x7ad1d86a906c3e2c8ebfd3f63c046554e31720850f5a618b9428223fe795b001",
+      "dataHash": "0x80a2b956666ab7d3e14254a0fc2d15f84107da31f94806a1dbdf69b1df9a79b9",
+      "paths": [
+        [
+          "0xc990bb59e6f36212c55ee4a32a52e3b8f797cd652d52eccdbd42d1fd8223dc15",
+          "0x9856bc09153397c5e2629795ec939484e6d28c396ba62c3942932c5156cff8c4"
+        ],
+        [
+          "0x62bdb31692e90268192e4e2d3e192573b8eb71e75a37f22de4bc16527397f084",
+          "0x9856bc09153397c5e2629795ec939484e6d28c396ba62c3942932c5156cff8c4"
+        ],
+        [
+          "0x4e8d06b2362cf23c2c0dc87a407d8a5bb107a0e599e29490a5738fc819a42d06"
+        ]
+      ]
+    },
+    {
+      "label": "the same set with the optional field present, so four leaves",
+      "blindingField": "seal",
+      "data": {
+        "grade": "c",
+        "lot": "L-8",
+        "note": "fragile",
+        "seal": "0x3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "names": [
+        "grade",
+        "seal",
+        "note",
+        "lot"
+      ],
+      "nameHashes": [
+        "0x08e1ec9b1b54002f93fd04c8195a36be67f2b6b212f18cc951984bc2411b08ee",
+        "0x2558f7ceaebc63887b5bd1e58b0529aab8f95ab832ea2b64ddf977e3eedb53dc",
+        "0x536cc79189686dace8e3c37c3cf17a22471a058e14e3460b3f9d63adc5d7582d",
+        "0xea36af0d873795173305bb4f6b4786aa2051e88a40d60afe4c44bacdb45a1e5a"
+      ],
+      "blindings": [
+        "0x117944d7b1f035ed608ef2a20d8f60c38d6b25c0713726b14b5aa921f3100e87",
+        "0x629b1a33fa5800b078ba8004e1b0f73890563b3cd058ee3a6e2f83c91eedf7c0",
+        "0x584117e734fee9b279285cd4452b238c48f53474c756e653cdfff11830638c6c",
+        "0x880b6c85ecc8a9722844ee17fe45757721e7cde1030619d3e8c826c33c22f2b3"
+      ],
+      "valueHashes": [
+        "0x33188b87745559cf85a6126686a23d59f332f66f91dd3428c0c5b9b94570c00c",
+        "0xe0137a6f624664a1e1e462180a64fe6f13c5267ec4ea190c6b1911966ac1cda9",
+        "0x48640fb1ae95a4687ce81a262fea9a9e7e9cbe966b419043c4d7c4f8b1a64889",
+        "0x21139c2553c2ceb6a7588b6d58e99e93b2ff9e23fd08ff79c127bd9a838e21a4"
+      ],
+      "leaves": [
+        "0x62bdb31692e90268192e4e2d3e192573b8eb71e75a37f22de4bc16527397f084",
+        "0xc990bb59e6f36212c55ee4a32a52e3b8f797cd652d52eccdbd42d1fd8223dc15",
+        "0x43fd303a3802edb4808e99ce3a20258927471338fcf04873b11ba8a08648df93",
+        "0x9856bc09153397c5e2629795ec939484e6d28c396ba62c3942932c5156cff8c4"
+      ],
+      "fieldRoot": "0x5320b810c13fc33b61b35017b47ef7adcc74f7475f75ae3f0ea50cc5e249a958",
+      "namesHash": "0x8c7e668071602a599dcab105493ca0fe03aedb8d3e217774078cc12f504b17c4",
+      "dataHash": "0x99306eb78587a435922adaeaead8a742478fe4c7f5f6bfaaaf55e6364adab512",
+      "paths": [
+        [
+          "0xc990bb59e6f36212c55ee4a32a52e3b8f797cd652d52eccdbd42d1fd8223dc15",
+          "0xcec5d0b2ae7471d49174fadfb9cadacb6308da27fa38817e578d58ec2ed663c8"
+        ],
+        [
+          "0x62bdb31692e90268192e4e2d3e192573b8eb71e75a37f22de4bc16527397f084",
+          "0xcec5d0b2ae7471d49174fadfb9cadacb6308da27fa38817e578d58ec2ed663c8"
+        ],
+        [
+          "0x9856bc09153397c5e2629795ec939484e6d28c396ba62c3942932c5156cff8c4",
+          "0x4e8d06b2362cf23c2c0dc87a407d8a5bb107a0e599e29490a5738fc819a42d06"
+        ],
+        [
+          "0x43fd303a3802edb4808e99ce3a20258927471338fcf04873b11ba8a08648df93",
+          "0x4e8d06b2362cf23c2c0dc87a407d8a5bb107a0e599e29490a5738fc819a42d06"
+        ]
+      ]
+    },
+    {
+      "label": "a boolean",
+      "blindingField": "blinding",
+      "data": {
+        "hazardous": true,
+        "blinding": "0x4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "names": [
+        "hazardous",
+        "blinding"
+      ],
+      "nameHashes": [
+        "0x0c14e9a814fce716b124c82b7b6bbb01a6b41e0908684f2faf97e063e8f4a4f8",
+        "0x3c6e9d1aae1b63250ee7f33ea51d0324eca173e34d753ea15a6a243500b9a923"
+      ],
+      "blindings": [
+        "0x8c923d60c62d9127fb4555810a7a938985ab0fd4ac346d5e4a8ee601fec5eb8d",
+        "0x2a820499b82505f9406563ef60788580961f51bc9be953940eb9aee3bb398727"
+      ],
+      "valueHashes": [
+        "0x6273151f959616268004b58dbb21e5c851b7b8d04498b4aabee12291d22fc034",
+        "0xcd32057c079d0524b89d8760af989135b36808cb1bc822e8e0d28a1733de8af0"
+      ],
+      "leaves": [
+        "0xcee93fd91379b2faf4c274695015720a068b2cbdcca2c076070ab7da23ddf8a0",
+        "0xf63bebd574c1720bbdb5b8c4d628a72013bbedd66328277e2dd607c2f637878c"
+      ],
+      "fieldRoot": "0xd270a09be548b7930b3223d1541e2204e3df58d5cbecc60307c09b2f628c86a2",
+      "namesHash": "0x62fe17f2ef1817439129c4d265028863f43b4acfb7591d052e024cf26e5e1727",
+      "dataHash": "0x6bef5e20f05be07cd05c2ed0107b62904854edbccea74f32d9b33877b9169e68",
+      "paths": [
+        [
+          "0xf63bebd574c1720bbdb5b8c4d628a72013bbedd66328277e2dd607c2f637878c"
+        ],
+        [
+          "0xcee93fd91379b2faf4c274695015720a068b2cbdcca2c076070ab7da23ddf8a0"
+        ]
+      ]
+    },
+    {
+      "label": "a nested object, an array and an integer",
+      "blindingField": "blinding",
+      "data": {
+        "origin": {
+          "region": "north",
+          "cell": "u0yjjd"
+        },
+        "items": [
+          1,
+          2,
+          3
+        ],
+        "count": 42,
+        "blinding": "0x5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "names": [
+        "blinding",
+        "count",
+        "origin",
+        "items"
+      ],
+      "nameHashes": [
+        "0x3c6e9d1aae1b63250ee7f33ea51d0324eca173e34d753ea15a6a243500b9a923",
+        "0xc82306b6ab1b4c67429442feb1e6d238135a6cfcaa471a01b0e336f01b048e38",
+        "0xe2c8f58f0df9cec2871ea15158e280ec612c88c13436bc131ebac9868db8cafe",
+        "0xf2cf23cd80983c435489f90a1581b537d5f532ad605d471141c8f1994135197f"
+      ],
+      "blindings": [
+        "0x41413d7b340cd1a0468b1693596d7798104969d02b20d232c028b23b1b02263d",
+        "0x307ea4c4273b5a05b30f0ebfaebc8b5be3b90a2c0e6d057589b51122ba86c991",
+        "0xe52275d6b5c0d6fce3b8aba2cb4e79f6fb544254119d5c4f5adfe00860dc6fcd",
+        "0x41353f58d2d63b48f769afa6957b1004a5d8872afcb07842724f0ebd6ab7f116"
+      ],
+      "valueHashes": [
+        "0xa522ac096e6c059754e2f82d17b6c1a05c7aa33bbdb90d13fe7c60724ef55daa",
+        "0xccb1f717aa77602faf03a594761a36956b1c4cf44c6b336d1db57da799b331b8",
+        "0x70de84da39e1f721f1b42577eb7cb247ee350f188599d62b3d82f71d9512e74e",
+        "0x26d578190a159971a9b51131db609a7f0bb5f3ddc3ce1b36f2142f89b25c9c28"
+      ],
+      "leaves": [
+        "0x5af76f22a335683aacef0f9e51dfbcd8743c56cb44bb8c7dff6b9e55080dfce4",
+        "0xb138c73ee94edbc8a36857d8f44af1c25e5fe523933dfaa3881adddc73750751",
+        "0x056ac6b799fc8dd5477fea18317462128c29b445988c5abadfd25f4bbb60cedf",
+        "0x1a07ef94cb96db1587c452d4ebbdad18119d780978d31f9e688f347616346e6e"
+      ],
+      "fieldRoot": "0x0ccc905b6cc8d970013405369287e45627292c56f321f9e6b681728d86fc5c44",
+      "namesHash": "0xb698513c8e25fa43d7f0f80bec7eb504c8b5c43c941cf0307e8160e12d1632a4",
+      "dataHash": "0x8420058d36075341c4a4806de8710ac7aa8725b50664d94c27c0340925bd2cbe",
+      "paths": [
+        [
+          "0xb138c73ee94edbc8a36857d8f44af1c25e5fe523933dfaa3881adddc73750751",
+          "0xcef761a0613693cdc060a384a6c00900220a80547b3304f05b43b54c8af0c70e"
+        ],
+        [
+          "0x5af76f22a335683aacef0f9e51dfbcd8743c56cb44bb8c7dff6b9e55080dfce4",
+          "0xcef761a0613693cdc060a384a6c00900220a80547b3304f05b43b54c8af0c70e"
+        ],
+        [
+          "0x1a07ef94cb96db1587c452d4ebbdad18119d780978d31f9e688f347616346e6e",
+          "0x5bd9bf3e2e64aefcac2cebb77c15f79fe90b36a7418fe3660960c4969a40f2f5"
+        ],
+        [
+          "0x056ac6b799fc8dd5477fea18317462128c29b445988c5abadfd25f4bbb60cedf",
+          "0x5bd9bf3e2e64aefcac2cebb77c15f79fe90b36a7418fe3660960c4969a40f2f5"
+        ]
+      ]
+    },
+    {
+      "label": "names with non-ASCII characters",
+      "blindingField": "blinding",
+      "data": {
+        "größe": "L",
+        "温度": -4,
+        "📦": "box",
+        "blinding": "0x6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "names": [
+        "blinding",
+        "温度",
+        "📦",
+        "größe"
+      ],
+      "nameHashes": [
+        "0x3c6e9d1aae1b63250ee7f33ea51d0324eca173e34d753ea15a6a243500b9a923",
+        "0xaeb5c6a1cf57b20db337467b999ae7710b3271d43e9c905ad1e84b172348dc67",
+        "0xeebeda1f123204c01396a8fbba2de683aaf6ffc3b3b92f636b1229743cb148f4",
+        "0xf01362abdfac0d16fdbfa6caf39a2a19bb23fe86a56d220bb855c8748c9318b6"
+      ],
+      "blindings": [
+        "0x259e36156939798c52a7fda120d2a569a5ddbb0a059880c1d10e0035f93d8b31",
+        "0x135763fbb82d875cc63d59f15227b8b7ef7ac8dab57991aa6f95224e843999bb",
+        "0x315ec3809479cf2f7ad6c28069142923b09f1b9f81ea28f0024ee6faa461cbd8",
+        "0x1964253d0800c7b766f5df4535e988fa10543014f5b8dd93e40038e85fe3f15f"
+      ],
+      "valueHashes": [
+        "0x42515b8c047da58b6c1dfdf8bac290586fa80d83f4b2e7351780810c3dd72898",
+        "0x702525ac629be223a9df40afdd83ad491268dd60af4e6703d2f71ef8a0b52408",
+        "0x0596f1f4b334424f7ac773d356087a52ba28b986719d33558ed8db8629001494",
+        "0x77c30512364e0c433f125a4a1d599bab34184b135fec970d26427b2239fd1833"
+      ],
+      "leaves": [
+        "0x9b9cfb5308a923edc844def6a40064fb2bd32c21a7d56406fe2173a9af55da66",
+        "0xdcc3eed9f0ab7098c97629eab8e57fdb8af469b05c507467ebd874743c803352",
+        "0xd1187f04d2e52f166b4cba113de184f91b9c23b7562ad340831438cc751012e1",
+        "0x8336be76a23b1e807c04fa07cb86751543727c14a2904233fbd760e74eeba5d7"
+      ],
+      "fieldRoot": "0x4baf12725fbc5609bcab64cac5bbd689e493818eeb755ac9db6ac442717ffd85",
+      "namesHash": "0x2b11e18a8fc1e6fc1544d938e432333f1b1708586b207abbf3cc62306e5cf795",
+      "dataHash": "0xb7106900d72ba27993ed1adf3104ecd1c16cb7381fa2d265ddbb8dfac0a57d8e",
+      "paths": [
+        [
+          "0xdcc3eed9f0ab7098c97629eab8e57fdb8af469b05c507467ebd874743c803352",
+          "0x242371b4dc4e3ba7e543552a4d659d09905b3457c6bd4637b457e6b1a650256b"
+        ],
+        [
+          "0x9b9cfb5308a923edc844def6a40064fb2bd32c21a7d56406fe2173a9af55da66",
+          "0x242371b4dc4e3ba7e543552a4d659d09905b3457c6bd4637b457e6b1a650256b"
+        ],
+        [
+          "0x8336be76a23b1e807c04fa07cb86751543727c14a2904233fbd760e74eeba5d7",
+          "0xf2f759c6f90c82f916d3fda6e5f89fdd2c09195fd46028994dc138a7ed1ddc8f"
+        ],
+        [
+          "0xd1187f04d2e52f166b4cba113de184f91b9c23b7562ad340831438cc751012e1",
+          "0xf2f759c6f90c82f916d3fda6e5f89fdd2c09195fd46028994dc138a7ed1ddc8f"
+        ]
+      ]
+    },
+    {
+      "label": "five leaves",
+      "blindingField": "b",
+      "data": {
+        "a": "1",
+        "c": false,
+        "d": 0,
+        "e": "é",
+        "b": "0x7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "names": [
+        "c",
+        "a",
+        "e",
+        "b",
+        "d"
+      ],
+      "nameHashes": [
+        "0x0b42b6393c1f53060fe3ddbfcd7aadcca894465a5a438f69c87d790b2299b9b2",
+        "0x3ac225168df54212a25c1c01fd35bebfea408fdac2e31ddd6f80a4bbf9a5f1cb",
+        "0xa8982c89d80987fb9a510e25981ee9170206be21af3c8e0eb312ef1d3382e761",
+        "0xb5553de315e0edf504d9150af82dafa5c4667fa618ed0a6f19c69b41166c5510",
+        "0xf1918e8562236eb17adc8502332f4c9c82bc14e19bfc0aa10ab674ff75b3d2f3"
+      ],
+      "blindings": [
+        "0x13308426c3c3379400ecf03c2a50fb44625deefc711fb5fa1742c0c56c6ce949",
+        "0x5caa9e10b932680c6a64f7b3bc2fdf9cbc140ed5ed2bfe3ad8c8c8b325a000f1",
+        "0x458486f7a57d4b20b88cc8a4829685058b1bec3bc02bc1f99398e7a226d4cf2f",
+        "0x9fd0a77508a4810c5972249bed299f36d34ebbc547c03ee344ab24c56c57ffd4",
+        "0x46c4ad19b944bfc681782988e62fd43931b4d136b19fe2d0cdc02e4c5a973413"
+      ],
+      "valueHashes": [
+        "0xba9154e0baa69c78e0ca563b867df81bae9d177c4ea1452c35c84386a70f0f7a",
+        "0x9261495095bfbb82deedb97b2be90d0f4c0d9a03fdd90a9da62c1bbcc45d7eb2",
+        "0xe58756d1c595c1999aecd001baff5559506f1d4628f4dcbb48f33a036f517cc9",
+        "0x0aaec58bbaecb6702f6c29af7b43e648b9c20956500a82d7ded838b2cf382250",
+        "0x044852b2a670ade5407e78fb2863c51de9fcb96542a07186fe3aeda6bb8a116d"
+      ],
+      "leaves": [
+        "0xa1f3048d73df32440a7bcbdc0f7506c2d35945d8282c4e55d0d90d0bca98053b",
+        "0x75ce7eedb79cb081c5d1e6efd3f05931f8ef8e60cac7062e6ab70a98f9672ce7",
+        "0x3c5fa8458ec9c623e2783b10a2c7c9f9cad8466dc10e9e3ad1c786c8ab7240b5",
+        "0xf02e21fc1fcc61eede575038dacf87bd7dce93854d5cbf6db3130da587aeaa82",
+        "0x647a23d21b30af8daf12e95a723cf85ce4a5749f1234dc2c3de293c08208b5af"
+      ],
+      "fieldRoot": "0x889e04b61f290ef385d11fb6d50a63c4c5ce7643de1408621d421911ba461a0f",
+      "namesHash": "0x6c31ef5f23c6f2ccd53c2e417d81c96ea21964338117312cfde1ee0a7db5d096",
+      "dataHash": "0x83487377de443be7278cfa83b2ea9b68845a082746e934d6ae465c0e867a56ac",
+      "paths": [
+        [
+          "0x75ce7eedb79cb081c5d1e6efd3f05931f8ef8e60cac7062e6ab70a98f9672ce7",
+          "0x92573d2af7e0f8b9660c030332b4b672732fd4664353f0af8423bb7f4a1992da",
+          "0x647a23d21b30af8daf12e95a723cf85ce4a5749f1234dc2c3de293c08208b5af"
+        ],
+        [
+          "0xa1f3048d73df32440a7bcbdc0f7506c2d35945d8282c4e55d0d90d0bca98053b",
+          "0x92573d2af7e0f8b9660c030332b4b672732fd4664353f0af8423bb7f4a1992da",
+          "0x647a23d21b30af8daf12e95a723cf85ce4a5749f1234dc2c3de293c08208b5af"
+        ],
+        [
+          "0xf02e21fc1fcc61eede575038dacf87bd7dce93854d5cbf6db3130da587aeaa82",
+          "0xe9f88f257d6bde6c367a90500bd59d8a07f68a461fa2df9c9badcf9dcc687eeb",
+          "0x647a23d21b30af8daf12e95a723cf85ce4a5749f1234dc2c3de293c08208b5af"
+        ],
+        [
+          "0x3c5fa8458ec9c623e2783b10a2c7c9f9cad8466dc10e9e3ad1c786c8ab7240b5",
+          "0xe9f88f257d6bde6c367a90500bd59d8a07f68a461fa2df9c9badcf9dcc687eeb",
+          "0x647a23d21b30af8daf12e95a723cf85ce4a5749f1234dc2c3de293c08208b5af"
+        ],
+        [
+          "0x2b953944c47db576d1c3bd8e2497a625d797bca7cebaa537e0890a90dd01c8c2"
+        ]
+      ]
+    }
+  ]
+}

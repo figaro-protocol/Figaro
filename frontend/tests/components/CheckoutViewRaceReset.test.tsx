@@ -163,12 +163,15 @@ describe("CheckoutView — the blinding store across a race reset", () => {
     });
 
     it("after a failed attempt with a race outcome the root's blinding value is the same", async () => {
-        RACE.result = OUTCOME;
+        RACE.result = null;
         RACE.walks = [];
         const view = render(<CheckoutView sellerAddress={SELLER} />);
-        const place = await screen.findByTestId("btn-place-order");
-        // The buyer fills the private term of each order.
+        // The buyer fills the private term of each order, then the race wins.
+        await screen.findByTestId("race-start");
         for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
+        RACE.result = OUTCOME;
+        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
         await waitFor(() => expect(RACE.walks).toHaveLength(1));
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
@@ -181,14 +184,17 @@ describe("CheckoutView — the blinding store across a race reset", () => {
 
     it("a reset during an attempt leaves the store empty when the attempt then fails", async () => {
         const WINNER = `0x${"77".repeat(32)}`;
-        RACE.result = { ...OUTCOME, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } };
+        RACE.result = null;
         RACE.walks = [];
         RACE.starts = [];
         let fail!: () => void;
         RACE.hold = new Promise<void>((r) => { fail = r; });
         const view = render(<CheckoutView sellerAddress={SELLER} />);
-        const place = await screen.findByTestId("btn-place-order");
+        await screen.findByTestId("race-start");
         for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
+        RACE.result = { ...OUTCOME, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } };
+        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
         await waitFor(() => expect(RACE.walks).toHaveLength(1));
         expect(RACE.walks[0].clauseFills?.["agreement-1"]?.[PRIVATE.clauseKey]?.blinding).toBe(WINNER);
@@ -206,6 +212,36 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         expect(raced).toMatch(/^0x[0-9a-f]{64}$/);
         expect(raced).not.toBe(WINNER);
         expect(rootBlinding(RACE.starts[0])).not.toBe(rootBlinding(RACE.walks[0]));
+        view.unmount();
+    });
+
+    it("a private value edited after a race result, before a retry, resets the race and is signed under a fresh seed", async () => {
+        RACE.result = null;
+        RACE.walks = [];
+        RACE.starts = [];
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        await screen.findByTestId("race-start");
+        for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
+        RACE.result = OUTCOME;
+        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        // An attempt signs the root under its seed, then fails.
+        fireEvent.click(await screen.findByTestId("btn-place-order"));
+        await waitFor(() => expect(RACE.walks).toHaveLength(1));
+        await waitFor(() => expect(screen.getByText(/the relay refused/)).toBeTruthy());
+        const signed = rootBlinding(RACE.walks[0]);
+        expect(signed).toMatch(/^0x[0-9a-f]{64}$/);
+        // The buyer edits the root's private value before retrying. When the
+        // seeds next leave the page, the changed orders void the kept seeds
+        // and the race the old orders won, so the next race, and the retry
+        // after it, carry a seed the signed root does not.
+        fireEvent.click(screen.getByTestId(`checkout-field-agreement-0-${PRIVATE.clauseKey}-grade-b`));
+        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        fireEvent.click(screen.getByTestId("race-start"));
+        expect(RACE.result).toBeNull();
+        await waitFor(() => expect(RACE.starts).toHaveLength(1));
+        expect(RACE.starts[0].clauseFills?.["agreement-0"]?.[PRIVATE.clauseKey]?.grade).toBe("b");
+        expect(rootBlinding(RACE.starts[0])).toMatch(/^0x[0-9a-f]{64}$/);
+        expect(rootBlinding(RACE.starts[0])).not.toBe(signed);
         view.unmount();
     });
 });
