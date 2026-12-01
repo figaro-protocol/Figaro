@@ -13,10 +13,48 @@
  * clause and read back from `kept` every time after. Keyed on the spec's own
  * attribute, never on a clause id or a field name.
  */
-import { agreementClauses, withClauseBlinding, type Hex, type HydratedProcessDesign, type SpecSource } from "@figaro-protocol/sdk";
+import { agreementClauses, canonicalContentHash, withClauseBlinding, type Hex, type HydratedProcessDesign, type SpecSource } from "@figaro-protocol/sdk";
 
 /** A checkout's fills: assembly node id → clause key → field values. */
 export type CheckoutFills = Record<string, Record<string, Record<string, unknown>>>;
+
+/** The seeds a draft keeps, and the fingerprint of the signed inputs they
+ *  were drawn for (`signedInputsOf`); `null` while no seed has left the page. */
+export interface KeptSeeds {
+    fills: CheckoutFills;
+    signedInputs: Hex | null;
+}
+
+/**
+ * The fingerprint of everything the orders of one checkout sign apart from
+ * their seeds and what a race fixes: the walk's inputs, with the buyer's
+ * fills taken before any seed is drawn and with no race outcome. The
+ * checkout hands in the same inputs its walk receives, so whatever changes
+ * what an order signs, through any setter of the page, changes this value.
+ * A `bigint` is read as its decimal string, and a value with no JSON form
+ * (a function) is left out, as the canonical form leaves it out.
+ */
+export function signedInputsOf(inputs: object): Hex {
+    return canonicalContentHash(JSON.parse(JSON.stringify(inputs, (_key, value: unknown) => (typeof value === "bigint" ? `${value}n` : value))));
+}
+
+/**
+ * The seeds to sign with: the kept ones when they were drawn for these signed
+ * inputs, and an empty store otherwise, so every order draws anew. Kept seeds
+ * stand only for the exact orders they were drawn for: an order an earlier
+ * attempt signed may already be in a seller's hands, and the same seed under
+ * other private values would give two commitments one blinding value per
+ * field, so a field disclosed from one would confirm guesses in the other.
+ * A store no seed has left yet (`signedInputs` null) takes these inputs as
+ * its own. `changed` says the store was emptied, which also voids a race
+ * whose winner countersigned the old orders.
+ */
+export function seedsForSignedInputs(kept: KeptSeeds, signedInputs: Hex): KeptSeeds & { changed: boolean } {
+    if (kept.signedInputs === null || kept.signedInputs === signedInputs) {
+        return { fills: kept.fills, signedInputs, changed: false };
+    }
+    return { fills: {}, signedInputs, changed: true };
+}
 
 /** The page's sentence where a private clause's value cannot be drawn. */
 const BLINDING_UNAVAILABLE =

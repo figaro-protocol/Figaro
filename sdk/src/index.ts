@@ -237,8 +237,21 @@ export {
     getClauseDataBytes,
     hashClauseData,
     withholdClauseContent,
+    // A private set's field tree, and one field of it disclosed alone.
+    FIELD_LEAF_DOMAIN,
+    FIELD_LEAF_LABEL,
+    FIELD_BLINDING_DOMAIN,
+    FIELD_BLINDING_LABEL,
+    FIELD_TREE_DOMAIN,
+    FIELD_TREE_LABEL,
+    clauseFieldBlinding,
+    clauseFieldLeaf,
+    clauseFieldTree,
+    discloseClauseField,
+    verifyClauseFieldDisclosure,
+    verifyClauseFieldInAgreement,
 } from "./agreement.js";
-export type { Agreement, AgreementProvenance, AgreementClause } from "./agreement.js";
+export type { Agreement, AgreementProvenance, AgreementClause, ClauseFieldDisclosure, ClauseFieldTree } from "./agreement.js";
 
 // Prototype-pollution defense for parsed envelopes
 export { strippingReviver } from "./safeJson.js";
@@ -296,6 +309,7 @@ export {
     freshBlindingHex,
     withFreshBlinding,
     withClauseBlinding,
+    withPrivateFieldTree,
 } from "./projection.js";
 export type {
     CommitmentAgreementIssue,

@@ -382,8 +382,8 @@ export function fieldCarriesPrivate(field: FieldSpec): boolean {
  * it does not mix public and private fields (a field counts as private when
  * it or a field nested in it is, `fieldCarriesPrivate`), and a set that declares a
  * private field declares exactly one blinding field, while a set with no
- * other private field declares none. The leaf model withholds a whole set,
- * never one field (`agreement.ts`), so a mixed set either over-redacts its
+ * other private field declares none. Every public place withholds a whole
+ * set, never one field (`publicForm`, `projection.ts`), so a mixed set either over-redacts its
  * public fields or leaks its private ones; and a private set's fingerprint
  * without a fresh random value can be confirmed by hashing guesses.
  */

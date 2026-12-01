@@ -120,7 +120,12 @@ the topology leaf by its first word, the domain: `PROCESS_LEAF_DOMAIN` =
 `keccak256("figaro-assembly-leaf")` =
 `0xb44cab2cf6dbf97cfe57060c8f30ee31552bc93f52859b4f32bd145f2882dfc6`, against
 `TOPOLOGY_LEAF_DOMAIN` = `keccak256("figaro-agreement-topology")` =
-`0xbb19ab0597c6d28223160cd73f765e7ab09fb47de53be100cb982aec5ebc63af`. The edges are fixed at
+`0xbb19ab0597c6d28223160cd73f765e7ab09fb47de53be100cb982aec5ebc63af`. A
+field leaf of a private clause's data hash is no leaf of the agreement's
+tree: it is a leaf of the clause's own field tree, from whose root and name
+list the clause's data hash is made, and its inner preimage is 128 bytes under the domain
+`keccak256("figaro-clause-field")` (§ "Clause-spec format", "One field of a
+private set"). The edges are fixed at
 commit and have no later stage, so no attestation of them is lost. The leaf stays
 double-hashed, so it never passes as an internal node.
 
@@ -567,8 +572,9 @@ mutable-name software and keep semver.
 **Merkle binding.** `AttestationCoordinator` verifies an inclusion proof of
 `leaf = keccak256(keccak256(clauseKey ++ clauseDataHash))` against the signed
 `checkoutHash` and emits `Attestation` with the caller's `contentRef`. It takes
-fingerprints, never preimages — `clauseDataHash = keccak256(clauseData)`,
-`contentRef = keccak256(content)` — so a private clause's plaintext never
+fingerprints, never preimages — `clauseDataHash = keccak256(clauseData)`
+(or, for a private committed set, the hash of its field tree, § "Clause-spec
+format", "One field of a private set"), `contentRef = keccak256(content)` — so a private clause's plaintext never
 touches the chain. A batched attestation carries the same three, so no
 clause's content reaches the relay or the proving network. A clause not committed at signing cannot be attested (the
 proof will not open); any committed clause attests with zero per-clause code.
@@ -830,7 +836,7 @@ part of the clause key, so declaring it is a new clause.
 `sdk/tests/clauses/engineVectors.test.ts` pins the rule's verdicts.
 
 **Public and private fields, and the blinding field.** A field's
-`disposition` is `"public"` (the default) or `"private"`. The leaf model
+`disposition` is `"public"` (the default) or `"private"`. Every public place
 withholds a whole set, never one field, so a set (the top-level `fields`, or
 one `stages[N]`) never mixes the two (`parseClauseSpec`). A private field is
 withheld from every public place, and only its fingerprint is published:
@@ -866,10 +872,11 @@ format (`sdk/src/clauses/clause-spec.schema.json`):
    public and the same in every order), a zero blinding value, and
    two clauses of one agreement that carry the same value.
 
-The value is content like any other field: it enters the canonical JSON of
-stage 0 and the ABI bytes of a stage, so no hash function, leaf, content
-reference, CID or contract treats it apart, and the holder of the content
-reproduces the fingerprint from the content alone. The party that fills the
+The value is content like any other field: it is one leaf of a committed
+private set's field tree and seeds every other leaf's blinding value (below),
+and it enters the ABI bytes of a stage, so no content reference, CID or
+contract treats it apart, and the holder of the content reproduces the
+fingerprint from the content alone. The party that fills the
 set draws it, fresh for each commitment or attestation, through the SDK's one
 entropy source (`withFreshBlinding`, `withClauseBlinding`, built on
 `generateSalt`); a builder and a hash function never draw it, so a rebuild of
@@ -879,6 +886,91 @@ review says the clause carries one. A public set carries none, so public
 content stays reproducible by anyone from what is published. The commitment's
 own `salt` is another thing: it is the order's identity, emitted in
 `OrderCommitted`, and blinds nothing (`docs/DESIGN_DECISIONS.md` § 33).
+
+**One field of a private set.** A clause whose committed set (`fields`) is
+private has a data hash built as a **field tree**, so a party discloses one
+field and keeps the others sealed (`docs/DATA_LAYER.md` § "One field of a
+private clause, disclosed alone"; `docs/DESIGN_DECISIONS.md` § 33). This
+paragraph and the list under it are the normative statement of the format; a
+second implementation follows them and is held to the frozen vectors in
+`test/fixtures/field-tree-vectors.json`, which `sdk/tests/fieldTreeReference.ts`
+computed from this text alone.
+
+Notation: `‖` joins byte strings; `H` is keccak256; `h(n) = H(utf8(n))` for a
+field name `n`; `canon(v)` is the canonical JSON of a value (§ "Every clause is
+a merkle leaf"); every hash is 32 bytes and is compared as lowercase hex.
+`D_B = H("figaro-clause-field-blinding")`, `D_L = H("figaro-clause-field")`,
+`D_T = H("figaro-clause-field-tree")`. Given the clause's `data` and its
+blinding field `β`, with `seed = data[β]`:
+
+1. **The seed.** `seed` is 32 bytes of hex and not zero; otherwise no tree is
+   made.
+2. **The names.** `N` is every key of `data` whose value has a JSON form, `β`
+   among them. Each name is non-empty and well-formed UTF-16 (no lone
+   surrogate, since UTF-8 encoding would turn two such names into one hash).
+   The names are ordered by `h(n)` ascending as 256-bit numbers, so
+   `n_0 … n_{k-1}`; no two have the same `h`.
+3. **A field's blinding value.** `b_i = H(D_B ‖ seed ‖ h(n_i))`.
+4. **A leaf.** `leaf_i = H(H(D_L ‖ h(n_i) ‖ H(utf8(canon(data[n_i]))) ‖ b_i))`:
+   a 128-byte inner preimage, hashed twice.
+5. **The tree.** Level 0 is `leaf_0 … leaf_{k-1}` in that order. Each next
+   level pairs the nodes `(2j, 2j+1)` as `H(left ‖ right)`, in that order and
+   never sorted, and an unpaired last node is carried up unchanged. The last
+   level's one node is `root`.
+6. **The data hash.** `dataHash = H(D_T ‖ H(h(n_0) ‖ … ‖ h(n_{k-1})) ‖ root)`.
+7. **A disclosure of field `n_i`** (`n_i ≠ β`) is its name, `data[n_i]`, `b_i`,
+   the list `n_0 … n_{k-1}`, and the siblings on its path from level 0 up,
+   one per level where it has one. A reader accepts it only when the list is
+   in strictly ascending `h` order, `n_i` is in it, the path is exactly as
+   long as position `i` in a tree of `k` leaves asks, and folding the leaf up
+   by position (a sibling is on the right of an even place and on the left of
+   an odd one; the last place of an odd-sized level takes none) and then
+   applying rule 6 gives the data hash it holds. The clause leaf over the
+   data hash is unchanged, `H(H(clauseKey ‖ dataHash))`, so the path from it
+   to the `checkoutHash` is the one every clause has.
+
+What this binds, for a reader that holds only a disclosure and the signed
+fingerprint: the data hash commits to the list of present names and to the
+place of every leaf, so a disclosure shows the one value the entry holds for
+that name. A tree with two leaves for one name, or a leaf at a place other
+than its name's rank, opens for no reader. A name the spec never declares can
+still be put in a tree a party builds by hand and signs with itself; a reader
+that holds the spec refuses it, and refuses the blinding field and a value the
+field's type refuses (`verifyClauseFieldDisclosure` and
+`verifyClauseFieldInAgreement` with the spec). What a disclosure reveals
+besides the field: the list of present names, so the number of fields and
+which optional fields are absent; the spec already gives every name the list
+can hold. A field that holds an object or an array is disclosed whole.
+
+The rules of the SDK around the format:
+
+1. The entry says which rule made its data hash, and `hashClauseData` reads it
+   from the entry alone, never from a spec. An entry that carries
+   `"dataHashFormat": 2` and `"blindingField": "<the blinding field's name>"`
+   beside its `data` is hashed as a field tree (`clauseFieldTree`); an entry
+   that carries neither is hashed as `keccak256` of the canonical JSON of its
+   whole data.
+2. The SDK's agreement builder writes the two attributes on the entry of a
+   clause whose committed set is private, once a non-zero blinding value is
+   drawn (`withPrivateFieldTree`, `buildOrderAgreement`,
+   `withAgreementBlinding`). A public clause's entry carries neither, so its
+   fingerprint stays reproducible by anyone from its published content.
+3. The committed set's fill always draws its seed (`withClauseBlinding`): a
+   value the input carries is drawn over, so two entries built from the same
+   input never share a field's blinding value. A caller draws once per draft
+   and keeps the draft; this is a rule for callers that no code enforces, and
+   a caller that fills a draft again on a rebuild builds another
+   `checkoutHash`.
+4. The sign gate (`validateCommitmentAgreement`) refuses a private clause's
+   entry that carries no format, a public clause's entry that carries one,
+   and a blinding field other than the one its spec declares.
+5. A private entry signed before the field tree carries no format. It is
+   hashed as one set under its one blinding value, keeps its fingerprint,
+   and is disclosed whole with that value; `discloseClauseField` refuses it.
+   No spec changed, so no clause key changed: the entry, never the spec,
+   tells which rule made a fingerprint.
+6. The stages are unchanged: a witness's `contentRef` is `keccak256` of its
+   encoded content, and a private witness is disclosed whole.
 
 `fields` are the protocol; everything in `block` is replaceable presentation.
 Anyone can build a different frontend — ignore `block`, invent their own

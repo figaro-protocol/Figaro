@@ -682,21 +682,57 @@ export function withFreshBlinding(
     return out;
 }
 
-/** `withFreshBlinding` over one clause's committed set, read from the
- *  clause's spec by its key, as `withSpecDefaults` reads it. `own` is the
- *  filling party's own data for the clause, as `withFreshBlinding` reads it.
- *  A clause whose spec is not loaded is left as it is (the sign gate refuses
- *  it), and so is a clause that signs the empty anchor (`emptyAnchor`): its
- *  `{}` stays empty, and the sign gate refuses any other content for it. */
+/** One clause's committed set with its blinding value drawn, read from the
+ *  clause's spec by its key, as `withSpecDefaults` reads it. It always
+ *  draws: a value `data` already carries, whoever put it there, is drawn
+ *  over (`withFreshBlinding` with an empty `own`). A committed private set
+ *  is hashed as a field tree whose every field takes a blinding value
+ *  derived from this one (`clauseFieldBlinding`), and a field disclosed
+ *  alone hands its value over; a seed carried into a second commitment
+ *  would let anyone who saw that value confirm the same field there by
+ *  guessing. So the draw happens once per draft, where the party's data is
+ *  collected, and the draft keeps the result; it is never called again on a
+ *  rebuild. A clause whose spec is not loaded is left as it is (the sign
+ *  gate refuses it), and so is a clause that signs the empty anchor
+ *  (`emptyAnchor`): its `{}` stays empty, and the sign gate refuses any
+ *  other content for it. */
 export function withClauseBlinding(
     specs: SpecSource,
     clauseKey: Hex,
     data: Record<string, unknown>,
-    own?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
     const spec = specs.get(clauseKey);
     if (!spec || spec.emptyAnchor === true) return data;
-    return withFreshBlinding(spec.fields, data, own);
+    return withFreshBlinding(spec.fields, data, {});
+}
+
+/** The name of the blinding field of a clause's committed set (`fields`), or
+ *  undefined for a public set and for a clause that signs the empty anchor. */
+function committedBlindingField(spec: ProjectionSpecView | undefined): string | undefined {
+    if (!spec || spec.emptyAnchor === true) return undefined;
+    return spec.fields.find((f) => f.blinding === true)?.name;
+}
+
+/** Whether a value can seed a field tree: 32 bytes of hex, never zero. A
+ *  zero or absent value leaves the entry a draft the sign gate refuses
+ *  (`blindingValueIssues`, `validateSignedContent`). */
+function isDrawnSeed(value: unknown): boolean {
+    return isBytes32Hex(value) && !isZeroBlindingValue(value);
+}
+
+/** A clause entry hashed as its spec's committed set asks: an entry whose
+ *  committed set is private, and whose data carries the set's blinding value,
+ *  gains `dataHashFormat: 2` and the blinding field's name, so `hashClauseData`
+ *  builds its field tree (one leaf per field, each under a blinding value of
+ *  its own) and one field can be disclosed alone (`discloseClauseField`).
+ *  Every other entry is returned as it is: a public set keeps the fingerprint
+ *  anyone reproduces from its published content, and a private set whose
+ *  blinding value is not yet drawn is a draft the sign gate refuses. A clause
+ *  whose spec is not loaded is left as it is, and the sign gate refuses it. */
+export function withPrivateFieldTree(specs: SpecSource, clauseEntry: AgreementClause): AgreementClause {
+    const blindingField = committedBlindingField(specs.get(clauseEntry.clause));
+    if (blindingField === undefined || !isDrawnSeed(clauseEntry.data?.[blindingField])) return clauseEntry;
+    return { ...clauseEntry, dataHashFormat: 2, blindingField };
 }
 
 /**
@@ -707,9 +743,10 @@ export function withClauseBlinding(
  * affects the hash.
  *
  * It names no clause, special-cases nothing, and re-implements no hashing.
- * The ONE spec-driven step: each clause spec's own declared field defaults
- * fill fields the composing input omitted — the SPEC speaks, the code
- * injects nothing of its own.
+ * The spec-driven steps: each clause spec's own declared field defaults
+ * fill fields the composing input omitted, and a clause whose committed set
+ * the spec declares private is hashed as a field tree (`withPrivateFieldTree`)
+ * — the SPEC speaks, the code injects nothing of its own.
  */
 export function buildOrderAgreement(
     buyer: `0x${string}`,
@@ -718,7 +755,7 @@ export function buildOrderAgreement(
     specs: SpecSource,
 ): OrderAgreement {
     const clauseEntries: AgreementClause[] = (Object.keys(clauses) as Hex[])
-        .map((clause) => ({ clause, data: withSpecDefaults(specs, clause, clauses[clause] ?? {}) }))
+        .map((clause) => withPrivateFieldTree(specs, { clause, data: withSpecDefaults(specs, clause, clauses[clause] ?? {}) }))
         .sort((a, b) => (a.clause < b.clause ? -1 : a.clause > b.clause ? 1 : 0));
 
     const agreement: Agreement = { version: "a1", buyer, seller, clauses: clauseEntries };
@@ -1123,6 +1160,40 @@ function setRuleIssues(clause: string, spec: ProjectionSpecView): CommitmentAgre
     }));
 }
 
+/** The data-hash format of a clause entry, held to its spec: a private
+ *  committed set's entry is hashed as a field tree (`dataHashFormat: 2`)
+ *  seeded by the spec's own blinding field, and a public set's entry carries
+ *  no format. One issue at most. */
+function fieldTreeIssues(clauseEntry: AgreementClause, spec: ProjectionSpecView): CommitmentAgreementIssue[] {
+    const expected = committedBlindingField(spec);
+    const carried = clauseEntry.dataHashFormat === undefined && clauseEntry.blindingField === undefined ? 1 : clauseEntry.dataHashFormat;
+    if (expected === undefined && carried !== 1) {
+        return [{
+            clause: clauseEntry.clause,
+            path: "dataHashFormat",
+            message: "the clause's committed set is public, so its data hash is keccak256 of its canonical bytes, which anyone reproduces from the published content; build the entry from its spec (buildOrderAgreement) before signing",
+        }];
+    }
+    // A private set whose blinding value is absent or malformed is refused by
+    // its content's own check (`validateSignedContent`, `blindingValueIssues`);
+    // its entry cannot be a field tree until the value is drawn.
+    if (expected !== undefined && carried !== 2 && isDrawnSeed(clauseEntry.data?.[expected])) {
+        return [{
+            clause: clauseEntry.clause,
+            path: "dataHashFormat",
+            message: "the clause's committed set is private, so its data hash is the hash of its field tree (dataHashFormat 2), from which one field is disclosed alone; build the entry from its spec with its blinding value drawn (withClauseBlinding, buildOrderAgreement) before signing",
+        }];
+    }
+    if (expected !== undefined && carried === 2 && clauseEntry.blindingField !== expected) {
+        return [{
+            clause: clauseEntry.clause,
+            path: "blindingField",
+            message: `the clause entry names ${String(clauseEntry.blindingField)} as its blinding field, and its spec names ${expected}; build the entry from its spec (buildOrderAgreement) before signing`,
+        }];
+    }
+    return [];
+}
+
 /** The blinding fields of a clause's committed set that its `block` names in a
  *  list another actor fills: a designer's, catalog's or profile's value is
  *  public and the same in every order, so it blinds nothing. One issue per
@@ -1220,7 +1291,9 @@ function blindingValueIssues(
  * names the blinding field in no list another actor fills
  * (`block.design.fills`, `block.checkout.catalogueFills`, `profileFills`,
  * `catalogueMeasures`), the value is not zero, and no two clauses of the
- * agreement share one. Catches a
+ * agreement share one. A private committed set's entry is hashed as a field
+ * tree seeded by its spec's blinding field, and a public set's entry as its
+ * canonical bytes (`fieldTreeIssues`). Catches a
  * malformed agreement before a chain round-trip.
  *
  * `commitment` is the commitment being signed. It alone carries the payment
@@ -1278,6 +1351,7 @@ export function validateCommitmentAgreement(
         }
         issues.push(...setRuleIssues(clauseEntry.clause, spec));
         issues.push(...namedBlindingIssues(clauseEntry.clause, spec));
+        issues.push(...fieldTreeIssues(clauseEntry, spec));
         // The signed content: `{}` and nothing else for a clause whose spec
         // declares `emptyAnchor` (its content is attested later), and content
         // valid over `fields` for every other clause, `{}` included
