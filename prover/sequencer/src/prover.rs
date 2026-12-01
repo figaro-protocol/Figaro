@@ -236,10 +236,12 @@ fn check_committed_values(committed: &[u8], local: &PublicValues) -> Result<(), 
 
 #[cfg(test)]
 mod proof_mode_tests {
-    use super::{proof_mode, ProofMode};
+    use super::{check_committed_values, proof_calldata_len, proof_mode, ProofMode};
 
-    /// One test walks every case: the env var is process-global, so parallel
-    /// tests over the same variable would race.
+    /// One test walks every case of both variables: they are process-global,
+    /// so parallel tests over them would race. No other test of this crate's
+    /// library reads `SP1_PROVER` or `SP1_PROOF_MODE` (no inline test calls
+    /// `prove_batch`), so setting them here moves no other test.
     #[test]
     fn proof_mode_reads_sp1_proof_mode() {
         std::env::remove_var("SP1_PROOF_MODE");
@@ -253,5 +255,51 @@ mod proof_mode_tests {
         std::env::set_var("SP1_PROOF_MODE", "stark");
         assert!(proof_mode().unwrap_err().contains("stark"));
         std::env::remove_var("SP1_PROOF_MODE");
+
+        // The proof's calldata the plan charges: none for the mock prover
+        // (unset or `mock`), whatever the form; 356 bytes for a Groth16
+        // proof and 1,536 for a PLONK one under a real prover.
+        std::env::remove_var("SP1_PROVER");
+        std::env::set_var("SP1_PROOF_MODE", "plonk");
+        assert_eq!(proof_calldata_len(), 0, "no prover named: the mock");
+        std::env::set_var("SP1_PROVER", "mock");
+        assert_eq!(proof_calldata_len(), 0, "the mock prover");
+        std::env::set_var("SP1_PROVER", "");
+        assert_eq!(proof_calldata_len(), 0, "an empty name: the mock");
+        std::env::set_var("SP1_PROVER", "cpu");
+        assert_eq!(proof_calldata_len(), 1_536, "a real prover, PLONK");
+        std::env::remove_var("SP1_PROOF_MODE");
+        assert_eq!(
+            proof_calldata_len(),
+            356,
+            "a real prover, Groth16 by default"
+        );
+        std::env::set_var("SP1_PROOF_MODE", "groth16");
+        assert_eq!(proof_calldata_len(), 356, "a real prover, Groth16");
+        std::env::remove_var("SP1_PROVER");
+        std::env::remove_var("SP1_PROOF_MODE");
+    }
+
+    /// A proof's committed bytes stand only when they are the local run's
+    /// public values, byte for byte: one byte changed, or a word missing, is
+    /// refused as the guest and the host diverging.
+    #[test]
+    fn a_proof_committing_other_public_values_is_refused() {
+        let input = figaro_prove_test::build_canonical_batch_input();
+        let (pv, _, _, _) =
+            figaro_kernel::kernel::apply_batch_with_state(&input).expect("the canonical batch");
+        let local = pv.abi_encode();
+        assert_eq!(check_committed_values(&local, &pv), Ok(()));
+
+        let mut one_byte = local.clone();
+        one_byte[40] ^= 0x01; // inside word 1, the new state root
+        let mut short = local.clone();
+        short.truncate(local.len() - 32);
+        for committed in [one_byte, short] {
+            assert_eq!(
+                check_committed_values(&committed, &pv),
+                Err("SP1 and local execution committed different public values".to_string())
+            );
+        }
     }
 }

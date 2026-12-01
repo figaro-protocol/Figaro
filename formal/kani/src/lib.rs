@@ -122,6 +122,10 @@ mod proofs {
         let Some(locked) = buyer_bond.checked_add(seller_bond) else {
             return;
         };
+        // The assertions below are reached: the early returns above leave
+        // some order standing, and one with a payment that is not zero.
+        kani::cover!(true, "an order whose bonds fit reaches the assertions");
+        kani::cover!(!p.is_zero(), "a paying order reaches the assertions");
         let (seller, buyer) = resolution_payouts(&c).expect("bonds that fit give payouts that fit");
         assert_eq!(seller.checked_add(buyer), Some(locked));
         assert!(le(seller, locked));
@@ -167,6 +171,12 @@ mod proofs {
             locked = l;
             orders.push(c);
         }
+        // The assertions below are reached with every order committed: the
+        // early returns above leave some process of this length standing.
+        kani::cover!(
+            orders.len() == payments.len(),
+            "every order of the process is committed and its bonds checked"
+        );
         assert_eq!(resolved_running_total(&orders), Some(running));
         let mut paid = U256::ZERO;
         for c in &orders {

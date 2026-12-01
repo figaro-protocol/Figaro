@@ -17,7 +17,7 @@ use figaro_kernel::eip712::{
 use figaro_kernel::kernel::{apply_batch_with_state, provenance_leaf_bytes};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
-    BatchInput, Commitment, KernelOp, KernelStateSnapshot, PublicValues, UsageClaim,
+    BatchInput, Commitment, KernelError, KernelOp, KernelStateSnapshot, PublicValues, UsageClaim,
     UsageProvenance,
 };
 use figaro_prove_test::{
@@ -42,6 +42,18 @@ async fn execute_guest_input(guest: &figaro_kernel::types::GuestInput) -> sp1_sd
         .await
         .expect("guest execution failed");
     public_values
+}
+
+/// The refusal the guest's own rules give `guest` on the host: the guest
+/// runs `apply_guest(&input).expect(..)` (`prover/program/src/main.rs`), so an
+/// input the host refuses with this kind is one the guest aborts on for this
+/// reason. A rejection test asserts the kind here before it runs the ELF, so
+/// "no public values" cannot stand for a panic of another cause.
+fn host_refusal(guest: &figaro_kernel::types::GuestInput) -> KernelError {
+    match figaro_kernel::kernel::apply_guest(guest) {
+        Err(e) => e,
+        Ok(_) => panic!("the host applied the input the guest must refuse"),
+    }
 }
 
 #[tokio::test]
@@ -122,6 +134,12 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
     } else {
         panic!("expected first op to be Commit");
     }
+    // The cause: a zero `r` recovers no signer.
+    let refusal = host_refusal(&input);
+    assert!(
+        matches!(refusal, KernelError::InvalidSignature),
+        "expected InvalidSignature, got {refusal:?}"
+    );
 
     let elf = sp1_sdk::include_elf!("figaro-prover");
     let client = ProverClient::builder().mock().build().await;
@@ -234,6 +252,12 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
         }
         other => panic!("expected op[1] to be AttestAsSeller, got {other:?}"),
     }
+    // The cause: the leaf the witness names is not under the signed agreement.
+    let refusal = host_refusal(&input);
+    assert!(
+        matches!(refusal, KernelError::InvalidInclusionProof),
+        "expected InvalidInclusionProof, got {refusal:?}"
+    );
 
     let elf = sp1_sdk::include_elf!("figaro-prover");
     let client = ProverClient::builder().mock().build().await;
@@ -352,15 +376,23 @@ async fn guest_names_the_first_order_s_process_design_as_the_host_does() {
 #[tokio::test]
 async fn guest_refuses_a_provenance_naming_another_process_design() {
     let input = provenance_batch(false);
-    assert!(
-        apply_batch_with_state(&input).is_err(),
-        "the host refuses it"
-    );
+    match apply_batch_with_state(&input) {
+        Err(KernelError::UsageInvalidInclusionProof) => {}
+        Err(other) => {
+            panic!("the host refuses it: expected UsageInvalidInclusionProof, got {other:?}")
+        }
+        Ok(_) => panic!("the host applied a provenance naming another process design"),
+    }
     // The witness of the valid twin batch (the same entries), carrying the
     // claim naming another process design.
     let mut guest = figaro_kernel::kernel::guest_input(&provenance_batch(true))
         .expect("the twin batch's witness");
     guest.usage_claims = input.usage_claims;
+    let refusal = host_refusal(&guest);
+    assert!(
+        matches!(refusal, KernelError::UsageInvalidInclusionProof),
+        "expected UsageInvalidInclusionProof, got {refusal:?}"
+    );
     let pv_bytes = execute_guest_input(&guest).await;
     assert!(
         pv_bytes.as_slice().is_empty(),
