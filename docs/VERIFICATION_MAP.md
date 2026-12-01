@@ -608,12 +608,17 @@ make the buyer the third wallet, the Core or the token. Second, `vm.sign` return
 `s` anywhere in (0, n) and models the malleable high form as valid, which
 OpenZeppelin's `ECDSA` refuses with `ECDSAInvalidSignatureS`; Foundry's `vm.sign`
 returns the low form. The commits of the conservation and reachability checks now run
-under those two premises, stated in the harness (`_assumeTheEvmsPremises`), over the
+under those two premises, stated in the harness (`_assumeDistinctWallets`, `_signLow`), over the
 whole range the parties' funding admits (a payment up to `INITIAL_BALANCE / 2`).
 `check_aHighSSignatureIsRefused` states the refusal of the high form, and
-`check_aBondAboveTheBalanceIsRefused` the refusal above the range. All four compile
-and pass concretely in Foundry at the counterexample payments; none has run under
-Halmos since.
+`check_aBondAboveTheBalanceIsRefused` the refusal above the range. The second run, at
+`a3a989dfa`, ended all four in errors: every path was cut at Halmos's loop bound of 2
+(the default, which `scripts/test-halmos.sh` keeps), at the loop of four address checks
+that stated the first premise, before any commit. The harness states the premises
+without a loop: four `vm.assume` lines, and each signature's `s` taken from `vm.sign`'s
+own return values. All four compile and pass concretely in Foundry at the counterexample
+payments; none has run under Halmos since. The five other properties have no loop
+before their commit and reported no loop-bound warning in either run.
 
 The path counts are those of the run named in the header. Since that run,
 `check_tokenConservation_afterCommit` holds the Core to its own gain (the Core
@@ -1021,7 +1026,7 @@ The proof program's key at `927013e75` is `0x00d859555b639b1c2a4be306a25a7c3e594
 |---|---|---|---|---|
 | `FigaroCore` | K-1–K-9, A-1–A-9 on concrete runs: the lifecycle, every revert branch, the events, weird tokens, reentrancy, the resolve gas and a process filled to the SDK's cap resolving under 2^24, the transition vectors the proof program replays, EIP-712 parity with the SDK, conservation after random sequences | Foundry: `FigaroCoreTest` 32, `FigaroCore_RevertBranch` 25, `FigaroCore_EventEmission` 6, `WeirdTokenTest` 6, `ReentrancyAdversarialTest` 3, `GasCeilingTest` 4, `KernelTransitionVectorsTest` 1, `Eip712ParityTest` 4, `FigaroCoreInvariantTest` 4, `ResolutionWindowReadersTest` 2; all passed in Foundry CI run 45838368537 | pass | `927013e75` |
 | `FigaroCore` | conservation, solvency, bond amounts, payouts, status transition, buyer dominance, cumulative monotonicity, for every input the bounded trace admits | Halmos `HalmosFigaroCore`, 7 of 7 (two passes: 6, then `check_resolutionPayouts`), Foundry CI run 45838368537 | pass | `927013e75` |
-| `FigaroCore` | the harness as it now stands, 10 properties: conservation held to the Core's own gain with a funded third wallet that loses nothing, buyer dominance for any caller by `NotProcessBuyer` itself, `check_reach_aCommitSucceeds`, `check_aHighSSignatureIsRefused` and `check_aBondAboveTheBalanceIsRefused`, the commits under the two premises § 9 states | Halmos `HalmosFigaroCore` | the harness before the premises ran in the Halmos job of pull request 407: 5 of 7 passed, and `check_reach_aCommitSucceeds` and `check_tokenConservation_afterCommit` gave counterexamples that a concrete Foundry run of each payment does not reproduce (§ 9). The harness as it now stands compiles and its changed properties pass concretely in Foundry; not run under Halmos since | — |
+| `FigaroCore` | the harness as it now stands, 10 properties: conservation held to the Core's own gain with a funded third wallet that loses nothing, buyer dominance for any caller by `NotProcessBuyer` itself, `check_reach_aCommitSucceeds`, `check_aHighSSignatureIsRefused` and `check_aBondAboveTheBalanceIsRefused`, the commits under the two premises § 9 states | Halmos `HalmosFigaroCore` | the harness before the premises ran in the Halmos job of pull request 407: 5 of 7 passed, and `check_reach_aCommitSucceeds` and `check_tokenConservation_afterCommit` gave counterexamples that a concrete Foundry run of each payment does not reproduce; the run with the premises, at `a3a989dfa`, passed the same 5 and ended the 4 that use the premises in errors, every path cut at the loop bound before the commit (§ 9). The harness as it now stands states the premises without a loop, compiles, and its changed properties pass concretely in Foundry; not run under Halmos since | — |
 | `FigaroCore` | the state machine (§10): 9 declared rules and the envfree check, each with its vacuity check | Certora `FigaroCore.spec`, "No errors found by Prover!" (job `1dbde46c28db4ab6ab4bfbc7097a1913`) | pass | `927013e75` |
 | `FigaroCore` | the sums the Core keeps (§10): the running total is the sum of the payments, the open-order count, the Core holds exactly the open bonds, a resolution names every open order once and pays each account its share: 6 invariants and 5 rules, each with its vacuity check, `resolveProcess` bounded at three orders | Certora `FigaroCoreSums.spec`, "No errors found by Prover!" (job `7c8b453217ac4eba872b1d21b9ac4359`) | pass | `927013e75` |
 | `FigaroCore` | the same 11 declarations with `resolveProcess` bounded at six orders | Certora `FigaroCoreSums.spec` on a scratch checkout of `927013e75` whose `loop_iter` alone is 6: no errors (job `4d724e2b46754ecf8a7ed63f69860a82`) | pass, at six orders | `927013e75` |

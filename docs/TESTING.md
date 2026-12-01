@@ -249,10 +249,12 @@ call succeeds and changes the state. Halmos counts a reverting path as no
 counterexample, so without it a property whose every path reverted would hold
 vacuously. The reachability checks, the rewritten Core conservation and buyer-dominance
 properties, and the rewritten `HalmosUsageCounter` routes compile. Only the Core
-harness has run under Halmos, before its premises were stated, in the Halmos job of
-pull request 407: two counterexamples, neither reproduced by a concrete run of its
-payment (`VERIFICATION_MAP.md` § 9 says why); the job stopped after that pass, so the
-other harnesses have not run.
+harness has run under Halmos, in the Halmos job of pull request 407, twice: first two
+counterexamples, neither reproduced by a concrete run of its payment; then, with its
+premises stated in a loop, four errors, every path cut at Halmos's loop bound of 2
+before the commit (`VERIFICATION_MAP.md` § 9 says why). A harness states such
+premises without a loop. The job stopped after that pass, so the other harnesses have
+not run.
 
 | Harness | Properties | Key invariants |
 |---|---|---|
