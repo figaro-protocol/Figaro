@@ -9,7 +9,7 @@
  *
  * The result is a `NetworkRead<MemberCatalog[]>`: `present([])` only when
  * the registry really holds no catalog; a failed registry read, a failed
- * catalog read, or a failed ProcessRegistry cross-check is `absent` — the
+ * catalog read, or a failed the list of keys (process design kind) cross-check is `absent` — the
  * caller renders nothing for it, never "no members".
  */
 "use client";
@@ -35,7 +35,7 @@ export function useRegisteredCatalogs(
     // Re-read generation — bumped when the tab regains focus so a long-open
     // discovery surface refreshes from the chain instead of going stale.
     const { generation, refetch: bump } = useRefetchGeneration();
-    // The surfacing rule cross-checks against the ProcessRegistry read — the
+    // The surfacing rule cross-checks against the list of keys under the process design kind read — the
     // SAME gate useMemberListings applies (rule applied evenly).
     const read = usePublishedCheckedRead(
         "useRegisteredCatalogs",

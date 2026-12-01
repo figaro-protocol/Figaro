@@ -6,7 +6,7 @@
  * the list's place says so and reads nothing.
  *
  * Reads from `useAssemblyChoices(subject)` which combines the
- * `ProcessRegistered` event log with a lazy hydrated read (name,
+ * `Registered` event log with a lazy hydrated read (name,
  * order count, clause set). The same hook backs the member-profile
  * assembly picker, so the two surfaces can't drift on what they show
  * about an assembly.

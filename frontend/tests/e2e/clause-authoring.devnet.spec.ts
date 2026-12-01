@@ -43,7 +43,7 @@
  *     left bound.
  *
  * VALUE LEGS (the chain is the point):
- *   register — ClauseRegistry ETH escrow +registrationDeposit exactly;
+ *   register — the list of keys (clause kind) ETH escrow +registrationDeposit exactly;
  *              author −(deposit + gasUsed×effectiveGasPrice) exactly
  *   commit   — buyer ↓ buyerBond, seller ↓ sellerBond, core escrow ↑ both
  *   resolve  — buyer net −payment, seller net +payment, escrow to baseline
@@ -58,7 +58,7 @@ import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { makeProbeSpec } from './probeAssembly';
-import { calculateBonds, computeClauseKey, CLAUSE_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { calculateBonds, computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 
 
@@ -79,7 +79,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const registry = (process.env.NEXT_PUBLIC_CLAUSE_REGISTRY ?? config.clauseRegistry) as Hex;
+        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) =>
             publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
@@ -126,7 +126,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
 
         // Value-leg baselines, taken immediately before the ONE author tx.
         const deposit = await publicClient.readContract({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         }) as bigint;
         const registerBlockBefore = await publicClient.getBlockNumber();
         const [registryEthBefore, authorEthBefore] = await Promise.all([
@@ -146,11 +146,11 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         // Value leg (register): the registration event from strictly after the
         // pre-click head (pattern 17), its tx receipt for the exact gas.
         const registeredEvents = await publicClient.getContractEvents({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, eventName: 'ClauseRegistered',
-            args: { registeredBy: AUTHOR }, fromBlock: registerBlockBefore + 1n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
+            args: { kind: CLAUSE_KIND, registeredBy: AUTHOR }, fromBlock: registerBlockBefore + 1n,
         });
-        expect(registeredEvents, 'exactly one ClauseRegistered for the author this run').toHaveLength(1);
-        expect(registeredEvents[0].args.clauseKey?.toLowerCase(), 'the registration names the key of the pinned spec').toBe(idHash.toLowerCase());
+        expect(registeredEvents, 'exactly one Registered for the author this run').toHaveLength(1);
+        expect(registeredEvents[0].args.key?.toLowerCase(), 'the registration names the key of the pinned spec').toBe(idHash.toLowerCase());
         const registerReceipt = await publicClient.getTransactionReceipt({ hash: registeredEvents[0].transactionHash });
         expect(registerReceipt.status, 'the registration transaction succeeded').toBe('success');
         const registerGas = registerReceipt.gasUsed * registerReceipt.effectiveGasPrice;
@@ -161,12 +161,12 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         expect(registryEthAfterReg - registryEthBefore, 'registry escrow increased by exactly the deposit').toBe(deposit);
         expect(authorEthBefore - authorEthAfterReg, 'author paid exactly deposit + gas').toBe(deposit + registerGas);
         test.info().annotations.push({
-            type: 'ClauseRegistered',
+            type: 'Registered',
             description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${deposit} gas=${registerGas} tx=${registerReceipt.transactionHash}`,
         });
 
         // ── INVENTORY REACTION (the CTA's round-trip promise): the live
-        //    registry explorer — ClauseRegistered events → IPFS specs — now
+        //    registry explorer — Registered events → IPFS specs — now
         //    lists the new clause under its article, no rebuild, no bundled
         //    copy. ──
         await page.goto('/registries?family=clauses&e2e=devnet', { waitUntil: 'domcontentloaded' });
@@ -396,8 +396,8 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         // The event, from strictly after the pre-click head (pattern 17),
         // keyed by THIS run's clause key (the event's indexed key topic).
         const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: CLAUSE_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { clauseKey: idHash }, fromBlock: withdrawBlockBefore + 1n,
+            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
+            args: { kind: CLAUSE_KIND, key: idHash }, fromBlock: withdrawBlockBefore + 1n,
         });
         expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
         expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(AUTHOR.toLowerCase());

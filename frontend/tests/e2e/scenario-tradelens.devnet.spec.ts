@@ -22,7 +22,7 @@
  *                                     geolocation
  *
  * This leg drives the REAL designer UI all the way to the IPFS pin +
- * ProcessRegistry anchor (persisted — the same publish a builder performs on
+ * the list of keys (process design kind) anchor (persisted — the same publish a builder performs on
  * mainnet; idempotent by SHAPE discovery, never a slug), onboards + binds the
  * six sellers, and checks out as the buyer through SIGN + relay with the
  * derived chain total asserted. The runtime leg

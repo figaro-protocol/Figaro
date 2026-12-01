@@ -28,7 +28,7 @@ const publicClient = {
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => publicClient }));
 
-// The surfacing rule's ProcessRegistry cross-check — resolved (empty) so the
+// The surfacing rule's the list of keys (process design kind) cross-check — resolved (empty) so the
 // catalog read proceeds. One stable reference: the hook keys on its identity.
 const PUBLISHED = vi.hoisted(() => ({ read: { status: "present", value: [] as unknown[] } }));
 vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => PUBLISHED }));

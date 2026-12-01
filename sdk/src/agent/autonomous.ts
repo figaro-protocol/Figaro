@@ -135,8 +135,8 @@ export interface UsageRecordingReport {
 
 /**
  * Record direct-path usage for a just-resolved process — the headless twin of
- * the frontend's recording after a resolve. A resolved process is ONE use of
- * the one process design its first order names: the first order's
+ * the frontend's recording after a resolve. Each seller of a resolved process
+ * is ONE count of the process design its first order names: the first order's
  * `UsageCounter.recordUse` carries the provenance leaf's two keys and its
  * proof under the signed `checkoutHash` and attributes the process; every
  * other seller is then counted with a zero process design and no proof. A

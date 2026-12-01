@@ -47,7 +47,7 @@ set -e
 #
 # PAIR_ONLY=1 redeploys ONLY the counter↔verifier pair (UsageCounter +
 # FigaroBatchVerifier) via script/DeploySepoliaPair.s.sol against the stack the
-# record already names — the Core, the four registries and their stakes are
+# record already names — the Core, the two registries and their stakes are
 # untouched. The EXISTING_* addresses are read from deployments/11155111.json,
 # RPGF_GENESIS is derived from the LIVE counter's periodEnd[0] (never invented;
 # a preset RPGF_GENESIS that disagrees refuses), and the record is UPDATED in
@@ -153,9 +153,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
 
   export EXISTING_FIGARO_CORE=$(jq -r .figaroCore "$RECORD_PATH")
   export EXISTING_MEMBERS_REGISTRY=$(jq -r .membersRegistry "$RECORD_PATH")
-  export EXISTING_CLAUSE_REGISTRY=$(jq -r .clauseRegistry "$RECORD_PATH")
-  export EXISTING_PROCESS_REGISTRY=$(jq -r .processRegistry "$RECORD_PATH")
-  export EXISTING_AGREEMENT_REGISTRY=$(jq -r .agreementRegistry "$RECORD_PATH")
+  export EXISTING_KEY_REGISTRY=$(jq -r .keyRegistry "$RECORD_PATH")
   OLD_COUNTER=$(jq -r .usageCounter "$RECORD_PATH")
   OLD_VERIFIER=$(jq -r .batchVerifier "$RECORD_PATH")
 
@@ -163,8 +161,8 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   # periodEnd[0] − one period, and the period is read from the same counter
   # (periodEnd[1] − periodEnd[0]), never restated here. A preset RPGF_GENESIS
   # that disagrees refuses.
-  PERIOD0_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint256)(uint64)' 0 | awk '{print $1}')
-  PERIOD1_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint256)(uint64)' 1 | awk '{print $1}')
+  PERIOD0_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint8)(uint256)' 0 | awk '{print $1}')
+  PERIOD1_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint8)(uint256)' 1 | awk '{print $1}')
   if ! [[ "$PERIOD0_END" =~ ^[0-9]+$ && "$PERIOD1_END" =~ ^[0-9]+$ ]] || [ "$PERIOD1_END" -le "$PERIOD0_END" ]; then
     echo "❌ The live counter $OLD_COUNTER read periodEnd[0]='$PERIOD0_END', periodEnd[1]='$PERIOD1_END': no schedule to continue."
     exit 1
@@ -184,9 +182,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   echo "   deployer (from PRIVATE_KEY) = $(cast wallet address --private-key "$PRIVATE_KEY")"
   echo "   existing FigaroCore         = $EXISTING_FIGARO_CORE"
   echo "   existing MembersRegistry    = $EXISTING_MEMBERS_REGISTRY"
-  echo "   existing ClauseRegistry     = $EXISTING_CLAUSE_REGISTRY"
-  echo "   existing ProcessRegistry   = $EXISTING_PROCESS_REGISTRY"
-  echo "   existing AgreementRegistry  = $EXISTING_AGREEMENT_REGISTRY"
+  echo "   existing KeyRegistry        = $EXISTING_KEY_REGISTRY"
   echo "   replacing UsageCounter      = $OLD_COUNTER"
   echo "   replacing FigaroBatchVerifier = $OLD_VERIFIER"
   echo "   rpgf genesis (from chain)   = $RPGF_GENESIS"
@@ -211,9 +207,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   # The pair's whole wiring, read back against the live stack it binds.
   CORE_ADDR=$EXISTING_FIGARO_CORE
   MEMBERS_ADDR=$EXISTING_MEMBERS_REGISTRY
-  CLAUSE_ADDR=$EXISTING_CLAUSE_REGISTRY
-  ASSEMBLY_ADDR=$EXISTING_PROCESS_REGISTRY
-  AGREEMENT_ADDR=$EXISTING_AGREEMENT_REGISTRY
+  KEY_ADDR=$EXISTING_KEY_REGISTRY
   read_back_pair_wiring
 
   # Update the record in place: only the pair and the key it pins change. A
@@ -303,10 +297,8 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "chainId": $ACTUAL_CHAIN_ID,
   "figaroCore": "$CORE_ADDR",
   "attestationCoordinator": "$ATTESTATION_ADDR",
-  "clauseRegistry": "$CLAUSE_ADDR",
+  "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
-  "processRegistry": "$ASSEMBLY_ADDR",
-  "agreementRegistry": "$AGREEMENT_ADDR",
   "florinToken": "$FLORIN_TOKEN_ADDR",
   "usageCounter": "$USAGE_COUNTER_ADDR",
   "rpgfMinter": "$RPGF_MINTER_ADDR",
@@ -337,10 +329,8 @@ echo "✅ Deployment complete!"
 echo ""
 echo "   FigaroCore              = $CORE_ADDR"
 echo "   AttestationCoordinator  = $ATTESTATION_ADDR"
-echo "   ClauseRegistry          = $CLAUSE_ADDR"
+echo "   KeyRegistry             = $KEY_ADDR"
 echo "   MembersRegistry         = $MEMBERS_ADDR"
-echo "   ProcessRegistry        = $ASSEMBLY_ADDR"
-echo "   AgreementRegistry       = $AGREEMENT_ADDR"
 echo "   FlorinToken             = $FLORIN_TOKEN_ADDR"
 echo "   UsageCounter            = $USAGE_COUNTER_ADDR"
 echo "   RpgfMinter              = $RPGF_MINTER_ADDR"
@@ -351,5 +341,5 @@ echo "   Record: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 echo ""
 echo "⚠️  Clauses are NOT registered by this script (Solidity cannot pin to"
 echo "   IPFS). Run frontend/scripts/populate-clauses.mjs against the new"
-echo "   NEXT_PUBLIC_CLAUSE_REGISTRY=$CLAUSE_ADDR with production IPFS"
+echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR with production IPFS"
 echo "   pinning credentials before the deployment is usable."

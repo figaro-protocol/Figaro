@@ -2,7 +2,7 @@
  * clauseRegistry — the pure revert-translation surface of the clause register /
  * reclaim write hooks. The viem extraction (`err.walk` → `errorName`) is thin
  * glue; these assert the human-readable messages the affordance shows for each
- * on-chain revert the `ClauseRegistry` can produce. Pure functions — no wagmi
+ * on-chain revert the list of keys (clause kind) can produce. Pure functions — no wagmi
  * mock, no contract-call mock (mock-contracts-not-React).
  */
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ describe("clauseRegisterRevertMessage", () => {
     });
 
     it("maps the field-guard reverts", () => {
-        expect(clauseRegisterRevertMessage("ZeroClauseKey", undefined, "x")).toMatch(/zero clause key/i);
+        expect(clauseRegisterRevertMessage("ZeroKey", undefined, "x")).toMatch(/zero clause key/i);
         expect(clauseRegisterRevertMessage("EmptyContentURI", undefined, "x")).toMatch(/empty URI/i);
     });
 

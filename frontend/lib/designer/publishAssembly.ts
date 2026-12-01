@@ -2,8 +2,8 @@
  * lib/designer/publishAssembly.ts — AUTHORING: pin + anchor an assembly.
  *
  * Designer-tier only. Builds the off-chain assembly from a design
- * snapshot, registers each newly agreement on `AgreementRegistry`,
- * pins the assembly to IPFS, and registers it on `ProcessRegistry`.
+ * snapshot, registers each newly agreement on the list of keys under the agreement kind,
+ * pins the assembly to IPFS, and registers it on the list of keys under the process design kind.
  * READING published assemblies (the `AssemblyChoice` enrichment) lives in
  * `@/lib/registries/assemblyChoices` — design is design; reading is everyone's.
  *
@@ -15,12 +15,12 @@
  *   2. Compute the assembly root (the merkle root over the agreements
  *      and the assembly terms — the assembly's identity).
  *   3. Pin the assembly to IPFS and simulate
- *      ProcessRegistry.registerProcess(processDesignHash, contentURI); pin
+ *      the list of keys' register(processDesignHash, contentURI); pin
  *      each newly agreement no registry binds yet and simulate its
- *      AgreementRegistry.registerAgreement(key, uri). Every check passes
+ *      the list of keys' register(key, uri). Every check passes
  *      before any write is sent.
  *   4. Send each agreement registration with its stake — one transaction,
- *      one receipt each — then registerProcess.
+ *      one receipt each — then the list of keys' `register`.
  *      Before the call, a CLIENT-SIDE publish guard checks
  *      that the agreement count fits the per-process gas
  *      ceiling, derived at runtime from the active chain's block gas limit
@@ -38,25 +38,23 @@ import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import { AGREEMENT_REGISTRY_ABI, canonicalize, composeOrderAgreement, serializeProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
+import { canonicalize, composeOrderAgreement, serializeProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
 import { snapshotToAssembly } from "@/lib/designer/draftToAssembly";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { hexEqual } from "@/lib/shared/evm";
 import { maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
-import { PROCESS_REGISTRY_ABI } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import {
-    getAgreementRegistry,
     readAgreementBinding,
     agreementRegisterRevertMessage,
 } from "@/lib/registries/useAgreementRegistry";
 import {
-    getProcessRegistry,
     assemblyRegisterRevertMessage,
     type PublishOutcome,
 } from "@/lib/registries/useProcessRegistry";
 
-const AGREEMENT_REGISTRY_UNSET = "AgreementRegistry address not configured (NEXT_PUBLIC_AGREEMENT_REGISTRY).";
+const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).";
 
 /** The client a registration needs: the stake read, the simulation and the receipt. */
 type RegistrationClient = Parameters<typeof simulateWriteVerify>[0]["client"] & {
@@ -72,7 +70,7 @@ export interface RegisteredAgreementOutcome {
 }
 
 /**
- * Pin ONE agreement and register it on `AgreementRegistry` under its
+ * Pin ONE agreement and register it on the list of keys under the agreement kind under its
  * key with the registry's stake — the one registration path, whether a
  * designer registers an agreement on its own from the drawer or an assembly's
  * publish registers each agreement's new agreement. A key the registry
@@ -92,13 +90,13 @@ export async function registerAgreement(args: {
     const { client, writeContractAsync, address, doc, agreementHash } = args;
     const ipfs = args.ipfs ?? DEFAULT_IPFS_SERVICE;
     const readBinding = args.readBinding ?? readAgreementBinding;
-    const agreementRegistry = requirePresent(getAgreementRegistry(), AGREEMENT_REGISTRY_UNSET);
+    const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
     if (await readBinding(agreementHash, client as never)) {
         return { agreementHash, hash: null, ipfsURI: null };
     }
     const agreementDeposit = (await client.readContract({
         address: agreementRegistry,
-        abi: AGREEMENT_REGISTRY_ABI as Abi,
+        abi: KEY_REGISTRY_ABI as Abi,
         functionName: "registrationDeposit",
     })) as bigint;
     // The pinned document carries the designer's words beside the clauses;
@@ -108,9 +106,9 @@ export async function registerAgreement(args: {
         client,
         writeContractAsync,
         address: agreementRegistry,
-        abi: AGREEMENT_REGISTRY_ABI as Abi,
-        functionName: "registerAgreement",
-        args: [agreementHash, pinned.uri],
+        abi: KEY_REGISTRY_ABI as Abi,
+        functionName: "register",
+        args: [AGREEMENT_KIND, agreementHash, pinned.uri],
         value: agreementDeposit,
         account: address,
         revertMessage: agreementRegisterRevertMessage(agreementHash),
@@ -124,7 +122,7 @@ export async function registerAgreement(args: {
  * clauses the designer selected for the order compose through the SDK's one
  * composition rule (`composeOrderAgreement` — value-free but for design
  * fills, the scope check, at least one clause), then
- * `registerAgreement`.
+ * `register`.
  * The registered key is what the agreement then binds, and what any other
  * assembly's drawer offers from the live registry.
  */
@@ -173,7 +171,7 @@ export function usePublishAssembly() {
         snapshot: DesignSnapshot,
         reviewedProcessDesignHash?: `0x${string}`,
     ): Promise<PublishOutcome> {
-        const registry = requirePresent(getProcessRegistry(), "ProcessRegistry address not configured (NEXT_PUBLIC_PROCESS_REGISTRY).");
+        const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
         const client = requirePresent(publicClient, "No public client available to read the registration stake.");
         const address = requirePresent(connected, "Connect a wallet before publishing.");
         // Hard cap = the resolve ceiling: every order must resolve in one atomic
@@ -189,7 +187,7 @@ export function usePublishAssembly() {
         }
         const deposit = await client.readContract({
             address: registry,
-            abi: PROCESS_REGISTRY_ABI,
+            abi: KEY_REGISTRY_ABI,
             functionName: "registrationDeposit",
         });
         // Publish the no-hash assembly: per order, who's bound, its
@@ -226,9 +224,9 @@ export function usePublishAssembly() {
         const ipfs = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(json));
         const assemblyCall = {
             address: registry,
-            abi: PROCESS_REGISTRY_ABI as Abi,
-            functionName: "registerProcess",
-            args: [processDesignHash, ipfs.uri],
+            abi: KEY_REGISTRY_ABI as Abi,
+            functionName: "register",
+            args: [PROCESS_DESIGN_KIND, processDesignHash, ipfs.uri],
             value: deposit,
             account: address,
             revertMessage: assemblyRegisterRevertMessage(slug),
@@ -244,10 +242,10 @@ export function usePublishAssembly() {
         const toRegister: { agreementHash: `0x${string}`; uri: string; call: Parameters<typeof simulateWrite>[1] }[] = [];
         const newKeys = Object.keys(built.agreements) as `0x${string}`[];
         if (newKeys.length > 0) {
-            const agreementRegistry = requirePresent(getAgreementRegistry(), AGREEMENT_REGISTRY_UNSET);
+            const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
             const agreementDeposit = await client.readContract({
                 address: agreementRegistry,
-                abi: AGREEMENT_REGISTRY_ABI,
+                abi: KEY_REGISTRY_ABI,
                 functionName: "registrationDeposit",
             });
             for (const agreementHash of newKeys) {
@@ -262,9 +260,9 @@ export function usePublishAssembly() {
                 const pinned = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(canonicalize(doc)));
                 const call = {
                     address: agreementRegistry,
-                    abi: AGREEMENT_REGISTRY_ABI as Abi,
-                    functionName: "registerAgreement",
-                    args: [agreementHash, pinned.uri],
+                    abi: KEY_REGISTRY_ABI as Abi,
+                    functionName: "register",
+                    args: [AGREEMENT_KIND, agreementHash, pinned.uri],
                     value: agreementDeposit,
                     account: address,
                     revertMessage: agreementRegisterRevertMessage(agreementHash),

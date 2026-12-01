@@ -5,7 +5,7 @@
  * These are the source of truth — the frontend should eventually import from here.
  */
 
-import { parseAbi, parseAbiItem } from "viem";
+import { keccak256, parseAbi, parseAbiItem, stringToHex } from "viem";
 
 // ── Commitment struct type (shared across ABI strings) ──────────────────────
 // Matches CommitmentTypes.Commitment in Solidity:
@@ -229,29 +229,52 @@ export const QUOTER_V2_ABI = parseAbi([
  *  The venue's quote probe walks them for the amount a party asks of it. */
 export const UNISWAP_V3_FEE_TIERS = [100, 500, 3000, 10000] as const;
 
-// ── ClauseRegistry ABI ──────────────────────────────────────────────────────
+// ── KeyRegistry ABI ─────────────────────────────────────────────────────────
 
-// A clause is its spec: the key is keccak256 of the canonical bytes of the
-// spec without its top-level `block` — `computeClauseKey(spec)` — and a reader
-// verifies a fetched spec by recomputing that key (`anchorClauseSpec`).
-export const CLAUSE_REGISTRY_ABI = parseAbi([
-    "function registered(bytes32 clauseKey) view returns (bool)",
-    "function registerClause(bytes32 clauseKey, string contentURI) external payable",
-    "function withdrawDeposit(bytes32 clauseKey) external",
+// One list, one deployment (`FigaroAddresses.keyRegistry`), one stake and one
+// rule for every kind. An entry is found by its kind and its key together: the
+// same key under two kinds is two entries, and a reader asks for the kind it
+// means. A key is a fingerprint of content: a clause's is
+// `computeClauseKey(spec)`, an agreement's `agreementHashOf`, a process
+// design's `processDesignHashOf`; a reader verifies a fetched document by
+// recomputing it (`anchorClauseSpec`, `anchorRegisteredAgreement`,
+// `anchorProcessDesign`). `registeredAt == 0` reads as never registered.
+// `standing` is `bindings` without the content address: the rewards read it.
+export const KEY_REGISTRY_ABI = parseAbi([
+    "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
+    "function withdrawDeposit(bytes32 kind, bytes32 key) external",
+    "function bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
+    "function standing(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn)",
     "function registrationDeposit() view returns (uint256)",
-    "function depositOf(bytes32 clauseKey) view returns (address registeredBy, bool withdrawn)",
-    "event ClauseRegistered(bytes32 indexed clauseKey, string contentURI, address indexed registeredBy)",
-    "event DepositWithdrawn(bytes32 indexed clauseKey, address indexed registeredBy, uint256 amount)",
-    "error AlreadyRegistered(bytes32 clauseKey)",
-    "error NotRegistered(bytes32 clauseKey)",
-    "error ZeroClauseKey()",
-    "error EmptyContentURI()",
+    "event Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)",
+    "event DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount)",
     "error WrongDeposit(uint256 provided, uint256 required)",
+    "error ZeroKind()",
+    "error ZeroKey()",
+    "error EmptyContentURI()",
+    "error AlreadyRegistered(bytes32 kind, bytes32 key)",
+    "error NotRegistered(bytes32 kind, bytes32 key)",
     "error NotRegisteredBy(address caller, address registeredBy)",
     "error AlreadyWithdrawn()",
     "error TransferFailed()",
 ]);
 
+
+// ── The kinds this project's tools list ─────────────────────────────────────
+
+// The kinds the SDK, the reference frontend and the seeding register and read
+// in the list of keys, each the hash of a plain string. The kind is an open
+// namespace: the contract holds no list of kinds and gives none a rule of its
+// own, and another builder may list under kinds of its own. The designer
+// rewards read `PROCESS_DESIGN_KIND` only (`src/rewards/ProcessDesignKind.sol`,
+// `UsageCounter.processDesignKind()`), so a key earns only as a process design.
+
+/** `keccak256("figaro:clause")` — a clause, keyed by `computeClauseKey(spec)`. */
+export const CLAUSE_KIND = keccak256(stringToHex("figaro:clause"));
+/** `keccak256("figaro:agreement")` — a registered agreement, keyed by `agreementHashOf`. */
+export const AGREEMENT_KIND = keccak256(stringToHex("figaro:agreement"));
+/** `keccak256("figaro:process-design")` — a process design, keyed by `processDesignHashOf`. */
+export const PROCESS_DESIGN_KIND = keccak256(stringToHex("figaro:process-design"));
 
 // ── ERC-20 ABI (standard + EIP-2612 permit + the Transfer event) ──────────
 
@@ -298,49 +321,6 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "error WrongStake()",
     "error NothingPending()",
     "error CooldownActive(uint256 releaseAt)",
-    "error TransferFailed()",
-]);
-
-// ── ProcessRegistry ABI ──────────────────────────────────────────────────
-
-export const PROCESS_REGISTRY_ABI = parseAbi([
-    "function registerProcess(bytes32 processDesignHash, string contentURI) external payable",
-    "function withdrawDeposit(bytes32 processDesignHash) external",
-    "function bindings(bytes32 processDesignHash) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
-    "function registrationDeposit() view returns (uint256)",
-    "event ProcessRegistered(bytes32 indexed processDesignHash, address indexed registeredBy, string contentURI)",
-    "event DepositWithdrawn(bytes32 indexed processDesignHash, address indexed registeredBy, uint256 amount)",
-    "error EmptyContentURI()",
-    "error ZeroProcessDesignHash()",
-    "error ProcessAlreadyRegistered(bytes32 processDesignHash)",
-    "error WrongDeposit(uint256 provided, uint256 required)",
-    "error NotRegistered()",
-    "error NotRegisteredBy(address caller, address registeredBy)",
-    "error AlreadyWithdrawn()",
-    "error TransferFailed()",
-]);
-
-// ── AgreementRegistry ABI ─────────────────────────────────────────────────
-// ProcessRegistry's shape, keyed by `agreementHash` (`agreementHashOf`, the
-// merkle root over one leaf per clause the agreement composes, with the
-// designer's fills). Parallel to the
-// clause and process registries: no edge to either.
-
-export const AGREEMENT_REGISTRY_ABI = parseAbi([
-    "function registerAgreement(bytes32 agreementHash, string contentURI) external payable",
-    "function withdrawDeposit(bytes32 agreementHash) external",
-    "function bindings(bytes32 agreementHash) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
-    "function registrationDeposit() view returns (uint256)",
-    "event AgreementRegistered(bytes32 indexed agreementHash, address indexed registeredBy, string contentURI)",
-    "event DepositWithdrawn(bytes32 indexed agreementHash, address indexed registeredBy, uint256 amount)",
-    "error EmptyContentURI()",
-    "error ZeroAgreementHash()",
-    "error AgreementAlreadyRegistered(bytes32 agreementHash)",
-    "error ReservedKeyIsNotARegistration(bytes32 key)",
-    "error WrongDeposit(uint256 provided, uint256 required)",
-    "error NotRegistered()",
-    "error NotRegisteredBy(address caller, address registeredBy)",
-    "error AlreadyWithdrawn()",
     "error TransferFailed()",
 ]);
 
@@ -404,8 +384,8 @@ export const FLORIN_TOKEN_ABI = parseAbi([
 
 // ── UsageCounter ABI ──────────────────────────────────────────────────────
 //
-// Each resolved process is ONE use of the one process design its first
-// order names. `recordUse` is permissionless: it proves the order is RESOLVED
+// Each seller of each resolved process is ONE count of the one process
+// design its first order names. `recordUse` is permissionless: it proves the order is RESOLVED
 // (`core.orderStatus == 2`); for a process's first order (signed `processId`
 // zero) it also proves the agreement format's reserved provenance leaf
 // (`provenanceLeaf`) under the signed `checkoutHash` — the leaf's bytes are
@@ -422,7 +402,7 @@ export const FLORIN_TOKEN_ABI = parseAbi([
 // BATCH-RESOLVED trade never touches FigaroCore, so it can never travel that
 // path. Its uses arrive instead through `applyBatchAccrual`, which only
 // FigaroBatchVerifier may call and only with uses an SP1 proof committed, and
-// are counted into the SAME tally (`accrualOf`) through the same gates: a use
+// are counted into the SAME tally (`tallyOf`) through the same gates: a use
 // is a use whichever way its process reached the chain, and both routes emit
 // `ProcessAttributed` and `UsageRecorded`.
 
@@ -436,7 +416,6 @@ export const USAGE_COUNTER_ABI = parseAbi([
     "function processDesigns() view returns (address)",
     "function batchVerifier() view returns (address)",
     "function provenanceLeaf() view returns (bytes32)",
-    "function minSellers() view returns (uint64)",
     "function seasoning() view returns (uint64)",
     "function genesis() view returns (uint64)",
     "function periodLength() view returns (uint64)",
@@ -447,21 +426,17 @@ export const USAGE_COUNTER_ABI = parseAbi([
     "function periodClosed(uint8 period) view returns (bool)",
 
     // ── Accrual ─────────────────────────────────────────────────────
-    "function accrualOf(bytes32 processDesignHash, uint8 period) view returns (uint64 c, uint64 d, uint256 score)",
-    "function scoreOf(bytes32 processDesignHash, uint8 period) view returns (uint256)",
-    "function totalScoreIn(uint8 period) view returns (uint256)",
+    "function tallyOf(bytes32 processDesignHash, uint8 period) view returns (uint256)",
+    "function totalTallyIn(uint8 period) view returns (uint256)",
     "function processUse(bytes32 processId) view returns (bytes32 processDesignHash, bool counted, uint8 period)",
     "function sellerCounted(bytes32 processId, address seller) view returns (bool)",
-    "function sellerSeen(bytes32 processDesignHash, uint8 period, address seller) view returns (bool)",
-    "function icbrt(uint256 n) pure returns (uint256)",
 
     // ── Events ──────────────────────────────────────────────────────
     "event ProcessAttributed(bytes32 indexed processId, bytes32 indexed processDesignHash)",
-    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
+    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint256 tally)",
 
     // ── Errors ──────────────────────────────────────────────────────
     "error ZeroAddress()",
-    "error ZeroMinSellers()",
     "error ZeroPeriodLength()",
     "error AccrualNotOpen()",
     "error AccrualClosed()",
@@ -482,39 +457,30 @@ export const USAGE_COUNTER_ABI = parseAbi([
 ]);
 
 export const EV_USAGE_RECORDED = parseAbiItem(
-    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint64 c, uint64 d, uint256 score)",
+    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint256 tally)",
 );
 
 // ── RpgfMinter ABI ────────────────────────────────────────────────────────
 //
 // The designers' reserve, paid to the designers of record of process designs.
-// A period's effective budget is its scheduled amount (`amountOf`) plus what
-// the last one did not allocate (`carry`); it allocates
-// `min(budget, maxRelease, ceiling · totalScore)`, and the ceiling then steps
-// toward the rate the period actually paid: `max(r/2, min(r, ⌊alloc/S⌋))`, at
-// least one, unchanged on an empty period. `finalize` writes the closed
-// periods in order, anyone may call it, and `claim` finalizes up to its own
-// period first. A claim pays `alloc · score / total` to a designer of record
-// with a live stake. The ceiling each past period used is in its
-// `PeriodFinalized` event; the present one is `ceiling()`. Nothing to post,
-// nothing to bond and nothing to dispute.
+// Each period with counted use releases `(reserve − released) / divisor` of
+// the florins still in the reserve; a period with none releases nothing.
+// `finalize` writes the closed periods in order, anyone may call it, and
+// `claim` finalizes up to its own period first. A claim pays
+// `alloc · tally / total` to a designer of record with a live stake. Nothing
+// to post, nothing to bond and nothing to dispute.
 
 export const RPGF_MINTER_ABI = parseAbi([
     "function claim(uint8 periodId, bytes32[] designs) external",
     "function finalize(uint8 upTo) external",
     "function claimable(uint8 periodId, address account, bytes32[] designs) view returns (uint256 amount)",
-    "function allocation(uint8 p) view returns (uint256 allocated, uint256 totalScore)",
+    "function allocation(uint8 p) view returns (uint256 allocated, uint256 totalTally)",
     "function alloc(uint8) view returns (uint256)",
     "function total(uint8) view returns (uint256)",
-    "function amountOf(uint8 p) view returns (uint256)",
-    "function periodAmount(uint256) view returns (uint256)",
-    "function scheduledPeriods() view returns (uint256)",
     "function periodCount() view returns (uint256)",
-    "function carry() view returns (uint256)",
-    "function ceiling() view returns (uint256)",
-    "function openingCeiling() view returns (uint256)",
-    "function CEILING_STEP_DIVISOR() view returns (uint256)",
-    "function maxRelease() view returns (uint256)",
+    "function reserve() view returns (uint256)",
+    "function divisor() view returns (uint256)",
+    "function released() view returns (uint256)",
     "function finalizedThrough() view returns (uint256)",
     "function minted(uint8) view returns (uint256)",
     "function claimed(uint8, bytes32) view returns (bool)",
@@ -522,13 +488,11 @@ export const RPGF_MINTER_ABI = parseAbi([
     "function counter() view returns (address)",
     "function members() view returns (address)",
     "function processDesigns() view returns (address)",
-    "event Claimed(uint8 indexed periodId, address indexed account, uint256 amount, uint256 score)",
-    "event PeriodFinalized(uint8 indexed periodId, uint256 alloc, uint256 totalScore, uint256 carry, uint256 periodCeiling, uint256 nextCeiling)",
+    "event Claimed(uint8 indexed periodId, address indexed account, uint256 amount, uint256 tally)",
+    "event PeriodFinalized(uint8 indexed periodId, uint256 alloc, uint256 totalTally, uint256 released)",
     "error ZeroAddress()",
-    "error ZeroMaxRelease()",
-    "error ZeroCeiling()",
-    "error NoScheduledPeriods()",
-    "error TooManyScheduledPeriods(uint256 amounts, uint256 periods)",
+    "error ZeroReserve()",
+    "error ZeroDivisor()",
     "error NotLiveMember(address account)",
     "error UnknownPeriod(uint8 periodId)",
     "error PeriodStillAccruing(uint8 periodId)",
@@ -536,7 +500,7 @@ export const RPGF_MINTER_ABI = parseAbi([
     "error DuplicateProcessDesign(bytes32 processDesignHash)",
     "error NotDesignerOfRecord(bytes32 processDesignHash, address caller)",
     "error NothingToClaim()",
-    "error PeriodBudgetExceeded(uint8 periodId)",
+    "error MintAboveAllocation(uint8 periodId)",
 ]);
 
 // ── FigaroBatchVerifier ABI ──────────────────────────────────────────────────

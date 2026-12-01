@@ -12,10 +12,9 @@ contract RpgfMinterAuthorHarness is RpgfMinter {
         address _counter,
         address _members,
         address _processDesigns,
-        uint256[] memory _amounts,
-        uint256 _openingCeiling,
-        uint256 _maxRelease
-    ) RpgfMinter(_florin, _counter, _members, _processDesigns, _amounts, _openingCeiling, _maxRelease) {}
+        uint256 _reserve,
+        uint256 _divisor
+    ) RpgfMinter(_florin, _counter, _members, _processDesigns, _reserve, _divisor) {}
 
     function isDesigner(bytes32 design, address account) external view returns (bool) {
         return _isDesigner(design, account);

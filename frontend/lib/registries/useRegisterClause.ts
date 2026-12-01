@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * useRegisterClause — the `ClauseRegistry` hooks that need a wallet provider:
+ * useRegisterClause — the list of keys (clause kind) hooks that need a wallet provider:
  * the registration write (`useRegisterClause`) and the read scoped to the
  * connected wallet through wagmi's client (`useRegisteredClausesByWallet`).
  * The reads a page with no wallet provider uses are in
@@ -11,17 +11,16 @@
 import { type Abi } from "viem";
 import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
-import { CLAUSE_REGISTRY_ABI } from "@/lib/registries/contracts";
+import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import type { publicClient } from "@/lib/shared/publicClient";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import {
     clauseRegisterRevertMessage,
-    getClauseRegistry,
     useClauseRegistryScan,
 } from "@/lib/registries/useClauseRegistry";
 
-/** Read all `ClauseRegistered` events filtered by the registering wallet. Sorts
+/** Read all `Registered` events filtered by the registering wallet. Sorts
  *  most-recent block first. Call `refetch` to pick up newly registered clauses. */
 export function useRegisteredClausesByWallet(registeredBy: `0x${string}` | undefined) {
     const client = usePublicClient();
@@ -32,7 +31,7 @@ export function useRegisteredClausesByWallet(registeredBy: `0x${string}` | undef
     });
 }
 
-/** The confirmed outcome of a `registerClause` — the registered identity plus
+/** The confirmed outcome of a `register` — the registered identity plus
  *  the anchored locator, enough to render a receipt and link to the live
  *  `/clauses` inventory where the clause now appears. */
 export interface RegisterClauseOutcome {
@@ -46,7 +45,7 @@ export interface RegisterClauseOutcome {
 }
 
 /**
- * Register a clause on `ClauseRegistry.registerClause` (payable). Mirrors the
+ * Register a clause on the list of keys' `register` (payable). Mirrors the
  * assembly publish flow (`usePublishAssembly`) for clauses: pin the RAW spec
  * document's canonical bytes (`canonicalize`, `block` included, so a reader
  * gets the presentation with the spec), take the clause key as `keccak256` of
@@ -66,7 +65,7 @@ export function useRegisterClause() {
     const { writeContractAsync, isPending } = useWriteContract();
 
     async function register(rawSpec: Record<string, unknown>): Promise<RegisterClauseOutcome> {
-        const registry = requirePresent(getClauseRegistry(), "ClauseRegistry address not configured (NEXT_PUBLIC_CLAUSE_REGISTRY).");
+        const registry = requirePresent(getKeyRegistry(), "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).");
         const reader = requirePresent(client, "No public client available to read the registration stake.");
         const account = requirePresent(address, "Connect a wallet before registering a clause.");
 
@@ -90,7 +89,7 @@ export function useRegisterClause() {
         // entirely.
         const deposit = await reader.readContract({
             address: registry,
-            abi: CLAUSE_REGISTRY_ABI,
+            abi: KEY_REGISTRY_ABI,
             functionName: "registrationDeposit",
         });
 
@@ -98,9 +97,9 @@ export function useRegisterClause() {
             client: reader,
             writeContractAsync,
             address: registry,
-            abi: CLAUSE_REGISTRY_ABI as Abi,
-            functionName: "registerClause",
-            args: [clauseKey, uri],
+            abi: KEY_REGISTRY_ABI as Abi,
+            functionName: "register",
+            args: [CLAUSE_KIND, clauseKey, uri],
             value: deposit,
             account,
             revertMessage: (errorName, args) => clauseRegisterRevertMessage(errorName, args, `${clauseId}@${version}`),

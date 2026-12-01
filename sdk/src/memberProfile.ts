@@ -121,7 +121,7 @@ export interface CoSellerBinding {
 
 /**
  * One assembly the member has bound as a seller. The assembly is named by
- * its full `processDesignHash` — the `ProcessRegistry` key, the same identity
+ * its full `processDesignHash` — the process design key in the list of keys, the same identity
  * a buyer's `BuyerProcessSubscription` and an agreement's provenance leaf
  * carry. A slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
  * never stored.
@@ -129,7 +129,7 @@ export interface CoSellerBinding {
 export interface ProcessBindingRecord {
     bindingId: string;
     subjectAddress: `0x${string}`;
-    /** `ProcessRegistry` processDesignHash of the bound assembly. */
+    /** the list of keys (process design kind) processDesignHash of the bound assembly. */
     processDesignHash: `0x${string}`;
     coSellerBindings?: CoSellerBinding[];
     /**
@@ -151,7 +151,7 @@ export interface ProcessBindingRecord {
  * machinery; those belong to seller binding.
  */
 export interface BuyerProcessSubscription {
-    /** `ProcessRegistry` processDesignHash of the subscribed assembly. */
+    /** the list of keys (process design kind) processDesignHash of the subscribed assembly. */
     processDesignHash: `0x${string}`;
 }
 

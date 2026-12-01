@@ -6,23 +6,22 @@
  * registries; no Core contract names them.
  *
  * THERE IS NOTHING TO POST AND NOTHING TO DISPUTE. `UsageCounter` counts each
- * resolved process as ONE use of the one process design its first order
- * names — a resolved order plus merkle inclusion of the provenance leaf in
- * the agreement both parties signed — and counts each seller of the process
- * once, only once its member stake has stood the counter's seasoning time.
- * A period's counts stop moving the moment it ends. The minter then writes
- * each closed period's allocation in order: its budget is its scheduled
- * amount plus what the period before did not allocate (the carry), it
- * allocates at most the maximum release and at most the ceiling times the
- * period's total score, and the ceiling steps toward the rate the period
- * actually paid. A designer of record is minted `allocation · score / total`.
- * The one act is `claim`.
+ * seller of each resolved process as ONE count of the one process design its
+ * first order names — a resolved order plus merkle inclusion of the
+ * provenance leaf in the agreement both parties signed — once that seller's
+ * member stake, and the process design's registration, have stood the
+ * counter's seasoning time. A period's counts stop moving the moment it ends.
+ * The minter then writes each closed period's allocation in order: a period
+ * with counted use releases a fixed fraction (`1 / divisor`) of the florins
+ * still in the reserve, and a period with none releases nothing. Each
+ * designer of record is minted `allocation · tally / total`. The one act is `claim`.
  *
  * Every figure is read from the chain, or derived from what was read: the
  * open period from the counter's `genesis`, `periodLength` and the latest
- * block's time; each finalized period's ceiling from its `PeriodFinalized`
- * event; a period not yet finalized from the SDK's walk of the minter's own
- * rule (`finalizeRpgfPeriods`) from the minter's present `ceiling` and `carry`.
+ * block's time; each finalized period's sum released from its
+ * `PeriodFinalized` event; a period not yet finalized from the SDK's walk of
+ * the minter's own rule (`finalizeRpgfPeriods`) from the minter's present
+ * `released`.
  * The wallet's process designs are DISCOVERED from the process registry's
  * event stream (keyed by registeredBy) — the same open-world read the minter's
  * `_isDesigner` performs on chain, never a bundled list.
@@ -43,7 +42,7 @@ import {
     usageDeferral,
     type UsageDeferral,
 } from "@figaro-protocol/sdk";
-import { PROCESS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { getRpgfMinter, getUsageCounter } from "@/lib/rewards/contracts";
 import { simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -54,18 +53,14 @@ type Hex = `0x${string}`;
 const ZERO_HASH: Hex = `0x${"00".repeat(32)}`;
 
 /** One process design the address is designer of record for, with the
- *  accrual it carried in a given period. `c` = the uses: one for each
- *  resolved process run from it; `d` = distinct staked, seasoned sellers;
- *  `score` = `icbrt(c·d²·1e18)` above the floor, the figure the minter
- *  divides by. */
+ *  tally it carried in a given period: one count for each seller of each
+ *  resolved process run from it, the figure the minter divides by. */
 export interface RpgfProcessDesignAccrual {
     processDesignHash: Hex;
     /** The truncated hash: a process design has no name on the chain. */
     label: string;
-    c: bigint;
-    d: bigint;
-    /** `scoreOf` — the one tally's score. */
-    score: bigint;
+    /** `tallyOf` — the one tally, path-blind. */
+    tally: bigint;
     /** `claimed(period, processDesignHash)` — true once it has been claimed
      *  for the period. The minter rewards each process design once per period. */
     claimed: boolean;
@@ -73,8 +68,6 @@ export interface RpgfProcessDesignAccrual {
 
 export interface RpgfPeriodState {
     periodId: number;
-    /** `amountOf(p)`: the period's own scheduled budget, zero after the schedule. */
-    amount: bigint;
     /** Florins already minted from the period's allocation. */
     minted: bigint;
     /** True once the period has ended: counts are final and it is claimable. */
@@ -89,19 +82,16 @@ export interface RpgfPeriodState {
     /** `allocation(p)`: the stored allocation once finalized, else what
      *  finalizing now would write. */
     allocation: bigint;
-    /** The period's total score, the allocation's denominator. */
-    totalScore: bigint;
-    /** The ceiling the period is allocated under, in florin-wei per raw score
-     *  unit: from its `PeriodFinalized` event once finalized, else from the
-     *  minter's own rule walked from its present state. Absent when the event
-     *  did not read. */
-    ceiling: NetworkRead<bigint>;
-    /** What the period rolls into the next one, from the same source. */
-    carry: NetworkRead<bigint>;
-    /** The address's process designs and their accrual in this period. */
+    /** The period's total tally, the allocation's denominator. */
+    totalTally: bigint;
+    /** The sum released through this period: from its `PeriodFinalized` event
+     *  once finalized, else from the minter's own rule walked from its present
+     *  state. Absent when the event did not read. */
+    released: NetworkRead<bigint>;
+    /** The address's process designs and their tallies in this period. */
     accruals: RpgfProcessDesignAccrual[];
-    /** Summed score of those process designs. */
-    myScore: bigint;
+    /** Summed tally of those process designs. */
+    myTally: bigint;
     /** What the minter says the address can take right now: the share of its
      *  process designs not yet claimed, and 0 for a wallet that holds no live
      *  member stake (`claimable` reads the gates `claim` reads; it does not
@@ -112,19 +102,16 @@ export interface RpgfPeriodState {
     claimed: boolean;
 }
 
-/** The minter's present state: the ceiling the next period to finalize is
- *  allocated under, what rolls into it, how many periods are final, and the
- *  most any one period releases. */
+/** The minter's present state: the reserve and the divisor fixed at deploy,
+ *  how much has been released, and how many periods are final. */
 export interface RpgfMinterState {
-    ceiling: bigint;
-    /** Period 0's ceiling, fixed at deploy (`openingCeiling`). */
-    openingCeiling: bigint;
-    carry: bigint;
+    /** `reserve()`: the designers' reserve, fixed at deploy. */
+    reserve: bigint;
+    /** `divisor()`: each period with use releases `1 / divisor` of what is left. */
+    divisor: bigint;
+    /** `released()`: the sum of every finalized period's allocation. */
+    released: bigint;
     finalizedThrough: number;
-    maxRelease: bigint;
-    /** How many periods have a scheduled budget (`scheduledPeriods`); a
-     *  period after them allocates only what rolled into it. */
-    scheduledPeriods: number;
 }
 
 /** One resolved process the address sold in whose seller the counter has
@@ -206,7 +193,7 @@ async function readSellerState(client: PublicClient, chainId: number, counter: H
             continue;
         }
         if (!registeredAt.has(design)) {
-            const binding = await client.readContract({ address: processDesigns, abi: PROCESS_REGISTRY_ABI, functionName: "bindings", args: [design] }) as readonly [Hex, bigint, boolean, string];
+            const binding = await client.readContract({ address: processDesigns, abi: KEY_REGISTRY_ABI, functionName: "standing", args: [PROCESS_DESIGN_KIND, design] }) as readonly [Hex, bigint, boolean];
             registeredAt.set(design, BigInt(binding[1]));
         }
         const deferral = usageDeferral(account, {
@@ -239,22 +226,22 @@ export function useRpgfRewards(subject?: Hex) {
     const refresh = useCallback(() => setRefreshNonce((n) => n + 1), []);
 
     /** Every process design the address is designer of record for, from the
-     *  process registry's event stream. Empty (not an error) when it designed
+     *  list of keys' event stream, entries of the process design kind. Empty (not an error) when it designed
      *  nothing — resolved-empty is absence. */
     const discoverProcessDesigns = useCallback(async (): Promise<Hex[]> => {
         if (!publicClient || !account) return [];
         // Through the event cache (deployment block, adaptive chunks); the
         // wallet narrowing is client-side over the one cached scan.
         const events = await cachedGetContractEvents(publicClient, chainId, {
-            address: REGISTRY_CONTRACTS.processRegistry,
-            abi: PROCESS_REGISTRY_ABI,
-            eventName: "ProcessRegistered",
+            address: REGISTRY_CONTRACTS.keyRegistry,
+            abi: KEY_REGISTRY_ABI,
+            eventName: "Registered",
         });
-        type Args = { registeredBy?: string; processDesignHash?: Hex };
+        type Args = { kind?: Hex; registeredBy?: string; key?: Hex };
         const out = new Set<Hex>();
         for (const ev of events) {
             const a = ev.args as Args | undefined;
-            if (a?.processDesignHash && hexEqual(String(a.registeredBy ?? ""), account)) out.add(a.processDesignHash);
+            if (a?.key && hexEqual(String(a.kind ?? ""), PROCESS_DESIGN_KIND) && hexEqual(String(a.registeredBy ?? ""), account)) out.add(a.key);
         }
         return [...out];
     }, [publicClient, chainId, account]);
@@ -279,21 +266,18 @@ export function useRpgfRewards(subject?: Hex) {
             // event in a period has no accrual there — resolved-empty is
             // absence. The per-period reads below cover those alone, so the
             // page's cost scales with the address's USE.
-            const [genesis, periodLength, periodCount, block, ceiling, openingCeiling, scheduledPeriods, carry, finalizedThrough, maxRelease, stepDivisor, mine, usageEvents, finalizedEvents, live] = await Promise.all([
+            const [genesis, periodLength, periodCount, block, reserve, divisor, released, finalizedThrough, mine, usageEvents, finalizedEvents, live] = await Promise.all([
                 publicClient.readContract({ ...counterBase, functionName: "genesis" }) as Promise<bigint>,
                 publicClient.readContract({ ...counterBase, functionName: "periodLength" }) as Promise<bigint>,
                 publicClient.readContract({ ...counterBase, functionName: "periodCount" }) as Promise<bigint>,
                 publicClient.getBlock({ blockTag: "latest" }),
-                publicClient.readContract({ ...minterBase, functionName: "ceiling" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "openingCeiling" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "scheduledPeriods" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "carry" }) as Promise<bigint>,
+                publicClient.readContract({ ...minterBase, functionName: "reserve" }) as Promise<bigint>,
+                publicClient.readContract({ ...minterBase, functionName: "divisor" }) as Promise<bigint>,
+                publicClient.readContract({ ...minterBase, functionName: "released" }) as Promise<bigint>,
                 publicClient.readContract({ ...minterBase, functionName: "finalizedThrough" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "maxRelease" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "CEILING_STEP_DIVISOR" }) as Promise<bigint>,
                 discoverProcessDesigns(),
                 cachedGetContractEvents(publicClient, chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "UsageRecorded" }),
-                // The ceiling each finalized period used is held in its event alone.
+                // The sum released through each finalized period is held in its event alone.
                 readNetwork("useRpgfRewards.PeriodFinalized", () =>
                     cachedGetContractEvents(publicClient, chainId, { address: minter, abi: RPGF_MINTER_ABI, eventName: "PeriodFinalized" })),
                 // The designer-side membership gate, read where the minter reads it:
@@ -321,21 +305,20 @@ export function useRpgfRewards(subject?: Hex) {
                 if (!set) { set = new Set(); usedIn.set(Number(a.period), set); }
                 set.add(a.processDesignHash.toLowerCase());
             }
-            type FinalizedArgs = { periodId?: number; periodCeiling?: bigint; carry?: bigint };
-            const finalizedBy = new Map<number, { ceiling: bigint; carry: bigint }>();
+            type FinalizedArgs = { periodId?: number; released?: bigint };
+            const releasedBy = new Map<number, bigint>();
             if (finalizedEvents.status === "present") {
                 for (const ev of finalizedEvents.value) {
                     const a = ev.args as FinalizedArgs | undefined;
-                    if (a?.periodId === undefined || a.periodCeiling === undefined || a.carry === undefined) continue;
-                    finalizedBy.set(Number(a.periodId), { ceiling: a.periodCeiling, carry: a.carry });
+                    if (a?.periodId === undefined || a.released === undefined) continue;
+                    releasedBy.set(Number(a.periodId), a.released);
                 }
             }
             const finalCount = Number(finalizedThrough);
 
             const rows = await Promise.all(
                 Array.from({ length: shown }, (_, periodId) => periodId).map(async (periodId) => {
-                    const [amount, minted, periodClosed, periodEnd, [allocated, totalScore], claimable, accrualRows] = await Promise.all([
-                        publicClient.readContract({ ...minterBase, functionName: "amountOf", args: [periodId] }) as Promise<bigint>,
+                    const [minted, periodClosed, periodEnd, [allocated, totalTally], claimable, accrualRows] = await Promise.all([
                         publicClient.readContract({ ...minterBase, functionName: "minted", args: [periodId] }) as Promise<bigint>,
                         publicClient.readContract({ ...counterBase, functionName: "periodClosed", args: [periodId] }) as Promise<boolean>,
                         readNetwork("useRpgfRewards.periodEnd", () =>
@@ -346,45 +329,40 @@ export function useRpgfRewards(subject?: Hex) {
                             : Promise.resolve(0n),
                         Promise.all(
                             mine.filter((design) => usedIn.get(periodId)?.has(design.toLowerCase())).map(async (design) => {
-                                // The one tally, path-blind; `scoreOf` is the
-                                // figure the minter rewards on.
-                                const [[c, d], score, claimed] = await Promise.all([
-                                    publicClient.readContract({ ...counterBase, functionName: "accrualOf", args: [design, periodId] }) as Promise<readonly [bigint, bigint, bigint]>,
-                                    publicClient.readContract({ ...counterBase, functionName: "scoreOf", args: [design, periodId] }) as Promise<bigint>,
+                                // The one tally, path-blind: the figure the minter
+                                // rewards on.
+                                const [tally, claimed] = await Promise.all([
+                                    publicClient.readContract({ ...counterBase, functionName: "tallyOf", args: [design, periodId] }) as Promise<bigint>,
                                     publicClient.readContract({ ...minterBase, functionName: "claimed", args: [periodId, design] }) as Promise<boolean>,
                                 ]);
-                                return { processDesignHash: design, label: truncateHex(design, { head: 10, tail: 0 }), c, d, score, claimed };
+                                return { processDesignHash: design, label: truncateHex(design, { head: 10, tail: 0 }), tally, claimed };
                             }),
                         ),
                     ]);
-                    const accruals = accrualRows.filter((a) => a.score > 0n);
-                    return { periodId, amount, minted, periodClosed, periodEnd, allocation: allocated, totalScore, claimable, accruals };
+                    const accruals = accrualRows.filter((a) => a.tally > 0n);
+                    return { periodId, minted, periodClosed, periodEnd, allocation: allocated, totalTally, claimable, accruals };
                 }),
             );
 
             // A period not yet finalized: the minter's own rule, walked from its
             // present state over the periods read above.
             const walk = finalizeRpgfPeriods(
-                { finalizedThrough: finalCount, carry, ceiling },
-                { maxRelease, ceilingStepDivisor: stepDivisor },
-                rows.slice(finalCount).map((r) => ({ amount: r.amount, totalScore: r.totalScore })),
+                { finalizedThrough: finalCount, released },
+                { reserve, divisor },
+                rows.slice(finalCount).map((r) => ({ totalTally: r.totalTally })),
             );
             const periods: RpgfPeriodState[] = rows.map((r) => {
                 const finalized = r.periodId < finalCount;
-                const fromEvent = finalizedBy.get(r.periodId);
+                const fromEvent = releasedBy.get(r.periodId);
                 const walked = walk[r.periodId - finalCount];
-                const ceilingRead: NetworkRead<bigint> = finalized
-                    ? (fromEvent ? present(fromEvent.ceiling) : ABSENT)
-                    : (walked ? present(walked.periodCeiling) : ABSENT);
-                const carryRead: NetworkRead<bigint> = finalized
-                    ? (fromEvent ? present(fromEvent.carry) : ABSENT)
-                    : (walked ? present(walked.carry) : ABSENT);
+                const releasedRead: NetworkRead<bigint> = finalized
+                    ? (fromEvent !== undefined ? present(fromEvent) : ABSENT)
+                    : (walked ? present(walked.released) : ABSENT);
                 return {
                     ...r,
                     finalized,
-                    ceiling: ceilingRead,
-                    carry: carryRead,
-                    myScore: r.accruals.reduce((sum, a) => sum + a.score, 0n),
+                    released: releasedRead,
+                    myTally: r.accruals.reduce((sum, a) => sum + a.tally, 0n),
                     claimed: r.accruals.length > 0 && r.accruals.every((a) => a.claimed),
                 };
             });
@@ -396,7 +374,7 @@ export function useRpgfRewards(subject?: Hex) {
             return {
                 periods,
                 genesis,
-                minter: { ceiling, openingCeiling, carry, finalizedThrough: finalCount, maxRelease, scheduledPeriods: Number(scheduledPeriods) },
+                minter: { reserve, divisor, released, finalizedThrough: finalCount },
                 memberLive: live,
                 seller,
             };

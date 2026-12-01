@@ -4,7 +4,7 @@ import { clausesPlannedForOthers } from "@/scripts/populate-clauses.mjs";
 // A Ledger run of populate-clauses.mjs leaves out the clauses the chain's
 // registration plan gives another wallet, and stops before any transaction
 // when the chain has no plan: a first registration is permanent
-// (src/registries/ClauseRegistry.sol, AlreadyRegistered).
+// (src/registries/KeyRegistry.sol, AlreadyRegistered).
 const SPECS = [
     { clauseId: "figaro-commerce", clauseKey: "0x01", version: "1.0.0" },
     { clauseId: "figaro-schedule", clauseKey: "0x02", version: "1.0.0" },

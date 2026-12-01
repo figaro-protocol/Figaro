@@ -2,11 +2,11 @@
  * @figaro-protocol/sdk — Assembly and agreement identity
  *
  * Two design-time registry families key by content, each a merkle ROOT built
- * with the agreement format's own leaf convention. `AgreementRegistry` keys
+ * with the agreement format's own leaf convention. the agreement key in the list of keyss
  * a registered agreement by `agreementHashOf(composed)` — the root over one
  * leaf per composed clause (the clause key and the designer's fills), so
  * membership of a clause in a registered agreement is a merkle proof
- * (`buildRegisteredClauseInclusionProof`). `ProcessRegistry` keys an assembly by
+ * (`buildRegisteredClauseInclusionProof`). the process design key in the list of keyss an assembly by
  * `processDesignHash` — the root over its agreements (each a registered
  * agreement hash and the agreement's own fills) and its assembly-scoped
  * terms, so membership of an agreement in an assembly is a merkle proof
@@ -69,7 +69,7 @@ export function agreementClauseLeaves(doc: RegisteredAgreement): Hex[] {
 /** A registered agreement's hash — the merkle root over its composed clause
  *  leaves (`agreementClauseLeaves`), built by the agreement format's own tree
  *  (`buildMerkleRoot`): a one-clause agreement's hash is its leaf. This is the
- *  key `AgreementRegistry.registerAgreement` takes. Editorial prose is
+ *  key the list of keys' `register` takes. Editorial prose is
  *  excluded, so renaming never forks the key. A reader recomputes it from a
  *  fetched document (`anchorRegisteredAgreement`); a clause's membership in it
  *  is a proof under it (`buildRegisteredClauseInclusionProof`). */
@@ -102,7 +102,7 @@ export interface ProcessDesignAgreement {
      *  assembly; the reference target another entry's `follows` names. NOT a
      *  chain id, and NOT a party — the assembly is party-agnostic. */
     id: string;
-    /** The registered agreement this agreement binds (`AgreementRegistry`
+    /** The registered agreement this agreement binds (the list of keys (agreement kind)
      *  key). */
     agreementHash: Hex;
     /** The agreement's own fills, clauseKey → values, merged over the
@@ -153,7 +153,7 @@ export interface ProcessDesign {
 
 /** An assembly with every agreement's registered agreement
  *  beside it, keyed by lowercased `agreementHash` — what checkout plans from.
- *  Each document is read from the agreement registry's binding and verified
+ *  Each document is read from the list of keys' binding and verified
  *  against its key (`anchorRegisteredAgreement`) before it lands here. */
 export interface HydratedProcessDesign {
     assembly: ProcessDesign;
@@ -226,7 +226,7 @@ export function rootAgreementOf<E extends Pick<ProcessDesignAgreement, "id" | "f
 }
 
 /** Every clause a hydrated assembly composes — the assembly-scoped clauses
- *  plus each agreement's — as one sorted, de-duplicated key list: each of these must be live on `ClauseRegistry` for the design to
+ *  plus each agreement's — as one sorted, de-duplicated key list: each of these must be live on the list of keys under the clause kind for the design to
  *  check out. */
 export function processDesignComposedClauseKeys(
     assembly: ProcessDesign,
@@ -261,7 +261,7 @@ export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-assembly-leaf";
  *  dataHash))`, so a tree over agreements and a tree over clauses never share
  *  one shape and no agreement root can pass as an assembly root. No contract
  *  and no proof program holds it: the tree is the readers' and the designers'
- *  format, and `ProcessRegistry` stores its root without opening it. */
+ *  format, and the list of keys (process design kind) stores its root without opening it. */
 export const PROCESS_LEAF_DOMAIN: Hex = keccak256(toHex(PROCESS_LEAF_DOMAIN_LABEL));
 
 /** A leaf of the assembly tree: the domain, the leaf's key (an agreement's
@@ -328,7 +328,7 @@ export function processDesignLeaves(assembly: ProcessDesign): Hex[] {
  *  leaf shape, `computeProcessLeaf`), built by the format's tree
  *  (`buildMerkleRoot`): a one-leaf tree's root is its leaf.
  *  Editorial prose is excluded, so renaming never forks identity. This is
- *  the hash `ProcessRegistry` keys bindings on. Publishers anchor it;
+ *  the hash the process design key in the list of keyss bindings on. Publishers anchor it;
  *  readers recompute it from a fetched document to verify integrity. */
 export function processDesignHashOf(
     assembly: ProcessDesign,

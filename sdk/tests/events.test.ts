@@ -314,7 +314,7 @@ describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepo
         expect(core.getLogs).toHaveBeenCalledTimes(2);
 
         const registries = prunedThenServing([], 1);
-        await expect(fetchDiscoveryEvents(registries, { core: ADDRESS, clauseRegistry: ADDRESS } as FigaroAddresses, 0n, 25n))
+        await expect(fetchDiscoveryEvents(registries, { core: ADDRESS, keyRegistry: ADDRESS } as FigaroAddresses, 0n, 25n))
             .resolves.toBeDefined();
         expect(registries.getLogs).toHaveBeenCalledTimes(2);
     });

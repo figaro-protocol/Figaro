@@ -18,7 +18,7 @@ an assembly root is built as <code>keccak256(keccak256(domain ‖ key ‖ dataHa
 per leaf where the agreement format builds <code>keccak256(keccak256(key ‖  dataHash))</code>, so a tree over agreements and a tree over clauses never share
 one shape and no agreement root can pass as an assembly root. No contract
 and no proof program holds it: the tree is the readers' and the designers'
-format, and <code>ProcessRegistry</code> stores its root without opening it.</p>
+format, and the list of keys (process design kind) stores its root without opening it.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/assembly.ts#L265">assembly.ts:265</a></li></ul></aside></div>

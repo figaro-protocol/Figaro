@@ -37,7 +37,7 @@
  *   - The open-record sibling (disclosure `open`) is anchored under a
  *     DISTINCT processDesignHash — regime variants are sibling assemblies.
  *
- * Everything consumed is DISCOVERED from chain + IPFS (ProcessRegistered
+ * Everything consumed is DISCOVERED from chain + IPFS (Registered
  * events → pinned assembly docs, selected by SHAPE; integrity re-hashed via
  * processDesignHashOf) and realized through the SDK's ONE assembly walk
  * (reconstructOrdersFromProcessDesign) — never a hand-coded composition.
@@ -125,10 +125,9 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const clauseRegistry = config.clauseRegistry as Hex;
+        const keyRegistry = config.keyRegistry as Hex;
         const membersRegistry = config.membersRegistry as Hex;
-        const processRegistry = config.processRegistry as Hex;
-        expect(core && token && coordinator && clauseRegistry && membersRegistry && processRegistry,
+                expect(core && token && coordinator && keyRegistry && membersRegistry,
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
 
         const publicClient = localPublicClient();
@@ -216,7 +215,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
 
         // ── ADOPT from chain + IPFS: every anchored assembly resolved in
         //    full — each agreement's agreement read by key from
-        //    AgreementRegistry and verified — then selected by SHAPE — never
+        //    the list of keys (agreement kind) and verified — then selected by SHAPE — never
         //    a hardcoded slug, never a composition authored in the spec. ──
         const anchored: AnchoredAssembly[] = await discoverAnchoredAssemblies();
         const singleOrderWith = (a: AnchoredAssembly, clauseKey: Hex) =>
@@ -449,13 +448,13 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         // The hand-off ceremony, chain shape (the content-delivery exemplar's
         // out-of-band leg): while the order is LIVE, the seller's stage-1
         // attestation anchors keccak of the stage content — prepared per the
-        // REGISTERED spec (ClauseRegistered → IPFS, the same read every
+        // REGISTERED spec (Registered → IPFS, the same read every
         // consumer does) over the credential bytes' hash, with the blinding
         // value its private set carries drawn fresh. The chain never learns
         // the bytes; the buyer verifies by rehashing what it received, with
         // the value the sealed envelope carries.
         const handoffSpec = getClauseSpec(CONTENT_HANDOFF);
-        expect(handoffSpec, 'the content-handoff clause is anchored on ClauseRegistry and its pinned spec loads').toBeTruthy();
+        expect(handoffSpec, 'the content-handoff clause is anchored on the list of keys under the clause kind and its pinned spec loads').toBeTruthy();
         const handoffEvidence = prepareAttestationContent(handoffSpec!, { contentHash: CREDENTIAL_HASH }, { stage: 1 });
         const expectedContentRef = keccak256(handoffEvidence.content);
         expect(

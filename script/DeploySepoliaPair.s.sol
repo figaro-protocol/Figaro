@@ -8,7 +8,7 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///
 /// @notice Redeploys ONLY the adjacent pair (UsageCounter + FigaroBatchVerifier,
 ///         which hold each other's address) against a stack already live on
-///         Sepolia. The Core, the four registries and their stakes are
+///         Sepolia. The Core, the two registries and their stakes are
 ///         untouched; their addresses come from the deployment record, exported
 ///         as EXISTING_* by scripts/deploy-sepolia.sh's PAIR_ONLY mode. The pair
 ///         is `DeployBase._deployPair`, the one every full deployment runs, on
@@ -34,18 +34,14 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///   SP1_PROGRAM_VKEY            — the guest key the new verifier pins
 ///   EXISTING_FIGARO_CORE        — the record's figaroCore
 ///   EXISTING_MEMBERS_REGISTRY   — the record's membersRegistry
-///   EXISTING_CLAUSE_REGISTRY    — the record's clauseRegistry
-///   EXISTING_PROCESS_REGISTRY  — the record's processRegistry
-///   EXISTING_AGREEMENT_REGISTRY — the record's agreementRegistry
+///   EXISTING_KEY_REGISTRY       — the record's keyRegistry
 contract DeploySepoliaPair is DeployBase {
     function run() external {
         runWith(
             vm.envUint("PRIVATE_KEY"),
             vm.envAddress("EXISTING_FIGARO_CORE"),
             vm.envAddress("EXISTING_MEMBERS_REGISTRY"),
-            vm.envAddress("EXISTING_CLAUSE_REGISTRY"),
-            vm.envAddress("EXISTING_PROCESS_REGISTRY"),
-            vm.envAddress("EXISTING_AGREEMENT_REGISTRY"),
+            vm.envAddress("EXISTING_KEY_REGISTRY"),
             vm.envAddress("SP1_VERIFIER"),
             vm.envBytes32("SP1_PROGRAM_VKEY"),
             uint64(vm.envUint("RPGF_GENESIS"))
@@ -61,9 +57,7 @@ contract DeploySepoliaPair is DeployBase {
         uint256 privateKey,
         address core_,
         address members_,
-        address clauses_,
-        address assemblies_,
-        address agreements_,
+        address keys_,
         address gateway_,
         bytes32 vkey_,
         uint64 genesis_
@@ -73,9 +67,7 @@ contract DeploySepoliaPair is DeployBase {
         // lesson, RELEASE_READINESS 7.3(c)).
         require(core_.code.length != 0, "EXISTING_FIGARO_CORE has no code on this chain");
         require(members_.code.length != 0, "EXISTING_MEMBERS_REGISTRY has no code on this chain");
-        require(clauses_.code.length != 0, "EXISTING_CLAUSE_REGISTRY has no code on this chain");
-        require(assemblies_.code.length != 0, "EXISTING_PROCESS_REGISTRY has no code on this chain");
-        require(agreements_.code.length != 0, "EXISTING_AGREEMENT_REGISTRY has no code on this chain");
+        require(keys_.code.length != 0, "EXISTING_KEY_REGISTRY has no code on this chain");
         require(gateway_ != address(0), "SP1_VERIFIER_GATEWAY not set");
         require(vkey_ != bytes32(0), "SP1_PROGRAM_VKEY not set");
         _requireFirstPeriodEndsInFuture(genesis_);
@@ -83,9 +75,7 @@ contract DeploySepoliaPair is DeployBase {
         // The pair reads the live stack from the base's state.
         _core = core_;
         _members = members_;
-        _clauses = clauses_;
-        _assemblies = assemblies_;
-        _agreements = agreements_;
+        _keys = keys_;
 
         vm.startBroadcast(privateKey);
         _deployPair(vm.addr(privateKey), gateway_, vkey_, genesis_);

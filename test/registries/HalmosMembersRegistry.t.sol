@@ -269,14 +269,7 @@ contract HalmosMembersRegistry is Test {
         // No seasoning, so the stake's being live is the whole gate here;
         // seasoning is proved in `HalmosUsageCounter`.
         UsageCounter counter = new UsageCounter(
-            address(0xC0FFEE),
-            address(members),
-            address(new MockProcessDesignStake()),
-            verifier,
-            1,
-            0,
-            0,
-            type(uint32).max
+            address(0xC0FFEE), address(members), address(new MockProcessDesignStake()), verifier, 0, 0, type(uint32).max
         );
 
         if (leaves) {
@@ -292,10 +285,10 @@ contract HalmosMembersRegistry is Test {
 
         // THE LINKAGE, in both directions: the counter counts the use if and
         // only if the registry still reports a live stake.
-        (uint64 c,, uint256 score) = counter.accrualOf(design, 0);
-        bool counted = c == 1;
+        uint256 tally = counter.tallyOf(design, 0);
+        bool counted = tally == 1;
         assertEq(counted, members.registered(ALICE), "counting tracks `registered` exactly");
         assertEq(counted, !leaves, "and leaving is what turns it off");
-        assertEq(score > 0, counted, "nothing accrues for a use that was not counted");
+        assertEq(counter.totalTallyIn(0), tally, "nothing accrues for a use that was not counted");
     }
 }

@@ -18,7 +18,7 @@
  *         for the designer to hand their agent as its starting point.
  *   IN  — the agent's composition pasted back, parsed + soundness-probed
  *         (`parseAssemblyJson`), each agreement's agreement read
- *         from the paste or the AgreementRegistry (`hydrateImportedAssembly`),
+ *         from the paste or the list of keys (agreement kind) (`hydrateImportedAssembly`),
  *         then applied to the canvas as an ordinary draft. Composition stays the designer's act: the import
  *         lands as unsaved canvas state to review, edit, and publish through
  *         the normal review page — nothing auto-publishes.
@@ -105,7 +105,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
             setOpen(false);
         } catch (cause) {
             // Hydration projects every clause through the chain-loaded clause
-            // specs — a clause this network's ClauseRegistry doesn't carry
+            // specs — a clause this network's the list of keys (clause kind) doesn't carry
             // fails here, before any state is replaced.
             setImportError(extractErrorMessage(
                 cause,

@@ -9,7 +9,7 @@ import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 export const metadata: Metadata = withOg({
     title: "Register a clause — Figaro",
     description:
-        "Paste a clause spec, validate it against the off-chain well-formedness check, then anchor it on the ClauseRegistry. Reclaim the registration stake of clauses you registered.",
+        "Paste a clause spec, validate it against the off-chain well-formedness check, then anchor it on the list of keys under the clause kind. Reclaim the registration stake of clauses you registered.",
 });
 
 /**
@@ -18,8 +18,8 @@ export const metadata: Metadata = withOg({
  *
  *  1. Register a clause — paste a spec, validate through the generic off-chain
  *     validation surface (`@figaro-protocol/sdk/clauses`, the same gate that runs at sign-time),
- *     pin to IPFS, and anchor on `ClauseRegistry.registerClause`.
- *  2. Your registered clauses — derived from `ClauseRegistered` events filtered
+ *     pin to IPFS, and anchor on the list of keys' `register`.
+ *  2. Your registered clauses — derived from `Registered` events filtered
  *     to the connected wallet or the address `?wallet=0x…` names, each with a
  *     stake-reclaim affordance, offered to the registrant only and gated by
  *     the advisory commits==resolves gate.
@@ -47,7 +47,7 @@ export default function ClauseAuthoring() {
                     Register a clause.
                 </h1>
                 <p className="text-body-lead text-ink-body max-w-2xl mb-4">
-                    Paste a clause spec below; it is validated against the same off-chain check that gates signing, pinned to IPFS, and anchored on the <code>ClauseRegistry</code>. Registration is permissionless, first-write-wins, and immutable per spec: the clause key is the hash of the spec&apos;s canonical bytes without its presentation <code>block</code>.
+                    Paste a clause spec below; it is validated against the same off-chain check that gates signing, pinned to IPFS, and anchored on the list of keys under the clause kind. Registration is permissionless, first-write-wins, and immutable per spec: the clause key is the hash of the spec&apos;s canonical bytes without its presentation <code>block</code>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
                     New to clauses? The{" "}
@@ -86,7 +86,7 @@ export default function ClauseAuthoring() {
                     <strong>Best practice: anchor your clause to a norm or standard.</strong> A clause is strongest when its content references an external, named, versioned standard the parties already recognize &mdash; a body of law (<code>figaro-applicable-law</code>), an arbitration forum&apos;s rules (<code>figaro-arbitration-kleros</code>), an accounting standard (<code>figaro-emissions</code> names ISO&nbsp;14064, the GHG&nbsp;Protocol, &hellip; in its <code>standard</code> field). Anchoring to a standard gives the clause stable, shared meaning across parties and over time &mdash; the standard is the source of truth and your clause points to it &mdash; and it bridges how people already reason, through established norms, to how the protocol reasons. Name the standard and carry its version, and the clause stays durable as the world changes around it.
                 </p>
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
-                    Written a spec? The form above validates it against this same off-chain check and anchors it on the <code>ClauseRegistry</code>: permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. The amount is set per deployment; read the live value with <code>ClauseRegistry.registrationDeposit()</code> before you submit &mdash; do not assume a number. Illustrative only, read the live value: the reference local devnet deploy script sets it to 0.001 tokens (<code>0.001 ether</code> in its Solidity).
+                    Written a spec? The form above validates it against this same off-chain check and anchors it on the list of keys under the clause kind: permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. The amount is set per deployment; read the live value with the list of keys (clause kind)&apos;s <code>registrationDeposit()</code> before you submit &mdash; do not assume a number. Illustrative only, read the live value: the reference local devnet deploy script sets it to 0.001 tokens (<code>0.001 ether</code> in its Solidity).
                 </p>
             </section>
 
@@ -101,7 +101,7 @@ export default function ClauseAuthoring() {
                     <li><strong>Write the spec.</strong> The shape above is the whole of it &mdash; <code>clauseId</code>, <code>version</code>, <code>title</code>, <code>description</code>, and your <code>fields</code>. Add <code>block</code> only if you want the clause to surface in the designer and runtime. The clause key leaves it out; the rest of the spec is the clause, and its registration is permanent.</li>
                     <li><strong>Validate it off-chain.</strong> Run it through the one validator &mdash; <code>parseClauseSpec</code> / <code>validateContent</code> from <code>@figaro-protocol/sdk/clauses</code>, or paste it into the form above, which runs the same check live in the browser. This is the off-chain gate; get it green here before you anchor. No contract validates content on either path, so this check is the one a signer and a reader make.</li>
                     <li><strong>Pin the canonical serialization to IPFS.</strong> Pin the bytes <code>canonicalize(spec)</code> returns from <code>@figaro-protocol/sdk</code> &mdash; sorted keys at every depth, no whitespace, <code>block</code> included &mdash; and keep them pinned. The clause key is <code>computeClauseKey(spec)</code>: <code>keccak256</code> of the same canonical form of the spec without its top-level <code>block</code>. Every reader parses the document it fetches, drops <code>block</code>, re-canonicalizes it and recomputes the key, so the key does not depend on the byte form you pin. Nothing bundles a copy.</li>
-                    <li><strong>Anchor it on <code>ClauseRegistry</code>.</strong> Call <code>registerClause(clauseKey, contentURI)</code>, where <code>clauseKey</code> is <code>computeClauseKey(spec)</code> and <code>contentURI</code> points at the pinned document &mdash; permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. There is <strong>no per-clause validator to write or deploy</strong>: registration alone makes the clause discoverable, attestable and resolvable on both paths, and the inventory at <Link href="/clauses" className="underline">/clauses</Link> picks it up live from on-chain <code>ClauseRegistered</code> events.</li>
+                    <li><strong>Anchor it on the list of keys under the clause kind.</strong> Call <code>register(clauseKey, contentURI)</code>, where <code>clauseKey</code> is <code>computeClauseKey(spec)</code> and <code>contentURI</code> points at the pinned document &mdash; permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. There is <strong>no per-clause validator to write or deploy</strong>: registration alone makes the clause discoverable, attestable and resolvable on both paths, and the inventory at <Link href="/clauses" className="underline">/clauses</Link> picks it up live from on-chain <code>Registered</code> events.</li>
                 </ol>
                 <p className="mt-6 text-sm text-ink-muted leading-relaxed">
                     The one lockstep that matters: the registered clause key must match the pinned spec without its <code>block</code>, and the document must stay pinned. If they drift, the clause won&apos;t surface.
@@ -115,7 +115,7 @@ export default function ClauseAuthoring() {
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered by the connected wallet, or by the address a link names with{" "}
                     <code>?wallet=0x…</code>, reconstructed from{" "}
-                    <code>ClauseRegistered</code> events. Only the wallet that registered a clause reclaims its stake. Reclaiming a stake returns it and de-surfaces the clause for new compositions — the binding stays anchored and committed trades keep resolving it.
+                    <code>Registered</code> events. Only the wallet that registered a clause reclaims its stake. Reclaiming a stake returns it and de-surfaces the clause for new compositions — the binding stays anchored and committed trades keep resolving it.
                 </p>
                 <RegisteredClausesReclaim />
             </section>

@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { Abi, Log } from "viem";
+import type { Abi, Hex, Log } from "viem";
 import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
@@ -31,6 +31,9 @@ import { hexEqual } from "@/lib/shared/evm";
 export interface RegistryEventScanConfig<Row> {
     /** The registry address if configured and well-formed, else null. */
     getRegistry: () => `0x${string}` | null;
+    /** The family's kind in the list of keys: both streams keep the entries
+     *  of this kind only (the kind is an indexed topic of each event). */
+    kind: Hex;
     abi: Abi;
     registeredEventName: string;
     withdrawnEventName: string;
@@ -59,7 +62,8 @@ export interface RegistryEventScanOptions {
  *  The returned function is itself the hook — call it unconditionally at a
  *  component's top level, same as any other hook. */
 export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row>) {
-    const { getRegistry, abi, registeredEventName, withdrawnEventName, label, toRows } = config;
+    const { getRegistry, kind, abi, registeredEventName, withdrawnEventName, label, toRows } = config;
+    const ofKind = (l: unknown) => hexEqual((l as { args?: { kind?: string } }).args?.kind, kind);
 
     return function useRegistryEventScan(options: RegistryEventScanOptions = {}): {
         read: NetworkRead<Row[]>;
@@ -86,12 +90,13 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                     cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: registeredEventName }),
                     cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: withdrawnEventName }),
                 ]);
+                const ofFamily = registeredRaw.filter(ofKind);
                 const registeredLogs = (registeredBy
-                    ? registeredRaw.filter(
+                    ? ofFamily.filter(
                         (l) => hexEqual((l as { args?: { registeredBy?: string } }).args?.registeredBy, registeredBy),
                     )
-                    : registeredRaw) as Log[];
-                return toRows(registeredLogs, withdrawnRaw as Log[], registeredBy);
+                    : ofFamily) as Log[];
+                return toRows(registeredLogs, withdrawnRaw.filter(ofKind) as Log[], registeredBy);
             }), setRead);
         }, [registeredBy, enabled, client, generation]);
 

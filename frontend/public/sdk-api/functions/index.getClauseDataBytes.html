@@ -21,7 +21,7 @@ canonical JSON of the clause data. The chain merkle-binds the clause data hash
 and never sees these bytes, but they are what a party pins to IPFS (plaintext
 for a public clause, encrypted for a private one) and what
 <code>hashClauseData</code> fingerprints. No clause spec is consulted — specs live ONLY
-in <code>ClauseRegistry</code> (→ IPFS), never bundled into the SDK. A never-seen clause
+in the list of keys under the clause kind (→ IPFS), never bundled into the SDK. A never-seen clause
 hashes the same way as any other. Throws for a content-withheld clauseEntry: its
 plaintext is not available, only its <code>dataHash</code>.</p>
 </div>

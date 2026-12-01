@@ -21,12 +21,13 @@ import { testCaseTitles } from "../support/testTitles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import {
-    AGREEMENT_REGISTRY_ABI,
+    KEY_REGISTRY_ABI,
+    CLAUSE_KIND,
+    AGREEMENT_KIND,
+    PROCESS_DESIGN_KIND,
     ATTESTATION_COORDINATOR_ABI,
-    CLAUSE_REGISTRY_ABI,
     CORE_ABI,
     MEMBERS_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
     RPGF_MINTER_ABI,
     USAGE_COUNTER_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
@@ -41,10 +42,8 @@ import {
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
-    process.env.NEXT_PUBLIC_CLAUSE_REGISTRY = "0x00000000000000000000000000000000000c1a01";
+    process.env.NEXT_PUBLIC_KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    process.env.NEXT_PUBLIC_PROCESS_REGISTRY = "0x00000000000000000000000000000000000a5501";
-    process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY = "0x00000000000000000000000000000000000a9e01";
     process.env.NEXT_PUBLIC_USAGE_COUNTER = "0x00000000000000000000000000000000000c0c01";
     return {
         address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
@@ -91,8 +90,8 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/eventCache", () => ({
     cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
-        if (eventName === "ClauseRegistered") return [{ args: { registeredBy: w.address, clauseKey: w.key } }];
-        if (eventName === "ProcessRegistered") return [{ args: { registeredBy: w.address, processDesignHash: w.key } }];
+        // One list, one event: an entry of each kind the readers ask for.
+        if (eventName === "Registered") return [CLAUSE_KIND, PROCESS_DESIGN_KIND].map((kind) => ({ args: { kind, registeredBy: w.address, key: w.key } }));
         if (eventName === "UsageRecorded") return [{ args: { processDesignHash: w.key, period: 0 } }];
         return [];
     },
@@ -149,10 +148,9 @@ import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/se
 // The configured addresses each write is sent to (set in the hoisted block
 // and in the `@/lib/composability/contracts` mock above).
 const CORE = "0x00000000000000000000000000000000000c0e01";
-const CLAUSE_REGISTRY = "0x00000000000000000000000000000000000c1a01";
+/** The one list of keys every kind is written to. */
+const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-const PROCESS_REGISTRY = "0x00000000000000000000000000000000000a5501";
-const AGREEMENT_REGISTRY = "0x00000000000000000000000000000000000a9e01";
 const USAGE_COUNTER = "0x00000000000000000000000000000000000c0c01";
 const MULTISENDER = "0x00000000000000000000000000000000000d1501";
 const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
@@ -168,10 +166,8 @@ const PROVENANCE_RECEIPT = provenanceLeafAttestation(SERVED_AGREEMENT);
  *  a site's revert is one its contract declares (`revertOf`). */
 const ABI_OF: Record<string, readonly unknown[]> = {
     [CORE]: CORE_ABI,
-    [CLAUSE_REGISTRY]: CLAUSE_REGISTRY_ABI,
+    [KEY_REGISTRY]: KEY_REGISTRY_ABI,
     [MEMBERS_REGISTRY]: MEMBERS_REGISTRY_ABI,
-    [PROCESS_REGISTRY]: PROCESS_REGISTRY_ABI,
-    [AGREEMENT_REGISTRY]: AGREEMENT_REGISTRY_ABI,
     [USAGE_COUNTER]: USAGE_COUNTER_ABI,
     [SWAP_COORDINATOR]: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     [ATTESTATION_COORDINATOR]: ATTESTATION_COORDINATOR_ABI,
@@ -200,22 +196,17 @@ beforeEach(() => {
         periodCount: 256n,
         genesis: 0n,
         periodLength: 100n,
-        ceiling: 10n ** 16n,
-        openingCeiling: 10n ** 16n,
-        scheduledPeriods: 18n,
-        carry: 0n,
+        reserve: 6n * 10n ** 26n,
+        divisor: 32n,
+        released: 0n,
         finalizedThrough: 0n,
-        maxRelease: 10n ** 25n,
-        CEILING_STEP_DIVISOR: 2n,
         registered: true,
-        amountOf: 100n,
         allocation: [100n, 10n],
         minted: 0n,
         periodClosed: true,
         claimed: false,
         claimable: 5n,
-        accrualOf: [1n, 1n],
-        scoreOf: 3n,
+        tallyOf: 3n,
     };
     w.client = {
         chain: { id: 31337 },
@@ -297,21 +288,21 @@ const SITES: Array<{
     {
         site: "useWithdrawClause",
         prepare: async () => { const h = rendered(() => useWithdrawClause()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: CLAUSE_REGISTRY, functionName: "withdrawDeposit", args: [KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [CLAUSE_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This clause's registration stake has already been reclaimed.",
     },
     {
         site: "useWithdrawAssembly",
         prepare: async () => { const h = rendered(() => useWithdrawAssembly()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: PROCESS_REGISTRY, functionName: "withdrawDeposit", args: [KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [PROCESS_DESIGN_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This assembly's registration stake has already been reclaimed.",
     },
     {
         site: "useWithdrawAgreement",
         prepare: async () => { const h = rendered(() => useWithdrawAgreement()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: AGREEMENT_REGISTRY, functionName: "withdrawDeposit", args: [KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [AGREEMENT_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This agreement's registration stake has already been reclaimed.",
     },
@@ -321,8 +312,8 @@ const SITES: Array<{
             const h = rendered(() => useRegisterClause());
             return () => h.current.register(PROBE_SPEC);
         },
-        writes: () => [{ address: CLAUSE_REGISTRY, functionName: "registerClause", args: [computeClauseKey(PROBE_SPEC), "ipfs://bafyclause"], value: STAKE }],
-        errorName: "ZeroClauseKey",
+        writes: () => [{ address: KEY_REGISTRY, functionName: "register", args: [CLAUSE_KIND, computeClauseKey(PROBE_SPEC), "ipfs://bafyclause"], value: STAKE }],
+        errorName: "ZeroKey",
         message: /zero clause key/i,
     },
     {

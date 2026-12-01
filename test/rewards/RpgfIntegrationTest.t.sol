@@ -4,7 +4,8 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
-import {ProcessRegistry} from "src/registries/ProcessRegistry.sol";
+import {KeyRegistry} from "src/registries/KeyRegistry.sol";
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
@@ -56,7 +57,7 @@ contract RpgfIntegrationTest is Test {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     FigaroCore core;
-    ProcessRegistry designs;
+    KeyRegistry designs;
     MembersRegistry members;
     UsageCounter counter;
     RpgfMinter minter;
@@ -80,10 +81,11 @@ contract RpgfIntegrationTest is Test {
 
     /// @dev Stands in for FigaroBatchVerifier — see UsageCounterTest.
     address constant batchVerifier = address(0xBA7C);
-    uint256 constant T0 = 22_500_000 ether;
-    uint256 constant T1 = 30_000_000 ether;
-    uint256 constant T2 = 41_250_000 ether;
-    uint256 constant NO_CEILING = type(uint128).max;
+    /// @dev The designers' reserve and the divisor the deploy passes.
+    uint256 constant RESERVE = 600_000_000 ether;
+    uint256 constant DIVISOR = 32;
+    /// @dev What the first period with use releases: 18,750,000 florins.
+    uint256 constant FIRST = RESERVE / DIVISOR;
 
     function setUp() public {
         buyer = vm.addr(BUYER_KEY);
@@ -91,12 +93,12 @@ contract RpgfIntegrationTest is Test {
 
         core = new FigaroCore();
         token = new MockERC20("Test", "TST");
-        designs = new ProcessRegistry(0);
+        designs = new KeyRegistry(0);
         members = new MembersRegistry(0, 0);
 
         vm.warp(STAKED_AT);
         vm.prank(designer);
-        designs.registerProcess(DESIGN, "ipfs://design");
+        designs.register(PROCESS_DESIGN_KIND, DESIGN, "ipfs://design");
         vm.prank(seller);
         members.register("ipfs://seller");
         vm.prank(designer);
@@ -118,14 +120,10 @@ contract RpgfIntegrationTest is Test {
     function _deployTheRewards() internal {
         florin = new FlorinToken();
         counter = new UsageCounter(
-            address(core), address(members), address(designs), batchVerifier, 1, SEASONING, GENESIS, PERIOD
+            address(core), address(members), address(designs), batchVerifier, SEASONING, GENESIS, PERIOD
         );
-        uint256[] memory amounts = new uint256[](3);
-        (amounts[0], amounts[1], amounts[2]) = (T0, T1, T2);
-        minter = new RpgfMinter(
-            address(florin), address(counter), address(members), address(designs), amounts, NO_CEILING, T2
-        );
-        florin.registerMinter(address(minter), 600_000_000 ether);
+        minter = new RpgfMinter(address(florin), address(counter), address(members), address(designs), RESERVE, DIVISOR);
+        florin.registerMinter(address(minter), RESERVE);
     }
 
     /// @dev One real bonded process of one order whose agreement carries the
@@ -181,33 +179,35 @@ contract RpgfIntegrationTest is Test {
         minter.claim(0, _one(DESIGN));
 
         vm.warp(GENESIS + PERIOD);
-        assertEq(counter.totalScoreIn(0), counter.scoreOf(DESIGN, 0));
+        assertEq(counter.totalTallyIn(0), counter.tallyOf(DESIGN, 0));
+        assertEq(counter.tallyOf(DESIGN, 0), 1, "one seller of one process");
         vm.prank(designer);
         minter.claim(0, _one(DESIGN));
-        assertEq(florin.balanceOf(designer), T0, "the sole process design takes the period's allocation");
-        assertEq(minter.minted(0), T0);
+        assertEq(florin.balanceOf(designer), FIRST, "the sole process design takes the period's release");
+        assertEq(minter.minted(0), FIRST);
     }
 
     function test_anUncountedUseEarnsNothing() public {
         _settle(DESIGN, 1);
         vm.warp(GENESIS + PERIOD);
-        assertEq(counter.totalScoreIn(0), 0);
+        assertEq(counter.totalTallyIn(0), 0);
         vm.prank(designer);
         vm.expectRevert(RpgfMinter.NothingToClaim.selector);
         minter.claim(0, _one(DESIGN));
         minter.finalize(0);
-        assertEq(minter.carry(), T0, "the unallocated budget rolls over");
+        assertEq(minter.alloc(0), 0, "a period with no counted use releases nothing");
+        assertEq(minter.released(), 0, "and the reserve is untouched");
     }
 
-    /// A period's unallocated budget rolls into the next.
-    function test_aLaterPeriodPaysItsBudgetAndWhatRolledIn() public {
+    /// A period after an empty one releases what the empty one would have.
+    function test_aLaterPeriodReleasesFromTheWholeReserveLeft() public {
         vm.warp(GENESIS + PERIOD);
         _settleAndRecord(DESIGN, 2);
         vm.warp(GENESIS + 2 * PERIOD);
         vm.prank(designer);
         minter.claim(1, _one(DESIGN));
-        assertEq(florin.balanceOf(designer), T2, "30M and the 22.5M rolled, cut to the 41.25M maximum");
-        assertEq(minter.carry(), T0 + T1 - T2);
+        assertEq(florin.balanceOf(designer), FIRST, "a thirty-second of the whole reserve");
+        assertEq(minter.released(), FIRST);
     }
 
     /// A process design registered less than the seasoning time ago earns
@@ -215,11 +215,118 @@ contract RpgfIntegrationTest is Test {
     function test_anUnseasonedProcessDesignEarnsNothing() public {
         bytes32 fresh = keccak256("a-fresh-process-design");
         vm.prank(designer);
-        designs.registerProcess(fresh, "ipfs://fresh");
+        designs.register(PROCESS_DESIGN_KIND, fresh, "ipfs://fresh");
         _settleAndRecord(fresh, 3);
-        assertEq(counter.scoreOf(fresh, 0), 0);
-        (uint64 c,,) = counter.accrualOf(fresh, 0);
-        assertEq(c, 0, "no use is counted for it");
+        assertEq(counter.tallyOf(fresh, 0), 0, "no seller is counted for it");
+    }
+
+    /// The rewards read entries of the process design kind only. A key the
+    /// first order names that is listed under the clause kind or the agreement
+    /// kind, staked and seasoned there, is refused exactly as an unlisted key
+    /// is; the same key listed under the process design kind counts.
+    function test_aKeyListedUnderAnotherKindIsAnUnlistedKeyToTheRewards() public {
+        bytes32 asClause = keccak256("a key listed as a clause");
+        bytes32 asAgreement = keccak256("a key listed as an agreement");
+        bytes32 unlisted = keccak256("a key listed under no kind");
+        vm.startPrank(designer);
+        designs.register(keccak256("figaro:clause"), asClause, "ipfs://clause");
+        designs.register(keccak256("figaro:agreement"), asAgreement, "ipfs://agreement");
+        vm.stopPrank();
+        vm.warp(block.timestamp + SEASONING);
+
+        bytes32[3] memory named = [asClause, asAgreement, unlisted];
+        for (uint256 i = 0; i < 3; i++) {
+            (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _settle(named[i], 40 + i);
+            // The attribution stands and the refused gate is reported, as for
+            // any key the list does not hold under the process design kind.
+            counter.recordUse(c, AGR, named[i], proof);
+            vm.expectRevert(abi.encodeWithSelector(UsageCounter.ProcessDesignNotLive.selector, named[i]));
+            counter.recordUse(c, bytes32(0), bytes32(0), new bytes32[](0));
+            assertEq(
+                counter.tallyOf(named[i], counter.currentPeriod()), 0, "nothing is counted under a key of another kind"
+            );
+        }
+
+        // The same key, listed under the process design kind and seasoned, counts.
+        vm.prank(designer);
+        designs.register(PROCESS_DESIGN_KIND, asClause, "ipfs://as-a-process-design");
+        vm.warp(block.timestamp + SEASONING);
+        _settleAndRecord(asClause, 50);
+        assertEq(
+            counter.tallyOf(asClause, counter.currentPeriod()),
+            1,
+            "listed under the process design kind, the key counts"
+        );
+    }
+
+    /// The minter reads the designer of record under the process design kind
+    /// only: the registrant of the same key under another kind is no designer.
+    function test_theRegistrantOfTheKeyUnderAnotherKindIsNoDesignerOfRecord() public {
+        _settleAndRecord(DESIGN, 51);
+        address other = address(0x07E);
+        vm.prank(other);
+        members.register("ipfs://other");
+        vm.prank(other);
+        designs.register(keccak256("figaro:clause"), DESIGN, "ipfs://the-same-bytes-as-a-clause");
+        vm.warp(GENESIS + PERIOD);
+        vm.prank(other);
+        vm.expectRevert(abi.encodeWithSelector(RpgfMinter.NotDesignerOfRecord.selector, DESIGN, other));
+        minter.claim(0, _one(DESIGN));
+    }
+
+    /// @dev Lists `LONG_DESIGN` under the process design kind with a content
+    ///      address of `uriLength` bytes, seasons it, counts one use of it,
+    ///      closes the period and claims. Returns the gas of the count and of
+    ///      the claim, each measured around the one call. Called externally,
+    ///      so each run starts in a frame of its own with empty memory: the
+    ///      measured calls pay their caller's memory expansion, which would
+    ///      otherwise carry over from the run before.
+    function countAndClaimGas(uint256 uriLength) external returns (uint256 countGas, uint256 claimGas) {
+        // Built in a frame of its own too, so the address's bytes never
+        // enlarge this frame's memory.
+        this.registerLongDesign(uriLength);
+        vm.warp(block.timestamp + SEASONING);
+        (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _settle(LONG_DESIGN, 60);
+
+        uint256 before = gasleft();
+        counter.recordUse(c, AGR, LONG_DESIGN, proof);
+        countGas = before - gasleft();
+        assertEq(counter.tallyOf(LONG_DESIGN, 0), 1, "the use is counted");
+
+        vm.warp(GENESIS + PERIOD);
+        vm.prank(designer);
+        before = gasleft();
+        minter.claim(0, _one(LONG_DESIGN));
+        claimGas = before - gasleft();
+        assertGt(florin.balanceOf(designer), 0, "the claim pays");
+    }
+
+    bytes32 constant LONG_DESIGN = keccak256("a process design listed with a long content address");
+
+    /// @dev Lists `LONG_DESIGN` as `designer`, with a content address of
+    ///      `uriLength` bytes.
+    function registerLongDesign(uint256 uriLength) external {
+        bytes memory uri = new bytes(uriLength);
+        for (uint256 i = 0; i < uriLength; i++) {
+            uri[i] = "a";
+        }
+        vm.prank(designer);
+        designs.register(PROCESS_DESIGN_KIND, LONG_DESIGN, string(uri));
+    }
+
+    /// The length of the content address a registrant lists does not change
+    /// the gas of a count or of a claim: the counter and the minter read the
+    /// entry's registrant, time and withdrawn flag, never its address. Each
+    /// run starts from the same state and differs only in the address's
+    /// length, so the storage slots each call touches are the same in number
+    /// and in warmth, and the figures are equal to the unit.
+    function test_theContentAddressLengthDoesNotChangeTheGasOfACountOrAClaim() public {
+        uint256 start = vm.snapshotState();
+        (uint256 shortCount, uint256 shortClaim) = this.countAndClaimGas(16);
+        vm.revertToState(start);
+        (uint256 longCount, uint256 longClaim) = this.countAndClaimGas(8192);
+        assertEq(longCount, shortCount, "a count costs the same whatever the address's length");
+        assertEq(longClaim, shortClaim, "a claim costs the same whatever the address's length");
     }
 
     function test_aProvenanceLeafMustNameTheProcessDesignClaimed() public {
@@ -274,10 +381,10 @@ contract RpgfIntegrationTest is Test {
             _call(
                 address(designs),
                 0,
-                abi.encodeCall(ProcessRegistry.registerProcess, (TREASURY_DESIGN, "ipfs://treasury-design"))
+                abi.encodeCall(KeyRegistry.register, (PROCESS_DESIGN_KIND, TREASURY_DESIGN, "ipfs://treasury-design"))
             )
         );
-        (address registeredBy,,,) = designs.bindings(TREASURY_DESIGN);
+        (address registeredBy,,,) = designs.bindings(PROCESS_DESIGN_KIND, TREASURY_DESIGN);
         assertEq(registeredBy, address(treasury), "the treasury wallet registered the process design");
 
         vm.warp(STAKED_AT + SEASONING);
@@ -335,8 +442,8 @@ contract RpgfIntegrationTest is Test {
             TreasuryWalletStandIn.Call(address(members), 0, abi.encodeCall(MembersRegistry.requestWithdrawal, ()));
         _execute(treasury, calls);
 
-        assertEq(florin.balanceOf(address(treasury)), T0, "the sole scorer takes the period's allocation");
-        assertEq(minter.minted(0), T0);
+        assertEq(florin.balanceOf(address(treasury)), FIRST, "the sole counted design takes the period's release");
+        assertEq(minter.minted(0), FIRST);
         assertFalse(members.registered(address(treasury)), "no live membership after the transaction");
         assertEq(members.pendingDeposit(address(treasury)), STAKE);
         uint256 releaseAt = block.timestamp + COOLDOWN;

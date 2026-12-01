@@ -11,7 +11,7 @@
  * not a login).
  *
  * On valid + registered: pin the RAW spec (incl. `block`) to IPFS and anchor it
- * on `ClauseRegistry.registerClause`, then hold a receipt naming the registered
+ * on the list of keys' `register`, then hold a receipt naming the registered
  * id with a link to the live `/clauses` inventory where it now appears.
  */
 
@@ -89,7 +89,7 @@ export function RegisterClauseForm() {
                 headingClassName="text-base font-semibold text-ink-heading"
                 prose={
                     <>
-                        <code data-testid="receipt-clause-id">{receipt.clauseId}</code> (version {receipt.version}) is now anchored on the <code>ClauseRegistry</code>. It appears in the live{" "}
+                        <code data-testid="receipt-clause-id">{receipt.clauseId}</code> (version {receipt.version}) is now anchored on the list of keys under the clause kind. It appears in the live{" "}
                         <Link href="/clauses" className="underline">clauses inventory</Link>{" "}
                         grouped by its <code>block.design.article</code>.
                     </>

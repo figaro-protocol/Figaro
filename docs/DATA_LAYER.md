@@ -12,7 +12,7 @@ sell it on their own terms.
 
 This document states the seam and why it falls where it does. It does not enumerate
 graphs. A graph is something a reader DERIVES from the data it can reach, so what
-can be drawn changes as the clause registry changes; a reader composing a clause
+can be drawn changes as the list of keys' clause entries changes; a reader composing a clause
 family this document never named draws its view the same way as any other. How an
 agent performs that reading is `AI_AGENT_COORDINATION.md`.
 
@@ -137,26 +137,26 @@ loses, moves or retypes a field and this table does not move with it.
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`sdk/src/derive/overlay.ts:112`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:99`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`sdk/src/derive/overlay.ts:133`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:113`) | A small number |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`frontend/lib/data/graphCorpus.ts:304`) and checks the bytes against it (`sdk/src/anchored.ts:191`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
-| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`prover/sequencer/src/rebuild.rs:91`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`sdk/src/rpgf/index.ts:461`) | A counter |
+| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`prover/sequencer/src/rebuild.rs:91`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`sdk/src/rpgf/index.ts:421`) | A counter |
 | `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`prover/sequencer/src/rebuild.rs:105`) | A time in seconds |
-| `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`sdk/src/rpgf/index.ts:462`) | A period number |
-| `FigaroBatchVerifier` | `BatchOperations` | 3 | `provenanceLeaf` | `bytes32` | The same SDK reader returns it beside the period (`sdk/src/rpgf/index.ts:463`) | A fixed key, the same for every batch |
-| `FigaroBatchVerifier` | `BatchOperations` | 4 | `operations` | `bytes` | The same relay decodes and replays them (`prover/sequencer/src/rebuild.rs:103`); the same SDK reader reads each usage claim whole from them (`sdk/src/operationStream.ts:112`, called at `sdk/src/rpgf/index.ts:478`) | Every commitment field, signature and fingerprint of the batch; no clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
+| `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`sdk/src/rpgf/index.ts:422`) | A period number |
+| `FigaroBatchVerifier` | `BatchOperations` | 3 | `provenanceLeaf` | `bytes32` | The same SDK reader returns it beside the period (`sdk/src/rpgf/index.ts:423`) | A fixed key, the same for every batch |
+| `FigaroBatchVerifier` | `BatchOperations` | 4 | `operations` | `bytes` | The same relay decodes and replays them (`prover/sequencer/src/rebuild.rs:103`); the same SDK reader reads each usage claim whole from them (`sdk/src/operationStream.ts:112`, called at `sdk/src/rpgf/index.ts:438`) | Every commitment field, signature and fingerprint of the batch; no clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
 | `FigaroBatchVerifier` | `BatchSettled` | 0 | `batchId` | `uint64 indexed` | A party waiting on its batched resolution (`sdk/src/relay/index.ts:167`); a rebuilding relay (`prover/sequencer/src/rebuild.rs:91`) | A counter |
 | `FigaroBatchVerifier` | `BatchSettled` | 1 | `prevStateRoot` | `bytes32 indexed` | A rebuilding relay checks the chain of roots (`prover/sequencer/src/rebuild.rs:94`) | A fingerprint: a state root |
 | `FigaroBatchVerifier` | `BatchSettled` | 2 | `newStateRoot` | `bytes32 indexed` | The same relay (`prover/sequencer/src/rebuild.rs:110`) | A fingerprint: a state root |
 | `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | no reader found. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`src/core/verifier/FigaroBatchVerifier.sol:490`) | A count |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses`, `sdk/src/rpgf/index.ts:471`); the Sepolia monitor (`scripts/monitor-sepolia.mjs:145`) | A counter |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`sdk/src/rpgf/index.ts:458`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs:149`) | The counter's revert data |
+| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses`, `sdk/src/rpgf/index.ts:398`); the Sepolia monitor (`scripts/monitor-sepolia.mjs:145`) | A counter |
+| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`sdk/src/rpgf/index.ts:419`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs:149`) | The counter's revert data |
 | `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`sdk/src/derive/attribution.ts:81`); the data explorer's graph reads it (`frontend/lib/data/graphCorpus.ts:239`) | A fingerprint |
 | `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`sdk/src/derive/attribution.ts:81`, `frontend/lib/data/graphCorpus.ts:239`) | A fingerprint: the process design the first order's provenance leaf names |
-| `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`sdk/src/rpgf/index.ts:161`) | A fingerprint: a `processDesignHash` |
-| `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`sdk/src/rpgf/index.ts:166`) | A period number |
-| `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each process once and each seller of it once (`sdk/src/rpgf/index.ts:162`) | A fingerprint |
-| `UsageCounter` | `UsageRecorded` | 3 | `seller` | `address` | The same accrual counts distinct sellers (`sdk/src/rpgf/index.ts:163`) | The wallet's address |
-| `UsageCounter` | `UsageRecorded` | 4 | `c` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:342`); the accrual counts it again from the events. It answers a stranger's question: how many processes has this process design counted in the period, after this count? A reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:575`) | A count |
-| `UsageCounter` | `UsageRecorded` | 5 | `d` | `uint64` | no reader found: decoded (`sdk/src/rpgf/index.ts:343`); the accrual counts it again from the events. It answers a stranger's question: how many distinct live, seasoned sellers has this process design counted in the period, after this count? (`src/rewards/UsageCounter.sol:575`) | A count |
-| `UsageCounter` | `UsageRecorded` | 6 | `score` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:344`); the accrual computes it again from the events. It answers a stranger's question: what is this process design's score in the period after this count? A designer reads its standing from its latest event alone (`src/rewards/UsageCounter.sol:575`) | A score |
+| `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`sdk/src/rpgf/index.ts:103`) | A fingerprint: a `processDesignHash` |
+| `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`sdk/src/rpgf/index.ts:108`) | A period number |
+| `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each seller of a process once, and keeps the process in one period (`sdk/src/rpgf/index.ts:104`) | A fingerprint |
+| `UsageCounter` | `UsageRecorded` | 3 | `seller` | `address` | The same accrual counts each seller of a process once (`sdk/src/rpgf/index.ts:105`) | The wallet's address |
+| `UsageCounter` | `UsageRecorded` | 4 | `tally` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:252`); the accrual counts it again from the events. It answers a stranger's question: how many (process, seller) pairs has this process design counted in the period, after this count? A designer reads its standing from its latest event alone, and a reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:530`) | A count |
+
+`UsageRecorded` carries one running figure, the tally; the counter keeps no score.
 
 ## The sealed side is the owner's asset
 
@@ -403,7 +403,7 @@ benchmark reasoning but fails one of the three is wrong here.
 This section is load-bearing: it explains why the geo/coordination clauses exist and
 get written, when the reward is **no more for them than for any other term.**
 The reward is UNIFORM (contract surface: `CONTRACTS.md` § "Designer rewards"): only a
-process design earns, and its score is its **real usage alone** — `icbrt(c·d²·1e18)` — with
+process design earns, and its tally is its **real usage alone** — one count for each seller of each resolved process naming it — with
 **no tag, no category, no weight multiplier.** A clause earns nothing from the designers'
 reserve. Neutrality is achieved by the **stake, not by weighting.**
 
@@ -500,7 +500,7 @@ seasoning time (`UsageCounter` reads `MembersRegistry.liveSince`, else `SellerNo
 designer is rewarded only while it is itself a live member (`RpgfMinter.claim` reads
 `MembersRegistry.registered` on the claimant, else `NotLiveMember`) and while the process
 design's registration stake is un-withdrawn (`RpgfMinter._isDesigner` requires
-`bindings.depositWithdrawn == false`); withdraw and you forfeit future rewards.
+`standing(..).depositWithdrawn == false`); withdraw and you forfeit future rewards.
 The ETH stake is a **value loop**: every process pays its gas in the base chain's own
 currency, the stake rises and falls with demand for that chain, and it stays
 reclaimable by the wallet that placed it. That is why every registry stakes in ETH: **florin is the Schelling-point
@@ -511,21 +511,21 @@ mechanism — the stake — rather than being traded off against a non-flat weig
 **What the stake does and does not do — state it this way, never stronger.** The stake
 ALIGNS the honest majority; it does not DETER a determined Sybil, and the mechanism is
 not "non-farmable". Appreciation accrues to anyone who stakes, a free-rider included.
-What actually bounds farming: the score's dominant term counts
-DISTINCT LIVE, SEASONED SELLERS, so n units of breadth cost n stakes, each held for the
-seasoning time before it counts — linear, with no wallet-splitting leverage; a resolved
-process is one use of one process design, so a registered key multiplies nothing; the
-minimum-support floor (`minSellers = 3`) keeps everything one actor can fabricate alone off
-the scoreboard; the withdrawal cooldown makes each stake serve at most P/T identities per
-period; the automatic EIP-1559 per-trade base-fee burn is the one non-recoverable per-trade
-cost, scaling with fabricated volume and accruing to every base-currency holder; and each
-period mints at most a ceiling per unit of score, a ceiling that falls to the rate a period
-realized and never rises, so a farmer adds supply at a bounded rate instead of taking a
-thin period's whole budget, and what a period does not allocate rolls into the next under
-a maximum release (`DESIGN_DECISIONS.md` § 48). The rent-dissipation bound on the cost of
-fabricated score, and the stake and cooldown derived from it, is published as §7 of
-`/papers/substrate-broadening-rpgf`; it is checkable at each period when both terms are
-observable. The florin has no protocol-set price, so the bound is stated per unit of
+What bounds farming, and what does not: every count's seller holds a LIVE, SEASONED
+member stake, but one seller may be counted in many processes, so a stake prices an
+identity, never a count. Each seller of a process counts once and a process is
+attributed to one process design, so a registered key multiplies nothing. The withdrawal
+cooldown makes each stake serve at most P/T identities per period. Every count costs its
+submitter gas that is never returned, and the automatic EIP-1559 base-fee burn is the one
+non-recoverable per-trade cost, scaling with fabricated volume and accruing to every
+base-currency holder. A period's release is a fixed fraction of the reserve left and
+reads no amount of use, so fabricated counts take a share of a release and never enlarge
+it (`DESIGN_DECISIONS.md` § 48). No formula tells real use from fabricated use; the answer
+to farming is that every count is public.
+
+The rent-dissipation bound published as §7 of `/papers/substrate-broadening-rpgf` was
+derived for the cube-root score with a floor of distinct sellers, which the counter no
+longer has; it is not restated here for the tally. The florin has no protocol-set price, so the bound is stated per unit of
 attacker capital, never as a profit threshold.
 `RELEASE_READINESS.md` Task 3 carries the parameter values.
 

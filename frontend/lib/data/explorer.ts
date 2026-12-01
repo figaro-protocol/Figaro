@@ -188,7 +188,7 @@ function medianGap(blocks: readonly number[]): number | null {
  * Project the SDK's market-shape answer into display rows.
  *
  * `nameOf` resolves an attribution key to a registered assembly's name (the
- * `ProcessRegistry` read the page already does); returning undefined leaves
+ * the list of keys (process design kind) read the page already does); returning undefined leaves
  * the row named by its key alone.
  */
 export function marketRows(shape: MarketShape, nameOf: (key: string) => string | undefined): MarketRow[] {

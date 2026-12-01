@@ -6,7 +6,7 @@
  * the list's place says so and reads nothing.
  *
  * Reads from `useRegisteredClausesByWallet(subject)` which filters the
- * `ClauseRegistered` event log by registeredBy. For most wallets the list is
+ * `Registered` event log by registeredBy. For most wallets the list is
  * empty; the empty state points at `/clauses/register` (the clause authoring
  * surface — paste a spec and register it) and at the marketing /clauses page
  * so users can see what clauses exist protocol-wide. For the deployer wallet
@@ -49,7 +49,7 @@ function ClausesOf({ subject, signer }: ListedAddress) {
                     <Link href="/clauses/register" className="underline">
                         Register a clause
                     </Link>{" "}
-                    — paste a spec and anchor it on the <code>ClauseRegistry</code> — or browse the{" "}
+                    — paste a spec and anchor it on the list of keys under the clause kind — or browse the{" "}
                     <Link href="/clauses" className="underline">
                         protocol-tier clauses
                     </Link>{" "}

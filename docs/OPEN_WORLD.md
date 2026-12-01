@@ -29,8 +29,8 @@ prohibition-only frame leaves a vacuum the base model fills with its default.
    by the maintainers' pre-commit guard battery).
 
 2. **The SET is the live registry, read at runtime.** Clauses/sellers/assemblies
-   are an UNBOUNDED set defined by the network — read from ClauseRegistry /
-   AgreementRegistry / MembersRegistry / ProcessRegistry via the indexer, fetched chain→IPFS; code
+   are an UNBOUNDED set defined by the network — read from the list of keys under the clause kind /
+   the list of keys' agreement entries / MembersRegistry / the list of keys' process design entries via the indexer, fetched chain→IPFS; code
    operates on the spec it fetched, never on identity. *Test:* would this still hold
    if a never-seen clause dropped into the registry now? *Tell:* naming a fixed clause
    count ("the 17 clauses"), a fixed list treated as the world, or citing a fixture /
@@ -184,9 +184,9 @@ every composition.
   (Kleros/Klima/Toucan are builders composing through the boundary), never its
   shipped-depth.
 
-- **Each registry family gets its own anchor** (clauses → ClauseRegistry; agreements →
-  AgreementRegistry; assemblies → ProcessRegistry; members → MembersRegistry) — parallel,
-  never nested. Arrows point one way, off-chain: assemblies use agreements; agreements use
+- **Two registries, and each family its own kind** — the list of keys (`KeyRegistry`) holds clauses, agreements and process designs, each entry found by its kind and its key together (`CLAUSE_KIND`, `AGREEMENT_KIND`, `PROCESS_DESIGN_KIND`; the kind is an open namespace, so another builder lists under kinds of its own);
+  members → MembersRegistry — parallel, never nested, and no entry of one kind reads or names another's.
+  Arrows point one way, off-chain: assemblies use agreements; agreements use
   clauses; neither knows what uses it. An assembly's `processDesignHash` is a merkle root
   over its agreements' `agreementHash`s, so membership is proved against the root, never
   looked up in another registry. (This is the
@@ -320,12 +320,12 @@ metadata — not through bespoke app forks.)
 ### Composition units
 
 - **Registered agreement** — the design of an agreement: a merkle tree of clauses, one
-  leaf per composed clause with the designer's fills, value-free: the reusable unit an assembly is composed from, anchored on-chain via
-  `src/registries/AgreementRegistry.sol` under its `agreementHash`.
+  leaf per composed clause with the designer's fills, value-free: the reusable unit an assembly is composed from, anchored on-chain in
+  the list of keys (`src/registries/KeyRegistry.sol`) under the agreement kind and its `agreementHash`.
 - **Assembly** — the structural declaration (roles, mechanisms, view definitions, module
   placement, narrative defaults): ordered agreements of registered agreements plus the
-  assembly-scoped terms. Composed in `frontend/lib/designer/`, anchored on-chain via
-  `src/registries/ProcessRegistry.sol` under the merkle root over its agreements.
+  assembly-scoped terms. Composed in `frontend/lib/designer/`, anchored on-chain in
+  the list of keys (`src/registries/KeyRegistry.sol`) under the process design kind and the merkle root over its agreements.
 - **Mechanism package** — the reusable unit the runtime composes: contract bindings/writes,
   semantic adapters, capability mappings, default inspector/action modules, guarantee +
   risk copy.

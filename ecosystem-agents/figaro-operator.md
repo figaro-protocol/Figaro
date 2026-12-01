@@ -219,7 +219,7 @@ const result = await originateProcess(buyerWallet, publicClient, addresses, {
 **4. Write the transaction particulars — ROUTED BY DECLARED FIELD, never by clause name.**
 A published assembly arrives value-free and is passed HYDRATED (`HydratedProcessDesign {
 assembly, agreements }`): each agreement names a registered agreement by `agreementHash`, and
-you hydrate it from its `AgreementRegistry` binding with `anchorRegisteredAgreement(raw,
+you hydrate it from its agreement registry binding with `anchorRegisteredAgreement(raw,
 agreementHash)`, which returns the agreement only when its recomputed key matches —
 `null` (a failed fetch, parse or match) means the assembly is not offered, never a fallback.
 The designer composed the clause SELECTION and their own tailoring; the remaining required content fields are the BUYER's to fill at
@@ -362,7 +362,7 @@ README. Read the section; never reconstruct one from the ABI.
   leaves is a byproduct the owner can show anyone.
 - **Claiming what the owner's process designs earned** — `RpgfMinter.claim(periodId, designs)`
   for a CLOSED period, `designs` the `processDesignHash`es the wallet registered in
-  `ProcessRegistry`, their stakes not withdrawn. The wallet holds a live member stake
+  the list of keys' process design entries, their stakes not withdrawn. The wallet holds a live member stake
   (`NotLiveMember` otherwise). Each process design is rewarded once per period, so they may go
   in one call or several, and one already claimed counts zero; a duplicate in one list, or a
   process design the wallet did not register, reverts. `claimable(periodId, account, designs)`
@@ -371,8 +371,8 @@ README. Read the section; never reconstruct one from the ABI.
 ## Reclaiming a registration stake — apply the K4 withdraw gate yourself
 
 If the owner registered a clause, an agreement or an assembly, its stake comes back with one call
-(`ClauseRegistry.withdrawDeposit(clauseKey)` / `AgreementRegistry.withdrawDeposit(agreementHash)` /
-`ProcessRegistry.withdrawDeposit(processDesignHash)`)
+(the list of keys' `withdrawDeposit(kind, key)`, with `CLAUSE_KIND`, `AGREEMENT_KIND` or
+`PROCESS_DESIGN_KIND`)
 — which **de-surfaces the entry for new compositions while the binding stays permanent**,
 because orders already committed against it still resolve. For a process design, from this
 call its uses stop counting toward designer rewards, and every closed period of it not yet
@@ -518,7 +518,7 @@ Confirm the rest on chain the same way, with `BATCH_VERIFIER_ABI` from
 Exactly one thing crosses the seam: the uses behind designer rewards, carried by the proof
 into `UsageCounter.applyBatchAccrual` and counted into the same tally a direct call feeds — a
 use is a use whichever way its process reached the chain. So if the owner asks what their
-process designs earned, read `scoreOf(processDesignHash, period)`, the one tally's score; if you
+process designs earned, read `tallyOf(processDesignHash, period)`, the one tally, over `totalTallyIn(period)`; if you
 mirror the events off-chain, fold `ProcessAttributed` and `UsageRecorded`, which both routes
 emit.
 
@@ -576,7 +576,7 @@ not that your submission was rejected — retry after the next batch. `413` is t
 (1 MiB default) and `422` a body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
 with `seq.process(processId)` for the published data, and verify from chain what the owner
-acts on — the ERC-20 transfers, `BatchSettled` on the verifier, and `scoreOf` for the usage
+acts on — the ERC-20 transfers, `BatchSettled` on the verifier, and `tallyOf` for the usage
 leg. If the owner has not configured a URL, the direct path is the whole answer — say that
 rather than invent an endpoint.
 

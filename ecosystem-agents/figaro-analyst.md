@@ -194,7 +194,7 @@ const valueFlow  = projectValueFlow(resolution, swapLegs, pins);
 ```
 
 `extractOverlays` takes `{ event, content }` pairs — the content from step 2, `null` where
-you could not recover it — and a `SpecSource` you built from ClauseRegistry → IPFS (the
+you could not recover it — and a `SpecSource` you built from the list of keys under the clause kind → IPFS (the
 same ~15 lines as `figaro-operator` § "Originating a process", step 1). An entry whose
 spec will not resolve, or whose bytes will not decode against it, degrades to
 **fingerprint-only**: the anchor stands, the substance is absent, and nothing is invented

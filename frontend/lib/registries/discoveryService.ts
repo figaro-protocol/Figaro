@@ -63,7 +63,7 @@ async function fetchSellerAsCatalog(
     // (it extends the discover rule): the
     // contracts are permissionless — anyone can anchor any profile shape —
     // but this frontend surfaces only members whose profile binds ≥1 assembly
-    // anchored in the ProcessRegistry (the registry is the authority, the
+    // anchored in the list of keys under the process design kind (the registry is the authority, the
     // profile an assertion). No anchored binding ⇒ absence, on /discover,
     // /s, and checkout alike.
     const hasAnchoredBinding = (profile.processBindings ?? [])
@@ -86,7 +86,7 @@ async function fetchSellerAsCatalog(
 
 export interface DiscoveryService {
     isRegistryConfigured(): boolean;
-    /** `publishedHashes` = the ProcessRegistry's anchored composition
+    /** `publishedHashes` = the list of keys' anchored composition
      *  hashes, lowercased; the surfacing rule drops members without ≥1
      *  anchored binding (applied evenly across every projection). */
     listCatalogs(client: PublicClient, chainId: number, publishedHashes: ReadonlySet<string>): Promise<DiscoveryResult>;

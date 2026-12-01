@@ -28,15 +28,15 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         membersMock.mockReturnValue({ read: { status: "present", value: [member(), member(true)] } });
     });
 
-    it("clauses: derives the count off live registrations, and its scaffolding names ClauseRegistry / ClauseRegistered", () => {
+    it("clauses: derives the count off live registrations, and its scaffolding names the list of keys (clause kind) and its Registered event", () => {
         render(<RegistryCountLink family="clauses" />);
         // stake-withdrawn registrations are de-surfaced, so 3 events → 2 counted.
         expect(screen.getByTestId("registry-count-clauses").textContent).toContain("2 clauses are registered");
         const body = document.body.textContent ?? "";
         expect(body).toContain("There is no static roster of clauses");
         expect(body).toContain("derived, never stored");
-        expect(body).toContain("ClauseRegistry");
-        expect(body).toContain("ClauseRegistered");
+        expect(body).toContain("the list of keys (clause kind)");
+        expect(body).toContain("Registered");
         expect(body).toContain("reconstructDiscovery()");
     });
 
@@ -56,8 +56,9 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         expect(screen.getByTestId("registry-count-assemblies").textContent).toContain("1 assembly is registered");
         const body = document.body.textContent ?? "";
         expect(body).toContain("There is no static roster of assemblies");
-        expect(body).toContain("ProcessRegistered");
-        expect(body).not.toContain("ClauseRegistry");
+        expect(body).toContain("Registered");
+        expect(body).toContain("the list of keys (process design kind)");
+        expect(body).not.toContain("the list of keys (clause kind)");
         const hrefs = Array.from(document.querySelectorAll("a")).map((a) => a.getAttribute("href"));
         expect(hrefs).toContain("https://github.com/figaro-protocol/Figaro/tree/main/assemblies");
     });

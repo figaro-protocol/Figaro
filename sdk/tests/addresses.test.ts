@@ -18,23 +18,25 @@ const SEPOLIA = JSON.parse(readFileSync(path.resolve(__dirname, "../../deploymen
  *  the SDK addresses. */
 const VOCABULARY: Record<string, string> = {
     figaroCore: "core", tokenAddress: "token", attestationCoordinator: "attestationCoordinator",
-    clauseRegistry: "clauseRegistry", membersRegistry: "membersRegistry", processRegistry: "processRegistry",
-    agreementRegistry: "agreementRegistry", batchVerifier: "batchVerifier", usageCounter: "usageCounter",
+    keyRegistry: "keyRegistry", membersRegistry: "membersRegistry",
+    batchVerifier: "batchVerifier", usageCounter: "usageCounter",
     rpgfMinter: "rpgfMinter", permit2: "permit2", swapRouter: "swapRouter",
     witnessSwapAndCommitCoordinator: "witnessSwapAndCommitCoordinator", multisender: "multisender", daoTreasury: "daoTreasury",
 };
 /** The record's keys that name no address the SDK maps. */
 const NOT_ADDRESSES = ["chainId", "florinToken", "programVKey", "swapQuoter", "deploymentBlock", "rpcUrl"];
+/** The live Sepolia record was written by a deployment made before the one
+ *  list of keys: it names three registries the SDK no longer maps, and its
+ *  next deploy writes `keyRegistry` in their place. */
+const BEFORE_THE_ONE_LIST = ["clauseRegistry", "processRegistry", "agreementRegistry"];
 
 const RECORD = {
     chainId: 31337,
     figaroCore: "0x1b788bD14e2798479f5d984B8B7f9Dd653720Bc7",
     tokenAddress: "0x2C2a169Fb5aD5364205FE77DbbcFA24744c200b2",
     attestationCoordinator: "0xc66312DDc3CFe8e224C1904d05170226D650F159",
-    clauseRegistry: "0x33599bF469bE8cB082919a22b6efFC46bD00F0Ba",
+    keyRegistry: "0x33599bF469bE8cB082919a22b6efFC46bD00F0Ba",
     membersRegistry: "0x6FbDc4b41Bc30713F08A4c82350e203934E97D3e",
-    processRegistry: "0x5dd25cb04a82590B4f5221eD489399DA02b37Eb2",
-    agreementRegistry: "0x7a2088a1bFc9d81c55368AE168C2C02570cB814F",
     permit2: "0x09D3bbF6fF8DC6567a9eCD92F6f38AB88be8070d",
     florinToken: "0xE62860dC192eB92f0b270aA8E46E17731c0Ad56e",
     swapRouter: "0x8F52DD8ACfAB2d9696F0FE6a51D99abd4443eC1B",
@@ -49,7 +51,7 @@ const RECORD = {
 describe("addressesFromDeploymentRecord — the real Sepolia record", () => {
     it("every key of deployments/11155111.json is mapped or named as no SDK address", () => {
         for (const key of Object.keys(SEPOLIA)) {
-            expect(key in VOCABULARY || NOT_ADDRESSES.includes(key), `deployments/11155111.json: ${key}`).toBe(true);
+            expect(key in VOCABULARY || NOT_ADDRESSES.includes(key) || BEFORE_THE_ONE_LIST.includes(key), `deployments/11155111.json: ${key}`).toBe(true);
         }
     });
 
@@ -73,10 +75,8 @@ describe("addressesFromDeploymentRecord", () => {
             core: RECORD.figaroCore,
             token: RECORD.tokenAddress,
             attestationCoordinator: RECORD.attestationCoordinator,
-            clauseRegistry: RECORD.clauseRegistry,
+            keyRegistry: RECORD.keyRegistry,
             membersRegistry: RECORD.membersRegistry,
-            processRegistry: RECORD.processRegistry,
-            agreementRegistry: RECORD.agreementRegistry,
             permit2: RECORD.permit2,
             swapRouter: RECORD.swapRouter,
             witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator,
@@ -95,7 +95,7 @@ describe("addressesFromDeploymentRecord", () => {
         const addresses = addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore });
         expect(addresses).toEqual({ core: RECORD.figaroCore });
         expect("token" in addresses).toBe(false);
-        expect("agreementRegistry" in addresses).toBe(false);
+        expect("keyRegistry" in addresses).toBe(false);
         expect("batchVerifier" in addresses).toBe(false);
         expect("usageCounter" in addresses).toBe(false);
         expect("rpgfMinter" in addresses).toBe(false);
@@ -107,8 +107,8 @@ describe("addressesFromDeploymentRecord", () => {
     });
 
     it("passes through each optional deployment-record key present, one at a time", () => {
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, agreementRegistry: RECORD.agreementRegistry }))
-            .toEqual({ core: RECORD.figaroCore, agreementRegistry: RECORD.agreementRegistry });
+        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, keyRegistry: RECORD.keyRegistry }))
+            .toEqual({ core: RECORD.figaroCore, keyRegistry: RECORD.keyRegistry });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, batchVerifier: RECORD.batchVerifier }))
             .toEqual({ core: RECORD.figaroCore, batchVerifier: RECORD.batchVerifier });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, usageCounter: RECORD.usageCounter }))

@@ -84,6 +84,7 @@ describe("a failed network read is `absent` in every shared reader", () => {
     it("R1 registry event scan: a failed scan is absent, never `[]`", async () => {
         const useScan = createRegistryEventScan<{ id: string }>({
             getRegistry: () => "0x3333333333333333333333333333333333333333",
+            kind: `0x${"ab".repeat(32)}`,
             abi: [] as Abi,
             registeredEventName: "Registered",
             withdrawnEventName: "Withdrawn",

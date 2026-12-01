@@ -4,7 +4,7 @@ import { ToolsHeader } from "@/components/shared/ToolsHeader";
 import { Footer } from "@/components/shared/Footer";
 
 // Statically exported (`output: 'export'`) — same as the (app) and
-// (marketing) tiers. The designer reads live network state (ClauseRegistry →
+// (marketing) tiers. The designer reads live network state (the list of keys (clause kind) →
 // IPFS) client-side after mount; the prerendered HTML is only the shell.
 // Security headers + CSP live at the hosting/CDN layer (a static export runs
 // no middleware).

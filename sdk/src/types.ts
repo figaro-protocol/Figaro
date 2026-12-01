@@ -174,7 +174,7 @@ export interface AttestationEvent {
 // is order-dependent within a block (see DiscoveryGraph), unlike the core
 // process events whose block-ordering suffices.
 
-/** ClauseRegistry `ClauseRegistered`. `clauseKey` is the clause's identity,
+/** The list of keys' `Registered`. `clauseKey` is the clause's identity,
  *  `keccak256` of the canonical spec without `block` (`computeClauseKey`). */
 export interface ClauseRegisteredEvent {
     clauseKey: Hex;
@@ -186,7 +186,7 @@ export interface ClauseRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** ClauseRegistry `DepositWithdrawn`, keyed by the same clause key. */
+/** The list of keys' `DepositWithdrawn`, keyed by the same clause key. */
 export interface ClauseWithdrawnEvent {
     clauseKey: Hex;
     registeredBy: Address;
@@ -218,8 +218,9 @@ export interface MemberWithdrawalRequestedEvent {
     logIndex: number;
 }
 
-/** ProcessRegistry `ProcessRegistered`. Identity IS `processDesignHash`; the
- *  human slug is derived off-chain (ProcessRegistry.sol:16-21). */
+/** The list of keys' `Registered`. Identity IS
+ *  `processDesignHash`; the human slug is derived off-chain
+ *  (`deriveProcessDesignSlug`). */
 export interface ProcessRegisteredEvent {
     processDesignHash: Hex;
     registeredBy: Address;
@@ -230,7 +231,7 @@ export interface ProcessRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** ProcessRegistry `DepositWithdrawn` — keyed by `processDesignHash` directly. */
+/** The list of keys' `DepositWithdrawn` — keyed by `processDesignHash` directly. */
 export interface ProcessWithdrawnEvent {
     processDesignHash: Hex;
     registeredBy: Address;
@@ -238,7 +239,7 @@ export interface ProcessWithdrawnEvent {
     logIndex: number;
 }
 
-/** AgreementRegistry `AgreementRegistered`. Identity IS `agreementHash`
+/** The list of keys' `Registered`. Identity IS `agreementHash`
  *  (`agreementHashOf`, the merkle root over the clauses composed for one
  *  agreement). */
 export interface AgreementRegisteredEvent {
@@ -251,7 +252,7 @@ export interface AgreementRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** AgreementRegistry `DepositWithdrawn` — keyed by `agreementHash` directly. */
+/** The list of keys' `DepositWithdrawn` — keyed by `agreementHash` directly. */
 export interface AgreementWithdrawnEvent {
     agreementHash: Hex;
     registeredBy: Address;
@@ -295,7 +296,7 @@ export interface AgreementBinding {
     agreementHash: Hex;
     contentURI: string;
     registeredBy: Address;
-    /** The block the `AgreementRegistered` event landed in — the event
+    /** The block the `Registered` event landed in — the event
      *  carries no timestamp; `bindings(agreementHash).registeredAt` holds the
      *  chain time. */
     registeredAt: number;
@@ -332,10 +333,11 @@ export interface FigaroAddresses {
     core: Address;
     token?: Address;
     attestationCoordinator?: Address;
-    clauseRegistry?: Address;
+    /** KeyRegistry — the one list of keys: clauses, agreements and process
+     *  designs, each entry under its kind (`CLAUSE_KIND`, `AGREEMENT_KIND`,
+     *  `PROCESS_DESIGN_KIND`). */
+    keyRegistry?: Address;
     membersRegistry?: Address;
-    processRegistry?: Address;
-    agreementRegistry?: Address;
     /** FigaroBatchVerifier — the batch path: resolves a proven batch of commits, resolutions and attestations. */
     batchVerifier?: Address;
     /** UsageCounter — records verified clause, assembly and agreement usage per accrual period. */
@@ -367,8 +369,8 @@ export interface FigaroAddresses {
  *  `addressesFromDeploymentRecord` instead. This type is the full published
  *  record (mirrors `.deployments/*.json` and the `/spec` route-key table:
  *  FigaroCore, registries, and coordinators/routers/RPGF surface); core reads
- *  require only the six — `figaroCore`, `tokenAddress`, `attestationCoordinator`,
- *  `clauseRegistry`, `membersRegistry`, `processRegistry`. The rest are optional
+ *  require only the five — `figaroCore`, `tokenAddress`, `attestationCoordinator`,
+ *  `keyRegistry`, `membersRegistry`. The rest are optional
  *  and pass through only when present. */
 export interface FigaroDeploymentRecord {
     /** The chain the deployment is on. With `figaroCore` it is the
@@ -389,10 +391,8 @@ export interface FigaroDeploymentRecord {
     rpcUrl?: string;
     tokenAddress?: Address;
     attestationCoordinator?: Address;
-    clauseRegistry?: Address;
+    keyRegistry?: Address;
     membersRegistry?: Address;
-    processRegistry?: Address;
-    agreementRegistry?: Address;
     batchVerifier?: Address;
     usageCounter?: Address;
     rpgfMinter?: Address;
@@ -415,10 +415,8 @@ export function addressesFromDeploymentRecord(record: FigaroDeploymentRecord): F
         core: record.figaroCore,
         ...(record.tokenAddress ? { token: record.tokenAddress } : {}),
         ...(record.attestationCoordinator ? { attestationCoordinator: record.attestationCoordinator } : {}),
-        ...(record.clauseRegistry ? { clauseRegistry: record.clauseRegistry } : {}),
+        ...(record.keyRegistry ? { keyRegistry: record.keyRegistry } : {}),
         ...(record.membersRegistry ? { membersRegistry: record.membersRegistry } : {}),
-        ...(record.processRegistry ? { processRegistry: record.processRegistry } : {}),
-        ...(record.agreementRegistry ? { agreementRegistry: record.agreementRegistry } : {}),
         ...(record.batchVerifier ? { batchVerifier: record.batchVerifier } : {}),
         ...(record.usageCounter ? { usageCounter: record.usageCounter } : {}),
         ...(record.rpgfMinter ? { rpgfMinter: record.rpgfMinter } : {}),

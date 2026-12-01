@@ -32,13 +32,13 @@ export interface SyncResult {
     newCommits: number;
     /** Number of new OrderResolved events ingested. */
     newResolutions: number;
-    /** Number of new ClauseRegistered events ingested. */
+    /** Number of new registrations ingested from the list of keys under the clause kind. */
     newClauses: number;
     /** Number of new MemberRegistered/MemberProfileUpdated events ingested. */
     newMembers: number;
-    /** Number of new ProcessRegistered events ingested. */
+    /** Number of new registrations ingested from the list of keys under the process design kind. */
     newAssemblies: number;
-    /** Number of new AgreementRegistered events ingested. */
+    /** Number of new registrations ingested from the list of keys under the agreement kind. */
     newAgreements: number;
     /** Block number synced up to. */
     syncedToBlock: bigint;

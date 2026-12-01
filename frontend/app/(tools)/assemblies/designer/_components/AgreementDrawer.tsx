@@ -6,11 +6,11 @@
  * Three panels:
  *   - identity (Parties) — buyer / seller / topology position, read from the order
  *     + topology.
- *   - agreements — every LIVE registration on `AgreementRegistry`, read from
+ *   - agreements — every LIVE registration on the list of keys under the agreement kind, read from
  *     the chain, each labeled by its pinned document's name with its key
  *     shown: the designer binds one to this agreement as is (a reusable
  *     unit), or unbinds it.
- *   - registry — every clause registered on `ClauseRegistry`, read live from
+ *   - registry — every clause registered on the list of keys under the clause kind, read live from
  *     the chain, grouped by `groupClausesByArticle()` (the single clause
  *     classification, shared with the /clauses inventory — grouping + order
  *     come from the spec's `block.design.article`, never a hardcoded list), a
@@ -67,13 +67,13 @@ interface Props {
     /** Set one field named in a selected clause's `design.fills` (the only
      *  fields the drawer renders editors for). */
     onSetClauseField?: (clauseKey: string, field: string, value: unknown) => void;
-    /** The registered agreement this agreement binds (`AgreementRegistry`
+    /** The registered agreement this agreement binds (the list of keys (agreement kind)
      *  key), when it binds one. */
     boundAgreementHash?: `0x${string}`;
     /** Bind a registered agreement to this agreement, or unbind (`null`). */
     onBindAgreement?: (agreementHash: `0x${string}` | null) => void;
     /** Register this order's agreement on its own — pin, stake and
-     *  register it on `AgreementRegistry` now, without publishing an
+     *  register it on the list of keys under the agreement kind now, without publishing an
      *  assembly — and bind the agreement to the registered key. Resolves to
      *  the key; rejects with the reason the registration did not happen. */
     onRegisterAgreement?: () => Promise<`0x${string}`>;
@@ -378,7 +378,7 @@ export function AgreementDrawer({
 /**
  * The agreement-registry content of the drawer: the agreement's bound
  * agreement (its pinned document's name and its key), and every LIVE
- * registration on `AgreementRegistry` to bind as is — one row per
+ * registration on the list of keys under the agreement kind to bind as is — one row per
  * registration, labeled by its pinned document's name (the key alone while
  * the document is unread or unnamed). A withdrawn stake de-surfaces here; an
  * agreement already bound keeps reading whatever its stake.
@@ -453,7 +453,7 @@ function RegisteredAgreementsPanel({
                     <div className="space-y-2">
                         <p className="text-xs text-ink-body" data-testid="drawer-composed-agreement">
                             A new agreement, composed from the clauses on the registry tab. Publishing
-                            registers it on the <code className="font-mono">AgreementRegistry</code> first,
+                            registers it in the list of keys under the agreement kind first,
                             or register it now on its own: one stake, reusable in any assembly.
                         </p>
                         {!readOnly && onRegisterAgreement && (
@@ -492,7 +492,7 @@ function RegisteredAgreementsPanel({
                 <div>
                     <p className="text-xs text-ink-muted mb-2">
                         Or bind a registered agreement as is &mdash; read live from the on-chain{" "}
-                        <code className="font-mono">AgreementRegistry</code>.
+                        the list of keys (agreement kind).
                     </p>
                     {agreementsRead.status === "absent" ? null : liveAgreements === null ? (
                         <p className="text-xs text-ink-muted" data-testid="drawer-agreements-loading">
@@ -563,7 +563,7 @@ function ClauseRegistryPanel({
     onToggleClause,
     onSetClauseField,
 }: ClauseRegistryPanelProps) {
-    // The clause set is network state — read live from `ClauseRegistry.ClauseRegistered`,
+    // The clause set is network state — read live from the list of keys' `Registered`,
     // each spec fetched from its on-chain `contentURI` (chain → IPFS). `clauseSpecsVersion`
     // bumps as specs resolve so the grouping recomputes against the warm cache.
     // Surfacing derives from the live stake (K4): the drawer OFFERS clauses
@@ -607,7 +607,7 @@ function ClauseRegistryPanel({
                             <p className="text-xs text-ink-muted mb-3">
                                 Compose this order&rsquo;s terms. Check a clause to add it &mdash;
                                 the list is read live from the on-chain{" "}
-                                <code className="font-mono">ClauseRegistry</code>. Process clauses
+                                the list of keys (clause kind). Process clauses
                                 (like, Merchant, Courier) activate as a whole; their events are
                                 attested at runtime as the work happens for coordination.
                             </p>

@@ -126,9 +126,7 @@ vault_owners() {
 populate() { # <script> — the registries from the record, run from frontend/
   export RPC_URL
   export DEPLOYMENT_RECORD="$RECORD"   # a reference that pins an address of the deployment (deployTimeCurrency) reads it here
-  export NEXT_PUBLIC_CLAUSE_REGISTRY="$(rec clauseRegistry)"
-  export NEXT_PUBLIC_PROCESS_REGISTRY="$(rec processRegistry)"
-  export NEXT_PUBLIC_AGREEMENT_REGISTRY="$(rec agreementRegistry)"
+  export NEXT_PUBLIC_KEY_REGISTRY="$(rec keyRegistry)"
   export NEXT_PUBLIC_MEMBERS_REGISTRY="$(rec membersRegistry)"
   (cd "$REPO_ROOT/frontend" && node "scripts/$1")
 }
@@ -142,7 +140,7 @@ case "$STEP" in
     VAULT=$(plan --get wallet daoVault)
     CLAUSES=$(plan --get clauses-for daoVault)
     [ -n "$CLAUSES" ] || { echo "   the plan gives the vault no clause — nothing to fund"; exit 0; }
-    STAKE=$(cast call "$(rec clauseRegistry)" 'registrationDeposit()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')
+    STAKE=$(cast call "$(rec keyRegistry)" 'registrationDeposit()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')
     COUNT=$(echo "$CLAUSES" | tr ',' '\n' | grep -c .)
     WEI="${AMOUNT:+$(cast to-wei "$AMOUNT")}"
     WEI="${WEI:-$(( STAKE * COUNT ))}"
@@ -173,7 +171,9 @@ case "$STEP" in
     # founder run by the same plan, and this refuses to start before they stand.
     for ref in $(plan --get clauses-for daoVault | tr ',' ' '); do
       KEY=$(node -e "import('$REPO_ROOT/sdk/dist/discovery.js').then(({computeClauseKey})=>{const fs=require('fs');const d='$REPO_ROOT/clauses';for(const f of fs.readdirSync(d)){const s=JSON.parse(fs.readFileSync(d+'/'+f,'utf8'));if(s.clauseId+'@'+s.version==='$ref')console.log(computeClauseKey(s))}})")
-      if [ "$(cast call "$(rec clauseRegistry)" 'registered(bytes32)(bool)' "$KEY" --rpc-url "$RPC_URL")" != "true" ]; then
+      # bindings(kind, key): (registeredBy, registeredAt, depositWithdrawn, contentURI); a time of 0 is
+      # unregistered. The clause kind is keccak256("figaro:clause") (CLAUSE_KIND, sdk/src/abis.ts).
+      if [ "$(cast call "$(rec keyRegistry)" 'bindings(bytes32,bytes32)(address,uint64,bool,string)' "$(cast keccak figaro:clause)" "$KEY" --rpc-url "$RPC_URL" | sed -n 2p | awk '{print $1}')" = "0" ]; then
         echo "❌ $ref, which the plan gives the vault, is not registered yet: run vault-clauses first"; exit 1
       fi
     done

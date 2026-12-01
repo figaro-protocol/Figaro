@@ -53,8 +53,8 @@ and its leaf follows the clause-leaf convention,
 `keccak256(keccak256(key ‖ keccak256(content)))`, the same convention as a
 clause, whose leaf key is the clause key. The provenance key is a
 constant of the format, distinct from every clause key under keccak256's
-second-preimage resistance: no spec describes the leaf, it is registered
-nowhere (`AgreementRegistry` refuses its key), and no key is credited from it:
+second-preimage resistance: no spec describes the leaf, no reader resolves it
+as a clause or an agreement, and no key is credited from it:
 `UsageCounter.recordUse` and the guest's `apply_usage_claims`
 (`prover/lib/src/kernel.rs`) read it from a process's first order to attribute
 the process to the process design it names. Checkout writes the leaf from the
@@ -111,7 +111,7 @@ An assembly's root is built by the same rules over the assembly tree's leaves
 The inner preimage of a clause leaf, and of the provenance leaf, is 64 bytes,
 a key and a data hash. No pair of a 32-byte key and a 32-byte data hash
 reproduces a 96-byte preimage's hash, so no clause key opens the topology
-leaf: no key exists to register in `ClauseRegistry`, no attestation can name
+leaf: no key exists to register in the list of keys under the clause kind, no attestation can name
 it (`AttestationCoordinator` rebuilds the clause shape), and no usage claim
 counts it. Why a reserved key in the clause-leaf shape would not do is
 `docs/DESIGN_DECISIONS.md` § 31. An assembly leaf's inner
@@ -145,17 +145,17 @@ contract and no proof program holds the constant.
 
 ## The registered agreement and the assembly — units above the clause
 
-Three design-time objects, three registries, parallel: a clause is its spec
-(`ClauseRegistry`), a registered agreement is an agreement at design time, its
+Three design-time objects, one list of keys, each under its own kind: a clause is its spec
+(the clause kind), a registered agreement is an agreement at design time, its
 registered design and not a second object beside the agreement completed at checkout
 (the lexicon has one entry for both) — a merkle tree of clauses, one leaf per composed
 clause with the designer's fills, value-free, keyed by its root, the `agreementHash`
-(`AgreementRegistry`), and an
+(the agreement kind), and an
 assembly is a merkle tree of agreements, each binding a registered agreement by
-its `agreementHash`, plus the assembly-scoped terms (`ProcessRegistry`). Assemblies use agreements, agreements use clauses, and
+its `agreementHash`, plus the assembly-scoped terms (the process design kind). Assemblies use agreements, agreements use clauses, and
 neither knows what uses it; every arrow is off-chain, in the pinned documents.
-`ProcessRegistry` checks nothing about a process design's agreements, and the
-designer rewards read `ProcessRegistry` alone: only a process design earns. Each document's published
+The list of keys checks nothing about a process design's agreements, and the
+designer rewards read entries of the process design kind alone: only a process design earns. Each document's published
 shape is a JSON Schema beside the clause's: `sdk/src/agreement.schema.json` and
 `sdk/src/assembly.schema.json`, each covering the written form (clauses and
 agreements by name, as `agreements/` and `assemblies/` are written) and the
@@ -169,14 +169,14 @@ clauses }`, where `clauses` maps each clause key to the designer's fills —
 value-free, and with no topology, because who follows whom belongs to the
 assembly entry; one registered agreement can therefore sit in any entry of
 any assembly. It composes at least one clause: an empty one's key is
-`bytes32(0)`, which `AgreementRegistry.registerAgreement` refuses
-(`ZeroAgreementHash`). Its key is the merkle root over one leaf per
+`bytes32(0)`, which the list of keys' `register` refuses
+(`ZeroKey`). Its key is the merkle root over one leaf per
 composed clause, each leaf `keccak256(keccak256(clauseKey ‖ keccak256(fills)))`
 under the agreement format's own leaf convention (`agreementHashOf(doc)` in the
 SDK; a one-clause agreement's hash is its leaf), so a clause's membership in a
 registered agreement is a merkle proof (`buildRegisteredClauseInclusionProof`); the
 editorial fields are excluded from it. The designer pins the document and registers the key with
-`AgreementRegistry.registerAgreement(agreementHash, contentURI)` under a stake.
+the list of keys' `register(agreementHash, contentURI)` under a stake.
 The design-time `agreementHash` is never the runtime `checkoutHash`: the first
 names the value-free composition, the second is the merkle root of one filled
 order.
@@ -225,10 +225,11 @@ leaf. The SDK owns the format (`processDesignHashOf`, `computeProcessLeaf`,
 agreement's membership in a process design (`DESIGN_DECISIONS.md` § 47).
 
 **Two reserved keys.** `PROVENANCE_LEAF_KEY` and `PROCESS_TERMS_LEAF_KEY` are
-constants of the format, never a registration and never an `agreementHash`:
-`AgreementRegistry.registerAgreement` refuses either
-(`ReservedKeyIsNotARegistration`). No contract credits a key, so neither needs
-refusing elsewhere.
+constants of the format, never a clause key and never an `agreementHash` a
+reader resolves. No registry refuses them: the list of keys
+(`src/registries/KeyRegistry.sol`) reserves no key but zero under any kind, and no contract credits a key, so a registration
+under either is a listing no reader hydrates. The SDK refuses a clause entry
+under either key (`agreementLeaves`, `sdk/src/agreement.ts`).
 
 **An agreement carries the clauses its designer composed, and no other.**
 No clause is written into an agreement by the tooling: `composeOrderAgreement`
@@ -394,7 +395,7 @@ its manual.
   parsed spec for any clause, with the same stage selection. There is no
   per-clause encoder; a new clause adds a spec, not a code path.
 
-Every consumer loads each spec live from `ClauseRegistry` → IPFS; nothing
+Every consumer loads each spec live from the list of keys under the clause kind → IPFS; nothing
 bundles a copy.
 
 ### The content's encoding
@@ -460,7 +461,7 @@ A stage key has one spelling: the decimal of an integer from 0 to 255, digits
 only, with no sign, no leading zero and no whitespace (`"0"`, `"1"`, `"255"`).
 A spec with any other key does not parse, and the issue names
 the key (`stageOfKey` and `stageKey` in `sdk/src/clauses/spec.ts`); the
-published format states the same rule (`stages`). `ClauseRegistry` reads no
+published format states the same rule (`stages`). The list of keys' clause entries reads no
 spec and registers such a clause anyway; the reference tooling never loads it.
 The spec's stage list is the whole signal: an interface derives a witness capability
 for any composed clause that declares stages, renders the form from the
@@ -496,7 +497,7 @@ events, never stored.
 
 Two touch points, and neither validates content.
 
-**Registration.** `ClauseRegistry.registerClause(clauseKey, contentURI)` —
+**Registration.** The list of keys' `register(clauseKey, contentURI)` —
 permissionless, first-write-wins on the key, immutable, under a stake. The
 key is `keccak256` of the canonical bytes of the spec without its top-level
 `block`: `computeClauseKey(spec)`, which hashes `clauseKeyPreimage(spec)`
@@ -1060,12 +1061,12 @@ needs no step: the proof program reads no clause.
    `sdk/tests/clauses/` reads the new spec from `clauses/` as a fixture. The
    validator and the encoder are generic and need no per-clause case.
 3. Register: `frontend/scripts/populate-clauses.mjs` pins the spec to IPFS and
-   calls `registerClause(clauseKey, contentURI)` under the stake, the key
+   calls the list of keys' `register(clauseKey, contentURI)` under the stake, the key
    being `computeClauseKey(spec)`, the hash of the canonical spec without its
    `block`. The Solidity deploy scripts deploy the registry and register no
    clauses. No validator step exists, and no interface step: the drawer, the
    `/clauses` inventory, and every other surface read the clause set live from
-   `ClauseRegistry` events and each spec from IPFS.
+   the list of keys' clause entries events and each spec from IPFS.
 
 **When a seller needs a process clause.** A seller needs its own process
 clause if and only if its state transitions happen off-chain — in physical

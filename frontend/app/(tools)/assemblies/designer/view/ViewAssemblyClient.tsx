@@ -11,7 +11,7 @@
  *      derived slug (a pure function of the indexed processDesignHash),
  *      then the assembly fetched from IPFS via contentURI and verified
  *      against the anchored processDesignHash, and every agreement's
- *      registered agreement read from AgreementRegistry by key and verified
+ *      registered agreement read from the list of keys under the agreement kind by key and verified
  *      against it (absent ⇒ the assembly is not shown).
  *
  * If the slug exists in both places, the draft wins (it's more current
@@ -54,10 +54,9 @@ import {
     discardPublishedDraft,
     loadNamedDraft,
 } from "@/lib/designer/syntheticDesignStore";
-import { PROCESS_REGISTRY_ABI } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import {
     fetchHydratedAssembly,
-    getProcessRegistry,
     usePublishedAssemblies,
 } from "@/lib/registries/useProcessRegistry";
 import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
@@ -108,7 +107,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const isPublishReview = searchParams.get("intent") === "publish";
     /** Hint set by the publish-receipt's "Open public read-only view" link.
      *  When true, the on-chain lookup retries with bounded backoff to ride
-     *  out the gap between ProcessRegistered emission and the provider's
+     *  out the gap between Registered emission and the provider's
      *  log-query reflecting it. Without the hint, lookups single-shot so
      *  non-existent slugs 404 fast. */
     const justPublished = searchParams.get("just-published") === "1";
@@ -160,7 +159,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             return;
         }
         // Fall through to on-chain lookup.
-        const registry = getProcessRegistry();
+        const registry = getKeyRegistry();
         if (!client || !registry) {
             setResolved({ kind: "absent" });
             return;
@@ -214,9 +213,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 const binding = await readNetwork("ViewAssemblyClient.bindings", async () => {
                     const b = (await client.readContract({
                         address: registry,
-                        abi: PROCESS_REGISTRY_ABI,
+                        abi: KEY_REGISTRY_ABI,
                         functionName: "bindings",
-                        args: [row.processDesignHash],
+                        args: [PROCESS_DESIGN_KIND, row.processDesignHash],
                     })) as readonly [`0x${string}`, bigint, boolean, string];
                     return { registeredBy: b[0], stakeWithdrawn: b[2] };
                 });
@@ -261,7 +260,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
      * re-runs the projection.
      */
     // The registered agreements a draft binds are an input to the walk too:
-    // read each from the AgreementRegistry (chain → IPFS, verified against its
+    // read each from the list of keys under the agreement kind (chain → IPFS, verified against its
     // key) into the session the build reads; each read re-runs it.
     const agreementsVersion = useRegisteredAgreementsVersion();
     useEffect(() => {
@@ -295,7 +294,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     );
     /**
      * The registry's answer for the composition under review, read at the edge
-     * (`ProcessRegistry.bindings(processDesignHash)`): `null` is resolved-empty —
+     * (the list of keys' `bindings(processDesignHash)`): `null` is resolved-empty —
      * nothing anchored, publish stays open; a binding means this composition is
      * already anchored (an unchanged fork, say: the name and descriptions sit
      * outside the hash), so publish could only revert. `undefined` is not yet
@@ -313,14 +312,14 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const bindingInputsChanged = useDepsChanged([reviewedHash, !!client, client?.chain?.id]);
     if (bindingInputsChanged) setAnchoredBinding(undefined);
     useEffect(() => {
-        const registry = getProcessRegistry();
+        const registry = getKeyRegistry();
         if (!reviewedHash || !client || !registry) return;
         let canceled = false;
         client.readContract({
             address: registry,
-            abi: PROCESS_REGISTRY_ABI,
+            abi: KEY_REGISTRY_ABI,
             functionName: "bindings",
-            args: [reviewedHash],
+            args: [PROCESS_DESIGN_KIND, reviewedHash],
         }).then((binding) => {
             if (canceled) return;
             const [registeredBy, registeredAt] = binding as readonly [`0x${string}`, bigint, boolean, string];
@@ -467,11 +466,11 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 prose={
                     <>
                         The slug <code data-testid="receipt-slug">{receipt.slug}</code> is now anchored on
-                        the ProcessRegistry. The assembly is pinned to IPFS;
+                        the list of keys (process design kind). The assembly is pinned to IPFS;
                         the slug binding is irreversible.
                         {receipt.agreements.length > 0 && (
                             <> {receipt.agreements.length === 1 ? "One new agreement was" : `${receipt.agreements.length} new agreements were`}{" "}
-                                registered on the AgreementRegistry first, one stake each.</>
+                                registered on the list of keys under the agreement kind first, one stake each.</>
                         )}
                     </>
                 }
@@ -673,7 +672,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     </p>
                     <p className="text-xs text-warning-fg mt-1 max-w-3xl leading-relaxed">
                         Confirming will register each newly agreement on the
-                        AgreementRegistry (one stake each), pin the assembly to
+                        the list of keys (agreement kind) (one stake each), pin the assembly to
                         IPFS, place the stake, and anchor the slug{" "}
                         <code className="font-mono">/{slug}</code> on-chain. The slug
                         binding is permanent — once registered it cannot be reassigned,
@@ -744,7 +743,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                             role="status"
                             data-testid="review-already-anchored"
                         >
-                            This composition is already anchored on the ProcessRegistry as{" "}
+                            This composition is already anchored on the list of keys under the process design kind as{" "}
                             <Link
                                 href={`/assemblies/designer/view?slug=${encodeURIComponent(deriveProcessDesignSlug(review.processDesignHash))}`}
                                 className="font-mono underline"

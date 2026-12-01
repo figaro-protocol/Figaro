@@ -27,7 +27,7 @@
  *
  * Pure fold, no I/O: the caller fetches attestations (`fetchAttestationRecords`
  * folds BOTH resolution universes), recovers the content bytes OFF-CHAIN, and
- * warms the SpecSource from ClauseRegistry → IPFS. The preimage is never in
+ * warms the SpecSource from the list of keys under the clause kind → IPFS. The preimage is never in
  * calldata — `AttestationCoordinator` records only `contentRef =
  * keccak256(content)` — so recovery means resolving that fingerprint's own
  * content address (the bytes are pinned as a raw block multihashed with

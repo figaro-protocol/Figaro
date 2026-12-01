@@ -89,16 +89,16 @@ gate owns the procedure that stands it up (`RELEASE_READINESS.md` Task 9).
 
 ## What it supports that the meter does not
 
-The meter counts process designs alone: a resolved process is one use of the
-one process design its first order names (`docs/DESIGNER_REWARDS.md`). Whoever
+The meter counts process designs alone: each seller of a resolved process is
+one count of the process design its first order names (`docs/DESIGNER_REWARDS.md`). Whoever
 develops a clause or a registered agreement for others to compose earns
 nothing from the reserve for it. Funding that work, when it is funded, is one
 of the DAO's judgments, by the three paths above, case by case. The DAO
 carries no projected yield and no income forecast, and none should be added.
 
-**Beyond the sunset.** The scheduled designer-reward budgets end after the
-eighteenth half-year period, and what no period allocated keeps rolling into
-the next. What sustains the commons afterwards is whatever remains of the 300M —
+**Beyond the sunset.** Each half-year with counted use releases a
+thirty-second of what is left of the designers' reserve, so the release shrinks
+period after period, and counting ends after the 256th. What sustains the commons afterwards is whatever remains of the 300M —
 a grant spent down, not an annuity.
 
 ---

@@ -25,8 +25,8 @@
  * for the buyer, and no token moved.
  *
  * Everything is discovered from chain → IPFS: the clause specs from
- * `ClauseRegistry`, the assemblies from `ProcessRegistry` and each
- * registered agreement from `AgreementRegistry`, the candidate selected by
+ * the list of keys (clause kind), the assemblies from the list of keys under the process design kind and each
+ * registered agreement from the list of keys under the agreement kind, the candidate selected by
  * shape (a design fill the assembly sets, a forged value that still conforms
  * to its clause's spec) — no clause, assembly or field is named here.
  */

@@ -30,7 +30,7 @@ pragma solidity 0.8.26;
 ///         pending-withdrawal release schedule.
 ///
 ///         The metadataURI JSON document is the member's composability surface:
-///         it declares which clauses from ClauseRegistry the member operates
+///         it declares which clauses from the list of keys (`KeyRegistry`) the member operates
 ///         under and the member's catalog. It is ONE document — there is no
 ///         buyer half and no seller half. The document is already split on
 ///         stable↔volatile (identity envelope here, item list behind

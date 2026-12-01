@@ -112,7 +112,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
     BATCH_VERIFIER_ABI,
-    CLAUSE_REGISTRY_ABI,
+    KEY_REGISTRY_ABI, CLAUSE_KIND,
     PROVENANCE_LEAF_KEY,
     USAGE_COUNTER_ABI,
     buildSignedClauseInclusionProof,
@@ -239,10 +239,9 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const clauseRegistry = config.clauseRegistry as Hex;
-        const processRegistry = config.processRegistry as Hex;
-        const batchVerifier = config.batchVerifier as Hex;
-        expect(core && token && coordinator && clauseRegistry && processRegistry && batchVerifier,
+        const keyRegistry = config.keyRegistry as Hex;
+                const batchVerifier = config.batchVerifier as Hex;
+        expect(core && token && coordinator && keyRegistry && batchVerifier,
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
 
         const publicClient = localPublicClient();
@@ -273,7 +272,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         }
 
         // ── ADOPT from chain + IPFS: anchored assemblies resolved in full —
-        //    each agreement's agreement read by key from AgreementRegistry
+        //    each agreement's agreement read by key from the list of keys under the agreement kind
         //    and verified — selected by SHAPE (single order composing the
         //    credential clause, the GEO clause, and the each-own data-terms
         //    regime) — never a hardcoded slug. ──
@@ -292,13 +291,13 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const assemblyName = aerial!.name ?? '';
         expect(assemblyName, 'the anchored assembly carries its registered display name').not.toBe('');
 
-        // ── The REGISTERED specs (ClauseRegistered → IPFS — the same read
+        // ── The REGISTERED specs (Registered → IPFS — the same read
         //    every consumer does, primed before the test and verified against
         //    their keys on load). Each overlay key IS the registration's key:
         //    the hash of the bytes it pinned. ──
         const registeredSpec = (clauseKey: Hex): ClauseSpec => {
             const spec = getClauseSpec(clauseKey);
-            expect(spec, `${clauseKey} is anchored on ClauseRegistry and its pinned spec loads`).toBeTruthy();
+            expect(spec, `${clauseKey} is anchored on the list of keys under the clause kind and its pinned spec loads`).toBeTruthy();
             return spec!;
         };
         const geoSpec = registeredSpec(GEO);
@@ -1040,9 +1039,9 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const clauseRegistry = config.clauseRegistry as Hex;
+        const keyRegistry = config.keyRegistry as Hex;
         const batchVerifier = config.batchVerifier as Hex;
-        expect(core && coordinator && clauseRegistry && batchVerifier,
+        expect(core && coordinator && keyRegistry && batchVerifier,
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
         const publicClient = localPublicClient();
         const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
@@ -1063,10 +1062,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // row folds under.
         const geoKey = GEO;
         const geoSpec = getClauseSpec(geoKey);
-        expect(geoSpec, 'the geo clause is anchored on ClauseRegistry — run populate-test-data first').toBeTruthy();
-        expect(await publicClient.readContract({
-            address: clauseRegistry, abi: CLAUSE_REGISTRY_ABI, functionName: 'registered', args: [geoKey],
-        }), 'the registry holds a live registration under the geo key').toBe(true);
+        expect(geoSpec, 'the geo clause is anchored on the list of keys under the clause kind — run populate-test-data first').toBeTruthy();
+        expect((await publicClient.readContract({
+            address: keyRegistry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, geoKey],
+        }))[1], 'the registry holds a live registration under the geo key').toBeGreaterThan(0n);
 
         // A BATCH-ONLY process identity, fresh each run: batch-resolved trade
         // acquires no FigaroCore status and emits no FigaroCore event — the two

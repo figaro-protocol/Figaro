@@ -1,7 +1,7 @@
 /**
  * lib/registries/assemblyChoices.ts — READING published assemblies.
  *
- * The enrichment layer over the on-chain `ProcessRegistry` hooks
+ * The enrichment layer over the on-chain list of keys, under the process design kind, hooks
  * (`@/lib/registries/useProcessRegistry`): every published assembly, enriched with
  * its lazily-fetched assembly (name, agreement count, clause set), projected into
  * the selectable/inspectable `AssemblyChoice` shape. Consumed by every
@@ -27,7 +27,7 @@ import { mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRea
  * The `networkTargets` value of an on-chain-registered assembly: the name of
  * the chain its registry lives on, from viem's registry of EVM networks
  * (`chainById`), never a list this build keeps. Derived rather than stored —
- * the ProcessRegistry is per-deployment, so its chain IS the network target.
+ * the list of keys (process design kind) is per-deployment, so its chain IS the network target.
  */
 function chainIdToNetworkTarget(chainId: number): string {
     return chainById(chainId)?.name ?? `chain ${chainId}`;

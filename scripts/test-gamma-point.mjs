@@ -3,13 +3,12 @@
 //
 //   node --test scripts/test-gamma-point.mjs
 //
-// Cases: δ from the member stake, the wait and the period as
-// script/DeployMainnet.s.sol deploys them, over ⌈L/T⌉ as § 7.1 writes it; γ in
-// each regime on hand-worked numbers, the two branches meeting at 3g where
-// δ = 2g, and the stake's doubling raising γ by 2^(2/3) past it (§ 7.3); the
-// floor's s0 and entry price; a missing input refused; the relay's gas
-// constants and the stream widths read as their source files declare them;
-// the period read from each chain's deploy script.
+// Cases: the relay's gas constants and the stream widths read as their source
+// files declare them; the stream bytes of a first count and of a further one
+// by the grammar; g1 and gn as the sums of what each count adds to a batch,
+// gn below g1; the stakes and the least time each is held; a missing input
+// refused; the expectations files carrying D, T, K and S, with S equal to the
+// deploy script's SEASONING.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,95 +16,20 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-    DEPLOY_SCRIPTS,
     GAS_PLAN_FILE,
     GAS_PLAN_NAMES,
+    LEFT_OUT,
     STREAM_FILE,
-    gammaPoint,
-    marginalProcessGas,
-    periodFromDeployScript,
-    processStreamBytes,
+    countGas,
+    countStreamBytes,
     readExpectations,
     readGasInputs,
+    seasoningFromDeployScript,
+    stakesHeld,
 } from "./gamma-point.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const close = (a, b, rel = 1e-12) => assert.ok(Math.abs(a - b) <= rel * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const DAY = 86_400n;
-
-test("δ is the member stake over ⌈L/T⌉: 0.05 ETH, 28 days, 365-day periods", () => {
-    const D = 50_000_000_000_000_000n;
-    const p = gammaPoint({ D, T: 28n * DAY, L: 365n * DAY, dMin: 3n, gWei: 1n });
-    // 365/28 = 13.04, so one stake furnishes 14 identities in a period
-    assert.equal(p.identitiesPerStake, 14);
-    close(p.delta, 5e16 / 14);
-});
-
-test("the wait at or past the period makes δ the whole stake; no wait makes it vanish", () => {
-    assert.equal(gammaPoint({ D: 100n, T: 400n, L: 365n, dMin: 1n, gWei: 1n }).delta, 100);
-    assert.equal(gammaPoint({ D: 100n, T: 0n, L: 365n, dMin: 1n, gWei: 1n }).delta, 0);
-});
-
-test("δ ≤ 2g: γ = δ + g, one process per fabricated seller", () => {
-    // D = 1, T = L, so δ = 1; g = 1
-    const p = gammaPoint({ D: 1n, T: 10n, L: 10n, dMin: 3n, gWei: 1n });
-    assert.equal(p.regime, "delta <= 2g");
-    close(p.gamma, 2);
-    close(p.processesPerIdentity, 1);
-    close(p.s0, 3);
-    close(p.entryPrice, 6);
-    close(p.elasticity, 0.5);
-});
-
-test("δ > 2g: γ = 3·2^(-2/3)·δ^(2/3)·g^(1/3), worked at δ = 16, g = 1", () => {
-    // n* = s(2g/δ)^(1/3) = s/2 and c* = s(δ/2g)^(2/3) = 4s, so C = 16·s/2 + 4s = 12s
-    const p = gammaPoint({ D: 16n, T: 10n, L: 10n, dMin: 3n, gWei: 1n });
-    assert.equal(p.regime, "delta > 2g");
-    close(p.gamma, 12);
-    close(p.processesPerIdentity, 4);
-    close(p.s0, 3 * 2); // d_min · (δ/2g)^(1/3) = 3 · 2
-    close(p.entryPrice, 3 * 17);
-    close(p.elasticity, 2 / 3);
-});
-
-test("the branches meet at 3g where δ = 2g", () => {
-    close(gammaPoint({ D: 2n, T: 1n, L: 1n, dMin: 1n, gWei: 1n }).gamma, 3);
-    // just past 2g the interior branch is continuous with it
-    close(gammaPoint({ D: 2_000_001n, T: 1n, L: 1n, dMin: 1n, gWei: 1_000_000n }).gamma, 3_000_000, 1e-6);
-});
-
-test("doubling the stake past 2g raises γ by 2^(2/3), about 59%", () => {
-    const a = gammaPoint({ D: 16n, T: 1n, L: 1n, dMin: 1n, gWei: 1n }).gamma;
-    const b = gammaPoint({ D: 32n, T: 1n, L: 1n, dMin: 1n, gWei: 1n }).gamma;
-    close(b / a, 2 ** (2 / 3));
-});
-
-test("the capture curve is γ·S_h·φ/(1-φ)", () => {
-    const p = gammaPoint({ D: 1n, T: 1n, L: 1n, dMin: 1n, gWei: 1n }); // γ = 2
-    close(p.capture(0.5, 10), 20);
-    close(p.capture(0.1), 2 / 9);
-});
-
-test("a missing input is refused, never guessed", () => {
-    assert.throws(() => gammaPoint({ D: 1n, T: 1n, L: 1n, dMin: 1n }), /missing input: gWei/);
-    assert.throws(() => gammaPoint({ D: 1n, T: 1n, dMin: 1n, gWei: 1n }), /missing input: L/);
-    assert.throws(() => gammaPoint({ D: null, T: 1n, L: 1n, dMin: 1n, gWei: 1n }), /missing input: D/);
-    const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? "/tmp"), "gamma-"));
-    const file = path.join(dir, "1.expected.json");
-    fs.writeFileSync(file, JSON.stringify({ chainId: 1, registries: { membersRegistrationDeposit: "1" }, usageCounter: {} }));
-    assert.throws(() => readExpectations(file), /missing input: T, dMin/);
-    fs.rmSync(dir, { recursive: true });
-});
-
-test("the expectations files carry D, T and d_min", () => {
-    for (const id of [1, 11155111]) {
-        const e = readExpectations(path.join(root, `deployments/${id}.expected.json`));
-        const plan = JSON.parse(fs.readFileSync(path.join(root, `deployments/${id}.expected.json`), "utf8"));
-        assert.equal(e.D, BigInt(plan.registries.membersRegistrationDeposit));
-        assert.equal(e.T, BigInt(plan.registries.membersWithdrawalCooldown));
-        assert.equal(e.dMin, BigInt(plan.usageCounter.minSellers));
-    }
-});
 
 test("the gas constants are the ones their source files declare", () => {
     const { plan, stream } = readGasInputs();
@@ -124,31 +48,78 @@ test("the gas constants are the ones their source files declare", () => {
     }
 });
 
-test("g is the sum of what one process adds to a batch", () => {
+test("the stream bytes of a first count and of a further one follow the grammar", () => {
+    const { stream } = readGasInputs();
+    const c = stream.COMMITMENT_BYTES;
+    const s = stream.SIGNATURE_BYTES;
+    const b = countStreamBytes(stream, 0n);
+    assert.equal(b.first.commit, 1n + c + 2n * s);
+    assert.equal(b.first.resolve, 35n + s + c);
+    assert.equal(b.first.claim, 68n + c);
+    assert.equal(countStreamBytes(stream, 3n).first.claim - b.first.claim, 96n);
+    assert.equal(b.further.commit, b.first.commit);
+    assert.equal(b.further.resolve, c);
+    assert.equal(b.further.claim, 2n + c);
+    assert.equal(b.first.total, b.first.commit + b.first.resolve + b.first.claim);
+});
+
+test("g1 and gn are the sums of what each count adds to a batch, and gn is below g1", () => {
     const inputs = readGasInputs();
-    const { plan, stream } = inputs;
-    const bytes = processStreamBytes(stream, 0n);
-    assert.equal(bytes.commit, 1n + stream.COMMITMENT_BYTES + 2n * stream.SIGNATURE_BYTES);
-    assert.equal(bytes.resolve, 35n + stream.SIGNATURE_BYTES + stream.COMMITMENT_BYTES);
-    assert.equal(bytes.claim, 68n + stream.COMMITMENT_BYTES);
-    assert.equal(processStreamBytes(stream, 3n).claim - bytes.claim, 96n);
-    const g = marginalProcessGas(inputs, 0n);
+    const { plan } = inputs;
+    const g = countGas(inputs, 0n);
+    const linear = (bytes) => bytes * plan.CALLDATA_NONZERO_BYTE_GAS + (bytes * plan.SETTLE_GAS_PER_STREAM_WORD + 31n) / 32n;
     assert.equal(
-        g.gas,
-        bytes.total * plan.CALLDATA_NONZERO_BYTE_GAS +
-            (bytes.total * plan.SETTLE_GAS_PER_STREAM_WORD + 31n) / 32n +
+        g.first.gas,
+        linear(g.bytes.first.total) +
             plan.SETTLE_GAS_PER_STREAM_COMMIT +
             plan.SETTLE_GAS_PER_STREAM_RESOLVED_ORDER +
             plan.SETTLE_GAS_PER_STREAM_RESOLUTION +
             plan.SETTLE_GAS_PER_STREAM_CLAIM +
             plan.SETTLE_GAS_PER_USE,
     );
+    assert.equal(
+        g.further.gas,
+        linear(g.bytes.further.total) +
+            plan.SETTLE_GAS_PER_STREAM_COMMIT +
+            plan.SETTLE_GAS_PER_STREAM_RESOLVED_ORDER +
+            plan.SETTLE_GAS_PER_STREAM_CLAIM +
+            plan.SETTLE_GAS_PER_USE,
+    );
+    assert.ok(g.further.gas < g.first.gas);
 });
 
-test("the period is read from each chain's deploy script", () => {
-    for (const file of Object.values(DEPLOY_SCRIPTS)) {
-        const seconds = periodFromDeployScript(file);
-        assert.ok(seconds > 0n, file);
-        assert.equal(seconds % 3_600n, 0n, file);
+test("the member stake is held at least S + T, the design stake at least S", () => {
+    const h = stakesHeld({ D: 5n, T: 28n * DAY, K: 7n, S: 90n * DAY });
+    assert.equal(h.member.wei, 5n);
+    assert.equal(h.member.seconds, 118n * DAY);
+    assert.equal(h.design.wei, 7n);
+    assert.equal(h.design.seconds, 90n * DAY);
+});
+
+test("a missing input is refused, never guessed", () => {
+    assert.throws(() => stakesHeld({ D: 1n, T: 1n, K: 1n }), /missing input: S/);
+    assert.throws(() => stakesHeld({ D: 1n, T: -1n, K: 1n, S: 1n }), /T must not be negative/);
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? "/tmp"), "gamma-"));
+    const file = path.join(dir, "1.expected.json");
+    fs.writeFileSync(file, JSON.stringify({ chainId: 1, registries: { membersRegistrationDeposit: "1" }, usageCounter: {} }));
+    assert.throws(() => readExpectations(file), /missing input: T, K, S/);
+    fs.rmSync(dir, { recursive: true });
+});
+
+test("the expectations files carry D, T, K and S, with S the deploy script's SEASONING", () => {
+    const S = seasoningFromDeployScript();
+    assert.ok(S > 0n);
+    for (const id of [1, 11155111]) {
+        const file = path.join(root, `deployments/${id}.expected.json`);
+        const e = readExpectations(file);
+        const plan = JSON.parse(fs.readFileSync(file, "utf8"));
+        assert.equal(e.D, BigInt(plan.registries.membersRegistrationDeposit));
+        assert.equal(e.T, BigInt(plan.registries.membersWithdrawalCooldown));
+        assert.equal(e.K, BigInt(plan.registries.keyRegistrationDeposit));
+        assert.equal(e.S, S, `${id}: usageCounter.seasoning`);
     }
+});
+
+test("what is left out is stated", () => {
+    assert.ok(LEFT_OUT.some((l) => l.includes("rate of return")));
 });

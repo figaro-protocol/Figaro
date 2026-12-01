@@ -4,52 +4,47 @@ pragma solidity 0.8.26;
 import "forge-std/Test.sol";
 import {RpgfMinter} from "src/rewards/RpgfMinter.sol";
 
-/// @notice The one counter read the minter's constructor makes.
-contract PeriodCountOnly {
-    function periodCount() external pure returns (uint256) {
-        return 256;
-    }
-}
-
-/// @notice Test-only subclass exposing the ceiling's step, which
-///         `_nextCeiling` applies to every period with a score.
+/// @notice Test-only subclass exposing the release rule, which
+///         `_finalizeThrough` applies to every period in order.
 contract RpgfMinterHarness is RpgfMinter {
-    constructor(address counter_, uint256[] memory amounts)
-        RpgfMinter(address(1), counter_, address(1), address(1), amounts, 1, 1)
+    constructor(uint256 reserve_, uint256 divisor_)
+        RpgfMinter(address(1), address(1), address(1), address(1), reserve_, divisor_)
     {}
 
-    function stepCeiling(uint256 present, uint256 realized) external pure returns (uint256) {
-        return _stepCeiling(present, realized);
+    function allocate(uint256 releasedSoFar, uint256 totalTally) external view returns (uint256) {
+        return _allocate(releasedSoFar, totalTally);
     }
 }
 
-/// @title HalmosRpgfMinter — the ceiling's step, for all inputs
+/// @title HalmosRpgfMinter — the release rule, for all inputs
 ///
-/// @notice One property of the step `max(r / 2, min(r, realized))`, kept at
-///         one or above, over every present ceiling `r >= 1` and every
-///         realized rate: the next ceiling never rises, never falls below
-///         half the present one, never reaches zero, and equals the present
-///         one when the period paid at least the present ceiling per unit.
-///         The realized rate is `alloc / S`, a quotient of two symbolic
-///         values that the solver cannot bound in time (a run with it timed
-///         out at 600 s), so it enters here as its own symbolic input; the
-///         quotient and the branch for `S = 0` are held by `RpgfMinterTest`
-///         (`test_theCeilingFallsToTheRealizedRateWhenAPeriodShares`,
-///         `test_anEmptyPeriodLeavesTheCeilingUnchanged`, `testFuzz_carryConserves`).
+/// @notice One property of the release `(reserve − released) / divisor`, or
+///         zero for a period that counted no use, over every reserve, every
+///         divisor of one or more, every amount already released up to the
+///         reserve and every total tally: a release never exceeds what is left
+///         of the reserve, so the sum released never passes the reserve; a
+///         period with no use releases nothing; and the release is the same
+///         for every total tally above zero, so it never depends on how much
+///         use the period counted. The walk over 256 periods in order is held
+///         by `RpgfMinterTest` (`testFuzz_allocationsNeverSumAboveTheReserve`,
+///         `test_anEmptyPeriodChangesNothing`).
 ///         Halmos convention: `check_` prefix.
 contract HalmosRpgfMinter is Test {
-    function check_theCeilingNeverRisesNorFallsPastHalfNorReachesZero(uint256 present, uint256 realized) public {
-        vm.assume(present >= 1);
-        uint256[] memory amounts = new uint256[](1);
-        amounts[0] = 1;
-        RpgfMinterHarness h = new RpgfMinterHarness(address(new PeriodCountOnly()), amounts);
-        uint256 next = h.stepCeiling(present, realized);
-        assertLe(next, present, "never rises");
-        assertGe(next, present / 2, "never falls below half, rounded down");
-        assertGe(next, 1, "never reaches zero");
-        if (realized >= present) assertEq(next, present, "unchanged while the ceiling binds");
-        if (realized <= present && realized >= present / 2 && realized >= 1) {
-            assertEq(next, realized, "the realized rate, within one step");
+    function check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse(
+        uint256 reserve,
+        uint256 divisor,
+        uint256 released,
+        uint256 tallyA,
+        uint256 tallyB
+    ) public {
+        vm.assume(reserve >= 1 && divisor >= 1 && released <= reserve);
+        RpgfMinterHarness h = new RpgfMinterHarness(reserve, divisor);
+        uint256 a = h.allocate(released, tallyA);
+        assertLe(a, reserve - released, "never more than what is left");
+        assertLe(released + a, reserve, "so the sum released stays within the reserve");
+        if (tallyA == 0) assertEq(a, 0, "a period with no use releases nothing");
+        if (tallyA != 0 && tallyB != 0) {
+            assertEq(a, h.allocate(released, tallyB), "the same release whatever the amount of use");
         }
     }
 }

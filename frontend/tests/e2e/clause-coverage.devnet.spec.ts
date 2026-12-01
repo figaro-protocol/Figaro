@@ -7,7 +7,7 @@
  * seeds the protocol clauses — network pre-population, never a test) through
  * the generic pipeline:
  *
- *   drawer  → the target clause surfaces from the live ClauseRegistry → IPFS
+ *   drawer  → the target clause surfaces from the live the list of keys (clause kind) → IPFS
  *   encode  → composing it (a selection or nested sub-clause tick at design
  *             time; values from the checkout fill surface, the catalog, or
  *             a designer-fills affix — design time is STRUCTURAL)
@@ -32,7 +32,7 @@
  * then binds and orders against.
  *
  * witness → DERIVED, never enumerated: after the commit, the rung reads the
- *   clause's REGISTERED spec from the network (ClauseRegistered → IPFS — the
+ *   clause's REGISTERED spec from the network (Registered → IPFS — the
  *   same read every consumer does) and, iff the spec declares witness stages
  *   (`spec.stages[N]` — the runtime feedback loop: a temperature record,
  *   measured grams, a detected band), drives the seller through the rail's
@@ -678,7 +678,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
 
             // ── WITNESS (derived, never enumerated): read the clause's
-            //    REGISTERED spec from the network — ClauseRegistered →
+            //    REGISTERED spec from the network — Registered →
             //    contentURI → IPFS, the same read every consumer does — and iff
             //    it declares witness stages, drive the feedback loop through
             //    the rail's generic form. A spec that declares stages while
@@ -686,7 +686,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             //    finding, never a silent skip. ──
             const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
             const registeredSpec = getClauseSpec(rungKey);
-            expect(registeredSpec, `${rung.clauseId} is anchored on ClauseRegistry and its pinned spec loads`).toBeTruthy();
+            expect(registeredSpec, `${rung.clauseId} is anchored on the list of keys under the clause kind and its pinned spec loads`).toBeTruthy();
             const declaredStages = Object.keys(registeredSpec!.stages ?? {}).map(Number);
             let witnessStage: number | null = null;
             if (declaredStages.length > 0) {

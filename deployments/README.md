@@ -14,10 +14,8 @@ One file per network, named `<chainId>.json`, in the same shape
   "chainId": 1,
   "figaroCore": "0x...",
   "attestationCoordinator": "0x...",
-  "clauseRegistry": "0x...",
+  "keyRegistry": "0x...",
   "membersRegistry": "0x...",
-  "processRegistry": "0x...",
-  "agreementRegistry": "0x...",
   "florinToken": "0x...",
   "usageCounter": "0x...",
   "rpgfMinter": "0x...",
@@ -110,7 +108,7 @@ derives each clause's key from `clauses/<name>.json` with the SDK's
 `computeClauseKey`, the hash of the canonical spec without its top-level
 `block` (from `sdk/dist`, so `npm run build` in
 `sdk/` first when it is stale) and reads `registered(key)` and `depositOf(key)`
-on `ClauseRegistry`. `scripts/check-deployment.mjs`
+on the list of keys under the clause kind. `scripts/check-deployment.mjs`
 reads a chain against it — and against the contracts as compiled, with
 `--artifacts` from a `forge build --via-ir` at the audit tag — and fails on
 every value that differs. A value not yet decided is written `null`, and the
@@ -118,8 +116,8 @@ check fails on it until it is decided. The comparison is byte for byte, and
 the compiler's metadata hash covers the source text, comments included: a
 tree whose NatSpec differs from the deployed build reports that contract as
 differing, with no change in what it executes. Against Sepolia this holds for
-`ClauseRegistry`, `AttestationCoordinator`, `FigaroBatchVerifier`,
-`AgreementRegistry`, `ProcessRegistry` and `UsageCounter`, and for every clause key, which is
+the list of keys' clause entries, `AttestationCoordinator`, `FigaroBatchVerifier`,
+the list of keys' agreement entries, the list of keys' process design entries and `UsageCounter`, and for every clause key, which is
 derived as above, until the redeploy.
 
 The treasury is stated, never handed over. `treasurySafe` gives the Safe's

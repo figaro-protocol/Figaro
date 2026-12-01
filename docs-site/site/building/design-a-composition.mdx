@@ -124,12 +124,12 @@ The air service's operating events are a process-log clause: the `attestations` 
 }
 ```
 
-`parseClauseSpec` validates it against the format ([Clauses and agreements](/protocol/clauses/) owns the format); the clause key is `computeClauseKey(spec)`, the keccak256 of the canonical bytes of the spec without its `block`, so the script pins the canonical document and registers the key on `ClauseRegistry` under the registry's stake. Registration is first write wins: the same spec registered twice is one clause. The designer is Anvil index 37.
+`parseClauseSpec` validates it against the format ([Clauses and agreements](/protocol/clauses/) owns the format); the clause key is `computeClauseKey(spec)`, the keccak256 of the canonical bytes of the spec without its `block`, so the script pins the canonical document and registers the key in the list of keys (`KeyRegistry`) under `CLAUSE_KIND` and the list's stake. Registration is first write wins: the same spec registered twice is one clause. The designer is Anvil index 37.
 
 ```js title="publish-clause.mjs"
 // publish-clause.mjs — validate the spec, pin its canonical bytes, register the key.
 import { readFileSync } from "node:fs";
-import { canonicalize, computeClauseKey, CLAUSE_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { canonicalize, computeClauseKey, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { addresses, pub, walletOf, pin, account } from "./figaro.mjs";
 
@@ -141,33 +141,33 @@ if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.path}: ${e.message
 // The clause key is the keccak256 of the canonical spec without its block; pin the canonical form.
 const clauseKey = computeClauseKey(spec);
 const contentURI = await pin(canonicalize(spec), "air-service-events.json");
-if (await pub.readContract({ address: addresses.clauseRegistry, abi: CLAUSE_REGISTRY_ABI, functionName: "registered", args: [clauseKey] })) {
+if ((await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "bindings", args: [CLAUSE_KIND, clauseKey] }))[1] > 0n) {
     console.log("already registered", clauseKey);
 } else {
-    const stake = await pub.readContract({ address: addresses.clauseRegistry, abi: CLAUSE_REGISTRY_ABI, functionName: "registrationDeposit" });
-    const { request } = await pub.simulateContract({ account: DESIGNER, address: addresses.clauseRegistry, abi: CLAUSE_REGISTRY_ABI,
-        functionName: "registerClause", args: [clauseKey, contentURI], value: stake });
+    const stake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
+    const { request } = await pub.simulateContract({ account: DESIGNER, address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI,
+        functionName: "register", args: [CLAUSE_KIND, clauseKey, contentURI], value: stake });
     const receipt = await pub.waitForTransactionReceipt({ hash: await walletOf(DESIGNER).writeContract(request) });
-    console.log("registerClause", receipt.status, clauseKey, contentURI);
+    console.log("register", receipt.status, clauseKey, contentURI);
 }
 ```
 
 ```bash
 node publish-clause.mjs
-cast call "$(jq -r .clauseRegistry "$DEPLOYMENT_FILE")" "registered(bytes32)(bool)" <clauseKey> --rpc-url "$RPC_URL"
+cast call "$(jq -r .keyRegistry "$DEPLOYMENT_FILE")" "bindings(bytes32,bytes32)(address,uint64,bool,string)" "$(cast keccak figaro:clause)" <clauseKey> --rpc-url "$RPC_URL"
 ```
 
-The clause is one of the network's: any designer composes it. Designer rewards go to process designs only, so the clause earns nothing of its own; you are rewarded as the designer of record of a process design that composes it, such as the one this tutorial registers (`UsageCounter` counts each resolved process as one use of the process design its first order names).
+The clause is one of the network's: any designer composes it. Designer rewards go to process designs only, so the clause earns nothing of its own; you are rewarded as the designer of record of a process design that composes it, such as the one this tutorial registers (`UsageCounter` counts each seller of a resolved process as one count of the process design its first order names).
 
 ## 5. Compose the agreements and anchor the assembly
 
-`buildProcessDesign` is the composition the frontend's designer canvas runs. It takes the orders with their topology, the clauses selected for each order with the designer's fills, and the assembly terms. Each agreement carries exactly the clauses selected for its order: nothing is written in, so an order whose parties commit a list of line items composes `figaro-commerce` like any other clause, and this journey composes none. It keeps only design fills (the value-free rule), and returns the assembly beside each new agreement, keyed by its `agreementHash`. The script registers each agreement on `AgreementRegistry` that is not yet bound, then the assembly on `ProcessRegistry` under its `processDesignHash` (`serializeProcessDesign`), each under its registry's stake, and reads the result back the way any seller or buyer will. The design names no register: a credentialed provider declares, on its profile, the register of the institution that issued its own credential, so one agreement accommodates every issuer. The register URIs in **sellers.mjs** below are placeholders on `example.org`.
+`buildProcessDesign` is the composition the frontend's designer canvas runs. It takes the orders with their topology, the clauses selected for each order with the designer's fills, and the assembly terms. Each agreement carries exactly the clauses selected for its order: nothing is written in, so an order whose parties commit a list of line items composes `figaro-commerce` like any other clause, and this journey composes none. It keeps only design fills (the value-free rule), and returns the assembly beside each new agreement, keyed by its `agreementHash`. The script registers each agreement under `AGREEMENT_KIND` that is not yet bound, then the assembly under `PROCESS_DESIGN_KIND` in the same list of keys under its `processDesignHash` (`serializeProcessDesign`), each under its registry's stake, and reads the result back the way any seller or buyer will. The design names no register: a credentialed provider declares, on its profile, the register of the institution that issued its own credential, so one agreement accommodates every issuer. The register URIs in **sellers.mjs** below are placeholders on `example.org`.
 
 ```js title="compose.mjs"
 // compose.mjs — ten agreements, one assembly, registered and read back.
 import {
     buildProcessDesign, serializeProcessDesign, canonicalize,
-    AGREEMENT_REGISTRY_ABI, PROCESS_REGISTRY_ABI,
+    KEY_REGISTRY_ABI, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
 } from "@figaro-protocol/sdk";
 import { addresses, ctx, pub, walletOf, specs, pin, account, hydrate } from "./figaro.mjs";
 
@@ -219,17 +219,17 @@ const send = async (address, abi, functionName, args, value) => {
     const { request } = await pub.simulateContract({ account: DESIGNER, address, abi, functionName, args, value });
     return (await pub.waitForTransactionReceipt({ hash: await designer.writeContract(request) })).status;
 };
-const agreementStake = await pub.readContract({ address: addresses.agreementRegistry, abi: AGREEMENT_REGISTRY_ABI, functionName: "registrationDeposit" });
+const agreementStake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
 for (const [agreementHash, composed] of Object.entries(agreements)) {
-    const [, registeredAt] = await pub.readContract({ address: addresses.agreementRegistry, abi: AGREEMENT_REGISTRY_ABI, functionName: "bindings", args: [agreementHash] });
+    const [, registeredAt] = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "bindings", args: [AGREEMENT_KIND, agreementHash] });
     if (registeredAt !== 0n) { console.log("agreement", agreementHash, "already registered"); continue; }
     const uri = await pin(canonicalize(composed), "agreement.json");
-    console.log("agreement", agreementHash, await send(addresses.agreementRegistry, AGREEMENT_REGISTRY_ABI, "registerAgreement", [agreementHash, uri], agreementStake));
+    console.log("agreement", agreementHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [AGREEMENT_KIND, agreementHash, uri], agreementStake));
 }
 const { json, processDesignHash } = serializeProcessDesign(assembly);
-const assemblyStake = await pub.readContract({ address: addresses.processRegistry, abi: PROCESS_REGISTRY_ABI, functionName: "registrationDeposit" });
+const assemblyStake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
 const uri = await pin(json, "assembly.json");
-console.log("assembly", processDesignHash, await send(addresses.processRegistry, PROCESS_REGISTRY_ABI, "registerProcess", [processDesignHash, uri], assemblyStake));
+console.log("assembly", processDesignHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, processDesignHash, uri], assemblyStake));
 
 // Read it back as any seller or buyer will: chain → IPFS, verified against its hash.
 await ctx.sync();

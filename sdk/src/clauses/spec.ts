@@ -7,7 +7,7 @@
  * layer's job and a reader's check against the spec the clause key names.
  *
  * The format is a closed subset of JSON Schema: small and predictable. A spec
- * is DATA (a JSON file in `clauses/`, anchored on `ClauseRegistry` → IPFS),
+ * is DATA (a JSON file in `clauses/`, anchored on the list of keys under the clause kind → IPFS),
  * never code — a new clause adds a spec, not a code path.
  */
 

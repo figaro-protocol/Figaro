@@ -55,7 +55,7 @@ const NO_WALLET: Record<string, Coverage> = {
     "/members/review": { kind: "case", file: "tests/components/OnboardingReviewNoWallet.test.tsx", title: "no wallet, read present: the draft's name and item and the registration stake show" },
     "/orders": { kind: "case", file: "tests/components/OrdersListFailedRead.test.tsx", title: "no wallet, read present: the named wallet's orders show" },
     "/orders/view": { kind: "case", file: "tests/components/OrderTimelineResolvedBothPaths.test.tsx", title: "no wallet, read present: a visitor with no wallet reads the order" },
-    "/rewards": { kind: "case", file: "tests/components/RewardsViewNoWallet.test.tsx", title: "no wallet, read present: each period's budget, minted figure, total score and phase show" },
+    "/rewards": { kind: "case", file: "tests/components/RewardsViewNoWallet.test.tsx", title: "no wallet, read present: each period's minted figure, total count and phase show" },
     "/s/checkout": { kind: "case", file: "tests/components/CheckoutViewRefusedRow.test.tsx", title: "no wallet, read present: the cart, each order's seller and payment and the totals show" },
     "/s/view": { kind: "case", file: "tests/components/MemberDetailViewCartFigures.test.tsx", title: "no wallet, read present: the seller's name and catalog show" },
     "/sign": { kind: "case", file: "tests/components/SignPageFlow.test.tsx", title: "no wallet, read present: the linked order's token, payment and terms check show" },

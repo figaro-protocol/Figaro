@@ -2,11 +2,11 @@
  * rpgf-rewards.devnet.spec.ts
  *
  * The designer-rewards distribution's runtime surface at /rewards, against the
- * count-it-when-it-happens design: `UsageCounter` counts each resolved process
- * as ONE use of the process design its first order names, and each seller of
- * it once its member stake has stood the counter's seasoning time; uses fall
- * into periods; and `RpgfMinter.claim` mints a closed period's allocation to
- * the designer of record, `allocation · score / total`. There is no root to
+ * count-it-when-it-happens design: `UsageCounter` counts each seller of each
+ * resolved process as ONE count of the process design its first order names,
+ * once the seller's member stake has stood the counter's seasoning time;
+ * counts fall into periods; and `RpgfMinter.claim` mints a closed period's
+ * allocation to the designer of record, `allocation · tally / total`. There is no root to
  * post, no bond, no challenge and no forum, so this spec drives none of that.
  *
  * TIME IS ADVANCED, NOT COMPRESSED. The counter's seasoning time and its
@@ -22,10 +22,8 @@
  * has not stood the seasoning time. Once the clock has moved past it, the same
  * seller is counted with no proof, under the stored attribution.
  *
- * THE MINIMUM-SUPPORT FLOOR IS DRIVEN, NOT DODGED. Devnet deploys
- * `minSellers = 3`, the mainnet value: a process design scores ZERO until three
- * distinct seasoned sellers were counted under it. The scenario runs three
- * processes through three sellers and asserts both halves.
+ * THE TALLY IS THE PAIRS. The scenario runs three processes through three
+ * sellers and asserts one count for each.
  *
  * The scenario mints real protocol history (staked sellers, a registered
  * process design, signed and committed orders whose agreements name it, the
@@ -42,7 +40,7 @@ import { createWalletClient, http, keccak256, parseAbi, parseEther, parseUnits, 
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     MEMBERS_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
+    KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND,
     buildCommitment,
     buildDomain,
     buildProvenanceInclusionProof,
@@ -101,7 +99,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const membersRegistry = config.membersRegistry as Hex;
-        const processRegistry = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry) as Hex;
+        const processRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         expect(minter, 'the RPGF minter is deployed (deploy-local.sh writes its address)').toBeTruthy();
         expect(counter, 'the UsageCounter is deployed (deploy-local.sh writes its address)').toBeTruthy();
         expect(core && token && membersRegistry && processRegistry, 'full deployment record').toBeTruthy();
@@ -122,11 +120,11 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         const DESIGN = keccak256(stringToHex(`rpgf-e2e-process-design-${nonce}`));
         const AGREEMENT_HASH = keccak256(stringToHex(`rpgf-e2e-agreement-${nonce}`));
         const designStake = (await publicClient.readContract({
-            address: processRegistry, abi: PROCESS_REGISTRY_ABI, functionName: 'registrationDeposit',
+            address: processRegistry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         })) as bigint;
         await receipt(await authorWallet.writeContract({
-            address: processRegistry, abi: PROCESS_REGISTRY_ABI, functionName: 'registerProcess',
-            args: [DESIGN, `ipfs://rpgf-e2e-${nonce}`], value: designStake,
+            address: processRegistry, abi: KEY_REGISTRY_ABI, functionName: 'register',
+            args: [PROCESS_DESIGN_KIND, DESIGN, `ipfs://rpgf-e2e-${nonce}`], value: designStake,
         }));
 
         // ── One process for one seller (real protocol history, never mocks):
@@ -229,8 +227,8 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
 
         const accrual = async (period: number) =>
             (await publicClient.readContract({
-                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'accrualOf', args: [DESIGN, period],
-            })) as readonly [bigint, bigint, bigint];
+                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [DESIGN, period],
+            })) as bigint;
 
         // ── Seasoning: the first process attributes and counts nothing ─────
         const seasoning = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' })) as bigint;
@@ -238,7 +236,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         for (const key of SELLER_KEYS) await stake(key);
         const first = await resolveOne(SELLER_KEYS[0]);
         const openBefore = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
-        expect(await accrual(openBefore), 'a process design not yet seasoned counts nothing').toEqual([0n, 0n, 0n]);
+        expect(await accrual(openBefore), 'a process design not yet seasoned counts nothing').toBe(0n);
         await advance(seasoning + 5n);
         // Counted now with no proof, under the stored attribution.
         await receipt(await buyerWallet.writeContract({
@@ -246,18 +244,12 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         }));
         const period = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
 
-        // ── The floor, both halves ─────────────────────────────────────────
-        const minSellers = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'minSellers' })) as bigint;
-        expect(minSellers, 'devnet rehearses the mainnet floor').toBe(3n);
-        const [c1, d1, s1] = await accrual(period);
-        expect([c1, d1], 'one process, one seller').toEqual([1n, 1n]);
-        expect(s1, 'nothing scores until the floor is met').toBe(0n);
+        // ── The tally: one count for each seller of each process ───────────
+        expect(await accrual(period), 'one process, one seller: one count').toBe(1n);
         await resolveOne(SELLER_KEYS[1]);
         await resolveOne(SELLER_KEYS[2]);
-        const [c, d, score] = await accrual(period);
-        expect(c, 'each resolved process is one use').toBe(3n);
-        expect(d, 'three distinct seasoned sellers').toBe(3n);
-        expect(score, 'the third seller springs the score').toBeGreaterThan(0n);
+        const tally = await accrual(period);
+        expect(tally, 'three processes of one seller each: three counts').toBe(3n);
 
         // ── The designer-side membership gate ─────────────────────────────
         const authorLive = await publicClient.readContract({
@@ -289,20 +281,20 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         const card = page.getByTestId(`period-card-${period}`);
         await card.waitFor({ timeout: 60000 });
         await expect(page.getByTestId(`period-accrual-${period}-${DESIGN.toLowerCase()}`), 'the designer sees the process design it registered, with the counts the chain holds')
-            .toContainText(`3 uses, 3 distinct seasoned sellers, score ${score.toString()}`, { timeout: 60000 });
+            .toContainText(`${tally.toString()} counts: one for each seller of each process`, { timeout: 60000 });
         // The period total is the sum over EVERY process design that accrued in this
-        // period, so it equals this one's score only on a chain where
+        // period, so it equals this one's tally only on a chain where
         // nothing else traded — which is never true inside the full suite (this
         // spec runs after ~28 others on the same chain). Assert the real
         // relationship instead: the divisor is present and is at least this
         // process design's share of it.
-        const totalText = await page.getByTestId(`period-total-score-${period}`).innerText();
-        const totalMatch = totalText.match(/period score across all process designs:\s*(\d+)/);
+        const totalText = await page.getByTestId(`period-total-tally-${period}`).innerText();
+        const totalMatch = totalText.match(/period count across all process designs:\s*(\d+)/);
         expect(totalMatch, `the period total renders (got: ${totalText})`).not.toBeNull();
         expect(
             BigInt(totalMatch![1]),
             'the period total it divides by covers this process design',
-        ).toBeGreaterThanOrEqual(score);
+        ).toBeGreaterThanOrEqual(tally);
 
         // ── The period is honestly ACCRUING: no claim is offered ─────────
         const periodClosed = (await publicClient.readContract({
@@ -378,7 +370,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
 
         test.info().annotations.push({
             type: 'RpgfClaim',
-            description: `processDesign=${DESIGN} period=${period} c=${c} d=${d} score=${score} paid=${after - before}`,
+            description: `processDesign=${DESIGN} period=${period} tally=${tally} paid=${after - before}`,
         });
     });
 });

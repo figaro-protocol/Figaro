@@ -181,7 +181,9 @@ const ROLE = ["b1", "b2", "s1", "s2"] as const;
 
 
 const WALLET_CODE_ABI = parseAbi(["function approve(bytes32 digest, bytes signature) external"]);
-const PROCESS_REGISTRY_ABI = parseAbi(["function registerProcess(bytes32 processDesignHash, string contentURI) external payable"]);
+const KEY_REGISTRY_ABI = parseAbi(["function register(bytes32 kind, bytes32 key, string contentURI) external payable"]);
+/** `keccak256("figaro:process-design")`, the kind the counter reads (`PROCESS_DESIGN_KIND`). */
+const PROCESS_DESIGN_KIND = keccak256(stringToHex("figaro:process-design"));
 const MEMBERS_ABI = parseAbi(["function register(string metadataURI) payable"]);
 
 /** Every event either path's contracts emit, for decoding. */
@@ -451,7 +453,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         counterD = await deploy(
             "UsageCounter.sol/UsageCounter.json",
             [
-                "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _minSellers, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
+                "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
             ],
             [
                 core,
@@ -459,7 +461,6 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 processRegistry,
                 // No batch verifier hands this counter a batch: an address that never calls.
                 "0x000000000000000000000000000000000000dEaD",
-                1n,
                 0n,
                 genesis,
                 periodLength,
@@ -846,11 +847,11 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                     fields = [owner, a.processDesignHash];
                     break;
                 case "UsageRecorded":
-                    // The running c, d and score are left out: a batch counts its
+                    // The running tally is left out: a batch counts its
                     // attributing uses first (prover/lib/src/kernel.rs
                     // apply_usage_claims), so when two processes of one trace land
                     // in one batch their sellers are counted in another order than
-                    // the direct path's, and the running values differ on the way.
+                    // the direct path's, and the running value differs on the way.
                     // What each count counted is compared here, and where the
                     // counts end is compared by each counter's tally below.
                     owner = lab(a.processId, "process id");
@@ -879,7 +880,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             for (let t = w; t < Math.min(w + WAVE, fixture.traceCount); t++) {
                 const clause = keccak256(stringToHex(`traces-e2e clause ${t}`));
                 const design = keccak256(stringToHex(`traces-e2e process design ${t}`));
-                await send(null, processRegistry, PROCESS_REGISTRY_ABI, "registerProcess", [design, `ipfs://traces-e2e-${t}`]);
+                await send(null, processRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, design, `ipfs://traces-e2e-${t}`]);
                 const rows = fixture.traces[t].rows;
                 wave.push({
                     t,
@@ -972,14 +973,14 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             expect(d.get(`${run.t}/UsageRecorded`)!.length, `trace ${run.t}: one count for each seller of each resolved process`).toBe(run.counts);
             expect(run.counts, `trace ${run.t}: at least one seller per resolution`).toBeGreaterThanOrEqual(resolvesInTrace);
 
-            // ── Uses: each counter's tally for the trace's process design ──
+            // ── Counts: each counter's tally for the trace's process design ──
             const [tallyD, tallyB] = await Promise.all(
                 [counterD, counterB].map((counter) =>
-                    publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "accrualOf", args: [run.design, 0] }),
+                    publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "tallyOf", args: [run.design, 0] }),
                 ),
             );
-            expect(tallyB, `uses: the tally of trace ${run.t}'s process design`).toEqual(tallyD);
-            expect((tallyD as readonly bigint[])[0], `trace ${run.t}: one use per resolved process`).toBe(BigInt(resolvesInTrace));
+            expect(tallyB, `counts: the tally of trace ${run.t}'s process design`).toEqual(tallyD);
+            expect(tallyD as bigint, `trace ${run.t}: one count for each seller of each resolved process`).toBe(BigInt(run.counts));
 
             // ── Final tokens: the model's, on both paths ──
             for (const p of ["direct", "batch"] as const) {

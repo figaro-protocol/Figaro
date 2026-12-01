@@ -27,8 +27,8 @@
 
 // ABIs
 export {
-    CORE_ABI, ATTESTATION_COORDINATOR_ABI, CLAUSE_REGISTRY_ABI,
-    ERC20_ABI, MEMBERS_REGISTRY_ABI, PROCESS_REGISTRY_ABI, AGREEMENT_REGISTRY_ABI,
+    CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
+    ERC20_ABI, MEMBERS_REGISTRY_ABI,
     FLORIN_TOKEN_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE,
     USAGE_COUNTER_ABI, RPGF_MINTER_ABI,
@@ -365,7 +365,7 @@ export type {
     CheckoutDerivationRule,
 } from "./checkoutPlan.js";
 
-// Assembly identity (the ProcessRegistry key + derived slug) + the assembly
+// Assembly identity (the process design key in the list of keys + derived slug) + the assembly
 // shape and its accessors (topology parents, composed clause keys) + the
 // authoring resolver (clause names in a source document → clause keys)
 export {
@@ -444,16 +444,15 @@ import equilibrium from "./equilibrium.json" with { type: "json" };
 export const KERNEL_EQUILIBRIUM = equilibrium;
 
 // The designer rewards, mirrored — the off-chain reference implementation of
-// sdk/src/rpgf/formula.json. UsageCounter counts each resolved process as one
-// use of the process design its first order names, as it happens, and
+// sdk/src/rpgf/formula.json. UsageCounter counts each seller of each resolved
+// process as one count of the process design its first order names, as it happens, and
 // RpgfMinter pays from those already-final numbers; this mirrors the
 // arithmetic for display, prediction and verification.
 export {
     computeRpgfAllocations,
     computeUsageAccruals,
     finalizeRpgfPeriods,
-    allocateRpgfPeriod,
-    nextRpgfCeiling,
+    releaseRpgfPeriod,
     fetchUsageRecords,
     fetchProcessAttributions,
     fetchPeriodFinalizations,
@@ -464,12 +463,9 @@ export {
     fetchUsageClaimContext,
     usageDeferral,
     fetchUsageSeasoning,
-    usageScore,
-    icbrt,
     RPGF_FORMULA,
-    RPGF_SCORE_SCALE,
     RPGF_PERIOD_COUNT,
-    RPGF_MIN_SELLERS,
+    RPGF_RELEASE_DIVISOR,
 } from "./rpgf/index.js";
 // The usage claims of a batch's operation stream, the `operations` of
 // `FigaroBatchVerifier.BatchOperations` (prover/lib/src/operation_stream.rs).
@@ -483,7 +479,6 @@ export type {
     ProcessAttribution,
     BatchUse,
     SkippedBatch,
-    UsageAccrual,
     UsagePeriodAccrual,
     ProcessDesignAccrual,
     UsageClaimContext,

@@ -30,7 +30,9 @@
 // Checked, whatever the expectations: the RPC's chain is the record's; the
 // checkout's HEAD builds what the record's `releaseCommit` builds, when the
 // record names one (scripts/check-release-revision.mjs, cleanliness aside); every
-// record address holds code; every contract-to-contract link the deploy wires
+// record address holds code; every field the checkout's deployment fingerprint
+// hashes is an address in the record (scripts/check-deployment-fingerprint.mjs);
+// every contract-to-contract link the deploy wires
 // reads back as the record's addresses. With --artifacts <dir> (a build with
 // the deploy's settings: `forge build --via-ir`, at the release commit for
 // mainnet), every contract's code must equal its compiled code, immutables
@@ -54,8 +56,10 @@ import { createPublicClient, getAbiItem, http, parseAbi } from "viem";
 // without its top-level `block`. Built output: run
 // `npm run build` in sdk/ when dist/ is stale.
 import { computeClauseKey } from "../sdk/dist/discovery.js";
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/abis.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
+import { fingerprintFieldsNotInRecord } from "./check-deployment-fingerprint.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { withUrlHosts } from "./url-host.mjs";
@@ -85,14 +89,13 @@ const ok = (label) => { passed++; console.log(`  ✓ ${label}`); };
 const bad = (label, why) => { failures.push(`${label}: ${why}`); console.log(`  ✗ ${label}: ${why}`); };
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-/** The record key → the contract compiled for it. */
+/** The record key → the contract compiled for it. `keyRegistry` is the list of
+ *  keys: clauses, agreements and process designs, each entry under its kind. */
 const CONTRACTS = {
     figaroCore: "FigaroCore",
     attestationCoordinator: "AttestationCoordinator",
-    clauseRegistry: "ClauseRegistry",
+    keyRegistry: "KeyRegistry",
     membersRegistry: "MembersRegistry",
-    processRegistry: "ProcessRegistry",
-    agreementRegistry: "AgreementRegistry",
     florinToken: "FlorinToken",
     usageCounter: "UsageCounter",
     rpgfMinter: "RpgfMinter",
@@ -117,7 +120,7 @@ const read = (key, functionName, args = []) => {
  *  carries no ABI for it, so its one getter is stated here. */
 const GATEWAY_ABI = parseAbi(["function routes(bytes4) view returns (address verifier, bool frozen)"]);
 
-/** ClauseRegistry's key for a spec: keccak256 of the canonical bytes of the
+/** The list of keys' key for a spec: keccak256 of the canonical bytes of the
  *  spec without its top-level `block` (sdk `computeClauseKey`). */
 const clauseKey = (spec) => computeClauseKey(spec);
 
@@ -246,18 +249,27 @@ async function main() {
     }
     if (!artifactsDir) bad("compiled code", "not compared — pass --artifacts <dir> (forge build --via-ir; at the release commit for mainnet)");
 
+    // The checkout's deployment fingerprint hashes a set of the record's
+    // address fields; each must stand in the record as an address, or the
+    // documented recipe reproduces another hash (check-deployment-fingerprint.mjs).
+    console.log("\nThe fields the checkout's fingerprint hashes");
+    const helperSource = fs.readFileSync(path.join(root, "frontend/lib/shared/deploymentFingerprint.ts"), "utf8");
+    const missingFields = fingerprintFieldsNotInRecord(helperSource, record);
+    for (const { field, value } of missingFields) bad(`record.${field}`, `the fingerprint hashes it, and the record holds '${value}', not an address`);
+    if (missingFields.length === 0) ok("every field the fingerprint hashes is an address in the record");
+
     console.log("\nThe links the deploy wires");
     const links = [
         ["attestationCoordinator", "core", "figaroCore"],
         ["usageCounter", "core", "figaroCore"],
         ["usageCounter", "members", "membersRegistry"],
-        ["usageCounter", "processDesigns", "processRegistry"],
+        ["usageCounter", "processDesigns", "keyRegistry"],
         ["usageCounter", "batchVerifier", "batchVerifier"],
         ["batchVerifier", "usageCounter", "usageCounter"],
         ["rpgfMinter", "florin", "florinToken"],
         ["rpgfMinter", "counter", "usageCounter"],
         ["rpgfMinter", "members", "membersRegistry"],
-        ["rpgfMinter", "processDesigns", "processRegistry"],
+        ["rpgfMinter", "processDesigns", "keyRegistry"],
         ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
         ["witnessSwapAndCommitCoordinator", "permit2", "permit2"],
         ["witnessSwapAndCommitCoordinator", "router", "swapRouter"],
@@ -320,13 +332,10 @@ async function main() {
     console.log("\nThe registries' fixed parameters");
     await expectValue("membersRegistry.registrationDeposit()", e.registries?.membersRegistrationDeposit, String(await read("membersRegistry", "registrationDeposit")));
     await expectValue("membersRegistry.withdrawalCooldown()", e.registries?.membersWithdrawalCooldown, String(await read("membersRegistry", "withdrawalCooldown")));
-    await expectValue("clauseRegistry.registrationDeposit()", e.registries?.clauseRegistrationDeposit, String(await read("clauseRegistry", "registrationDeposit")));
-    await expectValue("processRegistry.registrationDeposit()", e.registries?.assemblyRegistrationDeposit, String(await read("processRegistry", "registrationDeposit")));
-    await expectValue("agreementRegistry.registrationDeposit()", e.registries?.agreementRegistrationDeposit, String(await read("agreementRegistry", "registrationDeposit")));
+    await expectValue("keyRegistry.registrationDeposit()", e.registries?.keyRegistrationDeposit, String(await read("keyRegistry", "registrationDeposit")));
 
     console.log("\nThe usage counter and the reward minter");
     const u = e.usageCounter ?? {};
-    await expectValue("usageCounter.minSellers()", u.minSellers, String(await read("usageCounter", "minSellers")));
     const periods = await read("usageCounter", "periodCount");
     await expectValue("usageCounter.periodCount()", u.periodCount, String(periods));
     // The agreement format's reserved provenance leaf: a constant of the
@@ -335,14 +344,8 @@ async function main() {
     await expectValue("usageCounter.seasoning()", u.seasoning, String(await read("usageCounter", "seasoning")));
     await expectValue("usageCounter.periodLength()", u.periodLength, String(await read("usageCounter", "periodLength")));
     const m = e.rpgfMinter ?? {};
-    const scheduled = await read("rpgfMinter", "scheduledPeriods");
-    let sum = 0n;
-    for (let i = 0n; i < scheduled; i++) sum += await read("rpgfMinter", "periodAmount", [i]);
-    await expectValue("rpgfMinter's scheduled budgets, summed", m.periodAmountSum, String(sum));
-    await expectValue("rpgfMinter.maxRelease()", m.maxRelease, String(await read("rpgfMinter", "maxRelease")));
-    // The opening ceiling is chosen before the deploy; an expectations file
-    // that leaves it out reports it as not decided.
-    await expectValue("rpgfMinter.openingCeiling()", m.openingCeiling, String(await read("rpgfMinter", "openingCeiling")));
+    await expectValue("rpgfMinter.reserve()", m.reserve, String(await read("rpgfMinter", "reserve")));
+    await expectValue("rpgfMinter.divisor()", m.divisor, String(await read("rpgfMinter", "divisor")));
 
     console.log("\nThe florin genesis");
     const f = e.florin ?? {};
@@ -392,9 +395,8 @@ async function main() {
             const ref = `${spec.clauseId}@${spec.version}`;
             const owner = plan.byClause?.[spec.clauseId] ?? plan.default;
             const key = clauseKey(spec);
-            if (!(await read("clauseRegistry", "registered", [key]))) { bad(`${ref} registered`, `not registered (key ${key})`); continue; }
-            const [registeredBy, withdrawn] = await read("clauseRegistry", "depositOf", [key]);
-            if (registeredBy === "0x0000000000000000000000000000000000000000") { bad(`${ref} registered`, "not registered"); continue; }
+            const [registeredBy, registeredAt, withdrawn] = await read("keyRegistry", "bindings", [CLAUSE_KIND, key]);
+            if (registeredAt === 0n) { bad(`${ref} registered`, `not registered (key ${key})`); continue; }
             if (withdrawn) { bad(`${ref} registered`, "its deposit is withdrawn"); continue; }
             await expectValue(`${ref} registered by ${owner}`, { wallet: owner }, registeredBy);
         }
@@ -406,7 +408,7 @@ async function main() {
     } else {
         await checkRegistrars({
             planned: plannedRegistrations(plan, record),
-            readBinding: (family, key) => read(family === "agreement" ? "agreementRegistry" : "processRegistry", "bindings", [key]),
+            readBinding: (family, key) => read("keyRegistry", "bindings", [family === "agreement" ? AGREEMENT_KIND : PROCESS_DESIGN_KIND, key]),
             walletAddress: (name) => resolveAddress({ wallet: name }, name),
             ok,
             bad,

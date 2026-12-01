@@ -19,9 +19,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import {
-    AGREEMENT_REGISTRY_ABI,
-    PROCESS_REGISTRY_ABI,
-    CLAUSE_REGISTRY_ABI,
+    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
     anchorProcessDesign,
     canonicalize,
     computeClauseKey,
@@ -163,11 +161,9 @@ type DeploymentConfig = {
     swapRouter?: `0x${string}`;
     swapQuoter?: `0x${string}`;
     multisender?: `0x${string}`;
-    clauseRegistry?: `0x${string}`;
+    keyRegistry?: `0x${string}`;
     clauseRegistrationHelper?: `0x${string}`;
     membersRegistry?: `0x${string}`;
-    processRegistry?: `0x${string}`;
-    agreementRegistry?: `0x${string}`;
     florinToken?: `0x${string}`;
     usageCounter?: `0x${string}`;
     rpgfMinter?: `0x${string}`;
@@ -208,11 +204,9 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
             if (key === 'NEXT_PUBLIC_SWAP_ROUTER') config.swapRouter = value;
             if (key === 'NEXT_PUBLIC_SWAP_QUOTER') config.swapQuoter = value;
             if (key === 'NEXT_PUBLIC_MULTISENDER') config.multisender = value;
-            if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRY') config.clauseRegistry = value;
+            if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
             if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
             if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
-            if (key === 'NEXT_PUBLIC_PROCESS_REGISTRY') config.processRegistry = value;
-            if (key === 'NEXT_PUBLIC_AGREEMENT_REGISTRY') config.agreementRegistry = value;
             if (key === 'NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS') config.florinToken = value;
             if (key === 'NEXT_PUBLIC_USAGE_COUNTER') config.usageCounter = value;
             if (key === 'NEXT_PUBLIC_RPGF_MINTER') config.rpgfMinter = value;
@@ -225,11 +219,9 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
         config.figaroCore = config.figaroCore ?? contents.figaroCore;
         config.tokenAddress = config.tokenAddress ?? contents.tokenAddress;
         config.attestationCoordinator = config.attestationCoordinator ?? (contents as any).attestationCoordinator;
-        config.clauseRegistry = config.clauseRegistry ?? (contents as any).clauseRegistry;
+        config.keyRegistry = config.keyRegistry ?? (contents as any).keyRegistry;
         config.clauseRegistrationHelper = config.clauseRegistrationHelper ?? (contents as any).clauseRegistrationHelper;
         config.membersRegistry = config.membersRegistry ?? contents.membersRegistry;
-        config.processRegistry = config.processRegistry ?? (contents as any).processRegistry;
-        config.agreementRegistry = config.agreementRegistry ?? (contents as any).agreementRegistry;
         config.batchVerifier = config.batchVerifier ?? (contents as any).batchVerifier;
     }
 
@@ -274,7 +266,7 @@ export interface SeedMemberProfile {
     processBindings?: Array<{
         bindingId: string;
         subjectAddress: `0x${string}`;
-        /** The bound assembly's full `ProcessRegistry` assembly hash. */
+        /** The bound assembly's full the list of keys (process design kind) assembly hash. */
         processDesignHash: `0x${string}`;
         coSellerBindings: Array<{ clauseKey: string; addresses: string[] }>;
         /** The paths the seller accepts this assembly's orders on
@@ -658,7 +650,7 @@ export function chainProfileReader(): MemberProfileReader {
 }
 
 /** The design a payload's provenance names, read from the chain when it is
- *  needed — ProcessRegistry → IPFS, each agreement verified against its key:
+ *  needed — the list of keys (process design kind) → IPFS, each agreement verified against its key:
  *  the `readDesign` a seller handler takes. Null when no anchored assembly has
  *  that assembly hash. */
 export function chainDesignReader(): (provenance: { processDesignHash: string }) => Promise<HydratedProcessDesign | null> {
@@ -724,7 +716,7 @@ export async function confirmAgreementPreviews(
 
 /** An anchored assembly HYDRATED — its assembly verified against its
  *  assembly root, every agreement's registered agreement read from
- *  `AgreementRegistry` by key and verified against it — with each agreement
+ *  the list of keys (agreement kind) by key and verified against it — with each agreement
  *  own clauses resolved (its agreement's, its own fills merged over
  *  them): enough for a spec to select an assembly by SHAPE (order count,
  *  clause keys) instead of a hardcoded slug. */
@@ -816,12 +808,12 @@ export function referenceAssemblySlugWithLiveCurrency(
     return deriveProcessDesignSlug(processDesignHashOf(assembly));
 }
 
-/** A registered agreement's binding, read BY KEY from `AgreementRegistry`
+/** A registered agreement's binding, read BY KEY from the list of keys under the agreement kind
  *  out of band — the chain fact a spec asserts. Null when unbound. */
 export async function readAgreementBinding(agreementHash: Hex): Promise<{ registeredBy: `0x${string}`; stakeWithdrawn: boolean; contentURI: string } | null> {
-    const registry = (process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY ?? readLocalDeploymentConfig().agreementRegistry ?? '') as `0x${string}`;
+    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as `0x${string}`;
     const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = await localPublicClient().readContract({
-        address: registry, abi: AGREEMENT_REGISTRY_ABI, functionName: 'bindings', args: [agreementHash],
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
     }) as readonly [`0x${string}`, bigint, boolean, string];
     return registeredAt > 0n ? { registeredBy, stakeWithdrawn, contentURI } : null;
 }
@@ -841,7 +833,7 @@ export async function readRegisteredAgreementDocument(agreementHash: Hex): Promi
 }
 
 /** Hydrate a assembly out of band: each agreement's agreement read by key
- *  from `AgreementRegistry` (whatever its stake) and fetched from IPFS — the
+ *  from the list of keys under the agreement kind (whatever its stake) and fetched from IPFS — the
  *  SDK verifies each against its key. Null when any is absent. */
 async function hydrateFromChain(assembly: ProcessDesign): Promise<HydratedProcessDesign | null> {
     return hydrateProcessDesign(assembly, async (agreementHash) => {
@@ -851,22 +843,22 @@ async function hydrateFromChain(assembly: ProcessDesign): Promise<HydratedProces
     });
 }
 
-/** Every anchored assembly, discovered from chain → IPFS (ProcessRegistered
- *  events + assembly docs, each agreement's agreement from AgreementRegistry
+/** Every anchored assembly, discovered from chain → IPFS (Registered
+ *  events + assembly docs, each agreement's agreement from the list of keys under the agreement kind
  *  → IPFS), in anchoring order. Mainnet-realistic tolerance: a assembly or an
  *  agreement that fails to fetch, parse or verify is skipped — anyone can
  *  anchor a garbage URI; consumers must tolerate it. */
 export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const processRegistry = (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry ?? '') as `0x${string}`;
+    const processRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
     const anchored = await publicClient.getContractEvents({
-        address: processRegistry, abi: PROCESS_REGISTRY_ABI,
-        eventName: 'ProcessRegistered', fromBlock: 0n,
+        address: processRegistry, abi: KEY_REGISTRY_ABI,
+        eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
     });
     const out: DiscoveredAssembly[] = [];
     for (const ev of anchored) {
-        const { processDesignHash, contentURI } = ev.args as { processDesignHash?: `0x${string}`; contentURI?: string };
+        const { key: processDesignHash, contentURI } = ev.args as { key?: `0x${string}`; contentURI?: string };
         if (!processDesignHash || !contentURI) continue;
         try {
             const assembly = anchorProcessDesign(await (await fetch(resolveIpfsURI(contentURI))).json(), processDesignHash);
@@ -929,8 +921,8 @@ async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
 }
 
 /**
- * Prime the spec cache from the CHAIN: read every `ClauseRegistered` event of
- * the ClauseRegistry, fetch each registration's pinned bytes, and load them
+ * Prime the spec cache from the CHAIN: read every `Registered` event of
+ * the list of keys (clause kind), fetch each registration's pinned bytes, and load them
  * under their key (the cache verifies `computeClauseKey(spec) == key`). A
  * registration whose bytes fail to fetch, hash or parse is skipped — anyone
  * can register a garbage URI. Re-callable: a re-call picks up registrations
@@ -939,14 +931,14 @@ async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
  */
 export async function primeRegisteredClauseSpecs(): Promise<{ clauseKey: Hex; contentURI: string; registeredBy: `0x${string}` }[]> {
     const config = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_CLAUSE_REGISTRY ?? config.clauseRegistry ?? '') as `0x${string}`;
+    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
     const events = await scanContractEvents(localPublicClient() as PublicClient, {
-        address: registry, abi: CLAUSE_REGISTRY_ABI, eventName: 'ClauseRegistered',
+        address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND },
     });
     setClauseSpecFetcher(fetchPinnedBytes);
     const rows: { clauseKey: Hex; contentURI: string; registeredBy: `0x${string}` }[] = [];
     for (const ev of events) {
-        const { clauseKey, contentURI, registeredBy } = ev.args as { clauseKey?: Hex; contentURI?: string; registeredBy?: `0x${string}` };
+        const { key: clauseKey, contentURI, registeredBy } = ev.args as { key?: Hex; contentURI?: string; registeredBy?: `0x${string}` };
         if (!clauseKey || !contentURI || !registeredBy) continue;
         rows.push({ clauseKey, contentURI, registeredBy });
         await loadClauseSpec(clauseKey, contentURI).catch(() => undefined);
@@ -1254,7 +1246,7 @@ export async function acceptOrderAs<E extends {
  * PUBLISH OR ADOPT the reviewed composition and return its content slug. Opens
  * the Review screen for the draft `handle` with the publish intent and reads the
  * composition it would anchor from `designer-assembly-hash`'s title. The
- * chain fact — `ProcessRegistry.bindings(hash)`, read out-of-band — decides the
+ * chain fact — the list of keys' `bindings(hash)`, read out-of-band — decides the
  * branch: unbound, the publish anchors it and the receipt names the slug; bound
  * (first-write-wins), the Review screen reads that binding at the edge, closes
  * publish, and its `review-already-anchored` notice names the anchored slug,
@@ -1276,10 +1268,10 @@ export async function publishOrAdoptReviewed(
     const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as `0x${string}`;
     expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
     const [, registeredAt] = await localPublicClient().readContract({
-        address: readLocalDeploymentConfig().processRegistry as `0x${string}`,
-        abi: PROCESS_REGISTRY_ABI,
+        address: readLocalDeploymentConfig().keyRegistry as `0x${string}`,
+        abi: KEY_REGISTRY_ABI,
         functionName: 'bindings',
-        args: [reviewedHash],
+        args: [PROCESS_DESIGN_KIND, reviewedHash],
     }) as readonly [`0x${string}`, bigint, boolean, string];
     if (registeredAt > 0n) {
         const anchored = page.getByTestId('review-already-anchored');
@@ -1415,7 +1407,7 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         // The hand-off mode, proximity band, and geohashes are transaction
         // particulars — authored by the buyer at checkout, never here.
 
-        // Editorial identity + publish (pin assembly → ProcessRegistered).
+        // Editorial identity + publish (pin assembly → Registered).
         await page.getByTestId('designer-name-input').fill('Local commerce');
         await page.getByTestId('designer-summary-input').fill('Merchant delivery: a merchant order plus one co-equal courier order.');
         await page.getByTestId('designer-description-input').fill('The local-commerce runtime: the buyer orders with the delivery modality; the courier order carries the goods; each transfer is attested; one resolve pays both.');

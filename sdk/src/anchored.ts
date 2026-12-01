@@ -3,8 +3,8 @@
  *
  * Five kinds of document live off chain and are anchored on it by a digest:
  * a clause spec (its clause key, the digest of the spec without `block`), a
- * registered agreement (`AgreementRegistry`'s `agreementHash`), an assembly
- * assembly (`ProcessRegistry`'s `processDesignHash`), an agreement (the commitment's
+ * registered agreement (the list of keys' `agreementHash`), an assembly
+ * assembly (the list of keys' `processDesignHash`), an agreement (the commitment's
  * `checkoutHash`) and attestation content (the `contentRef` an
  * `Attestation` event carries). A gateway can serve any bytes, so a reader
  * recomputes the digest before reading the document.
@@ -74,7 +74,7 @@ export function anchorClauseSpec(fetched: Uint8Array | string, clauseKey: Hex | 
 }
 
 /** A registered agreement's pinned document, verified against its
- *  `AgreementRegistry` key: `agreementHashOf` of the parsed document (the root
+ *  the agreement key in the list of keys: `agreementHashOf` of the parsed document (the root
  *  over its composed clauses — the editorial fields are outside the key) equals
  *  the key, exactly as `anchorProcessDesign` recomputes the assembly root.
  *  Takes the fetched bytes or text (parsed with prototype-pollution keys
@@ -144,7 +144,7 @@ export async function hydrateProcessDesign(
     return { assembly, agreements };
 }
 
-/** An assembly, verified against `ProcessRegistry`'s
+/** An assembly, verified against the list of keys under the process design kind's
  *  `processDesignHash`: the merkle root over its agreement leaves and its
  *  assembly-terms leaf is the hash. A document with no `agreements` array
  *  carries no composition and is not a assembly; an agreement whose key is

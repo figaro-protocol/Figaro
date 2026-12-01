@@ -4,7 +4,7 @@
  *
  * AgreementDrawer clause composition persists — and design time is
  * STRUCTURAL. The drawer's registry tab lists every
- * clause the live ClauseRegistry holds (chain → IPFS); checking a clause
+ * clause the live the list of keys (clause kind) holds (chain → IPFS); checking a clause
  * composes it onto the selected order, and the composition must survive the
  * save + reload round-trip — through the UI on both ends:
  *

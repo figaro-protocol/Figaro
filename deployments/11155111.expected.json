@@ -25,20 +25,15 @@
     "registries": {
         "membersRegistrationDeposit": "50000000000000000",
         "membersWithdrawalCooldown": "2419200",
-        "clauseRegistrationDeposit": "50000000000000000",
-        "assemblyRegistrationDeposit": "50000000000000000",
-        "agreementRegistrationDeposit": "50000000000000000"
+        "keyRegistrationDeposit": "50000000000000000"
     },
     "usageCounter": {
-        "minSellers": "3",
         "periodCount": "256",
         "provenanceLeaf": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
         "seasoning": "7776000",
         "periodLength": "15768000"
     },
-    "rpgfMinter": {
-        "periodAmountSum": "600000000000000000000000000", "maxRelease": "41250000000000000000000000"
-    },
+    "rpgfMinter": { "reserve": "600000000000000000000000000", "divisor": "32" },
     "florin": {
         "deployerMintRenounced": true,
         "totalSupply": "400000000000000000000000000",

@@ -5,12 +5,12 @@
  * registered members from the on-chain `MembersRegistry` (via
  * event logs), fetches each member's profile JSON from IPFS,
  * CROSS-CHECKS each profile's claimed assembly bindings against the
- * ProcessRegistry (the registry is the authority — only members with
+ * the list of keys (process design kind) (the registry is the authority — only members with
  * ≥1 anchored binding surface, and only their anchored bindings render),
  * and projects them into the generic `Listing` shape consumed by
  * `MemberDiscovery`. The listings are a `NetworkRead`: `present([])` when no
  * member is registered (the consumer renders its plain empty state);
- * `absent` when the MembersRegistry read, or the ProcessRegistry read the
+ * `absent` when the MembersRegistry read, or the list of keys (process design kind) read the
  * bindings are checked against, failed, or no registry is configured — the
  * consumer renders nothing for it.
  */
@@ -41,7 +41,7 @@ async function fetchProfileAsListing(
     if (!profile) return null;
     const listing = profileToListing(profile, address);
     // Cross-check the profile's CLAIMED bindings against the
-    // ProcessRegistry — the registry is the authority, the profile is an
+    // the list of keys (process design kind) — the registry is the authority, the profile is an
     // assertion. Only anchored bindings survive; a member with none does
     // not surface on discover at all (no member
     // without a properly anchored assembly).
@@ -64,7 +64,7 @@ async function listFromRegistry(
 }
 
 export function useMemberListings(): { read: NetworkRead<Listing[]> } {
-    // The profile bindings are cross-checked against the ProcessRegistry
+    // The profile bindings are cross-checked against the list of keys under the process design kind
     // read: a failed assembly read never rejects every binding into
     // "nothing is registered".
     const read = usePublishedCheckedRead(

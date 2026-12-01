@@ -73,7 +73,7 @@ addresses, the RPC URL and the signer change.
 
 One shot, idempotent, safe to re-run: clean-rebuilds `sdk/dist`, ensures Anvil on
 `:8545` and a Kubo daemon (API `:5001`, gateway `:8080`), deploys the protocol
-stack, and pins every clause spec to IPFS + anchors it on `ClauseRegistry`. It
+stack, and pins every clause spec to IPFS + anchors it on the list of keys under the clause kind. It
 writes the deployed addresses to `frontend/.env.local` (and
 `.deployments/local.json`) — that file is where every step below reads addresses
 from. It installs nothing: run `npm install` once at the repo root first (that
@@ -88,7 +88,7 @@ returns nothing. Fill it either way:
 - **the real path**, identical to what you would do on a public chain: publish a
   profile + catalog (`MembersRegistry` — "Member Profile + Catalog
   Documents" below) and register an assembly
-  (`ProcessRegistry.registerProcess`), each under its stake;
+  (the list of keys' `register`), each under its stake;
 - **the shortcut**, to reach a commit today — the repo's test seeder, which
   registers a few seed assemblies and members through those same contracts:
 
@@ -116,7 +116,7 @@ What it does, in order:
    `await ctx.sync()` folds the registry event streams into a live catalog. It
    picks its assembly by HYDRATING each `contentURI` from the IPFS gateway —
    the assembly checked against its assembly hash (`anchorProcessDesign`), each
-   agreement's registered agreement read from `AgreementRegistry`'s binding and
+   agreement's registered agreement read from the list of keys' binding and
    checked against its key (`hydrateProcessDesign`) — and taking the first
    single-order assembly — no hardcoded id — and locates the
    clause whose spec marks priced lines (`block.checkout.pricedLines`), never by
@@ -193,7 +193,7 @@ await executeAction(walletClient, publicClient, addresses, resolve);
 
 // AND COUNT THE USAGE — right after the resolve confirms. resolveProcess calls no
 // contract, so the resolve counts nothing; the designer rewards count each
-// resolved process as ONE use of the one process design its first order names,
+// seller of a resolved process as ONE count of the process design its first order names,
 // from UsageCounter.recordUse calls sent in their own transactions (anyone may
 // send them; the merkle proof is what is trusted). The first order's call
 // carries the agreement's provenance leaf (the agreement hash and process design
@@ -325,11 +325,11 @@ definition) and `RPGF_*` constant is a **root** export.
 | `anchorAgreement` | root | An agreement as `Anchored<Agreement>` when its merkle root is the commitment's `checkoutHash`; null otherwise. |
 | `anchorAttestationContent` | root | Attestation bytes as `Anchored<Hex>` when they hash to the event's `contentRef`; null otherwise. |
 | `anchorClauseSpec` | root | The fetched spec BYTES (or exact text), parsed, as `Anchored<unknown>` when `computeClauseKey` of the parsed spec (its canonical bytes without the top-level `block`, hashed) is the clause key; null otherwise. |
-| `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key `AgreementRegistry` binds. |
+| `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |
 | `anchorRegisteredAgreement` | root | A fetched registered agreement as `Anchored<RegisteredAgreement>` when `agreementHashOf` of it is the key; null (absence) otherwise. |
-| `anchorProcessDesign` | root | A fetched assembly as `Anchored<Assembly>` when its merkle root over the agreements and terms is `ProcessRegistry`'s `processDesignHash`; null otherwise. |
+| `anchorProcessDesign` | root | A fetched assembly as `Anchored<Assembly>` when its merkle root over the agreements and terms is the list of keys' `processDesignHash`; null otherwise. |
 | `assertAgreementSignable` | root | The ONE pre-signature thrower: every clause conforms to its spec, the terms equal the struct, every clause of the design is carried and none beyond it, and the designer's values equal the design's; it refuses what it cannot read — a clause whose spec is not in the `SpecSource`, and a content-withheld clause. |
 | `assertApprovalCoversBond` | root | Throws when an approval is short of the full per-order bond `FigaroCore` will pull. |
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
@@ -369,8 +369,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
 | `clauseKeyPreimage` | root | The bytes a clause key hashes: `canonicalize` of the spec without its top-level `block`. |
 | `computeDeadline` | root | A deadline from CHAIN time; pair with `readChainTimestamp` — there is no wall-clock fallback. |
-| `computeRpgfAllocations` | root | Off-chain mirror of `RpgfMinter.claim`: each designer's share, `alloc · score / total`, of a period's allocation. |
-| `finalizeRpgfPeriods` | root | Off-chain mirror of `RpgfMinter`'s finalization: each period's allocation under the ceiling and the maximum release, the carry, and the next ceiling. |
+| `computeRpgfAllocations` | root | Off-chain mirror of `RpgfMinter.claim`: each designer's share, `alloc · tally / total`, of a period's allocation. |
+| `finalizeRpgfPeriods` | root | Off-chain mirror of `RpgfMinter`'s finalization: each period's release, `(reserve − released) / divisor` with use and nothing without, and the sum released through it. |
 | `computeClauseLeaf` | root | One merkle leaf — double-hashed, so a leaf preimage can never be replayed as an internal node. |
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
@@ -443,7 +443,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
 | `planSubOrderSellers` | root | Topologically order an assembly's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
-| `parseAgreementRegistryLogs` | root | Decode `AgreementRegistry` logs into registrations and stake withdrawals, keyed by `agreementHash`. |
+| `parseAgreementRegistryLogs` | root | Decode the list of keys' agreement entries logs into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated assembly's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
 | `profileValuesFor` | root | The profile-filled clause values a given seller publishes, read from its catalog. |
@@ -491,8 +491,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `composeAuthoredAgreement` | root | SEED-TIME only: a written agreement file (`agreements/*.json`, clause names, the designer's fills) → the document the seeding pins and its key. |
 | `composeAuthoredProcessDesign` | root | SEED-TIME only: a written assembly (`assemblies/*.json`, agreements naming their agreements) over the composed written agreements → the assembly and each distinct agreement once. |
 | `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference assembly leaves unfilled (an assembly-scoped clause of the denomination article, its designer-filled `address-hex` field), before anchoring. |
-| `processDesignComposedClauseKeys` | root | Every clause key a hydrated assembly composes, sorted — each must be live on `ClauseRegistry` for the design to check out. |
-| `processDesignHashOf` | root | The `processDesignHash` `ProcessRegistry` binds — the merkle root over the agreements and the assembly terms. |
+| `processDesignComposedClauseKeys` | root | Every clause key a hydrated assembly composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
+| `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the assembly terms. |
 | `topologicalOrder` | root | Order ids so every node follows its parents; `throw` or degrade on a cycle. |
 | `topologyContentRef` | root | The topology leaf's data hash: `keccak256(topologyLeafBytes(follows))`. |
 | `topologyLeafBytes` | root | The topology leaf's committed bytes, canonical `{"follows":["0x<64 lowercase hex>",…]}`; refuses an edge that is not a 32-byte hash and an edge named twice. |
@@ -528,8 +528,8 @@ Event parsing, state reconstruction, EIP-712 commitments, bond calculations,
 chain gas ceilings. Also home to the designer-rewards mirror
 (`src/rpgf/formula.json`): a deterministic integer pipeline that reproduces,
 off chain, what `UsageCounter` and `RpgfMinter` compute on chain for the 600M
-reserve. Only process designs earn: a resolved process is ONE use of the one
-process design its first order names. Usage is counted by a `recordUse` call
+reserve. Only process designs earn: each seller of a resolved process is ONE
+count of the one process design its first order names. Usage is counted by a `recordUse` call
 sent against a resolved order, after its resolve — so **there is nothing to
 post, nothing to bond and nothing to dispute**. Trade resolved through
 `FigaroBatchVerifier` never acquires `FigaroCore` status, so it reaches the
@@ -538,18 +538,17 @@ process's orders into the claims a relay has proved, and the counter counts each
 use the batch carries into the same tally a direct call feeds. A use is a use
 whichever way its process reached the chain: both routes emit
 `ProcessAttributed` and `UsageRecorded`, so `fetchUsageRecords` reads one
-stream and `computeUsageAccruals` folds it, under the deployment's floor the
-caller reads from `UsageCounter.minSellers()`, into one tally per
-`(processDesignHash, period)`, as `accrualOf` holds it. The score is UNIFORM (no
-tag, category or weight: `icbrt(c·d²·10^18)` above the floor). A seller counts
+stream and `computeUsageAccruals` folds it into one tally per
+`(processDesignHash, period)`, as `tallyOf` holds it: the number of (process,
+seller) pairs counted. The count is UNIFORM (no tag, category, weight, payment
+or token term). A seller counts
 only once its member stake, and a process design only once its registration,
 has stood the counter's `seasoning()` (`usageDeferral` says which seller the gate
-refuses today). What a period mints is `finalizeRpgfPeriods`: its budget is its
-scheduled amount plus the carry, it allocates
-`min(budget, maxRelease, ceiling · totalScore)`, and the ceiling steps toward
-the rate the period actually paid, `max(r/2, min(r, ⌊alloc/S⌋))`, at least one,
-unchanged on an empty period; `fetchPeriodFinalizations` reads the ceiling each
-finalized period used. `computeRpgfAllocations` then splits a period's
+refuses today). What a period mints is `finalizeRpgfPeriods`: a period with
+counted use releases `(reserve − released) / divisor` (`releaseRpgfPeriod`), a
+thirty-second of what is left in the reference deploy (`RPGF_RELEASE_DIVISOR`),
+and a period with none releases nothing; `fetchPeriodFinalizations` reads each
+finalized period's allocation and the sum released through it. `computeRpgfAllocations` then splits a period's
 allocation among the designers of record, and each allocation's
 `processDesigns` is the list that designer's `RpgfMinter.claim` takes. The
 mirror exists to display a distribution, predict a claim, and verify what the
@@ -1273,7 +1272,7 @@ const spec = anchorClauseSpec(specBytes, clause.clauseKey); // Uint8Array or the
 const assembly: Anchored<Assembly> | null =
     anchorProcessDesign(JSON.parse(assemblyText, strippingReviver), registered.processDesignHash);
 // Each agreement of the list is a registered agreement, read by key: read its binding from
-// AgreementRegistry (whatever its stake — a binding is never cleared), fetch,
+// The list of keys' agreement entries (whatever its stake — a binding is never cleared), fetch,
 // and check it against the key. Any agreement that fails makes the assembly absent.
 const assembly = assembly && await hydrateProcessDesign(assembly, async (agreementHash) => {
     const binding = ctx.getAgreementBinding(agreementHash);           // FigaroContext / DiscoveryGraph
@@ -1311,7 +1310,7 @@ const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
 // Admission is IDEMPOTENT on ON-CHAIN IDENTITY (order hash / process id /
 // attestation identity) — a retry, even a RE-SIGNED one, returns the original
 // id and enqueues nothing. `{ id }` is a queue receipt, NOT resolution:
-// confirm from chain (BatchSettled, the ERC-20 transfers, scoreOf).
+// confirm from chain (BatchSettled, the ERC-20 transfers, tallyOf).
 // FigaroCore.orderStatus(orderHash) stays 0 for this order FOREVER — 0 means
 // "not on this path", never "not resolved". Gating any read on orderStatus is
 // blind to everything that resolves here; see docs/SCALING_STRATEGY.md §
@@ -1651,7 +1650,7 @@ registered after this SDK shipped flows through unchanged.
 
 The single off-chain source of truth for clause-content well-formedness and
 canonical ABI encoding. It is **fully generic**: it parses a clause's spec JSON
-(fetched from `ClauseRegistry` → IPFS at runtime) and applies the same rules to
+(fetched from the list of keys under the clause kind → IPFS at runtime) and applies the same rules to
 ANY clause — no clause is known to this module, nothing is bundled. Adding a
 clause adds a spec, never a code path here.
 
@@ -1685,7 +1684,7 @@ import {
   decodeContentFromSpec,
 } from "@figaro-protocol/sdk/clauses";
 
-// 1. Parse a clause spec (typically fetched from ClauseRegistry → IPFS)
+// 1. Parse a clause spec (typically fetched from the list of keys under the clause kind → IPFS)
 const parsed = parseClauseSpec(specJson);
 if (!parsed.ok) throw new Error(parsed.errors[0].message);
 // NOTE: `parsed.spec` deliberately omits the spec's `block` slice — that is
@@ -1731,18 +1730,26 @@ outside it. The reference tooling pins `canonicalize(spec)`, `block` included.
 The key, never the name, is the identity; the byte form a spec is pinned in and
 its `block` do not change it (docs/CLAUSES.md § "On-chain anchoring").
 
-`ClauseRegistry.registerClause(bytes32 clauseKey, string contentURI)` is
-payable, permissionless and first-write-wins on the key, under the stake
-(`docs/CLAUSES.md` holds the adding-a-clause checklist). It stores no name,
-no version and no separate content hash — the key IS the content hash — and
-emits `ClauseRegistered(bytes32 indexed clauseKey, string contentURI, address
-indexed registeredBy)`. Discovery decodes it into `RegisteredClause
+The list of keys' `register(bytes32 kind, bytes32 key, string contentURI)` is
+payable, permissionless and first-write-wins on the (kind, key), under the
+stake (`docs/CLAUSES.md` holds the adding-a-clause checklist). The list is one
+contract, `KeyRegistry`, at one address (`addresses.keyRegistry`): clauses,
+registered agreements and process designs are each an entry under its kind,
+and an entry is found by its kind and its key together. The SDK exports the
+kinds this project's tools use, each the hash of a plain string: `CLAUSE_KIND`
+(`keccak256("figaro:clause")`), `AGREEMENT_KIND` and `PROCESS_DESIGN_KIND`.
+The kind is an open namespace: the contract holds no list of kinds, and
+another builder may list under kinds of its own; the designer rewards read
+`PROCESS_DESIGN_KIND` only. It stores no name, no version and no separate
+content hash — the key IS the content hash — and emits `Registered(bytes32
+indexed kind, bytes32 indexed key, address indexed registeredBy, string
+contentURI)`. Discovery decodes it into `RegisteredClause
 { clauseKey, contentURI, registeredBy, stakeWithdrawn }`. The same key is
 every agreement clause's `clause`, the `clauseId` argument of
 `attestAs{Seller,Buyer}`, and the key usage counts under.
 
 ```ts
-import { canonicalize, computeClauseKey, CLAUSE_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { canonicalize, computeClauseKey, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
 // `spec` is the RAW document — the whole JSON, `block` included, NOT
 // `parsed.spec` (which drops `block`; see the note in the first snippet).
@@ -1750,10 +1757,12 @@ const bytes = canonicalize(spec);       // the bytes to pin, block included
 const clauseKey = computeClauseKey(spec); // === keccak256(utf8Bytes(clauseKeyPreimage(spec)))
 
 // Is this spec already registered? (Same spec without its block = same clause.)
-const taken = await client.readContract({
-  address: addresses.clauseRegistry!, abi: CLAUSE_REGISTRY_ABI,
-  functionName: "registered", args: [clauseKey],
+// A registration time of zero means the key was never registered.
+const [, registeredAt] = await client.readContract({
+  address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI,
+  functionName: "bindings", args: [CLAUSE_KIND, clauseKey],
 });
+const taken = registeredAt !== 0n;
 
 // Pin THOSE bytes — not JSON.stringify(spec, null, 2), not a re-serialization
 // of anything you parsed.
@@ -1762,13 +1771,13 @@ const contentURI = await pinToIpfs(bytes);     // your node, your pin service
 // Deposit is a deploy-time immutable — read it, never hardcode it. Under AND
 // over both revert with WrongDeposit, and an overpay is not refunded.
 const deposit = await client.readContract({
-  address: addresses.clauseRegistry!, abi: CLAUSE_REGISTRY_ABI,
+  address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI,
   functionName: "registrationDeposit",
 });
 if (!taken) await walletClient.writeContract({
-  address: addresses.clauseRegistry!, abi: CLAUSE_REGISTRY_ABI,
-  functionName: "registerClause",
-  args: [clauseKey, contentURI],
+  address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI,
+  functionName: "register",
+  args: [CLAUSE_KIND, clauseKey, contentURI],
   value: deposit,
 });
 ```
@@ -2016,7 +2025,7 @@ assembly identity). The SDK now ships that projection (`dist/projection.d.ts`) �
 you do not hand-assemble clauses.
 
 **The SDK holds NO spec cache.** Every projection function takes a `SpecSource`
-— the consumer's window onto its loaded `ClauseRegistry → IPFS` specs:
+— the consumer's window onto its loaded the list of keys' clause entries → IPFS specs:
 
 ```ts
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
@@ -2116,7 +2125,7 @@ ones — by key, and no clause beyond them: a clause the design does not compose
 is refused whatever it carries; a clause dropped is refused, naming the clause
 and the assembly by slug and full hash. The gate refuses what it cannot read:
 a clause whose spec is not in the `SpecSource` (a caller resolves every key
-through `ClauseRegistry` before gating — the frontend does, so a key the cache
+through the list of keys under the clause kind before gating — the frontend does, so a key the cache
 had not warmed is read and a key no registry holds is never signed), and a
 content-withheld clause (`dataHash` with no `data`) — a signer binds no leaf it
 cannot read; `publicForm` withholds at the pin, after the signatures. A
@@ -2153,13 +2162,13 @@ const priced = readPricedLines(agreement.clauses, specs); // [{ clause, lines: [
 ## Registered agreements — compose, register, hydrate, prove
 
 Three design-time objects are kept apart, each in its own registry family. A
-**clause** is its spec (`ClauseRegistry`, keyed by the hash of the canonical
+**clause** is its spec (the list of keys' clause entries, keyed by the hash of the canonical
 spec without its `block`). A **registered agreement** is the design of an agreement: a merkle
 tree of clauses, value-free, with the designer's fills and no topology, since who
 follows whom is the assembly entry's `follows` — keyed by
 `agreementHashOf(composed)` = the merkle root over one leaf per composed clause
 (`buildRegisteredClauseInclusionProof` proves a clause's membership)
-(`AgreementRegistry`, `AGREEMENT_REGISTRY_ABI`). An **assembly** is ordered
+(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). An **assembly** is ordered
 agreements, each binding a registered agreement by key and carrying the
 agreement's own fills and its own `follows` (the `["agreement-<j>", …]`
 labels of the entries it follows), plus the assembly-scoped terms; its `processDesignHash` is
@@ -2169,7 +2178,7 @@ canonical `{"agreement":i,"clauses":{…},"follows":[…]}`) and one terms leaf 
 when any is composed), built with the assembly tree's own leaf convention,
 `computeProcessLeaf(key, dataHash) = keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ key ‖ dataHash))`
 with `PROCESS_LEAF_DOMAIN = keccak256("figaro-assembly-leaf")` (the agreement format's
-leaf carries no domain, so the two trees never share a shape; `ProcessRegistry`). Membership of an agreement in an assembly is a merkle
+leaf carries no domain, so the two trees never share a shape; the list of keys' process design entries). Membership of an agreement in an assembly is a merkle
 proof (`buildAgreementInclusionProof`). `PROVENANCE_LEAF_KEY` and
 `PROCESS_TERMS_LEAF_KEY` are format keys, never an agreement hash
 (`assertNotReservedKey`).
@@ -2177,7 +2186,7 @@ proof (`buildAgreementInclusionProof`). `PROVENANCE_LEAF_KEY` and
 ```ts
 import {
   buildProcessDesign, serializeProcessDesign, agreementHashOf, canonicalize,
-  AGREEMENT_REGISTRY_ABI, PROCESS_REGISTRY_ABI,
+  KEY_REGISTRY_ABI, AGREEMENT_KIND,
 } from "@figaro-protocol/sdk";
 
 // DESIGN: per canvas order either bind a registered agreement as is
@@ -2190,13 +2199,13 @@ const { assembly, agreements } = buildProcessDesign({
 // and register it (one stake each; a key already registered is skipped).
 for (const [agreementHash, composed] of Object.entries(agreements)) {
   const [, registeredAt] = await publicClient.readContract({
-    address: addresses.agreementRegistry!, abi: AGREEMENT_REGISTRY_ABI, functionName: "bindings", args: [agreementHash],
+    address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI, functionName: "bindings", args: [AGREEMENT_KIND, agreementHash],
   });
   if (registeredAt !== 0n) continue;
   const contentURI = await pin(canonicalize({ name: "Delivery leg", ...composed })); // editorial prose is outside the key
   await walletClient.writeContract({
-    address: addresses.agreementRegistry!, abi: AGREEMENT_REGISTRY_ABI, functionName: "registerAgreement",
-    args: [agreementHash, contentURI], value: deposit,
+    address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI, functionName: "register",
+    args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
   });
 }
 // Then the assembly, keyed by its root.
@@ -2204,8 +2213,8 @@ const { json, processDesignHash } = serializeProcessDesign(assembly);
 ```
 
 Readers go the other way. `parseAgreementRegistryLogs` and
-`fetchDiscoveryEvents` (with `addresses.agreementRegistry`, mapped from the
-deployment file's `"agreementRegistry"` by `addressesFromDeploymentRecord`) fold the family into
+`fetchDiscoveryEvents` (with `addresses.keyRegistry`, mapped from the
+deployment file's `"keyRegistry"` by `addressesFromDeploymentRecord`, read under `AGREEMENT_KIND`) fold the family into
 `DiscoveryGraph`: `getAgreements()` is the LIVE set a drawer offers for a new
 composition, and `getAgreementBinding(key)` is the binding whatever its stake —
 a binding is never cleared, so an assembly composed from a withdrawn agreement
@@ -2532,7 +2541,7 @@ registration at all.
   - `processBindings` is an array of `ProcessBindingRecord` — one entry per
     assembly the wallet sells through, each
     `{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }`.
-    `processDesignHash` is the bound assembly's full `ProcessRegistry` key — the
+    `processDesignHash` is the bound assembly's full the list of keys' process design entries key — the
     same identity a `buyerAssemblies` entry and an agreement's provenance leaf
     carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
     never stored. A seller accepts an order only under an assembly this list
@@ -2624,38 +2633,34 @@ const metadataURI = await pinJSON(doc);          // your IPFS pin → "ipfs://�
 //   MembersRegistry.updateProfile(metadataURI)
 ```
 
-**Raw call signatures for the clause, agreement and process registries** (for `cast send` /
+**Raw call signatures for the list of keys** (for `cast send` /
 direct-ABI callers — the exact parameter types are the function's identity, so
-a mistyped one reverts with an opaque selector mismatch, not a friendly error):
+a mistyped one reverts with an opaque selector mismatch, not a friendly error).
+One contract, `KeyRegistry`, at one address; every call names the kind:
 
 ```solidity
-// ClauseRegistry — cast selector: registerClause(bytes32,string)
-// clauseKey = keccak256 of the canonical spec without its block (computeClauseKey).
-function registerClause(bytes32 clauseKey, string calldata contentURI) external payable
-
-// AgreementRegistry — cast selector: registerAgreement(bytes32,string)
-// agreementHash = agreementHashOf(the document pinned at contentURI); the two
-// reserved format keys revert ReservedKeyIsNotARegistration.
-function registerAgreement(bytes32 agreementHash, string calldata contentURI) external payable
-
-// ProcessRegistry — cast selector: registerProcess(bytes32,string)
-function registerProcess(bytes32 processDesignHash, string calldata contentURI) external payable
+// KeyRegistry — cast selector: register(bytes32,bytes32,string)
+// kind = CLAUSE_KIND:          key = computeClauseKey(spec), keccak256 of the canonical spec without its block.
+// kind = AGREEMENT_KIND:       key = agreementHashOf(the document pinned at contentURI).
+// kind = PROCESS_DESIGN_KIND:  key = processDesignHashOf(the document pinned at contentURI).
+function register(bytes32 kind, bytes32 key, string calldata contentURI) external payable
+// KeyRegistry — cast selector: withdrawDeposit(bytes32,bytes32)
+function withdrawDeposit(bytes32 kind, bytes32 key) external
 ```
 
-The three registries key by content: `clauseKey` is the hash of the canonical
+The kinds key by content: `clauseKey` is the hash of the canonical
 spec without its `block`, `agreementHash` the merkle root over an agreement's composed clauses,
 `processDesignHash` the merkle root of the composition; none takes a name or
 a version. The registering calls are `payable`; `msg.value` must equal
 `registrationDeposit()` exactly.
 
-**All four registries take the same reclaimable stake.** `MembersRegistry`,
-`ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` each require a `registrationDeposit` on
-the registering call (`register` / `registerClause` / `registerAgreement` / `registerProcess`, all
-`payable`) — a stake no party can seize, and `msg.value`
+**Both registries take a reclaimable stake.** `MembersRegistry`
+and the list of keys each require a `registrationDeposit` on
+the registering call (`register`, `payable` on both contracts) — a stake no party can seize, and `msg.value`
 must equal it EXACTLY (there is no sweep). The amount is a deploy-time immutable;
 read it from the contract's `registrationDeposit()` view rather than hardcoding a
 figure. Clause, agreement and assembly stakes come back in one call —
-`withdrawDeposit(clauseKey | agreementHash | processDesignHash)`, which de-surfaces the entry while
+`withdrawDeposit(kind, key)`, which de-surfaces the entry while
 leaving the binding permanent, because orders already committed against them still
 resolve.
 
@@ -2672,12 +2677,12 @@ resolve.
 Read the schedule from `withdrawalCooldown()`, `pendingDeposit(member)` and
 `releaseAt(member)`. The cooldown is what makes the stake a real Sybil price:
 without it one stake is recycled through identity after identity, so fabricating
-breadth costs no capital at all. De-surfacing and release are deliberately
+sellers costs no capital at all. De-surfacing and release are deliberately
 different moments — nobody is held on a surface they asked to leave, while the
 capital stays committed. **Anything tracking who is currently surfaced must fold
 `MemberWithdrawalRequested`, not `MemberWithdrawn`**; the latter is the release event and can arrive a whole cooldown later. `reconstructDiscovery` already does.
 
-**Reading an assembly binding.** `ProcessRegistry.bindings(processDesignHash)` returns
+**Reading a binding.** `KeyRegistry.bindings(kind, key)` returns
 the tuple `(address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)`.
 The existence check is `registeredAt != 0`, NOT the bool: after a normal registration
 `depositWithdrawn` is `false` and stays false while the stake is still locked (the
@@ -2685,11 +2690,11 @@ surfaced state) — it flips to `true` only once the registering wallet reclaims
 freshly registered assembly correctly reads `depositWithdrawn == false`; that false is
 "stake still held," not "registration failed."
 
-`ClauseRegistry`'s parallel stake struct (`depositOf[clauseKey]`, surfaced to the SDK as
-`RegisteredClause.registeredBy`) spells the same field the same way — both registries
-name the registering wallet `registeredBy` (one role, one name). Only the process
-registry's is read by the designer rewards: `RpgfMinter._isDesigner` treats it as a
-process design's designer of record.
+A clause entry's binding is the same struct, surfaced to the SDK as
+`RegisteredClause.registeredBy` — the list names the registering wallet
+`registeredBy` for every kind (one role, one name). Only entries of the
+process design kind are read by the designer rewards: `RpgfMinter._isDesigner`
+treats one as a process design's designer of record.
 
 The catalog follows the same shape: `parseMemberCatalogDocument(cat)` →
 `pinJSON(cat)` → set the resulting URI as the profile's `catalogURI` and
@@ -2980,7 +2985,7 @@ particular assembly, only the clauses your buyer and you both sign.
 
 Everything above earns. If the wallet registered a process design and other
 people's trade ran processes from it, the 600M designer-rewards reserve is
-claimed by its **designer of record** — the wallet `ProcessRegistry` stored as
+claimed by its **designer of record** — the wallet the list of keys' process design entries stored as
 `registeredBy`, only while its registration stake is still un-withdrawn, and
 only while the wallet holds a live member stake. No clause and no registered
 agreement has a claim. Each process design is rewarded once per period,
@@ -3019,7 +3024,7 @@ against the process registry, so a process design you did not register, or whose
 stake was withdrawn, reverts `NotDesignerOfRecord`, and a repeated entry reverts
 `DuplicateProcessDesign`. `claim` adds three of its own: `NotLiveMember` (the
 caller holds no live member stake), `NothingToClaim` (the unclaimed process
-designs score nothing, as when every listed one is already claimed;
+designs counted nothing, as when every listed one is already claimed;
 `claimed(periodId, processDesignHash)` reads one) and `NoProcessDesigns` (the
 empty list). Every one of those fragments is in `RPGF_MINTER_ABI`, so they
 decode by name instead of arriving as opaque bytes.
@@ -3027,19 +3032,17 @@ decode by name instead of arriving as opaque bytes.
 **What a period mints.** A period's allocation is written once, in period
 order, only once the period is closed: `finalize(upTo)` writes every period up
 to `upTo`, anyone may call it, and `claim` finalizes up to its own period
-first. A period's budget is its scheduled `amountOf(p)` plus the `carry` the
-period before did not allocate; it allocates
-`min(budget, maxRelease, ceiling · totalScore)`; and the ceiling then steps
-toward the rate that period actually paid, `max(r/2, min(r, ⌊alloc/S⌋))`,
-never below one, unchanged on an empty period, never rising. The present
-ceiling is `ceiling()`; the ceiling each finalized period used is in its
-`PeriodFinalized` event (`fetchPeriodFinalizations`). `allocation(p)` returns a
+first. A period whose total tally is not zero releases
+`(reserve() − released()) / divisor()`; a period with none releases nothing,
+and the reserve stays as it was. The release reads no amount of use. Each
+finalized period's allocation, total tally and the sum released through it are
+in its `PeriodFinalized` event (`fetchPeriodFinalizations`). `allocation(p)` returns a
 final period's stored allocation, or walks the same rule from the present
 state without writing; `finalizeRpgfPeriods` is the same walk off chain.
 
 **`claimable` is a weaker preflight than it looks.** It shares `claim`'s
 entitlement path, so a malformed list reverts there and you learn it without
-spending gas; but when the period has NO score at all the path short-circuits
+spending gas; but when the period counted NO use at all the path short-circuits
 to `0` before checking the list, and a caller with no live member stake is
 quoted `0` rather than refused. And it never checks CLOSURE — during accrual it
 returns a live figure, simulated with `allocation(p)`, that moves with every

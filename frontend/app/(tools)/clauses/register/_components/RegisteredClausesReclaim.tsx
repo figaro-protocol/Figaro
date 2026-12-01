@@ -7,7 +7,7 @@
  * The address is the connected wallet's or the one `?wallet=0x…` names
  * (`OneAddressList`); with neither, the list's place says so and reads
  * nothing. Derived from chain events only: `useRegisteredClausesByWallet`
- * filters `ClauseRegistered` to `registeredBy == subject` and folds
+ * filters `Registered` to `registeredBy == subject` and folds
  * `DepositWithdrawn` in as `stakeWithdrawn` (the wallet-scoped read KEEPS
  * withdrawn rows, flagged). The article is read from the warm clause-spec cache
  * (`block.design.article`) — never a stored field. Each row is the shared

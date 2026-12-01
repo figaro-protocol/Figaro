@@ -13,7 +13,7 @@
  *   register → a clause no file in `clauses/` holds, written here: a public
  *              committed field and a private witness stage 1 (the reading
  *              and its blinding field), assembly-scoped, registered
- *              permissionlessly on ClauseRegistry (per-run name)
+ *              permissionlessly on the list of keys under the clause kind (per-run name)
  *   commit   → one order, buyer anvil[0] and seller anvil[14], its agreement
  *              composing the commerce clause and that clause, signed by both
  *              and committed on FigaroCore out of band (as
@@ -131,7 +131,7 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         };
 
         // ── REGISTER the private-stage clause, then read it back as every
-        //    consumer does (ClauseRegistered → IPFS). ──
+        //    consumer does (Registered → IPFS). ──
         const nonce = `${Date.now()}`;
         const rawSpec = privateStageSpec(nonce);
         const parsed = parseClauseSpec(rawSpec);

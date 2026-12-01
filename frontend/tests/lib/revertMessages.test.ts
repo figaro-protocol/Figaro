@@ -11,16 +11,16 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-    AGREEMENT_REGISTRY_ABI, PROCESS_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
-    CLAUSE_REGISTRY_ABI, CORE_ABI, FLORIN_TOKEN_ABI, MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI,
+    KEY_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
+    CORE_ABI, FLORIN_TOKEN_ABI, MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI,
     USAGE_COUNTER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 } from "@figaro-protocol/sdk";
 import { FIGARO_ERROR_MESSAGES, contractRevertMessage } from "@/lib/shared/errors";
 
 type AbiItem = { type: string; name?: string };
 const sdkAbis: readonly (readonly AbiItem[])[] = [
-    AGREEMENT_REGISTRY_ABI, PROCESS_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
-    CLAUSE_REGISTRY_ABI, CORE_ABI, FLORIN_TOKEN_ABI, MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI,
+    KEY_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
+    CORE_ABI, FLORIN_TOKEN_ABI, MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI,
     USAGE_COUNTER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 ];
 const errorsOf = (abi: readonly AbiItem[]) => abi.filter((x) => x.type === "error").map((x) => x.name!);

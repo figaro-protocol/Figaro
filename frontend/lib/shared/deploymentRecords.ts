@@ -40,10 +40,8 @@ export function buildRecord(chainId: number): DeploymentRecord {
         chainId,
         figaroCore: (process.env.NEXT_PUBLIC_FIGARO_CORE || "") as Address,
         attestationCoordinator: address(process.env.NEXT_PUBLIC_ATTESTATION_COORDINATOR),
-        clauseRegistry: address(process.env.NEXT_PUBLIC_CLAUSE_REGISTRY),
+        keyRegistry: address(process.env.NEXT_PUBLIC_KEY_REGISTRY),
         membersRegistry: address(process.env.NEXT_PUBLIC_MEMBERS_REGISTRY),
-        processRegistry: address(process.env.NEXT_PUBLIC_PROCESS_REGISTRY),
-        agreementRegistry: address(process.env.NEXT_PUBLIC_AGREEMENT_REGISTRY),
         florinToken: address(process.env.NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS),
         usageCounter: address(process.env.NEXT_PUBLIC_USAGE_COUNTER),
         rpgfMinter: address(process.env.NEXT_PUBLIC_RPGF_MINTER),
@@ -59,7 +57,7 @@ export function buildRecord(chainId: number): DeploymentRecord {
 }
 
 /** The names of the variables a build must set for its own deployment record to name
- *  the Core and the four registries. */
+ *  the Core and the two registries. */
 export function missingBuildRecordVariables(): string[] {
     const missing: string[] = [];
     if (!process.env.NEXT_PUBLIC_FIGARO_CORE) missing.push("NEXT_PUBLIC_FIGARO_CORE");

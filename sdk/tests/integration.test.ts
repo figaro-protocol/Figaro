@@ -139,7 +139,7 @@ describe("SDK Integration (Anvil)", () => {
         addresses = {
             core: coreAddress,
             attestationCoordinator: "0x0000000000000000000000000000000000000000" as Address,
-            clauseRegistry: "0x0000000000000000000000000000000000000000" as Address,
+            keyRegistry: "0x0000000000000000000000000000000000000000" as Address,
         };
     }, 30_000);
 

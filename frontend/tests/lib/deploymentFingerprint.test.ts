@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-// The Sepolia deployment record's operative address fields, as
-// deployments/11155111.json holds them. The expected
+// A deployment record's thirteen operative address fields: the Sepolia
+// record's, with the one list of keys standing at the address the clause
+// registry held before the list replaced the three registries. The expected
 // fingerprint is the sha256 of the canonical serialization, and it is byte-
 // identical to the documented reproduction recipe on /docs/protocol/contracts:
 //   jq -j '{...}| to_entries | map(select(.value!=null)) | sort_by(.key)
@@ -10,11 +11,9 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 // If a future edit changes the serialization, this expected value changes too —
 // which is the point: the number a buyer verifies must never drift silently.
 const SEPOLIA_ENV: Record<string, string> = {
-    NEXT_PUBLIC_AGREEMENT_REGISTRY: "0x7C5ff9b17BD9d05B0d7290F649443b3a91d1FEA4",
-    NEXT_PUBLIC_PROCESS_REGISTRY: "0x8E70F4c09243EaAb1Cb5F30Cb5Fd47E8Bca8e6C6",
     NEXT_PUBLIC_ATTESTATION_COORDINATOR: "0x7A15994Bc78d516966F99b4c394aAf0f0706aCEB",
     NEXT_PUBLIC_BATCH_VERIFIER: "0x832d3816afda8863878435762d0b4c0e3aCb85D2",
-    NEXT_PUBLIC_CLAUSE_REGISTRY: "0xC250F52beea79A4A8d44e3ac4Feb466530E6606E",
+    NEXT_PUBLIC_KEY_REGISTRY: "0xC250F52beea79A4A8d44e3ac4Feb466530E6606E",
     NEXT_PUBLIC_FIGARO_CORE: "0x7537B979D92d2964e9c504429065a0FCde12f528",
     NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS: "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB",
     NEXT_PUBLIC_MEMBERS_REGISTRY: "0xFF252dE4c9Af4D65f41730CC45eE528c7b45790a",
@@ -26,7 +25,7 @@ const SEPOLIA_ENV: Record<string, string> = {
     NEXT_PUBLIC_USAGE_COUNTER: "0x47d4878a96Bd1e5191E724bDc7C0f9121A3f3cDd",
     NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR: "0x695c50706F6445780DC40397EaFff66DfBb02998",
 };
-const EXPECTED = "74ebb64c3b3a7c4150270c885c4ce01a25aafe1562eb085aa6a5a9f9e4161b46";
+const EXPECTED = "50561d455f7d1b2893712801d2e62c02e287fef972244378037cedabb5e58c13";
 
 async function importFresh() {
     vi.resetModules();
@@ -39,7 +38,7 @@ describe("deploymentFingerprint", () => {
         vi.resetModules();
     });
 
-    it("reproduces the canonical Sepolia fingerprint the jq|shasum recipe prints", async () => {
+    it("reproduces the canonical fingerprint the jq|shasum recipe prints", async () => {
         for (const [k, v] of Object.entries(SEPOLIA_ENV)) vi.stubEnv(k, v);
         const { deploymentFingerprint } = await importFresh();
         expect(deploymentFingerprint()).toBe(EXPECTED);
@@ -58,9 +57,9 @@ describe("deploymentFingerprint", () => {
         expect(deploymentFingerprint()).toBeNull();
     });
 
-    it("withholds the fingerprint when the agreement registry is unset", async () => {
+    it("withholds the fingerprint when the list of keys is unset", async () => {
         for (const [k, v] of Object.entries(SEPOLIA_ENV)) vi.stubEnv(k, v);
-        vi.stubEnv("NEXT_PUBLIC_AGREEMENT_REGISTRY", "");
+        vi.stubEnv("NEXT_PUBLIC_KEY_REGISTRY", "");
         const { deploymentFingerprint } = await importFresh();
         expect(deploymentFingerprint()).toBeNull();
     });

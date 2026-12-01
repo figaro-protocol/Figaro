@@ -284,11 +284,11 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
             address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [sellerAccount.address],
         })).toBe(3n * PAYMENT);
         const accrual = async (period: number) => (await publicClient.readContract({
-            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "accrualOf",
+            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "tallyOf",
             args: [PROCESS_DESIGN, period],
-        })) as readonly [bigint, bigint, bigint];
-        expect(await accrual(0), "batch 2 counted nothing in period 0").toEqual([0n, 0n, 0n]);
-        expect(await accrual(1), "nor in period 1").toEqual([0n, 0n, 0n]);
+        })) as bigint;
+        expect(await accrual(0), "batch 2 counted nothing in period 0").toBe(0n);
+        expect(await accrual(1), "nor in period 1").toBe(0n);
 
         // The skip, read from the verifier's logs alone: batch 2, its period,
         // and the claim it carried, whole.
@@ -308,11 +308,8 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         await waitForBatchCount(relayClient, 3, 5 * 60_000);
 
         // THE CHAIN FACT: the counter's own storage holds the use in period 1.
-        const counted = await accrual(1);
-        expect(counted[0], "one use: the one resolved process").toBe(1n);
-        expect(counted[1], "one distinct staked seller").toBe(1n);
-        expect(counted[2], "and it is scored").toBeGreaterThan(0n);
-        expect(await accrual(0), "period 0 stays as it closed").toEqual([0n, 0n, 0n]);
+        expect(await accrual(1), "one count: the one seller of the one resolved process").toBe(1n);
+        expect(await accrual(0), "period 0 stays as it closed").toBe(0n);
         // Batch 3 counted, so the skip stays the only one.
         expect(await fetchSkippedBatchUses(publicClient, batchVerifierAddress, { fromBlock: 0n, toBlock: "latest" })).toHaveLength(1);
         expect(await publicClient.readContract({

@@ -1,6 +1,6 @@
 ---
 title: Designer rewards
-description: The 600M-florin reserve that rewards the designers of record of the process designs the network actually runs — one use per resolved process, a seasoned two-sided live stake, a ceiling per unit of score that sets itself, and the two on-chain surfaces a designer claims through.
+description: The 600M-florin reserve that rewards the designers of record of the process designs the network actually runs — one count per seller of each resolved process, a seasoned two-sided live stake, a thirty-second of the reserve left released each half-year with use, and the two on-chain surfaces a designer claims through.
 ---
 
 600M florins are reserved for the designers whose process designs the network actually runs. The reward is retroactive and it is uniform: a designer earns for counted use alone, and nothing about who they are, what their process design trades, or how the DAO feels about it enters the count. Neutrality comes from the stakes, not from weighting.
@@ -9,34 +9,26 @@ Read the [whole model](/) first, and [The contracts](/protocol/contracts/) for t
 
 ## Who earns
 
-A **designer of record** is the wallet that registered a process design in `ProcessRegistry` (`registerProcess(processDesignHash, contentURI)`), and it holds that standing for exactly as long as its registration stake stays live. Only process designs earn from the reserve: `UsageCounter` keeps no count for a clause or a registered agreement, and `RpgfMinter` takes no claim for one (`src/rewards/UsageCounter.sol:35-38`, `src/rewards/RpgfMinter.sol:34-37`). A clause and a registered agreement still stand in their own registries under their own stakes; that stake is the price of a listing, and the reward reaches their designers only through a process design that composes them.
+A **designer of record** is the wallet that registered a process design in the list of keys under the process design kind (`KeyRegistry.register(PROCESS_DESIGN_KIND, processDesignHash, contentURI)`), and it holds that standing for exactly as long as its registration stake stays live. Only process designs earn from the reserve: `UsageCounter` keeps no count for a clause or a registered agreement, and `RpgfMinter` takes no claim for one (`src/rewards/UsageCounter.sol:36-38`, `src/rewards/RpgfMinter.sol:36-38`). A clause and a registered agreement still stand in their own registries under their own stakes; that stake is the price of a listing, and the reward reaches their designers only through a process design that composes them.
 
 Two consequences people expect to be otherwise:
 
-- **A process is one use of one process design.** A resolved process is attributed to exactly one process design: the one named by the provenance leaf of its first order, the order whose signed `processId` is zero. The buyer and that order's seller both signed the leaf inside `checkoutHash`. The attribution is written once (`processUse`), announced by `ProcessAttributed`, and never changes; no later order and no later caller can name another process design for that process (`src/rewards/UsageCounter.sol:44-54`).
-- **Registering is the whole of the claim.** First-write-wins: whoever registers a `processDesignHash` under their wallet is its designer of record, and a key once registered can never be registered again (`src/registries/ProcessRegistry.sol:159`). Competing with a better process design under your own wallet is equally permissionless.
+- **A process counts for one process design.** A resolved process is attributed to exactly one process design: the one named by the provenance leaf of its first order, the order whose signed `processId` is zero. The buyer and that order's seller both signed the leaf inside `checkoutHash`. The attribution is written once (`processUse`), announced by `ProcessAttributed`, and never changes; no later order and no later caller can name another process design for that process (`src/rewards/UsageCounter.sol:45-54`).
+- **Registering is the whole of the claim.** First-write-wins: whoever registers a `processDesignHash` under their wallet is its designer of record, and a key once registered can never be registered again (`src/registries/KeyRegistry.sol:130`). Competing with a better process design under your own wallet is equally permissionless.
 
 ## The count is uniform
 
-A process design's score in a period is its counted use alone:
+A process design's tally in a period is the number of sellers it served there: one count for each seller of each resolved process that names it (`tallyOf(processDesignHash, period)`, `src/rewards/UsageCounter.sol:157`). A process of three sellers is three counts; one seller in three processes is three counts; the same pairs give the same total however they are split among process designs. A count lands in the period open when it is submitted. A process belongs whole to the period in which its first seller was counted: a seller of it first presented in a later period adds nothing. A seller of a process counts once ever, whichever path presents it (`sellerCounted(processId, seller)`). Value and token are deliberately not terms: the protocol's cost to move one unit equals its cost to move a trillion. Every count is a public event, `UsageRecorded`, carrying the tally after it.
 
-```
-score = icbrt(c · d² · 1e18)
-```
+**There is no tag, category, weight, floor, match round, or quadratic component, and none may be added.** A multiplier would say some kinds of process are worth more than their use — a judgment the mechanism exists to avoid. That judgment lives at a different tier, in the DAO treasury.
 
-where `c` is its number of uses, the resolved processes attributed to it and counted in the period, and `d` the number of distinct live, seasoned sellers counted under it there. A process of three sellers adds one to `c`, and each of its sellers adds to `d` if not yet counted under that process design in the period, so `d` may exceed `c`. A process belongs whole to the period in which its first seller was counted: a seller of it first presented in a later period adds nothing. A seller of a process counts once ever, whichever path presents it (`sellerCounted(processId, seller)`). Breadth is weighted above raw volume (the score is proportional to `c^(1/3) · d^(2/3)`), and below a minimum-support floor of distinct sellers (`minSellers()`, which the deployment sets; `script/DeployBase.s.sol:63` uses 3) the score is zero — counting continues, and the full score springs when the floor is met. Value is deliberately not a term: the protocol's cost to move one unit equals its cost to move a trillion.
+## Each count stands on a stake that has stood
 
-**There is no tag, category, weight, match round, or quadratic component, and none may be added.** A multiplier would say some kinds of process are worth more than their use — a judgment the mechanism exists to avoid. That judgment lives at a different tier, in the DAO treasury.
+No formula tells real use from fabricated use. What each count must carry is a **two-sided live stake**, in the base chain's own currency, that must already have stood for the **seasoning time** when the use is counted. `seasoning()` is an immutable of `UsageCounter` that the deployment sets; read it from the counter (`script/DeployBase.s.sol:65` uses 90 days). The counter reads every gate from live chain state at the count, on either path (`_refusal`, `src/rewards/UsageCounter.sol:484-511`):
 
-`icbrt(c · d² · 1e18)` is the formula in `UsageCounter._score` (`src/rewards/UsageCounter.sol:586`), and the on-chain `icbrt` (`:597`) mirrors the SDK's so an off-chain recompute agrees exactly.
-
-## Neutrality comes from the stake and the time it has stood
-
-What keeps the count honest against a wallet that manufactures use is a **two-sided live stake**, in the base chain's own currency, that must already have stood for the **seasoning time** when the use is counted. `seasoning()` is an immutable of `UsageCounter` that the deployment sets; read it from the counter (`script/DeployBase.s.sol:66` uses 90 days). The counter reads every gate from live chain state at the count, on either path (`_refusal`, `src/rewards/UsageCounter.sol:518-545`):
-
-- **The process design.** Registered, its stake not withdrawn, and registered at least `seasoning` seconds ago (`ProcessRegistry.bindings(..).registeredAt`).
+- **The process design.** Registered, its stake not withdrawn, and registered at least `seasoning` seconds ago (`KeyRegistry.standing(PROCESS_DESIGN_KIND, ..).registeredAt`; a key listed only under another kind earns nothing).
 - **The seller.** A live `MembersRegistry` stake that began at least `seasoning` seconds ago (`MembersRegistry.liveSince(seller)`, `src/registries/MembersRegistry.sol:90`). `register` sets `liveSince` and `requestWithdrawal` clears it, so a new stake starts its own wait.
-- **The claimant.** A claim mints only for process designs the claimant registered, their stakes not withdrawn (`RpgfMinter._isDesigner`, `src/rewards/RpgfMinter.sol:414`), and the claimant holds a live member stake (`NotLiveMember`).
+- **The claimant.** A claim mints only for process designs the claimant registered, their stakes not withdrawn (`RpgfMinter._isDesigner`, `src/rewards/RpgfMinter.sol:319`), and the claimant holds a live member stake (`NotLiveMember`).
 
 So a fabricator must stake its wallets and register its process design publicly for the seasoning time before any of it counts. A refused gate does not lose the use: while a period is open, the same seller may be counted later, once its stake or the process design has stood long enough.
 
@@ -48,36 +40,35 @@ So a fabricator must stake its wallets and register its process design publicly 
 
 ```solidity
 function recordUse(CommitmentTypes.Commitment calldata order, bytes32 agreementHash,
-                   bytes32 processDesignHash, bytes32[] calldata proof) external;  // UsageCounter.sol:370
+                   bytes32 processDesignHash, bytes32[] calldata proof) external;  // UsageCounter.sol:335
 ```
 
 - **The first order** passes the two keys its provenance leaf names and the leaf's proof under `checkoutHash`. The call attributes the process, once, then counts its seller. If a gate then refuses the count (a seller not yet seasoned, for example), the attribution stands and the call does not revert.
 - **Every other order** passes `processDesignHash = 0` and an empty proof, and is counted under the stored attribution; before the first order has attributed the process it reverts `ProcessNotAttributed`. It needs only the public order, so once the process is attributed anyone can send that call from the commit events.
 
-The provenance leaf is a reserved leaf of the agreement format, not a clause: its key is `provenanceLeaf()` = `keccak256("figaro-agreement-provenance")` (`UsageCounter.sol:120`), and its committed bytes are `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`. The counter rebuilds those bytes from the two keys and proves the leaf; it proves no membership of the agreement in the process design's tree, since every process design's tree is public. The leaf and how a party attests it are on [Clauses and agreements](/protocol/clauses/).
+The provenance leaf is a reserved leaf of the agreement format, not a clause: its key is `provenanceLeaf()` = `keccak256("figaro-agreement-provenance")` (`UsageCounter.sol:133`), and its committed bytes are `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`. The counter rebuilds those bytes from the two keys and proves the leaf; it proves no membership of the agreement in the process design's tree, since every process design's tree is public. The leaf and how a party attests it are on [Clauses and agreements](/protocol/clauses/).
 
 From the SDK:
 
 - **Direct path.** `recordProcessUsage(walletClient, publicClient, usageCounter, entries)` (`@figaro-protocol/sdk/agent`) takes every resolved order of the process with its agreement, sends the first order's call first, then one call per other seller. It reads the seasoning gates first (`fetchUsageSeasoning`) and does not send a seller's call the counter would refuse today; it reports `{ attributed, recorded, deferred, failures }`, where each `deferred` entry names the seller, why (`process-design-not-seasoned`, `seller-not-seasoned` or `seller-not-staked`) and, when known, `countableAt`, the chain time from which the count can land. Call it again for the deferred sellers after that time.
-- **Batch path.** `buildProcessUsageClaims(orders, refuse)` builds one claim per seller, the first order's first, each `{ order, provenance }` with `provenance` set only on the first order's; send each with `SequencerClient.submitUsageClaim`. The relay's proof carries them to the counter through `applyBatchAccrual` (`:465`, verifier-only), which counts them into the same tally by the same gates and the same internal path; a use a gate refuses there is skipped, never reverted, so the batch's resolution still lands.
+- **Batch path.** `buildProcessUsageClaims(orders, refuse)` builds one claim per seller, the first order's first, each `{ order, provenance }` with `provenance` set only on the first order's; send each with `SequencerClient.submitUsageClaim`. The relay's proof carries them to the counter through `applyBatchAccrual` (`:431`, verifier-only), which counts them into the same tally by the same gates and the same internal path; a use a gate refuses there is skipped, never reverted, so the batch's resolution still lands.
 - **Pieces.** `buildUsageClaim(order, agreement, context)` builds one claim, `recordUseArgs(order, claim)` turns it into `recordUse`'s arguments, and `usageDeferral(seller, seasoning)` says which gate refuses a seller today.
 
-The timing is forced, not chosen: the chain cannot look backwards — the Core never calls the registries, and no contract can read an event. A use is counted only when someone presents it to the counter while a period is open, and it can never count once the last period has closed (`AccrualClosed`). Read `scoreOf(processDesignHash, period)` (`:339`), the one tally's score, and `processUse(processId)` for a process's attribution and the period it counted in.
+The timing is forced, not chosen: the chain cannot look backwards — the Core never calls the registries, and no contract can read an event. A use is counted only when someone presents it to the counter while a period is open, and it can never count once the last period has closed (`AccrualClosed`). Read `tallyOf(processDesignHash, period)` (`:157`), the one tally, beside `totalTallyIn(period)`, and `processUse(processId)` for a process's attribution and the period it counted in.
 
 ## How a period is allocated
 
-Periods follow by arithmetic: period `p` runs from `genesis + p·periodLength` to `genesis + (p+1)·periodLength`, for 256 periods; the deployment sets both, as `UsageCounter` immutables, and the counter only does the arithmetic (`script/DeployBase.s.sol:58` uses half a year). The first periods each have a scheduled budget, `amountOf(p)`; after them a period's own budget is zero. The deploy script in the repository schedules eighteen budgets summing to the 600M reserve, and sets the maximum release, `maxRelease()`, to the largest of them (`script/DeployBase.s.sol:58-68`, `:108-118`).
+Periods follow by arithmetic: period `p` runs from `genesis + p·periodLength` to `genesis + (p+1)·periodLength`, for 256 periods; the deployment sets both, as `UsageCounter` immutables, and the counter only does the arithmetic (`script/DeployBase.s.sol:57` uses half a year).
 
-`RpgfMinter` allocates each closed period once, in period order (`src/rewards/RpgfMinter.sol:42-76`):
+`RpgfMinter` allocates each closed period once, in period order (`src/rewards/RpgfMinter.sol:43-60`):
 
-- **Budget.** The period's scheduled amount plus the **carry**, what the periods before it did not allocate.
-- **Allocation.** `min(budget, maxRelease, ceiling · totalScore)`. While the ceiling binds, each unit of score earns the ceiling; otherwise the period shares its budget, or the maximum release, in proportion to score.
-- **Carry.** What the period does not allocate rolls into the next one.
-- **The ceiling sets itself, and only falls.** Period 0 uses `openingCeiling()`, in florin-wei per raw score unit (a raw score of 1e6 is one unit of score). After each period the next ceiling is `max(r / 2, min(r, alloc / totalScore))`: it falls toward the rate the period actually paid, by at most half (rounded down) in one step, is unchanged when the period had no score, never rises, and never goes below one. No price and no setter enters it.
+- **With counted use**, a period releases `(reserve − released) / divisor`: a fixed fraction of the florins still in the reserve. `reserve()` is the 600M the florin caps the minter at; `divisor()` is 32 in the repository's deploy script (`script/DeployBase.s.sol:62`); both are immutables of the minter. The first period with use releases 18,750,000 florins, and each later one a thirty-second of what is left.
+- **With no counted use**, a period releases nothing, and the reserve stays as it was.
+- **The release reads no amount of use.** One count or a million release the same; the counts decide only the shares. No budget table, no ceiling, no maximum release. The reserve is never released whole.
 
-`finalize(upTo)` writes every period not yet finalized up to `upTo`; anyone may call it, and `claim` calls it for its own period. `allocation(p)` reads a period's allocation and total, simulating the rule for a period not yet finalized; each finalization emits `PeriodFinalized(periodId, alloc, totalScore, carry, periodCeiling, nextCeiling)`.
+`finalize(upTo)` writes every period not yet finalized up to `upTo`; anyone may call it, and `claim` calls it for its own period. `allocation(p)` reads a period's allocation and total tally, simulating the rule for a period not yet finalized; each finalization emits `PeriodFinalized(periodId, alloc, totalTally, released)`.
 
-`openingCeiling()` is a deploy parameter; read it from the minter, never from a page. The SDK's `finalizeRpgfPeriods` is a pure mirror of the minter's walk: give it the minter's present state and rule and each period's budget and total score, all read from the chain, and it returns what each finalization writes.
+The SDK's `finalizeRpgfPeriods` is a pure mirror of the minter's walk: give it the minter's present state and rule and each period's total tally, all read from the chain, and it returns what each finalization writes.
 
 ```ts
 import { finalizeRpgfPeriods, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
@@ -87,22 +78,18 @@ const read = (address, abi, functionName, args = []) =>
 const m = addresses.rpgfMinter!, u = addresses.usageCounter!;
 const start = {
   finalizedThrough: Number(await read(m, RPGF_MINTER_ABI, "finalizedThrough")),
-  carry: await read(m, RPGF_MINTER_ABI, "carry"),
-  ceiling: await read(m, RPGF_MINTER_ABI, "ceiling"),
+  released: await read(m, RPGF_MINTER_ABI, "released"),
 };
 const rule = {
-  maxRelease: await read(m, RPGF_MINTER_ABI, "maxRelease"),
-  ceilingStepDivisor: await read(m, RPGF_MINTER_ABI, "CEILING_STEP_DIVISOR"),
+  reserve: await read(m, RPGF_MINTER_ABI, "reserve"),
+  divisor: await read(m, RPGF_MINTER_ABI, "divisor"),
 };
 const periods = [];
 for (let p = start.finalizedThrough; p <= lastClosedPeriod; p++) {
-  periods.push({
-    amount: await read(m, RPGF_MINTER_ABI, "amountOf", [p]),
-    totalScore: await read(u, USAGE_COUNTER_ABI, "totalScoreIn", [p]),
-  });
+  periods.push({ totalTally: await read(u, USAGE_COUNTER_ABI, "totalTallyIn", [p]) });
 }
 const walk = finalizeRpgfPeriods(start, rule, periods);
-// walk[i]: { periodId, alloc, totalScore, carry, periodCeiling, nextCeiling }
+// walk[i]: { periodId, alloc, totalTally, released }
 ```
 
 A finalized period's figures are in its `PeriodFinalized` event; `fetchPeriodFinalizations(publicClient, rpgfMinter, { fromBlock, toBlock })` reads them all.
@@ -110,7 +97,7 @@ A finalized period's figures are in its `PeriodFinalized` event; `fetchPeriodFin
 ## How a designer claims
 
 ```solidity
-function claim(uint8 periodId, bytes32[] calldata designs) external;  // RpgfMinter.sol:287
+function claim(uint8 periodId, bytes32[] calldata designs) external;  // RpgfMinter.sol:228
 ```
 
 ```ts
@@ -122,10 +109,10 @@ await walletClient.writeContract({
 });
 ```
 
-`claim` requires the period closed, finalizes every period up to it, and mints `alloc(p) · yourScore / totalScore(p)`, where `yourScore` sums the listed process designs not yet claimed in the period. Each process design is paid once per period: one already claimed counts zero, so a list may name it again; a duplicate within one list reverts `DuplicateProcessDesign`, and an entry the caller did not register, or whose stake was withdrawn, reverts `NotDesignerOfRecord`. `claimable(periodId, account, designs)` reads the figure first. The SDK's `computeRpgfAllocations(period, designerOf, allocated)` returns each designer's share with the list to pass as `allocation.processDesigns`.
+`claim` requires the period closed, finalizes every period up to it, and mints `alloc(p) · yourTally / totalTally(p)`, where `yourTally` sums the listed process designs not yet claimed in the period. A designer claims whenever it likes. Each process design is paid once per period: one already claimed counts zero, so a list may name it again; a duplicate within one list reverts `DuplicateProcessDesign`, and an entry the caller did not register, or whose stake was withdrawn, reverts `NotDesignerOfRecord`. `claimable(periodId, account, designs)` reads the figure first. The SDK's `computeRpgfAllocations(period, designerOf, allocated)` returns each designer's share with the list to pass as `allocation.processDesigns`.
 
 ## What is never minted, and what does not exist
 
-Never minted: the share of a process design whose stake was withdrawn before its claim; the rounding of each claim; scores below the floor; uses not counted before the last period closed; and the carry left after the last period, since no period follows to allocate it. Claims never expire. The minter enforces the reserve twice: `minted[p] ≤ alloc[p]`, and the florin's own cap on the minter.
+Never minted: the share of a process design whose stake was withdrawn before its claim; the rounding of each claim; uses not counted before the last period closed; and the fraction of the reserve still unreleased after the last period. Claims never expire. The minter enforces the reserve twice: `minted[p] ≤ alloc[p]`, and the florin's own cap on the minter.
 
 Deliberately absent, each absence load-bearing: no posting, bonding, challenge, or forum; no match pool, crowd round, or quadratic funding; no multiplier, tag, category, or weight; no claim expiry; no admin, pause, sweep, upgrade, or parameter that changes after deploy; and no emission tied to resolution — florins are minted only through claims. The revert reasons an integrator hits on these surfaces are cataloged on [The contracts](/protocol/contracts/).

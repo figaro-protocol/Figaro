@@ -41,7 +41,7 @@ import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
 import { createPublicClient, defineChain, http, type Hex } from "viem";
 import { assertPinnedInIpfs, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly } from "./devnet-helpers";
-import { PROCESS_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -414,21 +414,21 @@ test.describe("member registration wizard (devnet)", () => {
         ).toBeVisible({ timeout: 15000 });
 
         // ── The cross-check filter: discover surfaces ONLY sellers whose
-        // profile binds an ANCHORED assembly (the ProcessRegistry is the
+        // profile binds an ANCHORED assembly (the list of keys (process design kind) is the
         // authority). Computed from chain — never a name roster: every
         // registered member WITHOUT an anchored binding must be absent.
         const [published, allSellers] = await Promise.all([
             publicClient.getContractEvents({
-                address: (process.env.NEXT_PUBLIC_PROCESS_REGISTRY ?? config.processRegistry ?? "") as Hex,
+                address: (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? "") as Hex,
                 // The REAL ABI — a hand-written event signature silently
                 // matches zero logs and judges every seller non-conformant.
-                abi: PROCESS_REGISTRY_ABI,
-                eventName: "ProcessRegistered",
+                abi: KEY_REGISTRY_ABI,
+                eventName: "Registered",
                 fromBlock: 0n,
             }),
             discoverMembers(),
         ]);
-        const anchoredHashes = new Set(published.map((e) => (e.args.processDesignHash as string).toLowerCase()));
+        const anchoredHashes = new Set(published.map((e) => (e.args.key as string).toLowerCase()));
         const nonConformant = allSellers.filter(
             (s) => !s.processBindings.some((b) => anchoredHashes.has(b.processDesignHash?.toLowerCase())),
         );

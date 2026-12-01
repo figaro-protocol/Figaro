@@ -62,14 +62,16 @@ contract BatchGasCeilingTest is FigaroBatchVerifierTest {
     //   20,000 storage slot, is about 104,000 live; the ceiling 120,000.
     // - a use: the dearest is a first order's use that attributes its process
     //   to a process design new to the counter, its seller and its process new
-    //   too (`test_Gas_settleUseMarginal`). It measures 179,818 here and sets
-    //   six storage slots from zero: the process's attribution and its use
-    //   (two), the seller counted in the process, the seller in the process
-    //   design's period breadth, and the process design's tally and score
-    //   (two). At 77,920 more each under EIP-8037 that is about 647,000 live;
-    //   the ceiling 700,000 covers it and the process registry's own read,
-    //   dearer than the test double's. The live anchor before this layout, a
-    //   use of three fresh slots, cost about 366,000 at block 12106674.
+    //   too (`test_Gas_settleUseMarginal`). It measures 104,050 here and sets
+    //   four storage slots from zero: the process's attribution and its
+    //   period (two), the seller counted in the process, and the process
+    //   design's tally; the period's total is one slot for the whole batch.
+    //   At 77,920 more each under EIP-8037 that is about 416,000 live; the
+    //   ceiling 700,000 covers it and the list of keys' own read (`standing`,
+    //   one storage slot, which the test double stands in for). It measured
+    //   104,595 while the counter read `bindings`, which also returns the
+    //   content address. The layout before the tally, six fresh slots and a
+    //   cube-root score, measured 179,818 here, about 647,000 live.
     // The other items create no state, and every receipt sits under its plan.
     uint256 internal constant SETTLE_GAS_PER_POSITION = 120_000;
     uint256 internal constant SETTLE_GAS_PER_ATTESTATION = 6_000;

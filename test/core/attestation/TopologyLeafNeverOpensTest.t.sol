@@ -94,8 +94,7 @@ contract TopologyLeafNeverOpensTest is Test {
         MockProcessDesignStake stake = new MockProcessDesignStake();
         uint64[] memory periods = new uint64[](1);
         periods[0] = P0_END;
-        counter =
-            new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 1, 0, 0, periods[0]);
+        counter = new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 0, 0, periods[0]);
         vm.warp(P0_END - 1000);
 
         bytes32[] memory follows = new bytes32[](1);

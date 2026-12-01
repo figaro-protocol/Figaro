@@ -15,7 +15,7 @@
  * the draft that can silently fall out of step with them.
  *
  * The walk itself is `buildProcessDesign` (`@figaro-protocol/sdk`), fed by the
- * live-cache `specSource()` adapter and by the registered agreements the designer bound to agreements, read from `AgreementRegistry`
+ * live-cache `specSource()` adapter and by the registered agreements the designer bound to agreements, read from the list of keys under the agreement kind
  * and verified against their keys (`getRegisteredAgreement`). It VERIFIES
  * scope placement, refuses an agreement that both binds and composes,
  * refuses an agreement composing no clause, writes each entry's `follows`
@@ -49,7 +49,7 @@ function readAgreements(byOrderId: Record<string, `0x${string}`> | undefined, us
     for (const [orderId, agreementHash] of Object.entries(byOrderId ?? {})) {
         const doc = getRegisteredAgreement(agreementHash);
         if (!doc) {
-            throw new Error(`the registered agreement ${agreementHash} ${use} has not been read from the AgreementRegistry yet`);
+            throw new Error(`the registered agreement ${agreementHash} ${use} has not been read from the list of keys under the agreement kind yet`);
         }
         out[orderId] = doc;
     }
@@ -228,7 +228,7 @@ export function projectSnapshotForReview(snapshot: DesignSnapshot): SnapshotRevi
 /** The composition's IDENTITY, derived from the draft exactly as publish
  *  derives it: `processDesignHash` = the merkle root over the agreements (each
  *  agreement's agreement hash and its own fills) and the assembly terms (the
- *  ProcessRegistry key), and the slug that is a pure function of it. The
+ *  the process design key in the list of keys), and the slug that is a pure function of it. The
  *  editorial prose is excluded, so renaming never forks identity; any change
  *  to the composed clauses — a design fill's value included, which moves the
  *  agreement's agreement hash — does.

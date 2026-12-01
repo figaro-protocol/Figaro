@@ -15,7 +15,7 @@ topology leaf, never as a clause.
 The populate path composes each file at deploy (`composeAuthoredAgreement` in
 the SDK: names resolved to keys, the key derived
 as the merkle root over the composed clauses), pins the document and registers
-it once on `AgreementRegistry` under its key (one stake; a key the registry
+it once on the list of keys under the agreement kind under its key (one stake; a key the registry
 already binds is skipped). A reference assembly (`assemblies/*.json`) names the
 agreements its agreements bind by file name; two assemblies naming one file
 bind one registration. Nothing here is read at runtime: a reader hydrates an

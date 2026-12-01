@@ -5,9 +5,10 @@
  * Pure: the chain fact arrives as the `UsageClaimContext`
  * (`fetchUsageClaimContext` — the counter's provenance leaf key), and the
  * claims come from the SDK's `buildProcessUsageClaims`, the same builder the
- * headless `recordProcessUsage` and the batch path use. A resolved process is
- * ONE use of the one process design its first order names, and the counter
- * counts each seller of it once (`AlreadyCounted`), so the plan is:
+ * headless `recordProcessUsage` and the batch path use. A resolved process
+ * counts for the one process design its first order names, one count for each
+ * seller, and the counter counts each seller of it once (`AlreadyCounted`), so
+ * the plan is:
  *
  *  - ONE `UsageCounter.recordUse` write for each seller of the process. The
  *    process's first order (signed `processId` zero) goes first: its write

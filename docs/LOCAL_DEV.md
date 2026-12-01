@@ -17,9 +17,9 @@ forge build --via-ir
 forge test --via-ir
 
 # --- Symbolic / formal / fuzz ---
-./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 43 properties in 8 passes. Prereq: brew install z3 && pipx install halmos
+./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 32 properties in 6 passes. Prereq: brew install z3 && pipx install halmos
 ./scripts/test-echidna.sh     # Echidna property fuzzing.       Prereq: brew install echidna
-./scripts/test-tla.sh         # TLA+ (80 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
+./scripts/test-tla.sh         # TLA+ (76 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
 (cd formal/lean && lake build) # Lean 4 equilibrium proof (see TESTING.md § Lean 4). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned
 ./scripts/test-certora.sh     # Certora (paid cloud). Prereq: pip install certora-cli ; export CERTORAKEY=...
                               #   Prelude: the maintainers' pre-commit guard battery gates
@@ -67,8 +67,8 @@ node scripts/verify-etherscan.mjs deployments/<chainId>.json [--dry-run]   # ver
 RELEASE_COMMIT=<full sha> FORK_URL=<keyed RPC> ./scripts/fork-rehearsal.sh   # RELEASE_READINESS Task 13 rule 2: the release-revision check first, then an Anvil fork of the chain FORK_URL answers for, the chain's own wrapper (SKIP_VERIFY=1, deployment record under REHEARSAL_DIR), check-deployment before the seeding (only the registrations may fail), the seeding in the plan's order, check-deployment after (must exit 0); with FOUNDER_LEDGER_HD_PATH the real devices sign, without it IMPERSONATE=1 has the fork sign for each wallet the plan names at its real address, and for the vault the fork impersonates as many of the owners the Safe itself names as its threshold needs, the founder first (a key in VAULT_OWNER_KEYS that is not an owner, such as the throwaway deploy key, is left out with a line that says so)
 RPC_URL=… scripts/seed/seed.sh <plan|fund-vault|vault-clauses|founder [assembly…]|member <file>|delegation>   # the genesis seeding on any chain: the record, the plan (deployments/<chainId>.expected.json § registrations — clauses, agreements, assemblies, assemblyToken, members) and the chain id are inputs; each signer's address is compared with the plan's before anything is sent; the DAO's profile registers from its operator EOA (DAO_OPERATOR_KEY), never the vault
 node scripts/propose-gas-constants.mjs deployments/<chainId>.json   # reads the record's FigaroCore receipts (resolveProcess at N=1 and N=2, sub-order and root commit()) and proposes RESOLVE_GAS_PER_ORDER, RESOLVE_FIXED_OVERHEAD and COMMIT_GAS_PER_ORDER beside the tree's values; lists each settleBatch receipt with what it published, for the relay's plan; changes no file
-node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL] [--priority-gas-price WEI] [--json]   # the deployment's point on the γ curve of /papers/substrate-broadening-rpgf § 7: D, T and the floor from the expectations file, the period from the chain's deploy script (checked against the deployed UsageCounter), g from prover/sequencer/src/gas.rs and the chain's present gas price; sends nothing; RELEASE_READINESS Task 3
-node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-gamma-point.mjs   # the deploy tooling's own tests (no chain; the SDK built); bash scripts/prover-box/test-checkout-release.sh holds the box's release checkout
+node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL] [--priority-gas-price WEI] [--json]   # the cost of one fabricated count under the tally: the gas of a first count and of a further seller's from prover/sequencer/src/gas.rs at the chain's present gas price, and the member stake and the design stake with the least time each is held (the seasoning from the expectations file, checked against script/DeployBase.s.sol and the deployed UsageCounter); their time value is left out, since no rate of return is in the repository; sends nothing; RELEASE_READINESS Task 3
+node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-gamma-point.mjs   # the deploy tooling's own tests (no chain; the SDK built); bash scripts/prover-box/test-checkout-release.sh holds the box's release checkout
 ./scripts/deploy-swap-coordinator.sh     # deploy WitnessSwapAndCommitCoordinator ALONE onto a LIVE public stack (script/DeploySwapCoordinator.s.sol): FIGARO_CORE from the chain's record, PERMIT2 canonical, SWAP_ROUTER = Uniswap SwapRouter02 probed by BEHAVIOR (factory()/WETH9() must be contracts); merges the three addresses into deployments/<chainId>.json; SKIP_VERIFY=1 = fork rehearsal (record diverted).
 node scripts/check-deployment.mjs <record.json> deployments/<chainId>.expected.json [--artifacts out]   # what must hold on chain after the deploy and the genesis registration, written before them; deploy-local.sh runs it on devnet; a null expectation (undecided) fails; it reads who registered each clause, agreement, assembly and member profile the plan names (IPFS_GATEWAY_URL also compares each pinned profile with its file in members/)
 node scripts/check-licence.mjs           # fails unless every LICENSE is the MIT text and no package.json or Cargo.toml declares another license; prints each file it read (a plain script anyone can run, not a guard)
@@ -96,9 +96,9 @@ Full harness inventory (file lists, property names, rule counts) → `TESTING.md
 
 - `script/Deploy.s.sol` — devnet (Anvil); uses mock verifier and mock tokens. The wrapper deploys from a RANDOMIZED throwaway deployer (funded from anvil[0]) so contract addresses are per-machine unique — the universal Anvil-default addresses trip MetaMask/Blockaid threat lists ("deceptive request" on the commit signature). Explicit `PRIVATE_KEY` env overrides (testnet/mainnet path). Mints MOCK/permit tokens to anvil[0..19] explicitly.
 - `script/DeployBase.s.sol` — the deployment every script shares, never run by itself: the schedule, the stakes, the counter and verifier pair, the florin's genesis. Each script below adds its chain's parameters and what differs.
-- `script/DeployMainnet.s.sol` — mainnet; no mocks; reads all sensitive params from env (`PRIVATE_KEY`, `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`, `SP1_VERIFIER` (the routed verifier the wrapper resolves on `SP1_VERIFIER_GATEWAY`), `SP1_PROGRAM_VKEY`, `RPGF_GENESIS`, `SWAP_ROUTER` = Uniswap SwapRouter02 on the chain — probed for behavior; the wrapper defaults `PERMIT2` to the canonical address, held once in `scripts/deploy-common.sh`). Deploys the Core, all four registries (Clause / Members / Agreement / Assembly; `deployments/<chainId>.json` names `agreementRegistry` beside `processRegistry`), BOTH coordinators (attestation + the swap-funded on-ramp `WitnessSwapAndCommitCoordinator`), `FigaroBatchVerifier`, then FlorinToken with UsageCounter + RpgfMinter registered at genesis (400M founder/supporters/DAO genesis mint, then deployer-mint renounce). No match pool: a round is not a genesis contract.
+- `script/DeployMainnet.s.sol` — mainnet; no mocks; reads all sensitive params from env (`PRIVATE_KEY`, `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`, `SP1_VERIFIER` (the routed verifier the wrapper resolves on `SP1_VERIFIER_GATEWAY`), `SP1_PROGRAM_VKEY`, `RPGF_GENESIS`, `SWAP_ROUTER` = Uniswap SwapRouter02 on the chain — probed for behavior; the wrapper defaults `PERMIT2` to the canonical address, held once in `scripts/deploy-common.sh`). Deploys the Core, the two registries (the list of keys, `KeyRegistry`, every kind's entries under one stake, and `MembersRegistry`; `deployments/<chainId>.json` names `keyRegistry` beside `membersRegistry`), BOTH coordinators (attestation + the swap-funded on-ramp `WitnessSwapAndCommitCoordinator`), `FigaroBatchVerifier`, then FlorinToken with UsageCounter + RpgfMinter registered at genesis (400M founder/supporters/DAO genesis mint, then deployer-mint renounce). No match pool: a round is not a genesis contract.
 - `script/DeploySepolia.s.sol` — Sepolia; mirror of `DeployMainnet.s.sol` with no divergence: the treasury is a Safe, and the script deploys no mock. The wrapper derives the Safe's address by CREATE2 from the owners, the threshold and the salt `deployments/11155111.expected.json` states under `treasurySafe`, creates it through Safe's own factory when none stands there, and hands the script that address as `DAO_WALLET` (`scripts/safe-treasury.mjs`; the mainnet wrapper does the same). Real half-year periods, the 90-day seasoning and the 28d cooldown: Sepolia is the public incremental release; the devnet runs the same periods and seasoning, and a test seasons a stake or closes a period by advancing the chain's clock. Env contract = mainnet's, plus `SWAP_QUOTER`; neither takes `DAO_WALLET` by hand; `SWAP_ROUTER` stays required (Sepolia's SwapRouter02 is supplied via env, not defaulted).
-- `script/DeploySepoliaPair.s.sol` — Sepolia, pair only: the counter↔verifier pair against the stack `deployments/11155111.json` names, run by `deploy-sepolia.sh` under `PAIR_ONLY=1` (EXISTING_* read from `deployments/11155111.json`, `EXISTING_AGREEMENT_REGISTRY` among them, `RPGF_GENESIS` derived from the live counter's `periodEnd[0]`, the file updated in place: `usageCounter`, `batchVerifier`, `programVKey`). After a pair redeploy the live `RpgfMinter` keeps the counter it was deployed with, because the florin's minter registration is renounced.
+- `script/DeploySepoliaPair.s.sol` — Sepolia, pair only: the counter↔verifier pair against the stack `deployments/11155111.json` names, run by `deploy-sepolia.sh` under `PAIR_ONLY=1` (EXISTING_* read from `deployments/11155111.json`, `EXISTING_KEY_REGISTRY` among them, `RPGF_GENESIS` derived from the live counter's `periodEnd[0]`, the file updated in place: `usageCounter`, `batchVerifier`, `programVKey`). After a pair redeploy the live `RpgfMinter` keeps the counter it was deployed with, because the florin's minter registration is renounced.
 - `script/MintTokens.s.sol` — utility: mint test tokens to existing devnet accounts.
 
 `forge script` is harness-denied; deploy via the `.sh` wrappers, not by calling `forge script` directly.
@@ -115,9 +115,9 @@ check holds. `scripts/prover-box/README.md` owns
 the order of operations and the lessons (swap floor, keyed fork upstream,
 `SP1_SKIP_PROGRAM_BUILD` discipline); `prover/sequencer/README.md` owns the
 sequencer environment table. The usage-claim pre-filter reads the two
-registries the counter reads, so the sequencer takes `PROCESS_REGISTRY_ADDRESS`
-and `MEMBERS_REGISTRY_ADDRESS` (env only, no flag) beside
-`USAGE_COUNTER_ADDRESS`, and no clause or agreement registry address. The
+registries the counter reads, so the sequencer takes `KEY_REGISTRY_ADDRESS`
+(read under the counter's `processDesignKind`) and `MEMBERS_REGISTRY_ADDRESS`
+(env only, no flag) beside `USAGE_COUNTER_ADDRESS`. The
 pre-filter keys on the counter address, and it drops a claim whose read fails;
 with a counter set and a zero registry address it drops every claim.
 
@@ -163,10 +163,8 @@ NEXT_PUBLIC_FIGARO_CORE=0x...
 NEXT_PUBLIC_TOKEN_ADDRESS=0x...
 NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS=0x...
 NEXT_PUBLIC_ATTESTATION_COORDINATOR=0x...
-NEXT_PUBLIC_CLAUSE_REGISTRY=0x...
+NEXT_PUBLIC_KEY_REGISTRY=0x...
 NEXT_PUBLIC_MEMBERS_REGISTRY=0x...
-NEXT_PUBLIC_AGREEMENT_REGISTRY=0x...
-NEXT_PUBLIC_PROCESS_REGISTRY=0x...
 
 # Swap-and-commit funding (composition) — the coordinator plus its Permit2 and
 # swap venue. Devnet: MockWitnessPermit2 + MockSwapVenue (deploy-local.sh
@@ -187,9 +185,9 @@ NEXT_PUBLIC_SWAP_QUOTER=
 # so a public build without it shows no fingerprint
 NEXT_PUBLIC_MULTISENDER=0x...
 
-# The florin + the RPGF distribution. UsageCounter counts each use of a
-# clause, agreement or assembly once its process resolves, on either path; the minter (registered at genesis) pays each tranche pro
-# rata from a closed accrual period. Nothing is posted, bonded, or challenged,
+# The florin + the RPGF distribution. UsageCounter counts each seller of a
+# resolved process for the process design its first order names, on either path; the minter (registered at genesis) pays each
+# closed period's release pro rata to the counts. Nothing is posted, bonded, or challenged,
 # so there is no arbitrator address.
 NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=0x...
 NEXT_PUBLIC_USAGE_COUNTER=0x...

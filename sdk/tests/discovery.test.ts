@@ -11,6 +11,7 @@ import {
     fetchDiscoveryEvents,
     type DiscoveryEvents,
 } from "../src/discovery.js";
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, FigaroAddresses, Hex } from "../src/types.js";
 import { canonicalize } from "../src/agreement.js";
 
@@ -209,10 +210,10 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
             transactionIndex: 0, blockHash: "0x" as Hex, removed: false } as unknown as Log;
     }
 
-    it("parses ClauseRegistered + DepositWithdrawn under the clause key", () => {
-        const reg = mkLog("ClauseRegistered(bytes32,string,address)", [KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
+    it("parses the list of keys' Registered + DepositWithdrawn under the clause key", () => {
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [CLAUSE_KIND, KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://c"], 1n, 0);
-        const wd = mkLog("DepositWithdrawn(bytes32,address,uint256)", [KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [CLAUSE_KIND, KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 2n, 0);
         const parsed = parseClauseRegistryLogs([reg, wd]);
         expect(parsed.registered[0].clauseKey).toBe(KEY_1);
@@ -243,10 +244,10 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         expect(parseMembersRegistryLogs([claim]).withdrawn).toHaveLength(0);
     });
 
-    it("parses ProcessRegistered + DepositWithdrawn keyed by processDesignHash", () => {
-        const reg = mkLog("ProcessRegistered(bytes32,address,string)", [COMP_1, addrTopic(ASM_REGISTERED_BY)],
+    it("parses the list of keys' Registered + DepositWithdrawn keyed by processDesignHash", () => {
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://a"], 1n, 0);
-        const wd = mkLog("DepositWithdrawn(bytes32,address,uint256)", [COMP_1, addrTopic(ASM_REGISTERED_BY)],
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 2n, 0);
         const parsed = parseProcessRegistryLogs([reg, wd]);
         expect(parsed.registered[0].processDesignHash).toBe(COMP_1);
@@ -254,24 +255,32 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         expect(parsed.withdrawn[0].processDesignHash).toBe(COMP_1);
     });
 
-    it("parses AgreementRegistered + DepositWithdrawn keyed by agreementHash", () => {
+    it("parses the list of keys' Registered + DepositWithdrawn keyed by agreementHash", () => {
         const AGR = ("0x" + "e1".repeat(32)) as Hex;
-        const reg = mkLog("AgreementRegistered(bytes32,address,string)", [AGR, addrTopic(ASM_REGISTERED_BY)],
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [AGREEMENT_KIND, AGR, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://g"], 5n, 2);
-        const wd = mkLog("DepositWithdrawn(bytes32,address,uint256)", [AGR, addrTopic(ASM_REGISTERED_BY)],
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [AGREEMENT_KIND, AGR, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 6n, 0);
         const parsed = parseAgreementRegistryLogs([reg, wd]);
         expect(parsed.registered[0]).toMatchObject({ agreementHash: AGR, contentURI: "ipfs://g", blockNumber: 5, logIndex: 2 });
         expect(parsed.registered[0].registeredBy.toLowerCase()).toBe(ASM_REGISTERED_BY);
         expect(parsed.withdrawn[0].agreementHash).toBe(AGR);
-        // A clause registry's event is not an agreement registration.
-        const clause = mkLog("ClauseRegistered(bytes32,string,address)", [KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
-            [{ type: "string" }], ["ipfs://c"], 1n, 0);
-        expect(parseAgreementRegistryLogs([clause]).registered).toHaveLength(0);
+        // A member's registration is not a key registration: the members
+        // registry is a contract of its own.
+        const member = mkLog("MemberRegistered(address,string)", [addrTopic(MEMBER_A)],
+            [{ type: "string" }], ["ipfs://s"], 1n, 0);
+        expect(parseAgreementRegistryLogs([member]).registered).toHaveLength(0);
+        // One stream, split by kind: an agreement's registration is no clause's
+        // and no process design's, and a kind no tool names is none of the three.
+        expect(parseClauseRegistryLogs([reg]).registered).toHaveLength(0);
+        expect(parseProcessRegistryLogs([reg]).registered).toHaveLength(0);
+        const strangers = mkLog("Registered(bytes32,bytes32,address,string)", [keccak256(toBytes("a stranger's kind")), AGR, addrTopic(ASM_REGISTERED_BY)],
+            [{ type: "string" }], ["ipfs://s"], 7n, 0);
+        expect(parseAgreementRegistryLogs([strangers]).registered).toHaveLength(0);
     });
 
     it("end-to-end: decoded logs fold to the correct live view", () => {
-        const regLog = mkLog("ProcessRegistered(bytes32,address,string)", [COMP_2, addrTopic(ASM_REGISTERED_BY)],
+        const regLog = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_2, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://live"], 1n, 0);
         const { registered, withdrawn } = parseProcessRegistryLogs([regLog]);
         const g = reconstructDiscovery({
@@ -305,20 +314,19 @@ describe("fetchDiscoveryEvents — chunked getLogs", () => {
 
     const addresses: FigaroAddresses = {
         core: "0x000000000000000000000000000000000000c0de" as Address,
-        clauseRegistry: "0x0000000000000000000000000000000000c1a05e" as Address,
+        keyRegistry: "0x0000000000000000000000000000000000c1a05e" as Address,
         membersRegistry: "0x0000000000000000000000000000000000dead01" as Address,
-        processRegistry: "0x0000000000000000000000000000000000a55e60" as Address,
-        agreementRegistry: "0x0000000000000000000000000000000000a62ee0" as Address,
     };
 
     it("threads a custom chunkSize through to every configured registry's getLogs calls", async () => {
         const client = mockClient();
         await fetchDiscoveryEvents(client, addresses, 0n, 25n, 10n);
-        // Four registries × three 10-block chunks over [0,25] = 12 calls.
-        expect(client.getLogs).toHaveBeenCalledTimes(12);
-        expect(client.getLogs).toHaveBeenCalledWith({ address: addresses.agreementRegistry, fromBlock: 0n, toBlock: 9n });
+        // Two registries (the list of keys, read once for every kind, and the
+        // members registry) × three 10-block chunks over [0,25] = 6 calls.
+        expect(client.getLogs).toHaveBeenCalledTimes(6);
+        expect(client.getLogs).toHaveBeenCalledWith({ address: addresses.keyRegistry, fromBlock: 0n, toBlock: 9n });
         expect(client.getLogs).toHaveBeenCalledWith({
-            address: addresses.clauseRegistry,
+            address: addresses.keyRegistry,
             fromBlock: 20n,
             toBlock: 25n,
         });
@@ -327,6 +335,6 @@ describe("fetchDiscoveryEvents — chunked getLogs", () => {
     it("defaults to DEFAULT_LOG_CHUNK_SIZE, issuing one call per registry on a devnet-sized range", async () => {
         const client = mockClient();
         await fetchDiscoveryEvents(client, addresses, 0n, 100n);
-        expect(client.getLogs).toHaveBeenCalledTimes(4);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
     });
 });

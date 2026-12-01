@@ -1,6 +1,6 @@
 /**
  * RegisteredAgreementsReclaim — the designer of record's reclaim of a
- * registered agreement's stake (`AgreementRegistry.withdrawDeposit`), the
+ * registered agreement's stake (the list of keys' `withdrawDeposit`), the
  * agreement's row on the designer landing beside the wallet's clauses and
  * assemblies. Rows are the connected wallet's own registrations only; each
  * row is labeled by its pinned document's name, gated by the advisory

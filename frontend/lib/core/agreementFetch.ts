@@ -24,7 +24,7 @@ import { anchorAgreement, computeCheckoutHash, parseClauseRegistryLogs, publicFo
 import { DEFAULT_IPFS_SERVICE, extractIpfsCid, fetchCappedContent, type IpfsService } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
 import { getClauseSpec, loadClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
-import { CLAUSE_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
 import { cachedGetContractEvents } from "@/lib/core/eventCache";
@@ -155,18 +155,18 @@ async function warmAgreementSpecs(agreement: Agreement): Promise<void> {
         (s) => getClauseSpec(s.clause) === undefined,
     );
     if (missing.length === 0) return;
-    const addr = REGISTRY_CONTRACTS.clauseRegistry;
-    if (!addr || addr.length !== 42) return;
+    const addr = getKeyRegistry();
+    if (!addr) return;
     let registered;
     try {
-        // Minimal ClauseRegistered read via the standalone client + SDK log
+        // Minimal Registered read via the standalone client + SDK log
         // parser, not the registries' reader. The withdraw fold is
         // irrelevant here: a committed agreement resolves its clauses regardless
         // of whether the registration stake was later reclaimed.
         const logs = await cachedGetContractEvents(publicClient, publicClient.chain?.id ?? activeChain.id, {
             address: addr,
-            abi: CLAUSE_REGISTRY_ABI,
-            eventName: "ClauseRegistered",
+            abi: KEY_REGISTRY_ABI,
+            eventName: "Registered",
         });
         registered = parseClauseRegistryLogs(logs as Parameters<typeof parseClauseRegistryLogs>[0]).registered;
     } catch {

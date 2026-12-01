@@ -300,8 +300,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         // ── USAGE RECORDING (count usage when it happens): the resolve
         //    capability sends one `recordUse` for each seller of the process,
         //    the first order's first, which names the adopted process design
-        //    through its provenance leaf, set by the checkout walk. The process
-        //    is one use of that process design. Verified out of band from the
+        //    through its provenance leaf, set by the checkout walk. Each seller
+        //    is one count of that process design. Verified out of band from the
         //    chain, never from the UI. ──
         const usageCounter = config.usageCounter as Hex;
         expect(usageCounter, 'UsageCounter address is deployed + recorded').toBeTruthy();

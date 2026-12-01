@@ -36,7 +36,7 @@ import { chromium, expect, test, type BrowserContext, type Page } from '@playwri
 import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    PROCESS_REGISTRY_ABI,
+    KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND,
     agreementLeaves,
     anchorAgreement,
     calculateBonds,
@@ -325,11 +325,11 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const decoded = decodeProvenanceContent(provenanceLeafBytes(provenance!.agreementHash, provenance!.processDesignHash));
             expect(decoded, 'the provenance leaf decodes to both keys').toEqual(provenance);
             expect(deriveProcessDesignSlug(decoded!.processDesignHash), 'the assembly is the bound pos reference').toBe(posSlug);
-            expect(await readAgreementBinding(decoded!.agreementHash), 'the agreement hash is registered on the AgreementRegistry').not.toBeNull();
+            expect(await readAgreementBinding(decoded!.agreementHash), 'the agreement hash is registered on the list of keys under the agreement kind').not.toBeNull();
             const [, assemblyRegisteredAt] = await publicClient.readContract({
-                address: config.processRegistry as Hex, abi: PROCESS_REGISTRY_ABI, functionName: 'bindings', args: [decoded!.processDesignHash],
+                address: config.keyRegistry as Hex, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [PROCESS_DESIGN_KIND, decoded!.processDesignHash],
             }) as readonly [Hex, bigint, boolean, string];
-            expect(assemblyRegisteredAt, 'the assembly root is registered on the ProcessRegistry').toBeGreaterThan(0n);
+            expect(assemblyRegisteredAt, 'the assembly root is registered on the list of keys under the process design kind').toBeGreaterThan(0n);
 
             // ═══ 6. AUDIT — the record renders ════════════════════════════════
             await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });

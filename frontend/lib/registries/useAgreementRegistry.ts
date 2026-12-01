@@ -1,5 +1,5 @@
 /**
- * useAgreementRegistry — on-chain hooks for the `AgreementRegistry`. Parallel
+ * useAgreementRegistry — on-chain hooks for the list of keys (agreement kind). Parallel
  * to `useProcessRegistry` (assemblies) and the clause-registry wiring
  * (clauses) per the separation-of-concerns doctrine: the agreement family has
  * its own anchor, its own events and its own reader.
@@ -20,7 +20,7 @@
 
 import { createVersionStore } from "@/lib/shared/versionStore";
 import {
-    AGREEMENT_REGISTRY_ABI,
+    KEY_REGISTRY_ABI,
     agreementHashOf,
     anchorRegisteredAgreement,
     canonicalize,
@@ -32,20 +32,16 @@ import {
     type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
 import { isValidAddress } from "@/lib/shared/evm";
-import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
-import { sharedRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
+import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 
-export function getAgreementRegistry(): `0x${string}` | null {
-    const a = REGISTRY_CONTRACTS.agreementRegistry;
-    return isValidAddress(a) ? a : null;
-}
 
-/** One registered agreement, reconstructed from an `AgreementRegistered`
- *  event; `stakeWithdrawn` folds the registry's `DepositWithdrawn` events. */
+/** One registered agreement, reconstructed from the list of keys under the agreement kind's
+ *  `Registered` event; `stakeWithdrawn` folds the registry's `DepositWithdrawn` events. */
 export interface PublishedAgreement {
     agreementHash: `0x${string}`;
     registeredBy: `0x${string}`;
@@ -55,26 +51,19 @@ export interface PublishedAgreement {
     stakeWithdrawn: boolean;
 }
 
-/** The `AgreementRegistry.registerAgreement` revert table, by error name. */
+/** The list of keys' `register` revert table, by error name. */
 export function agreementRegisterRevertMessage(agreementHash: string): RevertMessage {
-    return (name, args) => {
-        switch (name) {
-            case "AgreementAlreadyRegistered":
-                return `Agreement ${agreementHash} is already registered — the same clauses always key to one registration; bind the existing one.`;
-            case "ReservedKeyIsNotARegistration":
-                return `${agreementHash} is a reserved format key, never an agreement.`;
-            case "ZeroAgreementHash":
-                return "Computed an empty agreement hash.";
-            default:
-                return sharedRegisterRevertMessage(name, args);
-        }
-    };
+    return keyRegisterRevertMessage(
+        `Agreement ${agreementHash} is already registered — the same clauses always key to one registration; bind the existing one.`,
+        "Computed an empty agreement hash.",
+    );
 }
 
 const useAgreementRegistryScan = createRegistryEventScan<PublishedAgreement>({
-    getRegistry: getAgreementRegistry,
-    abi: AGREEMENT_REGISTRY_ABI,
-    registeredEventName: "AgreementRegistered",
+    getRegistry: getKeyRegistry,
+    kind: AGREEMENT_KIND,
+    abi: KEY_REGISTRY_ABI,
+    registeredEventName: "Registered",
     withdrawnEventName: "DepositWithdrawn",
     label: "usePublishedAgreements",
     toRows: (registeredLogs, withdrawnLogs) => {
@@ -98,7 +87,7 @@ const useAgreementRegistryScan = createRegistryEventScan<PublishedAgreement>({
  *  withdrawn stakes (withdraw = de-surface: the drawer offers only LIVE
  *  agreements for a new composition); a wallet-scoped read, or
  *  `includeWithdrawn`, keeps them flagged. */
-// lint-allow-duplicate-symbol: the hook that reads the PublishedAgreement rows from the AgreementRegistry's events
+// lint-allow-duplicate-symbol: the hook that reads the PublishedAgreement rows from the list of keys' events
 export function usePublishedAgreements(
     registeredBy: `0x${string}` | undefined,
     opts?: { includeWithdrawn?: boolean },
@@ -113,9 +102,9 @@ export async function readAgreementBinding(
     agreementHash: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
 ): Promise<{ registeredBy: `0x${string}`; registeredAt: bigint; stakeWithdrawn: boolean; contentURI: string } | null> {
-    const registry = getAgreementRegistry();
+    const registry = getKeyRegistry();
     if (!registry) return null;
-    const binding = await readRegistryBinding(registry, AGREEMENT_REGISTRY_ABI, agreementHash, client);
+    const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, AGREEMENT_KIND, agreementHash, client);
     if (!binding) return null;
     const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = binding;
     return { registeredBy, registeredAt, stakeWithdrawn, contentURI };
@@ -186,7 +175,7 @@ async function fetchAgreementDocument(
 }
 
 /**
- * Read one registered agreement: the `AgreementRegistry` binding by key (any
+ * Read one registered agreement: the list of keys (agreement kind) binding by key (any
  * stake state), the pinned document at its `contentURI`, verified against the
  * key. Null is ABSENCE — no binding, a failed fetch, a failed parse or a key
  * mismatch — and nothing falls back to another copy. A verified document is

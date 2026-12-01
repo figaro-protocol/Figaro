@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * populate-test-data.mjs — the ONE pre-population path FOR TESTING. Populates the
- * registries the e2e suite consumes from: clauses (ClauseRegistry + IPFS, reusing
- * populate-clauses), the seed assemblies (ProcessRegistry + IPFS — the blank
+ * registries the e2e suite consumes from: clauses (the list of keys (clause kind) + IPFS, reusing
+ * populate-clauses), the seed assemblies (the list of keys (process design kind) + IPFS — the blank
  * commerce-only composition sellers bind, plus the multi-order delivery chain
  * the multi-order e2e runs), AND members (MembersRegistry + IPFS).
  * Run after deploy, before the test suite. The runtime specs then discover everything from chain → IPFS.
@@ -15,8 +15,7 @@
  * Production members onboard themselves through the wizard; this script exists for
  * TESTING ONLY. For production clause population use populate-clauses.mjs.
  *
- * Env (frontend/.env.local): NEXT_PUBLIC_CLAUSE_REGISTRY, NEXT_PUBLIC_MEMBERS_REGISTRY,
- *   NEXT_PUBLIC_PROCESS_REGISTRY, NEXT_PUBLIC_AGREEMENT_REGISTRY,
+ * Env (frontend/.env.local): NEXT_PUBLIC_KEY_REGISTRY, NEXT_PUBLIC_MEMBERS_REGISTRY,
  *   NEXT_PUBLIC_TOKEN_ADDRESS, NEXT_PUBLIC_IPFS_API_URL, RPC_URL.
  */
 import fs from 'node:fs';
@@ -87,16 +86,16 @@ const slugifyId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^
 const isAlreadyRegistered = (err) => /AlreadyRegistered/i.test(err instanceof Error ? err.message : String(err));
 
 
-// ── Seed assembly (ProcessRegistry) ─────────────────────────────────────────
+// ── Seed assembly (the list of keys (process design kind)) ─────────────────────────────────────────
 // The suite's runtime specs need >=1 anchored assembly BEFORE any test runs
 // (the even-surfacing rule: a member surfaces only with an anchored binding,
-// so an empty ProcessRegistry means zero surfaced members). Seeding is
+// so an empty the list of keys (process design kind) means zero surfaced members). Seeding is
 // PRE-POPULATION, exactly like clauses and sellers above — never a test
 // (the scenario-era build-order coupling is the cautionary tale). Each seed is
 // authored like a reference: its agreements composed by clause name
 // (`composeAuthoredAgreements`),
 // then the assembly built over them by name
-// (`composeAuthoredProcessDesign`): its agreements register on AgreementRegistry, then
+// (`composeAuthoredProcessDesign`): its agreements register on the list of keys under the agreement kind, then
 // its assembly anchors — identity (agreement hashes, processDesignHash + slug)
 // and canonical JSON come from the SDK.
 
@@ -156,14 +155,12 @@ function seedChain() {
 
 async function main() {
     const env = readEnvLocal();
-    const clauseRegistry = env.NEXT_PUBLIC_CLAUSE_REGISTRY;
+    const keyRegistry = env.NEXT_PUBLIC_KEY_REGISTRY;
     const membersRegistry = env.NEXT_PUBLIC_MEMBERS_REGISTRY;
-    const processRegistry = env.NEXT_PUBLIC_PROCESS_REGISTRY;
-    const agreementRegistry = env.NEXT_PUBLIC_AGREEMENT_REGISTRY;
     const mockErc20 = env.NEXT_PUBLIC_TOKEN_ADDRESS;
     const ipfsApiUrl = env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    if (!clauseRegistry || !membersRegistry || !processRegistry || !agreementRegistry || !mockErc20) {
-        throw new Error('NEXT_PUBLIC_CLAUSE_REGISTRY / NEXT_PUBLIC_MEMBERS_REGISTRY / NEXT_PUBLIC_PROCESS_REGISTRY / NEXT_PUBLIC_AGREEMENT_REGISTRY / NEXT_PUBLIC_TOKEN_ADDRESS missing — deploy first.');
+    if (!keyRegistry || !membersRegistry || !mockErc20) {
+        throw new Error('NEXT_PUBLIC_KEY_REGISTRY / NEXT_PUBLIC_MEMBERS_REGISTRY / NEXT_PUBLIC_TOKEN_ADDRESS missing — deploy first.');
     }
 
     const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
@@ -173,7 +170,7 @@ async function main() {
     const registrar = registrarAccount(await publicClient.getChainId());
     const registrarClient = createWalletClient({ account: registrar, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     console.log('Clauses:');
-    await populateClauses({ publicClient, walletClient: registrarClient, account: registrar, registry: clauseRegistry, ipfsApiUrl });
+    await populateClauses({ publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, ipfsApiUrl });
 
     // ── 1b. Seed assemblies (idempotent) ────────────────────────────────────
     //  The REFERENCE assemblies (`assemblies/*.json` — the user-onboarding
@@ -190,7 +187,7 @@ async function main() {
     //  (`discoverSeedAssemblies` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
     console.log('\nAssemblies:');
-    const anchorArgs = { publicClient, walletClient: registrarClient, account: registrar, registry: processRegistry, agreementRegistry, ipfsApiUrl };
+    const anchorArgs = { publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
     const documentsDir = path.join(ASSEMBLIES_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {

@@ -182,7 +182,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     BATCH_VERIFIER_ABI, ERC20_ABI,
-    MEMBERS_REGISTRY_ABI, PROCESS_REGISTRY_ABI, USAGE_COUNTER_ABI,
+    MEMBERS_REGISTRY_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, USAGE_COUNTER_ABI,
     buildCommitment, buildDomain, calculateBonds, computeOrderHash,
     computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
     fetchUsageClaimContext, buildUsageClaim, buildSignedClauseInclusionProof,
@@ -361,15 +361,14 @@ try {
 }
 
 const [stateRoot, batchCount, designBinding, sellerLiveSince, seasoning, preflightNow,
-    currentPeriod, minSellers, tokenDecimals, tokenSymbol] = await Promise.all([
+    currentPeriod, tokenDecimals, tokenSymbol] = await Promise.all([
     read(verifier, BATCH_VERIFIER_ABI, 'stateRoot'),
     read(verifier, BATCH_VERIFIER_ABI, 'batchCount'),
-    PROCESS_DESIGN ? read(record.processRegistry, PROCESS_REGISTRY_ABI, 'bindings', [PROCESS_DESIGN]) : Promise.resolve(null),
+    PROCESS_DESIGN ? read(record.keyRegistry, KEY_REGISTRY_ABI, 'bindings', [PROCESS_DESIGN_KIND, PROCESS_DESIGN]) : Promise.resolve(null),
     read(record.membersRegistry, MEMBERS_REGISTRY_ABI, 'liveSince', [sellerAccount.address]),
     read(record.usageCounter, USAGE_COUNTER_ABI, 'seasoning'),
     publicClient.getBlock().then((b) => b.timestamp),
     read(record.usageCounter, USAGE_COUNTER_ABI, 'currentPeriod'),
-    read(record.usageCounter, USAGE_COUNTER_ABI, 'minSellers'),
     read(TOKEN, ERC20_ABI, 'decimals'),
     read(TOKEN, ERC20_ABI, 'symbol'),
 ]);
@@ -430,7 +429,7 @@ console.log(`process design:    ${PROCESS_DESIGN ?? '(none: the walkaway sends n
 console.log(`buyer:             ${buyerAccount.address}  ${fmt(buyerToken)}`);
 console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}  member=${sellerRegistered}`);
 console.log(`payment:           ${fmt(PAYMENT)}  bonds: buyer ${fmt(bonds.buyerBond)}, seller ${fmt(bonds.sellerBond)}`);
-console.log(`counter period:    ${currentPeriod}  (minSellers floor ${minSellers})`);
+console.log(`counter period:    ${currentPeriod}`);
 console.log(`forms:             signed attestation ${FORMS.signed}, wallet-code attestation [${FORMS.walletCodeAttest.join(', ')}], wallet-code resolve ${FORMS.resolveByWalletCode}, refusal check ${FORMS.refusalCheck}`);
 if (batchCount === 0n) {
     console.log('NOTE: batchCount is 0 — no batch has ever resolved here; this run is the genesis-root proof.');
@@ -818,7 +817,7 @@ try {
                 fromBlock: BigInt(record.deploymentBlock ?? 0),
                 env: {
                     USAGE_COUNTER_ADDRESS: record.usageCounter,
-                    PROCESS_REGISTRY_ADDRESS: record.processRegistry,
+                    KEY_REGISTRY_ADDRESS: record.keyRegistry,
                     MEMBERS_REGISTRY_ADDRESS: record.membersRegistry,
                 },
                 timeoutMs: BATCH_WAIT_TIMEOUT_MS,
@@ -842,7 +841,7 @@ try {
             throw new Error(`expected the first order's claim to name ${PROCESS_DESIGN}, got ${JSON.stringify(claim)}`);
         }
         accrualKey = [PROCESS_DESIGN, currentPeriod];
-        accrualBefore = await read(record.usageCounter, USAGE_COUNTER_ABI, 'accrualOf', accrualKey);
+        accrualBefore = await read(record.usageCounter, USAGE_COUNTER_ABI, 'tallyOf', accrualKey);
         claimBlock = await publicClient.getBlockNumber();
         await sequencer.submitUsageClaim(claim);
         console.log(`submitted usage claim for process design ${PROCESS_DESIGN} (period ${currentPeriod})`);
@@ -866,8 +865,8 @@ try {
         if (skipped.length > 0) {
             throw new Error(`the counter skipped a batch's accrual since the claim (batch ${skipped[0].args.batchId}, reason ${skipped[0].args.reason}) — while waiting for the usage accrual`);
         }
-        const a = await read(record.usageCounter, USAGE_COUNTER_ABI, 'accrualOf', accrualKey);
-        return a[0] > accrualBefore[0] ? a : null;
+        const a = await read(record.usageCounter, USAGE_COUNTER_ABI, 'tallyOf', accrualKey);
+        return a > accrualBefore ? a : null;
     }, { watchClaims: true });
 
     // ── Final chain facts ───────────────────────────────────────────────────
@@ -904,13 +903,9 @@ try {
         check(`ProcessResolved is in the stranger's settlement (${resolved.transactionHash})`,
             resolved.transactionHash === walkawaySettled.transactionHash);
     } else {
-        check(`usage accrued on the counter: c ${accrualBefore[0]} → ${accrualAfter[0]}, d ${accrualAfter[1]}, score ${accrualAfter[2]}`,
-            accrualAfter[0] === accrualBefore[0] + 1n && accrualAfter[1] >= accrualBefore[1]);
-        // The score mirrors UsageCounter._score: floored to 0 until the process design has
-        // minSellers distinct seasoned sellers — accrual below the floor is
-        // counted, never scored.
-        check(`score matches the minSellers floor (d ${accrualAfter[1]} vs floor ${minSellers})`,
-            (accrualAfter[1] >= minSellers) === (accrualAfter[2] > 0n));
+        // One seller of one process: one count of the process design.
+        check(`usage accrued on the counter: tally ${accrualBefore} → ${accrualAfter}`,
+            accrualAfter === accrualBefore + 1n);
     }
 
     // ── The batches, from the verifier's own logs ──────────────────────────

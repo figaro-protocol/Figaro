@@ -19,7 +19,7 @@ in `LOCAL_DEV.md`; the mechanism's derivation is in `THEORY.md`.
 Every arrow is an immutable pointer fixed at construction (a read, unless
 marked); parenthesized nodes are external canonical contracts, not this
 repo's. Two structural facts: `FigaroCore` is the center and points at nothing,
-and the four registries carry no edges among themselves — parallel anchors,
+and the two registries carry no edges among themselves — parallel anchors,
 never nested.
 
 ```
@@ -27,10 +27,10 @@ AttestationCoordinator ──▶ FigaroCore ◀── WitnessSwapAndCommitCoordi
                                ▲                                          └──▶ (Uniswap router)
                                │
                           UsageCounter ──▶ MembersRegistry (liveSince)
-                            ▲   ▲     └──▶ ProcessRegistry (registeredAt, stake)
+                            ▲   ▲     └──▶ KeyRegistry (process design kind: registeredAt, stake)
                  hands uses │   │ reads accrual
                             │   │
-          FigaroBatchVerifier   RpgfMinter ──▶ ProcessRegistry, MembersRegistry
+          FigaroBatchVerifier   RpgfMinter ──▶ KeyRegistry (process design kind), MembersRegistry
               │                     │              (designer of record)
               ▼                     ▼
        (SP1 verifier)                  FlorinToken
@@ -45,8 +45,9 @@ AttestationCoordinator ──▶ FigaroCore ◀── WitnessSwapAndCommitCoordi
 - Assembly→agreement, agreement→clause and seller→assembly relationships are
   off-chain (the pinned assembly and agreement documents, profile bindings) —
   deliberately absent from this graph. Process designs use agreements,
-  agreements use clauses, and neither registry knows what uses it. No rewards
-  contract reads `ClauseRegistry` or `AgreementRegistry`.
+  agreements use clauses, and the list of keys knows nothing of what uses an
+  entry. The rewards read the list under the process design kind only
+  (`src/rewards/ProcessDesignKind.sol`), never a clause's or an agreement's entry.
 
 ## `src/core/` — the Core
 
@@ -198,129 +199,135 @@ no-op, which lets trade keep resolving after the reward's last period closes.
 `verifyProof(programVKey, publicValues, proof)`, and `ISP1VerifierWithHash`, the
 routed verifier's `VERIFIER_HASH()` the batch verifier pins at construction.
 
-## `src/registries/` — the four registries
+## `src/registries/` — the two registries
 
-Four parallel anchors, each with its own identity scheme, event stream, and
-withdrawal behavior; none references another. Registering publishes; it
-never qualifies — the Core gates nothing on registry state. All four are here; `MembersRegistry` is described after the designer rewards, below.
+Two contracts: the list of keys (`KeyRegistry`) and the members registry
+(`MembersRegistry`), side by side; neither references the other. Registering
+publishes; it never qualifies — the Core gates nothing on registry state.
+`MembersRegistry` is described after the designer rewards, below.
 
-**`src/registries/ClauseRegistry.sol`** — Permissionless clause
-anchoring under a stake.
-- Key: `clauseKey = keccak256` of the canonical bytes of the spec without its
-  top-level `block` (the SDK's `computeClauseKey(spec)`). The key is the
-  clause's identity and its content hash at once; `block` is presentation and
-  stays outside it, and the spec's `clauseId` and `version` are words inside
-  the document that nothing on chain reads. `contentURI` is where readers
-  fetch the document, and a reader verifies it by parsing it, dropping
-  `block`, canonicalizing and checking the hash against `clauseKey`
-  (`anchorClauseSpec`). The registry itself takes a key and a URI and reads
-  neither. Two specs that carry one name are two clauses.
-- `registerClause(clauseKey, contentURI)` — first-write-wins on the key,
-  immutable, `payable`, requires exactly `registrationDeposit`
-  (`WrongDeposit`); refuses the zero key (`ZeroClauseKey`) and an empty URI
-  (`EmptyContentURI`); emits `ClauseRegistered(clauseKey, contentURI,
-  registeredBy)`.
-- State: `registered[clauseKey]`, never cleared, and
-  `depositOf[clauseKey] = {registeredBy, withdrawn}`. No contract of the Core
-  and no rewards contract reads either: a clause earns nothing from the
-  designers' reserve, and its stake is its listing price.
-- `withdrawDeposit(clauseKey)` — the registering wallet only, once, no time lock;
-  refunds the stake and emits `DepositWithdrawn`. The binding stays; readers
-  remove the clause from view for new compositions, and orders already
-  committed against it still resolve.
-- Registration anchors a key and a locator only; the registry never sees the
-  bytes and validates no content. `CLAUSES.md` owns the validation model.
-
-**`src/registries/AgreementRegistry.sol`** — Permissionless agreement
-anchoring under a stake: the registered agreement, the reusable unit a
-designer composes an assembly from.
-- Identity is the composition: `agreementHash` is the merkle root over one leaf
-  per composed clause, `keccak256(keccak256(clauseKey ‖ keccak256(fills)))`
-  under the agreement format's leaf convention (the SDK's `agreementHashOf(doc)`;
-  a clause's membership is proved by `buildRegisteredClauseInclusionProof`), where
-  `clauses` maps each clause key to
-  the designer's fills for that clause — value-free and with no topology,
-  because who follows whom is set by each assembly that places the agreement
-  (`ProcessDesignAgreement.follows`, `sdk/src/assembly.ts`). The
-  pinned document is the agreement (`RegisteredAgreement { name?,
-  summary?, description?, clauses }`); the editorial fields are excluded from
-  the key. A reader fetches the document from `contentURI`, parses it, and
-  requires the key recomputed from its `clauses` to equal the registered key;
-  a mismatch is absence. The design-time `agreementHash` is never the runtime
-  `checkoutHash` a commitment carries.
-- `registerAgreement(bytes32 agreementHash, string contentURI)` — `payable`,
-  first-write-wins, requires exactly `registrationDeposit`
-  (`WrongDeposit(provided, required)`); refuses the zero key
-  (`ZeroAgreementHash`), either reserved key of the agreement format — its
-  public constants `PROVENANCE_LEAF_KEY = keccak256("figaro-agreement-provenance")`
-  and `PROCESS_TERMS_LEAF_KEY = keccak256("figaro-assembly-terms")` —
-  (`ReservedKeyIsNotARegistration(key)`), an
-  empty URI (`EmptyContentURI`) and a second registration
-  (`AgreementAlreadyRegistered(agreementHash)`); emits
-  `AgreementRegistered(agreementHash, registeredBy, contentURI)`.
-- `withdrawDeposit(agreementHash)` — the registering wallet only
-  (`NotRegisteredBy`), once (`AlreadyWithdrawn`), no time lock; refunds the
-  stake (`TransferFailed` if the refund is refused) and emits
-  `DepositWithdrawn(agreementHash, registeredBy, amount)`. The binding is
-  permanent: the assemblies that compose the agreement and the orders that
-  instantiate it rely on its content staying stable, so a withdrawn agreement
-  stays hydratable; readers stop offering it for new compositions. No
-  rewards contract reads this registry: a registered agreement earns nothing
-  from the designers' reserve.
-- State: `bindings: agreementHash → AgreementBinding{registeredBy,
-  registeredAt, depositWithdrawn, contentURI}`. No admin, no transfer, no
-  removal, no edge to any other registry. The contract validates no content.
-- Deployment: every full deploy script (`LOCAL_DEV.md` § "Deployment scripts")
-  deploys it beside `ProcessRegistry`; the deployment record names it
-  `agreementRegistry`, one of the
-  fifteen address fields the checkout fingerprint covers.
-
-**`src/registries/ProcessRegistry.sol`** — Permissionless assembly
-anchoring under a stake.
-- Identity is the composition: `processDesignHash` is a merkle root over the
-  assembly's agreements, built with the assembly tree's own leaf convention
-  (`leaf = keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))`,
-  `processLeafDomain = keccak256("figaro-assembly-leaf")`, sorted-pair hashing; the
-  agreement format's leaf has no domain, so the two trees never share a shape): one leaf per agreement `i`, keyed by the agreement's
-  `agreementHash`, whose bytes are the canonical JSON
-  `{"agreement":i,"clauses":{…},"follows":[…]}` (the agreement's own fills and
-  the labels of the agreements it follows); and one
-  assembly terms leaf, keyed by `PROCESS_TERMS_LEAF_KEY =
-  keccak256("figaro-assembly-terms")`, whose bytes are the canonical JSON of
-  the assembly-scoped clauses, present only when any are composed. Order
-  the agreements are ordered, so one registered agreement may sit in two positions. Membership of
-  an agreement in an assembly is a merkle proof of its agreement's leaf under
-  the root, never a lookup. The contract checks nothing about an agreement's
-  agreement: whether it is registered is the agreements registry's fact. Editorial prose is excluded; identical compositions
-  collapse to one binding; no caller-chosen name exists on-chain. The
-  human-readable slug is derived off-chain (`deriveProcessDesignSlug`).
-- `registerProcess(processDesignHash, contentURI)` — first-write-wins, requires
-  exactly `registrationDeposit`, emits `ProcessRegistered`.
-- `withdrawDeposit(processDesignHash)` — the registering wallet only, once, no
-  time lock; refunds the stake and emits `DepositWithdrawn`. The binding is
-  permanent: buyers and sellers that reference the assembly rely on its content
-  staying stable.
-- State: `bindings: processDesignHash → ProcessBinding{registeredBy,
-  registeredAt, depositWithdrawn, contentURI}`. No admin, no transfer, no
-  removal. The contract validates no content. `UsageCounter` reads
-  `registeredBy`, `registeredAt` and `depositWithdrawn` at each count (a
+**`src/registries/KeyRegistry.sol`** — One list of content-addressed keys, in
+one deployment, under one stake and one rule for every kind. This project's
+tools list clauses, registered agreements and process designs in it; the
+deployment record names it `keyRegistry`. The contract reads no other
+(`test/registries/KeyRegistryTest.t.sol`, `test/registries/HalmosKeyRegistry.t.sol`).
+- **An entry is found by its kind and its key together.** The kind is any 32
+  bytes but zero: an open namespace. The contract holds no list of kinds and
+  gives no kind a rule of its own. A key taken under one kind stays free under
+  every other, so the same 32 bytes are two entries under two kinds, with two
+  stakes and two withdrawals. The zero kind is refused (`ZeroKind`), as the
+  zero key is: zero is what a caller sends when it set no kind, and an entry
+  under it is found by no reader that names one.
+- The kinds this project's tools use, each the hash of a plain string, are
+  exported once by the SDK (`sdk/src/abis.ts`): `CLAUSE_KIND =
+  keccak256("figaro:clause")`, `AGREEMENT_KIND = keccak256("figaro:agreement")`,
+  `PROCESS_DESIGN_KIND = keccak256("figaro:process-design")`. Another builder
+  may list under kinds of its own.
+- What a key hashes is the kind's format, and a reader checks it, never the
+  registry, which takes a kind, a key and a URI and reads none of them:
+  - a clause: `clauseKey = keccak256` of the canonical bytes of the spec
+    without its top-level `block` (the SDK's `computeClauseKey(spec)`). The key
+    is the clause's identity and its content hash at once; `block` is
+    presentation and stays outside it, and the spec's `clauseId` and `version`
+    are words inside the document that nothing on chain reads. A reader parses
+    the document at `contentURI`, drops `block`, canonicalizes and checks the
+    hash (`anchorClauseSpec`). Two specs that carry one name are two clauses.
+  - a registered agreement: `agreementHash` is the merkle root over one leaf
+    per composed clause, `keccak256(keccak256(clauseKey ‖ keccak256(fills)))`
+    (the SDK's `agreementHashOf(doc)`), value-free and with no topology
+    (`ProcessDesignAgreement.follows`, `sdk/src/assembly.ts`); the editorial
+    fields are excluded, a mismatch on recomputing is absence, and the key is
+    never the runtime `checkoutHash`.
+  - a process design: `processDesignHash` is a merkle root over the process
+    design's agreements, built with the design tree's own leaf convention
+    (`leaf = keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))`,
+    `processLeafDomain = keccak256("figaro-assembly-leaf")`, sorted-pair
+    hashing; the agreement format's leaf has no domain, so the two trees never
+    share a shape): one leaf per agreement `i`, keyed by its `agreementHash`,
+    whose bytes are the canonical JSON `{"agreement":i,"clauses":{…},"follows":[…]}`;
+    and one terms leaf, keyed by `keccak256("figaro-assembly-terms")`, whose
+    bytes are the canonical JSON of the design-scoped clauses, present only when
+    any are composed. The agreements are ordered, so one registered agreement
+    may sit in two positions; membership is a merkle proof, never a lookup.
+    Editorial prose is excluded; identical compositions collapse to one
+    binding. The human-readable slug is derived off-chain
+    (`deriveProcessDesignSlug`).
+- `register(bytes32 kind, bytes32 key, string contentURI)` — anyone, `payable`,
+  requires exactly `registrationDeposit` (`WrongDeposit(provided, required)`;
+  an overpayment reverts too, since there is no sweep); refuses the zero kind
+  (`ZeroKind`), the zero key (`ZeroKey`), an empty URI (`EmptyContentURI`) and
+  a (kind, key) already registered, by anyone, whether its stake is live or
+  withdrawn (`AlreadyRegistered(kind, key)`); emits `Registered(kind, key,
+  registeredBy, contentURI)` with the kind, the key and the registrant indexed.
+  No key but zero is reserved.
+- `withdrawDeposit(bytes32 kind, bytes32 key)` — the registrant only
+  (`NotRegisteredBy`), once (`AlreadyWithdrawn`), no time lock; refuses an
+  entry never registered (`NotRegistered(kind, key)`); flags the binding, then
+  refunds the stake (`TransferFailed` if the refund is refused) and emits
+  `DepositWithdrawn(kind, key, registeredBy, amount)`. The binding stays: what
+  was committed under the key keeps resolving, and readers stop surfacing it
+  for new compositions. No stake moves from one entry to another; a changed
+  content is a new key under a new stake.
+- State: `bindings: kind → key → Binding{registeredBy, registeredAt,
+  depositWithdrawn, contentURI}`; `registeredAt == 0` is never registered.
+  No admin, no pause, no upgrade, no transfer, no removal, no edge to any
+  other contract. The contract validates no content; `CLAUSES.md` owns the
+  validation model. Two functions change state: `register` and
+  `withdrawDeposit`. Two read an entry: `bindings(kind, key)`, whole, and
+  `standing(kind, key)`, its registrant, time and withdrawn flag without the
+  content address, read from one storage slot whatever that address's length.
+- Readers on chain: `UsageCounter` reads `standing(PROCESS_DESIGN_KIND, key)`
+  — `registeredBy`, `registeredAt` and `depositWithdrawn` — at each count (a
   process design counts only while its stake is live and once it has been
   registered for the counter's seasoning time), and `RpgfMinter` reads
-  `registeredBy` and `depositWithdrawn` at each claim; the registry states the
-  time and holds no rule about it.
+  `registeredBy` and `depositWithdrawn` under the same kind at each claim. The
+  kind is one constant both state (`src/rewards/ProcessDesignKind.sol`;
+  `UsageCounter.processDesignKind()` publishes it for the relay's pre-filter).
+  So a key listed only under the clause or the agreement kind is, to the
+  rewards, an unlisted key, and its registrant earns nothing from it: a clause
+  or a registered agreement earns nothing from the designers' reserve, and its
+  stake is its listing price. The list itself holds no rule about the time.
+  Neither reads the content address, so the length a registrant lists does
+  not change the gas of a count or a claim, and on the batch path cannot
+  starve a batch's count (`RpgfIntegrationTest`
+  `test_theContentAddressLengthDoesNotChangeTheGasOfACountOrAClaim`).
+- Deployment: every full deploy script deploys it once, with one stake
+  (`DeployBase._deployRegistries`); one of the thirteen fingerprinted addresses.
+- The withdraw gate (commits == resolves) is advisory and off the chain: a
+  registrant should not withdraw while processes that use the key are open,
+  and the SDK derives that count from the events and the reference frontend
+  offers no reclaim while it is above zero or cannot be read.
+  `withdrawDeposit` checks none of it, because no contract carries the count:
+  `FigaroCore` calls no registry and stores no composition.
+- What the one list changed from the three registries it replaced, for a
+  reader of an older deployment:
+  - one contract and one address in place of three, and every call carries
+    the kind: `register(kind, key, contentURI)`, `withdrawDeposit(kind, key)`,
+    `bindings(kind, key)`;
+  - one event name, `Registered(kind, key, registeredBy, contentURI)`, in
+    place of `ClauseRegistered`, `AgreementRegistered` and
+    `ProcessRegistered`; `DepositWithdrawn` carries the kind too;
+  - one set of errors: `ZeroKind`, `ZeroKey`, `AlreadyRegistered(kind, key)`
+    and `NotRegistered(kind, key)` in place of each kind's own;
+  - clause entries store the registration time and the URI, as the other two
+    kinds' did, and read through `bindings(kind, key)` or, without the
+    content address, `standing(kind, key)`: the list has no `registered(key)`
+    and no `depositOf(key)`;
+  - the list reserves no key for any kind.
+- Tests: `KeyRegistryTest`, `KeyWithdrawalReentrancyTest`, `HalmosKeyRegistry`
+  (cross-kind isolation over every kind), `DeployWiringTest`,
+  `RpgfIntegrationTest` (another kind's key is unlisted to the rewards).
 
-The three hash-keyed registries return a stake in one call, with no wait. A
-key is the hash of its content and the registry holds no name, so there is
-nothing to take but bytes; a process design is priced by its stake being live
-when a use counts and when its reward is claimed, and a clause's or an
-agreement's stake is its listing price (`DESIGN_DECISIONS.md` § 41).
+The list returns a stake in one call, with no wait; there is nothing to take
+but bytes, and a clause's or an agreement's stake is its listing price
+(`DESIGN_DECISIONS.md` § 41).
 
 ## `src/rewards/` — designer rewards: usage accounting, the florin, the minter
 
 ### Usage accounting
 
-**`src/rewards/UsageCounter.sol`** — Counts, on chain, the resolved processes
-each process design was run as and the distinct sellers who took part in them.
+**`src/rewards/UsageCounter.sol`** — Counts, on chain, the sellers each process
+design served: one count for each seller of each resolved process naming it.
 Only process designs are counted: no clause and no registered agreement has a
 count here. The Core calls no contract (`FigaroCore.resolveProcess` transfers
 tokens and names no counter) and contracts cannot read events, so on the
@@ -332,13 +339,13 @@ sends it right after the resolve confirms
 `recordProcessUsage` (`sdk/src/agent/autonomous.ts`); anyone may send a missed
 one. A resolve that no call follows leaves its process uncounted: each seller
 stays countable in whichever period is open when a call is sent with its gates
-met, unless its process was already a use in an earlier period, and is lost
+met, unless its process already belongs to an earlier period, and is lost
 once the last period has closed (`DESIGN_DECISIONS.md` § 20). On the batch path
 the verifier hands the proof's uses to `applyBatchAccrual` in the batch's own
 transaction. Nothing is posted, bonded, challenged, or adjudicated afterward.
 
-Constructor `(core, members, processDesigns, batchVerifier, minSellers,
-seasoning, genesis, periodLength)`, every argument fixed at deploy; no setter
+Constructor `(core, members, processDesigns, batchVerifier, seasoning,
+genesis, periodLength)`, every argument fixed at deploy; no setter
 exists. `PERIOD_COUNT = 256`, so the period index is one byte.
 
 One permissionless function and one proof-gated writer:
@@ -393,33 +400,31 @@ One permissionless function and one proof-gated writer:
 The gates (`_refusal`), read at the count from live chain state, on both
 paths: the process design is registered, its stake not withdrawn and
 registered at least `seasoning` seconds ago (`ProcessDesignNotLive`,
-`ProcessDesignNotSeasoned`, read from `ProcessRegistry.bindings`); the seller
+`ProcessDesignNotSeasoned`, read from the list of keys' `standing`); the seller
 holds a live member stake that began at least `seasoning` seconds ago
 (`SellerNotStaked`, `SellerNotSeasoned`, read from
-`MembersRegistry.liveSince`); the process is not already a use in an earlier
+`MembersRegistry.liveSince`); the process does not belong to an earlier
 period, and this seller of this process is not already counted
 (`AlreadyCounted`). Seasoning compares with `block.timestamp` at the count;
 on the batch path that is the block of the batch's transaction
 (`DESIGN_DECISIONS.md` § 46).
 
-Per process design per period it keeps ONE tally, route-blind (`accrualOf`):
-`c` (uses: resolved processes attributed to it and counted in the period),
-`d` (distinct live, seasoned sellers counted under it in the period), and
-`score = icbrt(c·d²·1e18)`. Every seller of a counted process may enter `d`,
-so `d` may exceed `c`; both are zero together. The score is that figure when
-`d ≥ minSellers`, else zero. Uniform: no tag, category, or weight. The formula
-and its rationale are stated normatively in `sdk/src/rpgf/formula.json`.
+Per process design per period it keeps ONE tally, route-blind
+(`tallyOf(processDesignHash, period)`): the number of (process, seller) pairs
+counted under it in the period, one for each seller of each resolved process
+that names it. A count lands in the period open when it is submitted.
+Uniform: no tag, category, weight, payment or token term. The rule is stated
+normatively in `sdk/src/rpgf/formula.json`.
 - **One process, one process design:** `processUse(processId)` →
   `(processDesignHash, counted, period)`. The attribution is written once and
-  never changes; the first seller counted makes the process a use and keeps
-  its period; later sellers of that process raise `d` alone while that period
-  is open, and add nothing once a later one is (`DESIGN_DECISIONS.md` § 43).
-- **Minimum-support floor:** `minSellers` (constructor-immutable) — a process
-  design scores nothing in a period until that many distinct live, seasoned
-  sellers have been counted under it; counting is never refused below the
-  floor, and the score appears whole when it is crossed. The floor lives in
-  `_score` and reads the one tally, so a seller counts toward it once
-  whichever route carried their trade.
+  never changes; the first seller counted gives the process its period; later
+  sellers of that process each add one count while that period is open, and
+  add nothing once a later one is (`DESIGN_DECISIONS.md` § 43).
+- **No floor:** every counted seller is one count, from the first
+  (`DESIGN_DECISIONS.md` § 16).
+- **The same however split:** the same pairs give the same total however they
+  are split among process designs.
+- **Every count is public:** `UsageRecorded` carries the tally after it.
 - **The meter earns nothing:** the provenance leaf is the format's
   attribution plumbing, never a registration (the rule:
   `DESIGNER_REWARDS.md` § "The boundary — the meter earns nothing"); no key is
@@ -429,24 +434,21 @@ and its rationale are stated normatively in `sdk/src/rpgf/formula.json`.
 - **Periods by arithmetic:** period `p` runs from `genesis + p·periodLength`
   to the next boundary; `currentPeriod()`, `periodEnd(p)` and
   `periodClosed(p)` are arithmetic, and `periodCount()` is 256. A period's
-  counts are final once it ends; `totalScoreIn(period)` is maintained as an
-  O(1) delta on every count. The contract knows nothing about budgets or
+  counts are final once it ends; `totalTallyIn(period)`, the sum of the
+  period's tallies, rises by one on every count. The contract knows nothing about budgets or
   who is rewarded.
 - **One tally, route-blind** (the rule: `DESIGNER_REWARDS.md` § "The meter is
-  uniform"). Both routes count through `_count` into `accrualOf`, the same
-  `processUse` attribution, the same `sellerCounted` set and the same
-  per-period `sellerSeen` set; `scoreOf(processDesignHash, period)` is
-  `accrualOf.score`, and `RpgfMinter` reads it. Both routes emit
+  uniform"). Both routes count through `_count` into `tallyOf`, the same
+  `processUse` attribution and the same `sellerCounted` set, and
+  `RpgfMinter` reads `tallyOf` and `totalTallyIn`. Both routes emit
   `ProcessAttributed` once per process and `UsageRecorded(processDesignHash,
-  period, processId, seller, c, d, score)` once per counted seller, so an
+  period, processId, seller, tally)` once per counted seller, so an
   indexer folds one stream.
 - **Idempotence is global:** a seller of a process counts once ever
   (`sellerCounted(processId, seller)`; a direct call that repeats it reverts
   `AlreadyCounted`, a batch skips it), in whichever period it is first counted
   and whichever route brought it, so a second order of one seller in one
   process adds nothing.
-- `icbrt` binary-searches the floor cube root with its ceiling at
-  `floor(cbrt(2^256−1))`, so the cube cannot overflow.
 - Decentralized and permissionless: no admin, no pause. The measured gas anchor for
   `recordUse` and its regression ceiling live in
   `test/rewards/UsageCounterTest.t.sol` (`RECORD_USE_GAS`); every
@@ -474,51 +476,56 @@ owns the allocation and its reasoning. Nothing is minted on resolution.
 ### The minter
 
 The 600M reserve, minted to the designers of record of process designs in
-proportion to the score their process designs earned: each process design
-claimed once per closed period, 256 half-year periods, eighteen scheduled
-budgets rising over three groups (22.5M in each of periods 0–3, 30M in each of
-4–9, 41.25M in each of 10–17), a ceiling per unit of score that sets itself,
-and rollover under a maximum release. `DESIGNER_REWARDS.md` owns the
+proportion to their process designs' counts: each process design claimed once
+per closed period, 256 half-year periods, each period with counted use
+releasing `1/32` of the florins still in the reserve, and a period with none
+releasing nothing. `DESIGNER_REWARDS.md` owns the
 schedule's reasoning and the boundary; `DATA_LAYER.md` owns what the stake
 does and does not do.
 
 **`src/rewards/RpgfMinter.sol`** — Constructor `(florin, counter, members,
-processDesigns, amounts, openingCeiling, maxRelease)`, every argument fixed at
-deploy; no setter exists. It refuses an empty schedule (`NoScheduledPeriods`),
-more budgets than the counter has periods (`TooManyScheduledPeriods`), a zero
-opening ceiling (`ZeroCeiling`) and a zero maximum release (`ZeroMaxRelease`).
+processDesigns, reserve, divisor)`, every argument fixed at deploy; no setter
+exists. It refuses a zero reserve (`ZeroReserve`) and a zero divisor
+(`ZeroDivisor`); the deploy passes the 600M and 32 on every chain.
 - **Finalization.** `finalize(upTo)`, which anyone may call, in chunks, writes
   every period not yet finalized up to `upTo`, in order, each only once closed
-  (`PeriodStillAccruing`). With `B = amountOf(p) + carry`, it writes
-  `alloc[p] = min(B, maxRelease, ceiling · totalScoreIn(p))` (computed without
-  overflow) and `total[p]`, rolls `B − alloc[p]` into `carry`, steps the
-  ceiling to `max(⌊ceiling/2⌋, min(ceiling, ⌊alloc[p]/total[p]⌋))` (unchanged
-  when the total is zero, never below one; `CEILING_STEP_DIVISOR = 2`), and
-  emits `PeriodFinalized(periodId, alloc, totalScore, carry, periodCeiling,
-  nextCeiling)`. State: `carry`, `finalizedThrough` (a count: periods below it
-  are final), `ceiling` (the one period `finalizedThrough` will use),
-  `alloc`, `total`, `minted`, `claimed`. Views: `amountOf(p)` (zero after the
-  schedule), `scheduledPeriods()`, `periodCount()`, `openingCeiling`,
-  `maxRelease`, and `allocation(p)`, which returns a finalized period's stored
-  figures and walks the same rule, writing nothing, for one not yet finalized
-  (`DESIGN_DECISIONS.md` § 48).
+  (`PeriodStillAccruing`). It writes `alloc[p] = (reserve − released) /
+  divisor` when `totalTallyIn(p)` is not zero, and zero when it is, and
+  `total[p]`; adds `alloc[p]` to `released`; and emits
+  `PeriodFinalized(periodId, alloc, totalTally, released)`. The release reads
+  no amount of use. State: `released`, `finalizedThrough` (a count: periods
+  below it are final), `alloc`, `total`, `minted`, `claimed`. Views:
+  `reserve`, `divisor`, `periodCount()`, and `allocation(p)`, which returns a
+  finalized period's stored figures and walks the same rule, writing nothing,
+  for one not yet finalized (`DESIGN_DECISIONS.md` § 48).
+- **The release, worked.** With the reserve at 600M and the divisor at 32, the
+  first period that counts any use releases 18,750,000 florins, the next
+  18,164,062.5, and each later one a thirty-second of what is left. A period
+  that counts no use releases nothing, so the next period with use releases
+  what it would have. Whether one seller or a million were counted in the
+  period changes the shares, never the release. After 256 periods that each
+  counted use, about 99.97% of the reserve is released and the rest never is.
+  The figures are arithmetic; `test/rewards/RpgfMinterTest.t.sol` holds the rule
+  (`test_eachReleaseIsAThirtySecondOfWhatIsLeft`,
+  `test_anEmptyPeriodChangesNothing`, `testFuzz_theReleaseNeverDependsOnTheAmountOfUse`,
+  `test_aFractionOfTheReserveIsNeverReleased`).
 - **The claim.** `claim(periodId, designs)` requires
   `counter.periodClosed(periodId)` (`PeriodStillAccruing`), a non-empty list
   (`NoProcessDesigns`) and a claimant with a live `MembersRegistry` stake
   (`members.registered(msg.sender)`, else `NotLiveMember`), read before any
   process design; it finalizes up to its period, then mints
-  `alloc[periodId] · score / total[periodId]`, where `score` sums the listed
+  `alloc[periodId] · tally / total[periodId]`, where `tally` sums the listed
   process designs not yet claimed in the period. Each process design is
   claimed once per period (`claimed[periodId][design]`), whichever call names
   it: a wallet may pass its process designs in one call or in several, and a
   list that names a claimed one again mints for the others; one whose
-  unclaimed entries score nothing reverts `NothingToClaim`. `claimable`
+  unclaimed entries counted nothing reverts `NothingToClaim`. `claimable`
   quotes what `claim` would mint without a transaction, and quotes a non-member zero.
   Membership ends at the withdrawal request; a wallet that registers again
   may claim again.
 - The list must be duplicate-free (`DuplicateProcessDesign`); with distinct
-  entries `score ≤ total` holds structurally.
-- `_isDesigner(design, account)` requires `ProcessRegistry.bindings` to name
+  entries `tally ≤ total` holds structurally.
+- `_isDesigner(design, account)` requires the list of keys' `standing` to name
   the claimant as `registeredBy`, its stake not withdrawn, for every entry
   (`NotDesignerOfRecord`). This registration stake and the claimant's member
   stake are the designer side of the two-sided live-stake gate; the seller
@@ -527,14 +534,14 @@ opening ceiling (`ZeroCeiling`) and a zero maximum release (`ZeroMaxRelease`).
   of it not yet claimed: a designer claims before it withdraws its stake
   (`DESIGN_DECISIONS.md` § 41).
 - No per-wallet cap. The reserve is enforced twice — `minted[p] <= alloc[p]`
-  here (`PeriodBudgetExceeded`, `DESIGN_DECISIONS.md` § 38) and the token's
-  600M minter cap. The deploy script asserts that the budgets sum to 600M and
-  that the maximum release is the largest of them.
+  here (`MintAboveAllocation`, `DESIGN_DECISIONS.md` § 38) and the token's
+  600M minter cap, which the deploy registers equal to the minter's reserve.
+  The allocations sum to at most the reserve.
 - Decentralized and permissionless: no pause, no sweep, no claim expiry; a
   finalized period's arithmetic is stable forever. The minter must exist at
   florin genesis because `registerMinter` precedes `renounceDeployerMint`.
 
-`sdk/src/rpgf/` mirrors the scoring and the minter's rule off-chain for display
+`sdk/src/rpgf/` mirrors the counting and the minter's rule off-chain for display
 and verification — recomputing what the chain holds, never posting an answer.
 The 300M DAO treasury supports public goods by human decision; there is no match
 round and no crowd mechanism.

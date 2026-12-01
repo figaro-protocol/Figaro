@@ -2,26 +2,25 @@
  * The designer rewards, mirrored off chain — the reference implementation of
  * `sdk/src/rpgf/formula.json`.
  *
- * There is NOTHING TO POST here. `UsageCounter` counts each resolved process
- * on chain as one use of the one process design its first order names, and
- * `RpgfMinter` pays each closed period from those already-final numbers. This
- * module MIRRORS that arithmetic so a reader can display it, predict a claim,
- * or verify that what the chain holds is exactly what the rules produce —
- * never so that an answer can be asserted to the chain. Deterministic integer
- * arithmetic (no floats anywhere); `icbrt` matches `UsageCounter.icbrt` value
- * for value.
+ * There is NOTHING TO POST here. `UsageCounter` counts, on chain, each seller
+ * of each resolved process as one count of the one process design its first
+ * order names, and `RpgfMinter` pays each closed period from those
+ * already-final numbers. This module MIRRORS that arithmetic so a reader can
+ * display it, predict a claim, or verify that what the chain holds is exactly
+ * what the rules produce — never so that an answer can be asserted to the
+ * chain. Deterministic integer arithmetic (no floats anywhere).
  *
  * Counting: `fetchUsageRecords` (`UsageRecorded` logs) → `computeUsageAccruals`
  * (pure). Paying: `finalizeRpgfPeriods` (pure, `RpgfMinter._finalizeThrough`:
- * the ceiling, the maximum release and the carry) → `computeRpgfAllocations`
- * (pure, `RpgfMinter._entitlement`). Recording: `buildUsageClaim` /
+ * each period with use releases a fraction of the reserve left) →
+ * `computeRpgfAllocations` (pure, `RpgfMinter._entitlement`). Recording: `buildUsageClaim` /
  * `buildProcessUsageClaims` build what a direct `recordUse` and the batch
  * path's relay take; `usageDeferral` says which seller the counter's
  * seasoning gate refuses today.
  */
 
 import type { Address, Hex, PublicClient } from "viem";
-import { BATCH_VERIFIER_ABI, MEMBERS_REGISTRY_ABI, PROCESS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "../abis.js";
+import { BATCH_VERIFIER_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "../abis.js";
 import type { Agreement } from "../agreement.js";
 import { PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof } from "../agreement.js";
 import { decodeLogs, fetchLogsChunked } from "../events.js";
@@ -36,65 +35,25 @@ import formula from "./formula.json" with { type: "json" };
 //    restated in code. ─────────────────────────────────────────────────
 
 export const RPGF_FORMULA = formula;
-/** The fixed-point scale inside the cube root (10^18). */
-export const RPGF_SCORE_SCALE = BigInt(formula.parameters.scoreScale);
 /** `UsageCounter.PERIOD_COUNT`: the period index is one byte, so 256
  *  periods. How long each lasts and when the first opens are the
  *  deployment's (`genesis()`, `periodLength()`), read from the chain. */
 export const RPGF_PERIOD_COUNT: number = formula.parameters.periodCount;
-/** `UsageCounter.minSellers` — the minimum-support floor: a process design
- *  scores zero in a period until this many DISTINCT STAKED, SEASONED SELLERS
- *  were counted under it there. Reference value; the live one is on chain. */
-export const RPGF_MIN_SELLERS = BigInt(formula.parameters.minSellers);
+/** The divisor the reference deploy passes the minter: each period with
+ *  counted use releases `1 / 32` of the reserve left. Reference value; the
+ *  live one is `RpgfMinter.divisor()`, an immutable each deployment sets. */
+export const RPGF_RELEASE_DIVISOR = BigInt(formula.parameters.releaseDivisor);
 
 const ZERO_HASH: Hex = `0x${"00".repeat(32)}`;
-
-// ── Integer math ─────────────────────────────────────────────────────
-
-/** Floor cube root over non-negative bigints (binary search). Mirrors
- *  `UsageCounter.icbrt` exactly. The Solidity side clamps its search ceiling to
- *  floor(cbrt(2^256 - 1)) so its cube cannot overflow; bigints have no such
- *  limit, so the two agree for every input the chain can represent. (The
- *  Solidity ceiling was once floor(cbrt(2^64 - 1)) and the two
- *  DISAGREED for every score above `c * d^2 >= 19` — the on-chain value
- *  saturated. If you are changing either side, the invariant is that both are
- *  the true floor cube root; test the property, never a bounded domain.) */
-export function icbrt(n: bigint): bigint {
-    if (n < 0n) throw new Error("icbrt: negative input");
-    if (n < 8n) return n > 0n ? 1n : 0n;
-    let lo = 1n;
-    let hi = 1n << (BigInt(n.toString(2).length) / 3n + 1n);
-    while (lo < hi) {
-        const mid = (lo + hi + 1n) >> 1n;
-        if (mid * mid * mid <= n) lo = mid;
-        else hi = mid - 1n;
-    }
-    return lo;
-}
-
-/** `icbrt(c * d^2 * 10^18)` above the minimum-support floor, else 0 —
- *  `UsageCounter._score`. Breadth (distinct staked sellers) weighs twice as
- *  heavily as volume (processes); below `minSellers` distinct sellers nothing
- *  scores (counting still accrues — the score springs whole at the floor).
- *  `minSellers` is the deployment's floor, `UsageCounter.minSellers()` read
- *  from the chain: an immutable each deployment sets, so no default stands
- *  in for it. */
-export function usageScore(c: bigint, d: bigint, minSellers: bigint): bigint {
-    if (typeof minSellers !== "bigint") {
-        throw new Error("usageScore: minSellers is required; read UsageCounter.minSellers() from the chain");
-    }
-    if (c === 0n || d < minSellers || d === 0n) return 0n;
-    return icbrt(c * d * d * RPGF_SCORE_SCALE);
-}
 
 // ── Usage records (the counter's event stream) ───────────────────────
 
 /** One `UsageCounter.UsageRecorded` log, from either path — a direct
  *  `recordUse` or a proved batch emits the same event: one seller of one
  *  process counted under the process design the process is attributed to.
- *  `c`, `d` and `score` are the process design's running values AFTER the
- *  count; the mirror recomputes them, so a divergence is visible without a
- *  second data source. */
+ *  `tally` is the process design's tally in the period AFTER the count; the
+ *  mirror recomputes it, so a divergence is visible without a second data
+ *  source. */
 export interface UsageRecord {
     blockNumber: bigint;
     logIndex: number;
@@ -103,59 +62,42 @@ export interface UsageRecord {
     processId: Hex;
     /** The counted order's seller (live-staked and seasoned when counted). */
     seller: Address;
-    c: bigint;
-    d: bigint;
-    score: bigint;
+    tally: bigint;
 }
 
-/** A process design's tally in one period — `UsageCounter.accrualOf`. */
-export interface UsageAccrual {
-    c: bigint;
-    d: bigint;
-    score: bigint;
-}
-
-/** A process design's ONE tally in a period, path-blind: a use counts the
- *  same whether its process resolved through `FigaroCore` or in a proved
- *  batch. `score` is what `UsageCounter.scoreOf` returns — the only figure a
- *  reward calculation may divide by. */
-export interface ProcessDesignAccrual extends UsageAccrual {
+/** A process design's ONE tally in a period, path-blind — `UsageCounter.tallyOf`:
+ *  the (process, seller) pairs counted under it there, whether each process
+ *  resolved through `FigaroCore` or in a proved batch. The only figure a
+ *  reward calculation divides by the period's total. */
+export interface ProcessDesignAccrual {
     processDesignHash: Hex;
+    tally: bigint;
 }
 
 /** One period's accrual state — every process design's tally, filed under
- *  its lowercased hash, plus the period total, mirroring `totalScoreIn`. */
+ *  its lowercased hash, plus the period total, mirroring `totalTallyIn`. */
 export interface UsagePeriodAccrual {
     byProcessDesign: Map<string, ProcessDesignAccrual>;
-    totalScore: bigint;
+    totalTally: bigint;
 }
 
 /** Replay the counter's counting rules over a record stream
  *  (`UsageCounter._refusal`, `_count`): a seller of a process counts ONCE
- *  EVER (`sellerCounted`); a process is ONE use of its process design,
- *  counted in the period its first seller is counted in, and belongs to that
- *  period whole, so a seller of it met in a later period adds nothing
- *  (`processUse`); breadth is the distinct sellers counted under the process
- *  design in the period (`sellerSeen`); the score is `usageScore`. Records are
- *  replayed in (blockNumber, logIndex) order, the order the chain applied
- *  them in. The chain's own stream never carries a refused count, so the
- *  replay refuses only what a repeated or reordered input would add.
- *  `minSellers` is the deployment's `UsageCounter.minSellers()`. */
-export function computeUsageAccruals(
-    records: readonly UsageRecord[],
-    minSellers: bigint,
-): Map<number, UsagePeriodAccrual> {
-    if (typeof minSellers !== "bigint") {
-        throw new Error("computeUsageAccruals: minSellers is required; read UsageCounter.minSellers() from the chain");
-    }
+ *  EVER (`sellerCounted`), as one count of the process design the process is
+ *  attributed to; a process belongs whole to the period its first seller is
+ *  counted in, so a seller of it met in a later period adds nothing
+ *  (`processUse`). Records are replayed in (blockNumber, logIndex) order, the
+ *  order the chain applied them in. The chain's own stream never carries a
+ *  refused count, so the replay refuses only what a repeated or reordered
+ *  input would add. */
+export function computeUsageAccruals(records: readonly UsageRecord[]): Map<number, UsagePeriodAccrual> {
     const sorted = [...records].sort((a, b) =>
         a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1,
     );
 
     const periods = new Map<number, UsagePeriodAccrual>();
     const sellerCounted = new Set<string>(); // processId|seller (GLOBAL)
-    const processPeriod = new Map<string, number>(); // processId → the period of its use (GLOBAL)
-    const sellerSeen = new Set<string>(); // design|period|seller
+    const processPeriod = new Map<string, number>(); // processId → the period it belongs to (GLOBAL)
 
     for (const record of sorted) {
         const design = record.processDesignHash.toLowerCase() as Hex;
@@ -167,20 +109,12 @@ export function computeUsageAccruals(
         const counted = `${processId}|${seller}`;
         if (sellerCounted.has(counted)) continue; // AlreadyCounted
         sellerCounted.add(counted);
+        if (usedIn === undefined) processPeriod.set(processId, record.period);
 
-        const seen = `${design}|${record.period}|${seller}`;
-        const firstSeller = !sellerSeen.has(seen);
-        sellerSeen.add(seen);
-        const newUse = usedIn === undefined;
-        if (newUse) processPeriod.set(processId, record.period);
-
-        const period = periods.get(record.period) ?? { byProcessDesign: new Map<string, ProcessDesignAccrual>(), totalScore: 0n };
-        const entry = period.byProcessDesign.get(design) ?? { processDesignHash: record.processDesignHash, c: 0n, d: 0n, score: 0n };
-        if (newUse) entry.c += 1n;
-        if (firstSeller) entry.d += 1n;
-        const updated = usageScore(entry.c, entry.d, minSellers);
-        period.totalScore = period.totalScore + updated - entry.score;
-        entry.score = updated;
+        const period = periods.get(record.period) ?? { byProcessDesign: new Map<string, ProcessDesignAccrual>(), totalTally: 0n };
+        const entry = period.byProcessDesign.get(design) ?? { processDesignHash: record.processDesignHash, tally: 0n };
+        entry.tally += 1n;
+        period.totalTally += 1n;
         period.byProcessDesign.set(design, entry);
         periods.set(record.period, period);
     }
@@ -189,81 +123,57 @@ export function computeUsageAccruals(
 
 // ── How much a period releases (RpgfMinter._finalizeThrough, mirrored) ──
 
-/** `RpgfMinter._allocate`: `min(budget, maxRelease, ceiling · totalScore)`,
- *  zero when either factor is zero. */
-export function allocateRpgfPeriod(budget: bigint, ceiling: bigint, totalScore: bigint, maxRelease: bigint): bigint {
-    const cap = budget < maxRelease ? budget : maxRelease;
-    if (ceiling === 0n || totalScore === 0n) return 0n;
-    const ask = ceiling * totalScore;
-    return ask > cap ? cap : ask;
-}
-
-/** `RpgfMinter._nextCeiling`: the ceiling after a period that allocated
- *  `allocated` of a total score `totalScore` under `present` —
- *  `max(present / stepDivisor, min(present, ⌊allocated / totalScore⌋))`,
- *  never below one, and `present` unchanged when `totalScore` is zero.
- *  `stepDivisor` is the minter's `CEILING_STEP_DIVISOR()`, read from the
- *  chain. */
-export function nextRpgfCeiling(present: bigint, allocated: bigint, totalScore: bigint, stepDivisor: bigint): bigint {
-    if (totalScore === 0n) return present;
-    const realized = allocated / totalScore;
-    let next = realized < present ? realized : present;
-    const floor = present / stepDivisor;
-    if (next < floor) next = floor;
-    return next === 0n ? 1n : next;
+/** `RpgfMinter._allocate`: `(reserve − released) / divisor` for a period that
+ *  counted use, zero for one that counted none. `reserveLeft` is
+ *  `reserve − released`. */
+export function releaseRpgfPeriod(reserveLeft: bigint, divisor: bigint, totalTally: bigint): bigint {
+    if (divisor <= 0n) throw new Error("releaseRpgfPeriod: the divisor is at least one; read RpgfMinter.divisor()");
+    if (reserveLeft < 0n) throw new Error("releaseRpgfPeriod: released never passes the reserve");
+    return totalTally === 0n ? 0n : reserveLeft / divisor;
 }
 
 /** Where a walk of the minter starts: periods `0 … finalizedThrough − 1`
- *  are final, and the next is allocated from `carry` under `ceiling`
- *  (`RpgfMinter.finalizedThrough()`, `carry()`, `ceiling()`). */
+ *  are final, and `released` is the sum of their allocations
+ *  (`RpgfMinter.finalizedThrough()`, `released()`). */
 export interface RpgfFinalizationStart {
     finalizedThrough: number;
-    carry: bigint;
-    ceiling: bigint;
+    released: bigint;
 }
 
-/** The minter's fixed rule: `maxRelease()` and `CEILING_STEP_DIVISOR()`. */
+/** The minter's fixed rule: `reserve()` and `divisor()`, both immutable. */
 export interface RpgfReleaseRule {
-    maxRelease: bigint;
-    ceilingStepDivisor: bigint;
+    reserve: bigint;
+    divisor: bigint;
 }
 
 /** One period as it is finalized — the fields of `RpgfMinter.PeriodFinalized`:
- *  the allocation, the total score it divides, what rolls on, the ceiling
- *  the period was allocated under and the ceiling the next period gets. */
+ *  the allocation, the total tally it divides, and the sum released through
+ *  it. */
 export interface RpgfPeriodFinalization {
     periodId: number;
     alloc: bigint;
-    totalScore: bigint;
-    carry: bigint;
-    periodCeiling: bigint;
-    nextCeiling: bigint;
+    totalTally: bigint;
+    released: bigint;
 }
 
 /**
  * Walk the minter's rule over periods not yet final, as
  * `RpgfMinter._finalizeThrough` writes them and `allocation` simulates them:
- * each period's budget is its own scheduled amount (`amountOf`) plus the
- * carry; it allocates `allocateRpgfPeriod` under the present ceiling, what it
- * does not allocate rolls on, and the ceiling steps by `nextRpgfCeiling`.
- * `periods[i]` is period `start.finalizedThrough + i`: its `amount` is the
- * minter's `amountOf`, its `totalScore` the counter's `totalScoreIn`. Pure.
+ * each period with counted use releases `releaseRpgfPeriod` of the reserve
+ * left, and one with none releases nothing. `periods[i]` is period
+ * `start.finalizedThrough + i`, its `totalTally` the counter's `totalTallyIn`.
+ * Pure.
  */
 export function finalizeRpgfPeriods(
     start: RpgfFinalizationStart,
     rule: RpgfReleaseRule,
-    periods: readonly { amount: bigint; totalScore: bigint }[],
+    periods: readonly { totalTally: bigint }[],
 ): RpgfPeriodFinalization[] {
-    let carry = start.carry;
-    let ceiling = start.ceiling;
-    return periods.map(({ amount, totalScore }, i) => {
-        const budget = amount + carry;
-        const alloc = allocateRpgfPeriod(budget, ceiling, totalScore, rule.maxRelease);
-        carry = budget - alloc;
-        const nextCeiling = nextRpgfCeiling(ceiling, alloc, totalScore, rule.ceilingStepDivisor);
-        const out = { periodId: start.finalizedThrough + i, alloc, totalScore, carry, periodCeiling: ceiling, nextCeiling };
-        ceiling = nextCeiling;
-        return out;
+    let released = start.released;
+    return periods.map(({ totalTally }, i) => {
+        const alloc = releaseRpgfPeriod(rule.reserve - released, rule.divisor, totalTally);
+        released += alloc;
+        return { periodId: start.finalizedThrough + i, alloc, totalTally, released };
     });
 }
 
@@ -273,43 +183,43 @@ export function finalizeRpgfPeriods(
 export interface RpgfAllocation {
     account: Address;
     amount: bigint;
-    /** The designer's summed score for the period. */
-    score: bigint;
-    /** The process designs the score sums: the list `RpgfMinter.claim`
+    /** The designer's summed tally for the period. */
+    tally: bigint;
+    /** The process designs the tally sums: the list `RpgfMinter.claim`
      *  names, duplicate-free. */
     processDesigns: Hex[];
 }
 
-/** Every designer's share of a period: `⌊allocated · score / total⌋` over
+/** Every designer's share of a period: `⌊allocated · tally / total⌋` over
  *  the process designs it is designer of record of, as one `claim` call
  *  naming them all pays (`RpgfMinter._entitlement`). `allocated` is the
  *  period's allocation — `RpgfMinter.alloc(p)` once final, else the walk of
  *  `finalizeRpgfPeriods`. `designerOf` maps a process design's lowercased
- *  hash to its designer of record with a LIVE stake (`ProcessRegistry`'s
- *  `registeredBy`, its deposit not withdrawn; the claimant's member stake is
- *  read on chain too); a process design with none stays in the denominator,
- *  exactly as on chain. */
+ *  hash to its designer of record with a LIVE stake (the list of keys'
+ *  `registeredBy` under the process design kind, its deposit not withdrawn;
+ *  the claimant's member stake is read on chain too); a process design with
+ *  none stays in the denominator, exactly as on chain. */
 export function computeRpgfAllocations(
     period: UsagePeriodAccrual,
     designerOf: ReadonlyMap<string, Address>,
     allocated: bigint,
 ): RpgfAllocation[] {
-    if (period.totalScore === 0n) return [];
-    const wallets = new Map<Address, { score: bigint; processDesigns: Hex[] }>();
+    if (period.totalTally === 0n) return [];
+    const wallets = new Map<Address, { tally: bigint; processDesigns: Hex[] }>();
     for (const [key, accrual] of period.byProcessDesign) {
         const designer = designerOf.get(key);
-        if (!designer || accrual.score === 0n) continue;
+        if (!designer || accrual.tally === 0n) continue;
         const account = designer.toLowerCase() as Address;
-        const wallet = wallets.get(account) ?? { score: 0n, processDesigns: [] };
-        wallet.score += accrual.score;
+        const wallet = wallets.get(account) ?? { tally: 0n, processDesigns: [] };
+        wallet.tally += accrual.tally;
         wallet.processDesigns.push(accrual.processDesignHash);
         wallets.set(account, wallet);
     }
     const allocations: RpgfAllocation[] = [];
-    for (const [account, { score, processDesigns }] of wallets) {
-        const amount = (allocated * score) / period.totalScore;
+    for (const [account, { tally, processDesigns }] of wallets) {
+        const amount = (allocated * tally) / period.totalTally;
         if (amount === 0n) continue;
-        allocations.push({ account, amount, score, processDesigns });
+        allocations.push({ account, amount, tally, processDesigns });
     }
     return allocations.sort((a, b) => (a.account < b.account ? -1 : 1));
 }
@@ -339,9 +249,7 @@ export async function fetchUsageRecords(
             period: Number(a.period),
             processId: a.processId as Hex,
             seller: a.seller as Address,
-            c: a.c as bigint,
-            d: a.d as bigint,
-            score: a.score as bigint,
+            tally: a.tally as bigint,
         }))
         .sort(byChainOrder);
 }
@@ -383,11 +291,10 @@ const PERIOD_FINALIZED_EVENT = RPGF_MINTER_ABI.find(
         i.type === "event" && i.name === "PeriodFinalized",
 )!;
 
-/** Every period the minter has finalized, in period order, each with the
- *  ceiling it was allocated under and the next one — read from its
- *  `PeriodFinalized` events, the only place a past period's ceiling is held
- *  (the minter stores the present `ceiling()` alone). `fromBlock` is required:
- *  a scan starts at the deployment's `deploymentBlock`. A failed read throws. */
+/** Every period the minter has finalized, in period order, each with its
+ *  allocation, the total tally it divides and the sum released through it —
+ *  read from its `PeriodFinalized` events. `fromBlock` is required: a scan
+ *  starts at the deployment's `deploymentBlock`. A failed read throws. */
 export async function fetchPeriodFinalizations(
     client: PublicClient,
     rpgfMinter: Address,
@@ -408,10 +315,8 @@ export async function fetchPeriodFinalizations(
         .map(({ args: a }) => ({
             periodId: Number(a.periodId),
             alloc: a.alloc as bigint,
-            totalScore: a.totalScore as bigint,
-            carry: a.carry as bigint,
-            periodCeiling: a.periodCeiling as bigint,
-            nextCeiling: a.nextCeiling as bigint,
+            totalTally: a.totalTally as bigint,
+            released: a.released as bigint,
         }))
         .sort((x, y) => x.periodId - y.periodId);
 }
@@ -696,9 +601,8 @@ export async function fetchUsageClaimContext(
 /** The chain facts the counter's seasoning gate reads at a count
  *  (`UsageCounter._refusal`): the chain's time, its `seasoning()`, each
  *  seller's `MembersRegistry.liveSince` (filed under the lowercased address;
- *  zero or absent is no live stake), and the process design's
- *  `ProcessRegistry.bindings(..).registeredAt` when the process design is
- *  known. */
+ *  zero or absent is no live stake), and the list of keys (process design kind)'s
+ *  `standing(..).registeredAt` of the process design, when it is known. */
 export interface UsageSeasoning {
     now: bigint;
     seasoning: bigint;
@@ -760,7 +664,7 @@ export async function fetchUsageSeasoning(
         client.readContract({ address: members, abi: MEMBERS_REGISTRY_ABI, functionName: "liveSince", args: [seller] }) as Promise<bigint>));
     let processDesignRegisteredAt: bigint | undefined;
     if (processDesignHash !== undefined && processDesignHash.toLowerCase() !== ZERO_HASH) {
-        const binding = await client.readContract({ address: processDesigns, abi: PROCESS_REGISTRY_ABI, functionName: "bindings", args: [processDesignHash] }) as readonly [Address, bigint, boolean, string];
+        const binding = await client.readContract({ address: processDesigns, abi: KEY_REGISTRY_ABI, functionName: "standing", args: [PROCESS_DESIGN_KIND, processDesignHash] }) as readonly [Address, bigint, boolean];
         processDesignRegisteredAt = BigInt(binding[1]);
     }
     return {

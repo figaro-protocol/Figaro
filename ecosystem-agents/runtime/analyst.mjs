@@ -98,11 +98,11 @@ function framedDecoded(entry) {
     });
 }
 
-// ── Spec source (ClauseRegistry → IPFS, at the edge) ────────────────────────
+// ── Spec source (the list of keys (clause kind) → IPFS, at the edge) ────────────────────────
 
 /**
  * Build a `SpecSource` from the LIVE registry: the same specs any UI reads,
- * loaded from ClauseRegistry → IPFS at run time. Nothing bundles a spec, so a
+ * loaded from the list of keys under the clause kind → IPFS at run time. Nothing bundles a spec, so a
  * clause family registered after this file was written decodes the same way as
  * one registered before it. A spec that will not parse or will not fetch is
  * skipped and counted — its overlay degrades to fingerprint-only.
@@ -209,10 +209,8 @@ export async function corroborateEndpoints({
         core: addresses.core,
         attestationCoordinator: addresses.attestationCoordinator,
         batchVerifier: addresses.batchVerifier,
-        clauseRegistry: addresses.clauseRegistry,
+        keyRegistry: addresses.keyRegistry,
         membersRegistry: addresses.membersRegistry,
-        processRegistry: addresses.processRegistry,
-        agreementRegistry: addresses.agreementRegistry,
     }).filter(([, address]) => Boolean(address));
     try {
         const perContract = {};

@@ -237,7 +237,7 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     ///         block gas limit, which clients read live and take as the cap, never a
     ///         fixed order count. The ceiling is a property of the resolveProcess path;
     ///         it cannot be enforced on-chain at assembly registration because assembly
-    ///         documents live off-chain (ProcessRegistry only stores their
+    ///         documents live off-chain (the list of keys only stores their
     ///         hash + URI). Publish-side clients refuse to anchor an
     ///         assembly that would exceed the network's ceiling; buyer-side
     ///         clients verify the assembly document's order count before

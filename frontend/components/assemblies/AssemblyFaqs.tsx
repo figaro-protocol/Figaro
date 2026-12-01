@@ -9,7 +9,7 @@ import type { ProcessDesignFaqEntry } from "@figaro-protocol/sdk";
 /**
  * The questions a party to a trade asks, answered by each published assembly's
  * designer in its own document (`Assembly.faq`). Read from the
- * ProcessRegistry → IPFS at runtime: the users' FAQ never lists assemblies;
+ * the list of keys (process design kind) → IPFS at runtime: the users' FAQ never lists assemblies;
  * it renders whatever the registry carries, today's and any published later.
  * An assembly with no `faq` is absent here; an empty registry renders nothing.
  */

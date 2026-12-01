@@ -97,10 +97,11 @@ async fn main() {
     // this sequencer credits no usage — trade still resolves.
     let usage_counter_addr: Address = env_address("USAGE_COUNTER_ADDRESS");
     // The two registries the usage-claim pre-filter reads, the ones the
-    // counter reads: process designs and members. Unset (zero) with a
+    // counter reads: the list of keys (process designs, under the counter's
+    // kind) and members. Unset (zero) with a
     // counter configured, every claim is dropped at the pre-filter; the
     // counter's own gates plus the verifier's try/catch remain the backstop.
-    let process_registry_addr: Address = env_address("PROCESS_REGISTRY_ADDRESS");
+    let key_registry_addr: Address = env_address("KEY_REGISTRY_ADDRESS");
     let members_registry_addr: Address = env_address("MEMBERS_REGISTRY_ADDRESS");
     let verifying_contract: Address = env_address("FIGARO_CORE_ADDRESS");
     let verifying_contract =
@@ -335,7 +336,7 @@ async fn main() {
         rpc_url: rpc_url.clone(),
         verifier_address: verifier_addr,
         usage_counter_address: usage_counter_addr,
-        process_registry_address: process_registry_addr,
+        key_registry_address: key_registry_addr,
         members_registry_address: members_registry_addr,
         private_key,
     };

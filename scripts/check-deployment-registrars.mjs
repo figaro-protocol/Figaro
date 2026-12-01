@@ -1,7 +1,7 @@
 // Who registered each reference agreement and assembly the expectations file
 // names — the part of scripts/check-deployment.mjs that reads
-// AgreementRegistry.bindings(key) and ProcessRegistry.bindings(key), as the
-// clause part reads ClauseRegistry.depositOf(key). Its own module so
+// the list of keys' bindings(kind, key) under the agreement and the process
+// design kinds, as the clause part reads it under the clause kind. Its own module so
 // scripts/test-check-deployment-registrars.mjs can run it against a stand-in
 // chain read; check-deployment.mjs is a command and cannot be imported.
 //

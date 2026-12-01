@@ -85,8 +85,8 @@ key built from the release guest, a gas figure read on that chain) are left to i
      reads `Agreement.follows` only.
 
    The commerce clause's key leaves `block` out (`computeClauseKey`; the contract notice of
-   `src/registries/ClauseRegistry.sol`), and a key has one content URI and no update:
-   `registerClause` refuses a key already registered (`AlreadyRegistered`). A chain whose
+   `src/registries/KeyRegistry.sol`), and a key has one content URI and no update:
+   `register` refuses a key already registered (`AlreadyRegistered`). A chain whose
    registered `figaro-commerce` document declares another `block.design.article` keeps
    serving that document under the same key. The drawer groups the clause under the word
    that document declares (`groupClausesByArticle`, `frontend/lib/shared/clauseSpecSource.ts`),
@@ -225,19 +225,19 @@ read from a search summary, never the firm's own page):
 - The bug bounty listed on a platform, and event-driven alerting on the contracts beside the
   daily scan (`SECURITY.md` § Monitoring).
 
-### Task 3 (residue): state each deployment's γ-curve point
+### Task 3 (residue): state each deployment's cost of a fabricated count
 
 The registry parameters are hardcoded in `script/DeployBase.s.sol`, which every chain's deploy script shares (reasoning
-inline; derivation in `/papers/substrate-broadening-rpgf` §7). Before each public
-broadcast: re-measure `g` — the marginal cost of one fabricated resolved process,
-batch path — on the target chain, and state the deployment's point on the γ curve
-where the release facts are kept.
-`scripts/gamma-point.mjs deployments/<chainId>.expected.json --json` states the
-point from the expectations file, the chain's deploy script, the relay's gas plan
-and the chain's present gas price, and its output is kept beside the deployment record
-as `deployments/<chainId>.gamma-point.json`, because the deployment record holds
-what the deploy put on the chain while the point is a measurement at one block's
-gas price, repeated before each broadcast.
+inline). Before each public broadcast: re-measure the gas of one fabricated count on the
+batch path, on the target chain, and state it where the release facts are kept.
+`scripts/gamma-point.mjs deployments/<chainId>.expected.json --json` states it from the
+relay's gas plan and the chain's present gas price, beside the member stake, the design
+stake and the least time each is held over the seasoning time, read from the expectations
+file and checked against the deploy script. It leaves out the time value of the stakes and
+the bonds, since the repository holds no rate of return, and says so in its output. Its
+output is kept beside the deployment record as `deployments/<chainId>.gamma-point.json`,
+because the deployment record holds what the deploy put on the chain while the cost is a
+measurement at one block's gas price, repeated before each broadcast.
 
 ### Task 6: Content durability
 
@@ -361,7 +361,7 @@ own balance (`deployments/<chainId>.expected.json` § registrations: the
 the designer of record of what it develops and registers itself; each member profile is registered by its
 own wallet — the founder direct as a buyer-side member, the DAO under its
 EIP-7702-delegated operator EOA, never the vault address (Task 9). Registrar = designer of record; for a process design, the one the 600M reserve rewards
-(`RpgfMinter._isDesigner(design, account)` reads `ProcessRegistry.bindings(design).registeredBy`,
+(`RpgfMinter._isDesigner(design, account)` reads the list of keys' `standing(PROCESS_DESIGN_KIND, design).registeredBy`,
 and `claim` reads the claimant's live member stake), and a clause or a registered agreement earns nothing from the reserve; first-write-wins and permanent per key — a clause key is
 `keccak256` of the canonical spec without its `block`, so a registration is
 one exact spec. The procedure is rehearsed end to end on the testnet.
@@ -429,13 +429,13 @@ the code, the guest key and the gateway. The list below is the procedure around 
 - `AttestationCoordinator.core` == the deployed `FigaroCore` address.
 - After genesis clause registration (`frontend/scripts/populate-clauses.mjs` — NOT
   run by the deploy script, and its signer falls back to the anvil test key when
-  `REGISTRAR_PRIVATE_KEY` is unset): `ClauseRegistry` `registeredBy` for every
+  `REGISTRAR_PRIVATE_KEY` is unset): the list of keys' clause entries `registeredBy` for every
   reference clause key == the founder's wallet, as the registration plan names
   it; nothing else enforces it. After the reference process designs are registered,
-  `ProcessRegistry` `registeredBy` for each == the founder's wallet, the
+  the list of keys' process design entries `registeredBy` for each == the founder's wallet, the
   designer of record the reserve rewards.
-- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` `.registrationDeposit` == 0.05 ETH (NOT the devnet `0.001 ether` / `0` placeholders). Every one is immutable and cannot be corrected after deploy.
-- `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed `ProcessRegistry`, `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days), `UsageCounter.seasoning` == 90 days and `UsageCounter.minSellers` == 3 — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.periodAmount` (22.5M×4 · 30M×6 · 41.25M×8 — the 15/30/55 rising-tranche grouping) sums to 600M, `scheduledPeriods()` == 18 and is at most `periodCount()` (checked on-chain); `.maxRelease` == 41.25M; `.openingCeiling` == the value chosen for the deploy, never the script's provisional constant unless that is the value chosen.
+- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; the list of keys' clause entries, the list of keys' agreement entries and the list of keys' process design entries `.registrationDeposit` == 0.05 ETH (NOT the devnet `0.001 ether` / `0` placeholders). Every one is immutable and cannot be corrected after deploy.
+- `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed the list of keys' process design entries, `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days) and `UsageCounter.seasoning` == 90 days — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.reserve` == 600M, equal to the florin's cap on the minter, and `.divisor` == 32.
 - Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
 - **No test members on mainnet — ever.** The rehearsal
   doctrine covers procedure, not tooling: the member-registering smoke specs

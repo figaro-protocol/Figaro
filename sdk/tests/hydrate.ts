@@ -26,9 +26,9 @@ export function hydrateAuthored(authored: AuthoredAssembly): HydratedProcessDesi
         const clauses = { ...entry.clauses };
         // The production composer's refusal (`composeAuthoredAgreement`): an
         // agreement of no clause hashes to bytes32(0), which
-        // `AgreementRegistry.registerAgreement` refuses.
+        // the list of keys' `register` refuses.
         if (Object.keys(clauses).length === 0) {
-            throw new Error(`${entry.id}: composes no clause — its key would be bytes32(0), which the agreement registry refuses`);
+            throw new Error(`${entry.id}: composes no clause — its key would be bytes32(0), which the list of keys (agreement kind) refuses`);
         }
         const agreementHash = agreementHashOf({ clauses });
         agreements[agreementHash.toLowerCase() as Hex] = { clauses };

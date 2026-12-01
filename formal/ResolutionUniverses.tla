@@ -26,23 +26,23 @@
  *                              put through the same `_attribute`, the same
  *                              gates (`_refusal`) and the same `_count`, into
  *                              the same tally
- *       scoreOf()            → accrualOf.score — ONE tally, route-blind
+ *       tallyOf()            → the (process, seller) pairs counted — ONE
+ *                              tally, route-blind
  *
  *   the guest mirror       (prover/lib/src/kernel.rs) — a byte-faithful mirror
  *                          of FigaroCore's state machine that lives entirely
  *                          off-chain, under the verifier's state root.
  *
  * WHAT THE COUNTER COUNTS. Only process designs earn. A resolved process is
- * ONE use of exactly ONE process design: the one a provenance leaf of its
+ * attributed to exactly ONE process design: the one a provenance leaf of its
  * FIRST order names (the order whose signed processId is zero, `RootOrd`
  * here). The first presentation of that order with a leaf attributes the
  * process (`processUse.processDesignHash`, written once, `ProcessAttributed`);
  * every other order of the process counts under the stored attribution and
  * names nothing. A seller of a process is counted once ever
- * (`sellerCounted`); the process becomes a use in the period its first
- * seller is counted, and belongs whole to that period; each seller adds
- * breadth to the process design in that period (`sellerSeen`). The score is
- * zero below the floor of `MinSellers` distinct sellers.
+ * (`sellerCounted`), and each counted seller is one count of the process
+ * design (`tallyOf`); the process takes the period its first seller is
+ * counted in, and belongs whole to that period.
  *
  * THE CREASE. FigaroCore and FigaroBatchVerifier share no state and never call
  * each other (docs/SCALING_STRATEGY.md § "Two resolution paths, two DISJOINT
@@ -106,13 +106,6 @@
  *                             proof. A set of two is a checkout built outside
  *                             the reference tooling with two leaves: the
  *                             first presented attributes the process
- *   icbrt(c·d²·1e18)        — abstracted to Score(c,d) == c·d·d at or above
- *                             the floor, ZERO under it. Every invariant here
- *                             is shape-independent: what is checked is that
- *                             the cached score is a pure function of the
- *                             stored (c, d), that the floor is applied to the
- *                             one tally, and that the running total is
- *                             maintained as a delta
  *   time and seasoning      — the model has no clock. The period is a
  *                             counter that only advances (`AdvancePeriod`);
  *                             in the contract it is computed from the block
@@ -155,7 +148,6 @@ CONSTANTS
   MaxProcesses,              \* upper bound on process identities
   MaxSubOrders,              \* upper bound on sub-orders per process
   NumPeriods,                \* UsageCounter.PERIOD_COUNT (256 in the contract)
-  MinSellers,                \* UsageCounter.minSellers (support floor)
   AssumeDomainSeparation,    \* see header
   AssumeAccrualGatesAligned  \* see header
 
@@ -176,7 +168,7 @@ ASSUME Buyers # {} /\ Sellers # {}
 ASSUME ProcessDesigns # {}
 ASSUME InitialBalance > 0 /\ MaxPayment > 0
 ASSUME MaxProcesses > 0 /\ MaxSubOrders >= 0
-ASSUME NumPeriods > 0 /\ MinSellers > 0
+ASSUME NumPeriods > 0
 ASSUME AssumeDomainSeparation \in BOOLEAN
 ASSUME AssumeAccrualGatesAligned \in BOOLEAN
 
@@ -198,7 +190,6 @@ SumFn(S, f) ==
 NullProc == [ rootBuyer |-> "none", cumVal |-> 0, active |-> 0 ]
 NullOrd  == [ pid |-> 0, buyer |-> "none", seller |-> "none", pay |-> 0, cum |-> 0,
               leaves |-> {} ]
-ZeroAcc  == [ c |-> 0, d |-> 0, score |-> 0 ]
 
 \* A use that names no process design: it counts under the stored attribution.
 Zero == "zero"
@@ -209,24 +200,19 @@ NotUsed == -1
 
 ASSUME Zero \notin ProcessDesigns /\ NoDesign \notin ProcessDesigns
 
-\* UsageCounter._score — ZERO below the minimum-support floor, a pure
-\* function of the stored counts at or above it. See § "WHAT IS ABSTRACTED".
-Score(c, d) == IF c = 0 \/ d < MinSellers THEN 0 ELSE c * d * d
-
 \* One seller of one process: the key of `sellerCounted`.
 UseOf(rec) == << rec.pid, rec.seller >>
 
 \* The processes a set of (process, seller) pairs names.
 ProcsOf(S) == { u[1] : u \in S }
 
-\* The counter's state at rest: `processUse`, `sellerCounted`, `accrualOf`,
-\* `sellerSeen`, `totalScoreIn`.
+\* The counter's state at rest: `processUse`, `sellerCounted`, `tallyOf`,
+\* `totalTallyIn`.
 CounterInit ==
   [ attr    |-> [p \in Procs |-> NoDesign],
     usedIn  |-> [p \in Procs |-> NotUsed],
     counted |-> {},
-    acc     |-> [d \in ProcessDesigns |-> [q \in Periods |-> ZeroAcc]],
-    seen    |-> [d \in ProcessDesigns |-> [q \in Periods |-> {}]],
+    tally   |-> [d \in ProcessDesigns |-> [q \in Periods |-> 0]],
     total   |-> [q \in Periods |-> 0] ]
 
 
@@ -289,21 +275,14 @@ Refused(cs, d, pid, s, q) ==
   \/ ( cs.usedIn[pid] # NotUsed /\ cs.usedIn[pid] # q )
   \/ << pid, s >> \in cs.counted
 
-\* UsageCounter._count: the seller is counted; the process becomes a use if
-\* it is not one yet; the first count of the seller under the process design
-\* in the period adds breadth; the score is recomputed and the period's total
-\* moves by the delta.
+\* UsageCounter._count: the seller of the process is counted; the process
+\* takes the period if it has none yet; the process design's tally and the
+\* period's total each rise by one.
 Count(cs, d, pid, s, q) ==
-  LET newUse == cs.usedIn[pid] = NotUsed
-      first  == s \notin cs.seen[d][q]
-      c1     == cs.acc[d][q].c + ( IF newUse THEN 1 ELSE 0 )
-      d1     == cs.acc[d][q].d + ( IF first THEN 1 ELSE 0 )
-      sc     == Score(c1, d1)
-  IN [ cs EXCEPT !.counted     = @ \union { << pid, s >> },
-                 !.usedIn[pid] = IF newUse THEN q ELSE @,
-                 !.seen[d][q]  = @ \union { s },
-                 !.acc[d][q]   = [ c |-> c1, d |-> d1, score |-> sc ],
-                 !.total[q]    = @ + sc - cs.acc[d][q].score ]
+  [ cs EXCEPT !.counted     = @ \union { << pid, s >> },
+              !.usedIn[pid] = IF @ = NotUsed THEN q ELSE @,
+              !.tally[d][q] = @ + 1,
+              !.total[q]    = @ + 1 ]
 
 \* One use, as `recordUse` takes it after its order checks and as
 \* `applyBatchAccrual` takes each entry. `named` is the process design a
@@ -707,9 +686,7 @@ TypeOK ==
   /\ \A p \in Procs: ctr.attr[p] \in ProcessDesigns \union { NoDesign }
   /\ \A p \in Procs: ctr.usedIn[p] \in Periods \union { NotUsed }
   /\ \A q \in Periods: ctr.total[q] \in Nat
-  /\ \A d \in ProcessDesigns, q \in Periods:
-       /\ ctr.acc[d][q].c \in Nat /\ ctr.acc[d][q].d \in Nat
-       /\ ctr.seen[d][q] \subseteq Sellers
+  /\ \A d \in ProcessDesigns, q \in Periods: ctr.tally[d][q] \in Nat
 
 
 \* ── 1. No value is paid out twice across the two universes ───
@@ -750,55 +727,26 @@ ResolutionAlwaysPossible ==
 
 
 \* ── 3. One tally, route-blind ──────────────────────────────────
-\* scoreOf(processDesignHash, period) == accrualOf.score: the one tally both
-\* routes feed, its cached score a pure function of its stored counts.
-ScoreOf(d, q) == ctr.acc[d][q].score
+\* tallyOf(processDesignHash, period): the one tally both routes feed.
+TallyOf(d, q) == ctr.tally[d][q]
 
-ScoreCacheCorrect ==
+\* The tally is exactly the (process, seller) pairs counted under the process
+\* design in the period, whichever route brought each: one count per seller
+\* of each process, nothing else.
+TallyIsTheCountedPairs ==
   \A d \in ProcessDesigns, q \in Periods:
-    ctr.acc[d][q].score = Score(ctr.acc[d][q].c, ctr.acc[d][q].d)
+    ctr.tally[d][q]
+      = Cardinality({ v \in ctr.counted: ctr.attr[v[1]] = d /\ ctr.usedIn[v[1]] = q })
 
-\* totalScoreIn is maintained as an O(1) DELTA on every write; this is the
-\* only thing that proves the delta bookkeeping never drifts from the sum.
-TotalScoreIntegrity ==
+\* totalTallyIn is maintained by one increment on every count; this proves the
+\* running total never drifts from the sum of the tallies.
+TotalTallyIntegrity ==
   \A q \in Periods:
-    ctr.total[q] = SumFn(ProcessDesigns, [d \in ProcessDesigns |-> ScoreOf(d, q)])
+    ctr.total[q] = SumFn(ProcessDesigns, [d \in ProcessDesigns |-> TallyOf(d, q)])
 
-\* c counts each process ONCE, under the one process design it is attributed
-\* to, in the one period it is a use of, whichever route brought its sellers;
-\* and the processes held as a use are exactly those the counted set names.
-CountIsDistinctUses ==
-  /\ \A d \in ProcessDesigns, q \in Periods:
-       ctr.acc[d][q].c
-         = Cardinality({ p \in Procs: ctr.attr[p] = d /\ ctr.usedIn[p] = q })
-  /\ ProcsOf(ctr.counted) = { p \in Procs: ctr.usedIn[p] # NotUsed }
-
-\* d counts each seller ONCE per process design and period, whichever route
-\* carried them: it is exactly the size of the period's one seller set.
-SellersCountedOnce ==
-  \A d \in ProcessDesigns, q \in Periods:
-    ctr.acc[d][q].d = Cardinality(ctr.seen[d][q])
-
-\* The breadth of a process design in a period is exactly the sellers counted
-\* of the processes attributed to it that are uses of that period: a seller
-\* adds breadth only under its process's process design, and only in the
-\* period its process belongs to whole.
-BreadthIsTheCountedSellers ==
-  \A d \in ProcessDesigns, q \in Periods:
-    ctr.seen[d][q]
-      = { u[2] : u \in { v \in ctr.counted:
-                           ctr.attr[v[1]] = d /\ ctr.usedIn[v[1]] = q } }
-
-\* No period holds breadth without a use. Each seller of a process enters the
-\* seller set while the process is one use, so d may exceed c.
-BreadthWithinUses ==
-  \A d \in ProcessDesigns, q \in Periods:
-    ctr.acc[d][q].c = 0 => ctr.acc[d][q].d = 0
-
-\* The minimum-support floor is applied to the one tally.
-FloorApplied ==
-  \A d \in ProcessDesigns, q \in Periods:
-    ctr.acc[d][q].d < MinSellers => ctr.acc[d][q].score = 0
+\* The processes that hold a period are exactly those the counted set names.
+PeriodHeldOnlyByACountedProcess ==
+  ProcsOf(ctr.counted) = { p \in Procs: ctr.usedIn[p] # NotUsed }
 
 
 \* ── 4. One process, one process design ────────────────────────

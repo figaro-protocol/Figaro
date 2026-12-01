@@ -6,22 +6,18 @@
 //
 //   Finalization (`finalize`, and `claim`, which finalizes up to its period)
 //     F1  `finalizedThrough` never falls, and a finalized period's allocation
-//         and total score are never written again: each period is finalized
+//         and total tally are never written again: each period is finalized
 //         at most once.
 //     F2  A call that finalizes ends exactly at the period it names, and a
 //         period that is not closed is never finalized: periods are finalized
 //         in order, closed ones only.
-//     F3  For one finalized period, allocated plus carried out equals its own
-//         amount plus carried in; summed over every period finalized since
-//         deploy, allocated plus the present carry equals the scheduled
-//         amounts of those periods (an invariant, through ghost sums).
-//     F4  A period allocates at most the maximum release, and at most the
-//         ceiling it was finalized under times its total score.
-//     F5  The ceiling never rises, falls by at most half per finalized period
-//         (the half rounded down),
-//         is never zero, and follows the rule
-//         r(p+1) = max(r(p)/2, min(r(p), alloc(p)/S(p))), r(p) when S(p) is
-//         zero, never below one.
+//     F3  One period's release: `(reserve − released) / divisor` when its
+//         total tally is not zero, zero when it is; `released` rises by
+//         exactly that. Summed over every period finalized since deploy, the
+//         allocations equal `released` (an invariant, through a ghost sum).
+//     F4  `released` never passes the reserve, and never falls.
+//     F5  The release reads no amount of use: two states that differ only in
+//         a non-zero total tally write the same allocation.
 //     F6  Finalizing two periods in one call writes what two one-period calls
 //         write.
 //
@@ -29,9 +25,8 @@
 //     M1  Per period, minted is at most allocated, and nothing is minted for a
 //         period not yet finalized.
 //     M2  Minted per period never falls.
-//     M3  A claim mints exactly the share `alloc · score / total` of the
-//         process designs it names that are not yet claimed, and, in the
-//         period it finalizes first, at most its ceiling times their score.
+//     M3  A claim mints exactly the share `alloc · tally / total` of the
+//         process designs it names that are not yet claimed.
 //
 //   Claims
 //     C1  A claim succeeds only for a caller holding a live member stake and
@@ -48,13 +43,12 @@
 //     S1  No function other than `finalize` and `claim` changes the minter's
 //         storage.
 //
-// TOTAL MINTED IS AT MOST THE SCHEDULE. M1 holds for every period p, and F3
-// states sum(alloc) + carry = sum of the amounts of the finalized periods, each
-// finalized once (F1), with carry >= 0. Summing M1 over the periods gives
-// sum(minted) <= sum(alloc) <= sum of the scheduled amounts. That last
-// summation over the periods is arithmetic over the proved per-period facts;
-// the prover does not carry it out (a sum over every key of a mapping is not
-// an inductive statement it can check).
+// TOTAL MINTED IS AT MOST THE RESERVE. M1 holds for every period p, F3 states
+// sum(alloc) = released, and F4 states released <= reserve. Summing M1 over
+// the periods gives sum(minted) <= sum(alloc) = released <= reserve. That
+// last summation over the periods is arithmetic over the proved per-period
+// facts; the prover does not carry it out (a sum over every key of a mapping
+// is not an inductive statement it can check).
 //
 // BOUNDS. The conf sets `loop_iter: 3` with `optimistic_loop`: a call that
 // finalizes more than three periods at once, and a claim naming more than
@@ -69,7 +63,7 @@
 //     with any answer. What `_isDesigner` itself reads is proved where it runs
 //     as written, against a registry with arbitrary storage:
 //     `certora/RpgfMinterAuthor.spec`.
-//   - The counter's `periodClosed`, `totalScoreIn` and `scoreOf`, and the
+//   - The counter's `periodClosed`, `totalTallyIn` and `tallyOf`, and the
 //     members registry's `registered`, are ghost reads: the rules hold for
 //     every answer they could give. ASSUMPTION: each answers the same value
 //     every time it is asked within a rule (a ghost does not move between two
@@ -79,20 +73,21 @@
 //   - `florin.mint` is NONDET: it is the last statement of `claim`, after both
 //     writes these rules watch (checks, effects, interactions), so no outcome
 //     of it reaches them. The florin's cap is `FlorinToken.spec`'s.
+//
+// NOT RUN. This specification was rewritten with the release rule and has not
+// been run against the prover; no result stands for it.
 
 ghost mapping(bytes32 => mapping(address => bool)) g_isDesigner;
 ghost mapping(address => bool) g_isMember;
 ghost mapping(uint8 => bool) g_periodClosed;
-ghost mapping(uint8 => uint256) g_totalScoreIn;
-ghost mapping(bytes32 => mapping(uint8 => uint256)) g_scoreOf;
+ghost mapping(uint8 => uint256) g_totalTallyIn;
+ghost mapping(bytes32 => mapping(uint8 => uint256)) g_tallyOf;
 
 methods {
     // The minter's own getters read no msg.sender and no block field.
-    function periodAmount(uint256) external returns (uint256) envfree;
-    function amountOf(uint8) external returns (uint256) envfree;
-    function maxRelease() external returns (uint256) envfree;
-    function ceiling() external returns (uint256) envfree;
-    function carry() external returns (uint256) envfree;
+    function reserve() external returns (uint256) envfree;
+    function divisor() external returns (uint256) envfree;
+    function released() external returns (uint256) envfree;
     function finalizedThrough() external returns (uint256) envfree;
     function alloc(uint8) external returns (uint256) envfree;
     function total(uint8) external returns (uint256) envfree;
@@ -107,8 +102,8 @@ methods {
 
     // The counter and the members registry, out of the scene: ghost reads.
     function _.periodClosed(uint8 period) external => summarizePeriodClosed(period) expect (bool);
-    function _.totalScoreIn(uint8 period) external => summarizeTotalScoreIn(period) expect (uint256);
-    function _.scoreOf(bytes32 design, uint8 period) external => summarizeScoreOf(design, period) expect (uint256);
+    function _.totalTallyIn(uint8 period) external => summarizeTotalTallyIn(period) expect (uint256);
+    function _.tallyOf(bytes32 design, uint8 period) external => summarizeTallyOf(design, period) expect (uint256);
     function _.periodCount() external => summarizePeriodCount() expect (uint256);
     function _.registered(address member) external => summarizeIsMember(member) expect (bool);
 
@@ -124,12 +119,12 @@ function summarizePeriodClosed(uint8 period) returns bool {
     return g_periodClosed[period];
 }
 
-function summarizeTotalScoreIn(uint8 period) returns uint256 {
-    return g_totalScoreIn[period];
+function summarizeTotalTallyIn(uint8 period) returns uint256 {
+    return g_totalTallyIn[period];
 }
 
-function summarizeScoreOf(bytes32 design, uint8 period) returns uint256 {
-    return g_scoreOf[design][period];
+function summarizeTallyOf(bytes32 design, uint8 period) returns uint256 {
+    return g_tallyOf[design][period];
 }
 
 function summarizePeriodCount() returns uint256 {
@@ -140,44 +135,19 @@ function summarizeIsMember(address member) returns bool {
     return g_isMember[member];
 }
 
-// The ceiling rule, written once: max(r/2, min(r, realized)), never below one.
-function stepped(mathint r, mathint realized) returns mathint {
-    mathint m = realized < r ? realized : r;
-    mathint half = r / 2;
-    mathint n = m < half ? half : m;
-    return n == 0 ? 1 : n;
+// The release rule, written once.
+function releaseOf(mathint reserveLeft, mathint d, mathint totalTally) returns mathint {
+    return totalTally == 0 ? 0 : reserveLeft / d;
 }
 
-// ── Ghost sums for F3 ────────────────────────────────────────────────
-//
-// `amountOf(p)` reads `periodAmount.length` and, when p is inside the
-// schedule, `periodAmount[p]`; `_finalizeThrough` calls it for a period and
-// then writes that period's `alloc`, with no other read of `periodAmount`
-// between. So the last value read is the period's own amount at the moment its
-// allocation is written: zero when the length read was the last (p past the
-// schedule), the element otherwise.
-
-ghost mathint g_amountRead;
+// ── Ghost sum for F3 ─────────────────────────────────────────────────
 
 ghost mathint g_allocWritten {
     init_state axiom g_allocWritten == 0;
 }
 
-ghost mathint g_scheduledFinalized {
-    init_state axiom g_scheduledFinalized == 0;
-}
-
-hook Sload uint256 len currentContract.periodAmount.length {
-    g_amountRead = 0;
-}
-
-hook Sload uint256 v currentContract.periodAmount[INDEX uint256 i] {
-    g_amountRead = v;
-}
-
 hook Sstore currentContract.alloc[KEY uint8 p] uint256 v {
     g_allocWritten = g_allocWritten + v;
-    g_scheduledFinalized = g_scheduledFinalized + g_amountRead;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -204,7 +174,7 @@ rule aFinalizedPeriodIsNeverWrittenAgain(uint8 p, method f) {
     f(e, args);
 
     assert alloc(p) == allocBefore, "a finalized period's allocation is written once";
-    assert total(p) == totalBefore, "a finalized period's total score is written once";
+    assert total(p) == totalBefore, "a finalized period's total tally is written once";
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -215,14 +185,13 @@ rule aFinalizedPeriodIsNeverWrittenAgain(uint8 p, method f) {
 // finalized; a call naming one already finalized changes nothing.
 rule finalizeEndsAtThePeriodItNames(uint8 upTo) {
     uint256 ft = finalizedThrough();
-    uint256 c = carry();
-    uint256 r = ceiling();
+    uint256 rel = released();
 
     finalize(upTo);
 
     assert to_mathint(upTo) >= to_mathint(ft) => to_mathint(finalizedThrough()) == upTo + 1,
         "finalize(upTo) leaves periods 0 .. upTo finalized";
-    assert to_mathint(upTo) < to_mathint(ft) => (finalizedThrough() == ft && carry() == c && ceiling() == r),
+    assert to_mathint(upTo) < to_mathint(ft) => (finalizedThrough() == ft && released() == rel),
         "finalize of a period already finalized changes nothing";
 }
 
@@ -248,100 +217,63 @@ rule claimRefusesAnOpenPeriodBeforeIt(uint8 periodId, uint8 q, bytes32[] designs
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// F3 — conservation
+// F3 — one period's release, and the sum
 // ═══════════════════════════════════════════════════════════════════
 
-rule finalizingOnePeriodConserves(uint8 upTo) {
+rule finalizingOnePeriodReleasesItsShareOfTheReserveLeft(uint8 upTo) {
     require to_mathint(finalizedThrough()) == to_mathint(upTo);
-    mathint carriedIn = carry();
-    mathint amount = amountOf(upTo);
+    require released() <= reserve();
+    mathint left = reserve() - released();
+    mathint before = released();
 
     finalize(upTo);
 
-    assert alloc(upTo) + carry() == amount + carriedIn,
-        "allocated plus carried out equals the period's amount plus carried in";
-    assert total(upTo) == g_totalScoreIn[upTo],
-        "the stored total is the counter's total for the period";
+    assert to_mathint(alloc(upTo)) == releaseOf(left, divisor(), g_totalTallyIn[upTo]),
+        "a period with use releases (reserve - released) / divisor; one with none releases nothing";
+    assert to_mathint(released()) == before + alloc(upTo), "released rises by exactly the allocation";
+    assert total(upTo) == g_totalTallyIn[upTo], "the stored total is the counter's total for the period";
 }
 
-// Summed over every period finalized since deploy: allocated plus the present
-// carry equals the amounts of those periods.
-invariant allocatedPlusCarryIsTheScheduleFinalized()
-    g_allocWritten + carry() == g_scheduledFinalized;
+// Summed over every period finalized since deploy: the allocations are what
+// has been released.
+invariant allocatedIsReleased()
+    g_allocWritten == to_mathint(released());
 
 // ═══════════════════════════════════════════════════════════════════
-// F4 — what a period may allocate
+// F4 — never past the reserve
 // ═══════════════════════════════════════════════════════════════════
 
-invariant allocAtMostMaxRelease(uint8 p)
-    to_mathint(p) < to_mathint(finalizedThrough()) => alloc(p) <= maxRelease();
+invariant releasedAtMostReserve()
+    released() <= reserve();
 
-// The first period a call finalizes is allocated under the present ceiling,
-// so it allocates at most that ceiling times its total score. Holds for
-// `finalize` and for `claim`.
-rule allocAtMostCeilingTimesScore(uint8 p, method f) {
-    require to_mathint(finalizedThrough()) == to_mathint(p);
-    mathint r = ceiling();
+rule releasedNeverFalls(method f) {
+    uint256 before = released();
 
     env e;
     calldataarg args;
     f(e, args);
 
-    assert to_mathint(finalizedThrough()) > to_mathint(p) => alloc(p) <= r * total(p),
-        "a period allocates at most its ceiling times its total score";
+    assert released() >= before, "released never falls";
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// F5 — the ceiling
+// F5 — the release reads no amount of use
 // ═══════════════════════════════════════════════════════════════════
 
-invariant ceilingIsNeverZero()
-    ceiling() > 0;
-
-rule ceilingNeverRises(method f) {
-    requireInvariant ceilingIsNeverZero();
-    uint256 before = ceiling();
-
-    env e;
-    calldataarg args;
-    f(e, args);
-
-    assert ceiling() <= before, "the ceiling never rises";
-}
-
-// One finalized period halves it at most, the half rounded down as the
-// contract divides (`present / CEILING_STEP_DIVISOR`): from 3 the ceiling may
-// fall to 1. With the loop bound, a call finalizes at most three periods, and
-// each may halve it once.
-rule ceilingFallsAtMostHalfPerPeriod(method f) {
-    requireInvariant ceilingIsNeverZero();
-    mathint ft = finalizedThrough();
-    mathint r = ceiling();
-
-    env e;
-    calldataarg args;
-    f(e, args);
-
-    mathint n = to_mathint(finalizedThrough()) - ft;
-    assert n == 0 => to_mathint(ceiling()) == r, "no period finalized, no change to the ceiling";
-    assert n == 1 => to_mathint(ceiling()) >= r / 2, "one period lowers the ceiling by at most half";
-    assert n == 2 => to_mathint(ceiling()) >= r / 4, "two periods lower it by at most half each";
-    assert n == 3 => to_mathint(ceiling()) >= r / 8, "three periods lower it by at most half each";
-}
-
-// The rule itself, for one period.
-rule ceilingFollowsItsRule(uint8 upTo) {
-    requireInvariant ceilingIsNeverZero();
+// From one state, a non-zero total tally of any size writes the same
+// allocation: only the reserve left decides it.
+rule theReleaseReadsNoAmountOfUse(uint8 upTo, uint256 otherTotal) {
     require to_mathint(finalizedThrough()) == to_mathint(upTo);
-    mathint r = ceiling();
+    require g_totalTallyIn[upTo] != 0 && otherTotal != 0;
+    storage init = lastStorage;
 
     finalize(upTo);
+    uint256 allocHere = alloc(upTo);
 
-    mathint s = total(upTo);
-    mathint a = alloc(upTo);
-    assert s == 0 => to_mathint(ceiling()) == r, "a period with no score leaves the ceiling as it is";
-    assert s != 0 => to_mathint(ceiling()) == stepped(r, a / s),
-        "the next ceiling is max(r/2, min(r, alloc/S)), never below one";
+    g_totalTallyIn[upTo] = otherTotal;
+    finalize(upTo) at init;
+
+    assert alloc(upTo) == allocHere, "the same release whatever the amount of use";
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -355,8 +287,7 @@ rule finalizingTwoPeriodsAtOnceEqualsOneByOne(uint8 a) {
     storage init = lastStorage;
 
     finalize(b);
-    uint256 carryAtOnce = carry();
-    uint256 ceilingAtOnce = ceiling();
+    uint256 releasedAtOnce = released();
     uint256 ftAtOnce = finalizedThrough();
     uint256 allocAAtOnce = alloc(a);
     uint256 allocBAtOnce = alloc(b);
@@ -365,8 +296,7 @@ rule finalizingTwoPeriodsAtOnceEqualsOneByOne(uint8 a) {
     finalize(a) at init;
     finalize(b);
 
-    assert carry() == carryAtOnce && ceiling() == ceilingAtOnce && finalizedThrough() == ftAtOnce,
-        "the same carry, ceiling and progress";
+    assert released() == releasedAtOnce && finalizedThrough() == ftAtOnce, "the same release and progress";
     assert alloc(a) == allocAAtOnce && alloc(b) == allocBAtOnce && total(b) == totalBAtOnce,
         "the same allocations";
 }
@@ -397,24 +327,8 @@ rule claimMintsItsShare(uint8 periodId, bytes32[] designs) {
 
     claim(e, periodId, designs);
 
-    mathint share = (alloc(periodId) * g_scoreOf[designs[0]][periodId]) / total(periodId);
-    assert minted(periodId) - before == share, "a claim mints alloc * score / total";
-}
-
-// In the period a claim finalizes first, the share is at most the ceiling
-// times the score.
-rule claimPaysAtMostCeilingTimesScore(uint8 periodId, bytes32[] designs) {
-    env e;
-    requireInvariant ceilingIsNeverZero();
-    require designs.length == 1;
-    require to_mathint(finalizedThrough()) == to_mathint(periodId);
-    mathint r = ceiling();
-    mathint before = minted(periodId);
-
-    claim(e, periodId, designs);
-
-    assert minted(periodId) - before <= r * g_scoreOf[designs[0]][periodId],
-        "a claim pays at most the ceiling times its score";
+    mathint share = (alloc(periodId) * g_tallyOf[designs[0]][periodId]) / total(periodId);
+    assert minted(periodId) - before == share, "a claim mints alloc * tally / total";
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -479,7 +393,7 @@ rule aClaimedDesignAddsNothing(uint8 periodId, bytes32[] designs) {
 
     claim(e, periodId, designs);
 
-    mathint share = (alloc(periodId) * g_scoreOf[designs[1]][periodId]) / total(periodId);
+    mathint share = (alloc(periodId) * g_tallyOf[designs[1]][periodId]) / total(periodId);
     assert minted(periodId) - before == share, "a claimed process design adds nothing";
     assert claimed(periodId, designs[1]), "a successful claim marks every design named";
 }
@@ -518,7 +432,7 @@ rule nonMemberIsQuotedZero(uint8 periodId, address account, bytes32[] designs) {
     assert !lastReverted => quoted == 0, "a non-member is quoted zero";
 }
 
-// For a member, in a period whose total score is not zero (otherwise
+// For a member, in a period whose total tally is not zero (otherwise
 // `_entitlement` returns before its duplicate check, and `claim` reverts one
 // step later with `NothingToClaim`), the quote rejects a duplicate as the
 // claim does. The total read is the counter's present one for a period not
@@ -526,7 +440,7 @@ rule nonMemberIsQuotedZero(uint8 periodId, address account, bytes32[] designs) {
 rule claimableRejectsDuplicatesToo(uint8 periodId, address account, bytes32[] designs, uint256 i, uint256 j) {
     require g_isMember[account];
     require to_mathint(periodId) < to_mathint(finalizedThrough()) => total(periodId) != 0;
-    require to_mathint(periodId) >= to_mathint(finalizedThrough()) => g_totalScoreIn[periodId] != 0;
+    require to_mathint(periodId) >= to_mathint(finalizedThrough()) => g_totalTallyIn[periodId] != 0;
     require i < designs.length && j < i && designs[i] == designs[j];
 
     claimable@withrevert(periodId, account, designs);

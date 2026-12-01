@@ -7,12 +7,12 @@
  * stake, written, and held to a `success` receipt.
  */
 import { describe, expect, it, vi } from "vitest";
-import { AGREEMENT_REGISTRY_ABI, agreementHashOf, type RegisteredAgreement } from "@figaro-protocol/sdk";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, agreementHashOf, type RegisteredAgreement } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, agreementRegistry: "0x00000000000000000000000000000000000a9e01" } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a9e01" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a9e01" };
 });
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {},
@@ -52,8 +52,8 @@ describe("registerAgreement", () => {
         expect(out).toEqual({ agreementHash: KEY, hash: `0x${"77".repeat(32)}`, ipfsURI: "ipfs://bafy" });
         expect(calls).toEqual(["readContract", "pin", "simulate", "write", "receipt"]);
         const write = writeContractAsync.mock.calls[0][0];
-        expect(write.functionName).toBe("registerAgreement");
-        expect(write.args).toEqual([KEY, "ipfs://bafy"]);
+        expect(write.functionName).toBe("register");
+        expect(write.args).toEqual([AGREEMENT_KIND, KEY, "ipfs://bafy"]);
         expect(write.value).toBe(STAKE);
         expect(write.chainId).toBe(activeChain.id);
         // The pinned document is the canonical form of the designer's document,
@@ -81,7 +81,7 @@ describe("registerAgreement", () => {
 
     it("reports a registry revert by its error name, and sends nothing", async () => {
         const { client, writeContractAsync, ipfs } = fakes();
-        client.simulateContract.mockRejectedValue(revertOf(AGREEMENT_REGISTRY_ABI, "AgreementAlreadyRegistered", [KEY], "registerAgreement"));
+        client.simulateContract.mockRejectedValue(revertOf(KEY_REGISTRY_ABI, "AlreadyRegistered", [AGREEMENT_KIND, KEY], "register"));
         await expect(registerAgreement({
             client: client as never, writeContractAsync, address: DESIGNER, doc: DOC, agreementHash: KEY,
             ipfs, readBinding: async () => null,

@@ -10,7 +10,7 @@
  * for leaf/node domain separation) where
  *   - `clauseKey` = the clause's on-chain identity, `keccak256` of the
  *      canonical spec without `block` (`computeClauseKey(spec)` in discovery.ts, the
- *      key `ClauseRegistry` registers), used DIRECTLY as the leaf id. The
+ *      key the list of keys (clause kind) registers), used DIRECTLY as the leaf id. The
  *      reserved provenance leaf uses `PROVENANCE_LEAF_KEY` the same way.
  *   - `hashClauseData` = `keccak256(canonicalJSON(clause.data))`
  *
@@ -33,7 +33,7 @@ import { isBytes32Hex } from "./types.js";
 
 /**
  * A single clause in the agreement. The clause key identifies the vocabulary
- * (registered in ClauseRegistry); data is the clause content per that clause.
+ * (registered in the list of keys under the clause kind); data is the clause content per that clause.
  *
  * A clause is one of two forms, and the merkle leaf is identical either way
  * (`computeClauseLeaf` needs only the data FINGERPRINT):
@@ -47,7 +47,7 @@ import { isBytes32Hex } from "./types.js";
  * Exactly one of `data` / `dataHash` is set.
  */
 export interface AgreementClause {
-    /** The clause KEY — the 32-byte hex identity `ClauseRegistry` registers,
+    /** The clause KEY — the 32-byte hex identity the list of keys (clause kind) registers,
      *  `keccak256` of the canonical spec without `block` (`computeClauseKey`).
      *  Never a name: a spec's `clauseId` and `version` are its own
      *  presentation fields, read from the spec the key resolves to. */
@@ -70,9 +70,9 @@ export interface Agreement {
     seller: `0x${string}`;
     clauses: AgreementClause[];
     /** Where this agreement came from at design time: the registered
-     *  agreement (`agreementHash`, the `AgreementRegistry` key) the order's
+     *  agreement (`agreementHash`, the agreement key in the list of keys) the order's
      *  entry binds, and the registered assembly (`processDesignHash`, the
-     *  `ProcessRegistry` key) the entry sits in. Carried by the agreement
+     *  the process design key in the list of keys) the entry sits in. Carried by the agreement
      *  FORMAT as one reserved leaf (`PROVENANCE_LEAF_KEY`), never by a
      *  clause. Checkout writes it from the entry the order instantiates; a
      *  design cannot carry it, since neither hash can appear inside the
@@ -273,7 +273,7 @@ export function canonicalContentHash(value: unknown): Hex {
  * and never sees these bytes, but they are what a party pins to IPFS (plaintext
  * for a public clause, encrypted for a private one) and what
  * `hashClauseData` fingerprints. No clause spec is consulted — specs live ONLY
- * in `ClauseRegistry` (→ IPFS), never bundled into the SDK. A never-seen clause
+ * in the list of keys under the clause kind (→ IPFS), never bundled into the SDK. A never-seen clause
  * hashes the same way as any other. Throws for a content-withheld clauseEntry: its
  * plaintext is not available, only its `dataHash`.
  */

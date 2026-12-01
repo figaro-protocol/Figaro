@@ -25,9 +25,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER, client: () => CLIENT }));
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
+}));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    getProcessRegistry: () => "0x3333333333333333333333333333333333333333",
     usePublishedAssemblies: () => PUBLISHED.value,
     fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [] }, agreements: {} }),
 }));

@@ -16,9 +16,10 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="fetchdiscoveryevents"><span class="tsd-kind-call-signature">fetchDiscoveryEvents</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">client</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">{}</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">addresses</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/index.FigaroAddresses.html" class="tsd-signature-type tsd-kind-interface">FigaroAddresses</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">fromBlock</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">bigint</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">toBlock</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">bigint</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;latest&quot;</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">chunkSize</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">bigint</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/index.DiscoveryEvents.html" class="tsd-signature-type tsd-kind-interface">DiscoveryEvents</a><span class="tsd-signature-symbol">&gt;</span><a href="#fetchdiscoveryevents" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Fetch registry events across the given block range. Each family degrades
-gracefully: a registry whose address is unconfigured contributes nothing,
-so an agent pointed at a partial deployment still discovers what it can.</p>
+<div class="tsd-comment tsd-typography"><p>Fetch registry events across the given block range: the list of keys once,
+split by kind, and the members registry. Each degrades gracefully: a
+registry whose address is unconfigured contributes nothing, so an agent
+pointed at a partial deployment still discovers what it can.</p>
 <p><code>chunkSize</code> overrides <code>DEFAULT_LOG_CHUNK_SIZE</code> for providers with a
 different (or no) block-range cap — see <code>fetchLogsChunked</code> (events.ts).</p>
 </div>
@@ -32,7 +33,7 @@ different (or no) block-range cap — see <code>fetchLogsChunked</code> (events.
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">chunkSize</span>: <span class="tsd-signature-type">bigint</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/index.DiscoveryEvents.html" class="tsd-signature-type tsd-kind-interface">DiscoveryEvents</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/discovery.ts#L226">discovery.ts:226</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/discovery.ts#L219">discovery.ts:219</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -12,7 +12,7 @@
  *
  * The assembly is the JSON the designer pins: one AGREEMENT per future
  * FigaroCore order. Each agreement binds a REGISTERED AGREEMENT by its
- * `AgreementRegistry` key — the clauses composed for that agreement, pinned
+ * the agreement key in the list of keys — the clauses composed for that agreement, pinned
  * once and read by key — and carries its own fills over it and its own
  * topology, `follows`: the sibling `agreement-<index>` labels it follows (at
  * runtime the order's agreement carries the parent orders' FigaroCore order
@@ -30,7 +30,7 @@
 export type { ProcessDesign } from "@figaro-protocol/sdk";
 
 // The shape's accessor (topology parents), the
-// assembly's identity (the ProcessRegistry key), and its derived slug —
+// assembly's identity (the process design key in the list of keys), and its derived slug —
 // single home is the SDK; re-exported here for the designer/registry surfaces.
 export {
     processDesignFollows,

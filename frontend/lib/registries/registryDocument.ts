@@ -12,21 +12,22 @@ import type { Abi } from "viem";
 import { DEFAULT_IPFS_SERVICE, fetchCappedContent } from "@/lib/shared/ipfsService";
 import { publicClient } from "@/lib/shared/publicClient";
 
-/** A registry's `bindings(key)` row: who registered it, when, whether the stake is
+/** The list's `bindings(kind, key)` row: who registered it, when, whether the stake is
  *  withdrawn, and where the document is pinned. */
 type RegistryBinding = readonly [`0x${string}`, bigint, boolean, string];
 
-/** The registry's binding for one key (whatever its stake: bindings are never cleared),
- *  or null when the key is unbound, carries no `contentURI`, or the read fails. */
+/** The list's binding for one key of one kind (whatever its stake: bindings are never
+ *  cleared), or null when the entry is unbound, carries no `contentURI`, or the read fails. */
 export async function readRegistryBinding(
     registry: `0x${string}`,
     abi: Abi,
+    kind: `0x${string}`,
     key: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
 ): Promise<RegistryBinding | null> {
     try {
         const binding = (await client.readContract({
-            address: registry, abi, functionName: "bindings", args: [key],
+            address: registry, abi, functionName: "bindings", args: [kind, key],
         })) as RegistryBinding;
         const [, registeredAt, , contentURI] = binding;
         return registeredAt === 0n || !contentURI ? null : binding;

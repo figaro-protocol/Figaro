@@ -27,15 +27,15 @@ vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "p
 
 import { RewardsView } from "@/app/(app)/rewards/_components/RewardsView";
 
-const MINTER = { ceiling: 10n ** 16n, openingCeiling: 10n ** 16n, carry: 0n, finalizedThrough: 4, maxRelease: 10n ** 25n, scheduledPeriods: 18 };
+const MINTER = { reserve: 6n * 10n ** 26n, divisor: 32n, released: 1000n, finalizedThrough: 4 };
 
 function period(overrides: Partial<RpgfPeriodState> = {}): RpgfPeriodState {
     return {
-        periodId: 3, amount: 1000n, minted: 0n, periodClosed: true, totalScore: 10n,
+        periodId: 3, minted: 0n, periodClosed: true, totalTally: 10n,
         periodEnd: { status: "present", value: 1_900_000_000n },
-        finalized: true, allocation: 1000n, ceiling: { status: "present", value: 10n ** 16n }, carry: { status: "present", value: 0n },
-        accruals: [{ processDesignHash: DESIGN, label: "0xabababab", c: 1n, d: 3n, score: 3n, claimed: false }],
-        myScore: 3n, claimable: 5n * 10n ** 18n, claimed: false,
+        finalized: true, allocation: 1000n, released: { status: "present", value: 1000n },
+        accruals: [{ processDesignHash: DESIGN, label: "0xabababab", tally: 3n, claimed: false }],
+        myTally: 3n, claimable: 5n * 10n ** 18n, claimed: false,
         ...overrides,
     };
 }

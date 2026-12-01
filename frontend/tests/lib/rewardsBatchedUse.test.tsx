@@ -40,9 +40,7 @@ const A = vi.hoisted(() => ({
     designer: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
     core: "0x00000000000000000000000000000000000c0e01" as `0x${string}`,
     batchVerifier: "0x00000000000000000000000000000000000b0a01" as `0x${string}`,
-    clauseRegistry: "0x00000000000000000000000000000000000c1a01" as `0x${string}`,
-    processRegistry: "0x00000000000000000000000000000000000a5501" as `0x${string}`,
-    agreementRegistry: "0x00000000000000000000000000000000000a6e01" as `0x${string}`,
+    keyRegistry: "0x00000000000000000000000000000000000a5501" as `0x${string}`,
     membersRegistry: "0x00000000000000000000000000000000000e3b01" as `0x${string}`,
     counter: "0x00000000000000000000000000000000000c0c01" as `0x${string}`,
     minter: "0x00000000000000000000000000000000000f1001" as `0x${string}`,
@@ -65,7 +63,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) => {
 });
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, clauseRegistry: A.clauseRegistry, processRegistry: A.processRegistry, agreementRegistry: A.agreementRegistry, membersRegistry: A.membersRegistry } };
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: A.keyRegistry, membersRegistry: A.membersRegistry }, getKeyRegistry: () => A.keyRegistry };
 });
 vi.mock("@/lib/rewards/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/rewards/contracts")>();
@@ -82,7 +80,8 @@ vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "p
 
 import {
     EV_PROCESS_RESOLVED,
-    PROCESS_REGISTRY_ABI,
+    KEY_REGISTRY_ABI,
+    PROCESS_DESIGN_KIND,
     USAGE_COUNTER_ABI,
 } from "@figaro-protocol/sdk";
 import { useRpgfRewards } from "@/lib/rewards/useRpgfRewards";
@@ -131,13 +130,13 @@ function raw(
 }
 
 const registered = (design: Hex, uri: string, at: { blockNumber: bigint; logIndex: number; transactionHash: Hex }) =>
-    raw(A.processRegistry, PROCESS_REGISTRY_ABI as Abi, "ProcessRegistered", { processDesignHash: design, registeredBy: A.designer, contentURI: uri }, at);
+    raw(A.keyRegistry, KEY_REGISTRY_ABI as Abi, "Registered", { kind: PROCESS_DESIGN_KIND, key: design, registeredBy: A.designer, contentURI: uri }, at);
 
 const USAGE = USAGE_COUNTER_ABI as Abi;
 const usage = (
-    design: Hex, processId: Hex, seller: `0x${string}`, c: bigint, d: bigint, score: bigint,
+    design: Hex, processId: Hex, seller: `0x${string}`, tally: bigint,
     at: { blockNumber: bigint; logIndex: number; transactionHash: Hex },
-) => raw(A.counter, USAGE, "UsageRecorded", { processDesignHash: design, period: 0, processId, seller, c, d, score }, at);
+) => raw(A.counter, USAGE, "UsageRecorded", { processDesignHash: design, period: 0, processId, seller, tally }, at);
 
 /** The chain: the designer registered two process designs; one process
  *  resolved on `FigaroCore` and its seller was counted by a direct call; two
@@ -152,7 +151,7 @@ const CHAIN: RawLog[] = [
     raw(A.core, [EV_PROCESS_RESOLVED] as Abi, "ProcessResolved",
         { processId: PROCESS_DIRECT, buyer: A.designer, orderCount: 1n },
         { blockNumber: 10n, logIndex: 0, transactionHash: word(0x10) }),
-    usage(DESIGN_BOTH, PROCESS_DIRECT, SELLER_DIRECT, 1n, 1n, 1_000n, { blockNumber: 11n, logIndex: 0, transactionHash: TX_DIRECT_RECORD }),
+    usage(DESIGN_BOTH, PROCESS_DIRECT, SELLER_DIRECT, 1n, { blockNumber: 11n, logIndex: 0, transactionHash: TX_DIRECT_RECORD }),
     // Batch path: one transaction to the batch verifier; it emits the
     // process events itself and the counter emits the counts, from the
     // counter's address, at later log indexes of the same transaction.
@@ -162,8 +161,8 @@ const CHAIN: RawLog[] = [
     raw(A.batchVerifier, [EV_PROCESS_RESOLVED] as Abi, "ProcessResolved",
         { processId: PROCESS_BATCH_2, buyer: A.designer, orderCount: 1n },
         { blockNumber: 20n, logIndex: 1, transactionHash: TX_BATCH }),
-    usage(DESIGN_BOTH, PROCESS_BATCH, SELLER_BATCH, 2n, 2n, 1_587n, { blockNumber: 20n, logIndex: 2, transactionHash: TX_BATCH }),
-    usage(DESIGN_BATCH_ONLY, PROCESS_BATCH_2, SELLER_BATCH, 1n, 1n, 1_000n, { blockNumber: 20n, logIndex: 3, transactionHash: TX_BATCH }),
+    usage(DESIGN_BOTH, PROCESS_BATCH, SELLER_BATCH, 2n, { blockNumber: 20n, logIndex: 2, transactionHash: TX_BATCH }),
+    usage(DESIGN_BATCH_ONLY, PROCESS_BATCH_2, SELLER_BATCH, 1n, { blockNumber: 20n, logIndex: 3, transactionHash: TX_BATCH }),
 ];
 const LATEST = 30n;
 
@@ -182,27 +181,26 @@ async function getLogs({ address, event: one, events, fromBlock, toBlock }: {
     return parseEventLogs({ abi: [event], logs: hits, strict: true });
 }
 
-type UsageRow = { processDesignHash: Hex; period: number; c: bigint; d: bigint; score: bigint };
+type UsageRow = { processDesignHash: Hex; period: number; tally: bigint };
 const usageRows = () => parseEventLogs({ abi: USAGE, logs: CHAIN.filter((l) => l.address === A.counter) })
     .map((l) => l.args as unknown as UsageRow);
 
 /** The counter's state after the logs above: the last `UsageRecorded` of a
- *  (process design, period) carries its `c`, `d` and score. */
-function counterState(design: Hex, period: number) {
+ *  (process design, period) carries its tally. */
+function tallyOf(design: Hex, period: number): bigint {
     const rows = usageRows().filter((a) => a.processDesignHash.toLowerCase() === design.toLowerCase() && a.period === period);
-    const last = rows[rows.length - 1];
-    return last ? { c: last.c, d: last.d, score: last.score } : { c: 0n, d: 0n, score: 0n };
+    return rows[rows.length - 1]?.tally ?? 0n;
 }
 
-/** The period's total score: every process design's last score in it. */
-function totalScoreIn(period: number): bigint {
+/** The period's total tally: every process design's last tally in it. */
+function totalTallyIn(period: number): bigint {
     const designs = new Set<Hex>();
     for (const r of usageRows()) if (r.period === period) designs.add(r.processDesignHash);
-    return [...designs].reduce((sum, d) => sum + counterState(d, period).score, 0n);
+    return [...designs].reduce((sum, d) => sum + tallyOf(d, period), 0n);
 }
 
-/** The process design used on both paths scores 1587, the batch-only one 1000. */
-const ALL_SCORES = 1_587n + 1_000n;
+/** The process design used on both paths counts 2, the batch-only one 1. */
+const ALL_COUNTS = 2n + 1n;
 
 beforeEach(() => {
     A.client = {
@@ -217,15 +215,11 @@ beforeEach(() => {
                 case "genesis": return 0n;
                 case "periodLength": return 100n;
                 case "periodCount": return 256n;
-                case "ceiling": return 10n ** 16n;
-                case "openingCeiling": return 10n ** 16n;
-                case "scheduledPeriods": return 18n;
-                case "carry": return 0n;
+                case "reserve": return 6n * 10n ** 26n;
+                case "divisor": return 32n;
+                case "released": return 0n;
                 case "finalizedThrough": return 0n;
-                case "maxRelease": return 10n ** 25n;
-                case "CEILING_STEP_DIVISOR": return 2n;
-                case "amountOf": return 1_000_000n;
-                case "allocation": return [1_000_000n, totalScoreIn(Number(args?.[0]))];
+                case "allocation": return [1_000_000n, totalTallyIn(Number(args?.[0]))];
                 case "periodEnd": return (BigInt(args?.[0] as number) + 1n) * 100n;
                 case "minted": return 0n;
                 case "periodClosed": return Number(args?.[0]) === 0;
@@ -233,14 +227,10 @@ beforeEach(() => {
                 case "registered": return true;
                 case "claimed": return false;
                 case "members": return A.membersRegistry;
-                case "processDesigns": return A.processRegistry;
+                case "processDesigns": return A.keyRegistry;
                 case "seasoning": return 0n;
                 case "liveSince": return 1n;
-                case "accrualOf": {
-                    const s = counterState(args?.[0] as Hex, Number(args?.[1]));
-                    return [s.c, s.d, s.score];
-                }
-                case "scoreOf": return counterState(args?.[0] as Hex, Number(args?.[1])).score;
+                case "tallyOf": return tallyOf(args?.[0] as Hex, Number(args?.[1]));
                 default: throw new Error(`unexpected read ${functionName}`);
             }
         }),
@@ -248,24 +238,24 @@ beforeEach(() => {
 });
 
 describe("the rewards page counts a use of a process design from a batched trade beside one from the direct path", () => {
-    it("the reader lists a process design used on both paths with both uses, and one used only in a batch", async () => {
+    it("the reader lists a process design used on both paths with both counts, and one used only in a batch", async () => {
         const { result } = renderHook(() => useRpgfRewards());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
         const period = read.value.periods[0];
         const byDesign = new Map(period.accruals.map((a) => [a.processDesignHash.toLowerCase(), a]));
-        expect(byDesign.get(DESIGN_BOTH)).toMatchObject({ c: 2n, d: 2n, score: 1_587n });
-        expect(byDesign.get(DESIGN_BATCH_ONLY)).toMatchObject({ c: 1n, d: 1n, score: 1_000n });
-        expect(period.myScore).toBe(ALL_SCORES);
-        expect(period.totalScore).toBe(ALL_SCORES);
+        expect(byDesign.get(DESIGN_BOTH)).toMatchObject({ tally: 2n });
+        expect(byDesign.get(DESIGN_BATCH_ONLY)).toMatchObject({ tally: 1n });
+        expect(period.myTally).toBe(ALL_COUNTS);
+        expect(period.totalTally).toBe(ALL_COUNTS);
     });
 
-    it("the page shows both process designs, the shared one with two uses and two sellers", async () => {
+    it("the page shows both process designs, the shared one with two counts", async () => {
         render(<RewardsView />);
         const both = await screen.findByTestId(`period-accrual-0-${DESIGN_BOTH}`);
-        expect(both.textContent).toMatch(/2 uses, 2 distinct seasoned sellers, score 1587/);
+        expect(both.textContent).toMatch(/2 counts: one for each seller of each process/);
         const batchOnly = screen.getByTestId(`period-accrual-0-${DESIGN_BATCH_ONLY}`);
-        expect(batchOnly.textContent).toMatch(/1 use, 1 distinct seasoned seller, score 1000/);
+        expect(batchOnly.textContent).toMatch(/1 count: one for each seller of each process/);
     });
 });

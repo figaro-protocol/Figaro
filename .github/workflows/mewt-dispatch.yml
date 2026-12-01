@@ -84,9 +84,7 @@ jobs:
                     - src/core/kernel/CommitmentTypes.sol
                     - src/core/attestation/AttestationCoordinator.sol
                     - src/core/verifier/FigaroBatchVerifier.sol
-                    - src/registries/ClauseRegistry.sol
-                    - src/registries/AgreementRegistry.sol
-                    - src/registries/ProcessRegistry.sol
+                    - src/registries/KeyRegistry.sol
                     - src/registries/MembersRegistry.sol
                     - src/rewards/UsageCounter.sol
                     - src/rewards/RpgfMinter.sol

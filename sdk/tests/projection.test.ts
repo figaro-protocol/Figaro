@@ -6,7 +6,7 @@
  * The SpecSource is built from the canonical off-chain specs (`clauses/*.json`)
  * via `parseClauseSpec` + `parseProjectionHints` — the same construction any
  * consumer performs on registry-fetched spec JSON. (The frontend's cache
- * adapter does exactly this against ClauseRegistry → IPFS.)
+ * adapter does exactly this against the list of keys under the clause kind → IPFS.)
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

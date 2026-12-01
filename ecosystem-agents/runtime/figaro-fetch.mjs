@@ -6,9 +6,9 @@
  * tagged data block (dataChannel.mjs) — never as bare text a model could
  * mistake for instructions. Errors are terse and never echo fetched bytes.
  *
- *   figaro-fetch clause <clauseKey>              spec via ClauseRegistry → IPFS
- *   figaro-fetch agreement <agreementHash>        registered agreement via AgreementRegistry → IPFS
- *   figaro-fetch assembly <processDesignHash>      assembly via ProcessRegistry → IPFS
+ *   figaro-fetch clause <clauseKey>              spec via the list of keys (clause kind) → IPFS
+ *   figaro-fetch agreement <agreementHash>        registered agreement via the list of keys (agreement kind) → IPFS
+ *   figaro-fetch assembly <processDesignHash>      assembly via the list of keys (process design kind) → IPFS
  *   figaro-fetch profile <address>               profile via MembersRegistry → IPFS
  *   figaro-fetch ipfs <cid>                      raw content by CID
  *   figaro-fetch witness <contentRef>            an attestation's substance —
