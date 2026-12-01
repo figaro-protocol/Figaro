@@ -163,7 +163,7 @@ and environment: `docs/LOCAL_DEV.md` § "Commands"; the harness inventory:
 | Command | Expected |
 |---|---|
 | `MAINNET_RPC_URL=<rpc> SEPOLIA_RPC_URL=<rpc> forge test --via-ir` | 0 failed, 0 skipped. Without the URLs the three fork tests, against mainnet's Permit2 and Sepolia's SwapRouter02, fail, each naming the variable it lacks |
-| `./scripts/test-halmos.sh` | `✅ All 37 Halmos properties proved (8 FigaroCore + 9 MembersRegistry + 10 UsageCounter + 2 RpgfMinter + 8 KeyRegistry).` |
+| `./scripts/test-halmos.sh` | `✅ All 39 Halmos properties proved (10 FigaroCore + 9 MembersRegistry + 10 UsageCounter + 2 RpgfMinter + 8 KeyRegistry).` |
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 10 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property holds on both harnesses (Core, FlorinToken) |
 | `./scripts/test-tla.sh` | all five models verify every invariant in their nine configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s two named assumptions set FALSE is an experiment expected to fail) |
