@@ -68,7 +68,7 @@ describe("ViewAssemblyClient — a failed binding read surfaces nothing", () => 
     it("bindings read answers: the author is offered the reclaim", async () => {
         mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
         render(<ViewAssemblyClient slug={SLUG} />);
-        await screen.findByTestId("view-withdraw-button");
+        expect(await screen.findByTestId("view-withdraw-button")).toBeInTheDocument();
     });
 
     it("no wallet, read present: the published assembly's name shows, and no prompt to connect stands in for it", async () => {

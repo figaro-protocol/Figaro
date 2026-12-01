@@ -377,6 +377,13 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── THREE attestations, two substance postures. Content is the
         //    committed clause's own values, ABI-encoded per the REGISTERED
         //    spec — decodable by any reader that recovers the bytes. ──
+        /** Pins a witness's bytes and reads them back by their fingerprint
+         *  alone, the gateway round-trip a published substance must pass. */
+        const publishWitness = async (content: Hex, contentRef: Hex) => {
+            await pinWitnessBytes(content);
+            expect(await fetchWitnessBytes(contentRef), 'the published substance resolves from its own fingerprint')
+                .toBe(content);
+        };
         const attestClause = async (opts: {
             verb: 'attestAsBuyer' | 'attestAsSeller';
             wallet: typeof clientWallet;
@@ -390,12 +397,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const stage = 1;
             const content = encodeContentFromSpec(opts.spec, clauseEntry!.data as Record<string, unknown>, { stage });
             const contentRef = keccak256(content);
-            if (opts.publish) {
-                await pinWitnessBytes(content);
-                // Gateway round-trip: the fingerprint alone resolves the bytes.
-                expect(await fetchWitnessBytes(contentRef), 'the published substance resolves from its own fingerprint')
-                    .toBe(content);
-            }
+            if (opts.publish) await publishWitness(content, contentRef);
             const { proof } = buildSignedClauseInclusionProof(order.agreement, clauseEntry!.clause);
             const clauseDataHash = hashClauseData(clauseEntry!);
             if (opts.verb === 'attestAsSeller') {
@@ -670,31 +672,33 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             publicClient, config.witnessSwapAndCommitCoordinator as Hex | undefined, allCommitted,
         );
         const venuePosture = page.getByTestId('venue-posture');
-        if (legEdges.length > 0) {
-            const legCount = legEdges.reduce((n, e) => n + e.legCount, 0);
-            await expect(venuePosture, 'the posture counts the legs read from the commit receipts')
-                .toContainText(`${plural(legCount, 'swap leg', 'swap legs')} read from the venue's own transfers`, { timeout: 60_000 });
-            for (const edge of legEdges) {
-                const row = page.getByTestId(`value-flow-leg-${edge.tokenIn.toLowerCase()}-${edge.tokenOut.toLowerCase()}`);
-                await expect(row, 'the leg is an edge between its two denominations').toBeVisible();
-                const [inSymbol, inDecimals, outSymbol, outDecimals] = await Promise.all([
-                    publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'symbol' }),
-                    publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'decimals' }),
-                    publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'symbol' }),
-                    publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'decimals' }),
-                ]);
-                await expect(row).toContainText(`${inSymbol} → ${outSymbol}`);
-                await expect(row).toContainText(plural(edge.legCount, 'leg', 'legs'));
-                await expect(row, 'the volume in, in the funding token').toContainText(`${formatToken(edge.volumeIn, inDecimals)} ${inSymbol} in`);
-                await expect(row, 'the volume out, in the denomination').toContainText(`${formatToken(edge.volumeOut, outDecimals)} ${outSymbol} out`);
-                await expect(row, 'the venue the coordinator handed the input to').toContainText(`venue ${edge.venue.slice(0, 6)}`);
-            }
-        } else if (config.swapRouter) {
-            await expect(venuePosture, 'a composed venue no commit was funded through renders as labeled absence')
-                .toContainText(`A swap venue is composed at ${config.swapRouter}`);
-            await expect(venuePosture).toContainText('No commit receipt this site read carries a funding leg');
-        } else {
-            await expect(venuePosture).toContainText('No swap venue is composed');
+        // The receipts read above and the deployment decide the one right
+        // posture: the legs counted, a composed venue no commit was funded
+        // through (labeled absence), or no venue at all.
+        const legCount = legEdges.reduce((n, e) => n + e.legCount, 0);
+        const posture: string[] = legEdges.length > 0
+            ? [`${plural(legCount, 'swap leg', 'swap legs')} read from the venue's own transfers`]
+            : config.swapRouter
+                ? [`A swap venue is composed at ${config.swapRouter}`, 'No commit receipt this site read carries a funding leg']
+                : ['No swap venue is composed'];
+        for (const text of posture) {
+            await expect(venuePosture, 'the venue posture states what the receipts hold').toContainText(text, { timeout: 60_000 });
+        }
+        // Each leg read from the receipts is an edge between its two denominations.
+        for (const edge of legEdges) {
+            const row = page.getByTestId(`value-flow-leg-${edge.tokenIn.toLowerCase()}-${edge.tokenOut.toLowerCase()}`);
+            await expect(row, 'the leg is an edge between its two denominations').toBeVisible();
+            const [inSymbol, inDecimals, outSymbol, outDecimals] = await Promise.all([
+                publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'symbol' }),
+                publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'decimals' }),
+                publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'symbol' }),
+                publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'decimals' }),
+            ]);
+            await expect(row).toContainText(`${inSymbol} → ${outSymbol}`);
+            await expect(row).toContainText(plural(edge.legCount, 'leg', 'legs'));
+            await expect(row, 'the volume in, in the funding token').toContainText(`${formatToken(edge.volumeIn, inDecimals)} ${inSymbol} in`);
+            await expect(row, 'the volume out, in the denomination').toContainText(`${formatToken(edge.volumeOut, outDecimals)} ${outSymbol} out`);
+            await expect(row, 'the venue the coordinator handed the input to').toContainText(`venue ${edge.venue.slice(0, 6)}`);
         }
 
         // Wallet view — the seeded buyer against its out-of-band order
@@ -722,11 +726,9 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
         // The analyst prompt box exists ONLY when an endpoint is configured;
         // the devnet ships NEXT_PUBLIC_ANALYST_URL deliberately empty.
-        if (process.env.NEXT_PUBLIC_ANALYST_URL) {
-            await expect(page.getByTestId('analyst-prompt')).toBeVisible();
-        } else {
-            await expect(page.getByTestId('analyst-prompt'), 'no endpoint configured — no prompt box at all').toHaveCount(0);
-        }
+        await expect(page.getByTestId('analyst-prompt'), process.env.NEXT_PUBLIC_ANALYST_URL
+            ? 'an endpoint is configured — the prompt box shows'
+            : 'no endpoint configured — no prompt box at all').toHaveCount(process.env.NEXT_PUBLIC_ANALYST_URL ? 1 : 0);
 
         test.info().annotations.push({
             type: 'DataExplorer',

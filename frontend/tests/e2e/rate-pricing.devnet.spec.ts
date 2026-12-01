@@ -171,7 +171,9 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         //    drawn sub-order carrying the process ladder + the committed
         //    endpoints the rate will derive from. ──
         let slug = await findRateAssembly();
-        if (!slug) {
+        // The canvas steps run only when the chain does not hold the design yet;
+        // the check after them runs on every run.
+        const authorRateAssembly = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -207,10 +209,11 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
             await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            const published = await publishOrAdoptReviewed(page, handle!);
-            slug = await findRateAssembly();
-            expect(slug, 'the published rate assembly is discoverable by shape').toBe(published);
-        }
+            return await publishOrAdoptReviewed(page, handle!);
+        };
+        const published = slug ?? await authorRateAssembly();
+        slug = await findRateAssembly();
+        expect(slug, 'the published rate assembly is discoverable by shape').toBe(published);
 
         const processDesignHash = await anchoredProcessDesignHash(slug!);
 
@@ -235,10 +238,10 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
                 product: { name: 'Crate of provisions', price: '1' },
                 designate: { clauseKey: PROCESS_CLAUSE, coSeller: HAULER },
             });
-            await expect.poll(leadConformant, {
-                timeout: 60000, message: "the lead's pinned profile carries the binding + hauler designation",
-            }).toBe(true);
         }
+        await expect.poll(leadConformant, {
+            timeout: 60000, message: "the lead's pinned profile carries the binding + hauler designation",
+        }).toBe(true);
         if (!(await memberProfileBindings(HAULER)).some((b) => isBindingOf(b, processDesignHash))) {
             await onboardSeller(page, {
                 wallet: HAULER,
@@ -252,11 +255,11 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
                     rate: { unit: 'km', source: 'order-geodistance' },
                 },
             });
-            await expect.poll(async () =>
-                (await memberProfileBindings(HAULER)).some((b) => isBindingOf(b, processDesignHash)), {
-                timeout: 60000, message: "the hauler's pinned profile carries the binding",
-            }).toBe(true);
         }
+        await expect.poll(async () =>
+            (await memberProfileBindings(HAULER)).some((b) => isBindingOf(b, processDesignHash)), {
+            timeout: 60000, message: "the hauler's pinned profile carries the binding",
+        }).toBe(true);
 
         // The hauler's public page reads the item as a rate, not a price.
         await gotoAsWallet(page, BUYER, `/s/view?seller=${HAULER}&e2e=devnet`);

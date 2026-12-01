@@ -155,7 +155,9 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
         //    process ladder + figaro-schedule (the window the rate derives from
         //    is the buyer's checkout fill; the clause is SELECTED here). ──
         let slug = await findBookingAssembly();
-        if (!slug) {
+        // The canvas steps run only when the chain does not hold the design yet;
+        // the check after them runs on every run.
+        const authorBookingAssembly = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -188,10 +190,11 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
             await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            const published = await publishOrAdoptReviewed(page, handle!);
-            slug = await findBookingAssembly();
-            expect(slug, 'the published booking assembly is discoverable by shape').toBe(published);
-        }
+            return await publishOrAdoptReviewed(page, handle!);
+        };
+        const published = slug ?? await authorBookingAssembly();
+        slug = await findBookingAssembly();
+        expect(slug, 'the published booking assembly is discoverable by shape').toBe(published);
 
         const processDesignHash = await anchoredProcessDesignHash(slug!);
 
@@ -215,10 +218,10 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
                 product: { name: 'Intake', price: '1' },
                 designate: { clauseKey: PROCESS_CLAUSE, coSeller: PROVIDER },
             });
-            await expect.poll(leadConformant, {
-                timeout: 60000, message: "the lead's pinned profile carries the binding + provider designation",
-            }).toBe(true);
         }
+        await expect.poll(leadConformant, {
+            timeout: 60000, message: "the lead's pinned profile carries the binding + provider designation",
+        }).toBe(true);
         if (!(await memberProfileBindings(PROVIDER)).some((b) => isBindingOf(b, processDesignHash))) {
             await onboardSeller(page, {
                 wallet: PROVIDER,
@@ -232,11 +235,11 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
                     rate: { unit: 'hour', source: 'booking-window' },
                 },
             });
-            await expect.poll(async () =>
-                (await memberProfileBindings(PROVIDER)).some((b) => isBindingOf(b, processDesignHash)), {
-                timeout: 60000, message: "the provider's pinned profile carries the binding",
-            }).toBe(true);
         }
+        await expect.poll(async () =>
+            (await memberProfileBindings(PROVIDER)).some((b) => isBindingOf(b, processDesignHash)), {
+            timeout: 60000, message: "the provider's pinned profile carries the binding",
+        }).toBe(true);
 
         // The provider's public page reads the item as a rate, not a price.
         await gotoAsWallet(page, BUYER, `/s/view?seller=${PROVIDER}&e2e=devnet`);

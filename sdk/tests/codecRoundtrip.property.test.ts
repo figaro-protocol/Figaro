@@ -77,9 +77,8 @@ describe("CommitmentPayload codec — property round-trip", () => {
                 expect(decoded).toEqual(payload);
                 expect(typeof decoded.commitment.payment).toBe("bigint");
                 expect(typeof decoded.commitment.salt).toBe("bigint");
-                if (payload.buyerFunding) {
-                    expect(typeof decoded.buyerFunding?.maxInput).toBe("bigint");
-                }
+                // A payload that carries buyer funding gets its maxInput back as a bigint.
+                expect(typeof decoded.buyerFunding?.maxInput).toBe(payload.buyerFunding ? "bigint" : "undefined");
             }),
         );
     });

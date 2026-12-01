@@ -167,11 +167,15 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
                     .toBe(entry.provenance.leaf);
             }
             const leaves = [...asm.agreements.map((entry: { leaf: Hex }) => entry.leaf), ...(asm.terms ? [asm.terms.leaf] : [])];
-            if (asm.terms) {
-                expect(keccak256(toHex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
-                expect(computeProcessLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
-            }
             expect(buildMerkleRoot(sortLeaves(leaves))).toBe(asm.processDesignHash);
+        }
+        // The assemblies that compose terms of their own: each terms leaf is
+        // rebuilt from its bytes. The fixture holds at least one.
+        const withTerms = frozen.assemblies.filter((asm: { terms?: unknown }) => asm.terms);
+        expect(withTerms.length).toBeGreaterThan(0);
+        for (const asm of withTerms) {
+            expect(keccak256(toHex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
+            expect(computeProcessLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
         }
     });
 

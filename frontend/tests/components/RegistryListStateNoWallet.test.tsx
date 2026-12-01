@@ -114,7 +114,13 @@ describe("a registration list with no wallet connected", () => {
         expect(m.readFor.every((a) => a === NAMED)).toBe(true);
         expect(screen.queryByTestId(`${prefix}-no-address`)).toBeNull();
         expect(container.textContent).not.toMatch(/Connect a wallet to see/);
-        if (reclaimId) expect(screen.queryByTestId(reclaimId)).toBeNull();
+    });
+
+    const RECLAIMS = LISTS.filter((row) => row[4] !== null).map(([name, List, , , reclaimId]) => [name, List, reclaimId as string] as const);
+    it.each(RECLAIMS)("%s, a named address: no reclaim control is offered", (_n, List, reclaimId) => {
+        m.named = NAMED;
+        render(<List />);
+        expect(screen.queryByTestId(reclaimId)).toBeNull();
     });
 
     it.each(LISTS)("%s, no address at all: one line says so and links the public list; no read, no loading, no empty sentence", (_n, List, prefix, _rowId, _reclaimId, publicHref) => {

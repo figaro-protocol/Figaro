@@ -36,8 +36,13 @@ describe("Header", () => {
             expect(link).toHaveAttribute("href", group.links[0].href);
             const button = within(nav).getByRole("button", { name: `${group.section} menu` });
             expect(button).toHaveAttribute("aria-expanded", "false");
-            if (group.section === "Participate") expect(link).toHaveAttribute("aria-current", "true");
-            else expect(link).not.toHaveAttribute("aria-current");
+        }
+        // The current page's door is marked current, and no other door is.
+        const current = MARKETING_MAP.filter((group) =>
+            within(nav).getByRole("link", { name: group.section }).getAttribute("aria-current") === "true");
+        expect(current.map((group) => group.section)).toEqual(["Participate"]);
+        for (const group of MARKETING_MAP.filter((g) => g.section !== "Participate")) {
+            expect(within(nav).getByRole("link", { name: group.section })).not.toHaveAttribute("aria-current");
         }
     });
 

@@ -22,6 +22,7 @@ import {
     validateContent,
     validateSignedContent,
 } from "../../src/clauses/index.js";
+import { narrow } from "../narrow.js";
 
 type Field = Record<string, unknown>;
 
@@ -1841,11 +1842,14 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
     });
 
     it("a stage key parses only as the decimal of an integer 0..255, and a refusal names the key", () => {
-        const accepted = new Set(["0", "1", "255"]);
-        for (const key of ["0", "1", "255", "01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "١", "a"]) {
-            const parsed = parseClauseSpec(specOf(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }));
-            expect(parsed.ok, `stage key ${JSON.stringify(key)}`).toBe(accepted.has(key));
-            if (!parsed.ok) expect(parsed.errors.map((e) => e.path)).toContain(`$.stages.${key}`);
+        const parse = (key: string) => parseClauseSpec(specOf(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }));
+        for (const key of ["0", "1", "255"]) {
+            expect(parse(key).ok, `stage key ${JSON.stringify(key)}`).toBe(true);
+        }
+        for (const key of ["01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "١", "a"]) {
+            const parsed = parse(key);
+            expect(parsed.ok, `stage key ${JSON.stringify(key)}`).toBe(false);
+            expect(narrow(parsed, "ok", false).errors.map((e) => e.path)).toContain(`$.stages.${key}`);
         }
     });
 });

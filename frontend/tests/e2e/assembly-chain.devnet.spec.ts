@@ -167,7 +167,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         };
         const conformant = isConformant(await memberProfileBindings(LEAD.address));
 
-        if (!conformant) {
+        const onboardLead = async () => {
             await gotoAsWallet(page, LEAD.address, '/members');
             await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
             await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
@@ -213,15 +213,15 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await page.getByTestId('review-confirm-publish').click();
             await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
                 .toBeVisible({ timeout: 60000 });
-
-            // The published profile — chain-verified out-of-band, not from the UI.
-            const uriAfter = await latestMemberProfileURI(LEAD.address);
-            expect(uriAfter, 'the lead profile is anchored on MembersRegistry').toMatch(/^ipfs:\/\//);
-            expect(
-                isConformant(await memberProfileBindings(LEAD.address)),
-                'the pinned profile carries both bindings + the chain co-seller designations',
-            ).toBe(true);
-        }
+        };
+        if (!conformant) await onboardLead();
+        // The published profile — chain-verified out-of-band, not from the UI.
+        const uriAfter = await latestMemberProfileURI(LEAD.address);
+        expect(uriAfter, 'the lead profile is anchored on MembersRegistry').toMatch(/^ipfs:\/\//);
+        expect(
+            isConformant(await memberProfileBindings(LEAD.address)),
+            'the pinned profile carries both bindings + the chain co-seller designations',
+        ).toBe(true);
 
         // ── GATE, second half (idempotent): the courier + supplier PIN the chain
         //    assembly to their own profiles through the seller-edit surface. The
@@ -373,14 +373,14 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             const fundingToggle = page.getByTestId('seller-funding-toggle');
             const courierBond = calculateBonds(rootEvent.args.runningTotal! + parseEther('1'), parseEther('1')).sellerBond;
             const courierShort = (await balanceOf(COURIER)) < courierBond;
-            if (courierShort) {
-                await expect(fundingToggle, 'the balance read auto-opened the funding panel (short of the bond)')
-                    .toHaveText(/Bond from the order's token instead/, { timeout: 30000 });
-            } else {
-                await expect(fundingToggle, 'the funding panel stays collapsed when the bond is covered')
-                    .toHaveText(/Fund bond from another token/, { timeout: 30000 });
-                await fundingToggle.click();
-            }
+            // The balance read decides the one right label: short of the bond,
+            // the panel opened by itself; covered, it stays collapsed and the
+            // toggle opens it.
+            await expect(fundingToggle, courierShort
+                ? 'the balance read auto-opened the funding panel (short of the bond)'
+                : 'the funding panel stays collapsed when the bond is covered')
+                .toHaveText(courierShort ? /Bond from the order's token instead/ : /Fund bond from another token/, { timeout: 30000 });
+            if (!courierShort) await fundingToggle.click();
             await fundingPanel.waitFor({ state: 'visible', timeout: 30000 });
             await page.getByTestId(`funding-token-option-${permitToken.toLowerCase()}`).click();
             // Permit2 authorization is conditional on the persisted chain

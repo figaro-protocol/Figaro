@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
+import { narrow } from "../narrow.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {
     it("accepts a minimal valid spec", () => {
@@ -18,7 +19,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
     it("rejects a non-object input", () => {
         const result = parseClauseSpec("not an object");
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors[0].path).toBe("$");
+        expect(narrow(result, "ok", false).errors[0].path).toBe("$");
     });
 
     it("rejects missing clauseId", () => {
@@ -26,7 +27,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             version: 1, title: "T", description: "D", fields: [],
         });
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors.some(e => e.path === "$.clauseId")).toBe(true);
+        expect(narrow(result, "ok", false).errors.some(e => e.path === "$.clauseId")).toBe(true);
     });
 
     it("rejects unknown field type", () => {
@@ -35,7 +36,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "x", type: "wat", required: true }],
         });
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors[0].path).toBe("$.fields[0].type");
+        expect(narrow(result, "ok", false).errors[0].path).toBe("$.fields[0].type");
     });
 
     it("accepts any string as a format — the axis is OPEN (a closed set would make a third-party clause with a novel format unparseable)", () => {
@@ -70,7 +71,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "coords", type: "string", required: true, disposition: "private" }, BLINDING],
         });
         expect(priv.ok).toBe(true);
-        if (priv.ok) expect(priv.spec.fields[0].disposition).toBe("private");
+        expect(narrow(priv, "ok", true).spec.fields[0].disposition).toBe("private");
 
         // Absent ⇒ carried as undefined; consumers default it to "public".
         const bare = parseClauseSpec({
@@ -78,14 +79,14 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "loc", type: "string", required: true }],
         });
         expect(bare.ok).toBe(true);
-        if (bare.ok) expect(bare.spec.fields[0].disposition).toBeUndefined();
+        expect(narrow(bare, "ok", true).spec.fields[0].disposition).toBeUndefined();
 
         const bad = parseClauseSpec({
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "x", type: "string", required: true, disposition: "secret" }],
         });
         expect(bad.ok).toBe(false);
-        if (!bad.ok) expect(bad.errors[0].path).toBe("$.fields[0].disposition");
+        expect(narrow(bad, "ok", false).errors[0].path).toBe("$.fields[0].disposition");
     });
 
     it("parses formatFromField (value-driven input format) and rejects a non-string", () => {
@@ -94,17 +95,15 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "origin", type: "string", required: true, formatFromField: "geocodeStandard" }],
         });
         expect(ok.ok).toBe(true);
-        if (ok.ok) {
-            const f = ok.spec.fields[0];
-            expect(f.type === "string" && f.formatFromField).toBe("geocodeStandard");
-        }
+        const f = narrow(ok, "ok", true).spec.fields[0];
+        expect(f.type === "string" && f.formatFromField).toBe("geocodeStandard");
 
         const bad = parseClauseSpec({
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "x", type: "string", required: true, formatFromField: "" }],
         });
         expect(bad.ok).toBe(false);
-        if (!bad.ok) expect(bad.errors[0].path).toBe("$.fields[0].formatFromField");
+        expect(narrow(bad, "ok", false).errors[0].path).toBe("$.fields[0].formatFromField");
     });
 
     it("recursively parses array.items", () => {
@@ -147,7 +146,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "x", type: "enum", required: true, values }],
         });
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.errors[0].message).toMatch(/256/);
+        expect(narrow(result, "ok", false).errors[0].message).toMatch(/256/);
         // Exactly 256 still parses — the full uint8 range is legitimate.
         const atCap = parseClauseSpec({
             clauseId: "t", version: 1, title: "T", description: "D",
@@ -166,7 +165,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             },
         });
         expect(result.ok).toBe(true);
-        if (result.ok) expect(result.spec.stages?.[1].length).toBe(2);
+        expect(narrow(result, "ok", true).spec.stages?.[1].length).toBe(2);
     });
 
     it("rejects bigint min/max as a number (must be string)", () => {
@@ -197,7 +196,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             block: { design: { article: "logistics", nestsUnder: null, fills: [], composes: null } },
         });
         expect(result.ok).toBe(true);
-        if (result.ok) expect("block" in result.spec).toBe(false);
+        expect("block" in narrow(result, "ok", true).spec).toBe(false);
     });
 
     // The generic build encoder fills absent optional input from FieldSpec
@@ -211,10 +210,9 @@ describe("parseClauseSpec — meta-clause validation", () => {
             ],
         });
         expect(result.ok).toBe(true);
-        if (result.ok) {
-            expect(result.spec.fields[0].default).toBe(1);
-            expect(result.spec.fields[1].default).toEqual(["a"]);
-        }
+        const { fields } = narrow(result, "ok", true).spec;
+        expect(fields[0].default).toBe(1);
+        expect(fields[1].default).toEqual(["a"]);
     });
 
     it("rejects a default that violates the field's type or constraints", () => {
@@ -240,10 +238,8 @@ describe("parseClauseSpec — meta-clause validation", () => {
             fields: [{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", required: true }],
         });
         expect(ok.ok).toBe(true);
-        if (ok.ok) {
-            const f = ok.spec.fields[0];
-            expect(f.type === "enum" && f.sentinel).toBe("none");
-        }
+        const f = narrow(ok, "ok", true).spec.fields[0];
+        expect(f.type === "enum" && f.sentinel).toBe("none");
 
         const bad = parseClauseSpec({
             clauseId: "t", version: 1, title: "T", description: "D",
@@ -283,9 +279,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             ],
         });
         expect(result.ok).toBe(false);
-        if (!result.ok) {
-            expect(result.errors.some((e) => e.path === "$.fields" && /mix public and private/.test(e.message))).toBe(true);
-        }
+        expect(narrow(result, "ok", false).errors.some((e) => e.path === "$.fields" && /mix public and private/.test(e.message))).toBe(true);
     });
 
     it("accepts an all-private clause (homogeneous disposition)", () => {
@@ -326,10 +320,9 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
     it("parses a private set that declares exactly one blinding field, and keeps the attribute", () => {
         const result = parseClauseSpec(specWith([SECRET, BLINDING]));
         expect(result.ok).toBe(true);
-        if (result.ok) {
-            expect(result.spec.fields.find((f) => f.name === "blinding")?.blinding).toBe(true);
-            expect(result.spec.fields.find((f) => f.name === "secret")?.blinding).toBeUndefined();
-        }
+        const { fields } = narrow(result, "ok", true).spec;
+        expect(fields.find((f) => f.name === "blinding")?.blinding).toBe(true);
+        expect(fields.find((f) => f.name === "secret")?.blinding).toBeUndefined();
     });
 
     it("refuses a private set that declares no blinding field", () => {
@@ -375,7 +368,7 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
         refusedAt(specWith([OPEN], { "1": [SECRET] }), "$.stages.1", /exactly one blinding field/);
         const ok = parseClauseSpec(specWith([OPEN], { "1": [SECRET, BLINDING] }));
         expect(ok.ok).toBe(true);
-        if (ok.ok) expect(ok.spec.stages?.[1]?.some((f) => f.blinding === true)).toBe(true);
+        expect(narrow(ok, "ok", true).spec.stages?.[1]?.some((f) => f.blinding === true)).toBe(true);
     });
 
     it("refuses a stage set that mixes public and private fields, as it refuses the top-level set", () => {
@@ -390,10 +383,9 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
         const raw = specWith([OPEN, { name: "n", type: "integer", required: false }], { "1": [OPEN] });
         const result = parseClauseSpec(raw);
         expect(result.ok).toBe(true);
-        if (result.ok) {
-            expect(result.spec.fields).toEqual(raw.fields);
-            expect(result.spec.stages?.[1]).toEqual([OPEN]);
-        }
+        const { spec } = narrow(result, "ok", true);
+        expect(spec.fields).toEqual(raw.fields);
+        expect(spec.stages?.[1]).toEqual([OPEN]);
     });
 });
 
@@ -415,17 +407,17 @@ describe("parseClauseSpec — a lone UTF-16 surrogate in the spec's own JSON", (
         ] as const) {
             const result = parseClauseSpec(JSON.parse(raw));
             expect(result.ok, raw).toBe(false);
-            if (!result.ok) expect(result.errors).toEqual([{ path, message: "string holds a lone UTF-16 surrogate" }]);
+            expect(narrow(result, "ok", false).errors).toEqual([{ path, message: "string holds a lone UTF-16 surrogate" }]);
         }
     });
 
     it("refuses one in an unknown attribute and in a key, since both enter the clause key", () => {
         const unknown = parseClauseSpec(JSON.parse('{"clauseId":"t","version":1,"title":"T","description":"D","fields":[],"x-note":["\\ud800"]}'));
         expect(unknown.ok).toBe(false);
-        if (!unknown.ok) expect(unknown.errors).toEqual([{ path: "$.x-note[0]", message: "string holds a lone UTF-16 surrogate" }]);
+        expect(narrow(unknown, "ok", false).errors).toEqual([{ path: "$.x-note[0]", message: "string holds a lone UTF-16 surrogate" }]);
         const key = parseClauseSpec(JSON.parse('{"clauseId":"t","version":1,"title":"T","description":"D","fields":[],"x-note":{"\\ud800":1}}'));
         expect(key.ok).toBe(false);
-        if (!key.ok) expect(key.errors).toEqual([{ path: "$.x-note", message: "a key holds a lone UTF-16 surrogate" }]);
+        expect(narrow(key, "ok", false).errors).toEqual([{ path: "$.x-note", message: "a key holds a lone UTF-16 surrogate" }]);
     });
 
     it("accepts a surrogate pair, and leaves `block`, which no key or witness carries, to its own reader", () => {

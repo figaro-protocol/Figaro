@@ -152,8 +152,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         let processId: `0x${string}` | undefined;
         for (const { who, label } of COMMIT_ORDER) {
             const event = await acceptAs(who.address, label);
-            if (!processId) processId = event.args.processId as `0x${string}`;
-            else expect(event.args.processId, `${label}'s order extends the SAME process`).toBe(processId);
+            processId ??= event.args.processId as `0x${string}`;
+            expect(event.args.processId, `${label}'s order extends the SAME process`).toBe(processId);
             const payment = parseUnits(PRICES[label], 18);
             expectedCumulative += payment;
             expect(event.args.payment, `${label}'s payment = its catalog price`).toBe(payment);

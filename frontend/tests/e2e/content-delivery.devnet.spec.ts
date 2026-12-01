@@ -45,7 +45,8 @@
  * .github/workflows/on-demand-docker.yml) sends them over a real local XMTP
  * broker instead. Then the spec also reads, out of band from the broker's
  * node, that both wallets hold an inbox there, and that the mock bus carried
- * nothing.
+ * nothing. Over the mock bus it reads that the bus carried the order and the
+ * ceremony.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
@@ -200,18 +201,27 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await page.getByTestId('review-confirm-publish').click();
         await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
 
+        // The one build setting E2E_HANDOFF_OVER_XMTP picks the channel
+        // (lib/data/handoff/channel.ts): a real local XMTP broker, or the mock
+        // bus that persists every message in this origin's localStorage. A
+        // mock-bus build runs no broker, so the broker holds no inbox there.
+        const brokerHoldsInbox = async (address: string) =>
+            E2E_HANDOFF_OVER_XMTP && Boolean(await xmtpInboxOnLocalBroker(address));
+        const mockBusTypes = async () => {
+            const stored = await page.evaluate((key) => window.localStorage.getItem(key), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
+            return (JSON.parse(stored ?? '[]') as Array<{ type?: string }>).map((m) => m.type);
+        };
+
         // Over a real broker the buyer can open a conversation only with a
         // wallet that already holds an inbox there. The seller's page opens
         // its channel with the wallet's signer, which registers the inbox;
         // the broker's node is read until it holds it.
-        if (E2E_HANDOFF_OVER_XMTP) {
-            await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await expect.poll(() => xmtpInboxOnLocalBroker(SELLER), {
-                timeout: 120000, message: 'the local XMTP broker holds an inbox for the seller',
-            }).toBeTruthy();
-        }
+        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
+        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
+        await waitForConnected(page);
+        await expect.poll(() => brokerHoldsInbox(SELLER), {
+            timeout: 120000, message: `the local XMTP broker ${E2E_HANDOFF_OVER_XMTP ? 'holds' : 'runs no'} inbox for the seller`,
+        }).toBe(E2E_HANDOFF_OVER_XMTP);
 
         // ── COMMIT: the buyer picks the ENCRYPTED-TRANSFER mode at checkout
         //    (a transaction particular on the spec-routed fill surface),
@@ -248,14 +258,16 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         await page.getByTestId('send-commitment-xmtp').click();
         await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
-        if (E2E_HANDOFF_OVER_XMTP) {
-            // The same test id carries the channel's error; over a real
-            // broker only the sent line counts.
-            await expect(page.getByTestId('commitment-xmtp-status')).toContainText(/sent over XMTP/);
-            await expect.poll(() => xmtpInboxOnLocalBroker(BUYER), {
-                timeout: 60000, message: 'the local XMTP broker holds an inbox for the buyer',
-            }).toBeTruthy();
-        }
+        // The same test id carries the channel's error; only the sent line
+        // counts. CommitmentSharePanel renders that line whichever channel
+        // carried the order, and the channel decides where it went.
+        await expect(page.getByTestId('commitment-xmtp-status')).toContainText(/sent over XMTP/);
+        await expect.poll(() => brokerHoldsInbox(BUYER), {
+            timeout: 60000, message: `the local XMTP broker ${E2E_HANDOFF_OVER_XMTP ? 'holds' : 'runs no'} inbox for the buyer`,
+        }).toBe(E2E_HANDOFF_OVER_XMTP);
+        expect((await mockBusTypes()).includes('COMMITMENT_PAYLOAD'),
+            E2E_HANDOFF_OVER_XMTP ? 'the order crossed the broker, not the mock bus' : 'the order crossed the mock bus')
+            .toBe(!E2E_HANDOFF_OVER_XMTP);
 
         await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
@@ -393,13 +405,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
 
         // Over a real broker, the content the buyer decrypted crossed it: the
         // mock bus, which persists every message it carries in this origin's
-        // localStorage, carried none.
-        if (E2E_HANDOFF_OVER_XMTP) {
-            const mockBus = await page.evaluate(
-                (key) => window.localStorage.getItem(key),
-                '__FIGARO_COORDINATION_MOCK_MESSAGES__',
-            );
-            expect(JSON.parse(mockBus ?? '[]'), 'the mock bus carried no message').toEqual([]);
-        }
+        // localStorage, carried none. Over the mock bus, it carried them all.
+        expect((await mockBusTypes()).length === 0,
+            E2E_HANDOFF_OVER_XMTP ? 'the mock bus carried no message' : 'the mock bus carried the ceremony')
+            .toBe(E2E_HANDOFF_OVER_XMTP);
     });
 });

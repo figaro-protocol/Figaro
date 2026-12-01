@@ -223,27 +223,26 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
             await page.getByTestId('btn-parse-payload').click();
             await expect(page.getByTestId('sign-agreement-invalid'), 'the review names the refusal before any signature')
                 .toContainText(expected, { timeout: 60000 });
-            if (expected === notRead) {
-                await expect(page.getByTestId('sign-agreement-unread'), 'the heading names the design that was not read')
-                    .toContainText(new RegExp(`assembly ${payload.agreement.provenance!.processDesignHash}, was not read`, 'i'));
-                // The payload is the root order with no buyer value filled, so the
-                // review also lists its missing required fields: that list sits
-                // under the neutral heading, never under a mismatch.
-                await expect(page.getByTestId('sign-agreement-refused'), 'the other refusals are not called a mismatch')
-                    .toHaveText('These terms are refused — do not proceed.');
-            } else {
-                await expect(page.getByTestId('sign-agreement-unread')).toHaveCount(0);
-                await expect(page.getByTestId('sign-agreement-refused'), 'the heading refuses the terms without calling them a mismatch')
-                    .toHaveText('These terms are refused — do not proceed.');
-            }
+            // An unread design is named in its own heading; every other refusal
+            // has none. The unread payload is the root order with no buyer value
+            // filled, so its review also lists the missing required fields, and
+            // that list sits under the neutral heading, never under a mismatch.
+            await expect(page.getByTestId('sign-agreement-unread'), expected === notRead
+                ? 'the heading names the design that was not read'
+                : 'no design goes unread')
+                .toHaveText(expected === notRead
+                    ? [new RegExp(`assembly ${payload.agreement.provenance!.processDesignHash}, was not read`, 'i')]
+                    : []);
+            await expect(page.getByTestId('sign-agreement-refused'), 'the heading refuses the terms without calling them a mismatch')
+                .toHaveText('These terms are refused — do not proceed.');
             await expect(page.getByTestId('sign-agreement-invalid')).not.toContainText('do NOT match');
             await expect(page.getByTestId('sign-agreement-verified')).toHaveCount(0);
             const button = page.getByTestId(action);
-            if (action === 'btn-counter-sign') {
-                const authorize = page.getByRole('button', { name: /Authorize Payment/ });
-                await expect(button.or(authorize)).toBeVisible({ timeout: 60000 });
-                if (await authorize.isVisible()) await authorize.click();
-            }
+            // A counter-signature may first ask to authorize the bond.
+            const authorize = page.getByRole('button', { name: /Authorize Payment/ });
+            const counterSigns = action === 'btn-counter-sign';
+            await expect(counterSigns ? button.or(authorize) : button).toBeVisible({ timeout: 60000 });
+            if (counterSigns && await authorize.isVisible()) await authorize.click();
             await button.waitFor({ state: 'visible', timeout: 60000 });
             await button.click();
             await expect(page.getByTestId('sign-error'), 'the action raises the gate\'s refusal')

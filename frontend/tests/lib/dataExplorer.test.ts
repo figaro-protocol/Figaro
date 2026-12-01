@@ -64,11 +64,11 @@ describe("parseDataExplorerQuery / serializeDataExplorerQuery", () => {
 
 describe("the layers carry their truth boundaries", () => {
     it("every layer picks a boundary from the doc's vocabulary (or none, for the hand-off)", () => {
+        // The one layer with no boundary is the hand-off, the trade view.
+        const unbounded = GRAPH_LAYERS.filter((layer) => layer.boundary === null);
+        expect(unbounded.map((layer) => layer.view)).toEqual(["trade"]);
         for (const layer of GRAPH_LAYERS) {
-            if (layer.boundary === null) {
-                expect(layer.view).toBe("trade");
-                continue;
-            }
+            if (layer.boundary === null) continue;
             expect(BOUNDARY_GLOSS[layer.boundary]).toBeTruthy();
         }
         expect(graphLayer("value-flow").boundary).toBe("composition-derived");

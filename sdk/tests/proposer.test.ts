@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { proposeActions, proposeInitiations, filterActions } from "../src/agent/proposer.js";
 import type { Process, Order, RegisteredProcessDesign } from "../src/types.js";
 import { OrderState } from "../src/types.js";
+import { narrow } from "./narrow.js";
 import type { Hex, Address } from "../src/types.js";
 
 const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
@@ -60,24 +61,21 @@ describe("proposeActions", () => {
     it("resolve action includes correct resolution math", () => {
         const process = mkProcess();
         const actions = proposeActions(process, BUYER);
-        const resolve = actions[0];
-
-        expect(resolve.type).toBe("resolve-process");
-        if (resolve.type === "resolve-process") {
-            // Commitments are reconstructed from the active orders (the executor
-            // restores each root's signed processId at submission).
-            expect(resolve.commitments).toHaveLength(1);
-            expect(resolve.commitments[0].seller).toBe(SELLER);
-            expect(resolve.commitments[0].payment).toBe(100n);
-            expect(resolve.commitments[0].runningTotal).toBe(100n);
-            expect(resolve.settlements).toHaveLength(1);
-            // payment=100, sellerBond=2*100=200, buyerBond=2*100=200
-            // sellerPayout = 100+200 = 300, buyerPayout = 200-100 = 100
-            expect(resolve.settlements[0].resolution.sellerPayout).toBe(300n);
-            expect(resolve.settlements[0].resolution.buyerPayout).toBe(100n);
-            expect(resolve.totalSellerPayout).toBe(300n);
-            expect(resolve.totalBuyerPayout).toBe(100n);
-        }
+        expect(actions[0].type).toBe("resolve-process");
+        const resolve = narrow(actions[0], "type", "resolve-process");
+        // Commitments are reconstructed from the active orders (the executor
+        // restores each root's signed processId at submission).
+        expect(resolve.commitments).toHaveLength(1);
+        expect(resolve.commitments[0].seller).toBe(SELLER);
+        expect(resolve.commitments[0].payment).toBe(100n);
+        expect(resolve.commitments[0].runningTotal).toBe(100n);
+        expect(resolve.settlements).toHaveLength(1);
+        // payment=100, sellerBond=2*100=200, buyerBond=2*100=200
+        // sellerPayout = 100+200 = 300, buyerPayout = 200-100 = 100
+        expect(resolve.settlements[0].resolution.sellerPayout).toBe(300n);
+        expect(resolve.settlements[0].resolution.buyerPayout).toBe(100n);
+        expect(resolve.totalSellerPayout).toBe(300n);
+        expect(resolve.totalBuyerPayout).toBe(100n);
     });
 
     it("proposes attest-as-seller for seller", () => {
@@ -86,9 +84,7 @@ describe("proposeActions", () => {
 
         expect(actions.length).toBe(1);
         expect(actions[0].type).toBe("attest-as-seller");
-        if (actions[0].type === "attest-as-seller") {
-            expect(actions[0].orderHashes).toEqual([OH1]);
-        }
+        expect(narrow(actions[0], "type", "attest-as-seller").orderHashes).toEqual([OH1]);
     });
 
     it("proposes nothing for unrelated address", () => {
@@ -117,11 +113,11 @@ describe("proposeActions", () => {
         process.runningTotal = 150n;
 
         const actions = proposeActions(process, BUYER);
-        const resolve = actions.find((a) => a.type === "resolve-process")!;
-        if (resolve.type === "resolve-process") {
-            expect(resolve.commitments).toHaveLength(2);
-            expect(resolve.settlements).toHaveLength(2);
-        }
+        const found = actions.find((a) => a.type === "resolve-process");
+        expect(found).toBeDefined();
+        const resolve = narrow(found!, "type", "resolve-process");
+        expect(resolve.commitments).toHaveLength(2);
+        expect(resolve.settlements).toHaveLength(2);
     });
 
 });

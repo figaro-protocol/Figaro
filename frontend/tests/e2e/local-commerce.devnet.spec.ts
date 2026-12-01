@@ -228,21 +228,21 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             await coSellers.waitFor({ state: 'visible', timeout: 30000 });
             await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
             await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(merchantConformant, {
-                timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
-            }).toBe(true);
         }
+        await expect.poll(merchantConformant, {
+            timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
+        }).toBe(true);
         if (!(await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash))) {
             await gotoAsWallet(page, COURIER, '/members/edit/assemblies?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
             await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(async () =>
-                (await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash)), {
-                timeout: 60000, message: "the courier's re-pinned profile carries the binding",
-            }).toBe(true);
         }
+        await expect.poll(async () =>
+            (await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash)), {
+            timeout: 60000, message: "the courier's re-pinned profile carries the binding",
+        }).toBe(true);
 
         // ── BASELINES for every party, before any bond moves. ──
         const queryCommitted = () => publicClient.getContractEvents({

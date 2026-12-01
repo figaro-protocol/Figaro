@@ -215,9 +215,10 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             await expect(group.locator('li[data-testid^="agreement-clause-"]'), `order ${order.id} lists no clause it does not compose`)
                 .toHaveCount(clauseKeys.length);
             const label = ((await group.locator('p').first().textContent()) ?? '').trim();
-            if (order === root) expect(label, 'the root order is the lead\'s').toBe(lead.name);
             sellerLabels.push(label);
         }
+        expect(assembly.agreements, 'the root order is one of the orders listed').toContain(root);
+        expect(sellerLabels[assembly.agreements.indexOf(root)], 'the root order is the lead\'s').toBe(lead.name);
         expect([...sellerLabels].sort(), 'each order is assigned one of the three sellers, each seller once')
             .toEqual(SELLERS.map((s) => s.name).sort());
         const assemblyClauseKeys = Object.keys(assembly.hydrated.assembly.assemblyClauses ?? {});
@@ -285,8 +286,8 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             }).toBe(before + 1);
             const event = (await queryCommitted()).at(-1)!;
             expect(event.args.seller?.toLowerCase(), `${s.role} committed`).toBe(p.seller);
-            if (!processId) processId = event.args.processId as Hex;
-            else expect(event.args.processId, `${s.role} extends the same process`).toBe(processId);
+            processId ??= event.args.processId as Hex;
+            expect(event.args.processId, `${s.role} extends the same process`).toBe(processId);
             expect(event.args.payment, `${s.role}'s commit carries the previewed payment`).toBe(p.payment);
             expect(event.args.runningTotal, `${s.role}'s commit carries the previewed running total`).toBe(p.runningTotal);
             buyerBonds += p.buyerBond;

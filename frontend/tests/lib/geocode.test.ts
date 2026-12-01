@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { geocodeAddress } from "@/lib/registries/geocode";
+import { narrow } from "../support/narrow";
 
 const fetchMock = vi.fn();
 const originalFetch = globalThis.fetch;
@@ -73,10 +74,9 @@ describe("geocodeAddress", () => {
         fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) {
-            expect(out.reason).toBe("network-error");
-            expect(out.detail).toBe("Failed to fetch");
-        }
+        const failed = narrow(out, "ok", false);
+        expect(failed.reason).toBe("network-error");
+        expect(failed.detail).toBe("Failed to fetch");
     });
 
     it("returns network-error naming the cap for an oversized geocoder response (F4)", async () => {
@@ -88,10 +88,9 @@ describe("geocodeAddress", () => {
         });
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) {
-            expect(out.reason).toBe("network-error");
-            expect(out.detail).toMatch(/exceeds the maximum size of 8 MB/);
-        }
+        const failed = narrow(out, "ok", false);
+        expect(failed.reason).toBe("network-error");
+        expect(failed.detail).toMatch(/exceeds the maximum size of 8 MB/);
     });
 
     it("returns http-error for non-2xx responses", async () => {
@@ -99,10 +98,9 @@ describe("geocodeAddress", () => {
         fetchMock.mockResolvedValueOnce({ ok: false, status: 429 });
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) {
-            expect(out.reason).toBe("http-error");
-            expect(out.detail).toBe("HTTP 429");
-        }
+        const failed = narrow(out, "ok", false);
+        expect(failed.reason).toBe("http-error");
+        expect(failed.detail).toBe("HTTP 429");
     });
 
     it("returns malformed when response is not an array", async () => {
@@ -110,7 +108,7 @@ describe("geocodeAddress", () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ unexpected: true }));
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) expect(out.reason).toBe("malformed");
+        expect(narrow(out, "ok", false).reason).toBe("malformed");
     });
 
     it("returns malformed when JSON parsing throws", async () => {
@@ -118,7 +116,7 @@ describe("geocodeAddress", () => {
         fetchMock.mockResolvedValueOnce({ ok: true, text: async () => "{{{not json" });
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) expect(out.reason).toBe("malformed");
+        expect(narrow(out, "ok", false).reason).toBe("malformed");
     });
 
     it("returns malformed when lat/lon don't parse to numbers", async () => {
@@ -126,6 +124,6 @@ describe("geocodeAddress", () => {
         fetchMock.mockResolvedValueOnce(jsonResponse([{ lat: "not-a-number", lon: "abc" }]));
         const out = await geocodeAddress("anywhere");
         expect(out.ok).toBe(false);
-        if (!out.ok) expect(out.reason).toBe("malformed");
+        expect(narrow(out, "ok", false).reason).toBe("malformed");
     });
 });

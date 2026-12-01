@@ -304,27 +304,52 @@ describe("app pages: a failed or empty read leaves its place empty", () => {
         setReads("failed");
         const { container } = await renderPage(row);
         const text = container.textContent ?? "";
-        if (row.viewIsThePlace) expect(text).toBe("");
         expect(text).not.toMatch(row.emptyState);
-        if (row.loading) expect(text).not.toMatch(row.loading);
         expect(text).not.toMatch(ERROR_TEXT);
         for (const id of row.readTestIds) expect(screen.queryByTestId(id)).toBeNull();
     });
 
-    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read resolves empty: absence, no loading line, no error text", async (_route, row) => {
+    // The pages whose view is the read's whole place, and the pages that show
+    // a line while the read is in flight, each get the cases only they have.
+    const PLACE = PAGES.filter((p) => p.viewIsThePlace).map((p) => [p.route, p] as const);
+    const LOADING = PAGES.filter((p) => p.loading !== null).map((p) => [p.route, p.loading as RegExp, p] as const);
+
+    it.each(PLACE)("%s — the read fails, and the view is its whole place: the page holds no text", async (_route, row) => {
+        setReads("failed");
+        const { container } = await renderPage(row);
+        expect(container.textContent ?? "").toBe("");
+    });
+
+    it.each(LOADING)("%s — the read fails: no loading line", async (_route, loading, row) => {
+        setReads("failed");
+        const { container } = await renderPage(row);
+        expect(container.textContent ?? "").not.toMatch(loading);
+    });
+
+    it.each(LOADING)("%s — the read resolves empty: no loading line", async (_route, loading, row) => {
+        setReads("empty");
+        const { container } = await renderPage(row);
+        expect(container.textContent ?? "").not.toMatch(loading);
+    });
+
+    it.each(LOADING)("%s — the read is in flight: the loading line shows", async (_route, loading, row) => {
+        setReads("pending");
+        const { container } = await renderPage(row);
+        expect(container.textContent ?? "").toMatch(loading);
+    });
+
+    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read resolves empty: absence, no error text", async (_route, row) => {
         setReads("empty");
         const { container } = await renderPage(row);
         const text = container.textContent ?? "";
         expect(text).toMatch(row.emptyState);
-        if (row.loading) expect(text).not.toMatch(row.loading);
         expect(text).not.toMatch(ERROR_TEXT);
     });
 
-    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read is in flight: the loading line, no empty state", async (_route, row) => {
+    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read is in flight: no empty state", async (_route, row) => {
         setReads("pending");
         const { container } = await renderPage(row);
         const text = container.textContent ?? "";
-        if (row.loading) expect(text).toMatch(row.loading);
         expect(text).not.toMatch(row.emptyState);
         expect(text).not.toMatch(ERROR_TEXT);
         for (const id of row.readTestIds.filter((id) => !/loading/.test(id))) expect(screen.queryByTestId(id)).toBeNull();

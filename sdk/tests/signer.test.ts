@@ -23,6 +23,7 @@ import {
     type SignerPolicy,
 } from "../src/signer/index.js";
 import { buildCommitment, buildDomain, calculateBonds } from "../src/index.js";
+import { narrow } from "./narrow.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -123,7 +124,7 @@ describe("policy validation", () => {
                 contracts: { ...RAW_POLICY.contracts, [TOKEN]: [APPROVE_SELECTOR, selector] },
             });
             expect(r.ok, selector).toBe(false);
-            if (!r.ok) expect(r.errors.join("; ")).toContain(`selector ${selector} on the denomination token`);
+            expect(narrow(r, "ok", false).errors.join("; ")).toContain(`selector ${selector} on the denomination token`);
         }
         // The same selector on another contract is that contract's business.
         expect(validatePolicy({

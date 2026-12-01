@@ -84,7 +84,7 @@ describe("OrdersList — a failed order read renders nothing for the orders", ()
     it("a wallet with no orders the chain returned does get the plain empty state", async () => {
         mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
         render(<OrdersList />);
-        await screen.findByTestId("orders-empty");
+        expect(await screen.findByTestId("orders-empty")).toBeInTheDocument();
     });
 });
 

@@ -141,7 +141,9 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
         let kitSlug = await findDiamondAssembly();
-        if (!kitSlug) {
+        // The canvas steps run only when the chain does not hold the design yet;
+        // the check after them runs on every run.
+        const authorDiamondAssembly = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -209,10 +211,11 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            const receiptSlug = await publishOrAdoptReviewed(page, handle!);
-            kitSlug = await findDiamondAssembly();
-            expect(kitSlug, 'the published diamond is discoverable by shape').toBe(receiptSlug);
-        }
+            return await publishOrAdoptReviewed(page, handle!);
+        };
+        const receiptSlug = kitSlug ?? await authorDiamondAssembly();
+        kitSlug = await findDiamondAssembly();
+        expect(kitSlug, 'the published diamond is discoverable by shape').toBe(receiptSlug);
 
         const kitHash = await anchoredProcessDesignHash(kitSlug!);
 
@@ -230,7 +233,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
                 && designated(DELIVERY_CLAUSES.merchant, SUPPLIER_C)
                 && designated(DELIVERY_CLAUSES.courier, SUPPLIER_D);
         };
-        if (!isConformant(await memberProfileBindings(LEAD.address))) {
+        const onboardLead = async () => {
             await gotoAsWallet(page, LEAD.address, '/members');
             await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
             await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
@@ -273,11 +276,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await page.waitForURL(/\/members\/review/, { timeout: 30000 });
             await page.getByTestId('review-confirm-publish').click();
             await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
-            expect(
-                isConformant(await memberProfileBindings(LEAD.address)),
-                'the pinned lead profile carries the binding + all three designations',
-            ).toBe(true);
-        }
+        };
+        if (!isConformant(await memberProfileBindings(LEAD.address))) await onboardLead();
+        expect(
+            isConformant(await memberProfileBindings(LEAD.address)),
+            'the pinned lead profile carries the binding + all three designations',
+        ).toBe(true);
 
         // Each co-seller pins the assembly it participates in (even-surfacing).
         const ensureBound = async (seller: Hex, label: string) => {

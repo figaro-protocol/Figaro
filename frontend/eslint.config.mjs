@@ -1,4 +1,32 @@
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
+import vitest from "@vitest/eslint-plugin";
+import playwright from "eslint-plugin-playwright";
+
+// The calls that count as a test's assertion: the runner's own, and the
+// tests' helpers that call `expect` themselves and stand as a case's
+// assertion. Those are the helpers named expect… or assert…, and `designLine`
+// (tests/lib/graphCorpusDesignedEdges.test.tsx), which asserts the line it reads.
+const VITEST_ASSERTIONS = [
+    "expect",
+    "assert",
+    "designLine",
+    "expectAbsent",
+    "expectBlank",
+    "expectBuiltWork",
+    "expectLabel",
+    "expectNoneNamed",
+    "expectOwnLabel",
+];
+const PLAYWRIGHT_ASSERTIONS = [
+    "expect",
+    "assertPinnedInIpfs",
+    "assertSelfAuthenticatingLeaf",
+    "expectEditsBack",
+    "expectLegEdge",
+    "expectRelayedOrder",
+    "expectReviewStatesTheDesign",
+    "expectWorkBack",
+];
 
 // The ESLint flat config. Next 16 removed `next lint` and the legacy
 // `.eslintrc` format of eslint-config-next; `npm run lint` runs the ESLint CLI
@@ -158,6 +186,37 @@ const eslintConfig = [
         rules: {
             "no-restricted-syntax": "off",
             "no-restricted-imports": "off",
+        },
+    },
+    // The rules that refuse a test which cannot fail: a case with no
+    // assertion, an assertion that runs only on one branch, an expect that is
+    // never awaited or called, a focused case, a commented-out case, and two
+    // cases with one title. Vitest's files first, then Playwright's.
+    {
+        files: ["tests/**/*.test.{ts,tsx}"],
+        ignores: ["tests/e2e/**"],
+        plugins: { vitest },
+        rules: {
+            "vitest/expect-expect": ["error", { assertFunctionNames: VITEST_ASSERTIONS }],
+            "vitest/no-conditional-expect": "error",
+            // Vitest's expect takes the value and an optional message.
+            "vitest/valid-expect": ["error", { maxArgs: 2 }],
+            "vitest/no-identical-title": "error",
+            "vitest/no-focused-tests": "error",
+            "vitest/no-commented-out-tests": "error",
+        },
+    },
+    {
+        files: ["tests/e2e/**/*.ts"],
+        plugins: { playwright },
+        rules: {
+            "playwright/expect-expect": ["error", { assertFunctionNames: PLAYWRIGHT_ASSERTIONS }],
+            "playwright/no-conditional-expect": "error",
+            "playwright/valid-expect": "error",
+            "playwright/no-identical-title": "error",
+            "playwright/no-focused-test": "error",
+            "playwright/no-commented-out-tests": "error",
+            "playwright/missing-playwright-await": "error",
         },
     },
 ];
