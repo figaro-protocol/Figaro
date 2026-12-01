@@ -165,10 +165,14 @@ describe("the agent paths draw the blinding value where they collect the buyer's
         expect(clauseOf(one.agreement, COMMERCE).data).toEqual(LINE);
     });
 
-    it("buildBuyerOffer keeps a blinding value the buyer supplies", async () => {
+    it("buildBuyerOffer draws over a blinding value the buyer's overrides carry, so a seed is never carried into a second offer", async () => {
         const held = `0x${"34".repeat(32)}`;
-        const offer = await buildBuyerOffer(buyerW, { ...offerParams(), overrides: { ...overrides, [PRIVATE_KEY]: { grade: "c", blinding: held } } });
-        expect(clauseOf(offer.agreement, PRIVATE_KEY).data?.blinding).toBe(held);
+        const params = { ...offerParams(), overrides: { ...overrides, [PRIVATE_KEY]: { grade: "c", blinding: held } } };
+        const one = await buildBuyerOffer(buyerW, params);
+        const two = await buildBuyerOffer(buyerW, params);
+        expect(isBlindingValue(clauseOf(one.agreement, PRIVATE_KEY).data?.blinding)).toBe(true);
+        expect(clauseOf(one.agreement, PRIVATE_KEY).data?.blinding).not.toBe(held);
+        expect(clauseOf(one.agreement, PRIVATE_KEY).data?.blinding).not.toBe(clauseOf(two.agreement, PRIVATE_KEY).data?.blinding);
     });
 
     it("buildQuoteRequest draws it once, and the counter-draft keeps the draft's value, so the buyer reproduces the quoted checkoutHash", () => {
@@ -269,18 +273,22 @@ describe("a blinding value that comes from the design is never kept and never si
         (_where, hydrated) => {
             const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
             expect(clauseOf(instantiated, PRIVATE_KEY).data?.blinding).toBe(DESIGNED);
-            const filled = withAgreementBlinding(instantiated, SPECS, overrides);
+            const filled = withAgreementBlinding(instantiated, SPECS);
             const drawn = clauseOf(filled, PRIVATE_KEY).data?.blinding;
             expect(isBlindingValue(drawn)).toBe(true);
             expect(drawn).not.toBe(DESIGNED);
         },
     );
 
-    it("the buyer's fill keeps a value the buyer's own data carries (a counter-draft, the checkout's store)", () => {
+    it("the buyer's fill draws over a value the buyer's own data carries too, and never repeats one", () => {
         const held = `0x${"34".repeat(32)}`;
         const own = { ...overrides, [PRIVATE_KEY]: { grade: "c", blinding: held } };
         const instantiated = instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides: own });
-        expect(clauseOf(withAgreementBlinding(instantiated, SPECS, own), PRIVATE_KEY).data?.blinding).toBe(held);
+        const one = clauseOf(withAgreementBlinding(instantiated, SPECS), PRIVATE_KEY).data?.blinding;
+        const two = clauseOf(withAgreementBlinding(instantiated, SPECS), PRIVATE_KEY).data?.blinding;
+        expect(isBlindingValue(one)).toBe(true);
+        expect(one).not.toBe(held);
+        expect(one).not.toBe(two);
     });
 
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {

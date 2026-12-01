@@ -407,7 +407,7 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <tr>
 <td><code>withClauseBlinding</code></td>
 <td>root</td>
-<td>One clause's committed values with the blinding value of its private set drawn (<code>blinding: true</code> in the spec), read by the clause key from a <code>SpecSource</code>; given the party's own data for the clause, it keeps only the value that data carries; a public clause, a process-log clause and an unloaded spec pass unchanged.</td>
+<td>One clause's committed values with the blinding value of its private set drawn (<code>blinding: true</code> in the spec), read by the clause key from a <code>SpecSource</code>; it always draws, over any value the data already carries, so no seed is carried into a second commitment; call it once per draft and keep the result; a public clause, a process-log clause and an unloaded spec pass unchanged. It takes no parameter for the caller's own blinding value, and a value the caller's data carries is not kept, so a caller that rebuilds a draft by filling it again gets another <code>checkoutHash</code>. <code>buildBuyerOffer</code>, <code>buildQuoteRequest</code> and <code>buildChainOffers</code> likewise draw over a blinding value their <code>overrides</code> carry (<code>withAgreementBlinding</code>, which <code>sdk/src/agent/originate.ts</code> exports for the SDK's own modules and which neither the package root nor its <code>/agent</code> entry re-exports, takes no such parameter either).</td>
 </tr>
 <tr>
 <td><code>withFreshBlinding</code></td>
@@ -1102,7 +1102,42 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <tr>
 <td><code>hashClauseData</code></td>
 <td>root</td>
-<td>A clause's canonical-JSON fingerprint; a content-withheld clause carries it directly.</td>
+<td>A clause's data fingerprint: <code>keccak256</code> of its canonical JSON, or the hash of its field tree when the entry carries <code>dataHashFormat: 2</code> (a private clause built by the SDK); a content-withheld clause carries it directly.</td>
+</tr>
+<tr>
+<td><code>withPrivateFieldTree</code></td>
+<td>root</td>
+<td>A clause entry marked to be hashed as a field tree (<code>dataHashFormat: 2</code>, <code>blindingField</code>) when its spec's committed set is private and its blinding value is drawn; any other entry unchanged.</td>
+</tr>
+<tr>
+<td><code>clauseFieldTree</code></td>
+<td>root</td>
+<td>A private set's field tree laid out: the present names in name-hash order, one leaf per name, the ordered tree's root, the hash of the name list, and the data hash over both.</td>
+</tr>
+<tr>
+<td><code>clauseFieldLeaf</code></td>
+<td>root</td>
+<td>One field's leaf: its name, its canonical value and its own blinding value, under <code>FIELD_LEAF_DOMAIN</code>.</td>
+</tr>
+<tr>
+<td><code>clauseFieldBlinding</code></td>
+<td>root</td>
+<td>One field's own blinding value, derived from the set's blinding value and the field's name under <code>FIELD_BLINDING_DOMAIN</code>.</td>
+</tr>
+<tr>
+<td><code>discloseClauseField</code></td>
+<td>root</td>
+<td>One field of a private clause with its blinding value, the list of present names and the paths to the data hash and the <code>checkoutHash</code>; no other field's value.</td>
+</tr>
+<tr>
+<td><code>verifyClauseFieldDisclosure</code></td>
+<td>root</td>
+<td>Does a disclosed field open, at its name's place, to this data hash? Given the spec, also: the name is a declared field and not the blinding field, and the value fits it.</td>
+</tr>
+<tr>
+<td><code>verifyClauseFieldInAgreement</code></td>
+<td>root</td>
+<td>The same, through the clause leaf, to this <code>checkoutHash</code>.</td>
 </tr>
 <tr>
 <td><code>selectRaceWinner</code></td>
@@ -1965,8 +2000,20 @@ for omitted fields (the SPEC speaks; the code injects nothing of its own), sorts
 clauses deterministically, and returns the <code>Agreement</code> + its merkle-root
 <code>checkoutHash</code>. A clause whose spec declares a private set carries a blinding
 field (<code>&quot;blinding&quot;: true</code>), drawn by the code that collects the party's data and
-never by the builder: <code>withClauseBlinding(specs, clauseKey, data)</code> fills it where
-absent, once per draft, so every rebuild reproduces the same <code>checkoutHash</code>.
+never by the builder: <code>withClauseBlinding(specs, clauseKey, data)</code> draws it,
+over any value the data carries, once per draft; keep the result with the
+draft, so every rebuild reproduces the same <code>checkoutHash</code>.
+Once that value is drawn, the builder marks the private clause's entry with
+<code>&quot;dataHashFormat&quot;: 2</code> and the blinding field's name (<code>withPrivateFieldTree</code>),
+and <code>hashClauseData</code> builds the clause's field tree from the entry alone: one
+leaf per field, each under a blinding value of its own derived from the set's,
+laid out by name, with the list of present names committed beside the root
+(<code>clauseFieldTree</code>), so one field can be disclosed and checked without
+the others (<code>discloseClauseField</code>, <code>verifyClauseFieldInAgreement</code>;
+<code>docs/CLAUSES.md</code> § &quot;Clause-spec format&quot;, &quot;One field of a private set&quot;). A
+public clause's entry carries no format and is hashed as its canonical JSON,
+as is a private entry signed before the field tree. The gate refuses a
+private clause's entry hashed as one set, and a format on a public one.
 <code>assertAgreementSignable</code> is the single off-chain gate every
 signature routes through — buyer sign, seller counter-sign, and the checkout's
 pre-wallet check all call it, so no path signs an agreement whose clauses
@@ -2439,6 +2486,23 @@ fact:</p>
 <p>Verified end to end against the shipped <code>dist</code>: the withheld form reproduces the
 plaintext form's root exactly, the disclosed leaf verifies against it, and a leaf
 built from tampered clause data does <strong>not</strong> — the check is not vacuous.</p>
+<p><strong>One field of a private clause.</strong> A private clause's entry built by the SDK
+carries <code>&quot;dataHashFormat&quot;: 2</code>: its data hash is made from its field tree,
+so its holder hands over one field without the others:</p>
+<pre><code class="ts"><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-5">discloseClauseField</span><span class="hl-1">, </span><span class="hl-5">verifyClauseFieldInAgreement</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">// The holder: the field&#39;s value, its own blinding value, and two paths.</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">shown</span><span class="hl-1"> = </span><span class="hl-0">discloseClauseField</span><span class="hl-1">(</span><span class="hl-5">sourceAgreement</span><span class="hl-1">, </span><span class="hl-5">licensedClause</span><span class="hl-1">, </span><span class="hl-2">&quot;grade&quot;</span><span class="hl-1">);</span><br/><span class="hl-3">// The reader: the same root the chain holds, no other field read.</span><br/><span class="hl-6">if</span><span class="hl-1"> (!</span><span class="hl-0">verifyClauseFieldInAgreement</span><span class="hl-1">(</span><span class="hl-5">shown</span><span class="hl-1">, </span><span class="hl-5">chainRoot</span><span class="hl-1">)) </span><span class="hl-6">throw</span><span class="hl-1"> </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">Error</span><span class="hl-1">(</span><span class="hl-2">&quot;field not under the committed root&quot;</span><span class="hl-1">);</span>
+</code><button type="button">Copy</button></pre>
+
+<p><code>shown</code> carries the clause key, the field's name and value, the field's own
+blinding value, the list of present names (so the count, and which optional
+fields are absent) and the sibling hashes, and no other field's value and
+not the set's blinding value; <code>verifyClauseFieldDisclosure(shown, dataHash)</code> checks it against a data hash already held, such as a withheld
+entry's. The data hash commits to the name list and to every leaf's place,
+so the check proves this is the one value the entry holds for that name;
+pass the clause's spec as a third argument to also refuse a name the spec
+does not declare and a value its type refuses. The set's blinding field is
+never disclosed alone. A private entry
+signed before the field tree carries no <code>dataHashFormat</code> and is disclosed
+whole, as above.</p>
 <p><strong>State the boundary honestly to whoever you build for.</strong> What this proves is
 that <em>this content sat under that agreement's root, signed by those two parties,
 at that commit</em> — provenance and integrity, not veracity: no chain can testify

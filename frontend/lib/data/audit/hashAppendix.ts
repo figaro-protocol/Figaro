@@ -98,7 +98,7 @@ export function buildHashAppendix(
             kind: "agreement-clause-leaf",
             label: `Clause leaf — ${clauseEntry.clause}`,
             hash: computeClauseLeaf(clauseEntry),
-            sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeClauseLeaf({clause: "${clauseEntry.clause}", data}) and verifies inclusion in the checkoutHash tree. A private clause's data includes its blinding value, which the clause-data page lists where this file holds it.`,
+            sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeClauseLeaf({clause: "${clauseEntry.clause}", data${clauseEntry.dataHashFormat === 2 ? `, dataHashFormat: 2, blindingField: "${clauseEntry.blindingField}"` : ""}}) and verifies inclusion in the checkoutHash tree. A private clause's data includes its blinding value, which the clause-data page lists where this file holds it.${clauseEntry.dataHashFormat === 2 ? " Its data hash is made from its field tree, so one field of it can be shown alone with that field's own blinding value and path (discloseClauseField)." : ""}`,
         });
     }
 

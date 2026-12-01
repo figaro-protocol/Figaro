@@ -1431,6 +1431,111 @@ in public carries neither the hash nor the value);
 identifiers, under a value drawn per capture, the same scheme outside a
 clause).
 
+**One field of a committed private set, disclosed alone.** A committed
+private set fingerprinted as `keccak256` of the canonical JSON of the whole
+set, under its one blinding value, can be opened only whole: a party that
+discloses one field to a forum or a buyer of data has to disclose its
+siblings and the blinding value with it. So a committed private set is
+fingerprinted as a field tree whose leaves each take a value derived from the set's one
+blinding value and the field's name, laid out in the order of the names'
+hashes, with the list of present names committed beside the tree's root; the
+formulas and rules are `docs/CLAUSES.md` § "Clause-spec format", "One field
+of a private set", the code is `clauseFieldTree` (`sdk/src/agreement.ts`)
+and `withPrivateFieldTree` (`sdk/src/projection.ts`), and the frozen vectors
+are `test/fixtures/field-tree-vectors.json`. The entry, not the spec, says
+which rule hashed it. A public set and the stages are unchanged.
+
+*Why it looks wrong*: each field's value is derived from one seed rather
+than drawn apart; the format sits on the entry, where the party that built
+it chose it, rather than on the spec; a reader of an old agreement and of a
+new one meets two hashing rules for one clause key; the tree is ordered by
+place where every other tree of the format sorts its pairs; and the fill
+draws over a seed the party's own data carries.
+
+*Why it is correct*: the chain, the attestation coordinator, the rewards
+counter and the proof program read a clause's data hash as 32 opaque bytes
+and build the clause leaf over it, so a new way to compute those bytes moves
+no contract, no proof program and no verification key.
+
+The hiding rests on one assumption: keccak256 under the domain
+`figaro-clause-field-blinding`, with the seed as its secret input, behaves as
+a pseudorandom function (the random-oracle reading of keccak256 gives it).
+Preimage resistance alone would not do: it says a `b` does not give the seed
+back, not that one `b` tells nothing of another. Under that assumption each
+field's `b` is an independent uniform value to anyone without the seed, so a
+disclosed `b` reveals neither the seed nor a sibling's, and a sibling's leaf,
+whose preimage holds its own unknown `b`, confirms no guess of its value.
+The seed keeps this section's rules and checks as they are (one value per
+set, drawn by the filler, never zero, never repeated within an agreement,
+carried inside the committed `data` the counterparty receives), where values
+drawn apart would need a second carrier beside `data` through every path that
+moves a draft, a payload and a hand-off.
+
+The binding toward a third party rests on collision resistance of keccak256
+and on the shape of the data hash, and on nothing the reader must believe of
+whoever built the tree. The data hash commits to the ordered list of present
+names and, through an ordered tree whose pairs are hashed left then right, to
+every leaf's place; a reader accepts a disclosure only when the list is in
+strictly ascending name-hash order and the path is exactly as long as the
+field's place asks. Duplicated names and misplaced leaves therefore fail
+for every reader, even against a party that signed both sides and built the
+tree by hand, as format 1 gave for free, since a JSON object holds one
+value per key. A leaf hashes twice over 128 bytes under its own domain and a node once
+over 64, so no node passes as a leaf. Whether a name belongs to the clause is
+the spec's to say, not the tree's: a hand-built tree may hold an undeclared
+one, and a reader that passes the spec to the check refuses it, refuses the
+blinding field, and refuses a value of the wrong type. Names are hashed as
+UTF-8, which would map two different lone UTF-16 surrogates to one hash, so a
+name that is not well-formed UTF-16 makes no tree and opens no disclosure.
+
+A seed carried into a second commitment would give every field the same `b`
+in both, and a `b` disclosed from one would confirm guesses in the other. No
+value unique to the commitment can be bound into `b` instead: the order's
+identity covers the `checkoutHash`, which covers the data hash, and the
+commitment's `salt` is drawn by `buildCommitment` after the agreement is
+built and drawn again on a retry, while `hashClauseData` reads the entry
+alone. So the fill closes it at the source: `withClauseBlinding` and
+`withAgreementBlinding` always draw, over any value the input carries. A
+caller draws once per draft and keeps the result; no code enforces that, so a
+caller that fills a draft again builds another `checkoutHash`. The builder itself
+stays pure, so a rebuild of a draft keeps its `checkoutHash`; a tool that
+hands it one seed twice gives the protection up.
+
+The entry carries the format so that no spec and no clause key changed and
+so that a private entry signed before the tree is never reread: an entry
+without the format is hashed as it was signed. The format is not trusted
+alone: the hash it produces must equal the signed `checkoutHash`
+(`anchorAgreement`), and the sign gate holds it to the spec (`fieldTreeIssues`
+in `validateCommitmentAgreement`). The blinding field is a leaf too, so the
+tree is never empty; `discloseClauseField` refuses it, because whoever holds
+the seed derives every sibling's `b`. A zero seed makes no tree.
+
+*Cost*: a disclosure shows the tree's shape, its count and the absence of
+any optional field among them; an object- or array-valued field goes out
+whole; a counter-signer whose tooling predates the tree
+refuses, or is refused by, a private clause's entry built after it, since the
+two hash it differently; a reader that rebuilds orders without specs
+(`reconstructOrdersFromProcessDesign` with no `specs`) cannot tell a private
+set and rebuilds no field tree.
+
+*Tests*: `sdk/tests/privateFieldTree.test.ts` (a public agreement's data
+hashes and `checkoutHash`, and a private agreement signed before the tree,
+against vectors computed before it; the SDK against the frozen vectors that
+`sdk/tests/fieldTreeReference.ts`, a second implementation, computed; one
+field opens to the data hash, the withheld public form's data hash and the
+signed root, and a wrong value, blinding value, name, path or clause does
+not; two leaves for one name, a name outside the committed list, a leaf at
+another place and a path that stops at an internal node open for no reader;
+a disclosed name the spec does not declare, the blinding field, a value of
+the wrong type, and a field from a hand-built tree that holds an undeclared
+name, lacks a required field or lacks the blinding leaf are refused with the
+spec; the second implementation reproduces every value of the vectors; a boolean and a small enumeration give
+a different leaf at every commitment; two entries built from one input never
+share a `b`; a lone-surrogate name and a zero seed make no tree; the sign
+gate refuses an entry hashed by another rule than its spec's set asks);
+`sdk/tests/blinding.test.ts` (the fill draws over a seed the buyer's own
+data carries).
+
 ---
 
 ## 34. The sign gate refuses an agreement whose design it could not read
@@ -2315,7 +2420,7 @@ not run).
 | 30 | Topology is not in the commitment struct | Core-critical | The process's shape reads as part of what is bonded, and the events alone do not show the graph of orders | The bonds are sized by the running total alone; the parties sign the edges through the `checkoutHash`; a wallet outside the trade reads the design's edges between its entries from the registered process design, and matches no entry to an order; the counter-signer checks a sub-order's edges before it signs; version 3 validated parent ids on the chain, version 4 signed them in the struct, version 5 moved them into the agreement |
 | 31 | The topology leaf has a shape of its own | agreement format/registry | The provenance leaf takes the clause-leaf shape under a reserved key, and a leaf no contract rebuilds reads as unprovable | A reserved key in the clause-leaf shape could be listed and attested by anyone; a 96-byte inner preimage opens under no clause key, with no contract or verification key moved, and the edges have no stage after commit to attest |
 | 32 | A reader names the opening order from the chain, and the edges from the agreement | reader/frontend | A test on `runningTotal` in a reader of the process's shape reads as bond arithmetic deciding the graph | It decides no edge: it answers which order opened the process, the Core's own fact at commit; the edges come only from the agreement's topology leaf, and unknown edges are shown as none |
-| 33 | A private set carries its own blinding value | data/spec format | The commitment's `salt` looks like the same random value, a declared field looks like boilerplate, and a public clause carries none | The commitment's `salt` is emitted in `OrderCommitted` and blinds nothing; a declared field enters the hashed bytes with no hash, contract or proof change and is what a stranger's tool reads from the spec; public content is published, so a random value there hides nothing |
+| 33 | A private set carries its own blinding value | data/spec format | The commitment's `salt` looks like the same random value, a declared field looks like boilerplate, and a public clause carries none | The commitment's `salt` is emitted in `OrderCommitted` and blinds nothing; a declared field enters the hashed bytes with no hash, contract or proof change and is what a stranger's tool reads from the spec; public content is published, so a random value there hides nothing; a committed private set is a field tree whose leaves take blinding values derived from that one value (independent under a pseudorandom-function reading of keccak256), with the present names and every leaf's place committed, so one field is disclosed alone and binds its name to one value for any reader; the fill always draws, and an entry signed before the tree carries no format and is read as signed |
 | 34 | The sign gate refuses an agreement whose design it could not read | sign gate/SDK/frontend | A failed or empty read is absence elsewhere, and an agreement naming no design signs without the check | A signature binds the provenance leaf; only the design shows its clauses, designer values and edge count, and reading "not read" as "nothing to check" lets a party escape them by naming an assembly no registry anchors; the gate is the SDK's, never the Core's |
 | 35 | `resolveProcess` pays an order before it marks it resolved | Core-critical | An external call precedes the status write, against checks-effects-interactions | `nonReentrant` refuses a callback into `commit` or `resolveProcess`; the coordinator only emits and accepts no late evidence the window did not already allow; the counter counts only finished orders once; a revert takes every callback's effect with it |
 | 36 | A stage-0 attestation is not the signed content | evidence/reader | Stage 0 reads as the signing stage, so a reader takes any stage-0 attestation for the signed content | The stage is a `uint8` the attester picks and a `"0"` stage key validates stage-0 content over `stages["0"]`; only `contentRef` equal to the leaf's data hash makes a re-assertion, and the reader compares the two |
