@@ -14,6 +14,11 @@ export {
     type SignerPolicy, type SignerCeilings, type PolicyResult,
 } from "./policy.js";
 export {
+    OPERATED_CALLS, SIGNING_DOMAINS, operatedSelectors, selectorNames,
+    policyCallsFromRecord, checkPolicyCalls,
+    type OperatedRecordKey, type PolicyCalls, type PolicyCallMismatch, type PolicyCallsCheck,
+} from "./operatedCalls.js";
+export {
     evaluateTypedData, evaluateTransaction, evaluateSimulation,
     type GateDecision, type RiskDelta, type SpentWindow,
     type TypedDataRequest, type TransactionRequest, type SimulationOutcome,

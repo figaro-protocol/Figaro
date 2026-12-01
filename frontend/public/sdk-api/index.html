@@ -1874,12 +1874,27 @@ already takes; the agent's code path is unchanged and the key is unreachable:</p
 <pre><code class="ts"><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-5">os</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;node:os&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-5">socketSignerAccount</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk/signer&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-5">createWalletClient</span><span class="hl-1">, </span><span class="hl-5">http</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;viem&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">account</span><span class="hl-1"> = </span><span class="hl-0">socketSignerAccount</span><span class="hl-1">({ </span><span class="hl-5">socketPath:</span><span class="hl-1"> </span><span class="hl-2">`</span><span class="hl-4">${</span><span class="hl-5">os</span><span class="hl-12">.</span><span class="hl-0">homedir</span><span class="hl-12">()</span><span class="hl-4">}</span><span class="hl-2">/.figaro-signer/signer.sock`</span><span class="hl-1">, </span><span class="hl-5">address:</span><span class="hl-1"> </span><span class="hl-5">operated</span><span class="hl-1"> });</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">walletClient</span><span class="hl-1"> = </span><span class="hl-0">createWalletClient</span><span class="hl-1">({ </span><span class="hl-5">account</span><span class="hl-1">, </span><span class="hl-5">chain</span><span class="hl-1">, </span><span class="hl-5">transport:</span><span class="hl-1"> </span><span class="hl-0">http</span><span class="hl-1">(</span><span class="hl-5">rpcUrl</span><span class="hl-1">) });</span>
 </code><button type="button">Copy</button></pre>
 
-<p>A reference policy for the live public deployment ships at
-<code>deployments/signer-policy.11155111.json</code>, generated from the deployment record and the SDK ABIs — addresses and selectors are derived, never
-hand-typed. A local run derives its own from that run's deployment record — the
-same selectors paired by record key, that run's addresses, token, chain id, RPC,
-and egress (<code>sdk/scripts/signer-policy-from-record.mjs</code>):</p>
+<p>Which functions an operated wallet may call is stated once, in the SDK, by
+the deployment record's key and the function name: <code>OPERATED_CALLS</code> (commit and
+close on <code>figaroCore</code>; attest as seller or buyer on <code>attestationCoordinator</code>;
+<code>swapAndCommit</code> on <code>witnessSwapAndCommitCoordinator</code>; register a key and take
+its stake back on <code>keyRegistry</code>; register, update, request withdrawal and
+withdraw on <code>membersRegistry</code>; <code>settleBatch</code> on <code>batchVerifier</code>) and
+<code>SIGNING_DOMAINS</code> (<code>figaroCore</code>, <code>batchVerifier</code>). Each selector is computed
+from the SDK's ABIs, never typed. A policy is that source paired with one
+deployment record's addresses (<code>policyCallsFromRecord</code>), plus the token, the
+chain id, the RPC, the egress and the ceilings, which are the owner's
+(<code>sdk/scripts/signer-policy-from-record.mjs</code>):</p>
 <pre><code class="bash"><span class="hl-0">node</span><span class="hl-1"> </span><span class="hl-2">sdk/scripts/signer-policy-from-record.mjs</span><span class="hl-1"> </span><span class="hl-2">.deployments/local.json</span><span class="hl-1"> &gt; </span><span class="hl-2">.deployments/signer-policy.31337.json</span>
+</code><button type="button">Copy</button></pre>
+
+<p>A reference policy for the live public deployment ships at
+<code>deployments/signer-policy.11155111.json</code>. It is checked against the same
+source and its deployment record (<code>checkPolicyCalls</code>): a record key the
+deployment record holds whose selectors differ fails, and a record key it does
+not hold is reported, since that deployment record changes only when the
+contracts are deployed again:</p>
+<pre><code class="bash"><span class="hl-0">node</span><span class="hl-1"> </span><span class="hl-2">sdk/scripts/signer-policy-from-record.mjs</span><span class="hl-1"> </span><span class="hl-4">--check</span><span class="hl-1"> </span><span class="hl-2">deployments/signer-policy.11155111.json</span><span class="hl-1"> </span><span class="hl-2">deployments/11155111.json</span>
 </code><button type="button">Copy</button></pre>
 
 <p>The host-shaped half (the sandbox wrapper carrying the policy's

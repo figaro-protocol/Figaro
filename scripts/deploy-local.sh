@@ -6,8 +6,8 @@ set -e
 #   frontend/.env.local            (frontend)
 #   .deployments/local.json         (downstream/manual consumption)
 #
-# Stack: FigaroCore, AttestationCoordinator, the clause, process design and
-#        agreement registries (three KeyRegistry deployments), MembersRegistry, WitnessSwapAndCommitCoordinator (+ MockWitnessPermit2,
+# Stack: FigaroCore, AttestationCoordinator, the list of keys (one KeyRegistry:
+#        clauses, agreements and process designs, each under its kind), MembersRegistry, WitnessSwapAndCommitCoordinator (+ MockWitnessPermit2,
 #        MockSwapVenue), FlorinToken, MockERC20, MockPermitToken.
 #
 # Usage:
@@ -217,7 +217,8 @@ EOF
 
 # ── Write the local signer policy ────────────────────────────────────────────
 # The policy signer (sdk/dist/signer/cli.js) reads .deployments/signer-policy.31337.json:
-# the reference policy's selectors paired by record key with THIS record's
+# the SDK's allowed functions by record key (sdk/src/signer/operatedCalls.ts),
+# their selectors computed from the SDK's ABIs, paired with THIS record's
 # addresses, token, RPC and egress. The devnet token has 18 decimals, so the
 # ceilings are set here (the reference token's 6-decimal ceilings would refuse
 # every action). A policy the record cannot produce is removed, never left

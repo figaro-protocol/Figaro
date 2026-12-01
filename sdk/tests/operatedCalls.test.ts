@@ -1,0 +1,167 @@
+/**
+ * The calls an operated wallet may make, by record key — the one source a
+ * signer policy's `contracts` and `verifyingContracts` are derived from
+ * (`src/signer/operatedCalls.ts`). The selectors are computed from the SDK's
+ * ABIs by function name, so a policy follows the code, never one deployment's
+ * file; and a published policy is checked against the same source, so a stale
+ * selector in it is named.
+ */
+
+import { describe, it, expect } from "vitest";
+import { toFunctionSelector, type Address, type Hex } from "viem";
+
+import {
+    OPERATED_CALLS, SIGNING_DOMAINS, operatedSelectors, selectorNames,
+    policyCallsFromRecord, checkPolicyCalls, validatePolicy, APPROVE_SELECTOR,
+} from "../src/signer/index.js";
+
+const A = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;
+const TOKEN = A(0xee);
+
+/** A record holding every key the source names, each at its own address. */
+function fullRecord(): Record<string, unknown> {
+    const keys = new Set<string>([...Object.keys(OPERATED_CALLS), ...SIGNING_DOMAINS]);
+    return Object.fromEntries([["chainId", 31337], ...[...keys].map((k, i) => [k, A(i + 1)])]);
+}
+
+const sig = (s: string) => toFunctionSelector(s);
+const TUPLE = "(bytes32,address,address,address,uint256,uint256,bytes32,uint256,uint256)";
+
+describe("the source: function names by record key, selectors from the SDK's ABIs", () => {
+    it("names, for each record key, the functions the reference policy allowed", () => {
+        expect(Object.fromEntries(Object.entries(OPERATED_CALLS).map(([k, v]) => [k, [...v.functions]]))).toEqual({
+            figaroCore: ["commit", "resolveProcess"],
+            attestationCoordinator: ["attestAsSeller", "attestAsBuyer"],
+            witnessSwapAndCommitCoordinator: ["swapAndCommit"],
+            keyRegistry: ["register", "withdrawDeposit"],
+            membersRegistry: ["register", "updateProfile", "requestWithdrawal", "withdraw"],
+            batchVerifier: ["settleBatch"],
+        });
+        expect([...SIGNING_DOMAINS]).toEqual(["figaroCore", "batchVerifier"]);
+    });
+
+    it("computes each selector from the function's signature in the ABI", () => {
+        const s = operatedSelectors();
+        expect(s.figaroCore).toEqual([
+            sig(`commit(${TUPLE},bytes,bytes)`),
+            sig(`resolveProcess(bytes32,${TUPLE}[])`),
+        ]);
+        // The list of keys: registering a key under a kind, and taking its stake back.
+        expect(s.keyRegistry).toEqual([
+            sig("register(bytes32,bytes32,string)"),
+            sig("withdrawDeposit(bytes32,bytes32)"),
+        ]);
+        expect(s.attestationCoordinator).toEqual([
+            sig(`attestAsSeller(${TUPLE},bytes32,uint8,bytes32,bytes32[],bytes32)`),
+            sig(`attestAsBuyer(${TUPLE},bytes32,uint8,bytes32,bytes32[],bytes32)`),
+        ]);
+        expect(s.membersRegistry).toEqual([
+            "0xf2c298be", "0x009299e3", "0xdbaf2145", "0x3ccfd60b",
+        ]);
+        for (const sels of Object.values(s)) for (const x of sels) expect(x).toMatch(/^0x[0-9a-f]{8}$/);
+    });
+
+    it("names every selector it computes, and approve", () => {
+        const names = selectorNames();
+        expect(names.get(sig("register(bytes32,bytes32,string)"))).toBe("keyRegistry.register");
+        expect(names.get(sig("register(string)"))).toBe("membersRegistry.register");
+        expect(names.get(APPROVE_SELECTOR)).toBe("token.approve");
+    });
+});
+
+describe("policyCallsFromRecord — the source paired with one record's addresses", () => {
+    it("builds contracts and verifying contracts that the policy validator accepts", () => {
+        const record = fullRecord();
+        const calls = policyCallsFromRecord(record, TOKEN);
+        expect(calls.missing).toEqual([]);
+        expect(calls.verifyingContracts).toEqual([record.figaroCore, record.batchVerifier]);
+        expect(calls.contracts[record.keyRegistry as Address]).toEqual(operatedSelectors().keyRegistry);
+        expect(calls.contracts[TOKEN]).toEqual([APPROVE_SELECTOR]);
+        const r = validatePolicy({
+            chainId: 31337, verifyingContracts: calls.verifyingContracts, contracts: calls.contracts, token: TOKEN,
+            ceilings: { perAction: "1", perPeriod: "2", periodSecs: 86400 },
+            egress: ["http://127.0.0.1:8545"], rpcUrl: "http://127.0.0.1:8545",
+        });
+        expect(r.ok, r.ok ? "" : r.errors.join("; ")).toBe(true);
+    });
+
+    it("names each key the record does not hold as an address", () => {
+        const record = fullRecord();
+        delete record.keyRegistry;
+        record.batchVerifier = "";
+        const calls = policyCallsFromRecord(record, TOKEN);
+        expect(calls.missing).toEqual(["keyRegistry", "batchVerifier"]);
+        expect(calls.verifyingContracts).toEqual([record.figaroCore]);
+    });
+});
+
+describe("checkPolicyCalls — a published policy against the source and its record", () => {
+    function derivedPolicy(record: Record<string, unknown>) {
+        const calls = policyCallsFromRecord(record, TOKEN);
+        return { verifyingContracts: calls.verifyingContracts, contracts: calls.contracts, token: TOKEN };
+    }
+
+    it("finds nothing in a policy derived from the same source and record", () => {
+        const record = fullRecord();
+        const c = checkPolicyCalls(derivedPolicy(record), record);
+        expect(c.mismatched).toEqual([]);
+        expect(c.notInRecord).toEqual([]);
+        expect(c.unnamed).toEqual([]);
+        expect(c.domains).toEqual([]);
+    });
+
+    it("fails a key the record holds whose selectors differ, naming both sides", () => {
+        const record = fullRecord();
+        const p = derivedPolicy(record);
+        const at = record.attestationCoordinator as Address;
+        p.contracts[at] = ["0x5b14b858" as Hex, sig(`attestAsBuyer(${TUPLE},bytes32,uint8,bytes32,bytes32[],bytes32)`)];
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched).toHaveLength(1);
+        expect(c.mismatched[0]).toMatchObject({ key: "attestationCoordinator", address: at });
+        expect(c.mismatched[0].policyOnly).toEqual(["0x5b14b858"]);
+        expect(c.mismatched[0].sourceOnly).toEqual(["attestationCoordinator.attestAsSeller"]);
+    });
+
+    it("fails a key the source names whose address the policy does not grant", () => {
+        const record = fullRecord();
+        const p = derivedPolicy(record);
+        delete p.contracts[record.membersRegistry as Address];
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched.map((m) => m.key)).toEqual(["membersRegistry"]);
+    });
+
+    it("reports, never fails, a key the record does not hold", () => {
+        const record = fullRecord();
+        const p = derivedPolicy(record);
+        delete p.contracts[record.keyRegistry as Address];
+        delete record.keyRegistry;
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched).toEqual([]);
+        expect(c.notInRecord).toEqual(["keyRegistry"]);
+    });
+
+    it("reports a granted contract whose record key the source does not name", () => {
+        const record = { ...fullRecord(), clauseRegistry: A(0xc1) };
+        const p = derivedPolicy(record);
+        p.contracts[A(0xc1)] = ["0x48cf704a" as Hex];
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched).toEqual([]);
+        expect(c.unnamed).toEqual([{ key: "clauseRegistry", address: A(0xc1), selectors: ["0x48cf704a"] }]);
+    });
+
+    it("fails a granted address that is no address of the record", () => {
+        const record = fullRecord();
+        const p = derivedPolicy(record);
+        p.contracts[A(0xdead)] = ["0x12345678" as Hex];
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched).toEqual([{ key: null, address: A(0xdead), policyOnly: ["0x12345678"], sourceOnly: [] }]);
+    });
+
+    it("fails a verifying contract set that differs from the source's", () => {
+        const record = fullRecord();
+        const p = derivedPolicy(record);
+        p.verifyingContracts = [record.figaroCore as Address];
+        const c = checkPolicyCalls(p, record);
+        expect(c.domains).toEqual(["batchVerifier"]);
+    });
+});

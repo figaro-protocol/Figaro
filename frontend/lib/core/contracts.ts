@@ -54,8 +54,8 @@ export function getAttestationCoordinator(): `0x${string}` | null {
     return isValidAddress(a) ? a : null;
 }
 
-/** The variables the build's own deployment record lacks for the Core and the four
- *  registries. Empty on a page that shows a published deployment record, or names an
+/** The variables the build's own deployment record lacks for the Core, the list of
+ *  keys and the members registry. Empty on a page that shows a published deployment record, or names an
  *  unlisted deployment: neither reads the build's variables. */
 export function getMissingContractEnv(): string[] {
     return pageDeployment.kind === "build" ? missingBuildRecordVariables() : [];

@@ -5,6 +5,7 @@
         "seeder": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
         "dao": { "record": "daoTreasury" }
     },
+    "fingerprintAbsent": ["swapQuoter"],
     "batchVerifier": {
         "programVKey": { "guest": "0xe14b43dabfe8ce719bfb7a9177cb30f6353e144ac96b0efe165c56fe892eb8aa" },
         "verifier": { "code": "MockSP1Verifier" }
