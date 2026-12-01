@@ -17,7 +17,8 @@
  * data), and viem's own decoder turns them into the rows the event cache
  * returns; the real event cache runs. The counter's views answer from the same
  * logs: the last `UsageRecorded` of a process design in a period carries its
- * `c`, `d` and score after that count.
+ * tally after that count. The minter's views answer by its rule: period 0
+ * counted use, so it releases a thirty-second of the reserve, shared by tally.
  *
  * Only process designs earn: the designer registered two in the process
  * registry, one used on both paths and one only in a batch.
@@ -201,6 +202,8 @@ function totalTallyIn(period: number): bigint {
 
 /** The process design used on both paths counts 2, the batch-only one 1. */
 const ALL_COUNTS = 2n + 1n;
+/** A thirty-second of the 600M-florin reserve: 18,750,000 florins. */
+const RELEASE_0 = (6n * 10n ** 26n) / 32n;
 
 beforeEach(() => {
     A.client = {
@@ -219,11 +222,14 @@ beforeEach(() => {
                 case "divisor": return 32n;
                 case "released": return 0n;
                 case "finalizedThrough": return 0n;
-                case "allocation": return [1_000_000n, totalTallyIn(Number(args?.[0]))];
+                // Nothing released yet: a period with counted use is allocated a
+                // thirty-second of the whole reserve.
+                case "allocation": return [totalTallyIn(Number(args?.[0])) > 0n ? RELEASE_0 : 0n, totalTallyIn(Number(args?.[0]))];
                 case "periodEnd": return (BigInt(args?.[0] as number) + 1n) * 100n;
                 case "minted": return 0n;
                 case "periodClosed": return Number(args?.[0]) === 0;
-                case "claimable": return 0n;
+                // This designer holds every count of period 0: all of its allocation.
+                case "claimable": return Number(args?.[0]) === 0 ? (RELEASE_0 * ALL_COUNTS) / totalTallyIn(0) : 0n;
                 case "registered": return true;
                 case "claimed": return false;
                 case "members": return A.membersRegistry;
@@ -249,6 +255,11 @@ describe("the rewards page counts a use of a process design from a batched trade
         expect(byDesign.get(DESIGN_BATCH_ONLY)).toMatchObject({ tally: 1n });
         expect(period.myTally).toBe(ALL_COUNTS);
         expect(period.totalTally).toBe(ALL_COUNTS);
+        // The release, the allocation and the share, by the rule: 18,750,000
+        // florins, all of it this designer's, whose designs hold every count.
+        expect(period.allocation).toBe(18_750_000n * 10n ** 18n);
+        expect(period.released).toEqual({ status: "present", value: 18_750_000n * 10n ** 18n });
+        expect(period.claimable).toBe(18_750_000n * 10n ** 18n);
     });
 
     it("the page shows both process designs, the shared one with two counts", async () => {

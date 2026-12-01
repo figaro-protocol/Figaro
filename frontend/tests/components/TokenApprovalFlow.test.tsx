@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
     isApprovePending: false,
     isApproveConfirming: false,
     isApproveError: false,
+    /** What the component handed the approval hook: the token, the owner and the spender. */
+    approvalArgs: [] as unknown[],
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }, {
@@ -27,7 +29,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 vi.mock("@/hooks/useTokenApproval", () => ({
     __esModule: true,
-    default: () => ({
+    default: (args: unknown) => (mocks.approvalArgs.push(args), {
         allowance: mocks.allowance,
         needsApproval: mocks.needsApproval,
         approve: mocks.approve,
@@ -60,6 +62,7 @@ describe("TokenApprovalFlow", () => {
         mocks.isApprovePending = false;
         mocks.isApproveConfirming = false;
         mocks.isApproveError = false;
+        mocks.approvalArgs = [];
     });
 
     it("calls onApprovalComplete when allowance already covers the bond", async () => {
@@ -106,6 +109,13 @@ describe("TokenApprovalFlow", () => {
 
         await waitFor(() => {
             expect(mocks.approve).toHaveBeenCalledWith(100n);
+        });
+        // The allowance is raised from the connected wallet, for the token of
+        // the bond, to the contract that pulls it, and to no other.
+        expect(mocks.approvalArgs.at(-1)).toEqual({
+            tokenAddress: "0x2222222222222222222222222222222222222222",
+            owner: "0x1234567890123456789012345678901234567890",
+            spender: "0x1111111111111111111111111111111111111111",
         });
     });
 

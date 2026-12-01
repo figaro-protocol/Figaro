@@ -32,7 +32,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -159,16 +159,24 @@ function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
 }
 
 function committedAt(emitter: string) {
-    return decoded(orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, checkoutHash: CHECKOUT }));
+    return decoded(orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 300n, checkoutHash: CHECKOUT }));
+}
+
+/** A second order of the process, after the first: a payment of 200, so a
+ *  running total of 500, which differs from its payment. */
+const ORDER_2 = word(0x0bd2);
+const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
+function secondCommittedAt(emitter: string) {
+    return decoded(orderCommittedLog({ address: emitter, blockNumber: 5n, orderHash: ORDER_2, processId: PROCESS, buyer: BUYER, seller: SELLER_2, payment: 200n, runningTotal: 500n, checkoutHash: CHECKOUT }));
 }
 
 /** Renders the page for `wallet` over an open order `emitter` emitted, and waits for the read. */
-async function openOrderAs(wallet: `0x${string}`, emitter: string) {
+async function openOrderAs(wallet: `0x${string}`, emitter: string, withSecondOrder = false) {
     account.address = wallet;
-    emits(emitter, { OrderCommitted: [committedAt(emitter)] });
+    emits(emitter, { OrderCommitted: withSecondOrder ? [committedAt(emitter), secondCommittedAt(emitter)] : [committedAt(emitter)] });
     render(<OrderTimelineView processId={PROCESS} />);
-    const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
-    expect(pill.textContent).toBe("Active");
+    const pills = await screen.findAllByTestId("order-status-pill", {}, { timeout: 5000 });
+    expect(pills.map((p) => p.textContent)).toEqual(["Active"]);
 }
 
 /** The kinds of operation the relay was sent, in order. */
@@ -206,11 +214,15 @@ afterEach(() => {
 
 describe("/orders/view on the batch path (useRelayActions), with a relay that passes the check", () => {
     it("the buyer resolves: signed for the verifier, sent to the relay, nothing written to the chain", async () => {
-        await openOrderAs(BUYER, VERIFIER);
+        await openOrderAs(BUYER, VERIFIER, true);
         await screen.findByTestId("order-relay-in-use");
         fireEvent.click(await screen.findByTestId("capability-execute-resolve-process"));
         await waitFor(() => expect(submittedKinds()).toEqual(["Resolve"]));
         expect(signedFor()).toEqual([{ verifyingContract: VERIFIER, primaryType: "ResolveProcess" }]);
+        // The buyer authorizes the resolve of this process at its running
+        // total, the last order's (300 + 200), and nothing else.
+        const signedMessage = ((signTypedDataMock.mock.calls[0] as unknown[])[0] as { message: Record<string, unknown> }).message;
+        expect(signedMessage).toEqual({ processId: PROCESS, runningTotal: 500n });
         expect(resolveDirectMock).not.toHaveBeenCalled();
         expect(writeContractMock).not.toHaveBeenCalled();
         const receipt = await screen.findByTestId("order-relay-receipt");
@@ -305,6 +317,16 @@ describe("/orders/view on the batch path, with two relays that pass and none set
     });
 });
 
+describe("/orders/view on the batch path, for a wallet that is neither party", () => {
+    it("offers no resolve and no attestation", async () => {
+        await openOrderAs("0x00000000000000000000000000000000000000e7", VERIFIER);
+        // The buyer's resolve shows once the relay check lands, well within
+        // this wait (the first case of this file); a stranger's never does.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+        expect(document.querySelector('[data-testid^="capability-"]')).toBeNull();
+    });
+});
+
 describe("/orders/view on the batch path, with no relay named anywhere", () => {
     it("offers no act and states the line", async () => {
         window.localStorage.clear();
@@ -327,6 +349,48 @@ describe.each([
         expect(screen.getByTestId("capability-reassert-committed-clauses")).toBeTruthy();
         expect(screen.queryByTestId("order-relay-panel")).toBeNull();
         expect(relaySent).toEqual([]);
+    });
+
+    it("the buyer's resolve hands the Core each order's commitment, field by field", async () => {
+        await openOrderAs(BUYER, CORE, true);
+        fireEvent.click(await screen.findByTestId("capability-execute-resolve-process"));
+        await waitFor(() => expect(resolveDirectMock).toHaveBeenCalledTimes(1));
+        const [processId, commitments] = resolveDirectMock.mock.calls[0] as [string, Array<Record<string, unknown>>];
+        expect(processId).toBe(PROCESS);
+        const lowered = commitments.map((c) => ({ ...c, buyer: String(c.buyer).toLowerCase(), seller: String(c.seller).toLowerCase(), token: String(c.token).toLowerCase() }));
+        // The process id as the event carries it (the fixture's id is no
+        // root's digest, so nothing is restored); every other field is the one
+        // the order was committed with, as its `OrderCommitted` event carries it.
+        expect(lowered).toEqual([{
+            processId: PROCESS,
+            buyer: BUYER.toLowerCase(),
+            seller: SELLER,
+            token: "0x00000000000000000000000000000000000000c1",
+            payment: 300n,
+            runningTotal: 300n,
+            checkoutHash: CHECKOUT,
+            salt: 1n,
+            commitDeadline: 2_000_000_000n,
+        }, {
+            processId: PROCESS,
+            buyer: BUYER.toLowerCase(),
+            seller: SELLER_2,
+            token: "0x00000000000000000000000000000000000000c1",
+            payment: 200n,
+            runningTotal: 500n,
+            checkoutHash: CHECKOUT,
+            salt: 1n,
+            commitDeadline: 2_000_000_000n,
+        }]);
+        expect(signTypedDataMock).not.toHaveBeenCalled();
+    });
+
+    it("a connected wallet that is neither party is offered no resolve and no attestation", async () => {
+        await openOrderAs("0x00000000000000000000000000000000000000e7", CORE);
+        // The seller's card shows within this wait (the case below); a
+        // stranger's never does.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+        expect(document.querySelector('[data-testid^="capability-"]')).toBeNull();
     });
 
     it("the seller sees its attestation card, and no relay is read", async () => {

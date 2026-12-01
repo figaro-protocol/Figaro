@@ -10,7 +10,8 @@
  * reason in `missing`, and invents nothing.
  *
  * Proves: the record's timeline and per-order bundles hold the events of both
- * paths once each; each of five missing inputs (an agreement, a clause spec, the
+ * paths once each; each party's members-registry entry says live or withdrawn as
+ * the roster has it; each of five missing inputs (an agreement, a clause spec, the
  * attestation read, the timeline, the token's decimals) reaches `missing`; the
  * process's token comes from the commitment, never from a clause.
  */
@@ -36,7 +37,16 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
+// The members registry as its indexer reads it: both parties registered
+// (`MemberRegistered` rows), and the roster the liveness fold leaves, which
+// holds the seller and not the buyer, who asked to withdraw since.
+vi.mock("@/lib/registries/membersRegistryIndexer", () => ({
+    getAllMemberRegistered: async () => [
+        { member: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller", updated: false, blockNumber: 1, logIndex: 0, transactionHash: `0x${"5a".repeat(32)}` },
+        { member: "0x00000000000000000000000000000000000000b1", metadataURI: "ipfs://buyer", updated: false, blockNumber: 1, logIndex: 1, transactionHash: `0x${"5b".repeat(32)}` },
+    ],
+    getActiveMembers: async () => [{ address: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller" }],
+}));
 vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], projectAllFinancialStatements: () => [] }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
@@ -165,6 +175,15 @@ describe("the evidence file holds the process's events, once each", () => {
         expect(entries(ORDER_C)).toEqual([["batch", REF_C, attestations[1].transactionHash]]);
         expect(data.tokenDecimals).toBe(6);
         expect(data.missing).toEqual([]);
+    });
+
+    it("says the live seller is registered and the buyer who withdrew is not", async () => {
+        const data = await build();
+        for (const bundle of data.perOrderBundles) {
+            expect(bundle.membersRegistry.seller).toMatchObject({ registered: true, metadataURI: "ipfs://seller", auditSignificant: false });
+            expect(bundle.membersRegistry.buyer).toMatchObject({ registered: false, metadataURI: "ipfs://buyer", auditSignificant: true });
+            expect(bundle.membersRegistry.buyer.notice).toMatch(/WITHDRAWN/);
+        }
     });
 });
 

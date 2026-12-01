@@ -24,6 +24,8 @@ const BUYER = "0x00000000000000000000000000000000000000b1";
 const approval = vi.hoisted(() => ({
     covered: false,
     approve: (() => {}) as (amount: bigint) => void,
+    /** What the card handed the approval hook: the token, the owner and the spender. */
+    args: [] as unknown[],
 }));
 const wallet = vi.hoisted(() => ({
     address: "0x00000000000000000000000000000000000000a1",
@@ -46,7 +48,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
 vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useTokenApproval", () => ({
-    default: () => ({
+    default: (args: unknown) => (approval.args.push(args), {
         needsApproval: () => !approval.covered,
         approve: (amount: bigint) => approval.approve(amount),
         isApprovePending: false,
@@ -119,6 +121,13 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
         void beforeBroadcast();
         const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
         expect(approval.approve).toHaveBeenCalledWith(sellerBond);
+        // The allowance is the seller's own, on the order's token, to the
+        // contract of the path the order was signed for: the Core here.
+        expect(approval.args.at(-1)).toEqual({
+            tokenAddress: "0x00000000000000000000000000000000000000c1",
+            owner: SELLER,
+            spender: "0x1111111111111111111111111111111111111111",
+        });
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {

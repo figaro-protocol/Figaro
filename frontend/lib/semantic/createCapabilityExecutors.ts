@@ -29,6 +29,7 @@ import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpec
 import type { UsageWrite } from "@/lib/rewards/useUsageRecorder";
 import { planUsageRecords, type PlannedUsageWrite, type UsagePlanEntry } from "@/lib/semantic/planUsageRecords";
 import type { AttestProvenanceLeafCapabilityAction, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
+import { revertErrorName } from "@/lib/shared/errors";
 
 /** The attestation submitter's argument shape (both parties share it). */
 interface AttestationSubmitArgs {
@@ -79,6 +80,11 @@ export interface CapabilityExecutorDeps {
 
 /** A submission's transaction hash, or undefined where it has none: an act
  *  sent to a relay answers with the relay's receipt, which its caller keeps. */
+/** The counter's refusals of a count that can be made later: a stake not yet
+ *  seasoned, or a seller's member stake that is down for now
+ *  (`src/rewards/UsageCounter.sol`). Any other revert is final. */
+const DEFERRED_COUNT_REVERTS: ReadonlySet<string> = new Set(["SellerNotSeasoned", "ProcessDesignNotSeasoned", "SellerNotStaked"]);
+
 function transactionHashOf(sent: unknown): Hex | undefined {
     return typeof sent === "string" ? (sent as Hex) : undefined;
 }
@@ -161,7 +167,9 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
                 } catch (error) {
                     skipped++;
                     const message = error instanceof Error ? error.message : String(error);
-                    const deferred = /SellerNotSeasoned|ProcessDesignNotSeasoned|SellerNotStaked/.test(message);
+                    // Decided by the decoded revert's name, never by its text:
+                    // the write sequence hands back the translated message.
+                    const deferred = DEFERRED_COUNT_REVERTS.has(revertErrorName(error) ?? "");
                     console.error(`[usage-recording] ${label} on order ${write.orderHash}: ${deferred ? "deferred, not yet countable" : "simulation reverted, not sent"}: ${message}`);
                     continue;
                 }
