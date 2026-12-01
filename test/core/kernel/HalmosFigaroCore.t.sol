@@ -64,20 +64,43 @@ contract HalmosFigaroCore is Test {
     uint256 internal constant HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
     uint256 internal constant SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
 
-    function _sOf(bytes memory sig) internal pure returns (uint256 s) {
-        assembly {
-            s := mload(add(sig, 64))
-        }
+    // The premises are written without a loop: Halmos unrolls a loop to its
+    // `--loop` bound, 2 by default and in `scripts/test-halmos.sh`, and drops
+    // every path that runs past it, so a loop of four checks here would end
+    // every path before the commit.
+
+    /// @dev Premise 1: the two key wallets are none of the contracts or the
+    ///      third wallet.
+    function _assumeDistinctWallets() internal view {
+        vm.assume(buyer != address(core) && seller != address(core));
+        vm.assume(buyer != address(token) && seller != address(token));
+        vm.assume(buyer != address(this) && seller != address(this));
+        vm.assume(buyer != BYSTANDER && seller != BYSTANDER);
     }
 
-    /// @dev The EVM's facts the model leaves open: two key wallets that are
-    ///      none of the contracts or the third wallet, and low-`s` signatures.
-    function _assumeTheEvmsPremises(bytes memory buyerSig, bytes memory sellerSig) internal view {
-        address[4] memory others = [address(core), address(token), address(this), BYSTANDER];
-        for (uint256 i = 0; i < others.length; i++) {
-            vm.assume(buyer != others[i] && seller != others[i]);
-        }
-        vm.assume(_sOf(buyerSig) <= HALF_N && _sOf(sellerSig) <= HALF_N);
+    /// @dev Premise 2: `key`'s signature of `c` under the Core's domain, its
+    ///      `v`, `r` and `s` taken from `vm.sign` itself, with `s` in the low
+    ///      half. Nothing is decoded from signature bytes.
+    function _signLow(CommitmentTypes.Commitment memory c, uint256 key)
+        internal
+        view
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        (v, r, s) = vm.sign(key, SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct()));
+        vm.assume(uint256(s) <= HALF_N);
+    }
+
+    /// @dev Both parties' signatures of `c`, packed `r ‖ s ‖ v`, under both premises.
+    function _signedOnTheEvm(CommitmentTypes.Commitment memory c)
+        internal
+        view
+        returns (bytes memory buyerSig, bytes memory sellerSig)
+    {
+        _assumeDistinctWallets();
+        (uint8 v, bytes32 r, bytes32 s) = _signLow(c, BUYER_KEY);
+        buyerSig = abi.encodePacked(r, s, v);
+        (v, r, s) = _signLow(c, SELLER_KEY);
+        sellerSig = abi.encodePacked(r, s, v);
     }
 
     // ── Helpers ───────────────────────────────────────────────────
@@ -85,9 +108,7 @@ contract HalmosFigaroCore is Test {
     /// @dev `_commitRoot` under the EVM's premises.
     function _commitRootOnTheEvm(uint256 payment) internal returns (bytes32 processId) {
         CommitmentTypes.Commitment memory c = _rootOf(payment);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-        _assumeTheEvmsPremises(buyerSig, sellerSig);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
         (processId,) = core.commit(c, buyerSig, sellerSig);
     }
 
@@ -140,7 +161,7 @@ contract HalmosFigaroCore is Test {
     // INITIAL_BALANCE and bonds twice the payment, so a payment up to
     // INITIAL_BALANCE / 2 commits; above it the token refuses the pull
     // (`check_aBondAboveTheBalanceIsRefused`). The commit runs under the
-    // EVM's premises (`_assumeTheEvmsPremises`).
+    // EVM's premises (`_assumeDistinctWallets`, `_signLow`).
 
     function check_tokenConservation_afterCommit(uint256 payment) public {
         vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
@@ -174,9 +195,7 @@ contract HalmosFigaroCore is Test {
     function check_reach_aCommitSucceeds(uint256 payment) public {
         vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
         CommitmentTypes.Commitment memory c = _rootOf(payment);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-        _assumeTheEvmsPremises(buyerSig, sellerSig);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
 
         (bool ok, bytes memory ret) = address(core).call(abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
         assert(ok);
@@ -193,12 +212,13 @@ contract HalmosFigaroCore is Test {
     function check_aHighSSignatureIsRefused(uint256 payment) public {
         vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
         CommitmentTypes.Commitment memory c = _rootOf(payment);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-        _assumeTheEvmsPremises(buyerSig, sellerSig);
+        _assumeDistinctWallets();
+        (uint8 v, bytes32 r, bytes32 s) = _signLow(c, BUYER_KEY);
+        (uint8 sv, bytes32 sr, bytes32 ss) = _signLow(c, SELLER_KEY);
+        bytes memory sellerSig = abi.encodePacked(sr, ss, sv);
 
-        uint256 highS = SECP256K1_N - _sOf(buyerSig);
-        bytes memory high = abi.encodePacked(_rOf(buyerSig), bytes32(highS), uint8(buyerSig[64]) ^ 1);
+        uint256 highS = SECP256K1_N - uint256(s);
+        bytes memory high = abi.encodePacked(r, bytes32(highS), v ^ 1);
         uint256 coreBefore = token.balanceOf(address(core));
 
         (bool ok, bytes memory reason) = address(core).call(abi.encodeCall(core.commit, (c, high, sellerSig)));
@@ -209,12 +229,6 @@ contract HalmosFigaroCore is Test {
         assert(token.balanceOf(address(core)) == coreBefore);
     }
 
-    function _rOf(bytes memory sig) internal pure returns (bytes32 r) {
-        assembly {
-            r := mload(add(sig, 32))
-        }
-    }
-
     // A bond above a party's balance is refused by the token, and the commit
     // with it: a payment above INITIAL_BALANCE / 2 never commits, and the
     // Core's balance does not move.
@@ -222,9 +236,7 @@ contract HalmosFigaroCore is Test {
     function check_aBondAboveTheBalanceIsRefused(uint256 payment) public {
         vm.assume(payment > INITIAL_BALANCE / 2 && payment <= type(uint256).max / 4);
         CommitmentTypes.Commitment memory c = _rootOf(payment);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-        _assumeTheEvmsPremises(buyerSig, sellerSig);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
         uint256 coreBefore = token.balanceOf(address(core));
 
         (bool ok,) = address(core).call(abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
