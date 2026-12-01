@@ -93,10 +93,22 @@ coordinator and the token mints) and reads every immutable and genesis parameter
 contracts: the reserve (equal to the florin's cap on the minter), the divisor, the period length and the seasoning against one schedule stated in the test, the address each
 deployer nonce yields, and each contract's code against a redeploy with the stated arguments.
 `ReentrancyAdversarialTest` hands the protocol a `MockReentrantToken` that
-re-enters mid-transfer and asserts the `nonReentrant` guard fires (nested call
-reverts) while the outer resolution completes exactly once — across
-`FigaroCore.commit`, `FigaroCore.resolveProcess`, and
-`FigaroBatchVerifier.settleBatch`.
+calls back mid-transfer, across `FigaroCore.commit`, `FigaroCore.resolveProcess`
+and `FigaroBatchVerifier.settleBatch`; `WitnessSwapAndCommitCoordinatorTest`
+does the same for `swapAndCommit`. Each test first sends the armed call from the
+token outside any transfer, under a state snapshot, and asserts that it
+succeeds: a second root order both parties signed for `commit`, the same
+`resolveProcess` sent as the buyer through code at the buyer's address, the
+same `settleBatch`, the same `swapAndCommit`. It then asserts that the same call
+from inside the transfer reverted with exactly
+`ReentrancyGuardReentrantCall()`, the token keeping the whole revert data, and
+that the outer call completed exactly once. With the guard removed from the one
+function, each test fails. `KeyWithdrawalReentrancyTest` and
+`MemberWithdrawalReentrancyTest` hold the two registries' stake withdrawals,
+which carry no guard: the inner call is the outer call's own bytes from the same
+sender, and it reverts with exactly `AlreadyWithdrawn()` or `NothingPending()`,
+since the state is written before the transfer; moving that write after the
+transfer fails them.
 
 `FigaroBatchVerifierTest` covers the batch verifier: the happy path
 with value legs, a clause key nobody registered attested through a batch

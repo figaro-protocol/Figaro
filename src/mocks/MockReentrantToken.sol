@@ -7,32 +7,32 @@ import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 /// @notice TEST-ONLY. A malicious token that attempts to re-enter a chosen
 ///         contract during `transfer`/`transferFrom`, the classic hook a
 ///         fee-on-transfer or ERC-777-style token gives an attacker. It exists
-///         to prove FigaroCore's (and the batch verifier's) `nonReentrant`
-///         guard actually holds under an adversarial denomination token — the
-///         guard is load-bearing and was otherwise untested against a live
-///         re-entry attempt.
+///         to prove that a contract's `nonReentrant` guard is what refuses a
+///         call made from inside a token movement.
 ///
 ///         Arm it with `arm(target, data)`: the target contract and the exact
-///         calldata to replay (a `commit`, a `resolveProcess`, or a `settleBatch`). On the
-///         next token movement the token calls back into the target; a working
-///         ReentrancyGuard makes that inner call revert, and this token
-///         surfaces the revert so the test can assert the guard fired
-///         (`ReentryObserved` / `ReentryBlocked`).
+///         calldata to send (a `commit`, a `resolveProcess`, a `settleBatch`,
+///         a `swapAndCommit`, or a call through a wallet's code). On the next
+///         token movement the token calls the target and keeps whether the
+///         inner call reverted and its whole revert data. A revert alone
+///         proves nothing about a guard: a wrong argument, a missing approval
+///         or an unknown process reverts too. So a test asserts the revert data
+///         is the guard's own error, and calls `replay` first to show that the
+///         same call, with the same bytes and from the same caller, succeeds
+///         outside any token movement.
 contract MockReentrantToken is ERC20 {
     /// @dev Which transfer hook re-enters, and with what calldata.
     address public reentryTarget;
     bytes public reentryCalldata;
     bool public armed;
 
-    /// @notice Set true iff a re-entry attempt was made AND the inner call
-    ///         reverted (i.e. the guard blocked it). Read by tests.
-    bool public reentryBlocked;
-    /// @dev The first four bytes of the nested call's revert data: the test asserts the guard's own
-    ///      error, since any other revert (an order already committed, a failed pull) would also
-    ///      read as "blocked" and prove nothing about the guard.
-    bytes4 public reentryRevertSelector;
     /// @notice Set true iff a re-entry attempt was made at all.
     bool public reentryAttempted;
+    /// @notice Set true iff the re-entry attempt reverted, for any reason.
+    bool public reentryReverted;
+    /// @notice The inner call's whole revert data. A test compares it with the
+    ///         guard's encoded error, so a revert for any other cause fails it.
+    bytes public reentryRevertData;
 
     constructor() ERC20("Reentrant", "REENT") {}
 
@@ -47,26 +47,34 @@ contract MockReentrantToken is ERC20 {
         reentryTarget = target;
         reentryCalldata = data;
         armed = true;
-        reentryBlocked = false;
         reentryAttempted = false;
-        reentryRevertSelector = bytes4(0);
+        reentryReverted = false;
+        reentryRevertData = "";
+    }
+
+    /// @notice The control: send the armed call now, from this token, outside
+    ///         any token movement, and return what it returned. The token stays
+    ///         disarmed while the call runs, so a token movement inside it does
+    ///         not re-enter, and is re-armed afterwards. A test runs it under a
+    ///         state snapshot and reverts to the snapshot after.
+    function replay() external returns (bool ok, bytes memory ret) {
+        bool wasArmed = armed;
+        armed = false;
+        (ok, ret) = reentryTarget.call(reentryCalldata);
+        armed = wasArmed;
     }
 
     /// @dev The re-entry hook. Fires once, on the first token movement after
     ///      arming. Catches the inner revert so the OUTER call can still
-    ///      complete — the test asserts on `reentryBlocked`, mirroring how a
-    ///      real attacker's token would swallow the guard revert to avoid
-    ///      bricking its own transfer.
+    ///      complete, mirroring how a real attacker's token would swallow the
+    ///      revert to avoid bricking its own transfer.
     function _attemptReentry() internal {
         if (!armed) return;
         armed = false; // single-shot: the inner call must not re-arm
         reentryAttempted = true;
         (bool ok, bytes memory ret) = reentryTarget.call(reentryCalldata);
-        if (!ok && ret.length >= 4) reentryRevertSelector = bytes4(ret);
-        // ok == false means the guard (or any other check) rejected the
-        // nested call — the property we want. A malicious token would ignore
-        // this and let its own transfer succeed; so do we.
-        reentryBlocked = !ok;
+        reentryReverted = !ok;
+        if (!ok) reentryRevertData = ret;
     }
 
     function transfer(address to, uint256 value) public override returns (bool) {

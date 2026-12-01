@@ -698,9 +698,11 @@ deploy script wires and under which environment variable.
   a validation that runs out of gas leaves the verifier more than the 1/64 a
   call starved in its own frame leaves (`FigaroBatchVerifierTest`'s
   starvation probe through a delegating wallet). Foundry tests only.
-- `MockReentrantToken.sol` — a malicious ERC-20 that re-enters on transfer;
-  proves the `nonReentrant` guards on `commit`, `resolveProcess`, and
-  `settleBatch` fire under a live attempt. Foundry tests only.
+- `MockReentrantToken.sol` — a malicious ERC-20 that re-enters on transfer
+  and keeps the inner call's whole revert data, with `replay` to send the
+  same call outside any transfer as the control; proves the `nonReentrant`
+  guards on `commit`, `resolveProcess`, `settleBatch` and `swapAndCommit`
+  are what refuse a live attempt. Foundry tests only.
 - `src/echidna/EchidnaFuzzer.sol`, `EchidnaFlorinToken.sol`, `EchidnaToken.sol`
   — the Echidna property targets.
 
