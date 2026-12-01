@@ -66,7 +66,7 @@ const ANVIL_MNEMONIC = 'test test test test test test test test test test test j
 //    identity (processDesignHash → asm-<hash> slug) is unique. The test leaves its
 //    state on-chain (no revert — devnet is a mainnet rehearsal), so a FIXED
 //    id/content would collide with a prior run's first-write-wins registration
-//    on every re-run and every Playwright retry (registerProcess reverts:
+//    on every re-run and every Playwright retry (KeyRegistry.register reverts:
 //    composition already anchored). ──
 const NOVEL_FIRST_STAGE_LABEL = 'Probe opened';
 

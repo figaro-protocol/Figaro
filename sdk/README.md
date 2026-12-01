@@ -1948,14 +1948,31 @@ const account = socketSignerAccount({ socketPath: `${os.homedir()}/.figaro-signe
 const walletClient = createWalletClient({ account, chain, transport: http(rpcUrl) });
 ```
 
-A reference policy for the live public deployment ships at
-`deployments/signer-policy.11155111.json`, generated from the deployment record and the SDK ABIs — addresses and selectors are derived, never
-hand-typed. A local run derives its own from that run's deployment record — the
-same selectors paired by record key, that run's addresses, token, chain id, RPC,
-and egress (`sdk/scripts/signer-policy-from-record.mjs`):
+Which functions an operated wallet may call is stated once, in the SDK, by
+the deployment record's key and the function name: `OPERATED_CALLS` (commit and
+close on `figaroCore`; attest as seller or buyer on `attestationCoordinator`;
+`swapAndCommit` on `witnessSwapAndCommitCoordinator`; register a key and take
+its stake back on `keyRegistry`; register, update, request withdrawal and
+withdraw on `membersRegistry`; `settleBatch` on `batchVerifier`) and
+`SIGNING_DOMAINS` (`figaroCore`, `batchVerifier`). Each selector is computed
+from the SDK's ABIs, never typed. A policy is that source paired with one
+deployment record's addresses (`policyCallsFromRecord`), plus the token, the
+chain id, the RPC, the egress and the ceilings, which are the owner's
+(`sdk/scripts/signer-policy-from-record.mjs`):
 
 ```bash
 node sdk/scripts/signer-policy-from-record.mjs .deployments/local.json > .deployments/signer-policy.31337.json
+```
+
+A reference policy for the live public deployment ships at
+`deployments/signer-policy.11155111.json`. It is checked against the same
+source and its deployment record (`checkPolicyCalls`): a record key the
+deployment record holds whose selectors differ fails, and a record key it does
+not hold is reported, since that deployment record changes only when the
+contracts are deployed again:
+
+```bash
+node sdk/scripts/signer-policy-from-record.mjs --check deployments/signer-policy.11155111.json deployments/11155111.json
 ```
 
 The host-shaped half (the sandbox wrapper carrying the policy's

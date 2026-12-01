@@ -22,6 +22,12 @@
 // them, and the Safe standing there must hold them (scripts/safe-treasury.mjs).
 // A file without the key is the devnet's, whose treasury is a mock vault.
 //
+// "fingerprintAbsent" lists the record keys the checkout's deployment
+// fingerprint hashes that this deployment does not hold (the devnet deploys no
+// quoter). Each is reported, and the checkout shows no fingerprint for that
+// deployment; a file without the key requires every such field, so a public
+// network's record that lacks one fails (scripts/check-deployment-fingerprint.mjs).
+//
 // "links" maps "<contract>.<getter>" to a literal address a wired link must
 // read INSTEAD of the record's — a stated divergence, never a skip — or to
 // "absent": the deployed contract predates the getter, so the read must
@@ -31,7 +37,8 @@
 // checkout's HEAD builds what the record's `releaseCommit` builds, when the
 // record names one (scripts/check-release-revision.mjs, cleanliness aside); every
 // record address holds code; every field the checkout's deployment fingerprint
-// hashes is an address in the record (scripts/check-deployment-fingerprint.mjs);
+// hashes that the record holds is an address, and every one it does not hold is
+// named under "fingerprintAbsent" (scripts/check-deployment-fingerprint.mjs);
 // every contract-to-contract link the deploy wires
 // reads back as the record's addresses. With --artifacts <dir> (a build with
 // the deploy's settings: `forge build --via-ir`, at the release commit for
@@ -59,7 +66,7 @@ import { computeClauseKey } from "../sdk/dist/discovery.js";
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/abis.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
-import { fingerprintFieldsNotInRecord } from "./check-deployment-fingerprint.mjs";
+import { fingerprintCheck } from "./check-deployment-fingerprint.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { withUrlHosts } from "./url-host.mjs";
@@ -250,13 +257,21 @@ async function main() {
     if (!artifactsDir) bad("compiled code", "not compared — pass --artifacts <dir> (forge build --via-ir; at the release commit for mainnet)");
 
     // The checkout's deployment fingerprint hashes a set of the record's
-    // address fields; each must stand in the record as an address, or the
-    // documented recipe reproduces another hash (check-deployment-fingerprint.mjs).
+    // address fields. A field the record holds must be an address; a field it
+    // does not hold fails unless the expectations name it under
+    // "fingerprintAbsent", and then the checkout shows no fingerprint for this
+    // deployment (check-deployment-fingerprint.mjs).
     console.log("\nThe fields the checkout's fingerprint hashes");
     const helperSource = fs.readFileSync(path.join(root, "frontend/lib/shared/deploymentFingerprint.ts"), "utf8");
-    const missingFields = fingerprintFieldsNotInRecord(helperSource, record);
-    for (const { field, value } of missingFields) bad(`record.${field}`, `the fingerprint hashes it, and the record holds '${value}', not an address`);
-    if (missingFields.length === 0) ok("every field the fingerprint hashes is an address in the record");
+    const { failures: fingerprintFailures, withheld } = fingerprintCheck(helperSource, record, expected);
+    for (const { field, value } of fingerprintFailures) {
+        bad(`record.${field}`, value === ""
+            ? "the fingerprint hashes it, the record does not hold it, and the expectations do not name it under fingerprintAbsent"
+            : `the fingerprint hashes it, and the record holds '${value}', not an address`);
+    }
+    for (const field of withheld) console.log(`  · record.${field}: not held, as the expectations state (fingerprintAbsent): the checkout shows no fingerprint for this deployment`);
+    if (fingerprintFailures.length === 0 && withheld.length === 0) ok("every field the fingerprint hashes is an address in the record");
+    else if (fingerprintFailures.length === 0) ok("every field the fingerprint hashes that the record holds is an address");
 
     console.log("\nThe links the deploy wires");
     const links = [

@@ -3,12 +3,26 @@
 //
 // The checkout's deployment fingerprint (frontend/lib/shared/deploymentFingerprint.ts)
 // hashes the record's address fields listed between its `fingerprint-fields`
-// markers. A deployment record is a fact about the chain: every one of those
-// fields must stand in it as a 40-hex address, or a reader following the
-// documented recipe (docs-site/site/protocol/contracts.mdx) extracts nothing for
-// it and reproduces another hash. This is checked against a deployment, where
-// the record is read; the commit-time guard (scripts/lint-deployment-fingerprint.sh)
-// holds only that the helper and the recipe name the same fields.
+// markers. When the record the page reads lacks any of them, the checkout shows
+// no fingerprint at all (its `canonicalSerialization` returns null), since a hash
+// over a partial set would match no record a reader can extract from.
+//
+// So the rule has two halves:
+//   - a field the record HOLDS must be a 40-hex address, always: a record that
+//     writes something there claims an address, and a reader following the
+//     documented recipe (docs-site/site/protocol/contracts.mdx) would extract it;
+//   - a field the record does NOT hold (absent, or the empty string a deploy
+//     writes for a contract it did not deploy) fails, unless the expectations
+//     file, written before the deployment, names it under "fingerprintAbsent".
+//     A named field is reported: the checkout shows no fingerprint for that
+//     deployment. An expectations file with no such list requires the whole set,
+//     so a public network's record that loses a field fails here.
+// Which deployment may lack a field is said by that deployment's own expectations
+// file, never by a rule about kinds of network. The commit-time guard
+// (scripts/lint-deployment-fingerprint.sh) holds only that the helper and the
+// recipe name the same fields.
+
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /** The record keys the helper hashes, sorted: the quoted names between its
  *  `fingerprint-fields:start` and `fingerprint-fields:end` markers. */
@@ -21,10 +35,31 @@ export function fingerprintFields(helperSource) {
     return fields.sort();
 }
 
-/** Each fingerprinted field the record does not hold as a 40-hex address,
- *  with what the record holds there ("" when nothing). */
-export function fingerprintFieldsNotInRecord(helperSource, record) {
-    return fingerprintFields(helperSource)
-        .map((field) => ({ field, value: typeof record[field] === "string" ? record[field] : "" }))
-        .filter(({ value }) => !/^0x[0-9a-fA-F]{40}$/.test(value));
+/** The fingerprinted fields read against one record and its expectations.
+ *  `failures`: each field held as something other than an address, and each
+ *  field not held that the expectations do not name, with what the record
+ *  holds there ("" when nothing). `withheld`: each field not held that the
+ *  expectations name under "fingerprintAbsent" — the checkout shows no
+ *  fingerprint for this deployment. */
+export function fingerprintCheck(helperSource, record, expected) {
+    const fields = fingerprintFields(helperSource);
+    const named = expected?.fingerprintAbsent ?? [];
+    if (!Array.isArray(named)) throw new Error("expectations: fingerprintAbsent must be a list of record keys");
+    for (const f of named) {
+        if (!fields.includes(f)) throw new Error(`expectations: fingerprintAbsent names ${f}, which the fingerprint does not hash`);
+    }
+    const failures = [];
+    const withheld = [];
+    for (const field of fields) {
+        const raw = record[field];
+        const held = raw !== undefined && raw !== null && raw !== "";
+        if (held) {
+            if (typeof raw !== "string" || !ADDRESS_RE.test(raw)) failures.push({ field, value: String(raw) });
+        } else if (named.includes(field)) {
+            withheld.push(field);
+        } else {
+            failures.push({ field, value: "" });
+        }
+    }
+    return { failures, withheld };
 }

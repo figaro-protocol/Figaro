@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { chainById, chainNamed, deploymentOn, listedDeployments, pathNaming, resolvePageDeployment, searchNaming } from "@/lib/shared/chains";
-import { PUBLISHED_RECORDS, type DeploymentRecord } from "@/lib/shared/deploymentRecords";
+import { PUBLISHED_RECORDS, missingBuildRecordVariables, type DeploymentRecord } from "@/lib/shared/deploymentRecords";
 
 const CORE_A = "0x00000000000000000000000000000000000000Aa" as const;
 const CORE_B = "0x00000000000000000000000000000000000000bB" as const;
@@ -165,5 +165,26 @@ describe("a URL's query naming a deployment", () => {
     it("resolves back to the deployment it names", () => {
         expect(resolve(searchNaming("?slug=asm-1", published[0]))).toEqual({ kind: "published", record: published[0] });
         expect(resolve(searchNaming("", build))).toEqual({ kind: "build", named: true });
+    });
+});
+
+describe("the variables a build's own record needs", () => {
+    const NAMES = ["NEXT_PUBLIC_FIGARO_CORE", "NEXT_PUBLIC_KEY_REGISTRY", "NEXT_PUBLIC_MEMBERS_REGISTRY"];
+    const withEnv = (values: Record<string, string | undefined>, run: () => void) => {
+        const before = Object.fromEntries(NAMES.map((n) => [n, process.env[n]]));
+        for (const n of NAMES) { if (values[n] === undefined) delete process.env[n]; else process.env[n] = values[n]; }
+        try { run(); } finally {
+            for (const n of NAMES) { if (before[n] === undefined) delete process.env[n]; else process.env[n] = before[n]; }
+        }
+    };
+
+    it("are the Core, the list of keys and the members registry, each named when unset", () => {
+        withEnv({}, () => expect(missingBuildRecordVariables()).toEqual(NAMES));
+    });
+
+    it("are none when the three are set, whatever the variables of the registries the list of keys replaced", () => {
+        withEnv({ NEXT_PUBLIC_FIGARO_CORE: CORE_A, NEXT_PUBLIC_KEY_REGISTRY: CORE_B, NEXT_PUBLIC_MEMBERS_REGISTRY: CORE_C }, () => {
+            expect(missingBuildRecordVariables()).toEqual([]);
+        });
     });
 });
