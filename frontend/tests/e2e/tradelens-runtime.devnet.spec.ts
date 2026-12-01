@@ -26,6 +26,13 @@
  *   resolve   buyer dominance — ONE signature resolves all six orders; net
  *             positions asserted per wallet (buyer −8.45, each seller +its
  *             price, the core escrow back to baseline).
+ *   count     the resolve capability sends the counter one write for each
+ *             seller. Before the resolve the spec moves the chain's clock past
+ *             the counter's seasoning time, so the process design and the six
+ *             sellers' member stakes (all made before this spec) have stood
+ *             it; it reads every gate out of band (`usageGates`) and asserts
+ *             that the `UsageRecorded` events name exactly the sellers the
+ *             gates admit — all six — and that `tallyOf` rose by six.
  *   audit     the new clauses' evidence surfaces in the audit bundle.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
@@ -36,11 +43,14 @@ import type { Page } from '@playwright/test';
 import {
     LOCAL_ANVIL,
     RPC_URL,
+    advanceChainClock,
     confirmAgreementPreviews,
+    countedSellers,
     discoverAnchoredAssemblies,
     ladderLabelsOf,
     primeRegisteredClauseSpecs,
     readLocalDeploymentConfig,
+    usageGates,
     waitForConnected,
     acceptOrderAs,
 } from './devnet-helpers';
@@ -275,6 +285,28 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         await witnessInput(C.proximity, 'band-zone-wifi').check();
         await executeWitness(C.proximity, "the inland carrier's hand-off witness");
 
+        // ── SEASONING, before the resolve: move the chain's clock past the
+        //    counter's seasoning time, then read every gate out of band. The
+        //    design and the six stakes were made before this spec, so each
+        //    seller must count when the page records the uses. ──
+        const usageCounter = config.usageCounter as Hex;
+        expect(usageCounter, 'UsageCounter address is deployed + recorded').toBeTruthy();
+        const adopted = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug);
+        expect(adopted?.processDesignHash, 'the adopted process design re-discovers from chain').toBeTruthy();
+        const design = adopted!.processDesignHash! as Hex;
+        const seasoning = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' });
+        await advanceChainClock(BigInt(seasoning) + 5n);
+        const sellerAddresses = COMMIT_ORDER.map((c) => c.who.address as Hex);
+        const gates = await usageGates(usageCounter, design, processId!, sellerAddresses);
+        const expectedCounted = countedSellers(gates);
+        expect(expectedCounted, `every seller passes the counter's gates once seasoned (gates: ${JSON.stringify(Object.fromEntries(gates))})`)
+            .toEqual(sellerAddresses.map((a) => a.toLowerCase()).sort());
+        const period = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' });
+        const tallyOf = () => publicClient.readContract({
+            address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period],
+        });
+        const tallyBefore = await tallyOf();
+
         // ── RESOLVE: buyer dominance — one signature resolves six orders. ──
         const resolvedBefore = (await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
@@ -303,10 +335,6 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         //    through its provenance leaf, set by the checkout walk. Each seller
         //    is one count of that process design. Verified out of band from the
         //    chain, never from the UI. ──
-        const usageCounter = config.usageCounter as Hex;
-        expect(usageCounter, 'UsageCounter address is deployed + recorded').toBeTruthy();
-        const adopted = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug);
-        expect(adopted?.processDesignHash, 'the adopted process design re-discovers from chain').toBeTruthy();
         const attributedEvents = () => publicClient.getContractEvents({
             address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed',
             args: { processId }, fromBlock: 0n,
@@ -317,10 +345,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
 
         // ── NO USAGE WRITE SENT THAT WAS SURE TO REVERT, OR THAT DID
         //    NOTHING: each write is simulated before it is sent. Read out of
-        //    band: every transaction the buyer sent to the UsageCounter from
-        //    the resolve block on succeeded and left a counter event — the
-        //    attribution, a seller's count, or both. A seller whose member
-        //    stake has not stood the seasoning time is deferred, never sent. ──
+        //    band: the buyer sent one write for each seller, each succeeded
+        //    and left a counter event. ──
         await expect.poll(() => usageSummary, {
             timeout: 180000, message: 'the resolve capability finishes its usage writes',
         }).toBeTruthy();
@@ -340,7 +366,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
                 }
             }
         }
-        expect(buyerUsageTxs.length, 'the buyer sent at least the first order\'s write').toBeGreaterThan(0);
+        expect(buyerUsageTxs.length, 'the buyer sent one usage write for each seller').toBe(expectedCounted.length);
         for (const hash of buyerUsageTxs) {
             const receipt = await publicClient.getTransactionReceipt({ hash });
             expect(receipt.status, `the buyer's usage write ${hash} succeeded`).toBe('success');
@@ -350,10 +376,11 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const counted = await publicClient.getContractEvents({
             address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', args: { processId }, fromBlock: 0n,
         });
-        const sellers = counted.map((e) => (e.args.seller as string).toLowerCase());
-        expect(new Set(sellers).size, 'each seller of the process is counted at most once').toBe(sellers.length);
-        expect(counted.every((e) => (e.args.processDesignHash as string).toLowerCase() === adopted!.processDesignHash!.toLowerCase()),
-            'every count is under the adopted process design').toBe(true);
+        expect(counted.map((e) => (e.args.seller as string).toLowerCase()).sort(), 'the counter counts exactly the sellers its gates admit, once each')
+            .toEqual(expectedCounted);
+        expect(counted.every((e) => (e.args.processDesignHash as string).toLowerCase() === design.toLowerCase() && e.args.period === period),
+            'every count is under the adopted process design, in the open period').toBe(true);
+        expect((await tallyOf()) - tallyBefore, 'the design\'s tally rose by the number of sellers counted').toBe(BigInt(expectedCounted.length));
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──

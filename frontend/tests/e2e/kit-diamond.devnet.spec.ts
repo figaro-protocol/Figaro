@@ -84,7 +84,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { anchorAgreement, calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import type { Page } from '@playwright/test';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
@@ -405,6 +405,8 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             clauses: { clause: string; data: Record<string, unknown> }[];
             follows?: string[];
         };
+        expect(anchorAgreement(dAgreement, dEvent.args.checkoutHash as Hex), "the leaf's pinned agreement rehashes to the checkoutHash its commit event carries")
+            .not.toBeNull();
         // The edges are the agreement format's topology leaf, never a clause.
         const parents = (dAgreement.follows ?? []).map((h) => h.toLowerCase());
         expect(parents, 'the leaf commits exactly TWO parents').toHaveLength(2);

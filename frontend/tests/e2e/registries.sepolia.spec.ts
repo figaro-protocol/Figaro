@@ -6,6 +6,12 @@
  * registry explorer to it: exactly those rows, and every row's pinned content
  * RESOLVED through the site's gateway chain (a name, an article, a profile —
  * never an identity standing in for content the gateway has not served).
+ * The explorer renders a row only once its content has resolved
+ * (`components/registries/RegistryExplorer.tsx`: a clause without its spec,
+ * an agreement without its document, a process design that did not hydrate
+ * and a member without a profile are skipped), so a row set equal to the
+ * chain's is a set of resolved rows; `registry-loading` gone says the
+ * registry read has finished.
  * Runs against Sepolia with E2E_CHAIN=sepolia (the sepolia project) and
  * against the devnet without it (the same spec, the local node), so the
  * check itself is rehearsed before it is trusted on the public network. The
@@ -72,8 +78,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const clauseRows = page.locator('li[id^="clause-"]');
         await expect.poll(async () => (await clauseRows.evaluateAll((els) => els.map((e) => e.id.replace(/^clause-/, '').toLowerCase()))).sort(), { timeout: 60_000 })
             .toEqual([...clauseKeys].sort());
-        await expect(page.getByTestId('content-resolving')).toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
-        await expect(page.getByTestId('content-unavailable')).toHaveCount(0);
+        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
         const headings = await page.getByRole('heading', { level: 3 }).allTextContents();
         for (const h of headings) expect(h, 'a heading is an article, not a content state').not.toMatch(/content (not served|unavailable)/);
         await expect(page.getByTestId('registry-count')).toContainText(`${clauseKeys.size} of ${clauseKeys.size} clauses`);
@@ -95,7 +100,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const agreementRows = page.locator('li[data-testid^="agreement-row-"]');
         await expect.poll(async () => (await agreementRows.evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace(/^agreement-row-/, '')))).sort(), { timeout: 60_000 })
             .toEqual([...agreementHashes].sort());
-        await expect(page.getByTestId('content-resolving')).toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
         for (const [key, registeredBy] of agreementBindings) {
             const row = page.getByTestId(`agreement-row-${key}`);
             await expect(row.getByTestId(`agreement-hash-${key}`)).toHaveText(new RegExp(key, 'i'));
@@ -108,7 +113,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const assemblyRows = page.locator('li[id^="assembly-"]');
         await expect.poll(async () => (await assemblyRows.evaluateAll((els) => els.map((e) => e.id.replace(/^assembly-/, '')))).sort(), { timeout: 60_000 })
             .toEqual([...slugs].sort());
-        await expect(page.getByTestId('content-resolving')).toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
         for (const slug of slugs) {
             if (withdrawnSlugs.has(slug)) continue; // withdrawn: the row stands, its assembly is not held to resolve
             const name = (await page.getByTestId(`assembly-view-${slug}`).textContent())?.trim();
@@ -125,6 +130,6 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const memberRows = page.locator('li[data-testid^="member-row-"]');
         await expect.poll(async () => (await memberRows.evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace(/^member-row-/, '')))).sort(), { timeout: 60_000 })
             .toEqual([...liveMembers].sort());
-        await expect(page.getByTestId('content-resolving')).toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
     });
 });

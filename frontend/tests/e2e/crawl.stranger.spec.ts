@@ -35,7 +35,7 @@
  *     to one, and visits each with a subject as well. A process id is the
  *     newest one the chain's `OrderCommitted` logs name, and that visit must
  *     show the subject's heading and content; with no process on the chain
- *     that visit is not made and is reported as skipped. A wallet or a slug
+ *     that visit cannot be made and the crawl fails. A wallet or a slug
  *     is a fixture the network need not hold, and that visit is not judged
  *     by its content: a subject the network does not hold is absence, never
  *     a blank page. `/evidence-display` reads its subject
@@ -546,8 +546,8 @@ test.describe('The stranger: the blind visitor', () => {
          * its query, read from its source by `subjectPages`) is visited bare,
          * where it must say that its address names none, and with the subject
          * its validator's source gives (a process id from the chain, a fixture
-         * wallet or slug); with no subject the second visit is not made and is
-         * reported as skipped.
+         * wallet or slug); with no subject the second visit is not made, and
+         * the crawl fails on it.
          */
         const visitKeysOf = (key: string): string[] => {
             const route = pathOfVisit(key);
@@ -633,14 +633,11 @@ test.describe('The stranger: the blind visitor', () => {
                 const results = await Promise.all(batch.map((key, j) => workers[j].visit(key, rulesFor(key))));
                 batch.forEach((key, j) => ingest(key, results[j]));
             }
-            // A parameter page with no subject was visited bare only: its
-            // visit with a subject is reported as skipped, with its reason,
-            // and never counted a pass.
-            if (subjects.skipped.size > 0) {
-                const skipped = [...subjects.skipped].map(([route, reason]) => `${route}: ${reason}`);
-                for (const line of skipped) console.log(`[skipped] ${line}`);
-                test.info().annotations.push({ type: 'parameter pages skipped: no subject to visit them with', description: skipped.join('; ') });
-            }
+            // A parameter page with no subject was visited bare only, and that
+            // fails the crawl: a missing prerequisite never passes. Every lane
+            // that runs the crawl runs it after a spec that commits a process.
+            const skipped = [...subjects.skipped].map(([route, reason]) => `${route}: ${reason}`);
+            expect(skipped, 'every parameter page is visited with a subject: the chain the crawl reads holds a committed process').toEqual([]);
             // The reachability bar, by the repo's own seams (spec header §2):
             // aliases and wallet-scope runtime surfaces are reported, never
             // failed; a marketing-tier route nothing links is a failure.
