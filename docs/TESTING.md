@@ -20,6 +20,16 @@ under `npm run test:chain`, failing without their Anvil or relay binary
 (§ "Rust — the proof apparatus"); the `devnet-relay` Playwright project fails
 without the relay binary (§ Playwright).
 
+**Every test file runs somewhere.** Each `*.test.*` and `*.spec.*` file under
+`sdk/` and `frontend/` is selected by a Vitest or Playwright run that some
+workflow starts, or it is named with its reason in
+`scripts/test-selection.allowlist`. `scripts/check-every-test-selected.sh` asks
+the runners themselves (`playwright test --list`, `vitest list --filesOnly`)
+with each workflow run's own arguments. The `test-selection` job of
+`guards-ci` runs it on every pull request and every push to `main` and
+`develop`, with no paths filter. Foundry and cargo compile every test in the
+tree, so no file there falls out of a run.
+
 ## Foundry (`test/`)
 
 The test tree mirrors `src/` (`test/core/{kernel,attestation,verifier}/`, `test/registries/`, `test/rewards/`, `test/composability/`,
@@ -933,11 +943,8 @@ select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
   `FIGARO_ALLOW_TEST_HELPERS=1`), so the crawl reports each paper's PDF link
   as an annotation, unchecked; the production build makes them, and
   `npm run check:paper-pdfs` checks a real build.
-- **`smoke`** — MAINTAINER-MANUAL smokes over real external transports the devnet
-  suite runs over its mock bus by default (the XMTP hosted `dev` network); never
-  part of any suite run — explicitly `npx playwright test --project=smoke`;
-  pass/fail is a maintainer observation, not a CI gate. The devnet sessions
-  cross a real XMTP broker when the build's `.env.local` carries
+- **A real XMTP broker, in the `devnet` project.** The devnet suite runs its
+  sessions over a mock bus by default. They cross a real XMTP broker when the build's `.env.local` carries
   `NEXT_PUBLIC_E2E_HANDOFF_CHANNEL=xmtp`, `NEXT_PUBLIC_XMTP_ENV=local`,
   `NEXT_PUBLIC_XMTP_API_URL` (the broker's node) and
   `NEXT_PUBLIC_XMTP_GATEWAY_HOST` (its gateway): `lib/data/handoff/channel.ts`

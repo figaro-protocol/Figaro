@@ -267,7 +267,7 @@ NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL=
 # NEXT_PUBLIC_XMTP_GATEWAY_HOST (its gateway); a deploy build refuses it, and
 # `dev` or `production` refuse either URL. NEXT_PUBLIC_E2E_HANDOFF_CHANNEL=xmtp
 # moves the e2e devnet sessions off the mock bus onto that broker
-# (docs/TESTING.md, the `smoke` project). Anything else is refused at first
+# (docs/TESTING.md, a real XMTP broker in the `devnet` project). Anything else is refused at first
 # use. The dev-only installation housekeeping runs only on `dev`.
 NEXT_PUBLIC_XMTP_ENV=
 ```

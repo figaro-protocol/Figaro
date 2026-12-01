@@ -4,6 +4,11 @@ name: Dependency Audit CI
 # ones and the prover workspace's Cargo.lock. (The maintainers' whole-tree guard
 # battery and semantic gate run pre-commit on the build side of the tooling seam
 # and are not part of the public tree.)
+#
+# The `test-selection` job checks that every Vitest and Playwright test file is
+# selected by a test run some workflow starts (scripts/check-every-test-selected.sh).
+# It has no paths filter: a change to any workflow, config or test file can leave
+# a test selected by nothing.
 
 on:
     workflow_dispatch:
@@ -87,3 +92,39 @@ jobs:
             - name: cargo audit — prover/Cargo.lock
               working-directory: ./prover
               run: cargo audit --file Cargo.lock
+
+    test-selection:
+        name: Every test file runs in a workflow
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: "npm"
+                  cache-dependency-path: |
+                      package-lock.json
+                      frontend/package-lock.json
+
+            # The root install brings the `yaml` package the check reads the
+            # workflows with, and the sdk workspace's packages.
+            - name: Install workspace root
+              run: npm ci
+
+            - name: Install frontend
+              working-directory: ./frontend
+              run: npm ci
+
+            # Playwright's listing loads each spec file, and the specs import
+            # the SDK through its build. Listing needs no browser.
+            - name: Build SDK
+              run: npm run build --workspace sdk
+
+            - name: Check every test file is selected
+              run: bash scripts/check-every-test-selected.sh
