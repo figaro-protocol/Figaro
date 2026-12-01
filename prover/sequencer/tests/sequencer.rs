@@ -16,8 +16,8 @@ use figaro_kernel::kernel::{apply_batch_with_state, derive_commitment_ids, prove
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
-    build_canonical_batch_input, make_signing_key, sign_commitment, sign_digest, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1_KEY,
+    build_canonical_batch_input, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1, SELLER1_KEY,
 };
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler::{self, UsageContext};
@@ -1387,12 +1387,25 @@ async fn e2e_two_sequential_batches_chain_roots() {
 
     assert_eq!(pv2.prev_state_root, pv1.new_state_root, "roots must chain");
     assert_eq!(mirror.state_root().await, pv2.new_state_root);
-    // The resolve pays out: seller gets 2*ecv + payment = 300 ether.
-    let seller_payout = positions2
-        .iter()
-        .find(|p| p.payout > alloy_primitives::U256::ZERO && p.user != Address::ZERO)
-        .expect("a payout leg");
-    assert!(seller_payout.payout > alloy_primitives::U256::ZERO);
+    // The resolve pays out: the seller its bond back and its payment,
+    // 2 × 100 + 100 = 300 ether; the buyer its bond less the payment,
+    // 2 × 100 − 100 = 100 ether; and the second batch deposits nothing.
+    let ether = |n: u64| {
+        alloy_primitives::U256::from(n)
+            * alloy_primitives::U256::from(10u64).pow(alloy_primitives::U256::from(18u64))
+    };
+    let leg = |who: Address| {
+        positions2
+            .iter()
+            .find(|p| p.user == who)
+            .unwrap_or_else(|| panic!("a position for {who}"))
+    };
+    assert_eq!(leg(SELLER1).payout, ether(300), "the seller's payout");
+    assert_eq!(leg(BUYER).payout, ether(100), "the buyer's payout");
+    assert!(
+        positions2.iter().all(|p| p.deposit.is_zero()),
+        "the resolve deposits nothing"
+    );
 }
 
 // ── RPGF usage claims through the sequencer ───────────────────────
@@ -1416,6 +1429,43 @@ async fn mempool_queues_usage_claims_separately_from_ops() {
 
     assert_eq!(mp.drain_usage().await.len(), 1);
     assert_eq!(mp.usage_len().await, 0, "draining empties the queue");
+}
+
+/// Claims drained into a batch that then failed come back at the front of
+/// the claim queue, in their order, ahead of a claim admitted meanwhile; and
+/// they are known again, so the same claim submitted anew is not queued twice.
+#[tokio::test]
+async fn usage_claims_requeued_after_a_failed_batch_come_first_in_their_order() {
+    let input = build_canonical_batch_input();
+    let first = input.usage_claims[0].clone();
+    let mut second = first.clone();
+    second.order.salt += alloy_primitives::U256::from(1u64);
+    let mut later = first.clone();
+    later.order.salt += alloy_primitives::U256::from(2u64);
+
+    let mp = mempool();
+    mp.submit_usage_claim(first.clone()).await.unwrap();
+    mp.submit_usage_claim(second.clone()).await.unwrap();
+    let drained = mp.drain_usage().await;
+    assert_eq!(drained.len(), 2);
+    mp.submit_usage_claim(later.clone()).await.unwrap();
+
+    mp.requeue_usage(drained).await;
+    assert_eq!(mp.usage_len().await, 3);
+    // Known again: submitting a requeued claim enqueues nothing.
+    assert_eq!(mp.submit_usage_claim(first.clone()).await.unwrap(), 3);
+
+    let salts: Vec<_> = mp
+        .drain_usage()
+        .await
+        .into_iter()
+        .map(|c| c.order.salt)
+        .collect();
+    assert_eq!(
+        salts,
+        vec![first.order.salt, second.order.salt, later.order.salt],
+        "the requeued claims first, in their order, then the one admitted meanwhile"
+    );
 }
 
 /// Only a process's first order names its process design: a provenance on
@@ -2551,6 +2601,30 @@ async fn the_relay_serves_no_state() {
     assert!(response.headers().get("x-figaro-state-root").is_none());
 }
 
+/// The relay mounts `/submit`, `/submit-usage`, `/health` and `/status`, and
+/// nothing else (`api::router`). A path it does not mount, among them
+/// `/batches`, `/orders/…`, `/processes/…` and `/state`, is answered
+/// `404 Not Found`.
+#[tokio::test]
+async fn a_path_the_relay_does_not_mount_is_not_found() {
+    let hash = format!("{:?}", B256::repeat_byte(7));
+    for uri in [
+        "/batches".to_string(),
+        format!("/orders/{hash}"),
+        format!("/processes/{hash}"),
+        "/state".to_string(),
+    ] {
+        let app = api::router(test_app_state(), ApiConfig::default());
+        let response = app
+            .oneshot(with_origin(
+                Request::builder().uri(&uri).body(Body::empty()).unwrap(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "GET {uri}");
+    }
+}
+
 // ── The batch's cost on chain bounds it ───────────────────────────────
 //
 // What a batch costs the chain is what it publishes, planned from its own
@@ -2756,108 +2830,12 @@ fn trim_claims_to_budget_cuts_the_claims_and_leaves_the_operations() {
     assert_eq!(given_back.len(), 3);
 }
 
-#[test]
-fn the_published_stream_rebuilds_the_root_the_batch_committed() {
-    // The property the operation stream exists for: a stranger holding the
-    // previous state, the batch transaction's calldata (the stream, the usage period and
-    // the provenance leaf) and the public values replays the batch and lands
-    // on the root the proof committed.
-    use figaro_kernel::kernel::{apply_claims, apply_operations};
-    use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
-    let input = build_canonical_batch_input();
-    let (pv, _, _, _) = apply_batch_with_state(&input).unwrap();
-    let stream = encode_operation_stream(&input.operations, &input.usage_claims);
-    assert_eq!(
-        pv.operations_hash,
-        keccak256(&stream),
-        "word eight is the stream's hash"
-    );
-    let (operations, _, claims) =
-        decode_operation_stream(&stream).expect("the published stream decodes");
-    assert!(
-        operations.len() < input.operations.len(),
-        "the attestations are not in the stream"
-    );
-    let mut state = KernelState::from_snapshot(&input.prev_state);
-    assert_eq!(state.compute_root(), pv.prev_state_root);
-    apply_operations(
-        &mut state,
-        input.chain_id,
-        input.verifying_contract,
-        input.block_timestamp,
-        &operations,
-    )
-    .expect("the stream's operations apply from the previous state");
-    apply_claims(&state, input.chain_id, input.verifying_contract, &claims)
-        .expect("the stream's claims prove against the post-state");
-    assert_eq!(
-        state.compute_root(),
-        pv.new_state_root,
-        "the replay lands on the committed root"
-    );
-}
-
-#[test]
-fn a_two_order_resolve_replays_from_its_stream_to_the_same_root() {
-    // The stream's resolve entry carries no word for the signed cumulative
-    // value: the decoder derives it as the sum of the listed payments. With
-    // two orders that sum is neither order's payment, so only that
-    // derivation recovers the buyer and lands on the committed root.
-    use figaro_kernel::kernel::apply_operations;
-    use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
-    let (root_op, sub_op, root, sub, process_id, resolve_sig) = two_order_process();
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            root_op,
-            sub_op,
-            KernelOp::Resolve {
-                process_id,
-                running_total: sub.running_total,
-                commitments: vec![root.clone(), sub.clone()],
-                buyer_sig: resolve_sig,
-            },
-        ],
-        prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
-    };
-    let (pv, _, _, _) = apply_batch_with_state(&input).expect("the two-order batch resolves");
-    let stream = encode_operation_stream(&input.operations, &input.usage_claims);
-    assert_eq!(
-        pv.operations_hash,
-        keccak256(&stream),
-        "word eight is the stream's hash"
-    );
-    let (operations, _, _) = decode_operation_stream(&stream).expect("the stream decodes");
-    match &operations[2] {
-        KernelOp::Resolve { running_total, .. } => {
-            assert_eq!(
-                *running_total,
-                root.payment + sub.payment,
-                "the sum of the listed payments"
-            );
-            assert_ne!(*running_total, sub.payment, "not the last order's payment");
-        }
-        other => panic!("expected the resolve, got {other:?}"),
-    }
-    let mut state = KernelState::from_snapshot(&input.prev_state);
-    apply_operations(
-        &mut state,
-        input.chain_id,
-        input.verifying_contract,
-        input.block_timestamp,
-        &operations,
-    )
-    .expect("the replayed resolve recovers the buyer and applies");
-    assert_eq!(
-        state.compute_root(),
-        pv.new_state_root,
-        "the replay lands on the committed root"
-    );
-}
+// The published stream's replay is the relay's own `rebuild::rebuild_from_chain`,
+// tested in `src/rebuild.rs` against a chain stand-in that serves the
+// verifier's logs: the canonical batch
+// (`the_state_behind_the_verifiers_root_is_rebuilt_from_its_logs`) and a
+// two-order resolve whose signed value only the decoder's sum of the listed
+// payments recovers (`a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root`).
 
 #[test]
 fn the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block() {
@@ -2879,6 +2857,17 @@ fn the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block() {
     // and the public values, then the items.
     assert!(calldata.len() > 4 + 356 + pv.abi_encode().len());
     let planned = gas::settle_gas_estimate(&calldata, items);
+    // The plan, worked by hand. The calldata's 2,916 bytes, 1,305 of them
+    // zero, are the ABI encoding of this batch (pinned here, so a change of
+    // the encoding fails too): 21,000 + 1,305 × 4 + 1,611 × 16 = 51,996.
+    // Then the proof's verification 300,000, the fixed execution 105,000,
+    // two positions at 120,000, two attestations at 6,000 and one use at
+    // 700,000: 51,996 + 300,000 + 105,000 + 240,000 + 12,000 + 700,000 =
+    // 1,408,996.
+    assert_eq!(calldata.len(), 2_916);
+    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 1_305);
+    assert_eq!(gas::calldata_gas(&calldata), 51_996);
+    assert_eq!(planned, 1_408_996, "the canonical batch's plan");
     assert!(
         planned
             > gas::SETTLE_PROOF_VERIFY_GAS
@@ -3669,8 +3658,9 @@ async fn mempool_refuses_a_resolve_listing_an_order_twice() {
 // ── The read routes answer a page on another origin ────────────────────
 //
 // A browser page (the site's `/audit`) reads the relay cross-origin. The
-// read routes carry `Access-Control-Allow-Origin: *` for GET and answer a
-// preflight; `/state` exposes its root header to the page. The submission
+// read routes, `/health` and `/status` (the only two the relay mounts beside
+// the submissions, `api::router`), carry `Access-Control-Allow-Origin: *` for
+// GET and answer a preflight. The submission
 // routes carry none: a JSON submission from a page needs a preflight, so
 // without it no page can have its visitors' browsers submit for it, each
 // from an address of its own past the per-address limit.
@@ -3685,17 +3675,11 @@ fn with_origin(req: Request<Body>) -> Request<Body> {
 
 #[tokio::test]
 async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not() {
-    let hash = format!("{:?}", B256::repeat_byte(7));
-    for uri in [
-        "/health".to_string(),
-        "/status".to_string(),
-        "/batches".to_string(),
-        format!("/orders/{hash}"),
-        format!("/processes/{hash}"),
-    ] {
+    for uri in ["/health", "/status"] {
         let app = api::router(test_app_state(), ApiConfig::default());
-        let req = with_origin(Request::builder().uri(&uri).body(Body::empty()).unwrap());
+        let req = with_origin(Request::builder().uri(uri).body(Body::empty()).unwrap());
         let response = app.oneshot(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "GET {uri} is served");
         assert_eq!(
             response
                 .headers()
@@ -3709,7 +3693,7 @@ async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not
         let preflight = with_origin(
             Request::builder()
                 .method("OPTIONS")
-                .uri(&uri)
+                .uri(uri)
                 .header("access-control-request-method", "GET")
                 .body(Body::empty())
                 .unwrap(),
@@ -3846,40 +3830,58 @@ async fn a_timed_out_read_still_answers_a_cross_origin_page() {
     drop(held);
 }
 
+/// The in-flight cap is one count across the read routes and the
+/// submission routes. A read of `/health` is held in flight on the held
+/// batch count; with a cap of one, a submission to `/submit`, which waits on
+/// nothing else, waits for that one place and lands once the read is let go.
+/// With a cap of two, the same submission is answered while the read is held,
+/// so the wait above is the cap's.
 #[tokio::test]
 async fn the_in_flight_cap_is_one_count_across_every_route() {
-    let state = test_app_state();
-    let held = state.batch_count.write().await;
-    let config = ApiConfig {
-        max_in_flight: 1,
-        request_timeout: std::time::Duration::from_secs(30),
-        ..ApiConfig::default()
-    };
-    let app = api::router(state.clone(), config);
-    // One read in flight, waiting on the held count.
-    let first = tokio::spawn(
-        app.clone().oneshot(
-            Request::builder()
-                .uri("/health")
-                .body(Body::empty())
-                .unwrap(),
-        ),
-    );
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    // A read of another route waits for the one place.
-    let second = tokio::time::timeout(
-        std::time::Duration::from_millis(200),
-        app.clone().oneshot(
-            Request::builder()
-                .uri("/batches")
-                .body(Body::empty())
-                .unwrap(),
-        ),
-    )
-    .await;
-    assert!(second.is_err(), "the second route shares the one slot");
-    drop(held);
-    assert_eq!(first.await.unwrap().unwrap().status(), StatusCode::OK);
+    let ops = canonical_ops();
+    for cap in [1usize, 2] {
+        let state = test_app_state();
+        let held = state.batch_count.write().await;
+        let config = ApiConfig {
+            max_in_flight: cap,
+            request_timeout: std::time::Duration::from_secs(30),
+            ..ApiConfig::default()
+        };
+        let app = api::router(state.clone(), config);
+        // One read in flight, waiting on the held count.
+        let first = tokio::spawn(
+            app.clone().oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let second = tokio::spawn(
+            app.clone()
+                .oneshot(from_ip(submit_request(&ops[0]), [10, 0, 0, 9])),
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        if cap == 1 {
+            assert!(
+                !second.is_finished(),
+                "cap 1: the submission waits for the one place the read holds"
+            );
+        } else {
+            assert!(
+                second.is_finished(),
+                "cap 2: the submission is answered while the read is held"
+            );
+        }
+        drop(held);
+        assert_eq!(first.await.unwrap().unwrap().status(), StatusCode::OK);
+        assert_eq!(
+            second.await.unwrap().unwrap().status(),
+            StatusCode::OK,
+            "cap {cap}: the submission lands"
+        );
+    }
 }
 
 // ── A recorded failure names no URL ────────────────────────────────────
@@ -4448,12 +4450,32 @@ fn the_relay_asks_the_buyers_code_the_verifiers_question() {
     let (buyer, digest, bytes) =
         wallet_code_question(CHAIN_ID, verifier, &op).expect("a wallet-code resolve");
     assert_eq!(buyer, root.buyer, "the listed orders' buyer");
-    let expected = typed_data_hash(
-        &domain_separator(CHAIN_ID, verifier),
-        &resolve_struct_hash(&process_id, &(root.payment + sub.payment)),
+    // The digest, computed outside Rust with Foundry's `cast` from the type
+    // strings: the domain is `keccak256(abi.encode(keccak256("EIP712Domain(string
+    // name,string version,uint256 chainId,address verifyingContract)"),
+    // keccak256("FigaroCore"), keccak256("3"), 31337, 0x7777…7777))` =
+    // 0x4943f477…6e4ef9; the struct is `keccak256(abi.encode(keccak256(
+    // "ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId,
+    // 100 ether + 7))` = 0x315a01b9…9caea7, with the fixture's process id
+    // 0x1004f365…884f0e and the listed payments' sum, 100 ether and 7 wei;
+    // then `keccak256(0x1901 ‖ domain ‖ struct)`.
+    assert_eq!(
+        process_id,
+        "0x1004f3658ed1bda02aaeb886a53f1e63ba31b7b4af42c12ead46369ea6884f0e"
+            .parse::<B256>()
+            .unwrap(),
+        "the fixture's process id the digest was computed for"
     );
     assert_eq!(
-        digest, expected,
+        root.payment + sub.payment,
+        alloy_primitives::U256::from(100_000_000_000_000_000_007u128),
+        "the listed payments' sum the digest was computed for"
+    );
+    assert_eq!(
+        digest,
+        "0xcd2a6a5bfac631622ed7f73356eb11507d67f2146066d72e052e41f596d6a53a"
+            .parse::<B256>()
+            .unwrap(),
         "ResolveProcess over the listed payments, under the verifier's domain"
     );
     assert_eq!(bytes.as_ref(), b"guardian-approval");
@@ -5195,9 +5217,17 @@ async fn a_wallet_code_attestation_s_identity_key_carries_its_bytes() {
 
 /// The gas plan counts each `0x05` entry with the check and the wallet's
 /// own execution, and the guest leaves its event out of the attestations.
+/// Read through the relay's own plan, `submitter::settle_plan`, on the
+/// stream the batch publishes: the stream decodes a wallet-code attestation
+/// into a list of its own, which `settle_plan` adds to the items the decoded
+/// operations give. The baseline below is the same calldata and the items
+/// of the decoded operations alone; the plan is above it by the entry's
+/// cost, worked by hand: `SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION`
+/// 24,000 + `WALLET_CODE_EXECUTION_GAS` 500,000 = 524,000.
 #[test]
 fn the_plan_counts_a_wallet_code_attestation_entry() {
-    use figaro_kernel::operation_stream::encode_operation_stream;
+    use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
+    use figaro_sequencer::submitter::settle_plan;
     let mut ops = canonical_ops();
     ops[1] = wallet_code_attestation("Seller", b"session-key-approval");
     let input = BatchInput {
@@ -5209,22 +5239,28 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
         usage_claims: vec![],
         usage_period: 0,
     };
-    let (_, positions, events, _) = apply_batch_with_state(&input).expect("the batch applies");
-    let stream = encode_operation_stream(&input.operations, &[]);
-    let items =
-        SettleItems::of(&positions, &events).with_stream(stream.len(), &input.operations, 0);
-    assert_eq!(items.stream_wallet_code_attestations, 1);
+    let (pv, positions, events, _) = apply_batch_with_state(&input).expect("the batch applies");
     assert_eq!(
-        items.attestations, 1,
+        events.attestations.len(),
+        1,
         "the buyer's signed attestation alone is in public value 5"
     );
-    let without = SettleItems {
-        stream_wallet_code_attestations: 0,
-        ..items
-    };
+    let stream = encode_operation_stream(&input.operations, &[]);
+    let (decoded, wallet_code, claims) = decode_operation_stream(&stream).expect("decodes");
+    assert_eq!(wallet_code.len(), 1, "one 0x05 entry");
+    let public_values = pv.abi_encode();
+    let proof_len = 356;
+    let plan = settle_plan(&positions, &events, &public_values, proof_len, &stream)
+        .expect("the relay plans the batch");
+    let calldata = settle_calldata(&positions, &events, &public_values, proof_len, &stream);
+    let baseline = gas::settle_gas_estimate(
+        &calldata,
+        SettleItems::of(&positions, &events).with_stream(stream.len(), &decoded, claims.len()),
+    );
     assert_eq!(
-        gas::settle_gas_estimate(&[], items) - gas::settle_gas_estimate(&[], without),
-        gas::SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION + gas::WALLET_CODE_EXECUTION_GAS
+        plan - baseline,
+        524_000,
+        "24,000 for the entry + 500,000 for the wallet's code"
     );
 }
 

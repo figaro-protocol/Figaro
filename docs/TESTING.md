@@ -513,10 +513,13 @@ order; a refused batch of claims alone is recorded with the chain's refusal;
 `MAX_ISOLATION_ROUNDS` fresh isolations is dead-lettered;
 HTTP API incl. the per-address submit rate limit (`429`, another address
 still served) and arrival-order draining across clients; mempool→assemble→mirror→advance pipeline; and the operation stream a batch
-publishes — re-applied from the previous state, it lands on the root the proof
-committed, `the_published_stream_rebuilds_the_root_the_batch_committed`;
-the rebuild from the chain, `rebuild_from_chain` against the RPC double,
-refuses a reorg between the log read and the `stateRoot()` read, replays a
+publishes — the relay's own replay, `rebuild_from_chain` against the RPC
+double, lands on the root the batch committed
+(`the_state_behind_the_verifiers_root_is_rebuilt_from_its_logs`), and a
+two-order resolve, whose signed value only the decoder's sum of the listed
+payments recovers, lands too
+(`a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root`);
+the rebuild from the chain refuses a reorg between the log read and the `stateRoot()` read, replays a
 batch on each side of a log-query boundary exactly once, and refuses a
 `BatchOperations` without its `BatchSettled` naming the batch: the tests
 the blind audit found missing, and the informed audit's test that the rebuild

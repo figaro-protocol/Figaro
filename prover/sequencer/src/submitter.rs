@@ -1537,6 +1537,68 @@ mod tests {
         );
     }
 
+    /// The batch loop keeps a wallet whose balance could not be read out of the
+    /// revocation log (`is_unverifiable_drop`, read by `main.rs`). Held here
+    /// against the reasons `allocate_funding` itself writes: the drop of a
+    /// wallet missing from the balance read is unverifiable, and the drop of a
+    /// wallet read short, or of a bond past U256, is not.
+    #[test]
+    fn only_a_funds_read_that_failed_is_an_unverifiable_drop() {
+        let c = |seller: Address, salt: u64| {
+            let mut c = order_of(seller, B256::ZERO, salt);
+            c.payment = U256::from(10u64);
+            c.running_total = U256::from(10u64);
+            c
+        };
+        let sig = figaro_kernel::types::Signature {
+            v: 27,
+            r: B256::ZERO,
+            s: B256::ZERO,
+        };
+        let op = |id: u64, commitment: Commitment| PendingOp {
+            id,
+            key: B256::repeat_byte(id as u8),
+            op: KernelOp::Commit {
+                commitment,
+                buyer_sig: sig.clone(),
+                seller_sig: sig.clone(),
+            },
+            deferred_since: None,
+            behind: Vec::new(),
+        };
+        let unread = c(Address::repeat_byte(0x21), 1);
+        let short = c(Address::repeat_byte(0x22), 2);
+        let mut overflow = c(Address::repeat_byte(0x23), 3);
+        overflow.payment = U256::MAX;
+        // The buyer and the short seller are read; the unread seller is not.
+        // The buyer holds plenty; the short seller holds one token.
+        let plenty = (U256::from(1_000u64), U256::from(1_000u64));
+        let funds: HashMap<(Address, Address), Funds> = [
+            ((unread.token, unread.buyer), plenty),
+            (
+                (short.token, short.seller),
+                (U256::from(1u64), U256::from(1u64)),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let (valid, dropped) = allocate_funding(
+            vec![op(1, unread.clone()), op(2, short.clone()), op(3, overflow)],
+            &funds,
+        );
+        assert!(valid.is_empty(), "every commit is dropped");
+        let reason_of = |id: u64| {
+            dropped
+                .iter()
+                .find(|(o, _, _)| o.id == id)
+                .map(|(_, why, _)| why.clone())
+                .unwrap()
+        };
+        assert!(is_unverifiable_drop(&reason_of(1)), "{}", reason_of(1));
+        assert!(!is_unverifiable_drop(&reason_of(2)), "{}", reason_of(2));
+        assert!(!is_unverifiable_drop(&reason_of(3)), "{}", reason_of(3));
+    }
+
     /// The revocation log counts one address's refusals within the window
     /// and forgets the ones that aged out — the repeated-revocation signal.
     #[test]
@@ -1639,14 +1701,19 @@ mod tests {
     }
 
     // Even with a counter configured, an empty claim set short-circuits before
-    // any provider is built (an unreachable rpc must not error the batch loop).
+    // any read: the stand-in that would answer every read is asked nothing.
     #[tokio::test]
     async fn empty_claims_return_empty_without_touching_the_chain() {
-        let mut config = dummy_config();
-        config.usage_counter_address = Address::repeat_byte(0x01);
-        let (valid, dropped) = filter_usage_claims(&config, Vec::new(), 1_000).await;
+        let double = chain_double(attributed_chain()).await;
+        let calls = double.calls.clone();
+        let (valid, dropped) = filter_usage_claims(&live_config(double.url), Vec::new(), NOW).await;
         assert!(valid.is_empty());
         assert!(dropped.is_empty());
+        assert!(
+            calls.lock().unwrap().is_empty(),
+            "no request reaches the chain: {:?}",
+            calls.lock().unwrap()
+        );
     }
 
     // ── The pre-filter against a chain double ─────────────────────────
@@ -1655,8 +1722,9 @@ mod tests {
     const PROCESS_DESIGNS: Address = Address::repeat_byte(0xC2);
     /// `keccak256("figaro:process-design")`, the counter's `processDesignKind`
     /// (`src/rewards/ProcessDesignKind.sol`).
-    const PROCESS_DESIGN_KIND: B256 =
-        alloy::primitives::b256!("e1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617");
+    const PROCESS_DESIGN_KIND: B256 = alloy::primitives::b256!(
+        "e1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617"
+    );
     const MEMBERS: Address = Address::repeat_byte(0xC4);
     const SEASONING: u64 = 90 * 86_400;
     /// The chain's clock in these tests.
@@ -1679,6 +1747,9 @@ mod tests {
         live_since: Vec<(Address, u64)>,
         /// `keys.standing(processDesignKind, design).registeredAt`; absent is unregistered.
         registered_at: Vec<(B256, u64)>,
+        /// The registered process designs whose stake was withdrawn
+        /// (`standing(..).depositWithdrawn`).
+        withdrawn: Vec<B256>,
     }
 
     /// A JSON-RPC double (`rpc_double`) answering `eth_call` for the counter,
@@ -1747,8 +1818,9 @@ mod tests {
                         .iter()
                         .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
                     {
-                        Some((_, at)) => {
-                            (Address::repeat_byte(0xDE), *at, false).abi_encode_params()
+                        Some((d, at)) => {
+                            (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
+                                .abi_encode_params()
                         }
                         None => (Address::ZERO, 0u64, false).abi_encode_params(),
                     }
@@ -2003,7 +2075,7 @@ mod tests {
         chain.open = None;
         let double = chain_double(chain).await;
         let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
+            &live_config(double.url.clone()),
             vec![
                 seller_claim(order_of(S1, PROCESS, 1)),
                 first_order_claim(order_of(S2, B256::ZERO, 2), DESIGN),
@@ -2013,6 +2085,93 @@ mod tests {
         .await;
         assert!(valid.is_empty());
         assert_eq!(dropped.len(), 2);
+        // Dropped for the counter's revert of `currentPeriod`, the double's
+        // answer for no open period, and not for a read the double failed.
+        for seller in [S1, S2] {
+            let why = why_of(&dropped, seller);
+            assert!(
+                why.starts_with("no open period: ") && why.contains("execution reverted"),
+                "{why}"
+            );
+        }
+        assert_eq!(
+            double.calls_to("eth_call").len(),
+            1,
+            "one read, the period's, and nothing after it"
+        );
+    }
+
+    // A process design whose stake was withdrawn, or that the list of keys
+    // never registered, earns nothing at the counter: a seller's claim of a
+    // process attributed to it is dropped, while a claim of a process
+    // attributed to a live design is kept. (A first order's claim that
+    // attributes is kept whatever these gates say; these claims attribute
+    // nothing, since their processes are attributed already.)
+    #[tokio::test]
+    async fn a_claim_under_a_withdrawn_or_unregistered_process_design_is_dropped() {
+        let withdrawn_design = B256::repeat_byte(0xD2);
+        let unregistered_design = B256::repeat_byte(0xD3);
+        let under_withdrawn = B256::repeat_byte(0x9B);
+        let under_unregistered = B256::repeat_byte(0x9C);
+        let s3 = Address::repeat_byte(0x13);
+        let mut chain = attributed_chain();
+        chain.live_since.push((s3, SEASONED));
+        chain
+            .process_use
+            .push((under_withdrawn, (withdrawn_design, false, 0)));
+        chain
+            .process_use
+            .push((under_unregistered, (unregistered_design, false, 0)));
+        chain.registered_at.push((withdrawn_design, SEASONED));
+        chain.withdrawn = vec![withdrawn_design];
+        let double = chain_double(chain).await;
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(double.url),
+            vec![
+                seller_claim(order_of(S1, PROCESS, 1)),
+                seller_claim(order_of(S2, under_withdrawn, 2)),
+                seller_claim(order_of(s3, under_unregistered, 3)),
+            ],
+            NOW,
+        )
+        .await;
+        assert_eq!(valid.len(), 1, "{dropped:?}");
+        assert_eq!(valid[0].order.seller, S1, "the live design's claim is kept");
+        for seller in [S2, s3] {
+            assert_eq!(
+                why_of(&dropped, seller),
+                "the process design is not live in the list of keys"
+            );
+        }
+    }
+
+    // The period a batch commits to: none without a counter, and no request
+    // is made; the open period when the counter answers one; none when the
+    // counter reverts (`AccrualClosed` after the last period), which leaves
+    // trade going with an empty accrual.
+    #[tokio::test]
+    async fn the_usage_context_is_the_counter_s_open_period_or_none() {
+        let open = chain_double(attributed_chain()).await;
+        assert_eq!(read_usage_context(&open.url, COUNTER).await, Some(3));
+        assert_eq!(open.calls_to("eth_call").len(), 1);
+
+        let mut closed_chain = attributed_chain();
+        closed_chain.open = None;
+        let closed = chain_double(closed_chain).await;
+        assert_eq!(read_usage_context(&closed.url, COUNTER).await, None);
+        assert_eq!(
+            closed.calls_to("eth_call").len(),
+            1,
+            "the counter was asked, and refused"
+        );
+
+        let unasked = chain_double(attributed_chain()).await;
+        let calls = unasked.calls.clone();
+        assert_eq!(read_usage_context(&unasked.url, Address::ZERO).await, None);
+        assert!(
+            calls.lock().unwrap().is_empty(),
+            "no counter configured, no request"
+        );
     }
 
     // ── Wallet-code resolves, against a chain double ──────────────────
@@ -2875,6 +3034,9 @@ mod tests {
             ceiling < budget / 2,
             "the canonical batch's own ceiling ({ceiling}) is well under the tick's budget"
         );
+        // Both arms below must run: a change that sent every case, or refused
+        // every case, would otherwise pass unseen.
+        let (mut sent_within, mut refused) = (0, 0);
         for burned in [0, planned / 4, planned, 4_000_000, budget - planned] {
             let estimate = planned + burned;
             let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
@@ -2887,6 +3049,7 @@ mod tests {
                         limit <= ceiling,
                         "burning {burned}: sent with a limit of {limit}, past the batch's ceiling of {ceiling}"
                     );
+                    sent_within += 1;
                 }
                 Err(err) => {
                     assert!(err.deterministic, "{}", err.message);
@@ -2900,9 +3063,12 @@ mod tests {
                         estimate > ceiling,
                         "burning {burned}: refused within the ceiling"
                     );
+                    refused += 1;
                 }
             }
         }
+        assert!(sent_within > 0, "no case was sent");
+        assert!(refused > 0, "no case was refused");
     }
 
     // ── The floor a batch's uses put under its gas limit ─────────────────────
@@ -2948,14 +3114,20 @@ mod tests {
         let planned = planned_settle_gas(&result).unwrap();
         let budget = crate::gas::DEFAULT_SETTLE_GAS_CAP;
         let ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
-        let estimate = planned / 2;
+        // A quarter over an estimate of 400,000 is 100,000: the limit is
+        // 500,000, under the batch's ceiling.
+        let estimate = 400_000;
+        assert!(
+            ceiling > 500_000,
+            "the ceiling ({ceiling}) does not cut the headroom"
+        );
         let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
         submit_batch(&submit_config(double.url.clone()), &result, budget)
             .await
             .unwrap();
         assert_eq!(
             *limit.lock().unwrap(),
-            crate::gas::settle_gas_limit(estimate, ceiling),
+            500_000,
             "the estimate with its headroom, as before"
         );
     }
@@ -2987,6 +3159,7 @@ mod tests {
     async fn a_batch_in_a_token_costing_twice_the_planned_transfer_lands() {
         let result = proved_canonical_batch();
         let planned = planned_settle_gas(&result).unwrap();
+
         let estimate =
             planned + result.positions.len() as u64 * crate::gas::SETTLE_GAS_PER_POSITION;
         let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
@@ -2997,9 +3170,19 @@ mod tests {
         )
         .await;
         assert!(landed.is_ok(), "{:?}", landed.err());
+        // The canonical batch's plan, 1,437,814, is pinned as the relay
+        // reads it (the sum worked in the integration test
+        // `the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block`,
+        // here with a 7-byte proof and the stream's entries counted). Worked
+        // by hand from it: one more planned transfer for each of its two
+        // positions, 2 × 120,000, makes the estimate 1,677,814; a quarter
+        // over it, 1,677,814 / 100 × 25 = 419,450 in whole hundredths, gives
+        // the limit 2,097,264.
+        assert_eq!(planned, 1_437_814, "the canonical batch's plan");
+        assert_eq!(estimate, 1_677_814);
         assert_eq!(
             *limit.lock().unwrap(),
-            crate::gas::settle_gas_limit(estimate, u64::MAX),
+            2_097_264,
             "the headroom over the estimate is whole"
         );
     }

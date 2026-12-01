@@ -171,15 +171,37 @@ fn the_decoder_refuses_a_usage_flag_other_than_none_or_provenance() {
         order: commitment(1),
         provenance: None,
     };
-    let mut bytes = encode_operation_stream(&[], &[claim]);
-    assert_eq!(bytes.len(), 1 + COMMITMENT_BYTES + 1);
+    let plain = encode_operation_stream(&[], &[claim]);
+    assert_eq!(plain.len(), 1 + COMMITMENT_BYTES + 1);
     for flag in [0x02u8, 0x03, 0xff] {
+        // The bad flag is followed by the bytes a provenance would carry (an
+        // agreement hash, a process design hash and an empty proof's count),
+        // so a decoder that took any flag but 0x00 as a provenance would
+        // decode this stream whole: only the flag's own refusal refuses it.
+        let mut bytes = plain.clone();
         *bytes.last_mut().unwrap() = flag;
-        assert!(
-            decode_operation_stream(&bytes).is_err(),
-            "flag 0x{flag:02x}"
+        bytes.extend_from_slice(&[0xab; 64]);
+        bytes.extend_from_slice(&0u16.to_be_bytes());
+        let err = match decode_operation_stream(&bytes) {
+            Err(e) => e,
+            Ok(_) => panic!("flag 0x{flag:02x}: the stream decoded"),
+        };
+        assert_eq!(
+            err,
+            format!("unknown usage claim flag 0x{flag:02x}"),
+            "flag 0x{flag:02x}: refused for its flag"
         );
     }
+    // The same bytes under the provenance flag decode: the trailing bytes are
+    // a well-formed provenance, so the refusal above is the flag's alone.
+    let mut provenance = plain.clone();
+    *provenance.last_mut().unwrap() = USAGE_FLAG_PROVENANCE;
+    provenance.extend_from_slice(&[0xab; 64]);
+    provenance.extend_from_slice(&0u16.to_be_bytes());
+    assert!(
+        decode_operation_stream(&provenance).is_ok(),
+        "the provenance flag decodes the same bytes"
+    );
 }
 
 #[test]
