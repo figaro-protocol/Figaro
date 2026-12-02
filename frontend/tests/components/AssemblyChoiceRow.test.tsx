@@ -20,6 +20,7 @@ const CHOICE: AssemblyChoice = {
     state: "loaded",
     name: "Point of sale",
     summary: "One bonded order at the counter: buyer and seller, no process in between.",
+    image: null,
     agreementCount: 1,
     clauses: ["figaro-commerce", "figaro-schedule"],
     hydratedAssembly: null,

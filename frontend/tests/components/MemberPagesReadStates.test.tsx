@@ -193,7 +193,7 @@ describe("member wizard steps: a failed or empty assembly-registry read shows no
 /** One published assembly, as the registry read answers before its document loads. */
 const CHOICE = {
     slug: "asm-point-of-sale", registeredBy: WALLET, processDesignHash: `0x${"ab".repeat(32)}`, contentURI: "ipfs://a",
-    blockNumber: 1n, networkTargets: [], state: "loading", name: "Point of sale", summary: null,
+    blockNumber: 1n, networkTargets: [], state: "loading", name: "Point of sale", summary: null, image: null,
     agreementCount: null, clauses: null, hydratedAssembly: null, stakeWithdrawn: false,
 };
 

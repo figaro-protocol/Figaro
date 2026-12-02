@@ -44,6 +44,10 @@ interface FormState {
     addressText: string;
     geohashPrecision: 4 | 5 | 6;
     logoURI: string;
+    /** The member's own cover image and its words for a reader who cannot
+     *  see it; empty when the member names none. */
+    coverImageURI: string;
+    coverImageAlt: string;
     /** Each row carries every field of the SDK's `AcceptedTokenMetadata`, so
      *  an edit keeps what it does not show (`name`, `logoURI`). */
     acceptedTokens: Array<{ address: string; symbol: string; name?: string; logoURI?: string }>;
@@ -62,6 +66,8 @@ const EMPTY_FORM: FormState = {
     addressText: "",
     geohashPrecision: PUBLIC_GEOHASH_MAX_PRECISION,
     logoURI: "",
+    coverImageURI: "",
+    coverImageAlt: "",
     acceptedTokens: [{ address: "", symbol: "" }],
     defaultTokenAddress: "",
     profileClauseValues: {},
@@ -105,6 +111,8 @@ export function fromDraft(draft: OnboardingProfileDraft | undefined): FormState 
             ? (storedGeohash.length as FormState["geohashPrecision"])
             : PUBLIC_GEOHASH_MAX_PRECISION,
         logoURI: draft.branding?.logoURI ?? "",
+        coverImageURI: draft.branding?.coverImageURI ?? "",
+        coverImageAlt: draft.branding?.coverImageAlt ?? "",
         acceptedTokens: draft.acceptedTokens && draft.acceptedTokens.length > 0
             ? draft.acceptedTokens.map((t) => ({
                 address: t.address,
@@ -150,7 +158,13 @@ export function toDraft(form: FormState): OnboardingProfileDraft {
                 addressText: form.addressText.trim() || undefined,
             }
             : undefined,
-        branding: form.logoURI ? { logoURI: form.logoURI } : undefined,
+        branding: form.logoURI || form.coverImageURI
+            ? {
+                ...(form.logoURI ? { logoURI: form.logoURI } : {}),
+                ...(form.coverImageURI ? { coverImageURI: form.coverImageURI } : {}),
+                ...(form.coverImageURI && form.coverImageAlt.trim() ? { coverImageAlt: form.coverImageAlt.trim() } : {}),
+            }
+            : undefined,
         acceptedTokens: validTokens.length > 0 ? validTokens : undefined,
         defaultTokenAddress: defaultToken ? defaultToken.address : undefined,
         profileClauseValues: Object.keys(form.profileClauseValues).length > 0
@@ -564,6 +578,27 @@ export function OnboardingProfileForm({
                         Optional. Pinned to IPFS. Shown on the discover card and the member page.
                     </p>
                 </FormField>
+                <FormField label="Cover image">
+                    <IpfsImageUpload
+                        value={form.coverImageURI}
+                        onChange={(uri) => setField("coverImageURI", uri)}
+                        label="Upload cover image"
+                    />
+                    <p className="text-xs text-ink-muted mt-1">
+                        Optional. Pinned to IPFS. Shown across the top of your discover card. With none, the card shows no picture.
+                    </p>
+                </FormField>
+                {form.coverImageURI && (
+                    <FormField label="Cover image description" inputId="profile-cover-alt">
+                        <Input
+                            id="profile-cover-alt"
+                            type="text"
+                            placeholder="What the image shows, for a reader who cannot see it"
+                            value={form.coverImageAlt}
+                            onChange={(e) => setField("coverImageAlt", e.target.value)}
+                        />
+                    </FormField>
+                )}
             </section>
 
             {/* ── Tokens ────────────────────────────────────────────── */}

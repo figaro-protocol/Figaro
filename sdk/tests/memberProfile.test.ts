@@ -54,6 +54,28 @@ describe("member profile metadata parser", () => {
             expect(result.services?.mcp).toBe("https://example.com/mcp");
         });
 
+        it("keeps the member's cover image and its words beside the logo", () => {
+            const result = parseMemberProfileDocument({
+                ...VALID_DOC,
+                branding: { logoURI: "ipfs://QmLogo", coverImageURI: "ipfs://QmCover", coverImageAlt: "The workshop floor" },
+            });
+            expect(result.branding?.logoURI).toBe("ipfs://QmLogo");
+            expect(result.branding?.coverImageURI).toBe("ipfs://QmCover");
+            expect(result.branding?.coverImageAlt).toBe("The workshop floor");
+        });
+
+        it("parses a profile whose branding names no cover, and leaves the cover absent", () => {
+            const result = parseMemberProfileDocument(VALID_DOC);
+            expect(result.branding?.logoURI).toBe("ipfs://QmLogo");
+            expect(result.branding?.coverImageURI).toBeUndefined();
+            expect(result.branding?.coverImageAlt).toBeUndefined();
+        });
+
+        it("refuses a cover locator that is not a string", () => {
+            expect(() => parseMemberProfileDocument({ name: "Bob", branding: { coverImageURI: 42 } }))
+                .toThrow(/branding\.coverImageURI/);
+        });
+
         it("parses a minimal profile with only name", () => {
             const result = parseMemberProfileDocument({ name: "Minimal Seller" });
 

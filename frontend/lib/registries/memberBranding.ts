@@ -45,6 +45,8 @@ function resolveMemberBrandingDocument(input: {
 
     const b: MemberBrandingMetadata = {
         logoURI: typeof branding.logoURI === "string" ? branding.logoURI : undefined,
+        coverImageURI: typeof branding.coverImageURI === "string" ? branding.coverImageURI : undefined,
+        coverImageAlt: typeof branding.coverImageAlt === "string" ? branding.coverImageAlt : undefined,
     };
 
     const a: MemberAssets = {

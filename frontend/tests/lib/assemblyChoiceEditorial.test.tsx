@@ -90,8 +90,22 @@ describe("useAssemblyChoices — the designer's words reach the reader", () => {
         expect(choice.summary).toBe("A single bonded rental, resolved in the studio's own token.");
     });
 
+    it("carries the designer's image and its words", async () => {
+        const choice = await choiceFor({
+            name: "Point of sale",
+            imageURI: "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+            imageAlt: "A counter at noon",
+            agreements: [],
+        });
+        expect(choice.image).toEqual({
+            uri: "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+            alt: "A counter at noon",
+        });
+    });
+
     it("has no summary when the assembly carries no prose — nothing is invented", async () => {
         const choice = await choiceFor({ name: "Rate-priced haul", agreements: [] });
+        expect(choice.image).toBeNull();
         expect(choice.summary).toBeNull();
         expect(choice.name).toBe("Rate-priced haul");
     });

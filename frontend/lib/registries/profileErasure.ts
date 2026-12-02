@@ -23,6 +23,7 @@ function referencedUris(profile: MemberProfileMetadata | null | undefined): stri
     return [
         profile.catalogURI,
         profile.branding?.logoURI,
+        profile.branding?.coverImageURI,
         profile.assets?.imageBaseURI,
     ].filter((u): u is string => Boolean(u));
 }

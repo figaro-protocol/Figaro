@@ -2097,6 +2097,17 @@ and carries the written <code>follows</code> on each entry, returning each DISTI
 agreement once beside the assembly. Neither runs on a read path. Each document's published shape is its JSON Schema,
 <code>src/agreement.schema.json</code> and <code>src/assembly.schema.json</code>, held to the composer and the builder by
 <code>tests/documents/schema-conformance.test.ts</code>.</p>
+<p>A process design's document carries the designer's own words beside the
+composition: <code>name</code>, <code>summary</code>, <code>description</code>, <code>faq</code>, and an image,
+<code>imageURI</code> (a content-addressed locator, <code>ipfs://&lt;cid&gt;</code>, as a member's
+<code>logoURI</code> is) with <code>imageAlt</code>, the designer's words for a reader who cannot
+see it. All are optional, and none is part of <code>processDesignHashOf</code>: adding,
+changing or removing the image never changes the key, so a design already
+registered keeps its key when its document is pinned again with an image.
+The image is presentation: nothing on the chain reads it, and a reader may
+show it or ignore it. A document that names no image has none; a reader
+supplies no picture in its place. <code>buildProcessDesign</code> and
+<code>composeAuthoredProcessDesign</code> carry both fields into the document.</p>
 <h2 id="from-adopted-assembly-to-signed-agreement-the-one-walk" class="tsd-anchor-link">From Adopted Assembly to Signed Agreement — the ONE walk<a href="#from-adopted-assembly-to-signed-agreement-the-one-walk" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Every consumer that turns an assembly into <code>FigaroCore</code> orders — an agent originating a
 chain (<code>@figaro-protocol/sdk/agent</code> <code>buildChainOffers</code>), a checkout realizing a bound
@@ -2297,6 +2308,11 @@ binding does not accept.</li>
 <code>relay</code> (<code>RELAY_SERVICE_KEY</code>) names a relay for the batch path, read with
 <code>profileRelayUrl</code>: a URL, never a verdict. Check it against the chain
 (§ &quot;The relay wire&quot;) before you send it anything.</li>
+<li><code>branding</code> is <code>MemberBrandingMetadata</code>: <code>logoURI</code>, and the member's
+cover image, <code>coverImageURI</code> with <code>coverImageAlt</code> (the member's words for
+a reader who cannot see it). Each is optional and a locator as
+<code>logoURI</code> is; the parser refuses one that is not a string. A profile that
+names no cover has none, and a reader supplies no picture in its place.</li>
 <li><code>buyerAssemblies</code> is an array of <code>BuyerProcessSubscription</code> — the buyer's
 assembly SUBSCRIPTIONS, <code>{ processDesignHash }</code> each: which registered
 assemblies this member buys through and monetizes data from.

@@ -280,6 +280,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
             ],
         }, { bare, handoff }, specs);
         expect(assembly.name).toBe("editorial");
+        expect(assembly.imageURI).toBeUndefined();
         expect(assembly.assemblyClauses).toEqual({ [keyOf("figaro-applicable-law")]: { applicableLaw: "ch" } });
         // Two agreements bind one agreement; the set holds each distinct one once.
         expect(Object.keys(agreements)).toHaveLength(2);
@@ -289,6 +290,16 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(assembly.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
         expect(assembly.agreements[1]).toMatchObject({ clauses: {}, follows: ["agreement-0"] });
         for (const entry of assembly.agreements) expect(agreementHashOf(agreements[entry.agreementHash])).toBe(entry.agreementHash);
+    });
+
+    it("carries the designer's image and its words into the built document, outside the hash", () => {
+        const written = { agreements: [{ id: "agreement-0", agreement: "bare" }] };
+        const plain = composeAuthoredProcessDesign(written, { bare: base }, specs).assembly;
+        const pictured = composeAuthoredProcessDesign(
+            { ...written, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" }, { bare: base }, specs).assembly;
+        expect(pictured.imageURI).toBe("ipfs://bafyimage");
+        expect(pictured.imageAlt).toBe("A harbor at dawn");
+        expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(plain));
     });
 
     it("refuses a entry that names no agreement, an unknown one, or inline clauses", () => {

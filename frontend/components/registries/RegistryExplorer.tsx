@@ -28,6 +28,7 @@ import {
     usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers, type RegisteredMemberRow } from "@/lib/registries/useRegisteredMembers";
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
+import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -361,6 +362,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                 const choice = bySlug.get(r.id);
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24">
+                        {choice ? <ProcessDesignImageView choice={choice} className="w-full max-w-md h-32 rounded object-cover mb-1" /> : null}
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             <Link
                                 href={`/processes/designer/view?slug=${encodeURIComponent(r.id)}`}
