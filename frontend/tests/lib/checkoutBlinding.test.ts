@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { agreementHashOf, validateCommitmentAgreement, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
-import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
+import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills, type KeptSeeds } from "@/lib/checkout/checkoutBlinding";
 import { mergeAssemblyTermFills } from "@/lib/checkout/checkoutDerivations";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
@@ -186,5 +186,83 @@ describe("without Web Crypto the checkout refuses in words and never throws", ()
         const check = validateCommitmentAgreement(order.agreement, order.checkoutHash, specSource(), order.commitment, hydrated);
         expect(check.ok).toBe(false);
         expect(check.issues).toContainEqual(expect.objectContaining({ path: expect.stringMatching(/blinding/) }));
+    });
+});
+
+describe("the kept seeds stand only for the signed inputs they were drawn for", () => {
+    /** The walk's inputs before any seed is drawn, as the checkout builds
+     *  them: everything the orders sign apart from their seeds. */
+    const base = () => ({
+        buyer: BUYER,
+        leadSellerAddress: SELLER,
+        currency: TOKEN,
+        payment: 1000n,
+        lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "1000" }],
+        assembly: { slug: "one", name: "One", hydratedAssembly: hydrated, coSellerBindings: [] } as unknown as BoundAssembly,
+        sellerCatalogs: [],
+        tokenDecimals: 18,
+        subOrderQuantities: {} as Record<string, number>,
+        subOrderUnitPrices: undefined as Record<string, bigint> | undefined,
+        clauseFills: { "agreement-0": { [PRIVATE.clauseKey]: { grade: "b" } } } as CheckoutFills,
+    });
+    /** One attempt's signing: the seeds bound to these inputs, then drawn. */
+    const signer = () => {
+        let kept: KeptSeeds = { fills: {}, signedInputs: null };
+        return {
+            sign: (inputs: ReturnType<typeof base>) => {
+                kept = seedsForSignedInputs(kept, signedInputsOf(inputs));
+                const out = withCheckoutBlinding(hydrated, inputs.clauseFills, specSource(), kept.fills);
+                return out["agreement-0"][PRIVATE.clauseKey].blinding as string;
+            },
+            // A failed attempt after a race: the store is kept (`freshBlindingStore`).
+            failAfterRace: () => {
+                kept = { ...kept, fills: freshBlindingStore(kept.fills, { nodeId: "agreement-1", blinding: {} }) };
+            },
+        };
+    };
+
+    it("(d) a retry with nothing changed signs the same orders again, under the same seeds", () => {
+        const s = signer();
+        const first = s.sign(base());
+        s.failAfterRace();
+        expect(isBlindingValue(first)).toBe(true);
+        expect(s.sign(base())).toBe(first);
+    });
+
+    it("(a) a retry after another process design was chosen draws seeds no signed order carries", () => {
+        const s = signer();
+        const first = s.sign(base());
+        s.failAfterRace();
+        const other = { ...base(), assembly: { slug: "two", name: "Two", hydratedAssembly: hydrated, coSellerBindings: [{ seller: SELLER }] } as unknown as BoundAssembly };
+        const next = s.sign(other);
+        expect(isBlindingValue(next)).toBe(true);
+        expect(next).not.toBe(first);
+    });
+
+    it("(b) a retry after a sub-order quantity changed draws seeds no signed order carries", () => {
+        const s = signer();
+        const first = s.sign(base());
+        s.failAfterRace();
+        const next = s.sign({ ...base(), subOrderQuantities: { "agreement-1": 3 } });
+        expect(next).not.toBe(first);
+    });
+
+    it("(c) a retry after a translated price was edited draws seeds no signed order carries", () => {
+        const s = signer();
+        const first = s.sign(base());
+        s.failAfterRace();
+        const edited = s.sign({ ...base(), subOrderUnitPrices: { "agreement-1": 7n } });
+        expect(edited).not.toBe(first);
+        // A cart line's unit price, translated into another token, the same.
+        const line = s.sign({ ...base(), subOrderUnitPrices: { "agreement-1": 7n }, lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "990" }] });
+        expect(line).not.toBe(edited);
+        expect(line).not.toBe(first);
+    });
+
+    it("the fingerprint reads every signed input, the private values among them, and no seed", () => {
+        const a = base();
+        expect(signedInputsOf({ ...a })).toBe(signedInputsOf(base()));
+        expect(signedInputsOf({ ...a, currency: "0x4444444444444444444444444444444444444444" })).not.toBe(signedInputsOf(a));
+        expect(signedInputsOf({ ...a, clauseFills: { "agreement-0": { [PRIVATE.clauseKey]: { grade: "c" } } } })).not.toBe(signedInputsOf(a));
     });
 });

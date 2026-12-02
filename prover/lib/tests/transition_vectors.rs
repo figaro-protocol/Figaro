@@ -137,11 +137,16 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
                 prev_state: state.to_snapshot(),
                 ..input.clone()
             };
-            // Refused natively, and by the guest with the same error.
-            assert!(
-                run_both_with_state(&replay).is_err(),
-                "{name}: a resolve replayed is refused"
-            );
+            // Refused natively, and by the guest with the same error:
+            // `FigaroCore.NoActiveOrders`, since the process holds no open
+            // order once it is resolved.
+            match run_both_with_state(&replay) {
+                Err(KernelError::NoActiveOrders) => {}
+                Err(other) => {
+                    panic!("{name}: a resolve replayed: expected NoActiveOrders, got {other:?}")
+                }
+                Ok(_) => panic!("{name}: a resolve replayed was accepted"),
+            }
         }
 
         // ── The relay's trial path reaches the batch's own state ──

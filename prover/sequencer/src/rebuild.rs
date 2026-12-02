@@ -240,9 +240,18 @@ mod tests {
     /// and `BatchSettled`, both in transaction `tx` of `block`, and the root
     /// the batch reaches.
     fn landed_canonical_batch(block: u64, tx: B256) -> (Vec<Logged>, B256, B256) {
-        let input = build_canonical_batch_input();
-        let (pv, positions, _, _) =
-            apply_batch_with_state(&input).expect("the canonical batch applies");
+        landed_batch(&build_canonical_batch_input(), block, tx)
+    }
+
+    /// `input` as the verifier logs it once it lands as batch 1: its
+    /// `BatchOperations` and `BatchSettled`, both in transaction `tx` of
+    /// `block`, the root it starts from and the root it reaches.
+    fn landed_batch(
+        input: &figaro_kernel::types::BatchInput,
+        block: u64,
+        tx: B256,
+    ) -> (Vec<Logged>, B256, B256) {
+        let (pv, positions, _, _) = apply_batch_with_state(input).expect("the batch applies");
         let operations = IFigaroBatchVerifier::BatchOperations {
             batchId: 1,
             blockTimestamp: input.block_timestamp,
@@ -303,6 +312,67 @@ mod tests {
             double.calls_to("eth_getLogs").len(),
             2,
             "the history is read in chunks"
+        );
+    }
+
+    // The stream's resolve entry carries no word for the signed cumulative
+    // value: the relay's replay derives it as the sum of the listed payments.
+    // With two orders that sum is neither order's payment, so only that
+    // derivation recovers the buyer's signature, and the rebuilt state lands
+    // on the root the batch reached.
+    #[tokio::test]
+    async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
+        use figaro_kernel::eip712::{domain_separator, resolve_struct_hash, typed_data_hash};
+        use figaro_kernel::types::{Commitment, KernelOp};
+        use figaro_prove_test::{make_signing_key, sign_digest, signed_commit_of, BUYER_KEY};
+        let canonical = build_canonical_batch_input();
+        let root_op = canonical.operations[0].clone();
+        let KernelOp::Commit {
+            commitment: root, ..
+        } = &root_op
+        else {
+            panic!("the canonical batch opens on its commit");
+        };
+        let domain = domain_separator(CHAIN_ID, CORE);
+        let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, root);
+        let payment = alloy::primitives::U256::from(7u64);
+        let sub = Commitment {
+            process_id,
+            payment,
+            running_total: root.payment + payment,
+            salt: root.salt + alloy::primitives::U256::from(1u64),
+            ..root.clone()
+        };
+        let resolve = KernelOp::Resolve {
+            process_id,
+            running_total: sub.running_total,
+            commitments: vec![root.clone(), sub.clone()],
+            buyer_sig: sign_digest(
+                &make_signing_key(BUYER_KEY),
+                &typed_data_hash(
+                    &domain,
+                    &resolve_struct_hash(&process_id, &sub.running_total),
+                ),
+            ),
+        };
+        let input = figaro_kernel::types::BatchInput {
+            operations: vec![root_op.clone(), signed_commit_of(&sub), resolve],
+            usage_claims: vec![],
+            ..canonical
+        };
+        let block = 9;
+        let (logs, _, reached) = landed_batch(&input, block, B256::repeat_byte(0x7b));
+        let double = verifier_double(block + 1, logs, reached).await;
+
+        let rebuilt = rebuild_from_chain(&double.url, CORE, 0, CHAIN_ID)
+            .await
+            .expect("the replayed resolve recovers the buyer and applies");
+        assert_eq!(rebuilt.batches, 1);
+        assert_eq!(rebuilt.root, reached);
+        assert_eq!(
+            KernelState::from_snapshot(&rebuilt.state).compute_root(),
+            reached,
+            "the replay lands on the committed root"
         );
     }
 

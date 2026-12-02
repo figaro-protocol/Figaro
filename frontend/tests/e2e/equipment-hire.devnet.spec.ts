@@ -38,7 +38,7 @@
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { createWalletClient, http, parseAbi, parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { calculateBonds } from '@figaro-protocol/sdk';
+import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
     discoverAnchoredAssemblies,
     referenceAssemblySlugWithLiveCurrency,
@@ -302,6 +302,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const agreement = JSON.parse(agreementJson) as {
             clauses: { clause: string; data: Record<string, unknown> }[];
         };
+        expect(anchorAgreement(agreement, checkoutHash), 'the pinned agreement rehashes to the checkoutHash the commit event carries')
+            .not.toBeNull();
         const commerceLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-commerce'));
         const pinLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-utility-token'));
         expect(commerceLeaf, 'the commerce leaf is committed under checkoutHash').toBeTruthy();

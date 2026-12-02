@@ -61,7 +61,7 @@
 rule): <code>computeDeadline(await readChainTimestamp(client))</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L153">reconstructOrders.ts:153</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L159">reconstructOrders.ts:159</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="nodes"><span>nodes</span><a href="#nodes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">nodes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">planned</span><span class="tsd-signature-symbol">:</span> <a href="index.PlannedProcessOrder.html" class="tsd-signature-type tsd-kind-interface">PlannedProcessOrder</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <a href="index.ReconstructNodeSpec.html" class="tsd-signature-type tsd-kind-interface">ReconstructNodeSpec</a></div>
@@ -76,14 +76,14 @@ rule): <code>computeDeadline(await readChainTimestamp(client))</code>.</p>
 where a caller signs (<code>order.typedData</code>), shares, or composes.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L156">reconstructOrders.ts:156</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L162">reconstructOrders.ts:162</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="salt"><code class="tsd-tag">Optional</code><span>salt</span><a href="#salt" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">salt</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">nodeId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">bigint</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">undefined</span></div>
 <div class="tsd-comment tsd-typography"><p>Optional deterministic salt per node (testing).</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L150">reconstructOrders.ts:150</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L156">reconstructOrders.ts:156</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="specs"><code class="tsd-tag">Optional</code><span>specs</span><a href="#specs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">specs</span><span class="tsd-signature-symbol">?:</span> <a href="index.SpecSource.html" class="tsd-signature-type tsd-kind-interface">SpecSource</a></div>
@@ -92,10 +92,16 @@ where a caller signs (<code>order.typedData</code>), shares, or composes.</p>
 fill omitted fields, process-log clauses stay empty anchors).
 Without <code>specs</code>, the raw override-merge (<code>agreementFromClauses</code>)
 applies — the agent-origination semantics. Either way the token and
-the payment go into the commitment only, never into a clause.</p>
+the payment go into the commitment only, never into a clause. Only a
+spec says which committed sets are private, so without <code>specs</code> no
+entry is marked as a field tree (<code>withPrivateFieldTree</code>): an order
+with a private clause rebuilt that way has a root no order signed
+now carries, and the sign gate refuses it. Rebuild such an order with
+<code>specs</code>, or read the agreement its parties hold, whose entries carry
+their own marker.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L148">reconstructOrders.ts:148</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/reconstructOrders.ts#L154">reconstructOrders.ts:154</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

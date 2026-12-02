@@ -16,12 +16,21 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="hashclausedata"><span class="tsd-kind-call-signature">hashClauseData</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">clauseEntry</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/index.AgreementClause.html" class="tsd-signature-type tsd-kind-interface">AgreementClause</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span><a href="#hashclausedata" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>The clause's data FINGERPRINT — <code>keccak256</code> of its canonical-JSON bytes.
-This is the ONLY thing the merkle leaf (and the on-chain <code>clauseDataHash</code>
+<div class="tsd-comment tsd-typography"><p>The clause's data FINGERPRINT. This is the ONLY thing the merkle leaf (and the on-chain <code>clauseDataHash</code>
 argument to the attest calls) needs, so a <code>private</code> clause's
 plaintext never has to be present to build or verify the agreement root. For
-a content-withheld clause the fingerprint is carried directly (<code>dataHash</code>);
-otherwise it is computed from the plaintext.</p>
+a content-withheld clause the fingerprint is carried directly (<code>dataHash</code>).
+Otherwise it is computed from the plaintext, by the format the entry
+itself carries, never read from a spec:</p>
+<ul>
+<li>no <code>dataHashFormat</code> (format 1): <code>keccak256</code> of the canonical-JSON bytes
+of the whole data — every public clause, and every private entry signed
+before the field tree;</li>
+<li><code>dataHashFormat: 2</code>: the hash of the set's field tree, its names and root
+(<code>clauseFieldTree</code>), so one field can be disclosed and checked
+without the others (<code>discloseClauseField</code>).
+The chain reads the result as 32 opaque bytes under either format.</li>
+</ul>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -29,7 +38,7 @@ otherwise it is computed from the plaintext.</p>
 <li><span><span class="tsd-kind-parameter">clauseEntry</span>: <a href="../interfaces/index.AgreementClause.html" class="tsd-signature-type tsd-kind-interface">AgreementClause</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agreement.ts#L297">agreement.ts:297</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agreement.ts#L328">agreement.ts:328</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -18,8 +18,10 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
+    MEMBERS_REGISTRY_ABI, USAGE_COUNTER_ABI,
     anchorProcessDesign,
     canonicalize,
     computeClauseKey,
@@ -148,6 +150,95 @@ export async function setVenueRate(num: bigint, den: bigint, venue?: `0x${string
 /** A read-only viem client on the local Anvil chain. */
 export function localPublicClient() {
     return createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+}
+
+/** Move the devnet chain's clock forward by `seconds` and mine one block
+ *  (`evm_increaseTime`, `evm_mine`). Every deadline a spec signs is derived
+ *  from chain time at signing and the specs run one at a time, so a jump
+ *  expires nothing another spec holds. */
+export async function advanceChainClock(seconds: bigint): Promise<void> {
+    for (const [method, params] of [['evm_increaseTime', [Number(seconds)]], ['evm_mine', []]] as const) {
+        const res = await fetch(RPC_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+        const body = await res.json() as { error?: { message?: string } };
+        if (body.error) throw new Error(`${method}: ${body.error.message ?? 'refused'}`);
+    }
+}
+
+/** What `UsageCounter` decides for one seller of a resolved process: counted,
+ *  or refused with the name of the error its first failing gate raises. */
+export type UsageGate =
+    | 'count'
+    | 'ProcessDesignNotLive'
+    | 'ProcessDesignNotSeasoned'
+    | 'SellerNotStaked'
+    | 'SellerNotSeasoned'
+    | 'AlreadyCounted';
+
+/** The counter's gates for each seller of `processId` under `design`, read
+ *  out of band from the chain at the latest block and applied in the order
+ *  `UsageCounter._refusal` applies them: the process design's standing in
+ *  the list of keys and its seasoning, the seller's live member stake and its
+ *  seasoning, the process's period and the once-ever rule per seller. A
+ *  seller named twice is refused the second time. Reads only the counter, the
+ *  list of keys and the members registry the counter itself names; no SDK
+ *  helper decides anything here. The gates compare against the latest
+ *  block's timestamp: a call sent a second later sees the same verdict unless
+ *  a stake is within that second of its seasoning. */
+export async function usageGates(
+    counter: `0x${string}`,
+    design: `0x${string}`,
+    processId: `0x${string}`,
+    sellers: readonly `0x${string}`[],
+): Promise<Map<string, UsageGate>> {
+    const client = localPublicClient();
+    const [seasoning, period, keys, members, use, block] = await Promise.all([
+        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' }),
+        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' }),
+        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'processDesigns' }),
+        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'members' }),
+        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'processUse', args: [processId] }),
+        client.getBlock({ blockTag: 'latest' }),
+    ]);
+    const now = block.timestamp;
+    const [registeredBy, registeredAt, withdrawn] = await client.readContract({
+        address: keys, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
+    });
+    // The process's stored attribution, carried forward as `_count` writes it:
+    // the first seller counted here gives the process the open period, so a
+    // later seller of the same process passes the period gate in that period.
+    let processCounted = use[1];
+    let processPeriod = use[2];
+    const out = new Map<string, UsageGate>();
+    for (const seller of sellers) {
+        const key = seller.toLowerCase();
+        let gate: UsageGate;
+        if (registeredBy === ZERO_ADDRESS || registeredAt === 0n || withdrawn) gate = 'ProcessDesignNotLive';
+        else if (BigInt(registeredAt) + BigInt(seasoning) > now) gate = 'ProcessDesignNotSeasoned';
+        else {
+            const since = await client.readContract({ address: members, abi: MEMBERS_REGISTRY_ABI, functionName: 'liveSince', args: [seller] });
+            if (since === 0n) gate = 'SellerNotStaked';
+            else if (BigInt(since) + BigInt(seasoning) > now) gate = 'SellerNotSeasoned';
+            else if (processCounted && processPeriod !== period) gate = 'AlreadyCounted';
+            else if (out.get(key) === 'count' || await client.readContract({
+                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'sellerCounted', args: [processId, seller],
+            })) gate = 'AlreadyCounted';
+            else {
+                gate = 'count';
+                if (!processCounted) { processCounted = true; processPeriod = period; }
+            }
+        }
+        if (!out.has(key) || gate === 'count') out.set(key, gate);
+    }
+    return out;
+}
+
+/** The sellers `usageGates` says the counter counts, lowercased and sorted. */
+export function countedSellers(gates: Map<string, UsageGate>): string[] {
+    return [...gates].filter(([, g]) => g === 'count').map(([s]) => s).sort();
 }
 
 

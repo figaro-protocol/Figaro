@@ -143,7 +143,13 @@ export interface ReconstructParams {
      * fill omitted fields, process-log clauses stay empty anchors).
      * Without `specs`, the raw override-merge (`agreementFromClauses`)
      * applies — the agent-origination semantics. Either way the token and
-     * the payment go into the commitment only, never into a clause.
+     * the payment go into the commitment only, never into a clause. Only a
+     * spec says which committed sets are private, so without `specs` no
+     * entry is marked as a field tree (`withPrivateFieldTree`): an order
+     * with a private clause rebuilt that way has a root no order signed
+     * now carries, and the sign gate refuses it. Rebuild such an order with
+     * `specs`, or read the agreement its parties hold, whose entries carry
+     * their own marker.
      */
     specs?: SpecSource;
     /** Optional deterministic salt per node (testing). */

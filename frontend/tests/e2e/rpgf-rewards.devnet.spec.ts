@@ -36,7 +36,7 @@
  * devnet-authoring gate.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
+import { createWalletClient, formatUnits, http, keccak256, parseAbi, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     MEMBERS_REGISTRY_ABI,
@@ -50,7 +50,7 @@ import {
     type Agreement,
     type Commitment,
 } from '@figaro-protocol/sdk';
-import { localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, waitForConnected } from './devnet-helpers';
+import { advanceChainClock, localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, scanContractEvents, waitForConnected } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
@@ -77,17 +77,6 @@ test.beforeAll(async () => {
     // chain registered — never a hardcoded key.
     await primeRegisteredClauseSpecs();
 });
-
-/** Move the chain's clock forward by `seconds` and mine a block. */
-async function advance(seconds: bigint) {
-    for (const [method, params] of [['evm_increaseTime', [Number(seconds)]], ['evm_mine', []]] as const) {
-        await fetch(RPC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        });
-    }
-}
 
 test.describe('designer rewards — usage accrues, the UI reads it (devnet)', () => {
     test.setTimeout(300_000);
@@ -237,7 +226,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         const first = await resolveOne(SELLER_KEYS[0]);
         const openBefore = (await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' })) as number;
         expect(await accrual(openBefore), 'a process design not yet seasoned counts nothing').toBe(0n);
-        await advance(seasoning + 5n);
+        await advanceChainClock(seasoning + 5n);
         // Counted now with no proof, under the stored attribution.
         await receipt(await buyerWallet.writeContract({
             address: counter, abi: USAGE_COUNTER_ABI, functionName: 'recordUse', args: [first, ZERO, ZERO, []],
@@ -288,19 +277,15 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         await card.waitFor({ timeout: 60000 });
         await expect(page.getByTestId(`period-accrual-${period}-${DESIGN.toLowerCase()}`), 'the designer sees the process design it registered, with the counts the chain holds')
             .toContainText(`${tally.toString()} counts: one for each seller of each process`, { timeout: 60000 });
-        // The period total is the sum over EVERY process design that accrued in this
-        // period, so it equals this one's tally only on a chain where
-        // nothing else traded — which is never true inside the full suite (this
-        // spec runs after ~28 others on the same chain). Assert the real
-        // relationship instead: the divisor is present and is at least this
-        // process design's share of it.
-        const totalText = await page.getByTestId(`period-total-tally-${period}`).innerText();
-        const totalMatch = totalText.match(/period count across all process designs:\s*(\d+)/);
-        expect(totalMatch, `the period total renders (got: ${totalText})`).not.toBeNull();
-        expect(
-            BigInt(totalMatch![1]),
-            'the period total it divides by covers this process design',
-        ).toBeGreaterThanOrEqual(tally);
+        // The period total is the sum over EVERY process design that accrued in
+        // this period, on a chain other specs also trade on: the page shows the
+        // counter's own figure, read out of band.
+        const totalNow = (await publicClient.readContract({
+            address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [period],
+        })) as bigint;
+        expect(totalNow, 'the period total covers this process design').toBeGreaterThanOrEqual(tally);
+        await expect(page.getByTestId(`period-total-tally-${period}`).locator('span.font-mono').first(), 'the page shows the counter\'s period total')
+            .toHaveText(totalNow.toString());
 
         // ── The period is honestly ACCRUING: no claim is offered ─────────
         const periodClosed = (await publicClient.readContract({
@@ -321,7 +306,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         })) as bigint;
         const now = (await publicClient.getBlock()).timestamp;
         expect(periodEnd > now, 'the period must still be open at this point').toBe(true);
-        await advance(periodEnd - now + 5n);
+        await advanceChainClock(periodEnd - now + 5n);
         expect(
             (await publicClient.readContract({
                 address: counter, abi: USAGE_COUNTER_ABI, functionName: 'periodClosed', args: [period],
@@ -340,6 +325,52 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         await expect(page.getByTestId(`period-status-${period}`)).toHaveText('claimable');
         const claimButton = page.getByTestId(`claim-${period}`);
         await expect(claimButton, 'a closed period offers the claim').toBeVisible();
+
+        // ── The share the rule gives, computed out of band ────────────────
+        // The minter releases, for each period with a counted use, a
+        // `divisor`-th of the reserve left, finalizing periods in order; the
+        // designer's share is that release times its designs' tally over the
+        // period's total, rounded down. The UI claims every process design
+        // the wallet registered (live, unclaimed) that accrued in the period.
+        const [reserve, divisor, releasedStored, finalizedThrough] = await Promise.all(
+            (['reserve', 'divisor', 'released', 'finalizedThrough'] as const).map((fn) =>
+                publicClient.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: fn }) as Promise<bigint>),
+        );
+        let release: bigint;
+        if (finalizedThrough > BigInt(period)) {
+            release = (await publicClient.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'alloc', args: [period] })) as bigint;
+        } else {
+            let releasedSoFar = releasedStored;
+            release = 0n;
+            for (let q = Number(finalizedThrough); q <= period; q++) {
+                const totalQ = (await publicClient.readContract({
+                    address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [q],
+                })) as bigint;
+                release = totalQ === 0n ? 0n : (reserve - releasedSoFar) / divisor;
+                releasedSoFar += release;
+            }
+        }
+        const authorDesigns = (await scanContractEvents(publicClient, {
+            address: processRegistry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND, registeredBy: AUTHOR },
+        })).map((e) => e.args.key as Hex);
+        let authorTally = 0n;
+        for (const design of new Set(authorDesigns)) {
+            const [, , withdrawn] = (await publicClient.readContract({
+                address: processRegistry, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
+            })) as readonly [Hex, bigint, boolean];
+            const alreadyClaimed = (await publicClient.readContract({
+                address: minter, abi: RPGF_MINTER_ABI, functionName: 'claimed', args: [period, design],
+            })) as boolean;
+            if (withdrawn || alreadyClaimed) continue;
+            authorTally += (await publicClient.readContract({
+                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period],
+            })) as bigint;
+        }
+        expect(authorTally, 'the designer\'s live designs hold at least this run\'s counts').toBeGreaterThanOrEqual(tally);
+        const share = (release * authorTally) / totalNow;
+        expect(share, 'the rule gives the designer a share of the release').toBeGreaterThan(0n);
+        await expect(page.getByTestId(`period-allocation-${period}`).locator('span.font-mono').first(), 'the page shows the period\'s release as the rule gives it')
+            .toHaveText(formatUnits(release, 18));
 
         // ── Claim, and assert the florins actually arrive ─────────────────
         const florin = config.florinToken as Hex;
@@ -369,9 +400,14 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
             address: florin, abi: ERC20_ABI, functionName: 'balanceOf', args: [AUTHOR],
         })) as bigint;
         expect(after - before, 'the payout matches what the UI promised').toBe(promised);
+        expect(after - before, 'the payout is the share the release rule gives, computed out of band').toBe(share);
+        const claimedEvents = await publicClient.getContractEvents({
+            address: minter, abi: RPGF_MINTER_ABI, eventName: 'Claimed', args: { periodId: period, account: AUTHOR }, fromBlock: 0n,
+        });
+        expect(claimedEvents.map((e) => [e.args.amount, e.args.tally]), 'one claim, of that share, over the designer\'s tally')
+            .toEqual([[share, authorTally]]);
         await expect(page.getByTestId(`period-claimable-${period}`), 'a claimed period shows no claimable figure')
             .toHaveCount(0);
-        expect(after - before, 'and covers the single-process-design quote').toBeGreaterThanOrEqual(quoted);
         await expect(page.getByTestId(`period-status-${period}`)).toHaveText('claimed');
 
         test.info().annotations.push({

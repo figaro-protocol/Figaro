@@ -5,6 +5,14 @@
 //! `clauses/*.json`; this file canonicalizes each `clauses/<name>.json` the
 //! way the fixtures feed the guest (`block` dropped) and asserts it hashes to
 //! the SDK's key.
+//!
+//! What it verifies, and what it does not. The canonicalizer is test
+//! support: `build_canonical_batch_input` (`src/lib.rs`) keys the canonical
+//! batch's clause with it, and every relay and guest test runs that batch.
+//! These tests hold that fixture builder to the SDK, so the fixtures sign
+//! the clause key a real party signs. No production code calls it: the guest
+//! and the relay read no clause, and the key a party signs is the SDK's. So
+//! these tests verify the fixtures, never the proof program or the relay.
 use std::str::FromStr;
 
 use alloy_primitives::{keccak256, B256};

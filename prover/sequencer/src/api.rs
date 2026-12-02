@@ -1116,4 +1116,140 @@ mod funding_door_tests {
             "the funded commitment is queued"
         );
     }
+
+    /// The door asks a wallet-code attestation's party, through its code,
+    /// before it queues the operation. The commitment it attests is queued
+    /// first (its bonds read as covered). Then: code answering the ERC-1271
+    /// magic value gets the attestation queued, `200`; code answering any
+    /// other value gets it refused, `400`, naming the refusal; a node that
+    /// cannot be asked gets it refused with a retry, `503`. Nothing is queued
+    /// beside the commitment in the two refusals.
+    #[tokio::test]
+    async fn the_door_asks_a_wallet_code_attestation_s_party_and_maps_its_answer() {
+        use figaro_kernel::types::AttesterRole;
+        let (commit, _) = signed_commit();
+        let attestation =
+            figaro_prove_test::wallet_code_attestation_of(AttesterRole::Seller, b"approval");
+        let is_valid_signature = selector("isValidSignature(bytes32,bytes)");
+
+        // The node: the bonds covered; code at every address; the code's
+        // answer to `isValidSignature` is `answer`.
+        let chain = |answer: Answer| {
+            serve(move |method, params| match method {
+                "eth_getCode" => Ok(serde_json::json!("0x6001")),
+                "eth_call" => {
+                    let (_, input) = call_of(params);
+                    let sel: [u8; 4] = input[..4].try_into().unwrap();
+                    if sel == is_valid_signature {
+                        answer.clone()
+                    } else {
+                        word(U256::MAX)
+                    }
+                }
+                other => unserved(other),
+            })
+        };
+        let magic = {
+            let mut w = [0u8; 32];
+            w[..4].copy_from_slice(&[0x16, 0x26, 0xba, 0x7e]);
+            Ok(hex_value(&w))
+        };
+        let other_value = {
+            let mut w = [0u8; 32];
+            w[..4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+            Ok(hex_value(&w))
+        };
+
+        // The code answers the magic value: queued.
+        let node = chain(magic).await;
+        let state = relay(node.url.clone());
+        assert_eq!(submit(&state, &commit).await.0, StatusCode::OK);
+        let (status, json) = submit(&state, &attestation).await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert_eq!(state.mempool.len().await, 2, "the attestation is queued");
+
+        // The code answers another value: refused, 400.
+        let node = chain(other_value).await;
+        let state = relay(node.url.clone());
+        assert_eq!(submit(&state, &commit).await.0, StatusCode::OK);
+        let (status, json) = submit(&state, &attestation).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+        let error = json["error"].as_str().unwrap();
+        assert!(
+            error.starts_with("wallet-code operation refused: ")
+                && error.contains("not the ERC-1271 magic value"),
+            "{error}"
+        );
+        assert_eq!(state.mempool.len().await, 1, "the commitment alone");
+
+        // The node cannot answer the code's question: refused with a retry, 503.
+        let node = chain(Err((-32000, "header not found".to_string()))).await;
+        let state = relay(node.url.clone());
+        assert_eq!(submit(&state, &commit).await.0, StatusCode::OK);
+        let (status, json) = submit(&state, &attestation).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{json}");
+        let error = json["error"].as_str().unwrap();
+        assert!(
+            error.starts_with(
+                "the party's code could not be asked; retry: isValidSignature read of "
+            ) && error.contains("header not found"),
+            "{error}"
+        );
+        assert_eq!(state.mempool.len().await, 1, "the commitment alone");
+    }
+
+    /// `/submit-usage` answers a claim it queues with the number pending,
+    /// `200`; a claim the mempool finds malformed with `400`, naming why; and
+    /// a claim past the queue's cap with `503`.
+    #[tokio::test]
+    async fn the_usage_door_maps_each_answer_of_the_claim_queue() {
+        let post = |state: &AppState, claim: &figaro_kernel::types::UsageClaim| {
+            let app = router(state.clone(), ApiConfig::default());
+            let req = Request::builder()
+                .method("POST")
+                .uri("/submit-usage")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&serde_json::json!({ "claim": claim })).unwrap(),
+                ))
+                .unwrap();
+            async move {
+                let res = app.oneshot(req).await.unwrap();
+                let status = res.status();
+                let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                (
+                    status,
+                    serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+                )
+            }
+        };
+        let claim = build_canonical_batch_input().usage_claims[0].clone();
+
+        let state = relay("http://127.0.0.1:1".to_string());
+        let (status, json) = post(&state, &claim).await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert_eq!(json, serde_json::json!({ "pending": 1 }));
+
+        let mut malformed = claim.clone();
+        malformed.order.checkout_hash = B256::ZERO;
+        let (status, json) = post(&state, &malformed).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+        assert!(
+            json["error"]
+                .as_str()
+                .unwrap()
+                .contains("usage claim order carries no checkout hash"),
+            "{json}"
+        );
+
+        let full = AppState {
+            mempool: Mempool::with_caps(CHAIN_ID, CORE, usize::MAX, 0),
+            ..relay("http://127.0.0.1:1".to_string())
+        };
+        let (status, json) = post(&full, &claim).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{json}");
+        assert_eq!(full.mempool.usage_len().await, 0, "nothing is queued");
+    }
 }

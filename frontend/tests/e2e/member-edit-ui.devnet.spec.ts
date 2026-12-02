@@ -15,7 +15,8 @@
  *   /members/edit/agents     — set MCP endpoint, submit
  *   /members/edit/assemblies — toggle a registered assembly on, submit
  *
- * Each test seeds anvil[0] as a registered member with a fresh
+ * Each test seeds anvil[23], a wallet no other spec uses, as a registered
+ * member with a fresh
  * profile pinned to IPFS, then drives the edit form. Each assertion
  * verifies exactly one new `MemberProfileUpdated` event with a
  * metadataURI distinct from the initial registration URI, then reads the
@@ -24,7 +25,7 @@
  *
  * Requires: Anvil + ./deploy-local.sh + Kubo daemon at NEXT_PUBLIC_IPFS_API_URL.
  */
-import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS, gotoAsWallet } from './devnet-multi-test';
 import {
     createPublicClient,
     http,
@@ -36,6 +37,7 @@ import {
     latestMemberProfileURI,
     pinJSONToIPFS,
     readLocalDeploymentConfig,
+    referenceProcessDesignHash,
     seedRegisteredMember,
     RPC_URL,
     LOCAL_ANVIL,
@@ -43,9 +45,13 @@ import {
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { ZERO_ADDRESS } from '@/lib/shared/evm';
 
 
-const SELLER_KEY = ANVIL_KEYS[0];
+// A wallet no other spec uses: the edits never touch the suite's default
+// buyer's profile.
+const SELLER_KEY = ANVIL_KEYS[23];
+const SELLER = ANVIL_ACCOUNTS[23] as Hex;
 
 function requireEnv(name: string): Hex {
     const v = process.env[name] as Hex | undefined;
@@ -149,7 +155,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     test.setTimeout(180_000);
 
     test('/members/edit/identity — change name, submit, MemberProfileUpdated emits', async ({ page }) => {
-        const seller = ANVIL_ACCOUNTS[0] as Hex;
+        const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
@@ -162,7 +168,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         });
         expect(seeded.address.toLowerCase()).toBe(seller.toLowerCase());
 
-        await page.goto('/members/edit/identity?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, SELLER, '/members/edit/identity?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // Wallet auto-connects via ?e2e=devnet. The form mounts once the
         // existing-profile IPFS fetch + onboarding-state seed complete —
@@ -185,7 +191,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     });
 
     test('/members/edit/catalog — Delete-catalog affordance dispatches updateProfile', async ({ page }) => {
-        const seller = ANVIL_ACCOUNTS[0] as Hex;
+        const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
         // Pin a catalog document so `existingProfile.catalogURI` is set.
@@ -212,7 +218,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             },
         });
 
-        await page.goto('/members/edit/catalog?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, SELLER, '/members/edit/catalog?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // Form mounts when the catalog load resolves. The Delete
         // affordance is at the bottom — its first state is a muted link.
@@ -241,7 +247,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         page.on('console', (m) => {
             if (m.type() === 'error') consoleErrors.push(m.text());
         });
-        const seller = ANVIL_ACCOUNTS[0] as Hex;
+        const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
@@ -252,7 +258,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             },
         });
 
-        await page.goto('/members/edit/agents?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, SELLER, '/members/edit/agents?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         await expect(page.locator('#agent-mcp')).toBeVisible({ timeout: 30000 });
         const mcpUrl = 'https://agent.example.com/mcp';
@@ -277,25 +283,19 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     });
 
     test('/members/edit/assemblies — toggle published assembly on, submit, MemberProfileUpdated emits', async ({ page }) => {
-        const seller = ANVIL_ACCOUNTS[0] as Hex;
+        const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
-        // 1. Discover a published assembly from chain — never register junk:
-        //    a fresh slug per run burns a deposit and squats a permanent
-        //    slug on the persisted devnet (mainnet rehearsal). The
-        //    devnet-authoring project anchored the scenario assemblies
-        //    (assembly pinned to IPFS, Registered on-chain) before
-        //    this project runs — exactly what `useAssemblyChoices` needs
-        //    to render the row.
+        // 1. The process design to bind: the point-of-sale reference the deploy
+        //    anchors, whose stake is live (read out of band), never the last
+        //    design another spec registered, which may be withdrawn.
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const registered = await publicClient.getContractEvents({
-            address: getProcessRegistry(),
-            abi: KEY_REGISTRY_ABI,
-            eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND },
-            fromBlock: 0n,
+        const processDesignHash = referenceProcessDesignHash('pos.json');
+        const [registeredBy, , withdrawn] = await publicClient.readContract({
+            address: getProcessRegistry(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],
         });
-        expect(registered.length, 'no anchored assemblies on this devnet — run the devnet-authoring project first').toBeGreaterThan(0);
-        const processDesignHash = registered[registered.length - 1].args.key as `0x${string}`;
+        expect(registeredBy, 'the point-of-sale process design is registered — run the deploy and the seeding first').not.toBe(ZERO_ADDRESS);
+        expect(withdrawn, 'its stake is live, so the edit form offers it').toBe(false);
         const slug = deriveProcessDesignSlug(processDesignHash);
 
         // 2. Register the seller (separate from the assembly author —
@@ -309,7 +309,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             },
         });
 
-        await page.goto('/members/edit/assemblies?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, SELLER, '/members/edit/assemblies?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // The assembly row carries `seller-assembly-row-<slug>` testid.
         const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);

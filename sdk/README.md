@@ -340,7 +340,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildCommitmentSafe` | root | `buildCommitment` for a sub-order, its `runningTotal` the process's landed running total plus the order's payment, so the struct matches what `commit` and the proof program check. The process is read on either path (`readProcessState`) when `addresses.batchVerifier` is set; pass the deployment's `deploymentBlock` as `fromBlock` in its fifth argument. |
 | `buildDomain` | root | The EIP-712 domain for a chain id + `FigaroCore` address. |
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
-| `withClauseBlinding` | root | One clause's committed values with the blinding value of its private set drawn (`blinding: true` in the spec), read by the clause key from a `SpecSource`; given the party's own data for the clause, it keeps only the value that data carries; a public clause, a process-log clause and an unloaded spec pass unchanged. |
+| `withClauseBlinding` | root | One clause's committed values with the blinding value of its private set drawn (`blinding: true` in the spec), read by the clause key from a `SpecSource`; it always draws, over any value the data already carries, so no seed is carried into a second commitment; call it once per draft and keep the result; a public clause, a process-log clause and an unloaded spec pass unchanged. It takes no parameter for the caller's own blinding value, and a value the caller's data carries is not kept, so a caller that rebuilds a draft by filling it again gets another `checkoutHash`. `buildBuyerOffer`, `buildQuoteRequest` and `buildChainOffers` likewise draw over a blinding value their `overrides` carry (`withAgreementBlinding`, which `sdk/src/agent/originate.ts` exports for the SDK's own modules and which neither the package root nor its `/agent` entry re-exports, takes no such parameter either). |
 | `withFreshBlinding` | root | One set of fields' values (a clause's `fields` or one `stages[N]`) with its blinding value drawn where absent; given the party's own data, it keeps only the value that data carries and draws over any other (one a design carried). |
 | `prepareAttestationContent` | `/agent` | A witness's content checked against its spec (the private set's rules re-checked), its blinding value drawn (a zero one, or the committed set's own, refused), encoded: `{ content, contentRef, values }`; keep `content` and `values` before sending a private one. |
 | `freshBlindingHex` | root | 32 random bytes as `bytes32-hex`, from `generateSalt`; throws without Web Crypto. |
@@ -479,7 +479,14 @@ definition) and `RPGF_*` constant is a **root** export.
 | `specEndpoints` | root | A clause's route mark (`block.checkout.endpoints`) when its origin and destination are two declared string fields; undefined otherwise. |
 | `specDataSources` | root | A clause's data-sources mark (`block.checkout.dataSources`) when it names a declared array of `bytes32-hex` strings; undefined otherwise. |
 | `readDataSources` | root | The process ids each clause of an agreement names through its data-sources mark: the processes whose data the clause grants access to. |
-| `hashClauseData` | root | A clause's canonical-JSON fingerprint; a content-withheld clause carries it directly. |
+| `hashClauseData` | root | A clause's data fingerprint: `keccak256` of its canonical JSON, or the hash of its field tree when the entry carries `dataHashFormat: 2` (a private clause built by the SDK); a content-withheld clause carries it directly. |
+| `withPrivateFieldTree` | root | A clause entry marked to be hashed as a field tree (`dataHashFormat: 2`, `blindingField`) when its spec's committed set is private and its blinding value is drawn; any other entry unchanged. |
+| `clauseFieldTree` | root | A private set's field tree laid out: the present names in name-hash order, one leaf per name, the ordered tree's root, the hash of the name list, and the data hash over both. |
+| `clauseFieldLeaf` | root | One field's leaf: its name, its canonical value and its own blinding value, under `FIELD_LEAF_DOMAIN`. |
+| `clauseFieldBlinding` | root | One field's own blinding value, derived from the set's blinding value and the field's name under `FIELD_BLINDING_DOMAIN`. |
+| `discloseClauseField` | root | One field of a private clause with its blinding value, the list of present names and the paths to the data hash and the `checkoutHash`; no other field's value. |
+| `verifyClauseFieldDisclosure` | root | Does a disclosed field open, at its name's place, to this data hash? Given the spec, also: the name is a declared field and not the blinding field, and the value fits it. |
+| `verifyClauseFieldInAgreement` | root | The same, through the clause leaf, to this `checkoutHash`. |
 | `selectRaceWinner` | `/agent` | Cheapest verified countersigner wins; ties break by arrival order. |
 | `SequencerClient` | `/agent` | HTTP client for a sequencer relay — submission (the batch path's entry point) and the relay's own status. |
 | `socketSignerAccount` | `/signer` | A viem account backed by the policy-signer daemon's socket. |
@@ -2122,8 +2129,20 @@ for omitted fields (the SPEC speaks; the code injects nothing of its own), sorts
 clauses deterministically, and returns the `Agreement` + its merkle-root
 `checkoutHash`. A clause whose spec declares a private set carries a blinding
 field (`"blinding": true`), drawn by the code that collects the party's data and
-never by the builder: `withClauseBlinding(specs, clauseKey, data)` fills it where
-absent, once per draft, so every rebuild reproduces the same `checkoutHash`.
+never by the builder: `withClauseBlinding(specs, clauseKey, data)` draws it,
+over any value the data carries, once per draft; keep the result with the
+draft, so every rebuild reproduces the same `checkoutHash`.
+Once that value is drawn, the builder marks the private clause's entry with
+`"dataHashFormat": 2` and the blinding field's name (`withPrivateFieldTree`),
+and `hashClauseData` builds the clause's field tree from the entry alone: one
+leaf per field, each under a blinding value of its own derived from the set's,
+laid out by name, with the list of present names committed beside the root
+(`clauseFieldTree`), so one field can be disclosed and checked without
+the others (`discloseClauseField`, `verifyClauseFieldInAgreement`;
+`docs/CLAUSES.md` § "Clause-spec format", "One field of a private set"). A
+public clause's entry carries no format and is hashed as its canonical JSON,
+as is a private entry signed before the field tree. The gate refuses a
+private clause's entry hashed as one set, and a format on a public one.
 `assertAgreementSignable` is the single off-chain gate every
 signature routes through — buyer sign, seller counter-sign, and the checkout's
 pre-wallet check all call it, so no path signs an agreement whose clauses
@@ -2942,6 +2961,32 @@ Verified end to end against the shipped `dist`: the withheld form reproduces the
 plaintext form's root exactly, the disclosed leaf verifies against it, and a leaf
 built from tampered clause data does **not** — the check is not vacuous.
 
+**One field of a private clause.** A private clause's entry built by the SDK
+carries `"dataHashFormat": 2`: its data hash is made from its field tree,
+so its holder hands over one field without the others:
+
+```ts
+import { discloseClauseField, verifyClauseFieldInAgreement } from "@figaro-protocol/sdk";
+
+// The holder: the field's value, its own blinding value, and two paths.
+const shown = discloseClauseField(sourceAgreement, licensedClause, "grade");
+// The reader: the same root the chain holds, no other field read.
+if (!verifyClauseFieldInAgreement(shown, chainRoot)) throw new Error("field not under the committed root");
+```
+
+`shown` carries the clause key, the field's name and value, the field's own
+blinding value, the list of present names (so the count, and which optional
+fields are absent) and the sibling hashes, and no other field's value and
+not the set's blinding value; `verifyClauseFieldDisclosure(shown,
+dataHash)` checks it against a data hash already held, such as a withheld
+entry's. The data hash commits to the name list and to every leaf's place,
+so the check proves this is the one value the entry holds for that name;
+pass the clause's spec as a third argument to also refuse a name the spec
+does not declare and a value its type refuses. The set's blinding field is
+never disclosed alone. A private entry
+signed before the field tree carries no `dataHashFormat` and is disclosed
+whole, as above.
+
 **State the boundary honestly to whoever you build for.** What this proves is
 that *this content sat under that agreement's root, signed by those two parties,
 at that commit* — provenance and integrity, not veracity: no chain can testify
@@ -3037,7 +3082,7 @@ if (closed && amount > 0n) {
 ```
 
 The list is a **lookup key, never a claim of ownership**: each entry is checked
-against the process registry, so a process design you did not register, or whose
+against the list of keys under the process design kind, so a process design you did not register, or whose
 stake was withdrawn, reverts `NotDesignerOfRecord`, and a repeated entry reverts
 `DuplicateProcessDesign`. `claim` adds three of its own: `NotLiveMember` (the
 caller holds no live member stake), `NothingToClaim` (the unclaimed process

@@ -22,9 +22,10 @@ valued for this order. Clauses are sorted by clause key so the pinned JSON
 is deterministic; the merkle root sorts its own leaves, so order never
 affects the hash.</p>
 <p>It names no clause, special-cases nothing, and re-implements no hashing.
-The ONE spec-driven step: each clause spec's own declared field defaults
-fill fields the composing input omitted — the SPEC speaks, the code
-injects nothing of its own.</p>
+The spec-driven steps: each clause spec's own declared field defaults
+fill fields the composing input omitted, and a clause whose committed set
+the spec declares private is hashed as a field tree (<code>withPrivateFieldTree</code>)
+— the SPEC speaks, the code injects nothing of its own.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -35,7 +36,7 @@ injects nothing of its own.</p>
 <li><span><span class="tsd-kind-parameter">specs</span>: <a href="../interfaces/index.SpecSource.html" class="tsd-signature-type tsd-kind-interface">SpecSource</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/index.OrderAgreement.html" class="tsd-signature-type tsd-kind-interface">OrderAgreement</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/projection.ts#L714">projection.ts:714</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/projection.ts#L751">projection.ts:751</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

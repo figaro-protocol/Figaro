@@ -570,10 +570,13 @@ order; a refused batch of claims alone is recorded with the chain's refusal;
 `MAX_ISOLATION_ROUNDS` fresh isolations is dead-lettered;
 HTTP API incl. the per-address submit rate limit (`429`, another address
 still served) and arrival-order draining across clients; mempool→assemble→mirror→advance pipeline; and the operation stream a batch
-publishes — re-applied from the previous state, it lands on the root the proof
-committed, `the_published_stream_rebuilds_the_root_the_batch_committed`;
-the rebuild from the chain, `rebuild_from_chain` against the RPC double,
-refuses a reorg between the log read and the `stateRoot()` read, replays a
+publishes — the relay's own replay, `rebuild_from_chain` against the RPC
+double, lands on the root the batch committed
+(`the_state_behind_the_verifiers_root_is_rebuilt_from_its_logs`), and a
+two-order resolve, whose signed value only the decoder's sum of the listed
+payments recovers, lands too
+(`a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root`);
+the rebuild from the chain refuses a reorg between the log read and the `stateRoot()` read, replays a
 batch on each side of a log-query boundary exactly once, and refuses a
 `BatchOperations` without its `BatchSettled` naming the batch: the tests
 the blind audit found missing, and the informed audit's test that the rebuild
@@ -1016,8 +1019,8 @@ select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
   (`query-param-none`), and with a subject: a process id is the newest the
   chain's `OrderCommitted` logs name, and that visit must show the subject's
   heading and content; a wallet or a slug is a fixture whose visit is not
-  judged by content; with no process on the chain the visit with a subject is
-  reported as skipped, never as a pass. On every page, a <main> that holds a
+  judged by content; with no process on the chain the visit with a subject
+  cannot be made, and the crawl fails. On every page, a <main> that holds a
   connect prompt (`WalletGate`, marked `data-wallet-gate`, or a bare connect
   control) and nothing readable beside it, headings aside, fails the crawl as
   wallet-as-login; a self-check runs the same check on fixture pages, one
@@ -1221,8 +1224,13 @@ out-of-band). A handful of specs define the PATTERNS the rest follow:
 - `agreement-compose` — composing from registered agreements: one agreement
   binds a registered agreement as is, another composes a new one, publish
   registers the new agreement before the process design, checkout runs, and the
-  resolved process is attributed to its process design (`ProcessAttributed`) and each
-  seller counted or deferred for seasoning (`UsageRecorded`), each read from the chain. Its Vitest
+  resolved process is attributed to its process design (`ProcessAttributed`). The
+  counter's gates are read out of band for each seller (`usageGates` in
+  `devnet-helpers.ts`), and the `UsageRecorded` events must name exactly the
+  sellers those gates admit, with `tallyOf` rising by that number: at once,
+  none (the design is not seasoned); after the spec moves the chain's clock
+  past the seasoning time, the root seller, while a sub-order seller staked
+  after the jump is refused `SellerNotSeasoned`. Its Vitest
   twin is `frontend/tests/lib/agreementRegistryHydration.test.ts` (a composed
   agreement hydrates only when its recomputed key matches; anything else is
   absence).

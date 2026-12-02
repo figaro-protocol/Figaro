@@ -227,7 +227,7 @@ fn a_first_order_s_claim_with_its_provenance_names_the_process_design() {
     let (order, ops) = settled_first_order(&buyer, &seller, 1);
     let input = batch(ops, vec![first_order_claim(&order)], empty_snapshot());
 
-    let (pv, _, events, _) = run_both_with_state(&input).expect("batch applies");
+    let (_, _, events, _) = run_both_with_state(&input).expect("batch applies");
 
     assert_eq!(
         events.uses,
@@ -235,11 +235,9 @@ fn a_first_order_s_claim_with_its_provenance_names_the_process_design() {
         "one use: the process design, the process and the seller"
     );
     assert_eq!(events.usage_period, PERIOD);
-    assert_eq!(
-        pv.usage_accrual_hash,
-        compute_usage_accrual_hash(PERIOD, &provenance_key(), &events.uses),
-        "the committed hash covers exactly what the verifier will re-derive"
-    );
+    // The committed hash is held to its preimage, written out by hand, in
+    // `the_usage_hash_commits_the_guest_s_provenance_key`, never to the
+    // guest's own hash function.
 }
 
 /// Only the first order names the process design. An order of the same
@@ -727,19 +725,41 @@ fn the_usage_hash_commits_the_guest_s_provenance_key() {
     );
 }
 
-/// A batch that credits nothing must still produce a well-defined hash — the
-/// empty case is the normal one for trade after the reward closes,
-/// and it must match what the verifier computes for empty calldata.
+/// A batch that credits nothing still commits a usage hash: the empty case
+/// is the normal one for trade after the reward closes. Every producer puts
+/// the fixed provenance key in it (the guest commits `PROVENANCE_LEAF_KEY`,
+/// the relay sends it, and `UsageCounter` refuses any other key), so the
+/// empty batch the verifier derives is `period ‖ key ‖ 0`.
+///
+/// Worked by hand for period 0, independently of the guest: the 41-byte
+/// preimage is `0x00`, then the key
+/// `0x26dc18a2…227dc6` (`cast keccak "figaro-agreement-provenance"`), then
+/// eight zero bytes. `cast keccak 0x0026dc18…227dc60000000000000000` gives
+/// `0xebf298b9…75436d`. The Solidity side holds the same word: it is the
+/// `usageAccrualHash` of the "lands" vector in
+/// `test/fixtures/public-values-vectors.json`, which
+/// `PublicValuesVectorsTest.test_aBatchOnTheStoredRootLandsOnItsNewRoot`
+/// lands through `FigaroBatchVerifier._hashUsage` under period 0, this key
+/// and no use: the batch lands only if the contract derives this word.
 #[test]
 fn the_empty_usage_hash_is_the_one_the_verifier_derives() {
-    let mut expected = Vec::new();
-    expected.push(0u8); // period
-    expected.extend_from_slice(B256::ZERO.as_slice()); // provenance
-    expected.extend_from_slice(&0u64.to_be_bytes()); // no uses
-
+    let expected = b256!("ebf298b9879a3b56eec90e41599e43791a44937d92eca2a651b7d5f06275436d");
     assert_eq!(
-        compute_usage_accrual_hash(0, &B256::ZERO, &[]),
-        keccak256(&expected)
+        compute_usage_accrual_hash(0, &PROVENANCE_LEAF_KEY, &[]),
+        expected,
+        "the empty batch's usage hash under the fixed provenance key"
+    );
+    let lands = common::fixture("public-values-vectors.json")["vectors"]
+        .as_array()
+        .expect("vectors")
+        .iter()
+        .find(|v| v["name"] == "lands")
+        .expect("the fixture's landing vector")
+        .clone();
+    assert_eq!(
+        common::b256(&lands["usageAccrualHash"]),
+        expected,
+        "the word the verifier's own hash accepts in the landing vector"
     );
 }
 

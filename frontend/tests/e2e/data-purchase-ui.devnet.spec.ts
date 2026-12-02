@@ -362,6 +362,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
 
         const payment = event.args.payment!;
+        expect(payment, 'the commit carries the buyer-posture product\'s catalog price').toBe(parseEther(PRODUCTS[0].price));
         const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
             balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
         ]);
@@ -442,6 +443,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         })).length, { timeout: 60000, message: 'the second ProcessResolved lands on-chain' }).toBe(resolved2Before + 1);
 
         const payment2 = event2.args.payment!;
+        expect(payment2, 'the commit carries the seller-posture product\'s catalog price').toBe(parseEther(PRODUCTS[1].price));
         const [buyerEnd, sellerEnd, coreEnd] = await Promise.all([
             balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
         ]);

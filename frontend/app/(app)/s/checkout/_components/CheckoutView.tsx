@@ -75,7 +75,7 @@ import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/u
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
-import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
+import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { resolveInputFormat } from "@figaro-protocol/sdk/clauses";
@@ -324,16 +324,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     // anew for each candidate's draft and the winner's values replace the
     // raced order's here. A failed attempt starts a new store, unless a race
     // fixed the orders: then it keeps this one (`freshBlindingStore`). A
-    // race reset empties it (`raceWithFreshDraws`).
+    // race reset empties it (`raceWithFreshDraws`), and so does any change of
+    // what the orders sign once a seed has left the page (`buildWalkParams`).
     const blindingKept = useRef<CheckoutFills>({});
-    const setClauseFill = (nodeId: string, clauseKey: string, field: string, value: unknown) =>
-        setClauseFills((prev) => ({
-            ...prev,
-            [nodeId]: {
-                ...prev[nodeId],
-                [clauseKey]: { ...prev[nodeId]?.[clauseKey], [field]: value },
-            },
-        }));
+    // The fingerprint of the signed inputs the kept seeds were drawn for,
+    // once a seed has left the page (`buildWalkParams`); null before.
+    const blindingFor = useRef<`0x${string}` | null>(null);
 
     // Clear a stale choice the seller no longer offers; auto-select the sole
     // option (a one-option dropdown is noise — the static line shows it).
@@ -756,7 +752,10 @@ export function CheckoutView({ sellerAddress }: Props) {
     // assertion refuses a drift), so both read this single builder. Null until
     // the prerequisites the checkout guards on are present. The inputs carry
     // no buyer: the page reads the walk's refusals before any wallet connects.
-    const walkInputs = (): Omit<AssemblyCheckoutParams, "buyer"> | null => {
+    const walkInputsFrom = (
+        fills: typeof clauseFills,
+        outcome: typeof raceOutcome,
+    ): Omit<AssemblyCheckoutParams, "buyer"> | null => {
         if (!pickedAssembly || !currency || tokenDecimals === undefined || cartTotal === null) return null;
         const manualSelections = buyerChoosesCoSeller && sellerSelection
             ? Object.fromEntries(buyerPickSubOrders.map(({ node }) => [
@@ -772,7 +771,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         // the winner; its price is already in the process denomination.
         const selections = {
             ...manualSelections,
-            ...(raceOutcome ? { [raceOutcome.nodeId]: raceOutcome.selection } : {}),
+            ...(outcome ? { [outcome.nodeId]: outcome.selection } : {}),
         };
         return {
             leadSellerAddress: memberCatalog.address as `0x${string}`,
@@ -797,12 +796,34 @@ export function CheckoutView({ sellerAddress }: Props) {
             subOrderSelections: Object.keys(selections).length > 0 ? selections : undefined,
             subOrderQuantities,
             subOrderUnitPrices: Object.keys(subOrderUnitPrices).length > 0 ? subOrderUnitPrices : undefined,
-            clauseFills: expandedClauseFills,
+            clauseFills: fills,
         };
     };
-    const buildWalkParams = (): AssemblyCheckoutParams | null => {
-        const inputs = walkInputs();
-        return buyer && inputs && orderPath ? { ...inputs, buyer, path: orderPath } : null;
+    const walkInputs = () => walkInputsFrom(expandedClauseFills, raceOutcome);
+    // The walk's params, for the one act that sends seeds out of the page:
+    // a race's drafts, or an attempt's signatures. The kept seeds stand only
+    // for the exact orders they were drawn for, so they are bound to a
+    // fingerprint of everything the orders sign apart from the seeds and the
+    // race (`signedInputsOf`, read from the very inputs the walk receives).
+    // Whatever changed what an order signs since the seeds last left, by any
+    // setter of this page, empties the store, so every order draws anew, and
+    // resets the race the old orders won (`race` is then null). One check,
+    // at the one place seeds leave, so a setter added later cannot pass it.
+    const buildWalkParams = (): { params: AssemblyCheckoutParams; race: typeof raceOutcome } | null => {
+        const unseeded = walkInputsFrom(mergedClauseFills, null);
+        if (!buyer || !unseeded || !orderPath || !pickedAssembly) return null;
+        const bound = seedsForSignedInputs(
+            { fills: blindingKept.current, signedInputs: blindingFor.current },
+            signedInputsOf({ ...unseeded, buyer }),
+        );
+        if (bound.changed && raceOutcomeNow.current) race.reset();
+        blindingKept.current = bound.fills;
+        blindingFor.current = bound.signedInputs;
+        const outcome = bound.changed ? null : raceOutcome;
+        if (outcome) Object.assign((blindingKept.current[outcome.nodeId] ??= {}), outcome.blinding);
+        const fills = withCheckoutBlinding(pickedAssembly.hydratedAssembly, mergedClauseFills, specSource(), blindingKept.current);
+        const inputs = walkInputsFrom(fills, outcome);
+        return inputs ? { params: { ...inputs, buyer, path: orderPath }, race: outcome } : null;
     };
     // Every refusal the checkout walk would make, read before the click: a
     // breakdown row that cannot be priced (its own sentence) and a required
@@ -829,15 +850,24 @@ export function CheckoutView({ sellerAddress }: Props) {
         ...race,
         reset: () => {
             blindingKept.current = {};
+            blindingFor.current = null;
             race.reset();
         },
     };
+    const setClauseFill = (nodeId: string, clauseKey: string, field: string, value: unknown) =>
+        setClauseFills((prev) => ({
+            ...prev,
+            [nodeId]: {
+                ...prev[nodeId],
+                [clauseKey]: { ...prev[nodeId]?.[clauseKey], [field]: value },
+            },
+        }));
     const handleRaceStart = (policy: RaceStartPolicy) => {
-        const checkout = buildWalkParams();
+        const built = buildWalkParams();
         const racedNode = buyerPickSubOrders[0]?.node;
-        if (!checkout || !racedNode) return;
+        if (!built || !racedNode) return;
         void race.start({
-            checkout,
+            checkout: built.params,
             racedNodeId: racedNode.nodeId,
             windowMs: policy.windowMs,
             maxCandidates: policy.maxCandidates,
@@ -882,8 +912,12 @@ export function CheckoutView({ sellerAddress }: Props) {
             // guards and error display only. A completed race adds its
             // reproduction inputs (fixed salts + deadline) and the winner's
             // countersignature.
-            const walkParams = buildWalkParams();
-            if (!walkParams) { setCheckoutError("The order inputs are incomplete."); return; }
+            const built = buildWalkParams();
+            if (!built) { setCheckoutError("The order inputs are incomplete."); return; }
+            // The terms changed after a race was won: the winner countersigned
+            // the old orders, so the race was reset and the buyer races again.
+            if (raceOutcome && !built.race) { setCheckoutError("The order changed after the race was won, so the race was reset: race again."); return; }
+            const walkParams = built.params;
             // Every order's swap pulls its own cap from the one Permit2
             // allowance, so this attempt's legs are quoted together once
             // every order is built, before the first signature, and their
@@ -935,6 +969,7 @@ export function CheckoutView({ sellerAddress }: Props) {
             // when the attempt fails, so a reset made meanwhile keeps the
             // store empty.
             blindingKept.current = freshBlindingStore(blindingKept.current, raceOutcomeNow.current);
+            if (!raceOutcomeNow.current) blindingFor.current = null;
             const msg = extractErrorMessage(cause, "Signing failed");
             setCheckoutError(msg);
         }

@@ -480,6 +480,10 @@ fn a_descend_past_the_last_bit_is_refused() {
 /// of the true post-state.
 #[test]
 fn a_mutated_proof_is_refused_or_reaches_the_true_root() {
+    // How many mutated proofs the descent accepted on the true previous root:
+    // the assertion below runs once for each, so a count of zero would mean
+    // the test asserted nothing.
+    let mut accepted_on_the_true_root = 0usize;
     for seed in 1..=60u64 {
         let mut rng = XorShift(seed.wrapping_mul(0xA24B_AED4_963E_E407));
         let mut state: BTreeMap<B256, B256> = BTreeMap::new();
@@ -521,6 +525,13 @@ fn a_mutated_proof_is_refused_or_reaches_the_true_root() {
             }
         }
         let honest = prove(&state, &paths);
+        // The honest proof itself, as the control: accepted on the true
+        // previous root, it reaches the true new root.
+        assert_eq!(
+            roots(&leaves, &honest),
+            Ok((root(&state), root(&post))),
+            "seed {seed}: the honest proof reaches the true roots"
+        );
         let leaf_pool: Vec<ProofItem> = state
             .iter()
             .map(|(p, v)| ProofItem::Leaf {
@@ -572,6 +583,7 @@ fn a_mutated_proof_is_refused_or_reaches_the_true_root() {
             // reach the true new root.
             if let Ok((before, new)) = roots(&leaves, &proof) {
                 if before == root(&state) {
+                    accepted_on_the_true_root += 1;
                     assert_eq!(
                         new,
                         root(&post),
@@ -581,6 +593,10 @@ fn a_mutated_proof_is_refused_or_reaches_the_true_root() {
             }
         }
     }
+    assert!(
+        accepted_on_the_true_root > 0,
+        "no mutated proof was accepted on the true root, so none was held to the true new root"
+    );
 }
 
 #[test]

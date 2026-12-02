@@ -266,7 +266,7 @@ export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPa
     const specs = requireSpecs(params.specs, "buildQuoteRequest");
     const instantiated = withAgreementBlinding(instantiateRootAgreement(params.assembly, {
         buyer: params.buyer, seller: params.seller, overrides: params.overrides,
-    }), specs, params.overrides);
+    }), specs);
     const unpriced = unpricedLineFields(instantiated, params.pricedFields, specs);
     if (unpriced.length > 0) {
         throw new Error(`buildQuoteRequest: pricedFields leaves out the unit price of ${unpriced.length} priced line(s) (${unpriced.map((f) => `${f.clause} ${f.path}`).join(", ")}); name every one, or the quote moves the payment and leaves those lines at the drafted figure`);

@@ -12,7 +12,7 @@
  * which the coordinator never receives.
  */
 import { describe, expect, it } from "vitest";
-import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, type Agreement } from "@figaro-protocol/sdk";
+import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, discloseClauseField, verifyClauseFieldInAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -63,6 +63,24 @@ describe("buildHashAppendix — every leaf under the root", () => {
         expect(topology[0].sourceLocation).toContain(parent);
         expect(leaves.map((a) => a.hash.toLowerCase()).sort()).toEqual(agreementLeaves(agreement).map((l) => l.toLowerCase()).sort());
         expect(leavesOf(base).some((a) => a.kind === "agreement-topology-leaf")).toBe(false);
+    });
+
+    it("lists a private clause hashed as a field tree under the root, and names the format a reader rebuilds it by", () => {
+        const seed = `0x${"5c".repeat(32)}` as `0x${string}`;
+        const key = `0x${"0c".repeat(32)}` as `0x${string}`;
+        const tree: Agreement = {
+            ...base,
+            clauses: [...base.clauses, { clause: key, data: { grade: "b", seal: seed }, dataHashFormat: 2, blindingField: "seal" }],
+        };
+        const leaves = leavesOf(tree);
+        expect(leaves.map((a) => a.hash.toLowerCase()).sort()).toEqual(agreementLeaves(tree).map((l) => l.toLowerCase()).sort());
+        const shown = discloseClauseField(tree, key, "grade");
+        expect(verifyClauseFieldInAgreement(shown, computeCheckoutHash(tree))).toBe(true);
+        const anchor = leaves.find((a) => a.label.includes("0c0c"))!;
+        expect(anchor.sourceLocation).toContain(`dataHashFormat: 2, blindingField: "seal"`);
+        expect(anchor.sourceLocation).toContain("discloseClauseField");
+        // A clause hashed as its canonical bytes names no format.
+        expect(leaves.find((a) => a.label.includes("0a0a"))!.sourceLocation).not.toContain("dataHashFormat");
     });
 
     it("lists no provenance leaf for an agreement that names no assembly", () => {

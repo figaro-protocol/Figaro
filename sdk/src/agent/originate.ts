@@ -22,7 +22,7 @@ import type { WalletClient, PublicClient } from "viem";
 import { verifyTypedData } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
-import { assertAgreementSignable, withClauseBlinding, type SpecSource } from "../projection.js";
+import { assertAgreementSignable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
 import { commit, type TxResult } from "./autonomous.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
@@ -95,28 +95,25 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
 
 /**
  * The buyer's agreement with the blinding value of each private clause drawn
- * by the buyer (`withClauseBlinding`). `own` is the buyer's own data, keyed
- * by clause key (the overrides it instantiated the agreement with): a value
- * it carries is kept (a counter-draft, a draft the buyer's tooling drew
- * earlier), and any other value, one the design's clause data carried among
- * them, is replaced by a fresh draw. The buyer is the party that collects
- * this data, so the draw happens here, once, before the `checkoutHash` is
- * computed; `instantiateRootAgreement` stays a pure builder. A clause whose
- * content is withheld is left as it is.
+ * by the buyer (`withClauseBlinding`), and each private clause's entry then
+ * hashed as a field tree (`withPrivateFieldTree`). The draw is always fresh:
+ * a value the instantiated data carries, whether the design's clause data
+ * or the buyer's own overrides put it there, is drawn over, so no two
+ * agreements built from the same input share a seed. The buyer is the party
+ * that collects this data, so the draw happens here, once, before the
+ * `checkoutHash` is computed; `instantiateRootAgreement` stays a pure
+ * builder, and a draft already drawn (a quote request, a counter-draft) is
+ * carried on as it is, never filled again. A clause whose content is
+ * withheld is left as it is.
  */
-export function withAgreementBlinding(
-    agreement: Agreement,
-    specs: SpecSource,
-    own: Readonly<Record<string, Record<string, unknown>>> = {},
-): Agreement {
-    const ownByKey = new Map(Object.entries(own).map(([key, data]) => [key.toLowerCase(), data]));
+export function withAgreementBlinding(agreement: Agreement, specs: SpecSource): Agreement {
     return {
         ...agreement,
         clauses: agreement.clauses.map((entry) =>
-            entry.data === undefined ? entry : {
+            entry.data === undefined ? entry : withPrivateFieldTree(specs, {
                 ...entry,
-                data: withClauseBlinding(specs, entry.clause, entry.data, ownByKey.get(entry.clause.toLowerCase()) ?? {}),
-            }),
+                data: withClauseBlinding(specs, entry.clause, entry.data),
+            })),
     };
 }
 
@@ -155,7 +152,7 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
     const agreement = withAgreementBlinding(instantiateRootAgreement(params.assembly, {
         buyer, seller: params.seller, overrides: params.overrides,
-    }), specs, params.overrides);
+    }), specs);
     const checkoutHash = computeCheckoutHash(agreement);
     const domain = buildDomain(params.chainId, params.core);
     const { commitment, typedData } = buildCommitment({
@@ -759,13 +756,13 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
             if (!spec) throw new Error(`no seller/payment spec for assembly node "${planned.nodeId}"`);
             // The buyer collects this order's data here: each private
             // clause's blinding value is drawn once, over the order's whole
-            // clause bag, before the walk hashes it. Only a value the buyer's
-            // own overrides carry is kept; one the design's clause bag
-            // carried is drawn over.
+            // clause bag, before the walk hashes it. Any value the bag
+            // carries, the design's or the buyer's own overrides', is drawn
+            // over, so one override passed to several nodes never repeats a
+            // seed across their orders.
             const merged = mergeOverrides(planned.clauses, spec.overrides);
-            const ownByKey = new Map(Object.entries(spec.overrides ?? {}).map(([key, data]) => [key.toLowerCase(), data]));
             const overrides = Object.fromEntries(Object.entries(merged).map(([clauseKey, data]) =>
-                [clauseKey, withClauseBlinding(specs, clauseKey as Hex, data, ownByKey.get(clauseKey.toLowerCase()) ?? {})]));
+                [clauseKey, withClauseBlinding(specs, clauseKey as Hex, data)]));
             return { ...spec, overrides };
         },
         salt: params.salt,
