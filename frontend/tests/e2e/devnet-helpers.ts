@@ -207,8 +207,11 @@ export async function usageGates(
     const [registeredBy, registeredAt, withdrawn] = await client.readContract({
         address: keys, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
     });
+    // The process's stored attribution, carried forward as `_count` writes it:
+    // the first seller counted here gives the process the open period, so a
+    // later seller of the same process passes the period gate in that period.
     let processCounted = use[1];
-    const processPeriod = use[2];
+    let processPeriod = use[2];
     const out = new Map<string, UsageGate>();
     for (const seller of sellers) {
         const key = seller.toLowerCase();
@@ -223,7 +226,10 @@ export async function usageGates(
             else if (out.get(key) === 'count' || await client.readContract({
                 address: counter, abi: USAGE_COUNTER_ABI, functionName: 'sellerCounted', args: [processId, seller],
             })) gate = 'AlreadyCounted';
-            else { gate = 'count'; processCounted = true; }
+            else {
+                gate = 'count';
+                if (!processCounted) { processCounted = true; processPeriod = period; }
+            }
         }
         if (!out.has(key) || gate === 'count') out.set(key, gate);
     }
