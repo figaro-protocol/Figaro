@@ -69,6 +69,19 @@ run_halmos() {
     return "$status"
 }
 
+# ── Every pass runs, whatever an earlier one found ─────────────────────────
+# A failing pass is recorded, not fatal: one harness's counterexample never
+# hides the others' results. The script exits non-zero at the end, naming
+# every pass that failed.
+FAILED_PASSES=()
+run_pass() {
+    local name=$1
+    shift
+    if ! run_halmos "$@"; then
+        FAILED_PASSES+=("$name")
+    fi
+}
+
 if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d)
     printf '#!/bin/sh\necho "No tests found"\nexit 0\n' > "$tmp/fake-empty"
@@ -119,7 +132,7 @@ CORE_ARGS=(
 echo "▶ Pass 1/6 — 9 batched FigaroCore properties (fast)"
 echo ""
 
-run_halmos \
+run_pass "Pass 1 (FigaroCore, batched)" \
     "${CORE_ARGS[@]}" \
     --match-test '(tokenConservation|contractSolvency|correctBondAmounts|orderStatusTransition|buyerDominance|runningTotal|reach_aCommitSucceeds|aHighSSignatureIsRefused|aBondAboveTheBalanceIsRefused)' \
     "$@"
@@ -130,7 +143,7 @@ echo ""
 
 # ── Pass 2: the one heavy property, in a fresh halmos process ──────────────
 
-run_halmos \
+run_pass "Pass 2 (FigaroCore, check_resolutionPayouts)" \
     "${CORE_ARGS[@]}" \
     --function check_resolutionPayouts \
     "$@"
@@ -148,7 +161,7 @@ echo ""
 # (an unread gate prices nothing). What they do NOT prove is that the deposit
 # is big enough — that stays paper work.
 
-run_halmos \
+run_pass "Pass 3 (MembersRegistry)" \
     --contract HalmosMembersRegistry \
     --solver z3 \
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
@@ -168,7 +181,7 @@ echo ""
 # read at the count.
 # The stake GATE itself is Pass 3's job (E-5) — not re-proved here.
 
-run_halmos \
+run_pass "Pass 4 (UsageCounter)" \
     --contract HalmosUsageCounter \
     --solver z3 \
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
@@ -185,7 +198,7 @@ echo ""
 # tally. The walk over 256 periods is held by the Foundry suite
 # (test/rewards/RpgfMinterTest.t.sol), as the check says.
 
-run_halmos \
+run_pass "Pass 5 (RpgfMinter)" \
     --contract HalmosRpgfMinter \
     --solver z3 \
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
@@ -206,11 +219,18 @@ echo ""
 # reads it at the claim, so this state machine carries the designer half of
 # the Sybil bound.
 
-run_halmos \
+run_pass "Pass 6 (KeyRegistry)" \
     --contract HalmosKeyRegistry \
     --solver z3 \
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
     "$@"
 
 echo ""
+if [ "${#FAILED_PASSES[@]}" -gt 0 ]; then
+    echo "❌ ${#FAILED_PASSES[@]} pass(es) failed:"
+    for name in "${FAILED_PASSES[@]}"; do
+        echo "   - $name"
+    done
+    exit 1
+fi
 echo "✅ All 39 Halmos properties proved (10 FigaroCore + 9 MembersRegistry + 10 UsageCounter + 2 RpgfMinter + 8 KeyRegistry)."
