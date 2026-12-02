@@ -40,6 +40,18 @@
  *              order page; both recipients' balances and its own are read
  *              from the token, out of band
  *
+ * Every batch act here is signed in Node, beside the page, and sent with the
+ * SDK's `SequencerClient`: this spec reads a batched order. Its twin that
+ * makes every act through the page is `relay-transport.devnet.spec.ts`.
+ * Out of band it holds the verifier's `OrderCommitted` (seller, payment,
+ * running total), the `Attestation` (attester, clause, stage, fingerprint),
+ * `OrderResolved` and `ProcessResolved`, and both parties' balances at the
+ * commit and after the resolve.
+ *
+ * Wallets: keys derived from this spec's name and the role, funded by
+ * `fundDevnetWallets` and signed for in the browser through the local-key
+ * signer bridge, so no other spec moves their balances.
+ *
  * Fails when no relay binary is built, naming the binary and its build
  * command. It is in the Playwright `devnet-relay` project, which the full
  * devnet scope in CI runs after building the binary. Depends on
@@ -48,8 +60,8 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createWalletClient, http, keccak256, maxUint256, parseAbi, parseEther, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { LOCAL_ANVIL, RPC_URL, fundDevnetWallets, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected } from './devnet-helpers';
+import { attachLocalSigner } from './local-signer';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import {
     BATCH_VERIFIER_ABI,
@@ -72,12 +84,12 @@ import { ZERO_ADDRESS } from '@/lib/shared/evm';
 const RELAY_PORT = 3011;
 const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 
-// anvil[0] is the fixture buyer; anvil[14] serves as a counterparty across the
-// suite and seeds no profile here; anvil[4] signs the relay's transactions
-// (gas only). None is a populate-owned index.
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
-const RELAY_SIGNER_KEY = ANVIL_KEYS[4] as Hex;
+// Keys derived from this spec's name and the role: no anvil index, so no
+// other spec moves these balances while this one reads exact differences.
+const keyFor = (role: string) => keccak256(stringToHex(`batch-events.devnet.spec.ts:${role}`));
+const BUYER = privateKeyToAccount(keyFor('buyer'));
+const SELLER = privateKeyToAccount(keyFor('seller'));
+const RELAY_SIGNER_KEY = keyFor('relay');
 
 const PAYMENT = 1n * 10n ** 18n;
 
@@ -88,7 +100,7 @@ const PAYMENT = 1n * 10n ** 18n;
 test.describe('BATCH EVENTS — a batch-resolved order renders from chain events alone (devnet)', () => {
     test.setTimeout(900_000);
 
-    test('one order through a relay rebuilt from the chain, attested and resolved in batches: the chain names each, and every surface shows it tagged batch', async ({ page }) => {
+    test('one order signed beside the page and sent through a relay rebuilt from the chain, attested and resolved in batches: the chain names each, and every surface shows it tagged batch', async ({ page }) => {
         requireRelayBinary();
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
@@ -97,6 +109,10 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         const token = config.tokenAddress as Hex;
         expect(verifier, 'the devnet names its batch verifier').toMatch(/^0x[0-9a-fA-F]{40}$/);
         const publicClient = localPublicClient();
+        await fundDevnetWallets([BUYER.address, SELLER.address, privateKeyToAccount(RELAY_SIGNER_KEY).address]);
+        await attachLocalSigner(page.context(), {
+            accounts: [BUYER, SELLER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: BUYER.address,
+        });
         const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         const chainRoot = () => publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot' }) as Promise<Hex>;
@@ -118,6 +134,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.buyerBond] });
             await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.sellerBond] });
             const buyerBefore = await balanceOf(BUYER.address);
+            const sellerBefore = await balanceOf(SELLER.address);
 
             // ── The agreement and the commitment, signed by both, submitted. ──
             await primeRegisteredClauseSpecs();
@@ -154,12 +171,15 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             }).toBeGreaterThanOrEqual(settledBefore + 1);
             expect(await chainRoot(), 'the verifier moved off the root it held').not.toBe(rootBefore);
             expect(await balanceOf(BUYER.address), 'the buyer bond left the buyer on the batch path').toBe(buyerBefore - bonds.buyerBond);
+            expect(await balanceOf(SELLER.address), 'the seller bond left the seller').toBe(sellerBefore - bonds.sellerBond);
             const committed = await publicClient.getContractEvents({
                 address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted',
                 args: { orderHash }, fromBlock: 0n,
             });
             expect(committed, 'the verifier names the order in the Core\'s own event').toHaveLength(1);
-            expect(committed[0].args.processId).toBe(processId);
+            expect([committed[0].args.processId, committed[0].args.seller?.toLowerCase(), committed[0].args.payment, committed[0].args.runningTotal],
+                'the order as signed: its process, its seller, its payment and its running total')
+                .toEqual([processId, SELLER.address.toLowerCase(), PAYMENT, PAYMENT]);
 
             // ── The seller's attestation, through the relay. ──
             const processClause = keyOf('figaro-merchant-process');
@@ -183,6 +203,10 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
                 timeout: 120_000, message: 'the relay lands the batch that carries the attestation',
             }).toBe(1);
             expect(await attestationsAt(config.attestationCoordinator as Hex), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
+            const [filed] = await attestationsAt(verifier);
+            expect([filed.args.attester?.toLowerCase(), filed.args.clauseId?.toLowerCase(), filed.args.stage, filed.args.contentRef],
+                'the seller\'s attestation, under the clause, stage and fingerprint it signed')
+                .toEqual([SELLER.address.toLowerCase(), processClause.toLowerCase(), 0, contentRef]);
 
             // ── The agreement's content is the parties' own: pin it for the buyer's browser. ──
             // The chain holds the agreement's fingerprint only; its content is pinned by the buyer's
@@ -245,6 +269,11 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             }).toBe(1);
             expect(await resolvedAt(config.figaroCore as Hex), 'FigaroCore emitted no OrderResolved: the resolution is batch-only').toHaveLength(0);
             expect(await balanceOf(BUYER.address), 'the buyer\'s bond came back less the payment, on the batch path').toBe(buyerBefore - PAYMENT);
+            expect(await balanceOf(SELLER.address), 'the seller was paid and its bond came back').toBe(sellerBefore + PAYMENT);
+            const processResolved = await publicClient.getContractEvents({
+                address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
+            });
+            expect(processResolved.map((e) => e.args.orderCount), 'one ProcessResolved, closing the one order').toEqual([1n]);
 
             // ── The cleanup of sealed handoff data, on the buyer's open tab. ──
             await expect.poll(ecdhHeld, {

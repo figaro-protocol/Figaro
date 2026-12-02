@@ -10,9 +10,12 @@
  *
  * The split is the anti-rage-quit mechanism: a stake reclaimable the instant
  * you left would price nothing, because one stake would serve identity after
- * identity. Devnet deploys cooldown 0 (`new MembersRegistry(0.001 ether, 0)`)
- * so both steps run in one test without warping a chain the frontend shares;
- * the cooldown's own behavior is covered in Foundry against a non-zero value.
+ * identity. The local deploy (`scripts/deploy-local.sh` runs
+ * `script/Deploy.s.sol`, which calls `_deployRegistries(0.001 ether,
+ * 0.001 ether, 0)`) sets the withdrawal wait to 0, so both steps run in one
+ * test without warping a chain the frontend shares. The 28 days in
+ * `script/DeployBase.s.sol` are the public networks' deploy. The wait's own
+ * behavior is covered in Foundry against a non-zero value.
  *
  * `members-onboarding.devnet.spec.ts` covers the register path; this covers
  * leave → claim: /members/manage dashboard → Begin → Confirm and leave → receipt →
@@ -136,7 +139,7 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
 
         const claimBtn = page.getByRole('button', { name: /^Reclaim stake$/ });
         await claimBtn.waitFor({ timeout: 30000 });
-        await expect(claimBtn).toBeEnabled(); // devnet cooldown is 0
+        await expect(claimBtn).toBeEnabled(); // the local deploy sets the withdrawal wait to 0
         await claimBtn.click();
 
         // The claim shows what happened: the receipt holds the reclaimed

@@ -166,13 +166,16 @@ export function composedClauseChip(page: Page, clauseKey: Hex, orderId?: string)
 }
 
 /**
- * Register a per-run-unique probe clause, then author + publish a single-node
- * assembly carrying it through the REAL canvas (select node → drawer → check the
- * novel clause → name → review → confirm-publish). Returns the content-derived
- * slug, the editorial name, and the clause key. No snapshot/revert — the nonce
+ * Register a per-run-unique probe clause, then author + publish a process
+ * design carrying it on every order through the REAL canvas (select node →
+ * drawer → check the novel clause → name → review → confirm-publish). With
+ * `orders: 2` the root gains one sub-order on the canvas, and the drawer
+ * composes the probe clause on each. Returns the content-derived slug, the
+ * editorial name, and the clause key. No snapshot/revert — the nonce
  * guarantees a fresh slug.
  */
-export async function publishProbeAssembly(page: Page): Promise<PublishedProbe> {
+export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } = {}): Promise<PublishedProbe> {
+    const orderCount = opts.orders ?? 1;
     const nonce = `${Date.now()}`;
     const clauseId = `figaro-probe-attest-${nonce}`;
     const name = `Probe assembly ${nonce}`;
@@ -182,19 +185,33 @@ export async function publishProbeAssembly(page: Page): Promise<PublishedProbe> 
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
     await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
-    const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
+    const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
+    const rootNode = orderNodes.first();
     await rootNode.waitFor({ state: 'visible', timeout: 10000 });
     await rootNode.click();
     await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-    await page.getByTestId('drawer-tab-registry').click();
-    await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
-    const novel = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
-    await expect(novel, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
-    await novel.check();
+    // A second order: added under the root; the drawer then shows one tab
+    // per order (it renders the tab row only with two or more).
+    const orderIds: (string | undefined)[] = [undefined];
+    if (orderCount === 2) {
+        const rootId = (await rootNode.getAttribute('data-testid'))!.replace('order-node-', '');
+        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
+        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
+        const ids = await orderNodes.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
+        orderIds.splice(0, 1, rootId, ids.find((id) => id !== rootId)!);
+    }
+    for (const id of orderIds) {
+        if (id !== undefined) await page.getByTestId(`drawer-node-tab-${id}`).click();
+        await page.getByTestId('drawer-tab-registry').click();
+        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        const novel = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+        await expect(novel, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
+        await novel.check();
+    }
 
     await page.getByTestId('designer-name-input').fill(name);
     await page.getByTestId('designer-summary-input').fill('Publish-flow coverage: a unique probe assembly.');
-    await page.getByTestId('designer-description-input').fill('Single-node assembly carrying a per-run probe clause.');
+    await page.getByTestId('designer-description-input').fill(`${orderCount === 2 ? 'Two-order' : 'Single-node'} process design carrying a per-run probe clause.`);
     await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('designer-review').click();
 
@@ -212,8 +229,8 @@ export async function publishProbeAssembly(page: Page): Promise<PublishedProbe> 
     ).toHaveCount(0, { timeout: 30000 });
     await expect(
         composedClauseChip(page, clauseKey),
-        'the review names the clause the drawer composed',
-    ).toHaveCount(1, { timeout: 30000 });
+        'the review names the clause the drawer composed, on every order',
+    ).toHaveCount(orderCount, { timeout: 30000 });
 
     // And again on the publish screen, immediately before confirming: what is
     // about to be anchored is what is on screen.
@@ -221,7 +238,7 @@ export async function publishProbeAssembly(page: Page): Promise<PublishedProbe> 
         await expect(
             composedClauseChip(page, clauseKey),
             'the reviewed composition still names the composed clause at the moment of publish',
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(orderCount, { timeout: 30000 });
     });
 
     return { slug, name, clauseKey, clauseId, version: PROBE_VERSION };

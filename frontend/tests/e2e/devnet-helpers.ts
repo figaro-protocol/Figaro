@@ -21,7 +21,7 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
-    MEMBERS_REGISTRY_ABI, USAGE_COUNTER_ABI,
+    MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI,
     anchorProcessDesign,
     canonicalize,
     computeClauseKey,
@@ -239,6 +239,53 @@ export async function usageGates(
 /** The sellers `usageGates` says the counter counts, lowercased and sorted. */
 export function countedSellers(gates: Map<string, UsageGate>): string[] {
     return [...gates].filter(([, g]) => g === 'count').map(([s]) => s).sort();
+}
+
+/** What the designer rewards' rule gives `designer` for a closed `period`,
+ *  computed out of band from the minter's and the counter's own reads. The
+ *  minter releases, for each period with a counted use, a `divisor`-th of
+ *  the reserve left, finalizing periods in order; the designer's share is
+ *  that release times the tally of its process designs (registered under the
+ *  process design kind, stake live, not yet claimed in the period) over the
+ *  period's total tally, rounded down. A period the minter already
+ *  finalized takes its stored release. */
+export async function expectedClaimShare(designer: `0x${string}`, period: number): Promise<{
+    release: bigint; designerTally: bigint; totalTally: bigint; share: bigint;
+}> {
+    const client = localPublicClient();
+    const config = readLocalDeploymentConfig();
+    const minter = config.rpgfMinter as `0x${string}`;
+    const counter = config.usageCounter as `0x${string}`;
+    const keys = config.keyRegistry as `0x${string}`;
+    const [reserve, divisor, releasedStored, finalizedThrough] = await Promise.all(
+        (['reserve', 'divisor', 'released', 'finalizedThrough'] as const).map((fn) =>
+            client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: fn }) as Promise<bigint>),
+    );
+    let release = 0n;
+    if (finalizedThrough > BigInt(period)) {
+        release = await client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'alloc', args: [period] });
+    } else {
+        let releasedSoFar = releasedStored;
+        for (let q = Number(finalizedThrough); q <= period; q++) {
+            const totalQ = await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [q] });
+            release = totalQ === 0n ? 0n : (reserve - releasedSoFar) / divisor;
+            releasedSoFar += release;
+        }
+    }
+    const designs = (await scanContractEvents(client, {
+        address: keys, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND, registeredBy: designer },
+    })).map((e) => e.args.key as `0x${string}`);
+    let designerTally = 0n;
+    for (const design of new Set(designs)) {
+        const [, , withdrawn] = await client.readContract({
+            address: keys, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
+        });
+        const claimed = await client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'claimed', args: [period, design] });
+        if (withdrawn || claimed) continue;
+        designerTally += await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period] });
+    }
+    const totalTally = await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [period] });
+    return { release, designerTally, totalTally, share: totalTally === 0n ? 0n : (release * designerTally) / totalTally };
 }
 
 

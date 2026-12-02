@@ -67,16 +67,10 @@
  *     the deterministic ANSWERS are asserted over the analyst's own wire
  *     against chain facts.
  *
- *   - THE BATCH-UNIVERSE LEG: one `settleBatch` on the devnet's
- *     `FigaroBatchVerifier` (its `MockSP1Verifier` accepts any proof — the
- *     documented devnet posture) re-emits a real `Attestation` from the
- *     verifier's own address for a process FigaroCore never saw. The two
- *     emitters share one topic hash, so the EMITTING ADDRESS is the only
- *     thing that says which universe a row came from — the explorer's fold
- *     must discriminate by address, and the geo family's row must read
- *     "direct + batch resolutions". The seed is honest about what it shows:
- *     the reader's address-discriminated fold, not proof integrity (the mock
- *     accepts everything; the state root it advances to is arbitrary).
+ *   - The batch path's rows are read where a relay lands a real batch:
+ *     `batch-process.devnet.spec.ts` (the `devnet-relay` project) holds the
+ *     explorer's overlay row for a clause attested only on the batch path,
+ *     folded by the verifier's address.
  *
  * Wallets: two DEDICATED keys derived by keccak from this spec's own label —
  * outside the anvil index namespace entirely (no `--accounts` dependency, no
@@ -95,24 +89,17 @@ import * as path from 'path';
 import {
     bytesToHex,
     createWalletClient,
-    decodeAbiParameters,
-    encodeAbiParameters,
-    encodePacked,
     formatUnits,
     http,
     keccak256,
     parseAbi,
     parseEther,
     stringToHex,
-    toHex,
-    zeroHash,
     type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
-    BATCH_VERIFIER_ABI,
-    KEY_REGISTRY_ABI, CLAUSE_KIND,
     PROVENANCE_LEAF_KEY,
     USAGE_COUNTER_ABI,
     buildSignedClauseInclusionProof,
@@ -472,7 +459,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // commit and resolution it carries, and the page's readers fold both
         // addresses. This out-of-band mirror folds the same two addresses, for
         // the order events as for the attestations (batched orders stand on the
-        // persisted devnet from the batch-events spec and the batch-universe leg).
+        // persisted devnet from the devnet-relay specs, when they ran before it).
         const [allCommitted, allResolved, allProcessResolved, directAttestations, batchAttestations] = await Promise.all([
             Promise.all([core, batchVerifier].map((address) =>
                 publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }))).then((e) => e.flat()),
@@ -1034,189 +1021,5 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             analyst.kill('SIGTERM');
             fs.rmSync(scratchDir, { recursive: true, force: true });
         }
-    });
-
-    // ── THE BATCH-UNIVERSE LEG ──────────────────────────────────────────────
-    // The verifier's ABI is the SDK's, with every error it compiles, so a
-    // revert is named in the failure and never reads "for an unknown reason".
-
-    test('the batch-universe leg — one mock-verified settleBatch, and the overlay row folds both universes by ADDRESS', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const keyRegistry = config.keyRegistry as Hex;
-        const batchVerifier = config.batchVerifier as Hex;
-        expect(core && coordinator && keyRegistry && batchVerifier,
-            'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
-        const publicClient = localPublicClient();
-        const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
-
-        // Any funded wallet may submit — resolution is permissionless. The
-        // spec's surveyor submits and attests; self-funded as in the seed.
-        const surveyor = privateKeyToAccount(SURVEYOR_KEY);
-        const surveyorWallet = createWalletClient({ account: surveyor, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        if ((await publicClient.getBalance({ address: surveyor.address })) < parseEther('1')) {
-            const funder = createWalletClient({
-                account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-            });
-            await receipt(await funder.sendTransaction({ to: surveyor.address, value: parseEther('10') }));
-        }
-
-        // The REGISTERED geo spec (registry event → IPFS — the read every
-        // consumer does, primed before the test); its key is the family the
-        // row folds under.
-        const geoKey = GEO;
-        const geoSpec = getClauseSpec(geoKey);
-        expect(geoSpec, 'the geo clause is anchored on the list of keys under the clause kind — run populate-test-data first').toBeTruthy();
-        expect((await publicClient.readContract({
-            address: keyRegistry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, geoKey],
-        }))[1], 'the registry holds a live registration under the geo key').toBeGreaterThan(0n);
-
-        // A BATCH-ONLY process identity, fresh each run: batch-resolved trade
-        // acquires no FigaroCore status and emits no FigaroCore event — the two
-        // the two resolution paths stay disjoint by construction.
-        const salt = toHex(generateSalt(), { size: 32 });
-        const processId = keccak256(encodePacked(['string', 'bytes32'], ['data-explore.devnet.spec.ts:batch-process', salt]));
-        const orderHash = keccak256(encodePacked(['string', 'bytes32'], ['data-explore.devnet.spec.ts:batch-order', salt]));
-
-        // PUBLISHED substance, same witness seam as the direct universe: the
-        // clause's ABI encoding per the registered spec, pinned so the
-        // on-chain contentRef IS the content address.
-        const stage = 1;
-        const content = encodeContentFromSpec(
-            geoSpec!,
-            { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
-            { stage },
-        );
-        const contentRef = keccak256(content);
-        await pinWitnessBytes(content);
-        expect(await fetchWitnessBytes(contentRef), 'the batch substance resolves from its own fingerprint').toBe(content);
-
-        // Public values: 9 static ABI words, 288 bytes; the verifier refuses
-        // any other length by name. prevRoot
-        // must be the LIVE root (it advances every resolve — never hardcode
-        // genesis). newRoot is the SAME root: this batch carries an
-        // attestation and an empty operation stream, and an attestation
-        // moves no state, so the batch leaves the root where it found it, as
-        // a relay's own attestation-only batch does. The mock accepts any
-        // proof (the devnet posture this leg is explicit about), so a root
-        // made up here would land too — and no relay could then rebuild the
-        // devnet's state from the chain, since replaying an empty stream
-        // reaches the root it started from (`batch-events.devnet.spec.ts`
-        // starts such a relay).
-        // The eighth word is the batch's clock, and it is the CHAIN's: the
-        // verifier refuses one ahead of its block or more than an hour behind.
-        const prevRoot = await publicClient.readContract({
-            address: batchVerifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot',
-        });
-        const newRoot = prevRoot;
-        const attestation = { orderHash, processId, attester: surveyor.address, clauseId: geoKey, stage, contentRef };
-        // The packed layouts the contract re-derives and compares — the
-        // resolve transaction itself is the byte-equality gate (a wrong
-        // packing reverts with a *HashMismatch).
-        const attestationsHash = keccak256(encodePacked(
-            ['bytes32', 'bytes32', 'address', 'bytes32', 'uint8', 'bytes32'],
-            [orderHash, processId, surveyor.address, geoKey, stage, contentRef],
-        ));
-        const emptyPositionsHash = keccak256('0x');
-        const emptyUsageHash = keccak256(encodePacked(['uint8', 'bytes32', 'uint64'], [0, zeroHash, 0n]));
-        const batchTimestamp = (await publicClient.getBlock()).timestamp;
-        const publicValues = encodeAbiParameters(
-            [
-                { type: 'bytes32' }, { type: 'bytes32' }, { type: 'uint64' }, { type: 'address' },
-                { type: 'bytes32' }, { type: 'bytes32' }, { type: 'bytes32' },
-                { type: 'uint64' }, { type: 'bytes32' },
-            ],
-            [prevRoot, newRoot, BigInt(LOCAL_ANVIL.id), batchVerifier, emptyPositionsHash, attestationsHash, emptyUsageHash, batchTimestamp, keccak256('0x')],
-        );
-        expect(publicValues.length, 'nine words, 288 bytes').toBe(2 + 288 * 2);
-
-        const settleReceipt = await receipt(await surveyorWallet.writeContract({
-            address: batchVerifier, abi: BATCH_VERIFIER_ABI, functionName: 'settleBatch',
-            args: [
-                '0x', publicValues, [],
-                { attestations: [attestation] },
-                { period: 0, provenanceLeaf: zeroHash, uses: [] },
-                // The batch's operation stream: this leg lands an attestation
-                // alone, which moves no state, so the stream is empty.
-                '0x',
-            ],
-        }));
-        expect(settleReceipt.status, 'the batch resolved — every packed hash matched byte-for-byte').toBe('success');
-
-        // ── OUT-OF-BAND: the resolve landed, in the batch universe ONLY. ──
-        expect(await publicClient.readContract({
-            address: batchVerifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot',
-        }), 'the state root stands where it was: an attestation moves no state').toBe(prevRoot);
-        const settled = await publicClient.getContractEvents({
-            address: batchVerifier, abi: BATCH_VERIFIER_ABI, eventName: 'BatchSettled', fromBlock: settleReceipt.blockNumber,
-        });
-        expect(settled.some((e) => e.args.newStateRoot === newRoot && e.args.positionCount === 0n),
-            'BatchSettled names this batch, zero token positions').toBe(true);
-        const batchLanded = await publicClient.getContractEvents({
-            address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { processId }, fromBlock: settleReceipt.blockNumber,
-        });
-        expect(batchLanded.some((e) =>
-            (e.args.clauseId as string).toLowerCase() === geoKey.toLowerCase()
-            && (e.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
-        'the verifier re-emitted the attestation from its own address').toBe(true);
-        // Address discrimination is the ONLY universe marker: the same topic
-        // hash at the coordinator holds nothing for this process, and the
-        // FigaroCore never saw it at all.
-        expect(await publicClient.getContractEvents({
-            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { processId }, fromBlock: 0n,
-        })).toHaveLength(0);
-        const kernelOrders = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n,
-        });
-        expect(kernelOrders.some((e) => (e.args.processId as string).toLowerCase() === processId.toLowerCase()),
-            'a batch-resolved process acquires no FigaroCore record — the universes are disjoint').toBe(false);
-
-        // ── The geo family's fold across BOTH universes, by address — the
-        //    page's own discrimination, mirrored out-of-band. ──
-        const [directGeoAll, batchGeoAll] = await Promise.all([
-            publicClient.getContractEvents({ address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-        ]);
-        const geoOf = (events: typeof directGeoAll) =>
-            events.filter((e) => (e.args.clauseId as string).toLowerCase() === geoKey.toLowerCase());
-        const directGeo = geoOf(directGeoAll);
-        const batchGeo = geoOf(batchGeoAll);
-        expect(directGeo.length, 'the direct-universe geo seed exists — the seed test ran on this devnet').toBeGreaterThanOrEqual(1);
-        expect(batchGeo.length).toBeGreaterThanOrEqual(1);
-        const geoEntries = directGeo.length + batchGeo.length;
-        let geoDecoded = 0;
-        for (const e of [...directGeo, ...batchGeo]) {
-            const bytes = await fetchWitnessBytes(e.args.contentRef as string);
-            if (bytes === null) continue;
-            try {
-                decodeContentFromSpec(geoSpec!, bytes, { stage: Number(e.args.stage) });
-                geoDecoded += 1;
-            } catch {
-                // undecodable bytes — fingerprint-only entry
-            }
-        }
-        expect(geoDecoded, 'the batch payload decodes out-of-band like any direct one').toBeGreaterThanOrEqual(2);
-
-        // ── THE PAGE: one family row, both universes, named by address. ──
-        await page.goto('/data/explore');
-        await expect(page.getByTestId('corpus-line'), 'the corpus read resolves').toBeVisible({ timeout: 60_000 });
-        await expect(page.getByTestId('corpus-line'), 'the substance read resolves').toContainText('substance recovered for', { timeout: 60_000 });
-        await page.getByTestId('graph-view-overlays').click();
-        const geoRow = page.getByTestId(`overlay-row-${geoKey}`);
-        await expect(geoRow, 'the geo family draws ONE row under its computed key').toBeVisible({ timeout: 60_000 });
-        await expect(geoRow, 'both resolution paths fold into the row, discriminated by emitting address')
-            .toContainText('direct + batch resolutions');
-        await expect(geoRow, 'the entry count spans both universes').toContainText(plural(geoEntries, 'attestation', 'attestations'));
-        await expect(geoRow, 'the decoded count includes the batch payload').toContainText(
-            `${geoDecoded} of ${plural(geoEntries, 'payload', 'payloads')} recovered and decoded`,
-        );
-
-        test.info().annotations.push({
-            type: 'BatchUniverse',
-            description: `process=${processId} geo=${geoKey} verifier=${batchVerifier} newRoot=${newRoot}`,
-        });
     });
 });
