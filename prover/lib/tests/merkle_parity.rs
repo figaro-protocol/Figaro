@@ -4,11 +4,13 @@
 //! inclusion proofs into `test/fixtures/merkle-vectors.json`;
 //! `test/core/attestation/MerkleParityTest.t.sol` verifies them with the
 //! OpenZeppelin library the direct path calls; this file verifies them with
-//! `merkle::verify_inclusion`, the batch path's verifier, from a leaf rebuilt
-//! the way the guest rebuilds it for a usage claim — the clause's
-//! `clauseKey` (the `keccak256` of the clause spec without `block`, carried
-//! as the key itself), clause data hash over the canonical bytes,
-//! `keccak256(keccak256(key ‖ clauseDataHash))`.
+//! the guest's own gate, `kernel::validate_attestation_witness`, which
+//! rebuilds the leaf from the clause's `clauseKey` (the `keccak256` of the
+//! clause spec without `block`, carried as the key itself) and the clause
+//! data hash over the canonical bytes, `keccak256(keccak256(key ‖
+//! clauseDataHash))`, and opens it with `merkle::verify_inclusion`. No leaf
+//! is rebuilt here: the guest's rebuild must open the SDK's proof, and the
+//! SDK's own leaf must open it too.
 //!
 //! An agreement that instantiates a process design carries the reserved
 //! provenance leaf (the vector's optional `provenance` entry): its key is a
@@ -27,37 +29,72 @@ use std::str::FromStr;
 
 use alloy_primitives::{keccak256, B256};
 
-use figaro_kernel::kernel::{provenance_leaf_bytes, PROVENANCE_LEAF_KEY};
+use figaro_kernel::kernel::{
+    provenance_leaf_bytes, validate_attestation_witness, PROVENANCE_LEAF_KEY,
+};
 use figaro_kernel::merkle::verify_inclusion;
+use figaro_kernel::types::AttestationWitness;
 
-fn generated() -> bool {
-    std::env::var_os("MERKLE_VECTORS").is_some()
+fn read_fixture(p: &std::path::Path) -> serde_json::Value {
+    let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+    serde_json::from_str(&text).expect("fixture JSON")
 }
 
+/// The committed vectors, whatever `MERKLE_VECTORS` names.
+fn pinned_fixture() -> serde_json::Value {
+    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop(); // prover/
+    p.pop(); // repo root
+    p.push("test/fixtures/merkle-vectors.json");
+    read_fixture(&p)
+}
+
+/// The file `MERKLE_VECTORS` names, or the committed vectors.
 fn fixture() -> serde_json::Value {
-    let p = std::env::var("MERKLE_VECTORS")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-            p.pop(); // prover/
-            p.pop(); // repo root
-            p.push("test/fixtures/merkle-vectors.json");
-            p
-        });
-    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
+    match std::env::var("MERKLE_VECTORS") {
+        Ok(p) => read_fixture(std::path::Path::new(&p)),
+        Err(_) => pinned_fixture(),
+    }
 }
 
 fn b256(v: &serde_json::Value) -> B256 {
     B256::from_str(v.as_str().expect("hex string")).expect("bytes32")
 }
 
-fn leaf_under(key: B256, clause_data: &str) -> B256 {
-    let clause_data_hash = keccak256(clause_data.as_bytes());
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(key.as_slice());
-    preimage[32..].copy_from_slice(clause_data_hash.as_slice());
-    keccak256(keccak256(preimage))
+/// The guest's gate opens the leaf it rebuilds from `key` and
+/// `clause_data` against `root` with `proof`, the SDK's own `leaf` opens it
+/// too, and the guest refuses the same proof for a key one bit off.
+fn the_guest_opens_the_sdk_s_leaf(
+    key: B256,
+    clause_data: &str,
+    leaf: B256,
+    proof: &[B256],
+    root: B256,
+    what: &str,
+) {
+    let witness = AttestationWitness {
+        clause_data_hash: keccak256(clause_data.as_bytes()),
+        inclusion_proof: proof.to_vec(),
+    };
+    if let Err(e) = validate_attestation_witness(&witness, &key, &root) {
+        panic!("{what}: the guest's rebuilt leaf does not open the SDK's proof: {e}");
+    }
+    assert!(
+        verify_inclusion(proof, root, leaf),
+        "{what}: the SDK's leaf opens the same proof"
+    );
+    let mut other_key = key;
+    other_key.0[31] ^= 1;
+    assert!(
+        validate_attestation_witness(&witness, &other_key, &root).is_err(),
+        "{what}: the guest refuses the proof for another key"
+    );
+    let mut tampered = leaf;
+    tampered.0[31] ^= 1;
+    assert!(
+        !verify_inclusion(proof, root, tampered),
+        "{what}: a tampered leaf does not open"
+    );
 }
 
 #[test]
@@ -79,30 +116,13 @@ fn every_frozen_proof_opens_against_the_rebuilt_leaf() {
             opens_the_provenance_leaf(provenance, root);
         }
         for clause in clauses {
-            let rebuilt = leaf_under(
+            the_guest_opens_the_sdk_s_leaf(
                 b256(&clause["clauseKey"]),
                 clause["clauseData"].as_str().unwrap(),
-            );
-            assert_eq!(
-                rebuilt,
                 b256(&clause["leaf"]),
-                "the rebuilt leaf is the SDK's"
-            );
-            let proof: Vec<B256> = clause["proof"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(b256)
-                .collect();
-            assert!(
-                verify_inclusion(&proof, root, rebuilt),
-                "the frozen proof opens"
-            );
-            let mut tampered = rebuilt;
-            tampered.0[31] ^= 1;
-            assert!(
-                !verify_inclusion(&proof, root, tampered),
-                "a tampered leaf does not open"
+                &proof_of(&clause["proof"]),
+                root,
+                "a clause",
             );
         }
     }
@@ -134,36 +154,19 @@ fn opens_the_provenance_leaf(provenance: &serde_json::Value, root: B256) {
         clause_data.as_bytes(),
         "a wrong agreementHash reproduces other bytes"
     );
-    let rebuilt = leaf_under(key, clause_data);
-    assert_eq!(
-        rebuilt,
+    the_guest_opens_the_sdk_s_leaf(
+        key,
+        clause_data,
         b256(&provenance["leaf"]),
-        "the rebuilt provenance leaf is the SDK's"
-    );
-    let proof: Vec<B256> = provenance["proof"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(b256)
-        .collect();
-    assert!(
-        verify_inclusion(&proof, root, rebuilt),
-        "the frozen provenance proof opens"
-    );
-    let mut tampered = rebuilt;
-    tampered.0[31] ^= 1;
-    assert!(
-        !verify_inclusion(&proof, root, tampered),
-        "a tampered provenance leaf does not open"
+        &proof_of(&provenance["proof"]),
+        root,
+        "the provenance leaf",
     );
 }
 
 #[test]
 fn the_fixture_carries_a_provenance_leaf() {
-    if generated() {
-        return; // the pinned case is the fixture's
-    }
-    let fx = fixture();
+    let fx = pinned_fixture();
     let carriers = fx["agreements"]
         .as_array()
         .unwrap()
@@ -178,10 +181,7 @@ fn the_fixture_carries_a_provenance_leaf() {
 
 #[test]
 fn a_single_clause_root_is_the_leaf() {
-    if generated() {
-        return; // the pinned case is the fixture's
-    }
-    let fx = fixture();
+    let fx = pinned_fixture();
     let one = &fx["agreements"][1];
     assert_eq!(one["clauseCount"].as_u64().unwrap(), 1);
     assert_eq!(b256(&one["checkoutHash"]), b256(&one["clauses"][0]["leaf"]));
@@ -232,16 +232,15 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
                 b256(&clause["fillsHash"]),
                 "fillsHash = keccak256(fillsBytes)"
             );
-            let leaf = leaf_under(b256(&clause["clauseKey"]), fills);
-            assert_eq!(
-                leaf,
-                b256(&clause["leaf"]),
-                "the rebuilt clause leaf is the SDK's"
-            );
+            let leaf = b256(&clause["leaf"]);
             let proof = proof_of(&clause["membershipProof"]);
-            assert!(
-                verify_inclusion(&proof, key, leaf),
-                "the clause proof opens under the agreement hash"
+            the_guest_opens_the_sdk_s_leaf(
+                b256(&clause["clauseKey"]),
+                fills,
+                leaf,
+                &proof,
+                key,
+                "a clause under its agreement hash",
             );
             for (j, other) in keys.iter().enumerate() {
                 if j != i {
@@ -262,8 +261,13 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
     }
 }
 
+/// Each agreement of a process design names that design in its provenance
+/// bytes, as the guest reproduces them from the two keys. The leaf these
+/// bytes make, and its proof, are held through the guest's gate over
+/// `merkle-vectors.json` above (`opens_the_provenance_leaf`); this fixture
+/// carries no proof of it.
 #[test]
-fn every_agreement_s_provenance_leaf_is_the_guest_s_reproduction() {
+fn every_agreement_s_provenance_bytes_are_the_guest_s_reproduction() {
     let fx = process_design_fixture();
     for design in fx["assemblies"].as_array().unwrap() {
         for entry in design["agreements"].as_array().unwrap() {
@@ -278,10 +282,6 @@ fn every_agreement_s_provenance_leaf_is_the_guest_s_reproduction() {
                 provenance_leaf_bytes(&b256(&p["agreementHash"]), &b256(&p["processDesignHash"]));
             assert_eq!(bytes, p["clauseData"].as_str().unwrap().as_bytes());
             assert_eq!(keccak256(&bytes), b256(&p["clauseDataHash"]));
-            assert_eq!(
-                leaf_under(PROVENANCE_LEAF_KEY, p["clauseData"].as_str().unwrap()),
-                b256(&p["leaf"])
-            );
         }
     }
 }

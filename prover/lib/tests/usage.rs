@@ -829,13 +829,6 @@ fn provenance_attestation(
     (batch(ops, vec![], empty_snapshot()), process_id)
 }
 
-/// The guest's constant is the agreement format's key, derived here
-/// independently of the guest.
-#[test]
-fn the_guest_s_provenance_leaf_key_is_the_format_s_constant() {
-    assert_eq!(PROVENANCE_LEAF_KEY, provenance_key());
-}
-
 /// The provenance leaf is attested like any leaf, on inclusion alone: the
 /// guest binds the leaf's hash and cannot read its bytes, exactly as the
 /// coordinator cannot, and the contentRef is re-emitted as signed. The

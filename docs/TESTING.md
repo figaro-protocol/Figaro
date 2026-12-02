@@ -471,7 +471,7 @@ batch's buyer signature, which on the host recovers the same buyer
 and `figaro-sequencer` (mempool runs the mirror's own witness gate at the
 door, admitting an attestation whose leaf opens and refusing a `clauseDataHash`
 the agreement never committed
-(`mempool_rejects_a_clause_data_hash_the_agreement_never_committed`); a body in
+(`mempool_attest_with_another_clause_data_hash_does_not_take_the_slot`); a body in
 a retired witness shape is refused at the door and logged by its status alone
 (`an_attestation_in_another_witness_shape_is_refused_without_logging_its_values`); a dedup slot belongs to the submission that will be accepted — a
 stranger's resolve, the buyer's signature over another order list or another
@@ -681,8 +681,10 @@ SDK's alone; `test/core/attestation/MerkleParityTest.t.sol`
 (`test_everyAgreementHashIsTheRootOverItsClauseLeaves`) and
 `prover/lib/tests/merkle_parity.rs`
 (`every_agreement_hash_is_the_root_over_its_clause_leaves`,
-`every_agreement_s_provenance_leaf_is_the_guest_s_reproduction`) rebuild each
-agreement's root and its provenance leaf from the same fixture. The fixture's
+`every_agreement_s_provenance_bytes_are_the_guest_s_reproduction`) rebuild each
+agreement's root and, in Rust through the guest's own gate
+(`validate_attestation_witness`), open each clause leaf under it; the guest
+reproduces each provenance leaf's bytes from the same fixture. The fixture's
 properties are held by `sdk/tests/assemblyInclusion.property.test.ts`; its row in
 `VERIFICATION_MAP.md` § "11) SDK test coverage" states them.
 
