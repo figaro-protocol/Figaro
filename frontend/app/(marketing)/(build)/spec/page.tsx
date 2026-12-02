@@ -11,17 +11,17 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "Specifications — Figaro",
     description:
-        "The canonical protocol surface — every contract, its install, the per-chain deployments, and every named revert — in the builder documentation.",
+        "The smart contracts of Figaro, a protocol on which strangers organize work and trade with no one above them — every contract, its install, the per-chain deployments, and every named revert — in the builder documentation.",
 });
 
 export default function Spec() {
     return (
         <>
             <MarketingHero
-                title="The canonical surface."
+                title="The smart contracts, as a builder reads them."
                 lead={
                     <>
-                        Every contract is a permissionless primitive. No contract belongs to a dapp. Solidity 0.8.26. MIT, at{" "}
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. The terms of each trade stay with its parties, and only their fingerprint reaches the chain. The smart contracts hold the rest: the Core holds the one closing and each party&apos;s bond, the list of keys and the members registry list what designers and members publish, and the designer rewards count use and mint florins. Every contract is a permissionless primitive. No contract belongs to a dapp. Solidity 0.8.26. MIT, at{" "}
                         <a href="https://github.com/figaro-protocol/Figaro" target="_blank" rel="noopener noreferrer" className="underline">figaro-protocol/Figaro</a>.
                     </>
                 }
