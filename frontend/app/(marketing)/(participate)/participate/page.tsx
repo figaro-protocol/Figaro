@@ -56,7 +56,7 @@ export default function ParticipateDoor() {
         <>
             <MarketingHero
                 title="Participate"
-                lead="Find a seller, or let buyers find you: Figaro is decentralized and permissionless, so any wallet may trade, a person's or an agent's."
+                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. Any wallet may take part, a person's, a business's, a machine's or an agent's: find a seller, or let buyers find you."
             />
 
             <section className="container mx-auto px-6 pb-12 max-w-3xl">

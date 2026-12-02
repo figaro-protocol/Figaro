@@ -21,7 +21,7 @@ export default function DataDoor() {
                 title="Figaro: the data every trade leaves"
                 lead={
                     <>
-                        For a regulator, a court or a forum, your books and your taxes, a market, a buyer of your data, and an agent. A resolved trade leaves two traces. On the chain, a fingerprint: who moved what, to whom, in which token, and whether it resolved. With the parties, the detail: the agreement, the evidence, the books. The protocol holds only the first. The second is yours, pinned where you choose, disclosed when you choose, and sold on your terms if you choose.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Every trade leaves data, and the data is its parties&apos; own. It serves a regulator, a court or a forum; your books and your taxes; a market; a buyer of your data; and an agent. A resolved trade leaves two traces. On the chain, a fingerprint: who moved what, to whom, in which token, and whether it resolved. With the parties, the detail: the agreement, the evidence, the books. The protocol holds only the first. The second is yours, pinned where you choose, disclosed when you choose, and sold on your terms if you choose.
                     </>
                 }
             />
@@ -52,7 +52,7 @@ export default function DataDoor() {
             </MarketingSection>
             <MarketingSection title="For a market.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    The public map is what a platform used to keep to itself: a neighborhood&apos;s demand, a seller&apos;s resolution history, a route&apos;s reliability. It is open, and the network&apos;s own token rewards the designers whose clauses, agreements and assemblies the mapped trades keep using. <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>
+                    The public map is what a platform used to keep to itself: a neighborhood&apos;s demand, a seller&apos;s resolution history, a route&apos;s reliability. It is open, and the network&apos;s own token rewards the designers whose process designs the mapped trades keep using. <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>
                 </p>
             </MarketingSection>
             <MarketingSection title="For sale, on your terms.">

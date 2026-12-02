@@ -7,7 +7,7 @@ import { CtaLink } from "@/components/marketing/CtaLink";
 export const metadata: Metadata = withOg({
     title: "Build — Figaro",
     description:
-        "Publish clauses, agreements and assemblies for anyone to compose, and be rewarded for the use real trades make of your process designs; the Core is deployed once, decentralized and permissionless, and anyone builds above it.",
+        "Figaro is a protocol on which strangers organize work and trade with no one above them. Publish clauses, agreements and process designs for anyone to compose, and be rewarded for the use real trades make of your process designs; the Core is deployed once, decentralized and permissionless, and anyone builds above it.",
 });
 
 // THE BUILD LANDING — the door of whoever writes and publishes what trades are
@@ -31,20 +31,20 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
         href: "/clauses",
     },
     {
-        line: "An assembly composes agreements into one reusable design of a process.",
-        body: "It states who takes part, in what order and under which terms, and it composes with the chain's other contracts, such as a swap or a payment splitter. Sellers bind the assemblies they trade under, and buyers choose among them.",
-        cta: "Assemblies",
+        line: "A process design composes agreements into a process anyone can run.",
+        body: "It states who takes part, in what order and under which terms, and it composes with the chain's other contracts, such as a swap or a payment splitter. Sellers bind the process designs they trade under, and buyers choose among them.",
+        cta: "Process designs",
         href: "/assemblies",
     },
     {
-        line: "Four smart contracts, decentralized and permissionless, carry every trade.",
+        line: "Four smart contracts, decentralized and permissionless, form the Core.",
         body: "A process built on them makes a stranger's promise good before the trade, where the firm, the platform and the court of first resort make it good after. It displaces them, but does not completely substitute them.",
         cta: "Code",
         href: "/core",
     },
     {
         line: "An agent builds and trades on the same footing as a person.",
-        body: "Software holding a key buys, sells, designs clauses, agreements and assemblies, and operates a wallet under its holder's policy. Four open prompts and a policy signer are published for it.",
+        body: "Software holding a key buys, sells, designs clauses, agreements and process designs, and operates a wallet under its holder's policy. Four open prompts and a policy signer are published for it.",
         cta: "Agents",
         href: "/agents",
     },
@@ -61,11 +61,11 @@ export default function BuildDoor() {
         <>
             <MarketingHero
                 title="Build"
-                lead="You publish clauses, reusable terms of an agreement, and assemblies, reusable designs of a process, for anyone to compose, and you are rewarded for the use real trades make of your process designs. The Core is deployed once, decentralized and permissionless, and anyone builds above it."
+                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. A builder writes the first: you publish clauses, reusable terms of an agreement, and process designs that compose them, for anyone to use without asking, and you are rewarded for the use real trades make of your process designs. The Core holds the closing and the bonds; it is deployed once, with no admin, and anyone builds above it."
             >
                 <div className="mt-8 max-w-2xl">
                     <p className="text-body-lead text-ink-heading font-medium mb-6">
-                        Start by running a published assembly end to end on your own machine.
+                        Start by running a published process design end to end on your own machine.
                     </p>
                     <div className="flex flex-wrap gap-4 mb-4">
                         <CtaLink href="/docs/building/run-a-published-composition/" external>

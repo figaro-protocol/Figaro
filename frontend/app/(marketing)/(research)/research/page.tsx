@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { MarketingSection } from "@/components/marketing/MarketingSection";
 
 export const metadata: Metadata = withOg({
     title: "Research — Figaro",
@@ -64,7 +65,7 @@ export default function ResearchDoor() {
                 title="Research"
                 lead={
                     <>
-                        The arguments, proofs and checks behind Figaro, a decentralized, permissionless protocol, are set out here to be examined before anything is trusted. Read through the field&apos;s own definitions, Figaro is a cryptoeconomic system, and{" "}
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. The arguments, proofs and checks behind it are set out here to be examined before anything is trusted. Read through the field&apos;s own definitions, Figaro is a cryptoeconomic system, and{" "}
                         <Link href="/papers/figaro-as-a-cryptoeconomic-system" className="text-ink-heading font-medium hover:underline">
                             Figaro as a Cryptoeconomic System
                         </Link>
@@ -86,6 +87,53 @@ export default function ResearchDoor() {
                     ))}
                 </div>
             </section>
+
+            <MarketingSection title="What changes, layer by layer." sectionId="shifts" bottomPad="wide">
+                <p className="text-base text-ink-body leading-relaxed mb-5">
+                    In the project&apos;s reading, Figaro does not set one new mechanism in the old world. At each layer it replaces a habit a reader brings with another. Where a paper argues the change, it is named.
+                </p>
+                <div className="space-y-5 text-base text-ink-body leading-relaxed">
+                    <p>
+                        <strong className="text-ink-heading">What it is.</strong> A financial service holds a payment for others and releases it by a rule. Figaro is a protocol for coordinating work and goods that pass off the chain, and each bond is its own party&apos;s word.
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Enforcement.</strong> A court, a firm or a platform makes a broken promise good after the fact. On Figaro each party bears the cost of its own promise before the work.{" "}
+                        <Link href="/papers/coordination-substrates" className="text-ink-heading font-medium hover:underline">
+                            Coordination Substrates: Firm, Court, and Bond
+                        </Link>
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Organization.</strong> A leader gives the work its direction and makes people collaborate. In a process, the signed terms give the direction, each seller stands behind the work before it, and nobody is paid until everybody is.{" "}
+                        <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">
+                            Asymmetric Bonding and Buyer Dominance
+                        </Link>
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Who holds the data.</strong> A platform keeps what a trade produces. On Figaro the party that produced it holds it, and the chain holds only a fingerprint.
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Who earns from the data.</strong> A platform sells it and pays the party nothing. On Figaro the party sells it on its own terms, and the buyer checks it against the fingerprint already on the chain.{" "}
+                        <Link href="/papers/self-authenticating-data-sales" className="text-ink-heading font-medium hover:underline">
+                            Self-Authenticating Data Sales
+                        </Link>
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Books and filings.</strong> Books are kept by hand and sampled afterwards. On Figaro they are derived from the trade&apos;s own data when they are read, each line checkable against the chain.{" "}
+                        <Link href="/papers/self-closing-ledger-periods" className="text-ink-heading font-medium hover:underline">
+                            Bookkeeping as Protocol Byproduct
+                        </Link>
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">The token.</strong> An issuer, a bank or a state can freeze a means of payment. A process runs in any token its parties choose, a community&apos;s own among them, and is as free as that token&apos;s issuer leaves it.
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Growth.</strong> A platform subsidizes its users out of the rent it collects. Figaro collects no rent; it rewards designers by how much their process designs are used.
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Change.</strong> Someone can fix, pause or upgrade a service after release. Nobody can change Figaro&apos;s smart contracts; a change is a new deployment that parties move to one trade at a time.
+                    </p>
+                </div>
+            </MarketingSection>
         </>
     );
 }

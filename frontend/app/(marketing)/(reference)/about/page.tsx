@@ -21,7 +21,7 @@ export default function About() {
                 title="Who is behind Figaro."
                 lead={
                     <>
-                        Figaro is a pseudonym, the way the creator of Bitcoin used one. Who holds it changes nothing a participant relies on: the contracts are decentralized and permissionless, and no holder of the name can reach into a trade. What stands behind the protocol is what anyone can verify without asking: the code, the proofs, and the chain.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Its name is also a pseudonym, the way the creator of Bitcoin used one. Who holds it changes nothing a participant relies on: the contracts are decentralized and permissionless, and no holder of the name can reach into a trade. What stands behind the protocol is what anyone can verify without asking: the code, the proofs, and the chain.
                     </>
                 }
             />
@@ -37,7 +37,7 @@ export default function About() {
                     Permissionless, decentralized trade on a blockchain. Two strangers can trade safely because each locks a bond in a smart contract before the trade; the bond is twice the payment, and for each seller in a chain twice the value the trade has accumulated through its link, so breaking the trade costs more than keeping it, and no bank, platform, court, lawyer, boss, or company is needed to enforce it. A court, if it comes to that, rules on the same data while the trade stands open; nothing reaches into the trade. The seller receives the whole payment. The buyer and the seller keep their own data and their own agreements. Anyone with a wallet can trade, in any ERC-20 token. Anyone can publish the terms of an agreement; whoever publishes a process design is rewarded based on its use, in florins, the protocol&apos;s own token.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl mt-5">
-                    The design is measured by two things: safe to build on, and usable without being a software engineer. A clause, an agreement, or an assembly takes a wallet, a spec, and a reclaimable stake &mdash; a barrier low enough that one designer can change how an industry, a process, or a market coordinates, and keep doing so. Figaro is built for the generations that will rebuild the Internet self-sovereign: every wallet its own, every agreement its parties&apos;, every record verifiable by anyone.
+                    The design is measured by two things: safe to build on, and usable without being a software engineer. A clause, an agreement, or a process design takes a wallet, a spec, and a reclaimable stake &mdash; a barrier low enough that one designer can change how an industry, a process, or a market coordinates, and keep doing so. Figaro is built for the generations that will rebuild the Internet self-sovereign: every wallet its own, every agreement its parties&apos;, every piece of data checkable by anyone.
                 </p>
             </MarketingSection>
 
@@ -45,7 +45,7 @@ export default function About() {
                 <ul className="space-y-3 text-base text-ink-body leading-relaxed max-w-2xl">
                     <li>&mdash; The code and the seven checks it passes, on <Link href="/security" className="text-ink-heading font-medium hover:underline">Security</Link>.</li>
                     <li>&mdash; The Core, four contracts, decentralized and permissionless, on <Link href="/core" className="text-ink-heading font-medium hover:underline">Core</Link>.</li>
-                    <li>&mdash; The public registries every clause, agreement, assembly, and member is published to, on <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>.</li>
+                    <li>&mdash; The public registries every clause, agreement, process design, and member is published to, on <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>.</li>
                     <li>&mdash; The florin&apos;s supply and who holds what, on <Link href="/tokenomics" className="text-ink-heading font-medium hover:underline">Tokenomics</Link>.</li>
                 </ul>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl mt-5">

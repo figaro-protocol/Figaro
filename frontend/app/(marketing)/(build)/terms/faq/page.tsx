@@ -23,9 +23,9 @@ const QUESTIONS: { id: string; title: string }[] = [
     { id: "agents", title: "Can software run a wallet here?" },
     { id: "publish", title: "How do I publish a clause, and what does it cost?" },
     { id: "rewards-how", title: "How are designer rewards computed and claimed, and when do they end?" },
-    { id: "fork", title: "Can I fork an assembly?" },
+    { id: "fork", title: "Can I fork a process design?" },
     { id: "clause-limits", title: "What can a clause not do?" },
-    { id: "forum", title: "What does composing a forum into an assembly mean?" },
+    { id: "forum", title: "What does composing a forum into a process design mean?" },
     { id: "loss", title: "How do I cover loss or damage?" },
 ];
 
@@ -36,7 +36,7 @@ export default function Faq() {
                 title="Builders' FAQ."
                 lead={
                     <>
-                        Answers for the people who publish on Figaro. Each names what the protocol does, what it refuses, and where the full treatment is.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. These answers are for the people who write the first of them and publish on Figaro: clauses, agreements and process designs. Each names what the protocol does, what it refuses, and where the full treatment is.
                     </>
                 }
             />
@@ -53,17 +53,17 @@ export default function Faq() {
                     Both registries &mdash; the list of keys (<code>KeyRegistry</code>), which holds clauses, agreements and process designs, each under its kind, and the members registry (<code>MembersRegistry</code>) &mdash; are anchored by the same anti-spam mechanism: a reclaimable stake &mdash; not the trade bond &mdash; staked intent, priced to deter spam, not a party&apos;s deterrent against its own defection. Nothing can seize it; withdrawing de-surfaces the registration and reclaims the stake &mdash; each family&apos;s own way, below (readers hide what carries no live stake), so polluting a registry costs the stake &times; the time it stayed surfaced. The amount is set per deployment &mdash; read it with <code>registrationDeposit()</code> on the registry you are registering against, never from a remembered constant.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What a withdrawal leaves behind differs by family. A clause&apos;s, an agreement&apos;s or an assembly&apos;s binding is permanent &mdash; orders already committed against it must still resolve &mdash; so only the stake and the surfacing move, in a single call with no waiting &mdash; though the protocol surface refuses the call while processes composed from the work are still in flight; the smart contract cannot count that, so the SDK and this site are what enforce it. A participant registration is keyed to a wallet instead, and leaving clears it: a clause, an agreement or an assembly is a permanent publication; a participant is a live identity.
+                    What a withdrawal leaves behind differs by family. A clause&apos;s, an agreement&apos;s or a process design&apos;s binding is permanent &mdash; orders already committed against it must still resolve &mdash; so only the stake and the surfacing move, in a single call with no waiting &mdash; though the protocol surface refuses the call while processes composed from the work are still in flight; the smart contract cannot count that, so the SDK and this site are what enforce it. A participant registration is keyed to a wallet instead, and leaving clears it: a clause, an agreement or a process design is a permanent publication; a participant is a live identity.
                 </p>
                 <RegistryLifecycleFigure className="my-8" />
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     The participant case is why there is a cooldown. De-listing is immediate, but the ETH releases only after a delay fixed at deployment and published on-chain before anyone pays it &mdash; without the delay, a single stake could be walked through one identity after another, and a stake you can reclaim the instant you have used it prices nothing. Requesting again before claiming pools the pending amount and restarts the cooldown on all of it, and coming back costs a second stake; a released stake is claimable by its owner alone, with nobody&apos;s permission.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their assemblies at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
+                    For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their process designs at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Adoption carries the other risk, and it is a tail rather than a flaw: one assembly carrying a large share of the trade makes a defect in it a correlated stranding across every process bound to it. Anyone may publish a rival assembly, a seller&apos;s binding switches for a signature, and designer rewards count every process design by the same rule &mdash; mitigations that narrow that tail without removing it.
+                    Adoption carries the other risk, and it is a tail rather than a flaw: one process design carrying a large share of the trade makes a defect in it a correlated stranding across every process run from it. Anyone may publish a rival process design, a seller&apos;s binding switches for a signature, and designer rewards count every process design by the same rule &mdash; mitigations that narrow that tail without removing it.
                 </p>
             </MarketingSection>
 
@@ -112,9 +112,9 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Can I fork an assembly?" sectionId="fork">
+            <MarketingSection title="Can I fork a process design?" sectionId="fork">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Yes. Any published assembly opens in the designer as a draft you can change.
+                    Yes. Any published process design opens in the designer as a draft you can change.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     A fork is a new composition with its own hash. The original is untouched, and each earns on its own use.
@@ -133,7 +133,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What does composing a forum into an assembly mean?" sectionId="forum">
+            <MarketingSection title="What does composing a forum into a process design mean?" sectionId="forum">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause names the forum. The agreement both parties sign carries that name.
                 </p>
@@ -150,7 +150,7 @@ export default function Faq() {
                     A bond makes keeping its word each party&apos;s better move while the others keep theirs. What can go wrong after delivery, a hired machine broken, a parcel lost, is another party&apos;s promise. You compose it in.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the assembly and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
+                    Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the process design and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/assemblies/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>

@@ -311,9 +311,9 @@ describe("RegistryLifecycleFigure", () => {
     it("names each hash-keyed registry's key on its own line — the hashes cover different things", () => {
         const { container } = render(<RegistryLifecycleFigure />);
         const text = container.textContent ?? "";
-        expect(text).toContain("Clause registry — hash of the spec without block");
-        expect(text).toContain("Agreement registry — root of its composed clauses");
-        expect(text).toContain("Process design registry — hash of the pinned composition");
+        expect(text).toContain("The list of keys, clause kind — hash of the spec without block");
+        expect(text).toContain("The list of keys, agreement kind — root of its composed clauses");
+        expect(text).toContain("The list of keys, process design kind — hash of the pinned composition");
         // Collapsing them into one "by hash" line loses the distinction.
         expect(text).not.toContain("— by hash");
     });

@@ -106,11 +106,11 @@ const MEMBER: Machine = {
 };
 
 const CLAUSE: Machine = {
-    heading: "A clause, agreement or assembly",
+    heading: "A clause, agreement or process design",
     subheading: [
-        "Clause registry — hash of the spec without block",
-        "Agreement registry — root of its composed clauses",
-        "Process design registry — hash of the pinned composition",
+        "The list of keys, clause kind — hash of the spec without block",
+        "The list of keys, agreement kind — root of its composed clauses",
+        "The list of keys, process design kind — hash of the pinned composition",
     ],
     states: [
         { label: "unregistered", note: "nothing anchored under the key" },
@@ -184,8 +184,8 @@ export function RegistryLifecycleFigure({
                     fixed at deployment; re-registering is open immediately and
                     costs a second deposit while the first stays locked. A
                     clause, keyed by the hash of its spec without its block, an agreement,
-                    keyed by the merkle root over its composed clauses, or an
-                    assembly, keyed by the assembly hash of its pinned document, moves from
+                    keyed by the merkle root over its composed clauses, or a
+                    process design, keyed by the hash of its pinned document, moves from
                     unregistered to live on the same kind of stake, and its
                     designer can withdraw that stake in a single call with no
                     wait, though the reference page refuses while commits
@@ -198,8 +198,8 @@ export function RegistryLifecycleFigure({
                 <>
                     Both families price entry the same way &mdash; a reclaimable
                     deposit, set per deployment. What differs is what leaving clears:
-                    a participant is a live identity, a clause, an agreement or an
-                    assembly is a permanent published entry.
+                    a participant is a live identity, a clause, an agreement or a
+                    process design is a permanent published entry.
                 </>
             }
         >

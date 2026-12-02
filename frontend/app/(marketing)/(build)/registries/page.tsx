@@ -14,7 +14,7 @@ import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
 export const metadata: Metadata = withOg({
     title: "Registries — Figaro",
     description:
-        "Search what is registered on the network: every clause, agreement, assembly, and member, read live from the four registries' event streams and IPFS — faceted by article, registeredBy, composed clause, and live stake. Nothing bundled, nothing ranked.",
+        "Search what is registered on the network: every clause, agreement, process design and member, read live from the two registries' event streams and IPFS — faceted by article, registeredBy, composed clause, and live stake. Nothing bundled, nothing ranked.",
 });
 
 export default function Registries() {
@@ -24,8 +24,14 @@ export default function Registries() {
                 title="Registry explorer."
                 lead={
                     <>
-                        Every clause, agreement, assembly, and member registered on the network this site
-                        reads &mdash; each row an on-chain registration with a live stake, its
+                        Figaro is a decentralized, permissionless protocol on which people,
+                        businesses, machines and software agents who do not know each other
+                        organize work and trade among themselves, with no one above them.
+                        Designers publish the terms trades run on, and members publish their
+                        profiles, in two on-chain registries: the list of keys and the members
+                        registry. Each lists and never admits, and nobody asks permission to
+                        appear. This explorer reads every clause, agreement, process design and
+                        member registered on the network this site reads &mdash; each row an on-chain registration with a live stake, its
                         content fetched from IPFS. Search, facet, sort; nothing here is a
                         bundled roster, and nothing is ranked by use. This lists every
                         registration, including wallets offering nothing; ordering happens on{" "}

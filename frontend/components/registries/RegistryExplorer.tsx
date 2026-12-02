@@ -41,7 +41,7 @@ import {
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
-const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Assemblies", members: "Members" };
+const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Process designs", members: "Members" };
 // ONE role, plainly phrased: the wallet that registered the row — both
 // contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
 // the same per-wallet role); the reader sees one expression.
