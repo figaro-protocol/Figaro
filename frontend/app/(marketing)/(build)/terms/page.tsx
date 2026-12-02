@@ -50,7 +50,7 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     },
     {
         line: "A designer is rewarded for the use real trades make of its process designs.",
-        body: "Each resolved process counts once toward the one process design its first order names, and a published formula turns those processes and the distinct sellers behind them into a share of a fixed reserve of florins; a clause and an agreement earn nothing from it. No vote allocates the reward.",
+        body: "Each seller of a resolved process is one count of the one process design its first order names. Each half-year with a counted use releases a thirty-second of a fixed reserve of florins, shared among process designs by their counts; a clause and an agreement earn nothing from it. No vote allocates the reward.",
         cta: "Designer Rewards",
         href: "/rpgf",
     },

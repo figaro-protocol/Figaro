@@ -56,8 +56,8 @@ export default function CoreDoor() {
     return (
         <>
             <MarketingHero
-                title="Figaro Core: four smart contracts, secured by cryptoeconomics"
-                lead="Figaro is a protocol anyone can build an economy on, with the terms, the processes and the token of their choosing, and every trade in each of those economies runs through these four contracts. Because everything built above depends on them, the project secures them as far as it can: they have no admin, no pause and no upgrade, and they are proven and checked."
+                title="Figaro Core: where a stranger's word is made good before the work"
+                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today: the terms each party signs, one closing that pays every seller at once, and a bond each party locks. The Core is four smart contracts that hold the last two and tie each party's reports to the terms it signed; the terms stay with the parties, and the registries and the designer rewards stand beside the Core. Everything built above depends on these contracts, so they have no admin, no pause and no upgrade."
             >
                 <div className="flex flex-wrap gap-4 mb-8">
                     <CtaLink href="/spec">Read the spec</CtaLink>

@@ -8,9 +8,8 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 // for designers, which owns THE PROGRAM (how usage becomes a reward), and The
 // DAO, which owns THE BOOTSTRAP (what the treasury is for, how it earns, how
 // it ends). Three concepts, three pages, the same split the docs hold. Do NOT
-// re-derive the reward rule here: the formula, the three-seller floor and the
-// live-stake condition belong to the program page, pointed at
-// once.
+// re-derive the reward rule here: the count, the release, the seasoning and
+// the live-stake conditions belong to the program page, pointed at once.
 //
 // The florin paragraph in "Four kinds of token" stays SEPARATE from the
 // community- and designer-token paragraphs beside it — the same separation the
@@ -19,7 +18,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "Tokenomics — Figaro",
     description:
-        "The florin: a unit two strangers can converge on when they share no other. One billion, minted once, closed by a one-way latch. 600 million is reserved for the designers of process designs, minted against counted use of their designs over half-year periods, with what a period does not allocate rolling into the next. The rest is held openly: 300 million the DAO treasury, 70 million the founder, 30 million supporters. The page also places the florin among the units a trade can be denominated in.",
+        "The florin: a unit two strangers can converge on when they share no other. One billion, minted once, closed by a one-way latch. 600 million is reserved for the designers of process designs, minted against counted use of their designs: each half-year with a counted use releases a thirty-second of the reserve left. The rest is held openly: 300 million the DAO treasury, 70 million the founder, 30 million supporters. The page also places the florin among the units a trade can be denominated in.",
 });
 
 export default function Tokenomics() {
@@ -80,7 +79,7 @@ export default function Tokenomics() {
                                 <td className="py-2 pr-4">Designers of process designs</td>
                                 <td className="py-2 pr-4">60%</td>
                                 <td className="py-2 pr-4">600,000,000</td>
-                                <td className="py-2">A reserve, not a holding: minted only against counted use of process designs, over half-year periods whose budgets are scheduled for the first eighteen.</td>
+                                <td className="py-2">A reserve, not a holding: minted only against counted use of process designs; each half-year with a counted use releases a thirty-second of what is left.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -99,15 +98,15 @@ export default function Tokenomics() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="The first eighteen budgets are fixed in advance, at three rising levels.">
+            <MarketingSection title="Each half-year with use releases a thirty-second of what is left.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The largest budgets fall in the later periods, against the longest history of use. The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds &mdash; half-year periods, the first eighteen with budgets at three rising levels, and what a period does not allocate rolling into the next. Funding the network before there is evidence to measure is the treasury&apos;s job, not the counter&apos;s. The schedule itself, and how a share is worked out from a period&apos;s usage &mdash; the same rule for every process design, no weights, no categories, no per-wallet cap, and nothing taken from anyone to fund it; a clause and an agreement earn nothing from the reserve &mdash; is set out on <Link href="/rpgf" className="text-ink-heading hover:underline">Designer Rewards</Link>, which owns that mechanism; it is not restated here.
+                    The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds. Use is counted over 256 half-year periods; each half-year with at least one counted use releases a thirty-second of the florins still in the reserve, the first 18,750,000, and a half-year with none releases nothing. Funding the network before there is evidence to measure is the treasury&apos;s job, not the counter&apos;s. The release itself, and how a share is worked out from a period&apos;s usage &mdash; the same rule for every process design, no weights, no categories, no per-wallet cap, and nothing taken from anyone to fund it; a clause and an agreement earn nothing from the reserve &mdash; is set out on <Link href="/rpgf" className="text-ink-heading hover:underline">Designer Rewards</Link>, which owns that mechanism; it is not restated here.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Two limits belong beside the schedule. The reserve is fixed, so a wallet manufacturing usage can never mint a florin that was not already reserved; while a period shares its budget it dilutes everyone&apos;s share, and while the ceiling per unit of score binds it draws on what would otherwise roll into later periods. And the budgets end: after the eighteenth period no new budget opens, and the periods that follow allocate only what rolled into them &mdash; by design.
+                    Two limits belong beside the release. The reserve is fixed, and a release reads only what is left of it, never how much use there was, so a wallet manufacturing usage can never mint a florin that was not already reserved and never enlarges a release: it only dilutes the other shares of its period. And the releases shrink and end: each is a thirty-second of what is left, counting ends after the last period, and the part of the reserve never released is never minted &mdash; by design.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    That end is the shape of a bootstrap, not the lifespan of the commons. The reserve exists to get the shared graphs built while they are still too thin to pay for themselves; by the late tranches, a designer&apos;s real income is the market their work carries &mdash; the assemblies adopted, the data sold, the trade resolved through their terms. What continues past the scheduled budgets continues on its own legs: the DAO&apos;s treasury has no clock and spends by judgment for as long as it lasts, donations arrive whenever anyone cares to make one, and nothing stops anyone &mdash; the DAO included &mdash; from standing up a successor rewards program of their own design, funded however they choose. What the treasury is for, how it earns, and how it ends is <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>. The protocol is open, and this program holds no franchise on rewarding the work built above it.
+                    That end is the shape of a bootstrap, not the lifespan of the commons. The reserve exists to get the shared graphs built while they are still too thin to pay for themselves; by the late periods, a designer&apos;s real income is the market their work carries &mdash; the assemblies adopted, the data sold, the trade resolved through their terms. What continues past the last period continues on its own legs: the DAO&apos;s treasury has no clock and spends by judgment for as long as it lasts, donations arrive whenever anyone cares to make one, and nothing stops anyone &mdash; the DAO included &mdash; from standing up a successor rewards program of their own design, funded however they choose. What the treasury is for, how it earns, and how it ends is <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>. The protocol is open, and this program holds no franchise on rewarding the work built above it.
                 </p>
             </MarketingSection>
 

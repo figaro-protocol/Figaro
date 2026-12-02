@@ -10,7 +10,7 @@ import { DesignGraphCollapseFigure } from "@/components/figures/DesignGraphColla
 export const metadata: Metadata = withOg({
     title: "Assemblies — Figaro",
     description:
-        "Composition assemblies anchored on AssemblyRegistry — each assembly composes registered agreements, each a reusable composition of clauses, into a multi-order process. The registry explorer reads on-chain AssemblyRegistered events directly.",
+        "A process design composes registered agreements, each a reusable composition of clauses, into a process anyone can run. It is listed in the list of keys under the process design kind, keyed by its hash; the registry explorer reads the list's Registered events directly.",
 });
 
 export default function Assemblies() {
@@ -24,15 +24,13 @@ export default function Assemblies() {
                         binding them &mdash; a season of work, a freight leg across an ocean,
                         a data sale, a certified repair. Somebody draws a shape once, and
                         anyone who fits it can trade through it without drawing it again.
-                        An assembly is that drawing &mdash; a composition assembly
-                        that wires registered agreements, each a reusable composition of
-                        clauses,{" "}
-                        into a multi-order process. Each one registers on{" "}
-                        <code>AssemblyRegistry</code> under its <strong>assembly hash</strong>
-                        {" "}&mdash; the hash IS the identity &mdash; with an IPFS pointer to its
-                        document. The readable slug you see in a URL is <em>derived</em> from
+                        A process design is that drawing: it wires registered agreements, each
+                        a reusable composition of clauses, into a process of many orders. Each
+                        one is registered in the list of keys, under the process design kind and
+                        its <strong>hash</strong>{" "}&mdash; the hash IS the identity &mdash; with an
+                        IPFS pointer to its document. The readable slug you see in a URL is <em>derived</em> from
                         that hash off-chain; the registry stores no slug and no name. Sellers
-                        bind to assemblies in their profile; checkout reads those bindings to
+                        bind process designs in their profile; checkout reads those bindings to
                         surface the buyer-facing choice.
                     </>
                 }
@@ -53,7 +51,7 @@ export default function Assemblies() {
 
             <MarketingSection title="How one is composed.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    An assembly is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once on <code>AgreementRegistry</code> and bound as is by any assembly that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the assembly is published: geolocation, modalities, schedule, handoff, proximity, emissions, applicable law and forum, and more. No single clause is mandatory, though an agreement composes at least one: the payment and the token are in the commitment each party signs, and which seller follows which is the agreement&apos;s own topology leaf, written at checkout from the design. Clauses and agreements are read live from their registries, never a fixed menu &mdash; one registered tomorrow is available to compose immediately, no code change. The checkout writes which registered agreement and which assembly an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion &mdash; so both designers are credited without any clause carrying it.
+                    An assembly is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any assembly that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the assembly is published: geolocation, modalities, schedule, handoff, proximity, emissions, applicable law and forum, and more. No single clause is mandatory, though an agreement composes at least one: the payment and the token are in the commitment each party signs, and which seller follows which is the agreement&apos;s own topology leaf, written at checkout from the design. Clauses and agreements are read live from their registries, never a fixed menu &mdash; one registered tomorrow is available to compose immediately, no code change. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. The designer rewards read that leaf in the first order of a process and credit the process design&apos;s designer alone; the agreement&apos;s designer is not credited.
                 </p>
                 <DesignGraphCollapseFigure
                     idPrefix="assemblies-design-collapse"
@@ -117,9 +115,10 @@ export default function Assemblies() {
 
             <MarketingSection title="Document-anchored, not catalog-listed.">
                 <p className="text-sm text-ink-body leading-relaxed mb-4">
-                    The registry keys every binding by <code>assemblyHash</code>, and stores
-                    exactly four things under it &mdash; call{" "}
-                    <code>bindings(assemblyHash)</code> yourself and you get back{" "}
+                    The list of keys finds every entry by its kind and its key together, and
+                    stores exactly four things under them &mdash; call{" "}
+                    <code>bindings(kind, processDesignHash)</code> yourself, with the process
+                    design kind, and you get back{" "}
                     <code>(address registeredBy, uint64 registeredAt, bool depositWithdrawn, string
                     contentURI)</code>. That is the whole on-chain record. <strong>There is no
                     slug on chain, and no name.</strong> The <code>contentURI</code> points at
@@ -131,9 +130,9 @@ export default function Assemblies() {
                 </p>
                 <p className="text-sm text-ink-body leading-relaxed mb-4">
                     The slug is <em>derived</em>, not stored: it is a pure function of the
-                    assembly hash, <code>deriveAssemblySlug(assemblyHash)</code> from{" "}
-                    <code>@figaro-protocol/sdk</code>, and every reader computes it from the registry
-                    event&apos;s own hash. Identical compositions produce an identical slug;
+                    hash, <code>deriveProcessDesignSlug(processDesignHash)</code> from{" "}
+                    <code>@figaro-protocol/sdk</code>, and every reader computes it from the key in the
+                    list&apos;s own <code>Registered(kind, key, registeredBy, contentURI)</code> event. Identical compositions produce an identical slug;
                     distinct compositions, distinct slugs. Nothing is squattable, because no
                     caller-chosen name exists to squat.
                 </p>
@@ -155,7 +154,7 @@ export default function Assemblies() {
                     the document you pin &mdash; one leaf per order, keyed by the registered
                     agreement it holds and covering that order&apos;s fills, its <code>follows</code> and its position, and one for the assembly-scoped terms &mdash; and knowing which subset is what lets you rename an assembly without
                     forking it &mdash; or accidentally fork it by touching one field. This is the
-                    assembly half of the same question the clause registry answers on{" "}
+                    assembly half of the same question a clause&apos;s key answers on{" "}
                     <Link href="/clauses" className="underline">Clauses</Link>:
                 </p>
                 <div className="overflow-x-auto -mx-6 px-6">
@@ -163,7 +162,7 @@ export default function Assemblies() {
                         <thead>
                             <tr className="border-b border-default text-left font-semibold text-ink-heading">
                                 <th scope="col" className="py-2 pr-4">What you write</th>
-                                <th scope="col" className="py-2 pr-4">In <code>assemblyHash</code>?</th>
+                                <th scope="col" className="py-2 pr-4">In <code>processDesignHash</code>?</th>
                                 <th scope="col" className="py-2">Why</th>
                             </tr>
                         </thead>
@@ -203,17 +202,17 @@ export default function Assemblies() {
                 </div>
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
                     Both halves are pure functions you can call without a chain &mdash;{" "}
-                    <code>assemblyHashOf(assembly)</code> and{" "}
-                    <code>deriveAssemblySlug(hash)</code>, from <code>@figaro-protocol/sdk</code>:
+                    <code>processDesignHashOf(design)</code> and{" "}
+                    <code>deriveProcessDesignSlug(hash)</code>, from <code>@figaro-protocol/sdk</code>:
                 </p>
-                <pre className="text-xs font-mono text-ink-body bg-paper border border-default rounded-section p-4 overflow-x-auto mt-3"><code>{`import { assemblyHashOf,
-         deriveAssemblySlug } from "@figaro-protocol/sdk";
+                <pre className="text-xs font-mono text-ink-body bg-paper border border-default rounded-section p-4 overflow-x-auto mt-3"><code>{`import { processDesignHashOf,
+         deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 
-const h = assemblyHashOf(assembly);   // the registry key: the merkle root
-deriveAssemblySlug(h);                         // "asm-<first 8 bytes>"
+const h = processDesignHashOf(design);   // the key in the list of keys: the merkle root
+deriveProcessDesignSlug(h);              // "asm-<first 8 bytes>"
 
 // Prove prose is excluded: same hash, different words.
-assemblyHashOf({ ...assembly, name: "Anything" }) === h;  // true`}</code></pre>
+processDesignHashOf({ ...design, name: "Anything" }) === h;  // true`}</code></pre>
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
                     One order matters and is easy to get backwards: compute the hash from the <em>raw</em> assembly, before any buyer, catalog or pricing fill touches it &mdash; compute it after merging those fills and you get a hash the registry never anchored. That trap, and the others that bite at commit, at resolve and at read time, are indexed on <Link href="/pitfalls" className="underline">Sharp edges</Link>.
                 </p>
@@ -227,7 +226,7 @@ assemblyHashOf({ ...assembly, name: "Anything" }) === h;  // true`}</code></pre>
                 </p>
                 <RegistryCountLink family="assemblies" />
                 <p className="text-sm text-ink-body leading-relaxed mt-6">
-                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved trades run through an assembly, its designer of record draws a share of the florins reserved for designers. The formula, the schedule, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer Rewards</Link>.
+                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved trades run through an assembly, its designer of record draws a share of the florins reserved for designers. The count, the release, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer Rewards</Link>.
                 </p>
             </MarketingSection>
 

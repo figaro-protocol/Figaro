@@ -8,7 +8,7 @@ import { TradeStripFigure } from "@/components/figures/TradeStripFigure";
 export const metadata: Metadata = withOg({
     title: "Trade — Figaro",
     description:
-        "One trade, start to finish, in six pictures: three strangers, the terms signed before the work, a bond locked by each, the work, everyone paid at once when the buyer confirms, and the evidence each keeps. Any trade, of any kind.",
+        "Strangers working together with no one above them, followed through one process in six pictures: three strangers, the terms signed before the work, a bond locked by each, the work, everyone paid at once when the buyer confirms, and the evidence each keeps. Any trade, of any kind.",
 });
 
 // THE TRADE DOOR IS A STRIP OF PICTURES: a layman follows it without reading,
@@ -21,7 +21,10 @@ export const metadata: Metadata = withOg({
 export default function TradePage() {
     return (
         <>
-            <MarketingHero title="One trade, start to finish." lead="Any trade, in six pictures." />
+            <MarketingHero
+                title="Strangers working together."
+                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today: terms signed before the work, one closing that pays every seller at once, and a bond each side locks. The six pictures follow one process through all three, and they hold for any process."
+            />
 
             <MarketingSection>
                 <TradeStripFigure />
