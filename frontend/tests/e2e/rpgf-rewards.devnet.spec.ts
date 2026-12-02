@@ -50,7 +50,7 @@ import {
     type Agreement,
     type Commitment,
 } from '@figaro-protocol/sdk';
-import { advanceChainClock, localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, scanContractEvents, waitForConnected } from './devnet-helpers';
+import { advanceChainClock, expectedClaimShare, localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, waitForConnected } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
@@ -327,47 +327,10 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         await expect(claimButton, 'a closed period offers the claim').toBeVisible();
 
         // ── The share the rule gives, computed out of band ────────────────
-        // The minter releases, for each period with a counted use, a
-        // `divisor`-th of the reserve left, finalizing periods in order; the
-        // designer's share is that release times its designs' tally over the
-        // period's total, rounded down. The UI claims every process design
-        // the wallet registered (live, unclaimed) that accrued in the period.
-        const [reserve, divisor, releasedStored, finalizedThrough] = await Promise.all(
-            (['reserve', 'divisor', 'released', 'finalizedThrough'] as const).map((fn) =>
-                publicClient.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: fn }) as Promise<bigint>),
-        );
-        let release: bigint;
-        if (finalizedThrough > BigInt(period)) {
-            release = (await publicClient.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'alloc', args: [period] })) as bigint;
-        } else {
-            let releasedSoFar = releasedStored;
-            release = 0n;
-            for (let q = Number(finalizedThrough); q <= period; q++) {
-                const totalQ = (await publicClient.readContract({
-                    address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [q],
-                })) as bigint;
-                release = totalQ === 0n ? 0n : (reserve - releasedSoFar) / divisor;
-                releasedSoFar += release;
-            }
-        }
-        const authorDesigns = (await scanContractEvents(publicClient, {
-            address: processRegistry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND, registeredBy: AUTHOR },
-        })).map((e) => e.args.key as Hex);
-        let authorTally = 0n;
-        for (const design of new Set(authorDesigns)) {
-            const [, , withdrawn] = (await publicClient.readContract({
-                address: processRegistry, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
-            })) as readonly [Hex, bigint, boolean];
-            const alreadyClaimed = (await publicClient.readContract({
-                address: minter, abi: RPGF_MINTER_ABI, functionName: 'claimed', args: [period, design],
-            })) as boolean;
-            if (withdrawn || alreadyClaimed) continue;
-            authorTally += (await publicClient.readContract({
-                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period],
-            })) as bigint;
-        }
+        // The UI claims every process design the wallet registered (live,
+        // unclaimed) that accrued in the period (`expectedClaimShare`).
+        const { release, designerTally: authorTally, share } = await expectedClaimShare(AUTHOR, period);
         expect(authorTally, 'the designer\'s live designs hold at least this run\'s counts').toBeGreaterThanOrEqual(tally);
-        const share = (release * authorTally) / totalNow;
         expect(share, 'the rule gives the designer a share of the release').toBeGreaterThan(0n);
         await expect(page.getByTestId(`period-allocation-${period}`).locator('span.font-mono').first(), 'the page shows the period\'s release as the rule gives it')
             .toHaveText(formatUnits(release, 18));

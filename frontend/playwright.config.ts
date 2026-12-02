@@ -202,7 +202,7 @@ export default defineConfig({
         {
             name: 'devnet',
             testMatch: /\.devnet\.spec\.ts$/,
-            testIgnore: /(members-onboarding|permissionless-clause|clause-coverage|assembly-withdraw|clause-authoring|batch-events|relay-transport)\.devnet\.spec\.ts$/,
+            testIgnore: /(members-onboarding|permissionless-clause|clause-coverage|assembly-withdraw|clause-authoring|batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
             dependencies: ['devnet-authoring'],
             fullyParallel: false,
             workers: 1,
@@ -215,7 +215,7 @@ export default defineConfig({
             // it selects this project: `test:e2e:devnet:relay`, and the full
             // scope of devnet-e2e-ci.yml after its `relay` job.
             name: 'devnet-relay',
-            testMatch: /(batch-events|relay-transport)\.devnet\.spec\.ts$/,
+            testMatch: /(batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
             dependencies: ['devnet-authoring'],
             fullyParallel: false,
             workers: 1,

@@ -24,7 +24,10 @@
  * Every chain fact is read OUT OF BAND, never from the screen: the bonds'
  * allowances to the verifier, the verifier's `OrderCommitted`, `Attestation`,
  * `OrderResolved` and `ProcessResolved`, FigaroCore's and the coordinator's
- * silence, and both parties' token balances.
+ * silence, and the buyer's, the seller's and the verifier's token balances.
+ * After the resolve the order page reads the process as completed. The
+ * count of a use and the claim on the batch path are
+ * `batch-process.devnet.spec.ts`.
  *
  * Fails when no relay binary is built, naming the binary and its build
  * command. It is in the Playwright `devnet-relay` project, which the full
@@ -69,7 +72,7 @@ const RELAY_SIGNER_KEY = keyFor('relay');
 test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the UI (devnet)', () => {
     test.setTimeout(900_000);
 
-    test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits every event', async ({ page, baseURL }) => {
+    test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits the order events and the order page reads the resolution', async ({ page, baseURL }) => {
         requireRelayBinary();
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
@@ -156,6 +159,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
             const buyerBefore = await balanceOf(buyer.address);
             const sellerBefore = await balanceOf(seller.address);
+            const verifierBefore = await balanceOf(verifier);
             const committedAt = (address: Hex) => publicClient.getContractEvents({
                 address, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
             });
@@ -184,7 +188,8 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             await page.getByTestId('send-commitment-xmtp').click();
             await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
             // CHAIN FACT: the buyer's bond is approved to the verifier, not to FigaroCore.
-            expect(await allowanceToVerifier(buyer.address), 'the buyer approved its bond to the batch verifier').toBeGreaterThanOrEqual(bonds.buyerBond);
+            // The page approves the exact bond, and an approval replaces the last.
+            expect(await allowanceToVerifier(buyer.address), 'the buyer approved exactly its bond to the batch verifier').toBe(bonds.buyerBond);
 
             // ── ACCEPT: the seller counter-signs; the app sends the order to the relay. ──
             const committedBefore = (await committedAt(verifier)).length;
@@ -208,6 +213,9 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const orderHash = committed.args.orderHash as Hex;
             expect(await balanceOf(buyer.address), 'the verifier pulled the buyer bond').toBe(buyerBefore - bonds.buyerBond);
             expect(await balanceOf(seller.address), 'the verifier pulled the seller bond').toBe(sellerBefore - bonds.sellerBond);
+            expect(await allowanceToVerifier(buyer.address), 'the verifier pulled the whole approved bond').toBe(0n);
+            expect(await allowanceToVerifier(seller.address), 'and the seller\'s').toBe(0n);
+            expect(await balanceOf(verifier) - verifierBefore, 'the verifier holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
 
             // ── ATTEST: the seller advances the probe ladder through the relay. ──
             const attestationsAt = (address: Hex) => publicClient.getContractEvents({
@@ -224,6 +232,10 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 timeout: 180_000, message: 'the relay lands the batch that carries the attestation',
             }).toBe(1);
             expect(await attestationsAt(coordinator), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
+            const [attested] = await attestationsAt(verifier);
+            expect([attested.args.attester!.toLowerCase(), attested.args.clauseId!.toLowerCase(), attested.args.stage, attested.args.processId],
+                'the seller filed the first step of the probe ladder, on this process')
+                .toEqual([seller.address.toLowerCase(), probeClauseKey.toLowerCase(), 0, processId]);
 
             // ── RESOLVE: the buyer resolves through the relay. ──
             const resolvedAt = (address: Hex) => publicClient.getContractEvents({
@@ -248,6 +260,14 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             // VALUE LEGS, from the token: the buyer paid the payment, the seller received it, bonds back.
             expect(await balanceOf(buyer.address), 'the buyer\'s bond came back less the payment').toBe(buyerBefore - payment);
             expect(await balanceOf(seller.address), 'the seller received the payment and its bond back').toBe(sellerBefore + payment);
+            expect(await balanceOf(verifier), 'the verifier holds none of this process').toBe(verifierBefore);
+
+            // ── READ: the order page after the batch that resolves the process. ──
+            await page.reload();
+            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+            await expect(page.getByTestId('order-status-pill'), 'the batched resolution reads as completed').toHaveText('Completed', { timeout: 60000 });
+            await expect(page.getByTestId('resolution-proceeds')).toContainText('Payment sent', { timeout: 30000 });
+            await expect(page.getByTestId('capability-execute-resolve-process'), 'a resolved process offers no resolve').toHaveCount(0);
         } finally {
             await relay.stop();
         }
