@@ -69,7 +69,7 @@ the seam — it re-imposes the permission barrier the open world exists to remov
   chain holds.
 - [/clauses/](https://figaroprotocol.com/clauses/) — what a clause is, what its hash covers, and how to
   register one; the live count links into the explorer.
-- [/assemblies/](https://figaroprotocol.com/assemblies/) — what an assembly is, what the composition
+- [/processes/](https://figaroprotocol.com/processes/) — what a process design is, what the composition
   hash covers, and how to publish one; same live count, same explorer.
 - [/rpgf/](https://figaroprotocol.com/rpgf/) — the reward rule for designers of clauses and
   assemblies: the formula, the schedule, the three-seller floor, and the live-stake condition.

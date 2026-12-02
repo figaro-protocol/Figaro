@@ -11,12 +11,12 @@
  * asserts both round-trip into localStorage and surface in the drafts list.
  *
  * What this exercises:
- *   - Navigate to /assemblies/designer/new?fresh=1 (blank seed = one root order).
+ *   - Navigate to /processes/designer/new?fresh=1 (blank seed = one root order).
  *   - Wait for the canvas to hydrate (`designer-saved-hint` = first autosave).
  *   - Type an editorial name into `designer-name-input`.
  *   - Click `designer-save` — enabled whenever the canvas holds ≥1 order
  *     (`canPublish`), no name gate (the name is optional) → handleSaveDraft →
- *     saveNamedDraft → /assemblies/designer.
+ *     saveNamedDraft → /processes/designer.
  *   - Assert: the drafts index holds the auto-assigned handle; the per-handle
  *     snapshot persists the editorial name + the blank composition; DraftsList
  *     shows `draft-row-<handle>` carrying the name.
@@ -58,7 +58,7 @@ test.describe('Designer save-draft (devnet)', () => {
 
         await saveBtn.click();
         // handleSaveDraft preserves the ?e2e= flag, so the redirect carries a query.
-        await page.waitForURL(/\/assemblies\/designer\/?(\?|$)/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
 
         // localStorage: exactly the one draft we saved, keyed by an
         // auto-assigned `asm-draft-<random>` handle (no derived-from-name slug).

@@ -12,6 +12,16 @@
  * is in the SDK's ABI, so a refused call decodes by name instead of raw bytes;
  * every event a contract emits is there too, so no log a reader meets on the
  * chain, on either path, is one the SDK cannot decode.
+ *
+ * What kind of test each block is. The first block runs the SDK's own ABIs
+ * against the build's. Every other block is a guard, not a test of SDK code:
+ * it reads the compiled ABIs (`abi/*.json`, the build's output) or a document
+ * (`docs/DATA_LAYER.md`, `docs/VERIFICATION_MAP.md`) and checks one against
+ * the other, or the build against a rule CLAUDE.md states (no third action,
+ * no string in a fingerprinted field). They live here because this file
+ * already reads the compiled ABIs; each "the check reads what it claims to"
+ * case tests the guard's own helper against a doctored input, so a guard
+ * that could not fail is caught.
  */
 
 import { describe, it, expect } from "vitest";

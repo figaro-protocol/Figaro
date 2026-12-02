@@ -168,30 +168,6 @@ export const WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI = parseAbi([
     "error SafeERC20FailedOperation(address token)",
 ]);
 
-// ── Permit2 ABI (Uniswap canonical, external contract) ──────────────────────
-//
-// Permit2 is NOT a Figaro contract — it is the external, canonical
-// SignatureTransfer deployment (same address on every chain it's deployed to)
-// that `WitnessSwapAndCommitCoordinator` pulls a party's swap-input token
-// through (`src/composability/WitnessSwapAndCommitCoordinator.sol` —
-// `IPermit2WitnessTransfer`). This is the MINIMAL surface the coordinator's
-// off-chain half (`swapFunding.ts`, `buildSwapWitnessTypedData`) exists for:
-// the WITNESS variant of `permitTransferFrom`, which folds the coordinator's
-// `SwapWitness` into the digest the party signs so a relayer cannot
-// substitute the swap route. Curated here — same rationale as `ERC20_ABI`
-// above (an external, ABI-stable standard, not a Figaro contract) — so an
-// integrator building a swap-funded leg imports ONE canonical ABI instead of
-// hand-rolling it or re-fetching Uniswap's own.
-
-const PERMIT2_TOKEN_PERMISSIONS_TUPLE = "(address token, uint256 amount)";
-const PERMIT2_PERMIT_TRANSFER_FROM_TUPLE =
-    `(${PERMIT2_TOKEN_PERMISSIONS_TUPLE} permitted, uint256 nonce, uint256 deadline)`;
-const PERMIT2_SIGNATURE_TRANSFER_DETAILS_TUPLE = "(address to, uint256 requestedAmount)";
-
-export const PERMIT2_ABI = parseAbi([
-    `function permitWitnessTransferFrom(${PERMIT2_PERMIT_TRANSFER_FROM_TUPLE} permit, ${PERMIT2_SIGNATURE_TRANSFER_DETAILS_TUPLE} transferDetails, address owner, bytes32 witness, string witnessTypeString, bytes signature) external`,
-]);
-
 // ── Uniswap SwapRouter02 + QuoterV2 ABIs (canonical, external contracts) ────
 //
 // Also not Figaro contracts — the production venue
@@ -455,10 +431,6 @@ export const USAGE_COUNTER_ABI = parseAbi([
     "error PeriodMismatch(uint8 open, uint8 claimed)",
     "error ProvenanceLeafMismatch(bytes32 expected, bytes32 claimed)",
 ]);
-
-export const EV_USAGE_RECORDED = parseAbiItem(
-    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint256 tally)",
-);
 
 // ── RpgfMinter ABI ────────────────────────────────────────────────────────
 //

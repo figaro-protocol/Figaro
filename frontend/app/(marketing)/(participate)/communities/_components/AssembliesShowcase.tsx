@@ -12,8 +12,9 @@ import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { profileToListing } from "@/lib/registries/memberListing";
 
 /**
- * The users' showcase: every assembly a designer has published, read from the
- * AssemblyRegistry → IPFS as the page opens, and for each the members bound to
+ * The users' showcase: every process design a designer has published, read from
+ * the list of keys (KeyRegistry, the process design kind) → IPFS as the page
+ * opens, and for each the members bound to
  * it, read from the MembersRegistry → their pinned profiles. Nothing here is a
  * list the site knows; an assembly published tomorrow appears tomorrow. With
  * `?slug=` the page is that one assembly: its designer's words, its own
@@ -103,10 +104,10 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                 <AssemblyShapeLine choice={choice} className="text-sm" />
                 <p className="text-sm mt-4">
                     <Link href="/communities" className="text-ink-heading font-medium hover:underline">
-                        Every assembly
+                        Every process
                     </Link>
                     {" · "}
-                    <Link href={`/assemblies/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
+                    <Link href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
                         The design, for builders
                     </Link>
                 </p>
@@ -115,7 +116,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
             <MarketingSection title="Who to order from." sectionId="sellers">
                 {bound.length === 0 ? (
                     sellers?.complete ? (
-                        <p className="text-base text-ink-body leading-relaxed">No seller is bound to this assembly yet.</p>
+                        <p className="text-base text-ink-body leading-relaxed">No seller is bound to this process yet.</p>
                     ) : null
                 ) : (
                     <ul className="[&>li]:border-b [&>li]:border-default text-base">
@@ -165,8 +166,8 @@ export function AssembliesShowcase() {
             return (
                 <MarketingSection title={isLoading ? "Reading the registry…" : "Not published."} sectionId="assembly">
                     <p className="text-base text-ink-body leading-relaxed">
-                        {isLoading ? null : "No published assembly has this address."}{" "}
-                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every assembly</Link>
+                        {isLoading ? null : "No published process has this address."}{" "}
+                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every process</Link>
                     </p>
                 </MarketingSection>
             );
@@ -175,7 +176,7 @@ export function AssembliesShowcase() {
     }
 
     return (
-        <MarketingSection title="Every published assembly." sectionId="assemblies">
+        <MarketingSection title="Every published process." sectionId="assemblies">
             {choices.length === 0 ? (
                 <p className="text-base text-ink-body leading-relaxed">
                     {isLoading ? "Reading the registry…" : "Nothing is published on this network yet."}

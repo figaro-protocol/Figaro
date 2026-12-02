@@ -4,7 +4,6 @@
  * assemblySubOrderPlan suite when checkout planning promoted to the SDK.
  */
 import { describe, expect, it } from "vitest";
-import { geohashCentroidDistanceKm } from "../src/derive/geo.js";
 import {
     planSubOrderSellers,
     resolveSubOrderPricing,
@@ -234,6 +233,14 @@ const SCHEDULE = keyOf("figaro-schedule");
 // 9q8yy ≈ San Francisco, 9q5ct ≈ Los Angeles — several hundred km apart.
 const SF = "9q8yy";
 const LA = "9q5ct";
+/** The great-circle distance between the two cells' centers, worked outside
+ *  the SDK: 9q8yy's center is (37.77099609375, -122.40966796875) and
+ *  9q5ct's is (34.03564453125, -118.23486328125), each the midpoint of the
+ *  cell's bounds under the geohash bit layout; the haversine formula on a
+ *  sphere of radius 6371 km gives 560.1407129401967 km between them. The
+ *  pricing tests hold the code to this figure, never to the SDK's own
+ *  distance function, so an error in the distance fails them. */
+const SF_LA_KM = 560.1407129401967;
 
 const rateCatalog = (item: Record<string, unknown>): PricingCatalog[] =>
     [{ address: SWIFT, items: [item] }] as unknown as PricingCatalog[];
@@ -286,9 +293,8 @@ describe("resolveSubOrderPricing — rate items", () => {
             tokenDecimals: 18,
             specs: GEO_SPECS,
         });
-        const km = geohashCentroidDistanceKm(SF, LA);
-        expect(p.resolvedUnits).toBeCloseTo(km, 6);
-        expect(p.billedQuantity).toBe(Math.ceil(km)); // per started unit
+        expect(p.resolvedUnits).toBeCloseTo(SF_LA_KM, 6);
+        expect(p.billedQuantity).toBe(561); // per started unit: ceil(560.14…)
         expect(p.unitPrice).toBe(10000000000000000n);
         expect(p.payment).toBe(p.unitPrice * BigInt(p.billedQuantity)); // replayable
     });
@@ -344,7 +350,7 @@ describe("resolveSubOrderPricing — rate items", () => {
         const committed = buildOrderAgreement(ROSSO, SWIFT, clauses, GEO_SPECS);
         expect(committed.agreement.clauses.find((c) => c.clause === GEO)?.data?.geocodeStandard).toBe("geohash");
         expect(p.issue).toBeUndefined();
-        expect(p.billedQuantity).toBe(Math.ceil(geohashCentroidDistanceKm(SF, LA)));
+        expect(p.billedQuantity).toBe(561);
     });
 
     it("order-geodistance on an order without committed endpoints is unresolvable", () => {
@@ -515,7 +521,7 @@ describe("order-geodistance — the endpoints the spec marks", () => {
     it("prices a stranger's clause that marks its endpoints under its own field names", () => {
         const specs = specSourceOf([ROUTE]);
         const km = geodistance({ [ROUTE.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA } }, specs);
-        expect(km).toBe(geohashCentroidDistanceKm(SF, LA));
+        expect(km).toBeCloseTo(SF_LA_KM, 6);
         const p = resolveSubOrderPricing({
             node: nodeWithClauses({ [ROUTE.clauseKey]: { pickupCell: SF, dropoffCell: LA } }),
             seller: SWIFT,
@@ -528,12 +534,12 @@ describe("order-geodistance — the endpoints the spec marks", () => {
         });
         // The standard left at the spec's default prices as it is signed.
         expect(p.issue).toBeUndefined();
-        expect(p.billedQuantity).toBe(Math.ceil(geohashCentroidDistanceKm(SF, LA)));
+        expect(p.billedQuantity).toBe(561);
     });
 
     it("gives the reference location clause from clauses/ the centroid distance between its marked endpoints", () => {
         const km = geodistance({ [GEO]: { geocodeStandard: "geohash", origin: SF, destination: LA } }, GEO_SPECS);
-        expect(km).toBe(geohashCentroidDistanceKm(SF, LA));
+        expect(km).toBeCloseTo(SF_LA_KM, 6);
     });
 
     it("reads no distance from a clause with two geohash endpoint fields and no mark", () => {
@@ -571,7 +577,7 @@ describe("order-geodistance — the endpoints the spec marks", () => {
         expect(geodistance(
             { [three.clauseKey]: { cellSystem: "geohash", aCell: SF, bCell: SF, cCell: LA } },
             specSourceOf([three]),
-        )).toBe(geohashCentroidDistanceKm(SF, LA));
+        )).toBeCloseTo(SF_LA_KM, 6);
     });
 
     it("reads no distance when two clauses of the order each mark endpoints, in either order", () => {
@@ -588,7 +594,7 @@ describe("order-geodistance — the endpoints the spec marks", () => {
         expect(geodistance({
             [unmarked.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: SF },
             [ROUTE.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA },
-        }, specs)).toBe(geohashCentroidDistanceKm(SF, LA));
+        }, specs)).toBeCloseTo(SF_LA_KM, 6);
     });
 
     it.each([

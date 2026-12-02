@@ -13,13 +13,13 @@ describe("Breadcrumb", () => {
             <Breadcrumb
                 items={[
                     { label: "Specifications", href: "/spec" },
-                    { label: "Designer", href: "/assemblies/designer" },
+                    { label: "Designer", href: "/processes/designer" },
                     { label: "New assembly" },
                 ]}
             />,
         );
         expect(screen.getByRole("link", { name: "Specifications" })).toHaveAttribute("href", "/spec");
-        expect(screen.getByRole("link", { name: "Designer" })).toHaveAttribute("href", "/assemblies/designer");
+        expect(screen.getByRole("link", { name: "Designer" })).toHaveAttribute("href", "/processes/designer");
     });
 
     it("renders the crumb with no href as plain current-page text, not a link (well-formed input)", () => {

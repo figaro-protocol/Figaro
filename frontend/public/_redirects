@@ -1,2 +1,10 @@
 /papers/verified-settlement-kernel /papers/verified-resolution-kernel/ 301
 /papers/verified-settlement-kernel/ /papers/verified-resolution-kernel/ 301
+/assemblies /processes/ 301
+/assemblies/ /processes/ 301
+/assemblies/designer/* /processes/designer/:splat 301
+/assemblies/designer /processes/designer/ 301
+/members/assemblies /members/processes/ 301
+/members/assemblies/ /members/processes/ 301
+/members/edit/assemblies /members/edit/processes/ 301
+/members/edit/assemblies/ /members/edit/processes/ 301

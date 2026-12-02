@@ -986,9 +986,7 @@ pub async fn filter_usage_claims(
                 }
                 let (by, at, withdrawn) = design_reads[&design].clone()?;
                 if by == Address::ZERO || at == 0 || withdrawn {
-                    return Err(
-                        "the process design is not live in the list of keys".to_string()
-                    );
+                    return Err("the process design is not live in the list of keys".to_string());
                 }
                 if !seasoned(at) {
                     return Err("the process design is not seasoned".to_string());
@@ -1338,17 +1336,17 @@ mod tests {
     /// helper (`api::without_urls`), and the send path's message, the one
     /// logged at every failed batch, keeps its prefix and loses the URL whole.
     #[test]
-    fn rpc_error_texts_carry_no_url() {
+    fn without_urls_strips_every_url_form() {
         let e = "error sending request for url (https://eth-sepolia.g.alchemy.com/v2/SECRETKEY): connection refused";
-        let msg = format!("tx submission failed: {}", without_urls(e));
         assert_eq!(
-            msg,
-            "tx submission failed: error sending request for url (<url>): connection refused"
+            without_urls(e),
+            "error sending request for url (<url>): connection refused"
         );
-        assert!(
-            is_deterministic_send_error(&msg) == is_deterministic_send_error(e),
-            "the classification is the same on both texts"
-        );
+        // Stripping keeps the phrase the send path classifies by.
+        let reverted =
+            "https://h.example/v2/SECRETKEY: execution reverted: custom error 0x7fcdd1f4";
+        assert!(is_deterministic_send_error(reverted));
+        assert!(is_deterministic_send_error(&without_urls(reverted)));
         for text in [
             "[https://h.example/v2/SECRETKEY] next",
             "`https://h.example/v2/SECRETKEY` next",
@@ -2901,13 +2899,9 @@ mod tests {
     /// where a limit that covers the code lets it answer — the verifier's
     /// half, tested on the Forge side
     /// (`FigaroBatchVerifierTest.test_settleBatch_walletCodeAttestation_gasStarvationProbe`).
-    /// The node refuses a transaction whose gas limit exceeds `node_cap`,
-    /// the most it takes for one transaction (EIP-7825), with an error that
-    /// is not a revert.
     async fn rising_cost_double(
         estimate: u64,
         inclusion: u64,
-        node_cap: u64,
     ) -> (
         crate::rpc_double::RpcDouble,
         std::sync::Arc<std::sync::Mutex<u64>>,
@@ -2922,15 +2916,6 @@ mod tests {
                 use alloy::eips::eip2718::Decodable2718;
                 let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
                 let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
-                if tx.gas_limit() > node_cap {
-                    return Err((
-                        -32000,
-                        format!(
-                            "transaction gas limit too high (cap: {node_cap}, tx: {})",
-                            tx.gas_limit()
-                        ),
-                    ));
-                }
                 *seen.lock().unwrap() = tx.gas_limit();
                 Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
             }
@@ -2949,7 +2934,7 @@ mod tests {
     #[tokio::test]
     async fn a_settle_whose_code_cost_rises_after_the_estimate_lands() {
         let estimate = 1_000_000;
-        let (double, limit) = rising_cost_double(estimate, estimate + estimate / 8, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, estimate + estimate / 8).await;
         let landed = submit_batch(
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
@@ -2973,7 +2958,7 @@ mod tests {
     #[tokio::test]
     async fn the_settles_headroom_stops_at_the_planned_ceiling() {
         let estimate = 1_000_000;
-        let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, estimate).await;
         submit_batch(
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
@@ -2993,12 +2978,16 @@ mod tests {
     // exceeds the ceiling the batch was planned against is refused before
     // anything is sent, as a deterministic refusal naming nobody: the relay
     // never pays past its plan, and the refusal goes to the arm that
-    // dead-letters the batch's wallet-code operations alone.
+    // dead-letters the batch's wallet-code operations alone. Since the
+    // ceiling never passes the tick's budget, an estimate above the most the
+    // node takes for one transaction meets this same refusal whenever the
+    // budget is that most: the node's refusal of the send, which is not a
+    // revert, is never reached.
     #[tokio::test]
     async fn a_settle_whose_estimate_exceeds_the_planned_ceiling_is_refused_unsent_and_deterministic(
     ) {
         let estimate = 1_000_000;
-        let (double, _) = rising_cost_double(estimate, estimate, u64::MAX).await;
+        let (double, _) = rising_cost_double(estimate, estimate).await;
         let err = submit_batch(
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
@@ -3039,7 +3028,7 @@ mod tests {
         let (mut sent_within, mut refused) = (0, 0);
         for burned in [0, planned / 4, planned, 4_000_000, budget - planned] {
             let estimate = planned + burned;
-            let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
+            let (double, limit) = rising_cost_double(estimate, estimate).await;
             let outcome = submit_batch(&submit_config(double.url.clone()), &result, budget).await;
             let sent = double.calls_to("eth_sendRawTransaction");
             match outcome {
@@ -3091,7 +3080,7 @@ mod tests {
         let budget = crate::gas::DEFAULT_SETTLE_GAS_CAP;
         let ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
         let estimate = planned / 2;
-        let (double, limit) = rising_cost_double(estimate, planned, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, planned).await;
         let landed = submit_batch(&submit_config(double.url.clone()), &result, budget).await;
         assert!(landed.is_ok(), "{:?}", landed.err());
         let limit = *limit.lock().unwrap();
@@ -3121,7 +3110,7 @@ mod tests {
             ceiling > 500_000,
             "the ceiling ({ceiling}) does not cut the headroom"
         );
-        let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, estimate).await;
         submit_batch(&submit_config(double.url.clone()), &result, budget)
             .await
             .unwrap();
@@ -3145,7 +3134,7 @@ mod tests {
             "the budget holds the ceiling under the plan"
         );
         let estimate = ceiling / 2;
-        let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, estimate).await;
         submit_batch(&submit_config(double.url.clone()), &result, budget)
             .await
             .unwrap();
@@ -3162,7 +3151,7 @@ mod tests {
 
         let estimate =
             planned + result.positions.len() as u64 * crate::gas::SETTLE_GAS_PER_POSITION;
-        let (double, limit) = rising_cost_double(estimate, estimate, u64::MAX).await;
+        let (double, limit) = rising_cost_double(estimate, estimate).await;
         let landed = submit_batch(
             &submit_config(double.url.clone()),
             &result,
@@ -3208,31 +3197,6 @@ mod tests {
         assert_eq!(
             planned_settle_gas(&result).unwrap(),
             crate::gas::settle_gas_estimate(&calldata, items)
-        );
-    }
-
-    // An estimate above the most the node takes for one transaction is
-    // refused the same way, before the send: the node's refusal of the send
-    // is not a revert, and would be read as transient, re-queued and
-    // re-proved until the re-queue cap dead-lettered every operation beside
-    // the wallet's.
-    #[tokio::test]
-    async fn a_settle_whose_estimate_exceeds_the_transaction_cap_is_refused_unsent_and_deterministic(
-    ) {
-        let cap = crate::gas::DEFAULT_SETTLE_GAS_CAP;
-        let estimate = cap + 1_000_000;
-        let (double, _) = rising_cost_double(estimate, estimate, cap).await;
-        let err = submit_batch(
-            &submit_config(double.url.clone()),
-            &proved_canonical_batch(),
-            cap,
-        )
-        .await
-        .unwrap_err();
-        assert!(err.deterministic, "{}", err.message);
-        assert!(
-            double.calls_to("eth_sendRawTransaction").is_empty(),
-            "nothing is sent"
         );
     }
 }

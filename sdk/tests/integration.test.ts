@@ -1,6 +1,6 @@
 /**
- * Integration test: the SDK ROUND-TRIP against Anvil — the one sanctioned
- * chain-touching Vitest file. It proves SDK ARTIFACTS survive
+ * Integration test: the SDK ROUND-TRIP against Anvil, one of the SDK's chain
+ * files (vitest.chain.config.ts). It proves SDK ARTIFACTS survive
  * a real chain: a built+signed commitment is accepted by FigaroCore through
  * the SDK's own `commit` write, events fetch and reconstruct, and the
  * reconstructed commitment resolves through the SDK's `resolveProcess`. It
@@ -142,11 +142,6 @@ describe("SDK Integration (Anvil)", () => {
             keyRegistry: "0x0000000000000000000000000000000000000000" as Address,
         };
     }, 30_000);
-
-    it("deploys contracts successfully", () => {
-        expect(coreAddress).toBeDefined();
-        expect(tokenAddress).toBeDefined();
-    });
 
     it("full lifecycle: commit → reconstruct → resolve → verify", async () => {
         const PAYMENT = 100n * 10n ** 18n;
@@ -351,7 +346,7 @@ describe("SDK Integration (Anvil)", () => {
             const [b, w, c] = await Promise.all([balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(coreAddress)]);
             expect(buyer0 - b, "buyer bonded 2× the QUOTED price, not the ceiling").toBe(bonds.buyerBond);
             expect(winner0 - w, "winner bonded 2× the quoted cumulative value").toBe(bonds.sellerBond);
-            expect(c - core0, "escrow holds both bonds in the quote's denomination").toBe(bonds.buyerBond + bonds.sellerBond);
+            expect(c - core0, "the Core holds both bonds in the quote's denomination").toBe(bonds.buyerBond + bonds.sellerBond);
         }
 
         // ── 5. Resolve; resolution at the QUOTE — and the loser is
@@ -371,6 +366,6 @@ describe("SDK Integration (Anvil)", () => {
         expect(buyer0 - buyerF, "buyer net paid exactly the winning quote").toBe(WINNING_QUOTE);
         expect(winnerF - winner0, "winner net earned exactly their quote").toBe(WINNING_QUOTE);
         expect(loserF - loser0, "the losing quoter is untouched — signature-only exposure").toBe(0n);
-        expect(coreF - core0, "escrow returned to baseline").toBe(0n);
+        expect(coreF - core0, "the Core's balance is back where it started").toBe(0n);
     }, 90_000);
 });

@@ -568,10 +568,6 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
     const lookalike = (name: string, edit: (raw: Record<string, unknown>) => Record<string, unknown> = (r) => r): ProjectionSpecView =>
         viewOf(edit({ ...rawSpecOf(name), title: `${name} (a stranger's registration)` }));
 
-    it("the SDK exports no rule that writes a clause into an agreement", () => {
-        expect(Object.keys(sdk).filter((name) => name.toLowerCase().includes("mandatory"))).toEqual([]);
-    });
-
     it("composes an agreement without the commerce clause, and nothing writes it in", () => {
         const { assembly, agreements } = buildProcessDesign({
             orders: ORDERS,

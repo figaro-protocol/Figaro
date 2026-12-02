@@ -121,7 +121,7 @@ export const MARKETING_MAP: { section: string; links: NavLink[] }[] = [
             { href: "/docs/", label: "Builder docs", external: true },
             { href: "/core", label: "Code" },
             { href: "/clauses", label: "Clauses" },
-            { href: "/assemblies", label: "Assemblies" },
+            { href: "/processes", label: "Process designs" },
             { href: "/agents", label: "Agents" },
             { href: "/rpgf", label: "Designer Rewards" },
         ],

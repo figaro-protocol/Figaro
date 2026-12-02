@@ -177,7 +177,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await page.getByRole('button', { name: /\+ MOCK$/ }).click();
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/assemblies/);
+            await expect(page).toHaveURL(/\/members\/processes/);
 
             // Bind BOTH: the single-order assembly (so checkout offers a CHOICE —
             // the multi-binding method picker) and the chain assembly.
@@ -231,7 +231,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    in. Verified out-of-band from the registry events + IPFS. ──
         const ensureBound = async (seller: Hex, label: string) => {
             if ((await memberProfileBindings(seller)).some((b) => isBindingOf(b, chainHash))) return;
-            await gotoAsWallet(page, seller, '/members/edit/assemblies?e2e=devnet');
+            await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${chainSlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();

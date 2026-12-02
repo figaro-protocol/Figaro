@@ -6,7 +6,7 @@
  * named for a later one. This test holds the order over the frontend's
  * files of the design phase and of the checkout phase:
  *
- *   - design: the designer's pages (`app/(tools)/assemblies/designer/`) and
+ *   - design: the designer's pages (`app/(tools)/processes/designer/`) and
  *     library (`lib/designer/`) read `block.design` and never
  *     `block.checkout` or `block.runtime`;
  *   - checkout: the checkout's pages (`app/(app)/s/checkout/`, `/sign`), its
@@ -33,7 +33,7 @@ const ORDER: readonly Phase[] = ["design", "checkout", "runtime"];
 
 /** The files of each phase that this test holds, folders or single files. */
 const PHASE_FILES: Readonly<Record<"design" | "checkout", readonly string[]>> = {
-    design: ["app/(tools)/assemblies/designer", "lib/designer"],
+    design: ["app/(tools)/processes/designer", "lib/designer"],
     checkout: [
         "app/(app)/s/checkout",
         "app/(app)/sign",

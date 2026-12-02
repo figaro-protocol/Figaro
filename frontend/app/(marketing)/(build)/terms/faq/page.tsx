@@ -14,7 +14,7 @@ const CH = KERNEL_EQUILIBRIUM.example.chain;
 export const metadata: Metadata = withOg({
     title: "Builders' FAQ — Figaro",
     description:
-        "Answers for the people who publish clauses, agreements and assemblies: registration and its stake, how the designer reward is computed and claimed, forking, what a clause cannot do, and what composing a forum means.",
+        "Answers for the people who publish clauses, agreements and process designs: registration and its stake, how the designer reward is computed and claimed, forking, what a clause cannot do, and what composing a forum means.",
 });
 
 const QUESTIONS: { id: string; title: string }[] = [
@@ -23,9 +23,9 @@ const QUESTIONS: { id: string; title: string }[] = [
     { id: "agents", title: "Can software run a wallet here?" },
     { id: "publish", title: "How do I publish a clause, and what does it cost?" },
     { id: "rewards-how", title: "How are designer rewards computed and claimed, and when do they end?" },
-    { id: "fork", title: "Can I fork an assembly?" },
+    { id: "fork", title: "Can I fork a process design?" },
     { id: "clause-limits", title: "What can a clause not do?" },
-    { id: "forum", title: "What does composing a forum into an assembly mean?" },
+    { id: "forum", title: "What does composing a forum into a process design mean?" },
     { id: "loss", title: "How do I cover loss or damage?" },
 ];
 
@@ -36,7 +36,7 @@ export default function Faq() {
                 title="Builders' FAQ."
                 lead={
                     <>
-                        Answers for the people who publish on Figaro. Each names what the protocol does, what it refuses, and where the full treatment is.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. These answers are for the people who write the first of them and publish on Figaro: clauses, agreements and process designs. Each names what the protocol does, what it refuses, and where the full treatment is.
                     </>
                 }
             />
@@ -47,23 +47,23 @@ export default function Faq() {
 
             <MarketingSection title="Can someone hijack your registration or clause?" sectionId="builders-registries">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Clause, seller, and assembly anchoring is permissionless and first-write-wins. Once an identifier is bound to a registry &mdash; a clauseId or an assembly&apos;s assembly hash &mdash; the binding is immutable: nothing can rebind it, and no later registrant can displace it. On the direct attestation path the chain validates no content shape &mdash; it merkle-binds each attestation to its signed agreement and content-hash-binds the evidence. The batch path binds the same hashes inside a proof and validates no content shape either. There are no per-clause validator contracts &mdash; any registered clause is attestable and resolvable with zero on-chain code changes.
+                    Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. On the direct attestation path the chain validates no content shape &mdash; it merkle-binds each attestation to its signed agreement and content-hash-binds the evidence. The batch path binds the same hashes inside a proof and validates no content shape either. There are no per-clause validator contracts &mdash; any registered clause is attestable and resolvable with zero on-chain code changes.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    All four registries &mdash; <code>ClauseRegistry</code>, <code>AgreementRegistry</code>, <code>AssemblyRegistry</code>, and <code>MembersRegistry</code> &mdash; are anchored by the same anti-spam mechanism: a reclaimable stake &mdash; not the trade bond &mdash; staked intent, priced to deter spam, not a party&apos;s deterrent against its own defection. Nothing can seize it; withdrawing de-surfaces the registration and reclaims the stake &mdash; each family&apos;s own way, below (readers hide what carries no live stake), so polluting a registry costs the stake &times; the time it stayed surfaced. The amount is set per deployment &mdash; read it with <code>registrationDeposit()</code> on the registry you are registering against, never from a remembered constant.
+                    Both registries &mdash; the list of keys (<code>KeyRegistry</code>), which holds clauses, agreements and process designs, each under its kind, and the members registry (<code>MembersRegistry</code>) &mdash; are anchored by the same anti-spam mechanism: a reclaimable stake &mdash; not the trade bond &mdash; staked intent, priced to deter spam, not a party&apos;s deterrent against its own defection. Nothing can seize it; withdrawing de-surfaces the registration and reclaims the stake &mdash; each family&apos;s own way, below (readers hide what carries no live stake), so polluting a registry costs the stake &times; the time it stayed surfaced. The amount is set per deployment &mdash; read it with <code>registrationDeposit()</code> on the registry you are registering against, never from a remembered constant.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What a withdrawal leaves behind differs by family. A clause&apos;s, an agreement&apos;s or an assembly&apos;s binding is permanent &mdash; orders already committed against it must still resolve &mdash; so only the stake and the surfacing move, in a single call with no waiting &mdash; though the protocol surface refuses the call while processes composed from the work are still in flight; the smart contract cannot count that, so the SDK and this site are what enforce it. A participant registration is keyed to a wallet instead, and leaving clears it: a clause, an agreement or an assembly is a permanent publication; a participant is a live identity.
+                    What a withdrawal leaves behind differs by family. A clause&apos;s, an agreement&apos;s or a process design&apos;s binding is permanent &mdash; orders already committed against it must still resolve &mdash; so only the stake and the surfacing move, in a single call with no waiting &mdash; though the protocol surface refuses the call while processes composed from the work are still in flight; the smart contract cannot count that, so the SDK and this site are what enforce it. A participant registration is keyed to a wallet instead, and leaving clears it: a clause, an agreement or a process design is a permanent publication; a participant is a live identity.
                 </p>
                 <RegistryLifecycleFigure className="my-8" />
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     The participant case is why there is a cooldown. De-listing is immediate, but the ETH releases only after a delay fixed at deployment and published on-chain before anyone pays it &mdash; without the delay, a single stake could be walked through one identity after another, and a stake you can reclaim the instant you have used it prices nothing. Requesting again before claiming pools the pending amount and restarts the cooldown on all of it, and coming back costs a second stake; a released stake is claimable by its owner alone, with nobody&apos;s permission.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    For designers, the cost is permanence: a registered clauseId cannot be mutated. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their assemblies at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
+                    For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their process designs at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Adoption carries the other risk, and it is a tail rather than a flaw: one assembly carrying a large share of the trade makes a defect in it a correlated stranding across every process bound to it. Anyone may publish a rival assembly, a seller&apos;s binding switches for a signature, and designer rewards are uniform in real use &mdash; mitigations that narrow that tail without removing it.
+                    Adoption carries the other risk, and it is a tail rather than a flaw: one process design carrying a large share of the trade makes a defect in it a correlated stranding across every process run from it. Anyone may publish a rival process design, a seller&apos;s binding switches for a signature, and designer rewards count every process design by the same rule &mdash; mitigations that narrow that tail without removing it.
                 </p>
             </MarketingSection>
 
@@ -90,31 +90,31 @@ export default function Faq() {
 
             <MarketingSection title="How do I publish a clause, and what does it cost?" sectionId="publish">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Write the spec. Validate it off-chain on <Link href="/clauses/register" className="text-ink-heading font-medium hover:underline">Register a clause</Link>. Register it on the ClauseRegistry with the registration stake.
+                    Write the spec. Validate it off-chain on <Link href="/clauses/register" className="text-ink-heading font-medium hover:underline">Register a clause</Link>. Register it in the list of keys, under the clause kind, with the registration stake.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     The stake is read from the registry itself, with <code>registrationDeposit()</code>. It is yours to reclaim later. Reclaiming takes the clause off the surface; the registration itself is permanent.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    First write wins. A clause id, once bound, is bound forever. The traps that bite after registration are on <Link href="/pitfalls" className="text-ink-heading font-medium hover:underline">Sharp edges</Link>.
+                    First write wins. A clause key, once registered, is registered forever, and a withdrawn key can never be registered again. The traps that bite after registration are on <Link href="/pitfalls" className="text-ink-heading font-medium hover:underline">Sharp edges</Link>.
                 </p>
             </MarketingSection>
 
             <MarketingSection title="How are designer rewards computed and claimed, and when do they end?" sectionId="rewards-how">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    A fixed reserve of florins rewards designers in proportion to real use, and nothing else. No category, no weight, no vote.
+                    A fixed reserve of florins rewards the designers of process designs by counted use, and nothing else. No category, no weight, no vote. No contract can tell a real use from a fabricated one: the stakes and the seasoning price fabrication, and they do not prevent it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Only a process design earns; a clause and an agreement earn nothing from the reserve. A process design&apos;s score in a period counts the resolved processes whose first order names it and the distinct seasoned, staked sellers counted behind them. The formula and its floor are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
+                    Only a process design earns; a clause and an agreement earn nothing from the reserve. Each seller of a resolved process is one count of the one process design its first order names, once the seller&apos;s member stake and the design&apos;s registration have stood the seasoning time. A design&apos;s share of a period is its count over the period&apos;s total count. The conditions are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Accrual runs in half-year periods, 256 in all. A closed period rewards once, by score, when you claim it on <Link href="/rewards" className="text-ink-heading font-medium hover:underline">Rewards</Link>. The scheduled budgets end with the eighteenth period: no new budget opens after it, what a period does not allocate rolls into the next, and a closed period stays claimable.
+                    Accrual runs in half-year periods, 256 in all. Each half-year with a counted use releases a thirty-second of the florins left in the reserve, and a half-year with none releases nothing. A closed period is claimed once for each process design on <Link href="/rewards" className="text-ink-heading font-medium hover:underline">Rewards</Link>, and a claim never expires. After the last period no use is counted, and the part of the reserve never released is never minted.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Can I fork an assembly?" sectionId="fork">
+            <MarketingSection title="Can I fork a process design?" sectionId="fork">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Yes. Any published assembly opens in the designer as a draft you can change.
+                    Yes. Any published process design opens in the designer as a draft you can change.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     A fork is a new composition with its own hash. The original is untouched, and each earns on its own use.
@@ -133,7 +133,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What does composing a forum into an assembly mean?" sectionId="forum">
+            <MarketingSection title="What does composing a forum into a process design mean?" sectionId="forum">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause names the forum. The agreement both parties sign carries that name.
                 </p>
@@ -150,10 +150,10 @@ export default function Faq() {
                     A bond makes keeping its word each party&apos;s better move while the others keep theirs. What can go wrong after delivery, a hired machine broken, a parcel lost, is another party&apos;s promise. You compose it in.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the assembly and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
+                    Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the process design and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/assemblies/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>
+                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/processes/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>
                 </p>
             </MarketingSection>
         </>

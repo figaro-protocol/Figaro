@@ -31,10 +31,10 @@ type Entry = {
 // deliberately-NOT-emitted set:
 //   - Query-param app views (`/orders/view?process=`, `/audit/view?process=`,
 //     `/s/view?seller=`, `/s/checkout?seller=`, `/sign?payload=`,
-//     `/assemblies/designer/edit?slug=`, `/assemblies/designer/view?slug=`):
+//     `/processes/designer/edit?slug=`, `/processes/designer/view?slug=`):
 //     the id is an open-world value unknowable at build time, so there is no
 //     enumerable URL set to publish.
-//   - `/assemblies/designer/new`: a per-instance authoring form, not a document.
+//   - `/processes/designer/new`: a per-instance authoring form, not a document.
 //   - The `/members/{identity,catalog,assemblies,buyer,endpoints,agents,review}`
 //     and `/members/edit/*` steps: interior states of the `/members` enrollment
 //     wizard, entered from it and meaningless as landings.
@@ -65,7 +65,7 @@ const PUBLIC_ROUTES: Entry[] = [
     { path: "/terms/faq", changeFrequency: "monthly", priority: 0.8 },
     { path: "/core/faq", changeFrequency: "monthly", priority: 0.8 },
     { path: "/composition", changeFrequency: "monthly", priority: 0.7 },
-    { path: "/assemblies/designer", changeFrequency: "weekly", priority: 0.7 },
+    { path: "/processes/designer", changeFrequency: "weekly", priority: 0.7 },
     { path: "/clauses/register", changeFrequency: "weekly", priority: 0.7 },
     { path: "/agents/how", changeFrequency: "weekly", priority: 0.8 },
     { path: "/trade", changeFrequency: "weekly", priority: 0.8 },
@@ -73,7 +73,7 @@ const PUBLIC_ROUTES: Entry[] = [
     { path: "/tokenomics", changeFrequency: "monthly", priority: 0.7 },
     { path: "/clauses", changeFrequency: "weekly", priority: 0.7 },
     { path: "/attestations", changeFrequency: "weekly", priority: 0.7 },
-    { path: "/assemblies", changeFrequency: "weekly", priority: 0.7 },
+    { path: "/processes", changeFrequency: "weekly", priority: 0.7 },
     { path: "/agents/worked-example", changeFrequency: "weekly", priority: 0.7 },
     { path: "/registries", changeFrequency: "daily", priority: 0.7 },
     { path: "/discover", changeFrequency: "weekly", priority: 0.6 },

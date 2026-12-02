@@ -124,7 +124,7 @@ export function OnboardingBuyerForm({
                     <p>
                         To make those items orderable, bind a data-sale assembly on
                         the{" "}
-                        <Link href="/members/assemblies" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/members/processes" className="text-ink-heading font-medium hover:underline">
                             Sell through
                         </Link>
                         {" "}step — one whose composition carries the

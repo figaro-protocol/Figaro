@@ -68,6 +68,10 @@ import {
     type Agreement,
     computeDeadline,
     readChainTimestamp,
+    fetchAttestationRecords,
+    fetchCoreEvents,
+    fetchProcessesResolved,
+    fetchRunningTotal,
 } from "../src/index.js";
 import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
 import { SequencerClient, batchAttestationTypedData } from "../src/agent/sequencer.js";
@@ -152,6 +156,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     });
 
     let tokenAddress: Address;
+    let coreAddress: Address;
     let batchVerifierAddress: Address;
     let usageCounterAddress: Address;
     let sequencerProcess: ChildProcess | null = null;
@@ -199,6 +204,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         const stack = await deployBatchStack(publicClient, deployerWallet, PROCESS_DESIGN);
         tokenAddress = stack.tokenAddress;
+        coreAddress = stack.coreAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
         usageCounterAddress = stack.usageCounterAddress;
 
@@ -588,6 +594,25 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         expect(resolved.args.sellerPayout).toBe(3n * PAYMENT);
         expect(resolved.args.buyerPayout).toBe(PAYMENT);
         expect(committed.transactionHash).not.toBe(resolved.transactionHash);
+
+        // ── 9. The SDK's readers, on the events the verifier emitted ──
+        // Every reader below is also tested on hand-encoded logs; here it
+        // reads what the deployed verifier wrote for the batched order.
+        const addresses = { core: coreAddress, batchVerifier: batchVerifierAddress };
+        const read = await fetchCoreEvents(publicClient, addresses);
+        expect(read.orderCommitted.filter((e) => e.processId === processId)
+            .map((e) => [e.orderHash, e.buyer, e.seller, e.payment, e.runningTotal, e.checkoutHash]))
+            .toEqual([[orderHash, buyerAccount.address, sellerAccount.address, PAYMENT, PAYMENT, checkoutHash]]);
+        expect(read.orderResolved.filter((e) => e.processId === processId).map((e) => [e.orderHash, e.sellerPayout, e.buyerPayout]))
+            .toEqual([[orderHash, 3n * PAYMENT, PAYMENT]]);
+        expect(read.processResolved.filter((e) => e.processId === processId).map((e) => [e.buyer, e.orderCount]))
+            .toEqual([[buyerAccount.address, 1n]]);
+        expect(await fetchProcessesResolved(publicClient, addresses, [processId]))
+            .toEqual([{ processId, resolved: true, resolvedBlock: Number(resolved.blockNumber) }]);
+        expect(await fetchRunningTotal(publicClient, coreAddress, processId, { batchVerifier: batchVerifierAddress })).toBe(PAYMENT);
+        const attested = (await fetchAttestationRecords(publicClient, addresses)).filter((a) => a.orderHash === orderHash);
+        expect(attested.map((a) => [a.processId, a.attester, a.clauseId, a.stage, a.contentRef, a.universe]))
+            .toEqual([[processId, sellerAccount.address, clauseKey, 0, contentRef, "batch"]]);
     }, 5 * 60_000);
     // ── The pass test of the batch design ─────────────────────────────────
     // Batch and Core are equivalent: with every relay's state file

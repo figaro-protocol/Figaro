@@ -58,7 +58,10 @@ const w = vi.hoisted(() => {
 const KEY = w.key;
 const ORDER_HASH = w.orderHash;
 const TX = `0x${"77".repeat(32)}` as `0x${string}`;
+/** The list of keys' registration stake. The members registry asks another, so
+ *  a site that reads the stake from the wrong registry sends the wrong value. */
 const STAKE = 10n ** 16n;
+const MEMBER_STAKE = 5n * 10n ** 16n;
 const COMMITMENT: Commitment = {
     processId: `0x${"00".repeat(32)}`,
     buyer: "0x1111111111111111111111111111111111111111",
@@ -156,7 +159,7 @@ const MULTISENDER = "0x00000000000000000000000000000000000d1501";
 const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const ATTESTATION_COORDINATOR = "0x00000000000000000000000000000000000a7701";
 const RPGF_MINTER = "0x00000000000000000000000000000000000f1001";
-const PROBE_SPEC = { clauseId: "figaro-probe", version: 1, fields: [] };
+const PROBE_SPEC = { clauseId: "figaro-probe", version: 1, title: "Probe", description: "A clause with no field, registered to see the write.", fields: [] };
 // The signed agreement the `fetchAgreement` mock serves: no clause, its
 // provenance leaf naming KEY as both the agreement and the assembly.
 const SERVED_AGREEMENT = { clauses: [], provenance: { agreementHash: KEY, processDesignHash: KEY } } as unknown as Agreement;
@@ -210,10 +213,17 @@ beforeEach(() => {
     };
     w.client = {
         chain: { id: 31337 },
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
+        readContract: vi.fn(async ({ address, functionName }: { address: string; functionName: string }) => {
             if (!(functionName in w.reads)) throw new Error(`unstubbed read ${functionName}`);
             const value = w.reads[functionName];
             if (value instanceof Error) throw value;
+            // Each registry holds its own stake: the read answers by the
+            // address it is sent to, and no other address holds one.
+            if (functionName === "registrationDeposit") {
+                const stake = ({ [KEY_REGISTRY]: STAKE, [MEMBERS_REGISTRY]: MEMBER_STAKE } as Record<string, bigint>)[address.toLowerCase()];
+                if (stake === undefined) throw new Error(`no registrationDeposit at ${address}`);
+                return stake;
+            }
             return value;
         }),
         // The chain's clock: inside period 0, the one period the page shows.
@@ -259,7 +269,7 @@ const SITES: Array<{
     {
         site: "useRegisterMember",
         prepare: async () => { const h = rendered(() => useRegisterMember()); return () => h.current.register("ipfs://profile"); },
-        writes: () => [{ address: MEMBERS_REGISTRY, functionName: "register", args: ["ipfs://profile"], value: STAKE }],
+        writes: () => [{ address: MEMBERS_REGISTRY, functionName: "register", args: ["ipfs://profile"], value: MEMBER_STAKE }],
         errorName: "AlreadyRegistered",
         message: /already registered/i,
     },
@@ -562,7 +572,7 @@ describe("member registration — the stake is read from the chain at call time"
     it("sends the registry's registrationDeposit as the value", async () => {
         const h = rendered(() => useRegisterMember());
         expect(await invokeCaught(() => h.current.register("ipfs://profile"))).toBeUndefined();
-        expect(w.write.mock.calls[0][0].value).toBe(STAKE);
+        expect(w.write.mock.calls[0][0].value).toBe(MEMBER_STAKE);
     });
 
     it("sends no transaction when the deposit cannot be read", async () => {

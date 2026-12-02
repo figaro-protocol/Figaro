@@ -3,7 +3,7 @@
 /**
  * The registry explorer — `/registries`. ONE reads-only surface over the
  * four protocol registries (clauses, agreements, assemblies, members): what is registered, searchable, faceted,
- * sortable. The concept pages (`/clauses`, `/assemblies`, `/members`) say
+ * sortable. The concept pages (`/clauses`, `/processes`, `/members`) say
  * what each thing IS; this page says what EXISTS on the network the site
  * is reading. Every row comes from an event stream + pinned content through
  * the standalone `publicClient` (marketing tier: no wallet provider);
@@ -41,7 +41,7 @@ import {
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
-const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Assemblies", members: "Members" };
+const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Process designs", members: "Members" };
 // ONE role, plainly phrased: the wallet that registered the row — both
 // contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
 // the same per-wallet role); the reader sees one expression.
@@ -363,7 +363,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24">
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             <Link
-                                href={`/assemblies/designer/view?slug=${encodeURIComponent(r.id)}`}
+                                href={`/processes/designer/view?slug=${encodeURIComponent(r.id)}`}
                                 className="text-sm font-semibold text-ink-heading hover:underline"
                                 data-testid={`assembly-view-${r.id}`}
                             >

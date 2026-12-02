@@ -97,17 +97,18 @@ export const registeredAgreementArb: fc.Arbitrary<RegisteredAgreement> = fc.reco
 
 /** An assembly: one to six agreements, each binding a random
  *  agreement hash (a key may repeat across agreements), each agreement
- *  after the root naming earlier agreements as parents through one
- *  topology-shaped fill, and optional assembly-scoped terms. */
+ *  after the root naming earlier agreements as parents in its own `follows`
+ *  (the entry's field the design hash covers, src/assembly.ts), with
+ *  optional fills and optional assembly-scoped terms. */
 export const assemblyArb: fc.Arbitrary<ProcessDesign> = fc.record({
-    topologyKey: bytes32Arb,
     keys: fc.array(bytes32Arb, { minLength: 1, maxLength: 6 }),
     edges: fc.array(fc.array(fc.nat(), { maxLength: 2 }), { minLength: 6, maxLength: 6 }),
+    fills: fc.array(fc.dictionary(bytes32Arb, clauseDataArb, { maxKeys: 2 }), { minLength: 6, maxLength: 6 }),
     terms: fc.option(fc.dictionary(bytes32Arb, clauseDataArb, { minKeys: 1, maxKeys: 2 }), { nil: undefined }),
-}).map(({ topologyKey, keys, edges, terms }) => {
+}).map(({ keys, edges, fills, terms }) => {
     const agreements: ProcessDesignAgreement[] = keys.map((agreementHash, i) => {
-        const parents = i === 0 ? [] : [...new Set(edges[i].map((n) => `agreement-${n % i}`))];
-        return { id: `agreement-${i}`, agreementHash, clauses: { [topologyKey]: { follows: parents } } };
+        const follows = i === 0 ? [] : [...new Set(edges[i].map((n) => `agreement-${n % i}`))];
+        return { id: `agreement-${i}`, agreementHash, clauses: fills[i] as ProcessDesignAgreement["clauses"], follows };
     });
     return { ...(terms ? { assemblyClauses: terms as ProcessDesign["assemblyClauses"] } : {}), agreements };
 });

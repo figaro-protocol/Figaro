@@ -226,16 +226,44 @@ contract FigaroCoreTest is Test {
     // 7: Root buyer can resolve
     // ═══════════════════════════════════════════════════════════════
 
+    /// @dev Resolving pays each seller twice its running total plus its
+    ///      payment, refunds the buyer the rest of its bond, marks every order
+    ///      resolved, closes the process, and emits one `OrderResolved` per
+    ///      order and one `ProcessResolved`. Two orders, so the second seller's
+    ///      running total (80) differs from its payment (30).
     function test_rootBuyer_canResolve() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
+        (bytes32 processId, bytes32 rootHash, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
+        (bytes32 subHash, CommitmentTypes.Commitment memory subC) =
+            _commitSub(processId, seller2, 30 ether, 80 ether, SELLER2_KEY, 2);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
+        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
         commitments[0] = rootC;
+        commitments[1] = subC;
+
+        uint256 buyerBefore = token.balanceOf(buyer);
+        uint256 s1Before = token.balanceOf(seller1);
+        uint256 s2Before = token.balanceOf(seller2);
+        uint256 coreBefore = token.balanceOf(address(core));
+        assertEq(coreBefore, 2 * 50 ether + 2 * 50 ether + 2 * 30 ether + 2 * 80 ether, "the four bonds are held");
+
+        vm.expectEmit(true, true, false, true, address(core));
+        emit FigaroCore.OrderResolved(rootHash, processId, 2 * 50 ether + 50 ether, 50 ether);
+        vm.expectEmit(true, true, false, true, address(core));
+        emit FigaroCore.OrderResolved(subHash, processId, 2 * 80 ether + 30 ether, 30 ether);
+        vm.expectEmit(true, true, false, true, address(core));
+        emit FigaroCore.ProcessResolved(processId, buyer, 2);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
-        assertEq(core.orderStatus(processId), 0, "processId itself not an order");
+        assertEq(token.balanceOf(seller1) - s1Before, 150 ether, "seller 1: 2 x running total + payment");
+        assertEq(token.balanceOf(seller2) - s2Before, 190 ether, "seller 2: 2 x running total + payment");
+        assertEq(token.balanceOf(buyer) - buyerBefore, 80 ether, "buyer: its bond less the payments");
+        assertEq(token.balanceOf(address(core)), 0, "the Core keeps nothing");
+        assertEq(core.orderStatus(rootHash), 2, "root order resolved");
+        assertEq(core.orderStatus(subHash), 2, "sub-order resolved");
+        (,,, uint256 activeOrderCount) = core.processes(processId);
+        assertEq(activeOrderCount, 0, "the process is closed");
     }
 
     // ═══════════════════════════════════════════════════════════════

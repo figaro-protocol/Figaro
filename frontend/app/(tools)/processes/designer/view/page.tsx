@@ -4,7 +4,7 @@ import { QueryParamPage, slugParam } from "@/components/shared/QueryParamPage";
 import { ViewAssemblyClient } from "./ViewAssemblyClient";
 
 /**
- * /assemblies/designer/view?slug=<slug> — read-only inspect of an assembly.
+ * /processes/designer/view?slug=<slug> — read-only inspect of an assembly.
  *
  * The slug resolves at the client to either a localStorage draft or an
  * on-chain published assembly (via Registered events + IPFS). It is

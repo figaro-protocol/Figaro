@@ -16,25 +16,24 @@ const CH = EQ.example.chain; // the same trade shared by three sellers — legs 
 export const metadata: Metadata = withOg({
     title: "Mechanism — Figaro",
     description:
-        "How a Figaro trade works: each side's bond makes keeping its word its better move, and each is larger than the payment, so cooperation is the equilibrium; the buyer resolves it; every step is written down permanently.",
+        "Figaro is a protocol on which strangers organize work and trade with no one above them. Its mechanism: each side's bond makes keeping its word its better move, and each is larger than the payment, so cooperation is the equilibrium; the buyer resolves it; every step is written down permanently.",
 });
 
-// FigaroCore's mechanism design, and ONLY that: the Core page never carries
-// the stack — the stack figure lives on home. Short by intent, ~490 words plus
-// the state figure (which lives here, not on /security, which owns tests and
-// audit results) and the outcome table. Probe-refined sentences are kept
-// verbatim where they survive; do not re-grow this page.
+// FigaroCore's mechanism design, opened by the whole it serves: the lead names
+// the three things at the root (the terms, the one closing, the bond, in that
+// order) before the page sets out the last two. The stack figure lives on home;
+// the state figure lives here, not on /security, which owns tests and results.
 export default function Kernel() {
     return (
         <section className="container mx-auto px-6 pt-24 pb-16 max-w-2xl">
             <h1 className="text-heading-h1 text-ink-heading mb-3">
-                How any two parties can transact directly, anywhere.
+                How strangers keep their word.
             </h1>
             <p className="text-body-lead text-ink-muted mb-4">
-                Figaro is a protocol anyone can build an economy on, and every trade in each of those economies rests on the mechanism this page sets out. A court or a platform repairs a broken word after the trade; the mechanism adds the time before it, and the signed evidence a forum reads afterwards stays.
+                Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
             </p>
-            <p className="text-body-lead text-ink-muted italic mb-8">
-                Two bonds that make keeping your word each side&apos;s better move, each bigger than the trade. One rule for who resolves. That is the entire machine.
+            <p className="text-body-lead text-ink-muted mb-8">
+                This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>. A court or a platform repairs a broken word after the trade; the mechanism adds the time before it, and the signed evidence a forum reads afterwards stays.
             </p>
             <h2 id="refusals" className="text-heading-h2 text-ink-heading mb-5">
                 Three refusals.
@@ -94,7 +93,7 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
             </h2>
             <p className="text-base text-ink-body leading-relaxed mb-5">
                 Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing resolution holds the whole chain together &mdash; every bond is refunded, or none is. So each contributor has a direct, bond-backed reason to want everyone else to deliver. Nothing new arrives as the chain lengthens &mdash; no coordinator, no second mechanism, nothing further to trust: it is the same two-party arithmetic run once per link, so how many hands are in a trade is a property of the trade somebody composed, never of the machine that secures it. A lead freelancer with two contributors, or six parties moving a container from shipper to consignee, is this one move repeated; the chains published as reusable shapes are listed on{" "}
-                <Link href="/assemblies" className="text-ink-heading font-medium hover:underline">
+                <Link href="/processes" className="text-ink-heading font-medium hover:underline">
                     Assemblies
                 </Link>
                 .

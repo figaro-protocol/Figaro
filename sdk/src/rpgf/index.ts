@@ -34,11 +34,6 @@ import formula from "./formula.json" with { type: "json" };
 // ── Formula constants — derived from the canonical spec, never
 //    restated in code. ─────────────────────────────────────────────────
 
-export const RPGF_FORMULA = formula;
-/** `UsageCounter.PERIOD_COUNT`: the period index is one byte, so 256
- *  periods. How long each lasts and when the first opens are the
- *  deployment's (`genesis()`, `periodLength()`), read from the chain. */
-export const RPGF_PERIOD_COUNT: number = formula.parameters.periodCount;
 /** The divisor the reference deploy passes the minter: each period with
  *  counted use releases `1 / 32` of the reserve left. Reference value; the
  *  live one is `RpgfMinter.divisor()`, an immutable each deployment sets. */

@@ -56,7 +56,7 @@ export function AssemblyFaqs() {
                         ))}
                     </dl>
                     <p className="mt-3 text-sm">
-                        <Link href={`/assemblies/designer/view?slug=${encodeURIComponent(g.slug)}`} className="text-ink-heading font-medium hover:underline">
+                        <Link href={`/processes/designer/view?slug=${encodeURIComponent(g.slug)}`} className="text-ink-heading font-medium hover:underline">
                             The assembly
                         </Link>
                     </p>

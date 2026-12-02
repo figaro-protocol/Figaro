@@ -49,6 +49,16 @@ describe("fundingMargin — the margin the party sets, and the cap it yields", (
         expect(marginBlocksTheAct(noVenue)).toBe(false);
     });
 
+    it("with one quote per leg, as a checkout of several orders sends, the cap is each leg's cap summed", () => {
+        // Two legs of 101 at 1%: each leg's cap is 101 × 1.01 = 102.01, rounded
+        // up to 103, so 206 in all. One cap over the summed quote would be
+        // 202 × 1.01 = 204.02, rounded up to 205: one unit short per leg, and
+        // the second swap would pull from an allowance already spent.
+        const m = fundingMargin({ ...base, quotedInput: [101n, 101n] });
+        expect(m).toMatchObject({ bps: 100, quotedInput: 202n, maxInput: 206n, refusal: null });
+        expect(fundingMargin({ ...base, quotedInput: [101n, 101n], balance: 205n }).refusal).toBe("balance");
+    });
+
     it("an unread balance refuses nothing", () => {
         expect(fundingMargin({ ...base, text: "10", balance: null }).refusal).toBeNull();
     });

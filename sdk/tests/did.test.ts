@@ -661,7 +661,8 @@ describe("resolveDidWeb — SSRF hardening", () => {
             const mockFetch = vi.fn();
             const result = await resolveDidWeb(did, mockFetch);
             expect(result.document, did).toBeNull();
-            expect(result.error, did).toMatch(/internal host|https-only|Malformed/);
+            // Each is refused as an internal host, never for a parse failure.
+            expect(result.error, did).toMatch(/internal host/);
             expect(mockFetch, did).not.toHaveBeenCalled();
         }
     });

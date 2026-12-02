@@ -25,7 +25,7 @@ export default function Pitfalls() {
                 title="Sharp edges."
                 lead={
                     <>
-                        Twelve documented traps, in the order you can hit them: writing a clause spec, building a commit or a checkout, resolving a process and recording what it earned, then reading resolved state back. Each is documented in full, with its mechanic and where its canonical explanation lives, in the builder documentation.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. A builder writes the terms trades run on and composes them into processes, over smart contracts that hold the one closing and each party&apos;s bond. This page lists twelve documented traps on that path, in the order you can hit them: writing a clause spec, building a commit or a checkout, resolving a process and recording what it earned, then reading resolved state back. Each is documented in full, with its mechanic and where its canonical explanation lives, in the builder documentation.
                     </>
                 }
             />

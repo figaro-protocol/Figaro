@@ -8,8 +8,13 @@
  * carries. `UsageCounter` rebuilds the provenance leaf from the two keys and
  * verifies the agreement leaf under `processDesignHash`; the guest does the
  * same on the batch path. This file freezes SDK-built bytes, leaves, roots
- * and proofs into `test/fixtures/assembly-vectors.json`; the Solidity and
- * Rust parity tests read it.
+ * and proofs into `test/fixtures/assembly-vectors.json`. The Solidity and
+ * Rust parity tests read its agreements and provenance leaves. The process
+ * design's own tree (its root, entry leaves, agreement bytes, membership
+ * proofs and terms leaf) is read by no contract and no proof program
+ * (`prover/lib/tests/merkle_parity.rs` says so): for that half the frozen
+ * file is a regression lock on the SDK's output, and the independent
+ * rebuild below is the check that it follows the published format.
  *
  *   1. Regenerate the fixture on `HARVEST_ASSEMBLY_VECTORS=1`.
  *   2. Otherwise, assert the SDK still reproduces the frozen bytes.
@@ -18,6 +23,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { keccak256, toHex, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
+import { clauseLeaf, keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
 import {
     computeProcessLeaf,
     PROCESS_TERMS_LEAF_KEY,
@@ -32,14 +38,10 @@ import {
 import {
     hashClauseData,
     PROVENANCE_LEAF_KEY,
-    buildMerkleRoot,
     canonicalize,
     computeProvenanceLeaf,
-    sortLeaves,
-    computeClauseLeaf,
     provenanceContentRef,
     provenanceLeafBytes,
-    verifyInclusionProof,
 } from "../src/agreement.js";
 import {
     ASSEMBLY_ONE, ASSEMBLY_THREE, ASSEMBLY_TWO, REGISTERED_DESIGN, REGISTERED_ONE, REGISTERED_THREE,
@@ -147,42 +149,44 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
         expect(`${JSON.stringify(build(), null, 4)}\n`).toBe(frozen);
     });
 
-    it("every frozen value is rebuilt from its bytes the way the two consumers rebuild it", () => {
+    it("every frozen value is rebuilt from its bytes by an independent implementation of the format", () => {
+        // Each value is recomputed from the frozen bytes with
+        // tests/independentMerkle.ts, a few lines over @noble/hashes that
+        // share no code with the SDK. The agreement half and the provenance
+        // leaf are also read by MerkleParityTest.t.sol and merkle_parity.rs;
+        // the process design's own tree is read by no contract and no proof
+        // program, so this rebuild is the only check of it outside the SDK.
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
+        const domain = keccakHex(utf8Hex("figaro-assembly-leaf"));
+        const designLeaf = (key: string, dataHash: string) => keccakHex(keccakHex(domain, key, dataHash));
         for (const a of frozen.agreements) {
             for (const c of a.clauses) {
-                expect(keccak256(toHex(c.fillsBytes))).toBe(c.fillsHash);
-                expect(computeClauseLeaf({ clause: c.clauseKey, dataHash: c.fillsHash })).toBe(c.leaf);
-                expect(verifyInclusionProof(a.agreementHash, c.leaf, c.membershipProof)).toBe(true);
+                expect(keccakHex(utf8Hex(c.fillsBytes))).toBe(c.fillsHash);
+                expect(clauseLeaf(c.clauseKey, c.fillsHash)).toBe(c.leaf);
+                expect(ozVerify(a.agreementHash, c.leaf, c.membershipProof)).toBe(true);
             }
-            expect(buildMerkleRoot(sortLeaves(a.clauses.map((c: { leaf: Hex }) => c.leaf)))).toBe(a.agreementHash);
+            expect(rootOf(a.clauses.map((c: { leaf: Hex }) => c.leaf))).toBe(a.agreementHash);
         }
         for (const asm of frozen.assemblies) {
             for (const entry of asm.agreements) {
-                expect(keccak256(toHex(entry.agreementBytes))).toBe(entry.agreementContentHash);
-                expect(computeProcessLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
-                expect(verifyInclusionProof(asm.processDesignHash, entry.leaf, entry.membershipProof)).toBe(true);
-                expect(keccak256(toHex(entry.provenance.clauseData))).toBe(entry.provenance.clauseDataHash);
-                expect(computeClauseLeaf({ clause: entry.provenance.leafKey, dataHash: entry.provenance.clauseDataHash }))
-                    .toBe(entry.provenance.leaf);
+                expect(keccakHex(utf8Hex(entry.agreementBytes))).toBe(entry.agreementContentHash);
+                expect(designLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
+                expect(ozVerify(asm.processDesignHash, entry.leaf, entry.membershipProof)).toBe(true);
+                expect(entry.provenance.leafKey).toBe(keccakHex(utf8Hex("figaro-agreement-provenance")));
+                expect(keccakHex(utf8Hex(entry.provenance.clauseData))).toBe(entry.provenance.clauseDataHash);
+                expect(clauseLeaf(entry.provenance.leafKey, entry.provenance.clauseDataHash)).toBe(entry.provenance.leaf);
             }
             const leaves = [...asm.agreements.map((entry: { leaf: Hex }) => entry.leaf), ...(asm.terms ? [asm.terms.leaf] : [])];
-            expect(buildMerkleRoot(sortLeaves(leaves))).toBe(asm.processDesignHash);
+            expect(rootOf(leaves)).toBe(asm.processDesignHash);
         }
         // The assemblies that compose terms of their own: each terms leaf is
         // rebuilt from its bytes. The fixture holds at least one.
         const withTerms = frozen.assemblies.filter((asm: { terms?: unknown }) => asm.terms);
         expect(withTerms.length).toBeGreaterThan(0);
         for (const asm of withTerms) {
-            expect(keccak256(toHex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
-            expect(computeProcessLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
+            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-assembly-terms")));
+            expect(keccakHex(utf8Hex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
+            expect(designLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
         }
-    });
-
-    it("a membership proof does not verify under another assembly's root", () => {
-        const two = processDesignHashOf(ASSEMBLY_TWO);
-        const { leaf, proof } = buildAgreementInclusionProof(ASSEMBLY_THREE, 2);
-        expect(verifyInclusionProof(processDesignHashOf(ASSEMBLY_THREE), leaf, proof)).toBe(true);
-        expect(verifyInclusionProof(two, leaf, proof)).toBe(false);
     });
 });

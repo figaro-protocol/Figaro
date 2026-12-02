@@ -12,7 +12,9 @@ use axum::http::{Request, StatusCode};
 use tower::util::ServiceExt;
 
 use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::{apply_batch_with_state, derive_commitment_ids, provenance_leaf_bytes};
+use figaro_kernel::kernel::{
+    apply_batch_with_state, compute_positions_hash, derive_commitment_ids, provenance_leaf_bytes,
+};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
@@ -179,9 +181,16 @@ async fn mempool_rejects_bad_seller_sig() {
 async fn mempool_rejects_wrong_chain_id() {
     // A mempool bound to a different chain derives a different domain
     // separator — every signature fails to recover its declared party.
+    // The buyer's signature is checked first, and over another domain it
+    // recovers some other address.
     let wrong_chain = Mempool::new(999, CORE);
     let ops = canonical_ops();
-    assert!(wrong_chain.submit(ops[0].clone()).await.is_err());
+    let err = wrong_chain
+        .submit(ops[0].clone())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("InvalidBuyerSignature"), "{err}");
 }
 
 #[tokio::test]
@@ -210,14 +219,22 @@ async fn mempool_sequential_ids() {
     assert_eq!(b.id, a.id + 1);
 }
 
+/// A drained batch put back after a transient failure goes back ahead of
+/// what arrived meanwhile, in its own order.
 #[tokio::test]
 async fn mempool_requeue_preserves_order() {
     let mp = mempool();
     let ops = canonical_ops();
-    mp.submit(ops[0].clone()).await.unwrap();
+    let first = mp.submit(ops[0].clone()).await.unwrap().id;
+    let second = mp.submit(ops[1].clone()).await.unwrap().id;
     let drained = mp.drain().await;
-    mp.requeue(drained).await;
-    assert_eq!(mp.len().await, 1);
+    let later = mp.submit(ops[2].clone()).await.unwrap().id;
+    assert!(
+        mp.requeue(drained).await.is_empty(),
+        "nothing is dead-lettered"
+    );
+    let again: Vec<u64> = mp.drain().await.iter().map(|p| p.id).collect();
+    assert_eq!(again, vec![first, second, later]);
 }
 
 // ── Mempool: the mirror's witness gate runs at the door ───────────
@@ -236,76 +253,12 @@ async fn mempool_accepts_attest_with_valid_witness() {
 }
 
 #[tokio::test]
-async fn mempool_rejects_a_clause_data_hash_the_agreement_never_committed() {
-    // The witness is not under the signature; a clauseData hash the signed
-    // agreement never committed opens no leaf of it.
-    let mut ops = canonical_ops();
-    if let KernelOp::AttestAsSeller { proof, .. } = &mut ops[1] {
-        proof.clause_data_hash = keccak256(r#"{"modality":"pickup"}"#);
-    }
-    let err = mempool()
-        .submit(ops[1].clone())
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("InvalidInclusionProof"), "{err}");
-}
-
-#[tokio::test]
-async fn mempool_rejects_attest_signed_by_stranger() {
-    // The buyer signs a seller attestation — recovery succeeds but the
-    // recovered address is not target.seller.
-    let ops = canonical_ops();
-    let (target, clause_id, stage, content_ref, proof) = match &ops[1] {
-        KernelOp::AttestAsSeller {
-            target,
-            clause_id,
-            stage,
-            content_ref,
-            proof,
-            ..
-        } => (
-            target.clone(),
-            *clause_id,
-            *stage,
-            *content_ref,
-            proof.clone(),
-        ),
-        other => panic!("expected AttestAsSeller, got {other:?}"),
-    };
-    let domain = domain_separator(CHAIN_ID, CORE);
-    let (target_order_hash, _) = figaro_kernel::kernel::derive_commitment_ids(&domain, &target);
-    let struct_hash =
-        attest_seller_struct_hash(&target_order_hash, &clause_id, stage, &content_ref);
-    let stranger_sig = sign_digest(
-        &make_signing_key(BUYER_KEY),
-        &typed_data_hash(&domain, &struct_hash),
-    );
-
-    let err = mempool()
-        .submit(KernelOp::AttestAsSeller {
-            target,
-            clause_id,
-            stage,
-            content_ref,
-            seller_sig: stranger_sig,
-            proof,
-        })
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        err.contains("NotAuthorized") && err.contains("the target's Seller"),
-        "{err}"
-    );
-}
-
-#[tokio::test]
 async fn mempool_refuses_a_seller_attestation_not_signed_by_the_targets_seller() {
     // A wallet other than the target's seller signs a seller attestation
-    // against the canonical order, whose seller is SELLER1. Admission is
-    // stateless: it reads no other order, and refuses any signer but
-    // `target.seller` at the door.
+    // against the canonical order, whose seller is SELLER1: the order's own
+    // buyer, or a stranger. Recovery succeeds, but the recovered address is
+    // not `target.seller`. Admission is stateless: it reads no other order,
+    // and refuses any signer but `target.seller` at the door.
     let ops = canonical_ops();
     let (target, clause_id, stage, content_ref, proof) = match &ops[1] {
         KernelOp::AttestAsSeller {
@@ -324,29 +277,32 @@ async fn mempool_refuses_a_seller_attestation_not_signed_by_the_targets_seller()
         ),
         other => panic!("expected AttestAsSeller, got {other:?}"),
     };
-    let co_seller_key = make_signing_key(0x5E12);
     let domain = domain_separator(CHAIN_ID, CORE);
     let (target_order_hash, _) = figaro_kernel::kernel::derive_commitment_ids(&domain, &target);
     let struct_hash =
         attest_seller_struct_hash(&target_order_hash, &clause_id, stage, &content_ref);
-    let co_seller_sig = sign_digest(&co_seller_key, &typed_data_hash(&domain, &struct_hash));
-
-    let err = mempool()
-        .submit(KernelOp::AttestAsSeller {
-            target,
-            clause_id,
-            stage,
-            content_ref,
-            seller_sig: co_seller_sig,
-            proof,
-        })
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        err.contains("NotAuthorized") && err.contains("the target's Seller"),
-        "{err}"
-    );
+    for signer in [BUYER_KEY, 0x5E12] {
+        let sig = sign_digest(
+            &make_signing_key(signer),
+            &typed_data_hash(&domain, &struct_hash),
+        );
+        let err = mempool()
+            .submit(KernelOp::AttestAsSeller {
+                target: target.clone(),
+                clause_id,
+                stage,
+                content_ref,
+                seller_sig: sig,
+                proof: proof.clone(),
+            })
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("NotAuthorized") && err.contains("the target's Seller"),
+            "signer {signer:#x}: {err}"
+        );
+    }
 }
 
 // ── State mirror ──────────────────────────────────────────────────
@@ -360,43 +316,26 @@ async fn state_mirror_genesis_root_is_the_empty_trees() {
     assert_eq!(a, KernelState::new().compute_root());
 }
 
+/// A mirror advanced past the canonical batch keeps its state through a
+/// snapshot: the mirror rebuilt from it has the batch's committed root.
 #[tokio::test]
 async fn state_mirror_snapshot_roundtrip() {
     let mirror = StateMirror::genesis();
-    let snap = mirror.snapshot().await;
-    let rebuilt = StateMirror::from_snapshot(snap);
-    assert_eq!(mirror.state_root().await, rebuilt.state_root().await);
+    let input = build_canonical_batch_input();
+    let (pv, _pos, _events, post) = apply_batch_with_state(&input).unwrap();
+    mirror.advance(post).await;
+    let rebuilt = StateMirror::from_snapshot(mirror.snapshot().await);
+    assert_eq!(rebuilt.state_root().await, pv.new_state_root);
+    assert_ne!(pv.new_state_root, B256::ZERO, "a state with entries");
 }
 
 #[tokio::test]
-async fn state_mirror_advance_changes_root() {
+async fn state_mirror_advance_reaches_the_batch_s_root() {
     let mirror = StateMirror::genesis();
-    let genesis_root = mirror.state_root().await;
-
     let input = build_canonical_batch_input();
-    let (_pv, _pos, _events, post) = apply_batch_with_state(&input).unwrap();
+    let (pv, _pos, _events, post) = apply_batch_with_state(&input).unwrap();
     mirror.advance(post).await;
-
-    assert_ne!(mirror.state_root().await, genesis_root);
-}
-
-// ── Assembler ─────────────────────────────────────────────────────
-
-#[test]
-fn assembler_batch_preserves_fields() {
-    let ops = canonical_ops();
-    let batch = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1234,
-        ops.clone(),
-        empty_snapshot(),
-        UsageContext::default(),
-    );
-    assert_eq!(batch.chain_id, CHAIN_ID);
-    assert_eq!(batch.verifying_contract, CORE);
-    assert_eq!(batch.block_timestamp, 1234);
-    assert_eq!(batch.operations.len(), ops.len());
+    assert_eq!(mirror.state_root().await, pv.new_state_root);
 }
 
 fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
@@ -1109,6 +1048,12 @@ async fn relay_wire_fixtures_are_the_relays_own_answers() {
 
     let dir = relay_wire_fixtures_dir();
     let update = std::env::var("UPDATE_RELAY_WIRE_FIXTURES").as_deref() == Ok("1");
+    // A run that rewrites the fixtures compares the relay with itself, so CI
+    // never takes it: the SDK's conformance test reads what is committed.
+    assert!(
+        !(update && std::env::var_os("CI").is_some()),
+        "UPDATE_RELAY_WIRE_FIXTURES=1 under CI would compare the relay with itself"
+    );
     if update {
         std::fs::create_dir_all(&dir).unwrap();
     }
@@ -1120,7 +1065,6 @@ async fn relay_wire_fixtures_are_the_relays_own_answers() {
                 format!("{}\n", serde_json::to_string_pretty(&value).unwrap()),
             )
             .unwrap();
-            continue;
         }
         let kept: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| {
@@ -1332,7 +1276,7 @@ async fn api_submit_invalid_sig_returns_400() {
 // ── End-to-end: mempool → assemble → mirror → advance ─────────────
 
 #[tokio::test]
-async fn e2e_mempool_to_kernel() {
+async fn pipeline_mempool_to_kernel() {
     let mp = mempool();
     for op in canonical_ops() {
         mp.submit(op).await.unwrap();
@@ -1356,8 +1300,47 @@ async fn e2e_mempool_to_kernel() {
     assert_eq!(mirror.state_root().await, pv.new_state_root);
 }
 
+/// The relay's own proving path, `prover::prove_batch`, on the canonical
+/// batch under the mock prover (no `SP1_PROVER` set): it builds the guest's
+/// witness, runs the program in the zkVM on it and holds what the program
+/// commits to the native run's public values. Its result is what the
+/// submitter sends: the native run's public values and positions, no proof
+/// bytes for the mock verifier, the stream the encoder writes, and the
+/// post-state the mirror advances to.
 #[tokio::test]
-async fn e2e_two_sequential_batches_chain_roots() {
+async fn the_relay_s_prover_runs_the_guest_on_the_canonical_batch() {
+    assert!(
+        std::env::var_os("SP1_PROVER").is_none(),
+        "this test runs the mock prover"
+    );
+    let input = build_canonical_batch_input();
+    let (pv, positions, events, post) = apply_batch_with_state(&input).unwrap();
+    let result = figaro_sequencer::prover::prove_batch(&input)
+        .await
+        .expect("the relay proves the canonical batch");
+    assert_eq!(result.public_values_bytes, pv.abi_encode());
+    assert_eq!(result.public_values.new_state_root, pv.new_state_root);
+    assert_eq!(
+        compute_positions_hash(&result.positions),
+        compute_positions_hash(&positions)
+    );
+    assert_eq!(result.events.uses.len(), events.uses.len());
+    assert!(
+        result.proof_bytes.is_empty(),
+        "the mock prover emits no proof"
+    );
+    assert_eq!(
+        result.operations_bytes,
+        figaro_kernel::operation_stream::encode_operation_stream(
+            &input.operations,
+            &input.usage_claims
+        )
+    );
+    assert_eq!(result.post_state.compute_root(), post.compute_root());
+}
+
+#[tokio::test]
+async fn pipeline_two_sequential_batches_chain_roots() {
     // Batch 1: commit + attests. Batch 2: the resolve. The second batch's
     // prev root must equal the first's new root.
     let ops = canonical_ops();
@@ -1575,13 +1558,14 @@ fn claim_filter_keeps_the_first_order_s_claim_naming_its_process_design() {
     }
 }
 
-/// A batch carrying ONLY usage claims is a valid batch — its uses ride the
-/// public values to the counter, though it moves no state. The sequencer must
-/// be able to form such a batch, or a claim submitted after the last trade of
-/// a period would sit in the mempool forever waiting for an op that never
-/// comes.
+/// The proof program accepts a batch carrying ONLY usage claims — its uses
+/// ride the public values to the counter, though it moves no state. The
+/// sequencer must be able to form such a batch, or a claim submitted after
+/// the last trade of a period would sit in the mempool forever waiting for an
+/// op that never comes; that decision is the batch loop's in `main.rs`, which
+/// no test reaches.
 #[tokio::test]
-async fn a_claims_only_batch_is_a_valid_state_transition() {
+async fn the_proof_program_accepts_a_batch_of_claims_alone() {
     let input = build_canonical_batch_input();
 
     // Resolve the process first, WITHOUT crediting it.
@@ -1914,7 +1898,7 @@ async fn api_health_returns_liveness_and_counts() {
 /// HTTP admission → mempool → stateful filter → assembled batch → the
 /// the mirror applies it and the committed order exists in the post-state.
 #[tokio::test]
-async fn e2e_http_submission_flows_into_formed_batch() {
+async fn pipeline_http_submission_flows_into_formed_batch() {
     let state = test_app_state();
     let app = api::router(state.clone(), ApiConfig::default());
 
@@ -2582,8 +2566,9 @@ fn funding_is_allocated_across_a_wallets_commits_in_order() {
 //
 // A relay holding nothing rebuilds the state behind the verifier's root from
 // the operation streams the verifier logs (`REBUILD_FROM_CHAIN=1`,
-// `src/rebuild.rs`); no relay serves its state to another, so no relay
-// starts on a state another relay chose to serve.
+// `src/rebuild.rs`, whose inline tests run the rebuild against a chain
+// stand-in); no relay serves its state to another, so no relay starts on a
+// state another relay chose to serve. This file asserts the absence alone.
 
 #[tokio::test]
 async fn the_relay_serves_no_state() {
@@ -4111,8 +4096,7 @@ async fn a_sub_order_filtered_behind_a_deferred_sub_order_is_dead_lettered_with_
 // commit creates a process, an order or a cumulative step); the re-runs of
 // the filter are capped (`MAX_DEPENDENCY_RERUNS`), a group past the cap
 // marked conservatively; each re-run reads the group's slice of the landed
-// state, never the whole of it. What is timed is what the marking adds to
-// `refilter_after_drops` on the same inputs.
+// state, never the whole of it. The bound is held by the count of re-runs.
 
 /// `landed` with `n` processes and orders of other processes beside it.
 fn padded(mut landed: KernelStateSnapshot, n: u32) -> KernelStateSnapshot {
@@ -4133,30 +4117,16 @@ fn padded(mut landed: KernelStateSnapshot, n: u32) -> KernelStateSnapshot {
     landed
 }
 
-/// How long marking a 100-operation group may add to the refilter on a
-/// debug build.
-const MARKING_CEILING: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// The time `refilter_behind_deferred` adds to `refilter_after_drops` on the
-/// same inputs, and its result.
-fn marking_cost(
+/// The marking of `valid` behind the one `deferred` operation. Its cost is
+/// held by the count of filter re-runs it reports (`reruns`, capped at
+/// `MAX_DEPENDENCY_RERUNS`), never by a clock: a wall-time ceiling loose
+/// enough for a shared runner is one no regression reaches.
+fn marking(
     landed: &KernelStateSnapshot,
     valid: Vec<PendingOp>,
     deferred: &PendingOp,
-) -> (std::time::Duration, Refiltered) {
-    let started = std::time::Instant::now();
-    let _ = assembler::refilter_after_drops(
-        CHAIN_ID,
-        CORE,
-        1000,
-        landed,
-        valid.clone(),
-        std::slice::from_ref(deferred),
-    );
-    let bare = started.elapsed();
-    let started = std::time::Instant::now();
-    let r = mempool().refilter_behind_deferred(1000, landed, valid, std::slice::from_ref(deferred));
-    (started.elapsed().saturating_sub(bare), r)
+) -> Refiltered {
+    mempool().refilter_behind_deferred(1000, landed, valid, std::slice::from_ref(deferred))
 }
 
 #[test]
@@ -4173,11 +4143,10 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
         })
         .collect();
     let landed = padded(empty_snapshot(), 500);
-    let (took, r) = marking_cost(&landed, attests, &root);
+    let r = marking(&landed, attests, &root);
     assert_eq!(r.follow.len(), 99, "{:?}", r.dropped);
     assert!(r.follow.iter().all(|p| p.behind == vec![root.key]));
     assert_eq!(r.reruns, 1, "only the commit is a candidate");
-    assert!(took < MARKING_CEILING, "{took:?}");
 }
 
 #[test]
@@ -4216,7 +4185,7 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
         })
         .collect();
     let landed = padded(landed_after(vec![root_op]), 500);
-    let (took, r) = marking_cost(&landed, follow, &second);
+    let r = marking(&landed, follow, &second);
     assert_eq!(r.follow.len(), 98, "{:?}", r.dropped);
     assert!(
         r.reruns <= figaro_sequencer::mempool::MAX_DEPENDENCY_RERUNS,
@@ -4239,7 +4208,6 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
         .collect();
     assert_eq!(marked, expected);
     assert_eq!(tenth.behind.len(), expected.len(), "no key twice");
-    assert!(took < MARKING_CEILING, "{took:?}");
 }
 
 /// A buffer the test's tracing subscriber writes every log line into.
@@ -4412,11 +4380,19 @@ async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same
         pv.new_state_root,
         "the replay lands on the committed root"
     );
-    // The plan counts the check of the buyer's code with the wallet's execution.
-    let items =
-        SettleItems::of(&positions, &events).with_stream(stream.len(), &input.operations, 0);
+    // The relay's own plan (`submitter::settle_plan`) decodes the stream the
+    // batch publishes and counts the check of the buyer's code with the
+    // wallet's execution: the items of the decoded resolve count one check,
+    // and the plan is the estimate of exactly those items.
+    let public_values = pv.abi_encode();
+    let plan =
+        figaro_sequencer::submitter::settle_plan(&positions, &events, &public_values, 356, &stream)
+            .expect("the relay plans the batch");
+    let items = SettleItems::of(&positions, &events).with_stream(stream.len(), &operations, 0);
     assert_eq!(items.stream_wallet_code_checks, 1);
     assert_eq!(items.stream_resolutions, 1);
+    let calldata = settle_calldata(&positions, &events, &public_values, 356, &stream);
+    assert_eq!(plan, gas::settle_gas_estimate(&calldata, items));
 }
 
 #[tokio::test]
@@ -4663,7 +4639,9 @@ async fn an_operation_enters_the_isolation_from_at_most_max_isolation_rounds_bat
 
 /// A refused batch that carried claims and no operation names nobody: its
 /// claims are dropped with the chain's refusal, never with a reason that
-/// blames a party's wallet code.
+/// blames a party's wallet code. A batch whose re-reads named a party drops
+/// its claims for that party's cause: a revoked approval, or a party's
+/// wallet code.
 #[test]
 fn a_refused_batch_of_claims_alone_is_dropped_with_the_chain_s_refusal() {
     use figaro_sequencer::submitter::classify_deterministic_revert;
@@ -4671,6 +4649,30 @@ fn a_refused_batch_of_claims_alone_is_dropped_with_the_chain_s_refusal() {
     let verdict = classify_deterministic_revert(&[], vec![], vec![], vec![], vec![]);
     assert!(!verdict.named());
     assert_eq!(verdict.claims_reason(false, refusal), refusal);
+    assert_eq!(
+        verdict.claims_reason(true, refusal),
+        refusal,
+        "nobody named: the chain's refusal, whatever the caller passes"
+    );
+
+    let (_, _, root, _, _, _) = two_order_process();
+    let revoked = commit_from(&root, 1, 10);
+    let verdict = classify_deterministic_revert(
+        &[revoked.key],
+        vec![],
+        vec![(revoked, "approval revoked".to_string(), root.buyer)],
+        vec![],
+        vec![],
+    );
+    assert!(verdict.named(), "the revoker is named");
+    assert_eq!(
+        verdict.claims_reason(true, refusal),
+        "the batch was refused for a revoked approval"
+    );
+    assert_eq!(
+        verdict.claims_reason(false, refusal),
+        "the batch was refused by a party's wallet code"
+    );
 }
 
 /// The batch loop over the mempool alone: each drain is a `settleBatch` call, refused

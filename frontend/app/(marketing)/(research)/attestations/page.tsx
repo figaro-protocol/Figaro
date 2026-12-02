@@ -14,7 +14,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 // no forum can call resolve. No registry count, no hash table, no CTA: an
 // attestation is not something you register or design, it is a runtime
 // signature a party files inside a process already running. Companion page
-// to /clauses and /assemblies; same register, narrower concept.
+// to /clauses and /processes; same register, narrower concept.
 export const metadata: Metadata = withOg({
     title: "Attestations — Figaro",
     description:
@@ -25,10 +25,15 @@ export default function Attestations() {
     return (
         <>
             <MarketingHero
-                title="A signed word, filed while the order is still open."
+                title="The evidence a trade leaves, signed as the work goes."
                 lead={
                     <>
-                        An attestation is a signed statement one party makes about a process
+                        Figaro is a decentralized, permissionless protocol on which people,
+                        businesses, machines and software agents who do not know each other
+                        organize work and trade among themselves, with no one above them. The
+                        terms each party signs before the work say what it owes, and part of the
+                        data each trade leaves is what the parties report against those terms
+                        while the work goes on. An attestation is a signed statement one party makes about a process
                         while it is still running &mdash; a courier confirming a pickup, a
                         seller marking complete a stage the clause itself names, a carrier reporting a measured
                         figure. It is bound by a merkle proof to a clause of the order it concerns,
@@ -46,8 +51,8 @@ export default function Attestations() {
                     A <Link href="/clauses" className="underline">clause</Link> is a term
                     signed at commit; an attestation is a statement filed while the order runs.
                     Whoever has standing on that order can file one &mdash; the seller
-                    performing it, the buyer receiving it, or an agent the seller has
-                    authorized to act on its behalf. Filing one moves no bond and ends
+                    performing it or the buyer receiving it, from its own wallet, which a
+                    person or a software agent may operate. Filing one moves no bond and ends
                     nothing: it only adds one more signed fact to what a reader, or an
                     outside forum, can later weigh.
                 </p>

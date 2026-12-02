@@ -16,6 +16,14 @@ on:
             - "abi/**"
             # The same test reads the event-field table of docs/DATA_LAYER.md.
             - "docs/DATA_LAYER.md"
+            # The tests read the repository's data: the reference clauses,
+            # agreements and process designs, and the shared vectors other
+            # implementations write or read. A change to any of them alone
+            # re-runs the tests that read it.
+            - "clauses/**"
+            - "agreements/**"
+            - "assemblies/**"
+            - "test/fixtures/**"
             - ".github/workflows/sdk-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -25,6 +33,10 @@ on:
             - "ecosystem-agents/runtime/**"
             - "abi/**"
             - "docs/DATA_LAYER.md"
+            - "clauses/**"
+            - "agreements/**"
+            - "assemblies/**"
+            - "test/fixtures/**"
 
 permissions:
     contents: read

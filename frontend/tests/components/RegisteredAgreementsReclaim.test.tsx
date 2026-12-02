@@ -63,7 +63,7 @@ vi.mock("@/lib/registries/withdrawGate", async () => {
     return { ...actual, useWithdrawGate: () => ({ gate: mocks.gate }) };
 });
 
-import { RegisteredAgreementsReclaim } from "@/app/(tools)/assemblies/designer/_components/RegisteredAgreementsReclaim";
+import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 
 function row(agreementHash: `0x${string}`, registeredBy: `0x${string}`, stakeWithdrawn = false): Row {
     return {

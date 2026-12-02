@@ -98,32 +98,48 @@ contract FigaroCore_EventEmission is Test {
         );
     }
 
-    /// @dev Decode and assert non-indexed data of the slim OrderCommitted.
-    function _assertCommittedData(
-        bytes memory data,
-        address expectedSeller,
-        address expectedToken,
-        uint256 expectedPayment,
-        uint256 expectedCumValue,
-        bytes32 expectedCheckoutHash
-    ) internal pure {
+    /// @dev Decode the seven data words of `OrderCommitted` and assert each
+    ///      against the signed commitment `c`. Then rebuild the commitment the
+    ///      way a reader does, from the event alone (its buyer topic and its
+    ///      seven words, under the process id the parties signed), and require
+    ///      that it hashes to the order hash the event carries: a reader that
+    ///      rebuilds from the event holds the commitment the Core accepted,
+    ///      which `resolveProcess` and the attestation coordinator need.
+    function _assertCommittedData(Vm.Log memory log, CommitmentTypes.Commitment memory c) internal pure {
         (
             address seller_,
             address token_,
             uint256 payment_,
-            uint256 cumValue_,
-            bytes32 agreement_,, // salt
-        ) =
-            abi.decode( // commitDeadline
-                data,
-                (address, address, uint256, uint256, bytes32, uint256, uint256)
-            );
+            uint256 runningTotal_,
+            bytes32 checkoutHash_,
+            uint256 salt_,
+            uint256 commitDeadline_
+        ) = abi.decode(log.data, (address, address, uint256, uint256, bytes32, uint256, uint256));
 
-        assertEq(seller_, expectedSeller, "seller");
-        assertEq(token_, expectedToken, "token");
-        assertEq(payment_, expectedPayment, "payment");
-        assertEq(cumValue_, expectedCumValue, "runningTotal");
-        assertEq(agreement_, expectedCheckoutHash, "checkoutHash");
+        assertEq(seller_, c.seller, "seller");
+        assertEq(token_, c.token, "token");
+        assertEq(payment_, c.payment, "payment");
+        assertEq(runningTotal_, c.runningTotal, "runningTotal");
+        assertEq(checkoutHash_, c.checkoutHash, "checkoutHash");
+        assertEq(salt_, c.salt, "salt");
+        assertEq(commitDeadline_, c.commitDeadline, "commitDeadline");
+
+        CommitmentTypes.Commitment memory rebuilt = CommitmentTypes.Commitment({
+            processId: c.processId,
+            buyer: address(uint160(uint256(log.topics[3]))),
+            seller: seller_,
+            token: token_,
+            payment: payment_,
+            runningTotal: runningTotal_,
+            checkoutHash: checkoutHash_,
+            salt: salt_,
+            commitDeadline: commitDeadline_
+        });
+        assertEq(
+            keccak256(abi.encodePacked(log.topics[2], CommitmentTypes.hashStruct(rebuilt))),
+            log.topics[1],
+            "the commitment rebuilt from the event hashes to the event's order hash"
+        );
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -158,9 +174,7 @@ contract FigaroCore_EventEmission is Test {
                 assertEq(logs[i].topics[1], orderHash, "indexed orderHash");
                 assertEq(logs[i].topics[2], processId, "indexed processId");
                 assertEq(logs[i].topics[3], bytes32(uint256(uint160(buyer))), "indexed buyer");
-                _assertCommittedData(
-                    logs[i].data, seller1, address(token), payment, payment, keccak256("root-agreement")
-                );
+                _assertCommittedData(logs[i], c);
                 found = true;
                 break;
             }
@@ -305,9 +319,7 @@ contract FigaroCore_EventEmission is Test {
             if (logs[i].topics[0] == COMMITTED_SIG) {
                 assertEq(logs[i].topics[1], subHash, "indexed orderHash");
                 assertEq(logs[i].topics[2], processId, "indexed processId");
-                _assertCommittedData(
-                    logs[i].data, seller2, address(token), subPayment, expectedCum, keccak256("sub-agreement")
-                );
+                _assertCommittedData(logs[i], sub);
                 found = true;
                 break;
             }

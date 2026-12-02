@@ -2,7 +2,7 @@
 
 /**
  * The registration lists of one address: the assemblies, agreements and
- * clauses a wallet registered, on `/assemblies/designer` and
+ * clauses a wallet registered, on `/processes/designer` and
  * `/clauses/register`.
  *
  * `OneAddressList` names the address. Reading needs no wallet: the address is

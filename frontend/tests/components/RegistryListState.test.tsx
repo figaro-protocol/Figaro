@@ -45,9 +45,9 @@ vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     useRegisteredAgreementsVersion: () => 0,
 }));
 
-import { ClausesList } from "@/app/(tools)/assemblies/designer/_components/ClausesList";
-import { PublishedList } from "@/app/(tools)/assemblies/designer/_components/PublishedList";
-import { RegisteredAgreementsReclaim } from "@/app/(tools)/assemblies/designer/_components/RegisteredAgreementsReclaim";
+import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
+import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";
+import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 import { RegisteredClausesReclaim } from "@/app/(tools)/clauses/register/_components/RegisteredClausesReclaim";
 
 const LISTS = [

@@ -557,7 +557,7 @@ function build(seed: number, perSpec: number, generatedSpecs: number): Case[] {
         };
         const count = Math.floor(MAX_CONTENT_PATTERN_WORK / (length * size)) + over;
         const content = { v: Array.from({ length: count }, () => unit.repeat(length)) };
-        cases.push(answer(`pattern-total-${i}`, spec, null, content));
+        cases.push(answer(`pattern-total-${i}-over-${over}`, spec, null, content));
     });
     return cases;
 }
@@ -573,6 +573,28 @@ describe("Clause fuzz — the SDK's clause engine on generated specs and content
             expect(cases.some((c) => c.validateOk === false), "content the validator refuses").toBe(true);
             expect(cases.some((c) => c.validateOk === null), "specs the parser refuses").toBe(true);
         }
+    });
+
+    it("the content total refuses exactly the content one value past the budget", () => {
+        // Each pattern-total case fills the budget to its edge (over 0) or
+        // one value past it (over 1). The refusal "content too long for its
+        // patterns" (src/clauses/validate.ts) is given to the second and
+        // never to the first, whatever else the content is refused for.
+        let edges = 0;
+        let past = 0;
+        for (const cases of runs()) {
+            for (const v of cases) {
+                const m = /^pattern-total-\d+-over-([01])$/.exec(v.origin);
+                if (!m) continue;
+                const parsed = parseClauseSpec(v.spec);
+                if (!parsed.ok) throw new Error(`${v.origin}: the spec does not parse`);
+                const verdict = validateContent(v.content, parsed.spec);
+                const refusedForTotal = !verdict.ok && verdict.errors.some((e) => e.message === "content too long for its patterns");
+                expect(refusedForTotal, v.origin).toBe(m[1] === "1");
+                if (m[1] === "1") past += 1; else edges += 1;
+            }
+        }
+        expect([edges > 0, past > 0], "the draws hold both sides of the edge").toEqual([true, true]);
     });
 
     it("the draws reach the grain cap, the private set's rules and a valid private set", () => {

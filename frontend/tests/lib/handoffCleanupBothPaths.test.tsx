@@ -4,12 +4,15 @@
  * order, so the watcher must cover both addresses.
  *
  * Proves: `useHandoffCleanup` watches `OrderResolved` at the Core and at the
- * verifier, and schedules the purge for a resolved order it is handed.
+ * verifier, and schedules the purge for a resolved order it is handed; and on
+ * mount it sweeps the key of a ceremony abandoned more than 24 hours ago, from
+ * the tab's own session storage, and keeps a fresh one.
  */
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
 import { word } from "./__fixtures__/coreLogs";
+import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 
 const { CORE, VERIFIER, WALLET, watchMock } = vi.hoisted(() => ({
     CORE: "0x3333333333333333333333333333333333333333",
@@ -35,5 +38,23 @@ describe("useHandoffCleanup on both paths", () => {
         expect([address].flat().map((a) => a.toLowerCase()).sort()).toEqual([CORE, VERIFIER].sort());
         act(() => onLogs([{ args: { orderHash: word(0x0d), processId: word(0xab) } }]));
         expect(handoffPersistence.schedulePurge).toHaveBeenCalledWith(WALLET, word(0xab), word(0x0d), 0);
+    });
+
+    it("on mount, sweeps an abandoned ceremony's key older than 24 hours and keeps a fresh one", () => {
+        sessionStorage.clear();
+        watchMock.mockReset().mockReturnValue(() => undefined);
+        getOrCreateOrderEcdhKeypair(WALLET, "order-fresh");
+        // A key stamped 25 hours ago, in the store the hook's sweep reads.
+        const store = JSON.parse(sessionStorage.getItem("figaro-ecdh-keys") ?? "{}");
+        store[`${WALLET.toLowerCase()}:order-abandoned`] = { publicKeyHex: "0xpub", privateKeyHex: "0xpriv", createdAt: Date.now() - 25 * 60 * 60 * 1000 };
+        sessionStorage.setItem("figaro-ecdh-keys", JSON.stringify(store));
+        expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).not.toBeNull();
+
+        const handoffPersistence = { purgeHandoffArtifacts: vi.fn(), schedulePurge: vi.fn(), sweepDuePurges: vi.fn() };
+        renderHook(() => useHandoffCleanup({ handoffPersistence }));
+
+        expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).toBeNull();
+        expect(getOrderEcdhKeypair(WALLET, "order-fresh")).not.toBeNull();
+        expect(handoffPersistence.sweepDuePurges).toHaveBeenCalledWith(WALLET);
     });
 });

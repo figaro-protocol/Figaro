@@ -55,7 +55,10 @@ describe("readCappedBytes — the one capped read the SDK, frontend and runtime 
     });
 
     it("returns null for a declared Content-Length over the cap, before reading", async () => {
-        const res = new Response("x".repeat(10), { headers: { "content-length": "10" } });
+        // The body itself is 3 bytes, under the cap of 5: only the declared
+        // length, 10, is over it. A read of the body would return its three
+        // bytes, so a null proves the declared length was checked.
+        const res = new Response("xxx", { headers: { "content-length": "10" } });
         expect(await readCappedBytes(res, 5)).toBeNull();
     });
 

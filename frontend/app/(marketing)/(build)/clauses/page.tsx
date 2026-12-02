@@ -9,11 +9,11 @@ import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 // This page holds SIX things and nothing else: what a clause IS (a contract
 // clause, verifiable; it may include attestations but is NOT an attestation);
 // the § "In plain words" opener carrying the register-shift warning (the device
-// is /assemblies', copied rather than re-invented); the writing requirements as
+// is /processes', copied rather than re-invented); the writing requirements as
 // BULLETS, never an exposé; the live registry COUNT plus a link into
 // /registries (the inventory itself lives in the registry explorer); the
 // hash-identity reference (§ "What the hash covers", the clause mirror of
-// /assemblies' § "What the assembly hash covers" — it belongs on the concept
+// /processes' § "What the assembly hash covers" — it belongs on the concept
 // page, never forked onto the register tool); and the add-your-own + RPGF
 // invitation with EXACTLY ONE link to the register page.
 // The page is not split — no /clauses/authoring route exists. Public/private
@@ -21,7 +21,7 @@ import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 export const metadata: Metadata = withOg({
     title: "Clauses — Figaro",
     description:
-        "A clause is what it is in a paper contract — one reusable term of an agreement — made verifiable: its spec public and hash-anchored on-chain. The requirements for writing one, the live registry count, and the designer rewards for clauses that get used.",
+        "Figaro is a protocol on which strangers organize work and trade with no one above them, and the terms they sign are built from clauses. A clause is what it is in a paper contract — one reusable term of an agreement — made verifiable: its spec public and hash-anchored on-chain. The requirements for writing one, and the live registry count.",
 });
 
 export default function Clauses() {
@@ -31,7 +31,7 @@ export default function Clauses() {
                 title="A contract clause, made verifiable."
                 lead={
                     <>
-                        A clause here is what a clause is in a paper contract: one reusable term a trade is built from &mdash; how a dispute escalates, how emissions get reported, how a delivery address is handled. Contrary to paper clauses, a Figaro clause is verifiable: its spec is a public document, identified by a hash over its own content and anchored on-chain, so what a trade&apos;s terms say can be checked, not asserted. A clause can include <Link href="/attestations" className="underline">attestations</Link> &mdash; evidence filed while the trade runs &mdash; but a clause is not an attestation.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. Clauses are the first. A clause here is what a clause is in a paper contract: one reusable term a trade is built from &mdash; how a dispute escalates, how emissions get reported, how a delivery address is handled. Contrary to paper clauses, a Figaro clause is verifiable: its spec is a public document, identified by a hash over its own content and anchored on-chain, so what a trade&apos;s terms say can be checked, not asserted. A clause can include <Link href="/attestations" className="underline">attestations</Link> &mdash; evidence filed while the trade runs &mdash; but a clause is not an attestation.
                     </>
                 }
             />
@@ -46,7 +46,7 @@ export default function Clauses() {
                 <ul className="space-y-3 text-sm text-ink-body leading-relaxed list-disc pl-5">
                     <li>One JSON document: <code>clauseId</code>, <code>version</code>, <code>title</code>, <code>description</code>, and the <code>fields</code> the clause carries.</li>
                     <li>It passes the public well-formedness check &mdash; <code>parseClauseSpec</code> from <code>@figaro-protocol/sdk/clauses</code>, the same validator the registration form runs.</li>
-                    <li>It registers on <code>ClauseRegistry</code> &mdash; permissionless and first-write-wins &mdash; on the stake terms every registry here shares (<Link href="/terms/faq#builders-registries" className="underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a clause binding: it is permanent per clause key, the hash of the spec without its <code>block</code>, so withdrawing moves the stake and the listing but never the clause &mdash; orders already committed against it still resolve.</li>
+                    <li>It is registered in the list of keys (<code>KeyRegistry</code>), under the clause kind &mdash; permissionless and first-write-wins &mdash; on the stake terms every registry here shares (<Link href="/terms/faq#builders-registries" className="underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a clause binding: it is permanent per clause key, the hash of the spec without its <code>block</code>, so withdrawing moves the stake and the listing but never the clause &mdash; orders already committed against it still resolve.</li>
                     <li>Nothing else, ever: a registered clause is immediately usable in agreements and resolvable.</li>
                 </ul>
             </MarketingSection>
@@ -60,10 +60,10 @@ export default function Clauses() {
 
             <MarketingSection title="What the hash covers." sectionId="what-the-hash-covers">
                 <p className="text-sm text-ink-body leading-relaxed mb-4">
-                    <strong>The shape has a name: a clause spec is a <a href="https://iang.org/papers/ricardian_contract.html" target="_blank" rel="noopener noreferrer" className="underline">Ricardian contract</a></strong> &mdash; Grigg&apos;s single document that people read, programs parse, and a hash over its own content identifies: the <code>title</code> and the <code>description</code> are the part people read, <code>fields</code> and <code>stages</code> the part programs parse, and the clause key that <code>ClauseRegistry</code> registers, the hash of the spec without its <code>block</code>, is the identity and the integrity anchor of both. The <code>block</code> is presentation, outside that hash. De Filippi and Wright&apos;s chapter on smart contracts as legal contracts reaches the same hybrid from the law&apos;s side: a document people read, bound to code, with the code construed by contract law&apos;s own principles when the two are read together. What Figaro does not take from that lineage is the issuer and the legal backstop &mdash; a clause&apos;s designer is not a party to the trades that use it, and what makes those trades hold is the bonding equilibrium rather than anything the document says; clause design as a discipline is treated on <Link href="/composition" className="underline">Composition</Link>.
+                    <strong>The shape has a name: a clause spec is a <a href="https://iang.org/papers/ricardian_contract.html" target="_blank" rel="noopener noreferrer" className="underline">Ricardian contract</a></strong> &mdash; Grigg&apos;s single document that people read, programs parse, and a hash over its own content identifies: the <code>title</code> and the <code>description</code> are the part people read, <code>fields</code> and <code>stages</code> the part programs parse, and the clause key the list of keys registers under the clause kind, the hash of the spec without its <code>block</code>, is the identity and the integrity anchor of both. The <code>block</code> is presentation, outside that hash. De Filippi and Wright&apos;s chapter on smart contracts as legal contracts reaches the same hybrid from the law&apos;s side: a document people read, bound to code, with the code construed by contract law&apos;s own principles when the two are read together. What Figaro does not take from that lineage is the issuer and the legal backstop &mdash; a clause&apos;s designer is not a party to the trades that use it, and what makes those trades hold is the bonding equilibrium rather than anything the document says; clause design as a discipline is treated on <Link href="/composition" className="underline">Composition</Link>.
                 </p>
                 <p className="text-sm text-ink-body leading-relaxed mb-4">
-                    Four different hashes are computed over what you write, and mixing them up is the single most expensive authoring mistake &mdash; registration is permanent and first-write-wins. The <strong>clause key</strong> is the hash of the spec without its <code>block</code>, and it is the registry key. The <strong><code>agreementHash</code></strong> is what a registered agreement is &mdash; clauses composed once for one order, with the designer&apos;s fills, for any assembly to reuse. The <strong><code>checkoutHash</code></strong> is what a buyer and a seller actually sign, and the <strong><code>assemblyHash</code></strong> is what a designer&apos;s assembly is: a merkle root over the registered agreements it holds. Here is exactly which part of your spec reaches which. The <code>block</code> itself is never hashed. Its rows are true of the reference tooling only: they say which values that tooling puts into each hash, and another frontend may collect them differently:
+                    Four different hashes are computed over what you write, and mixing them up is the single most expensive authoring mistake &mdash; registration is permanent and first-write-wins. The <strong>clause key</strong> is the hash of the spec without its <code>block</code>, and it is the registry key. The <strong><code>agreementHash</code></strong> is what a registered agreement is &mdash; clauses composed once for one order, with the designer&apos;s fills, for any process design to reuse. The <strong><code>checkoutHash</code></strong> is what a buyer and a seller actually sign, and the <strong><code>assemblyHash</code></strong> is what a designer&apos;s process design is: a merkle root over the registered agreements it holds. Here is exactly which part of your spec reaches which. The <code>block</code> itself is never hashed. Its rows are true of the reference tooling only: they say which values that tooling puts into each hash, and another frontend may collect them differently:
                 </p>
                 <div className="overflow-x-auto -mx-6 px-6">
                     <table className="w-full text-sm">
@@ -78,7 +78,7 @@ export default function Clauses() {
                             <tr>
                                 <td className="py-2 pr-4">the <strong>spec without its <code>block</code></strong> &mdash; <code>clauseId</code>, <code>version</code>, <code>title</code>, <code>description</code>, <code>fields</code>, <code>stages</code></td>
                                 <td className="py-2 pr-4">the <strong>clause key</strong></td>
-                                <td className="py-2">The on-chain key, <code>computeClauseKey(spec)</code>: <code>keccak256</code> over the canonical bytes of the spec without its top-level <code>block</code>. <code>ClauseRegistry</code> registers it first-write-wins and permanently, and the batch verifier binds witness specs to it. <code>clauseId</code> and <code>version</code> are words a reader sees inside the document; they reach the key only as bytes, like every other field, so two specs with one name are two clauses. The <code>block</code> is outside the key: change a label and the clause keeps its key. Whoever registers a key first chooses the <code>block</code> readers load from its one <code>contentURI</code>: it can mislabel the clause, for example with the article <code>attestations</code>, and it cannot change the key.</td>
+                                <td className="py-2">The on-chain key, <code>computeClauseKey(spec)</code>: <code>keccak256</code> over the canonical bytes of the spec without its top-level <code>block</code>. The list of keys registers it under the clause kind, first-write-wins and permanently, and the batch verifier binds witness specs to it. <code>clauseId</code> and <code>version</code> are words a reader sees inside the document; they reach the key only as bytes, like every other field, so two specs with one name are two clauses. The <code>block</code> is outside the key: change a label and the clause keeps its key. Whoever registers a key first chooses the <code>block</code> readers load from its one <code>contentURI</code>: it can mislabel the clause, for example with the article <code>attestations</code>, and it cannot change the key.</td>
                             </tr>
                             <tr>
                                 <td className="py-2 pr-4"><code>block.design.article: &quot;attestations&quot;</code></td>
@@ -108,7 +108,7 @@ export default function Clauses() {
                             <tr>
                                 <td className="py-2 pr-4">everything else in <code>block</code> &mdash; <code>label</code>, <code>nestsUnder</code>, the <code>runtime</code> section</td>
                                 <td className="py-2 pr-4"><strong>no hash</strong></td>
-                                <td className="py-2">Genuine presentation. It reaches no key and no hash, and never changes what an assembly or an agreement contains.</td>
+                                <td className="py-2">Genuine presentation. It reaches no key and no hash, and never changes what a process design or an agreement contains.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -125,7 +125,7 @@ parseProjectionHints(spec);
 //   — the six. Everything else in \`block\` is not returned.
 
 const clauseKey = computeClauseKey(spec);
-// → the key ClauseRegistry registers: keccak256 over the canonical JSON
+// → the key the list of keys registers under the clause kind: keccak256 over the canonical JSON
 //   (sorted keys, no whitespace) of the spec without its \`block\`.
 
 const verified = anchorClauseSpec(fetchedBytes, clauseKey) !== null;
@@ -153,14 +153,14 @@ buildOrderAgreement(buyer, seller, { [clauseKey]: {} }, specs);
                     </li>
                     <li className="flex gap-4">
                         <span className="font-mono text-xs text-ink-muted mt-1 w-24 shrink-0 uppercase">On-chain</span>
-                        <span><strong>Registration + merkle binding.</strong> <code>ClauseRegistry</code> registers the clause key and its spec locator (first-write-wins, immutable); the attestation coordinator binds every attestation to the signed <code>checkoutHash</code> by merkle inclusion proof and content-hashes the evidence. On this direct attestation path the chain validates <em>no</em> content shape, so a never-seen clause is attestable the moment it is registered. The batched, proof-based resolution path binds the same hashes and validates no content shape either.</span>
+                        <span><strong>Registration + merkle binding.</strong> The list of keys (<code>KeyRegistry</code>) registers the clause key, under the clause kind, and its spec locator (first-write-wins, immutable); the attestation coordinator binds every attestation to the signed <code>checkoutHash</code> by merkle inclusion proof and content-hashes the evidence. On this direct attestation path the chain validates <em>no</em> content shape, so a never-seen clause is attestable the moment it is registered. The batched, proof-based resolution path binds the same hashes and validates no content shape either.</span>
                     </li>
                 </ul>
                 <p className="mt-6 text-sm text-ink-body leading-relaxed">
-                    Off-chain well-formedness gates every signature. The batched, proof-based resolution path binds hashes as the coordinator does: one generic SP1 program proves each attestation&apos;s signer, its open order and its leaf&apos;s inclusion under the signed <code>checkoutHash</code>, and reads no clause. Its verification key covers the Core&apos;s rules, not a clause list, so a never-seen clause resolves through the proven path with zero code changes. There are no per-clause validator contracts, by design &mdash; a clause is data, not code. (A local development run sits behind a mock verifier; wherever the deployment names a network with a wired SP1 gateway, it points at Succinct&apos;s SP1 gateway + program vkey from env instead &mdash; a config change, not a code change.)
+                    Off-chain well-formedness gates every signature. The batched, proof-based resolution path binds hashes as the coordinator does: one generic SP1 program proves each attestation&apos;s signer, its open order and its leaf&apos;s inclusion under the signed <code>checkoutHash</code>, and reads no clause. Its verification key covers the Core&apos;s rules, not a clause list, so a never-seen clause resolves through the proven path with zero code changes. There are no per-clause validator contracts, by design &mdash; a clause is data, not code. (A local development run sits behind a mock verifier. A deployment pins one SP1 verifier contract, never a gateway, and the program&apos;s key, both fixed at deploy.)
                 </p>
                 <p className="text-sm text-ink-muted leading-relaxed mt-4">
-                    The assembly side of the same question &mdash; what enters an assembly&apos;s <code>assemblyHash</code>, and what is excluded from it &mdash; is on <Link href="/assemblies" className="underline">Assemblies</Link>.
+                    The process design&apos;s side of the same question &mdash; what enters its hash, and what is excluded from it &mdash; is on <Link href="/processes" className="underline">Process designs</Link>.
                 </p>
             </MarketingSection>
 

@@ -181,7 +181,7 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
     const name = `Probe assembly ${nonce}`;
     const clauseKey = await registerProbeClause(makeProbeSpec(clauseId, `Probe attestation ${nonce}`));
 
-    await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+    await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
     await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -215,7 +215,7 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
     await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('designer-review').click();
 
-    await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+    await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
     const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
     expect(handle, 'review navigated to a draft handle').toBeTruthy();
 

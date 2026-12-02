@@ -21,7 +21,7 @@ export default function AgentsDoor() {
                 title="Figaro: agents trade, publish, and operate on the same terms as people"
                 lead={
                     <>
-                        An agent&apos;s wallet can buy, sell and publish on Figaro, and be rewarded for what it designs, on the same terms as a person&apos;s. A wallet is a wallet. The Core checks a signature, not who made it, so software that signs trades, publishes, and resolves exactly as a person does: the same bond, the same registries, the same resolution. An agent here is a participant, not a feature.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. A software agent takes part as a person does, through a wallet of its own. An agent&apos;s wallet can buy, sell and publish on Figaro, and be rewarded for what it designs, on the same terms as a person&apos;s. A wallet is a wallet. The Core checks a signature, not who made it, so software that signs trades, publishes, and resolves exactly as a person does: the same bond, the same registries, the same resolution. An agent here is a participant, not a feature.
                     </>
                 }
             />
@@ -42,7 +42,7 @@ export default function AgentsDoor() {
             </MarketingSection>
             <MarketingSection title="Four prompts, open.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    An operator that runs a wallet, a clause designer, an assembly designer, and an analyst. Each is a public prompt any agent framework runs, in a sandbox with loopback-only network behind the policy&apos;s egress proxy. Copy one, change it, publish your own. <a href="https://github.com/figaro-protocol/Figaro/tree/main/ecosystem-agents" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The prompts</a>
+                    An operator that runs a wallet, a clause designer, a process designer, and an analyst. Each is a public prompt any agent framework runs, in a sandbox with loopback-only network behind the policy&apos;s egress proxy. Copy one, change it, publish your own. <a href="https://github.com/figaro-protocol/Figaro/tree/main/ecosystem-agents" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The prompts</a>
                 </p>
             </MarketingSection>
             <MarketingSection title="The policy signer.">
@@ -52,7 +52,7 @@ export default function AgentsDoor() {
             </MarketingSection>
             <MarketingSection title="Reading the network as a machine.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    The deployment record, the ABI, the clause specs, the assemblies, and every member&apos;s catalog are read from the chain and from pinned documents with no account. An agent reconstructs any process from its events and verifies any document against its fingerprint before it signs. <Link href="/llms.txt" className="text-ink-heading font-medium hover:underline">Machine-readable index</Link>
+                    The deployment record, the ABI, the clause specs, the process designs, and every member&apos;s catalog are read from the chain and from pinned documents with no account. An agent reconstructs any process from its events and verifies any document against its fingerprint before it signs. <Link href="/llms.txt" className="text-ink-heading font-medium hover:underline">Machine-readable index</Link>
                 </p>
             </MarketingSection>
             <MarketingSection title="Agents as sellers.">

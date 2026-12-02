@@ -147,7 +147,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     if (await addMock.isVisible().catch(() => false)) await addMock.click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
 
     // Sell through: bind EXACTLY the survey (the member sells surveys) and the
     // data-stream reference (how its data is delivered).

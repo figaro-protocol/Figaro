@@ -53,9 +53,9 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
 
     it("assemblies: the same assembly, its own registry and its own repository directory", () => {
         render(<RegistryCountLink family="assemblies" />);
-        expect(screen.getByTestId("registry-count-assemblies").textContent).toContain("1 assembly is registered");
+        expect(screen.getByTestId("registry-count-assemblies").textContent).toContain("1 process design is registered");
         const body = document.body.textContent ?? "";
-        expect(body).toContain("There is no static roster of assemblies");
+        expect(body).toContain("There is no static roster of process designs");
         expect(body).toContain("Registered");
         expect(body).toContain("the list of keys (process design kind)");
         expect(body).not.toContain("the list of keys (clause kind)");

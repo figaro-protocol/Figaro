@@ -41,7 +41,99 @@ contract HalmosFigaroCore is Test {
         token.approve(address(core), type(uint256).max);
     }
 
+    // ── The symbolic model's premises ─────────────────────────────
+    //
+    // Halmos (0.3.3, `cheatcodes.py`) models two cheatcodes more loosely than
+    // the EVM runs them, and a property that reads balances or asserts a
+    // commit succeeds must state the three facts the model leaves open:
+    //
+    // 1. `vm.addr(key)` is an uninterpreted address, kept distinct from other
+    //    `vm.addr` results only. On the EVM the buyer and the seller are the
+    //    wallets of two keys, never the Core, the token, this harness or the
+    //    third wallet; in the model the solver may make the buyer the third
+    //    wallet, whose balance then moves.
+    // 2. `vm.sign(key, digest)` returns an `s` anywhere in (0, n), n the order
+    //    of secp256k1, and models the malleable twin (v ^ 1, r, n - s) as
+    //    recovering to the same signer. Foundry's `vm.sign`, like every
+    //    signer that follows EIP-2, returns the low form, s <= n / 2. The
+    //    Core recovers through OpenZeppelin's `ECDSA`, which refuses the high
+    //    form with `ECDSAInvalidSignatureS`; `check_aHighSSignatureIsRefused`
+    //    states that refusal.
+    // 3. The `ecrecover` precompile is an uninterpreted function in the model,
+    //    so a low-`s` signature from `vm.sign` may recover to another address
+    //    or to none. On the EVM a signature made with a key recovers that
+    //    key's address. The third run's trace showed `check_reach_aCommitSucceeds`
+    //    failing on exactly these paths (`InvalidBuyerSignature`,
+    //    `InvalidSellerSignature`, `ECDSAInvalidSignature`).
+
+    /// @dev n / 2 for secp256k1: the largest `s` OpenZeppelin's `ECDSA` accepts.
+    uint256 internal constant HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
+    uint256 internal constant SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+
+    // The premises are written without a loop: Halmos unrolls a loop to its
+    // `--loop` bound, 2 by default and in `scripts/test-halmos.sh`, and drops
+    // every path that runs past it, so a loop of four checks here would end
+    // every path before the commit.
+
+    /// @dev Premise 1: the two key wallets are none of the contracts or the
+    ///      third wallet.
+    function _assumeDistinctWallets() internal view {
+        vm.assume(buyer != address(core) && seller != address(core));
+        vm.assume(buyer != address(token) && seller != address(token));
+        vm.assume(buyer != address(this) && seller != address(this));
+        vm.assume(buyer != BYSTANDER && seller != BYSTANDER);
+    }
+
+    /// @dev Premises 2 and 3: `key`'s signature of `c` under the Core's domain,
+    ///      its `v`, `r` and `s` taken from `vm.sign` itself, with `s` in the
+    ///      low half, recovering to `key`'s address. Nothing is decoded from
+    ///      signature bytes.
+    function _signLow(CommitmentTypes.Commitment memory c, uint256 key)
+        internal
+        view
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct());
+        (v, r, s) = vm.sign(key, digest);
+        vm.assume(uint256(s) <= HALF_N);
+        vm.assume(ecrecover(digest, v, r, s) == vm.addr(key));
+    }
+
+    /// @dev Both parties' signatures of `c`, packed `r ‖ s ‖ v`, under the premises.
+    function _signedOnTheEvm(CommitmentTypes.Commitment memory c)
+        internal
+        view
+        returns (bytes memory buyerSig, bytes memory sellerSig)
+    {
+        _assumeDistinctWallets();
+        (uint8 v, bytes32 r, bytes32 s) = _signLow(c, BUYER_KEY);
+        buyerSig = abi.encodePacked(r, s, v);
+        (v, r, s) = _signLow(c, SELLER_KEY);
+        sellerSig = abi.encodePacked(r, s, v);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────
+
+    /// @dev `_commitRoot` under the EVM's premises.
+    function _commitRootOnTheEvm(uint256 payment) internal returns (bytes32 processId) {
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
+        (processId,) = core.commit(c, buyerSig, sellerSig);
+    }
+
+    function _rootOf(uint256 payment) internal view returns (CommitmentTypes.Commitment memory) {
+        return CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller,
+            token: address(token),
+            payment: payment,
+            runningTotal: payment,
+            checkoutHash: keccak256("test"),
+            salt: 1,
+            commitDeadline: block.timestamp + 1 hours
+        });
+    }
 
     function _commitRoot(uint256 payment) internal returns (bytes32 processId) {
         CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
@@ -64,23 +156,109 @@ contract HalmosFigaroCore is Test {
 
     // ── INVARIANT 1: Token Conservation ──────────────────────────
     //
-    // For any payment amount, after commit the sum of all balances
-    // (buyer + seller + contract) equals the initial supply.
+    // For any payment amount, a commit moves tokens only from the two
+    // parties who signed, and only into the Core: what the Core gains is
+    // exactly what the buyer and the seller lose, and a third wallet that
+    // holds tokens and has approved the Core loses nothing. The ERC-20 alone
+    // does not give this: a Core that pulled from the approving third wallet
+    // would conserve the supply and fail here.
+
+    address internal constant BYSTANDER = address(0xB157A4D);
+
+    //
+    // The range is the whole range the parties' funding admits: each holds
+    // INITIAL_BALANCE and bonds twice the payment, so a payment up to
+    // INITIAL_BALANCE / 2 commits; above it the token refuses the pull
+    // (`check_aBondAboveTheBalanceIsRefused`). The commit runs under the
+    // EVM's premises (`_assumeDistinctWallets`, `_signLow`).
 
     function check_tokenConservation_afterCommit(uint256 payment) public {
-        // Bound payment to avoid overflow in 2× multiplication and ensure nonzero
-        vm.assume(payment > 0 && payment <= type(uint128).max / 4);
-        // Ensure both parties can afford their bonds
-        vm.assume(payment * 2 <= INITIAL_BALANCE);
-        vm.assume(payment * 2 <= INITIAL_BALANCE);
+        vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
 
-        uint256 totalBefore = token.balanceOf(buyer) + token.balanceOf(seller) + token.balanceOf(address(core));
+        token.mint(BYSTANDER, INITIAL_BALANCE);
+        vm.prank(BYSTANDER);
+        token.approve(address(core), type(uint256).max);
 
-        _commitRoot(payment);
+        uint256 buyerBefore = token.balanceOf(buyer);
+        uint256 sellerBefore = token.balanceOf(seller);
+        uint256 coreBefore = token.balanceOf(address(core));
+        uint256 bystanderBefore = token.balanceOf(BYSTANDER);
 
-        uint256 totalAfter = token.balanceOf(buyer) + token.balanceOf(seller) + token.balanceOf(address(core));
+        _commitRootOnTheEvm(payment);
 
-        assert(totalBefore == totalAfter);
+        uint256 coreGain = token.balanceOf(address(core)) - coreBefore;
+        uint256 partiesLoss = (buyerBefore - token.balanceOf(buyer)) + (sellerBefore - token.balanceOf(seller));
+        assert(coreGain == partiesLoss);
+        assert(coreGain == payment * 4);
+        assert(token.balanceOf(BYSTANDER) == bystanderBefore);
+    }
+
+    // ── Reachability ─────────────────────────────────────────────
+    //
+    // Halmos counts a path that reverts as no counterexample, so a property
+    // whose commit always reverted would hold vacuously. This check sends the
+    // same commit every property here sends, by a low-level call, and
+    // asserts that it succeeds and leaves the order committed: it fails when
+    // the commit is unreachable.
+    //
+    // On the EVM the commit succeeds at every payment in the range, the top
+    // and 2^126 among them (a concrete run of this function). Under Halmos it
+    // failed on paths where the model's `ecrecover` gave another signer or
+    // none, which premise 3 now rules out. It keeps Halmos's per-function
+    // option `-vv`, so a counterexample prints the trace of the call that
+    // reverted.
+
+    /// @custom:halmos -vv
+    function check_reach_aCommitSucceeds(uint256 payment) public {
+        vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
+
+        (bool ok, bytes memory ret) = address(core).call(abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
+        assert(ok);
+        (, bytes32 orderHash) = abi.decode(ret, (bytes32, bytes32));
+        assert(core.orderStatus(orderHash) == 1);
+    }
+
+    // ── Beyond the premises and the range ────────────────────────
+    //
+    // The high form of a valid signature, (v ^ 1, r, n - s), recovers to the
+    // same signer, and the Core refuses it by OpenZeppelin's own check before
+    // any token moves: `ECDSAInvalidSignatureS` naming the high `s`.
+
+    function check_aHighSSignatureIsRefused(uint256 payment) public {
+        vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
+        _assumeDistinctWallets();
+        (uint8 v, bytes32 r, bytes32 s) = _signLow(c, BUYER_KEY);
+        (uint8 sv, bytes32 sr, bytes32 ss) = _signLow(c, SELLER_KEY);
+        bytes memory sellerSig = abi.encodePacked(sr, ss, sv);
+
+        uint256 highS = SECP256K1_N - uint256(s);
+        bytes memory high = abi.encodePacked(r, bytes32(highS), v ^ 1);
+        uint256 coreBefore = token.balanceOf(address(core));
+
+        (bool ok, bytes memory reason) = address(core).call(abi.encodeCall(core.commit, (c, high, sellerSig)));
+        assert(!ok);
+        assert(
+            keccak256(reason) == keccak256(abi.encodeWithSignature("ECDSAInvalidSignatureS(bytes32)", bytes32(highS)))
+        );
+        assert(token.balanceOf(address(core)) == coreBefore);
+    }
+
+    // A bond above a party's balance is refused by the token, and the commit
+    // with it: a payment above INITIAL_BALANCE / 2 never commits, and the
+    // Core's balance does not move.
+
+    function check_aBondAboveTheBalanceIsRefused(uint256 payment) public {
+        vm.assume(payment > INITIAL_BALANCE / 2 && payment <= type(uint256).max / 4);
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
+        (bytes memory buyerSig, bytes memory sellerSig) = _signedOnTheEvm(c);
+        uint256 coreBefore = token.balanceOf(address(core));
+
+        (bool ok,) = address(core).call(abi.encodeCall(core.commit, (c, buyerSig, sellerSig)));
+        assert(!ok);
+        assert(token.balanceOf(address(core)) == coreBefore);
     }
 
     // ── INVARIANT 2: Contract Solvency ───────────────────────────
@@ -211,8 +389,9 @@ contract HalmosFigaroCore is Test {
     // Only the root buyer can resolve. Any other caller must revert.
     // Uses low-level call instead of vm.expectRevert (Halmos compatibility).
 
-    function check_buyerDominance_revert(uint256 payment) public {
+    function check_buyerDominance_revert(uint256 payment, address caller) public {
         vm.assume(payment > 0 && payment <= type(uint128).max / 4);
+        vm.assume(caller != buyer);
         vm.assume(payment * 2 <= INITIAL_BALANCE);
 
         CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
@@ -235,10 +414,17 @@ contract HalmosFigaroCore is Test {
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
         commitments[0] = c;
 
-        // Seller trying to resolve must revert — use low-level call for Halmos
-        vm.prank(seller);
-        (bool success,) = address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
+        // Any caller but the buyer, the seller included, is refused by the
+        // buyer gate itself — use low-level call for Halmos
+        vm.prank(caller);
+        (bool success, bytes memory reason) =
+            address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
         assert(!success);
+        assert(keccak256(reason) == keccak256(abi.encodeWithSelector(FigaroCore.NotProcessBuyer.selector)));
+        // The control: the buyer's own call on the same list succeeds.
+        vm.prank(buyer);
+        (bool buyerOk,) = address(core).call(abi.encodeCall(core.resolveProcess, (processId, commitments)));
+        assert(buyerOk);
     }
 
     // ── INVARIANT 7: Cumulative Value Monotonic ──────────────────

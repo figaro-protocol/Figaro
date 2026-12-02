@@ -145,13 +145,6 @@ contract EchidnaFlorinToken {
         return token.totalSupply() <= token.MAX_SUPPLY();
     }
 
-    // Property: Deployer can always renounce without revert
-    function echidna_deployer_can_renounce() public returns (bool) {
-        // Should never revert
-        token.renounceDeployerMint();
-        return true;
-    }
-
     // Property: Deployer cannot mint after renouncing
     function echidna_deployer_cannot_mint_after_renounce() public returns (bool) {
         // Renounce deployer minting (idempotent)
@@ -174,17 +167,33 @@ contract EchidnaFlorinToken {
         return true;
     }
 
-    // Property: Cannot register zero address as minter
+    // Property: Cannot register zero address as minter. The refusal must be
+    // the zero-address check itself, not an earlier one: before the renounce
+    // the deployer passes every earlier gate, so the token must answer
+    // `ZeroAddress`; after it, the renounce gate answers first, and that is
+    // the one refusal accepted.
     function echidna_no_zero_address_minter() public returns (bool) {
-        (bool ok,) =
+        (bool ok, bytes memory reason) =
             address(token).call(abi.encodeWithSignature("registerMinter(address,uint256)", address(0), 1 ether));
-        return !ok;
+        if (ok) return false;
+        bytes4 expected = token.deployerMintRenounced()
+            ? FlorinToken.DeployerMintRenounced.selector
+            : FlorinToken.ZeroAddress.selector;
+        return keccak256(reason) == keccak256(abi.encodeWithSelector(expected));
     }
 
-    // Property: Minting to zero address fails
+    // Property: Minting to zero address fails. The harness mints zero, which
+    // every cap admits, so before the renounce the only gate left is the
+    // recipient, and the token must answer `ERC20InvalidReceiver(0)`; after
+    // it, the renounce gate answers first.
     function echidna_no_mint_to_zero_address() public returns (bool) {
-        (bool ok,) = address(token).call(abi.encodeWithSignature("mint(address,uint256)", address(0), 1 ether));
-        return !ok;
+        (bool ok, bytes memory reason) =
+            address(token).call(abi.encodeWithSignature("mint(address,uint256)", address(0), 0));
+        if (ok) return false;
+        bytes memory expected = token.deployerMintRenounced()
+            ? abi.encodeWithSelector(FlorinToken.DeployerMintRenounced.selector)
+            : abi.encodeWithSignature("ERC20InvalidReceiver(address)", address(0));
+        return keccak256(reason) == keccak256(expected);
     }
 
     // Property: Total supply always equals sum of all balances

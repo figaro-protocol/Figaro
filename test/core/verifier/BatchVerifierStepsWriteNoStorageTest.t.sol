@@ -29,7 +29,7 @@ contract VerifierSteps is FigaroBatchVerifier {
 ///         here runs one step, as written, on real inputs under `vm.record`, and
 ///         requires that the verifier's address recorded no storage write. The
 ///         token step's writes land in the token's storage, never the verifier's.
-contract BatchVerifierStepsWriteNoStorageTest is OperationStreamVectorsTest {
+contract BatchVerifierStepsWriteNoStorageTest is OperationStreamVectorsFixture {
     VerifierSteps steps;
     address payer = address(0xB0B);
     address payee = address(0xCAFE);

@@ -17,7 +17,7 @@ forge build --via-ir
 forge test --via-ir
 
 # --- Symbolic / formal / fuzz ---
-./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 32 properties in 6 passes. Prereq: brew install z3 && pipx install halmos
+./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 39 properties in 6 passes. Prereq: brew install z3 && pipx install halmos
 ./scripts/test-echidna.sh     # Echidna property fuzzing.       Prereq: brew install echidna
 ./scripts/test-tla.sh         # TLA+ (70 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
 (cd formal/lean && lake build) # Lean 4 equilibrium proof (see TESTING.md § Lean 4). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned

@@ -1,6 +1,6 @@
 /**
  * The designer landing's reclaim of a registered agreement's stake
- * (`/assemblies/designer`, `RegisteredAgreementsReclaim` → `ReclaimStakeRow`)
+ * (`/processes/designer`, `RegisteredAgreementsReclaim` → `ReclaimStakeRow`)
  * is refused while a verified trade composed from the agreement is open, and
  * allowed once none is.
  *
@@ -71,7 +71,7 @@ vi.mock("@/lib/core/agreementFetch", () => ({
     },
 }));
 
-import { RegisteredAgreementsReclaim } from "@/app/(tools)/assemblies/designer/_components/RegisteredAgreementsReclaim";
+import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 
 const PROCESS = word(0x9a7e);
 const ORDER = word(0x0de1);

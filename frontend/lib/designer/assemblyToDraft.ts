@@ -3,7 +3,7 @@
  * assembly (the assembly pinned on the list of keys under the process design kind beside every agreement's
  * registered agreement, each verified). Powers the "Fork" button: a published
  * assembly is read, this helper turns it into a localStorage draft under a
- * new slug, and the canvas opens at /assemblies/designer/edit?slug=<new-slug>.
+ * new slug, and the canvas opens at /processes/designer/edit?slug=<new-slug>.
  *
  * The assembly carries structure (agreements + the topology parents in each
  * entry's own `follows`) and, per agreement, the registered agreement it binds —

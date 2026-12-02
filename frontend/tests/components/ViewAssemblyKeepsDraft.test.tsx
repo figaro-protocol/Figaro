@@ -1,7 +1,7 @@
 /**
  * ViewAssemblyClient — opening an assembly to read it never touches the
  * designer's drafts. A published assembly opened at
- * /assemblies/designer/view?slug=<slug> renders from the chain, and a local
+ * /processes/designer/view?slug=<slug> renders from the chain, and a local
  * draft opened there for review renders from its named draft; neither writes
  * any autosave of the canvas or any named draft, byte for byte.
  *
@@ -46,16 +46,16 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loa
 vi.mock("@/components/runtime/TopologyCanvas", () => ({
     TopologyCanvas: ({ orders }: { orders: unknown[] }) => <div data-testid="view-canvas" data-orders={orders.length} />,
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 
 PUBLISHED.value = {
     read: { status: "present", value: [{ slug: SLUG, processDesignHash: HASH, contentURI: "ipfs://a", registeredBy: DESIGNER, stakeWithdrawn: false }] },
     refetch: () => undefined,
 };
 
-import { ViewAssemblyClient } from "@/app/(tools)/assemblies/designer/view/ViewAssemblyClient";
+import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import {
     saveAutosave,
     saveNamedDraft,

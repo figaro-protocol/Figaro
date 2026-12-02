@@ -14,7 +14,8 @@ import {
     buildAgreementInclusionProof,
     processDesignHashOf,
 } from "../src/assembly.js";
-import { decodeProvenanceContent, provenanceLeafBytes, verifyInclusionProof } from "../src/agreement.js";
+import { decodeProvenanceContent, provenanceLeafBytes } from "../src/agreement.js";
+import { ozVerify } from "./independentMerkle.js";
 import { bytes32Arb, registeredAgreementArb, assemblyArb } from "./propertyArbs.js";
 
 describe("the composition tree", () => {
@@ -23,7 +24,7 @@ describe("the composition tree", () => {
             const root = processDesignHashOf(assembly);
             assembly.agreements.forEach((_, i) => {
                 const { leaf, proof } = buildAgreementInclusionProof(assembly, i);
-                expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+                expect(ozVerify(root, leaf, proof)).toBe(true);
             });
         }));
     });
@@ -34,7 +35,7 @@ describe("the composition tree", () => {
             const rootB = processDesignHashOf(b);
             fc.pre(rootA !== rootB);
             const { leaf, proof } = buildAgreementInclusionProof(a, 0);
-            expect(verifyInclusionProof(rootB, leaf, proof)).toBe(false);
+            expect(ozVerify(rootB, leaf, proof)).toBe(false);
         }));
     });
 
@@ -51,7 +52,7 @@ describe("the agreement hash", () => {
             const key = agreementHashOf(doc);
             for (const clauseKey of Object.keys(doc.clauses) as `0x${string}`[]) {
                 const { leaf, proof } = buildRegisteredClauseInclusionProof(doc, clauseKey);
-                expect(verifyInclusionProof(key, leaf, proof)).toBe(true);
+                expect(ozVerify(key, leaf, proof)).toBe(true);
             }
         }));
     });
@@ -63,7 +64,7 @@ describe("the agreement hash", () => {
             fc.pre(keyA !== keyB);
             const [first] = Object.keys(a.clauses) as `0x${string}`[];
             const { leaf, proof } = buildRegisteredClauseInclusionProof(a, first);
-            expect(verifyInclusionProof(keyB, leaf, proof)).toBe(false);
+            expect(ozVerify(keyB, leaf, proof)).toBe(false);
         }));
     });
 

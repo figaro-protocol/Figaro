@@ -53,7 +53,8 @@ contract TreasuryWalletStandIn {
 ///         is counted by the real counter under the process design its first
 ///         order names, the period closes, and the real minter pays real
 ///         florins to the process design's designer of record.
-contract RpgfIntegrationTest is Test {
+/// @dev The integration suite's state, setUp and helpers, with no test, so a suite that needs them (KeyWithdrawalRegressionTest) inherits them without running this suite's tests again.
+abstract contract RpgfIntegrationFixture is Test {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     FigaroCore core;
@@ -75,7 +76,8 @@ contract RpgfIntegrationTest is Test {
     bytes32 constant PROVENANCE_LEAF = keccak256("figaro-agreement-provenance");
 
     uint64 constant GENESIS = 1;
-    uint64 constant PERIOD = 182 days;
+    /// @dev Half a year, the period `script/DeployBase.s.sol` deploys.
+    uint64 constant PERIOD = 365 days / 2;
     uint64 constant SEASONING = 90 days;
     uint64 constant STAKED_AT = 1000;
 
@@ -169,6 +171,114 @@ contract RpgfIntegrationTest is Test {
         a[0] = k;
     }
 
+    /// @dev Lists `LONG_DESIGN` under the process design kind with a content
+    ///      address of `uriLength` bytes, seasons it, counts one use of it,
+    ///      closes the period and claims. Returns the gas of the count and of
+    ///      the claim, each measured around the one call. Called externally,
+    ///      so each run starts in a frame of its own with empty memory: the
+    ///      measured calls pay their caller's memory expansion, which would
+    ///      otherwise carry over from the run before.
+    function countAndClaimGas(uint256 uriLength) external returns (uint256 countGas, uint256 claimGas) {
+        // Built in a frame of its own too, so the address's bytes never
+        // enlarge this frame's memory.
+        this.registerLongDesign(uriLength);
+        vm.warp(block.timestamp + SEASONING);
+        (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _settle(LONG_DESIGN, 60);
+
+        uint256 before = gasleft();
+        counter.recordUse(c, AGR, LONG_DESIGN, proof);
+        countGas = before - gasleft();
+        assertEq(counter.tallyOf(LONG_DESIGN, 0), 1, "the use is counted");
+
+        vm.warp(GENESIS + PERIOD);
+        vm.prank(designer);
+        before = gasleft();
+        minter.claim(0, _one(LONG_DESIGN));
+        claimGas = before - gasleft();
+        assertGt(florin.balanceOf(designer), 0, "the claim pays");
+    }
+
+    bytes32 constant LONG_DESIGN = keccak256("a process design listed with a long content address");
+
+    /// @dev Lists `LONG_DESIGN` as `designer`, with a content address of
+    ///      `uriLength` bytes.
+    function registerLongDesign(uint256 uriLength) external {
+        bytes memory uri = new bytes(uriLength);
+        for (uint256 i = 0; i < uriLength; i++) {
+            uri[i] = "a";
+        }
+        vm.prank(designer);
+        designs.register(PROCESS_DESIGN_KIND, LONG_DESIGN, string(uri));
+    }
+
+    // ── The treasury wallet's claim ─────────────────────────────────
+    //
+    // The DAO's treasury wallet may register a process design and hold no
+    // member stake between claims. The claim reads a live member stake on the
+    // claimant in the claim's block only, so the treasury wallet registers a
+    // stake, claims and requests withdrawal in one transaction, and takes the
+    // stake back after the cooldown.
+
+    uint256 constant STAKE = 0.05 ether;
+    uint256 constant COOLDOWN = 28 days;
+    bytes32 constant TREASURY_DESIGN = keccak256("a-process-design-of-the-treasury");
+    address constant TREASURY_OWNER = address(0x7E5);
+    address constant OPERATOR = address(0x0EA0);
+
+    /// @dev A members registry with a stake and a cooldown, read by a fresh
+    ///      counter and minter; the seller and the operator account are
+    ///      members. The treasury wallet registers a process design, it
+    ///      seasons, one resolved process uses it, and the period closes.
+    function _treasuryDesignUsedInAClosedPeriod() internal returns (TreasuryWalletStandIn treasury) {
+        vm.warp(STAKED_AT);
+        members = new MembersRegistry(STAKE, COOLDOWN);
+        vm.deal(seller, STAKE);
+        vm.prank(seller);
+        members.register{value: STAKE}("ipfs://seller");
+        vm.deal(OPERATOR, STAKE);
+        vm.prank(OPERATOR);
+        members.register{value: STAKE}("ipfs://dao-operator");
+        _deployTheRewards();
+
+        treasury = new TreasuryWalletStandIn(TREASURY_OWNER);
+        _execute(
+            treasury,
+            _call(
+                address(designs),
+                0,
+                abi.encodeCall(KeyRegistry.register, (PROCESS_DESIGN_KIND, TREASURY_DESIGN, "ipfs://treasury-design"))
+            )
+        );
+        (address registeredBy,,,) = designs.bindings(PROCESS_DESIGN_KIND, TREASURY_DESIGN);
+        assertEq(registeredBy, address(treasury), "the treasury wallet registered the process design");
+
+        vm.warp(STAKED_AT + SEASONING);
+        _settleAndRecord(TREASURY_DESIGN, 1);
+        vm.warp(GENESIS + PERIOD);
+    }
+
+    function _call(address to, uint256 value, bytes memory data)
+        internal
+        pure
+        returns (TreasuryWalletStandIn.Call[] memory calls)
+    {
+        calls = new TreasuryWalletStandIn.Call[](1);
+        calls[0] = TreasuryWalletStandIn.Call(to, value, data);
+    }
+
+    function _execute(TreasuryWalletStandIn treasury, TreasuryWalletStandIn.Call[] memory calls) internal {
+        vm.prank(TREASURY_OWNER);
+        treasury.execute(calls);
+    }
+
+    function _claimTreasuryDesign() internal view returns (TreasuryWalletStandIn.Call memory) {
+        return TreasuryWalletStandIn.Call(
+            address(minter), 0, abi.encodeCall(RpgfMinter.claim, (uint8(0), _one(TREASURY_DESIGN)))
+        );
+    }
+}
+
+contract RpgfIntegrationTest is RpgfIntegrationFixture {
     // ── The whole path ──────────────────────────────────────────────
 
     function test_aResolvedProcessBecomesAFlorinPayout() public {
@@ -274,46 +384,6 @@ contract RpgfIntegrationTest is Test {
         minter.claim(0, _one(DESIGN));
     }
 
-    /// @dev Lists `LONG_DESIGN` under the process design kind with a content
-    ///      address of `uriLength` bytes, seasons it, counts one use of it,
-    ///      closes the period and claims. Returns the gas of the count and of
-    ///      the claim, each measured around the one call. Called externally,
-    ///      so each run starts in a frame of its own with empty memory: the
-    ///      measured calls pay their caller's memory expansion, which would
-    ///      otherwise carry over from the run before.
-    function countAndClaimGas(uint256 uriLength) external returns (uint256 countGas, uint256 claimGas) {
-        // Built in a frame of its own too, so the address's bytes never
-        // enlarge this frame's memory.
-        this.registerLongDesign(uriLength);
-        vm.warp(block.timestamp + SEASONING);
-        (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _settle(LONG_DESIGN, 60);
-
-        uint256 before = gasleft();
-        counter.recordUse(c, AGR, LONG_DESIGN, proof);
-        countGas = before - gasleft();
-        assertEq(counter.tallyOf(LONG_DESIGN, 0), 1, "the use is counted");
-
-        vm.warp(GENESIS + PERIOD);
-        vm.prank(designer);
-        before = gasleft();
-        minter.claim(0, _one(LONG_DESIGN));
-        claimGas = before - gasleft();
-        assertGt(florin.balanceOf(designer), 0, "the claim pays");
-    }
-
-    bytes32 constant LONG_DESIGN = keccak256("a process design listed with a long content address");
-
-    /// @dev Lists `LONG_DESIGN` as `designer`, with a content address of
-    ///      `uriLength` bytes.
-    function registerLongDesign(uint256 uriLength) external {
-        bytes memory uri = new bytes(uriLength);
-        for (uint256 i = 0; i < uriLength; i++) {
-            uri[i] = "a";
-        }
-        vm.prank(designer);
-        designs.register(PROCESS_DESIGN_KIND, LONG_DESIGN, string(uri));
-    }
-
     /// The length of the content address a registrant lists does not change
     /// the gas of a count or of a claim: the counter and the minter read the
     /// entry's registrant, time and withdrawn flag, never its address. Each
@@ -344,72 +414,6 @@ contract RpgfIntegrationTest is Test {
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(RpgfMinter.NotDesignerOfRecord.selector, DESIGN, stranger));
         minter.claim(0, _one(DESIGN));
-    }
-
-    // ── The treasury wallet's claim ─────────────────────────────────
-    //
-    // The DAO's treasury wallet may register a process design and hold no
-    // member stake between claims. The claim reads a live member stake on the
-    // claimant in the claim's block only, so the treasury wallet registers a
-    // stake, claims and requests withdrawal in one transaction, and takes the
-    // stake back after the cooldown.
-
-    uint256 constant STAKE = 0.05 ether;
-    uint256 constant COOLDOWN = 28 days;
-    bytes32 constant TREASURY_DESIGN = keccak256("a-process-design-of-the-treasury");
-    address constant TREASURY_OWNER = address(0x7E5);
-    address constant OPERATOR = address(0x0EA0);
-
-    /// @dev A members registry with a stake and a cooldown, read by a fresh
-    ///      counter and minter; the seller and the operator account are
-    ///      members. The treasury wallet registers a process design, it
-    ///      seasons, one resolved process uses it, and the period closes.
-    function _treasuryDesignUsedInAClosedPeriod() internal returns (TreasuryWalletStandIn treasury) {
-        vm.warp(STAKED_AT);
-        members = new MembersRegistry(STAKE, COOLDOWN);
-        vm.deal(seller, STAKE);
-        vm.prank(seller);
-        members.register{value: STAKE}("ipfs://seller");
-        vm.deal(OPERATOR, STAKE);
-        vm.prank(OPERATOR);
-        members.register{value: STAKE}("ipfs://dao-operator");
-        _deployTheRewards();
-
-        treasury = new TreasuryWalletStandIn(TREASURY_OWNER);
-        _execute(
-            treasury,
-            _call(
-                address(designs),
-                0,
-                abi.encodeCall(KeyRegistry.register, (PROCESS_DESIGN_KIND, TREASURY_DESIGN, "ipfs://treasury-design"))
-            )
-        );
-        (address registeredBy,,,) = designs.bindings(PROCESS_DESIGN_KIND, TREASURY_DESIGN);
-        assertEq(registeredBy, address(treasury), "the treasury wallet registered the process design");
-
-        vm.warp(STAKED_AT + SEASONING);
-        _settleAndRecord(TREASURY_DESIGN, 1);
-        vm.warp(GENESIS + PERIOD);
-    }
-
-    function _call(address to, uint256 value, bytes memory data)
-        internal
-        pure
-        returns (TreasuryWalletStandIn.Call[] memory calls)
-    {
-        calls = new TreasuryWalletStandIn.Call[](1);
-        calls[0] = TreasuryWalletStandIn.Call(to, value, data);
-    }
-
-    function _execute(TreasuryWalletStandIn treasury, TreasuryWalletStandIn.Call[] memory calls) internal {
-        vm.prank(TREASURY_OWNER);
-        treasury.execute(calls);
-    }
-
-    function _claimTreasuryDesign() internal view returns (TreasuryWalletStandIn.Call memory) {
-        return TreasuryWalletStandIn.Call(
-            address(minter), 0, abi.encodeCall(RpgfMinter.claim, (uint8(0), _one(TREASURY_DESIGN)))
-        );
     }
 
     /// The registrant with no member stake is refused at the claim, and

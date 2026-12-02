@@ -80,7 +80,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         const deliverySlug = await ensureDeliveryAssembly(page);
         const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
         if (!(await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/assemblies?e2e=devnet');
+            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();

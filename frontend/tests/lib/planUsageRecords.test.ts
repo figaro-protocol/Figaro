@@ -16,7 +16,10 @@ import {
     type Agreement,
     type Commitment,
     type UsageClaimContext,
+    USAGE_COUNTER_ABI,
 } from "@figaro-protocol/sdk";
+import { simulateWrite } from "@/lib/shared/contractWrite";
+import { revertOf } from "../support/contractRevert";
 import type { UsageWrite } from "@/lib/rewards/useUsageRecorder";
 import { planUsageRecords, type UsagePlanEntry } from "@/lib/semantic/planUsageRecords";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
@@ -169,18 +172,40 @@ describe("createCapabilityExecutors — resolve with usage writes", () => {
         expect(sent).toHaveLength(0);
     });
 
-    it("never sends a write whose simulation reverts, and says a seller not yet seasoned is deferred", async () => {
-        const { deps: d, sent } = deps({
-            simulateUsage: vi.fn(async (write: UsageWrite) => {
-                if (write.order.seller === SELLER_B) throw new Error("SellerNotSeasoned");
-            }),
-        });
+    /** The usage write simulated through the app's own write sequence, the
+     *  counter answering seller B with `errorName`, decoded from its ABI as
+     *  viem raises it: the error then carries the app's translated text. */
+    const simulatingRevert = (errorName: string, args: readonly unknown[]) => vi.fn(async (write: UsageWrite) => {
+        if (write.order.seller !== SELLER_B) return;
+        await simulateWrite(
+            { simulateContract: async () => { throw revertOf(USAGE_COUNTER_ABI, errorName, args); } },
+            { address: "0x00000000000000000000000000000000000c0c01", abi: USAGE_COUNTER_ABI, functionName: "recordUse", args: [], account: BUYER },
+        );
+    });
+
+    it.each([
+        ["SellerNotSeasoned", [SELLER_B]],
+        ["ProcessDesignNotSeasoned", [ZERO_BYTES32]],
+        ["SellerNotStaked", [SELLER_B]],
+    ] as const)("never sends a write whose simulation reverts %s, and says the seller is deferred", async (errorName, args) => {
+        const { deps: d, sent } = deps({ simulateUsage: simulatingRevert(errorName, args) });
         const errors = vi.spyOn(console, "error").mockImplementation(() => {});
         await createCapabilityExecutors(d).executorCallbacks.resolveProcess(PROCESS);
         expect(sent).toEqual([SELLER_A]);
         const logged = errors.mock.calls.map((c) => String(c[0])).join("\n");
         expect(logged).toMatch(/seller 0x0000000000000000000000000000000000005e12 on order order-2: deferred, not yet countable/);
         expect(logged).toMatch(/recorded 1\/2 planned \(1 skipped after a reverted simulation\)/);
+        errors.mockRestore();
+    });
+
+    it("says a seller the counter refuses for good, AlreadyCounted, was reverted, never deferred", async () => {
+        const { deps: d, sent } = deps({ simulateUsage: simulatingRevert("AlreadyCounted", []) });
+        const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+        await createCapabilityExecutors(d).executorCallbacks.resolveProcess(PROCESS);
+        expect(sent).toEqual([SELLER_A]);
+        const logged = errors.mock.calls.map((c) => String(c[0])).join("\n");
+        expect(logged).toMatch(/seller 0x0000000000000000000000000000000000005e12 on order order-2: simulation reverted, not sent/);
+        expect(logged).not.toMatch(/deferred/);
         errors.mockRestore();
     });
 

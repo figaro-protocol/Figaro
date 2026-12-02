@@ -8,7 +8,7 @@
  * uses, so the number a visitor sees here is the number they land on there.
  *
  * The scaffolding paragraphs were hand-maintained twice (`/clauses` and
- * `/assemblies`, character-identical and already drifting on where the "for
+ * `/processes`, character-identical and already drifting on where the "for
  * agents" note pointed); they live here now, keyed by `family`. Whatever is
  * genuinely family-specific — what a clause's article declaration sorts by,
  * what an assembly row is keyed by — stays on the page.
@@ -31,7 +31,7 @@ import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";
 const NOUN: Record<RegistryFamily, [string, string]> = {
     clauses: ["clause", "clauses"],
     agreements: ["agreement", "agreements"],
-    assemblies: ["assembly", "assemblies"],
+    assemblies: ["process design", "process designs"],
     members: ["member", "members"],
 };
 

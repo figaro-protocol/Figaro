@@ -15,7 +15,7 @@ never a variant of success.
 
 **No test skips.** A test whose prerequisite is missing fails and names it. The
 Foundry fork suites fail without `MAINNET_RPC_URL` or `SEPOLIA_RPC_URL`
-(§ Foundry); the SDK's five chain files are left out of `npm test` and run
+(§ Foundry); the SDK's six chain files are left out of `npm test` and run
 under `npm run test:chain`, failing without their Anvil or relay binary
 (§ "Rust — the proof apparatus"); the `devnet-relay` Playwright project fails
 without the relay binary (§ Playwright).
@@ -49,7 +49,8 @@ not by this paragraph. Current: `FigaroCoreTest`, `FigaroCore_RevertBranch`,
 `FigaroCore_EventEmission`, `AttestationCoordinatorTest`, `KeyRegistryTest`,
 `MembersRegistryTest`, `GasCeilingTest`,
 `WitnessSwapAndCommitCoordinatorTest`, `WitnessSwapAndCommitCoordinatorForkTest`,
-`FigaroBatchVerifierTest`, `UsageCounterTest`, `RpgfMinterTest`, `RpgfIntegrationTest`,
+`FigaroBatchVerifierTest`, `UsageCounterTest`, `RpgfMinterTest`, `RpgfMinterPeriodBoundTest`,
+`RpgfIntegrationTest`,
 `TreasuryProcurementTest`, `ReentrancyAdversarialTest`,
 `Eip712ParityTest`, `MerkleParityTest`, `KernelTransitionVectorsTest`,
 `AttestationVectorsTest`, `KernelDifferentialFuzzTest`, `CoreBatchEquivalenceTest`,
@@ -88,7 +89,13 @@ the batch path's per-use gates, each a skip (`test_batch_aFirstUseAttributes`,
 `test_batch_unseasonedSellerIsSkipped`,
 `test_batch_unseasonedProcessDesignIsSkipped_butAttributed`,
 `test_batch_anUnstakedSellerIsSkipped`, `test_batch_aRepeatIsSkipped`,
-`test_batch_aLaterPeriodAddsNothingForAnEarlierPeriodsProcess`).
+`test_batch_aLaterPeriodAddsNothingForAnEarlierPeriodsProcess`); and a process design
+whose stake was withdrawn counting nothing more, on the direct path and in a batch
+(`test_aWithdrawnProcessDesignCountsNothingMore`,
+`test_batch_aWithdrawnProcessDesignIsSkipped_butAttributed`). Its registry double,
+`test/helpers/MockProcessDesignStake.sol`, answers a withdrawn key as `KeyRegistry.standing`
+does: registered, with `depositWithdrawn` true. The suite's period is the deploy's,
+`365 days / 2`.
 `RpgfMinterTest` exercises the minter against a counter stub: the share of a finalized
 period's allocation (`test_paysEachProcessDesignItsShareOfTheRelease`,
 `test_aSoleDesignerTakesTheWholeRelease`, `testFuzz_twoSharesSumToTheAllocationLessRounding`,
@@ -98,15 +105,29 @@ reserve left (the release tests `VERIFICATION_MAP.md` E-28 lists), finalization 
 reward, the designer-side membership gate (a non-member refused with `NotLiveMember`,
 quoted zero by `claimable`, able to claim again once registered again), the designer of record
 from the list of keys under the process design kind alone (`test_revertsWhenNotDesignerOfRecord`), once per process
-design per period, and the allocation backstop. `RpgfIntegrationTest` proves the two
+design per period, and the allocation backstop. It also holds every field of `Claimed` and
+`PeriodFinalized` (`test_finalizeAndClaimEmitEveryField`), a finalized period read back as
+written (`test_aFinalizedPeriodReadsBackWhatWasWritten`), an open period refused before the
+list or the claimant is read (`test_anOpenPeriodIsRefusedBeforeTheListOrTheClaimant`), and
+a period with no use quoting zero for any list (`test_aPeriodWithNoUseQuotesZeroForAnyList`).
+`RpgfIntegrationTest` proves the two
 compose with NO stubs: a real bonded process resolves, its use is counted against the
 real counter, the period closes, and the real minter mints real florins
 (`test_aResolvedProcessBecomesAFlorinPayout`), an unseasoned process design earning
 nothing (`test_anUnseasonedProcessDesignEarnsNothing`) and a later period releasing
 from the whole reserve an empty period left (`test_aLaterPeriodReleasesFromTheWholeReserveLeft`).
 
+Three suites take another suite's state, `setUp` and helpers without running its
+tests again. Each such parent is split into an abstract fixture and its test contract,
+and the child inherits the fixture alone: `BatchGasCeilingTest` inherits
+`FigaroBatchVerifierFixture`, `BatchVerifierStepsWriteNoStorageTest` inherits
+`OperationStreamVectorsFixture`, and `KeyWithdrawalRegressionTest` inherits
+`RpgfIntegrationFixture`, each in its parent's file.
+
 `WeirdTokenTest` hands `FigaroCore` the ERC-20 shapes beyond fee-on-transfer —
-no return value, six decimals, an issuer blocklist, a rebase — and
+no return value, six decimals, an issuer blocklist, a rebase (at a multiplier other
+than 1 the token rounds a transfer down, and the commit is refused as fee-on-transfer:
+`test_rebasingToken_aCommitAtARebasedRateIsRefused`) — and
 `FigaroBatchVerifierTest` the no-return and blocklist shapes on the batch
 path (`DESIGN_DECISIONS.md` #9 owns what each shape means). `DeployWiringTest`
 runs every deploy script as it would broadcast (devnet, mainnet, Sepolia, the Sepolia pair, the swap
@@ -132,8 +153,17 @@ since the state is written before the transfer; moving that write after the
 transfer fails them.
 
 `FigaroBatchVerifierTest` covers the batch verifier: the happy path
-with value legs, a clause key nobody registered attested through a batch
-(`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch`), public
+with value legs, a clause key nobody registered attested through a batch that
+also carries a use, with the real list of keys wired to the counter: only the
+counter reads it, nothing writes it, and the clause key stays unlisted
+(`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch`); every
+field of `BatchOperations` and `BatchSettled` in a batch of period 1
+(`test_settleBatch_summaryEventsCarryEveryField`); a batch landing after the last
+period, with no use and with a use the counter refuses as `AccrualClosed`
+(`test_settleBatch_stillSettlesAfterAccrualCloses`); a batch proven for a passed
+period skipped with the reason `PeriodMismatch(1, 0)`; a process design withdrawn
+from the real list of keys skipped on the batch path
+(`test_settleBatch_aWithdrawnProcessDesignIsSkippedOnTheRealRegistry`); public
 values of any length but 288 bytes refused
 (`test_settleBatch_revertsOnPublicValuesOfAnotherLength`), state-root
 continuity, calldata-tamper reverts, and constructor guards; and the resolve authorized by the buyer's
@@ -152,8 +182,16 @@ validation of 4,000,000 gas, in the account's own frame and through
 lands carries the attestation. `OperationStreamVectorsTest` lands each
 harvested stream, the wallet-code resolves and the wallet-code attestations
 of both roles included, expecting each attestation's `Attestation` before the
-Core's events, and `BatchGasCeilingTest`
-measures the wallet-code check (`test_Gas_settleStreamWalletCodeCheck`) and the wallet-code attestation entry (`test_Gas_settleStreamWalletCodeAttestation`).
+Core's events. It refuses, deterministically and each by its own length check, every
+kind of entry cut short or counting more than it holds, a wallet-code resolve listing
+no order, an attestation under a third role
+(`test_eachCutEntryIsRefusedByItsOwnLengthCheck`,
+`test_aWalletCodeResolveListingNoOrderIsRefused_theSameEntryWithOneLands`), and a last
+usage claim whose flag is beyond the two (`test_aUsageClaimWithAnUnknownFlagIsRefused`).
+Its generator lists one to three orders in every resolve, as the proof program
+requires. `BatchGasCeilingTest`
+measures the wallet-code check (`test_Gas_settleStreamWalletCodeCheck`) and the wallet-code attestation entry (`test_Gas_settleStreamWalletCodeAttestation`), and a use's marginal
+cost only over uses it reads back as counted (`test_Gas_settleUseMarginal`).
 `BatchVerifierStepsWriteNoStorageTest` holds the premise under which
 `certora/BatchVerifierStateRoot.spec` summarizes two steps of `settleBatch`:
 through a test-only subcontract, `VerifierSteps`, it runs the operation
@@ -204,15 +242,31 @@ drives the deployed Sepolia SwapRouter02 (`deployments/11155111.json`
 built the documented way (the SDK's `SWAP_ROUTER_02_ABI` shape), proving the
 allowance-pull composition end to end.
 
-## Halmos (`test/`) — 5 harness files, 32 properties
+## Halmos (`test/`) — 5 harness files, 39 properties
+
+Each harness carries one `check_reach_*` property: it sends, by a low-level call, the
+commit, withdrawal, count or release its other properties rely on, and asserts that the
+call succeeds and changes the state. Halmos counts a reverting path as no
+counterexample, so without it a property whose every path reverted would hold
+vacuously. The reachability checks, the rewritten Core conservation and buyer-dominance
+properties, and the rewritten `HalmosUsageCounter` routes compile. Only the Core
+harness has run under Halmos, in the Halmos job of pull request 407, three times:
+first two counterexamples, neither reproduced by a concrete run of its payment; then,
+with its premises stated in a loop, four errors, every path cut at Halmos's loop bound
+of 2 before the commit; then 8 of 9 passed, and `check_reach_aCommitSucceeds` failed on
+4 paths whose payment commits in a concrete run (`VERIFICATION_MAP.md` § 9 says what
+is known of each). A harness states such premises without a loop. The wrapper runs
+every pass whatever an earlier pass found, and exits non-zero at the end naming each
+pass that failed; in those three jobs it stopped at the first failing pass, so the
+other harnesses have not run.
 
 | Harness | Properties | Key invariants |
 |---|---|---|
-| `HalmosFigaroCore.t.sol` | 7 | Token conservation, bond amounts, resolution payouts, status transitions, buyer dominance, monotonicity |
-| `HalmosMembersRegistry.t.sol` | 8 | The stake mechanics the designer-reward Sybil bound assumes: solvency, no stake recycling, de-surfacing at request, `liveSince` the stake's own start, the counter reads that gate |
-| `HalmosUsageCounter.t.sol` | 9 | The accrual arithmetic above the stake gate: direct-path monotonicity, `check_eachSellerOfAProcessIsOneCount`, `check_aUseCountsTheSameOnEitherRoute`, `check_thePeriodTotalIsTheSumOfTheTallies`, the open period by arithmetic, a wrong period rejected, isolation across process designs, `check_anAttributionIsWrittenOnceAndNeverChanges`, `check_seasoningReadAtTheCount`. Each one's statement: `VERIFICATION_MAP.md` § "9) Halmos symbolic testing — current posture". |
-| `HalmosRpgfMinter.t.sol` | 1 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally |
-| `HalmosKeyRegistry.t.sol` | 7 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, and cross-kind isolation over symbolic kinds. The mutation check (4/4 counterexamples) was made on the three sources this one replaced, not yet on this one. |
+| `HalmosFigaroCore.t.sol` | 10 | Token conservation as a property of the Core (its gain is exactly the parties' loss, and a funded third wallet that approved it loses nothing), bond amounts, resolution payouts, status transitions, buyer dominance (any caller but the buyer refused with `NotProcessBuyer`, the buyer's call accepted), monotonicity, `check_reach_aCommitSucceeds`, and two bounds: a high-`s` signature refused with `ECDSAInvalidSignatureS` (`check_aHighSSignatureIsRefused`), a bond above the balance refused (`check_aBondAboveTheBalanceIsRefused`). The commits run under two premises Halmos leaves open and the EVM gives: the parties are key wallets distinct from the contracts and the third wallet, and signatures are low-`s` |
+| `HalmosMembersRegistry.t.sol` | 9 | The stake mechanics the designer-reward Sybil bound assumes: solvency, no stake recycling, de-surfacing at request, `liveSince` the stake's own start, the counter reads that gate, and `check_reach_aWithdrawalSucceedsOnceItsCooldownElapses` |
+| `HalmosUsageCounter.t.sol` | 10 | The accrual arithmetic above the stake gate: direct-path monotonicity, `check_eachSellerOfAProcessIsOneCount`, `check_aUseCountsTheSameOnEitherRoute`, `check_thePeriodTotalIsTheSumOfTheTallies`, the open period by arithmetic, a wrong period rejected, isolation across process designs, `check_anAttributionIsWrittenOnceAndNeverChanges`, `check_seasoningReadAtTheCount`, and `check_reach_aUseCountsOnEitherRoute`. The direct route is `recordUse` itself, over a one-leaf provenance tree and a Core stand-in that reports every order resolved. Each one's statement: `VERIFICATION_MAP.md` § "9) Halmos symbolic testing — current posture". |
+| `HalmosRpgfMinter.t.sol` | 2 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally; `check_reach_aPeriodWithUseReleasesTheRule` |
+| `HalmosKeyRegistry.t.sol` | 8 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, cross-kind isolation over symbolic kinds, and `check_reach_aRegistrationAndItsWithdrawalSucceed`. The mutation check (4/4 counterexamples) was made on the three sources this one replaced, not yet on this one. |
 
 Run with `scripts/test-halmos.sh` (eight passes). **Halmos does not model
 `expectRevert`** — assert on a low-level call's own success flag instead. It
@@ -252,8 +306,11 @@ Companion: `certora/token-ops.inventory` — declarative inventory of every ERC2
 
 | Harness | Properties | Path |
 |---|---|---|
-| `EchidnaFuzzer` | 7 | `src/echidna/EchidnaFuzzer.sol` — `FigaroCore`: solvency, active-count consistency, cumulative accounting, state monotonicity, token conservation, buyer dominance, atomic resolution |
-| `EchidnaFlorinToken` | 8 | `src/echidna/EchidnaFlorinToken.sol` — FlorinToken: MAX_SUPPLY never exceeded, deployer can renounce, no deployer mint after renounce, minter cap enforced, no zero-address minter, no mint to zero address, total supply = sum of balances, transfer preserves supply |
+| `EchidnaFuzzer` | 8 | `src/echidna/EchidnaFuzzer.sol` — `FigaroCore`: solvency, active-count consistency, cumulative accounting, state monotonicity, token conservation (the Core holds exactly the bonds of the orders it accepted and has not paid out, against a ghost the actions keep), buyer dominance, atomic resolution, and every call the Core must accept landing (`echidna_valid_calls_land`: a commit both parties can bond, or the buyer's resolve of every open order, never reverts) |
+| `EchidnaFlorinToken` | 7 | `src/echidna/EchidnaFlorinToken.sol` — FlorinToken: MAX_SUPPLY never exceeded, no deployer mint after renounce, minter cap enforced, no zero-address minter and no mint to zero address (each refused by its own check, by its exact error), total supply = sum of balances, transfer preserves supply |
+
+The changed properties compile and pass `test/echidna/EchidnaHarnessesLiveTest.t.sol`;
+they have not run under Echidna or Medusa.
 
 `src/echidna/EchidnaToken.sol` is not a harness — it is the minimal ERC-20 the `FigaroCore`
 harness fuzzes against (`EchidnaFuzzer.sol` imports it); it declares no `echidna_` properties.
@@ -471,7 +528,7 @@ batch's buyer signature, which on the host recovers the same buyer
 and `figaro-sequencer` (mempool runs the mirror's own witness gate at the
 door, admitting an attestation whose leaf opens and refusing a `clauseDataHash`
 the agreement never committed
-(`mempool_rejects_a_clause_data_hash_the_agreement_never_committed`); a body in
+(`mempool_attest_with_another_clause_data_hash_does_not_take_the_slot`); a body in
 a retired witness shape is refused at the door and logged by its status alone
 (`an_attestation_in_another_witness_shape_is_refused_without_logging_its_values`); a dedup slot belongs to the submission that will be accepted — a
 stranger's resolve, the buyer's signature over another order list or another
@@ -546,12 +603,32 @@ the buyer's signed resolve pays out through it, and the verifier's
 `OrderCommitted` and `OrderResolved` events name the order. A further case
 points `proveAndSettle` at a contract that is no batch verifier: the relay
 refuses to start, the call rejects with the relay's own output, and no batch
-lands. It is one of the SDK's five chain files (`sdk/vitest.chain.config.ts`
+lands. It is one of the SDK's six chain files (`sdk/vitest.chain.config.ts`
 `CHAIN_TEST_FILES`), which `npm test` leaves out and `npm run test:chain`
 runs; with no Anvil reachable or no relay binary built, the file fails at
 collection naming what is missing, and never skips (`sdk/tests/batchHarness.ts`).
-`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the five
-files, one `npm run test:chain` process per file.
+`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the six
+files, one `npm run test:chain` process per file. The same test, after the
+batches land, reads the verifier's real events back through the SDK's readers
+(`fetchCoreEvents`, `fetchProcessesResolved`, `fetchRunningTotal`,
+`fetchAttestationRecords`), so a reader that decodes a shape the verifier
+does not emit fails there.
+
+`sdk/tests/direct-readers-e2e.test.ts` does the same for the direct path and
+the designer rewards, with no relay. On the Anvil at `ANVIL_URL` it deploys
+the Core, the coordinator, the list of keys, the members registry, the
+counter, the florin and the minter from out/, and runs one process of two
+orders. It holds the signer gate's bond figure to what `FigaroCore.commit`
+pulls on the second order, where the payment (200) and the running total
+(500) differ; it reads the Core's, the coordinator's and the registries'
+logs through `fetchCoreEvents`, `fetchRunningTotal`, `fetchProcessesResolved`,
+`fetchAttestationRecords` and `fetchDiscoveryEvents`; it counts both sellers
+and reads `UsageRecorded` and `ProcessAttributed` through `fetchUsageRecords`,
+`fetchProcessAttributions` and `computeUsageAccruals`; then it moves the
+clock past the period, finalizes it and claims, and holds `PeriodFinalized`
+read through `fetchPeriodFinalizations` to the SDK's mirror of the release
+rule (`finalizeRpgfPeriods`) and `Claimed` to the whole allocation. Every
+expected figure is worked by hand in the file.
 
 `sdk/tests/batch-revoke-e2e.test.ts` drives the relay's deterministic-revert
 arm on the same harness (`sdk/tests/batchHarness.ts`, which both files share):
@@ -642,6 +719,17 @@ that empties a fixture fails before the push rather than in Frontend CI.
   catalog pipeline, IPFS service, geocode, and the rest —
   the directory listing is the census, never this prose.
 
+The shared setup (`frontend/tests/setup.ts`) stands in for `wagmi` in every file
+that does not stand in for it itself. Its `useAccount` answers as wagmi does with
+no wallet connected: no address, `isConnected: false`. A test that means a
+connected wallet says so with `connectUnitWallet(address)`
+(`frontend/tests/support/unitWallet.ts`), and the setup disconnects it after each
+test (`frontend/tests/lib/unitWalletState.test.tsx`). The setup also approves the
+signing modal for every test, in a `beforeEach` that imports the module only
+then, so a file's stand-in for the public client reaches the chain's clock
+the commitment's deadline is read from; a test of the modal sets its own mode
+in its own `beforeEach`.
+
 **The paper PDFs** (`frontend/scripts/build-paper-pdfs.mjs`, FRONTEND.md §
 "Static export") have two checks. `frontend/tests/lib/paperLatex.test.tsx` (lib tier)
 renders the real `PaperLayout` and `Math` to static markup and asserts the
@@ -697,15 +785,20 @@ agreements, each `agreementHash` with its key bytes, the agreement bytes and
 leaves, the process design's terms leaf, the process design's root, every agreement's
 membership proof, and the provenance bytes and leaf for each agreement's two keys
 into `test/fixtures/assembly-vectors.json` (`HARVEST_ASSEMBLY_VECTORS=1`
-regenerates); it also asserts a membership proof does not verify under
-another process design's root. No contract and no guest proves a membership
-(`DESIGN_DECISIONS.md` § 24, § 47), so the root and the membership proofs are the
-SDK's alone; `test/core/attestation/MerkleParityTest.t.sol`
+regenerates). No contract and no guest proves a membership
+(`DESIGN_DECISIONS.md` § 24, § 47), so for the root and the membership proofs the
+frozen file is a regression lock on the SDK's output; the test rebuilds every
+frozen value from its bytes with `sdk/tests/independentMerkle.ts`, a few lines
+over `@noble/hashes` that restate OpenZeppelin's pair order and the leaf shapes
+and share no code with the SDK, and `sdk/tests/assembly.test.ts` holds
+`processDesignHashOf` to a root that file builds from literal bytes; `test/core/attestation/MerkleParityTest.t.sol`
 (`test_everyAgreementHashIsTheRootOverItsClauseLeaves`) and
 `prover/lib/tests/merkle_parity.rs`
 (`every_agreement_hash_is_the_root_over_its_clause_leaves`,
-`every_agreement_s_provenance_leaf_is_the_guest_s_reproduction`) rebuild each
-agreement's root and its provenance leaf from the same fixture. The fixture's
+`every_agreement_s_provenance_bytes_are_the_guest_s_reproduction`) rebuild each
+agreement's root and, in Rust through the guest's own gate
+(`validate_attestation_witness`), open each clause leaf under it; the guest
+reproduces each provenance leaf's bytes from the same fixture. The fixture's
 properties are held by `sdk/tests/assemblyInclusion.property.test.ts`; its row in
 `VERIFICATION_MAP.md` § "11) SDK test coverage" states them.
 
@@ -761,7 +854,11 @@ engine — every character position of the datetime format, every hex width,
 every shape the regex screen reads, every construct on which regex
 libraries part and every edge of the portable pattern core, every bound a
 spec declares, the specs that parse and the ones that do not — and states the
-verdict or the bytes beside each case. The vectors hold each rule of the
+verdict or the bytes beside each case. Those verdicts and bytes are a
+regression lock, taken from the engine's own output, and the file's header
+says so; two cases in it build the encoded bytes with viem's
+`encodeAbiParameters` from ABI types written by hand from `docs/CLAUSES.md`
+§ "The type mapping", one per row of the table. The vectors hold each rule of the
 disposition, of `formatFromField`, of
 the private set's blinding field (a set that declares a private field declares
 exactly one, of one shape, at its top level, and never mixes public and private
@@ -1247,14 +1344,18 @@ Per workflow, what it runs and when:
   main and dispatch — installs the SP1
   toolchain the way `sequencer-release` does, builds the sequencer, runs
   Clippy and `cargo test` on `figaro-sequencer` and `figaro-prove-test`, then
-  starts an Anvil and runs the SDK's five chain files (`integration`,
-  `batch-e2e`, `batch-revoke-e2e`, `batch-accrual-skip-e2e`,
-  `batch-traces-e2e`), each through `npm run test:chain`; a missing chain or
-  binary fails a file, never skips it.
+  starts an Anvil and runs the SDK's six chain files (`integration`,
+  `direct-readers-e2e`, `batch-e2e`, `batch-revoke-e2e`,
+  `batch-accrual-skip-e2e`, `batch-traces-e2e`), each through
+  `npm run test:chain`; a missing chain or binary fails a file, never skips
+  it. Its pull-request trigger names the same paths as its push trigger, the
+  SDK's source and tests among them, so a change the chain files read is
+  tested on a chain before it merges.
 - **`sdk-ci`** — push/PR, path-filtered (re-triggers on
-  `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**` and
+  `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**`,
   `docs/DATA_LAYER.md`, whose event-field table `sdk/tests/abiParity.test.ts`
-  reads, too): tsc type-check, the test-file lint,
+  reads, and the data the tests read: `clauses/**`, `agreements/**`,
+  `assemblies/**` and `test/fixtures/**`): tsc type-check, the test-file lint,
   `npm test`, build, and the typedoc freshness gate — the committed API reference
   (`frontend/public/sdk-api`) must equal what typedoc emits from source. A second job runs the agent runtime's `node --test` suite
   (`ecosystem-agents/runtime/tests/`) against the SDK's build, on every push

@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * NewAssemblyClient — thin wrapper that maps /assemblies/designer/new query
+ * NewAssemblyClient — thin wrapper that maps /processes/designer/new query
  * params onto the shared <DesignerCanvas>. All canvas state, autosave,
  * drawer, and prose-sheet logic lives in DesignerCanvas.
  *
  * Query params:
  *   - ?draft=<slug>  — open a named draft; the URL becomes
- *                      /assemblies/designer/edit?slug=<slug>, the route
+ *                      /processes/designer/edit?slug=<slug>, the route
  *                      whose reload resumes that draft's autosave.
  *   - ?fresh=1       — clear the new design's autosave and start blank.
  *   - (none)         — resume the new design's autosave if present.
@@ -35,9 +35,9 @@ export function NewAssemblyClient() {
     // doesn't re-trigger the seed and clobber in-progress work.
     useEffect(() => {
         if (draftParam) {
-            router.replace(`/assemblies/designer/edit?slug=${encodeURIComponent(draftParam)}`, { scroll: false });
+            router.replace(`/processes/designer/edit?slug=${encodeURIComponent(draftParam)}`, { scroll: false });
         } else if (freshParam) {
-            router.replace("/assemblies/designer/new", { scroll: false });
+            router.replace("/processes/designer/new", { scroll: false });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

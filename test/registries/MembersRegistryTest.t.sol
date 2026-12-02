@@ -23,7 +23,7 @@ contract MembersRegistryTest is Test {
 
     function test_01_register_emits_event() public {
         vm.prank(alice);
-        vm.expectEmit(true, false, false, true);
+        vm.expectEmit(true, false, false, true, address(reg));
         emit MembersRegistry.MemberRegistered(alice, "ipfs://alice-profile");
         reg.register{value: REG_DEPOSIT}("ipfs://alice-profile");
     }
@@ -138,7 +138,7 @@ contract MembersRegistryTest is Test {
         reg.register{value: REG_DEPOSIT}("ipfs://v1");
 
         vm.prank(alice);
-        vm.expectEmit(true, false, false, true);
+        vm.expectEmit(true, false, false, true, address(reg));
         emit MembersRegistry.MemberProfileUpdated(alice, "ipfs://v2");
         reg.updateProfile("ipfs://v2");
     }
@@ -162,17 +162,29 @@ contract MembersRegistryTest is Test {
         reg.updateProfile("ipfs://malicious");
     }
 
-    function test_updateProfile_does_not_change_deposit() public {
+    /// A member that has asked for its stake back holds no live stake, so it
+    /// can no longer publish a profile: the update is refused from the request
+    /// on, while its stake is still pending, and accepted again only once it
+    /// registers again.
+    function test_updateProfile_isRefusedAfterRequestWithdrawal() public {
         vm.prank(alice);
         reg.register{value: REG_DEPOSIT}("ipfs://v1");
-
-        uint256 contractBalBefore = address(reg).balance;
-
-        // updateProfile is non-payable; the deposit is untouched.
         vm.prank(alice);
         reg.updateProfile("ipfs://v2");
 
-        assertEq(address(reg).balance, contractBalBefore);
+        vm.prank(alice);
+        reg.requestWithdrawal();
+        assertEq(reg.pendingDeposit(alice), REG_DEPOSIT, "the stake is still pending");
+        vm.prank(alice);
+        vm.expectRevert(MembersRegistry.NotRegistered.selector);
+        reg.updateProfile("ipfs://v3");
+
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://v4");
+        vm.prank(alice);
+        vm.expectEmit(true, false, false, true, address(reg));
+        emit MembersRegistry.MemberProfileUpdated(alice, "ipfs://v5");
+        reg.updateProfile("ipfs://v5");
     }
 
     // ── Multi-member isolation ──────────────────────────────────────────
@@ -202,7 +214,7 @@ contract MembersRegistryTest is Test {
         reg.register{value: REG_DEPOSIT}("ipfs://e");
 
         vm.prank(alice);
-        vm.expectEmit(true, false, false, true);
+        vm.expectEmit(true, false, false, true, address(reg));
         emit MembersRegistry.MemberWithdrawalRequested(alice, REG_DEPOSIT, block.timestamp + COOLDOWN);
         reg.requestWithdrawal();
 
@@ -240,7 +252,7 @@ contract MembersRegistryTest is Test {
         vm.warp(reg.releaseAt(alice));
 
         vm.prank(alice);
-        vm.expectEmit(true, false, false, true);
+        vm.expectEmit(true, false, false, true, address(reg));
         emit MembersRegistry.MemberWithdrawn(alice, REG_DEPOSIT);
         reg.withdraw();
 

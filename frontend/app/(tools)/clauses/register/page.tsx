@@ -14,7 +14,7 @@ export const metadata: Metadata = withOg({
 
 /**
  * /clauses/register — the wallet-scoped clause authoring surface, the
- * clause-side mirror of /assemblies/designer (assembly authoring). Two halves:
+ * clause-side mirror of /processes/designer (assembly authoring). Two halves:
  *
  *  1. Register a clause — paste a spec, validate through the generic off-chain
  *     validation surface (`@figaro-protocol/sdk/clauses`, the same gate that runs at sign-time),

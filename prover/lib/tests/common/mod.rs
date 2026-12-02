@@ -66,10 +66,17 @@ pub const WRITE_FIXTURES: &str = "FIGARO_WRITE_FIXTURES";
 /// Hold the committed fixture `name` (under `test/fixtures/`) to `produced`,
 /// what this build's encoder writes: a drift between the two fails. With
 /// `FIGARO_WRITE_FIXTURES=1` the fixture is first rewritten from `produced`,
-/// so the same test is the generator; the comparison then still runs.
+/// so the same test is the generator; the comparison then still runs. Under
+/// CI (`CI` set) the variable fails the test: a run that wrote the fixture
+/// would compare the encoder with itself, and the independent check of the
+/// committed bytes is the Solidity side's.
 pub fn committed_fixture_is(name: &str, produced: &serde_json::Value) {
     let path = repo_root().join("test/fixtures").join(name);
     if std::env::var(WRITE_FIXTURES).as_deref() == Ok("1") {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "{WRITE_FIXTURES}=1 under CI would compare {name} with the encoder that wrote it"
+        );
         std::fs::write(
             &path,
             serde_json::to_string_pretty(produced).unwrap() + "\n",

@@ -9,7 +9,6 @@ import {
     releaseRpgfPeriod,
     usageDeferral,
     recordUseArgs,
-    RPGF_PERIOD_COUNT,
     RPGF_RELEASE_DIVISOR,
     type UsagePeriodAccrual,
     type ProcessDesignAccrual,
@@ -101,15 +100,25 @@ describe("computeUsageAccruals", () => {
         expect(tallyOf(accruals, 0, DESIGN_A)).toBe(3n);
     });
 
-    it("counts a seller of a process once ever: a replay, and a second order of the same seller, add nothing", () => {
+    it("counts a log read twice once: overlapping reads of the same UsageRecorded add nothing", () => {
+        // The counter emits one UsageRecorded for a (process, seller) pair
+        // ever (UsageCounter.sol, `sellerCounted`). A reader that fetches
+        // overlapping block ranges sees that one log twice, with the same
+        // block and log index: that is the input this case gives.
         const s1 = sellerOf("seller1");
-        const once = computeUsageAccruals([record(DESIGN_A, "p1", s1)]);
-        const twice = computeUsageAccruals([record(DESIGN_A, "p1", s1), record(DESIGN_A, "p1", s1)]);
+        const log = record(DESIGN_A, "p1", s1);
+        const once = computeUsageAccruals([log]);
+        const twice = computeUsageAccruals([log, { ...log }]);
         expect(twice.get(0)!.byProcessDesign.get(id(DESIGN_A))).toEqual(once.get(0)!.byProcessDesign.get(id(DESIGN_A)));
         expect(twice.get(0)!.totalTally).toBe(1n);
     });
 
-    it("keeps a process whole in the period of its first counted seller: a seller of it in a later period adds nothing", () => {
+    // The counter never emits this input: it refuses a later-period count
+    // of a process already counted (UsageCounter.sol `_refusal`,
+    // AlreadyCounted). The mirror re-checks the rule for logs that did not
+    // come from one counter, and this case is the only one that reaches that
+    // check (src/rpgf/index.ts, the `usedIn` skip).
+    it("keeps a process whole in the period of its first counted seller, for logs no single counter emits", () => {
         const accruals = computeUsageAccruals([
             record(DESIGN_A, "pd-4", sellerOf("seller1")),
             record(DESIGN_A, "pd-4", sellerOf("seller2"), { period: 1, blockNumber: 200n }),
@@ -142,9 +151,14 @@ describe("computeUsageAccruals", () => {
     it("the same pairs give the same total however they are split among process designs", () => {
         const pairs: Array<[string, string]> = [["p1", "s1"], ["p1", "s2"], ["p2", "s1"], ["p3", "s3"]];
         const whole = computeUsageAccruals(pairs.map(([p, s]) => record(DESIGN_A, p, sellerOf(s))));
-        const split = computeUsageAccruals(pairs.map(([p, s], i) => record(i % 2 === 0 ? DESIGN_A : DESIGN_B, p, sellerOf(s))));
+        // The counter attributes each process to one design, once
+        // (UsageCounter.sol `_attribute`), so the split is by process: p1
+        // and p3 under A, p2 under B.
+        const designOf = (p: string) => (p === "p2" ? DESIGN_B : DESIGN_A);
+        const split = computeUsageAccruals(pairs.map(([p, s]) => record(designOf(p), p, sellerOf(s))));
         expect(split.get(0)!.totalTally).toBe(whole.get(0)!.totalTally);
         expect(tallyOf(split, 0, DESIGN_A) + tallyOf(split, 0, DESIGN_B)).toBe(tallyOf(whole, 0, DESIGN_A));
+        expect([tallyOf(split, 0, DESIGN_A), tallyOf(split, 0, DESIGN_B)]).toEqual([3n, 1n]);
     });
 
     it("reproduces the running tally the chain emitted", () => {
@@ -156,7 +170,7 @@ describe("computeUsageAccruals", () => {
         expect(accrual.tally).toBe(emitted[emitted.length - 1]!.tally);
     });
 
-    it("folds a count from either path into one tally, replayed in (blockNumber, logIndex) order", () => {
+    it("gives the same tally whatever order the logs arrive in, replayed in (blockNumber, logIndex) order", () => {
         const s1 = sellerOf("seller1");
         const records = Array.from({ length: 5 }, (_, i) => record(DESIGN_A, `pi-${i}`, s1, { blockNumber: BigInt(100 + i) }));
         const forward = computeUsageAccruals(records).get(0)!;
@@ -164,13 +178,6 @@ describe("computeUsageAccruals", () => {
         expect(forward.byProcessDesign.get(id(DESIGN_A))).toMatchObject({ tally: 5n });
         expect(reversed.byProcessDesign.get(id(DESIGN_A))).toEqual(forward.byProcessDesign.get(id(DESIGN_A)));
         expect(reversed.totalTally).toBe(forward.totalTally);
-    });
-
-    it("the period count is the counter's (src/rewards/UsageCounter.sol PERIOD_COUNT)", () => {
-        const counter = readFileSync(path.resolve(__dirname, "../../src/rewards/UsageCounter.sol"), "utf8");
-        const declared = /uint256 public constant PERIOD_COUNT = (\d+);/.exec(counter);
-        expect(declared, "the counter declares its period count").not.toBeNull();
-        expect(RPGF_PERIOD_COUNT).toBe(Number(declared![1]));
     });
 });
 
@@ -266,7 +273,9 @@ describe("computeRpgfAllocations", () => {
     it("returns nothing for a period with no count, and floors dust", () => {
         expect(computeRpgfAllocations({ byProcessDesign: new Map(), totalTally: 0n }, new Map(), 1_000n)).toEqual([]);
         const out = computeRpgfAllocations(periodOf([[DESIGN_A, 1n], [DESIGN_B, 2n]]), new Map([[id(DESIGN_A), DESIGNER_A], [id(DESIGN_B), DESIGNER_B]]), 100n);
-        expect(out.reduce((sum, x) => sum + x.amount, 0n)).toBeLessThanOrEqual(100n);
+        // ⌊100·1/3⌋ = 33 and ⌊100·2/3⌋ = 66: the one unit of dust is never paid.
+        expect(out.map((x) => [x.account, x.amount, x.tally]).sort((a, b) => Number(a[1] as bigint) - Number(b[1] as bigint)))
+            .toEqual([[DESIGNER_A, 33n, 1n], [DESIGNER_B, 66n, 2n]]);
     });
 });
 

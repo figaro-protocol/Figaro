@@ -43,21 +43,26 @@ describe("event filtering", () => {
         makeAttestation({ processId: hex32(100), clauseId: CLAUSE_A_ID, stage: 1, orderHash: hex32(5) }),
     ];
 
-    it("filterByClause", () => {
-        expect(filterByClause(events, CLAUSE_A_ID)).toHaveLength(3);
+    // Each filter returns the very events that match, in their order: the
+    // expected lists name the events by index, so a filter that rewrote,
+    // reordered or swapped an event fails, not only one that miscounts.
+    it("filterByClause returns the events of that clause", () => {
+        expect(filterByClause(events, CLAUSE_A_ID)).toEqual([events[0], events[2], events[3]]);
+        expect(filterByClause(events, CLAUSE_B_ID)).toEqual([events[1]]);
     });
 
-    it("filterByProcess", () => {
-        expect(filterByProcess(events, hex32(100))).toHaveLength(3);
-        expect(filterByProcess(events, hex32(200))).toHaveLength(1);
+    it("filterByProcess returns the events of that process", () => {
+        expect(filterByProcess(events, hex32(100))).toEqual([events[0], events[1], events[3]]);
+        expect(filterByProcess(events, hex32(200))).toEqual([events[2]]);
     });
 
-    it("filterByOrder", () => {
-        expect(filterByOrder(events, hex32(5))).toHaveLength(1);
+    it("filterByOrder returns the events of that order", () => {
+        expect(filterByOrder(events, hex32(5))).toEqual([events[3]]);
+        expect(filterByOrder(events, hex32(1))).toEqual([events[0], events[1], events[2]]);
     });
 
-    it("filterByStage", () => {
-        expect(filterByStage(events, 0)).toHaveLength(1);
-        expect(filterByStage(events, 1)).toHaveLength(3);
+    it("filterByStage returns the events of that stage", () => {
+        expect(filterByStage(events, 0)).toEqual([events[0]]);
+        expect(filterByStage(events, 1)).toEqual([events[1], events[2], events[3]]);
     });
 });

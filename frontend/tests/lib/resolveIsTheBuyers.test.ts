@@ -21,6 +21,7 @@ import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModel
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
+import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
 
 // The root's signed process id is restored under the configured Core.
 vi.hoisted(() => {
@@ -71,19 +72,72 @@ describe("the resolve capability is the buyer's alone", () => {
         expect(resolveOffered(open, undefined)).toBe(false);
     });
 
+    it("an order's attestation acts are its two parties' own: none reaches a stranger", () => {
+        // One committed clause, so each party has its re-assertion to offer.
+        const agreements = new Map([[`0x${"ef".repeat(32)}`, {
+            version: "a1", buyer: BUYER, seller: SELLER,
+            clauses: [{ clause: `0x${"01".repeat(32)}`, data: { note: "committed" } }],
+        }]]) as unknown as Parameters<typeof deriveProcessModelFromRuntime>[2];
+        const orderActs = (address: string) => deriveProcessModelFromRuntime(summary, open, agreements, address)
+            .orders.flatMap((o) => o.capabilities.map((c) => c.actionKind));
+        expect(orderActs(SELLER).length).toBeGreaterThan(0);
+        expect(orderActs(BUYER).length).toBeGreaterThan(0);
+        expect(orderActs(STRANGER)).toEqual([]);
+    });
+
     it("is offered to no one once every order is resolved", () => {
         expect(resolveOffered(open.map((o) => ({ ...o, state: OrderState.Resolved })), BUYER)).toBe(false);
     });
 });
 
 describe("a resolve names every active order of its process, and only those", () => {
-    it("sends one commitment per active order of the process", async () => {
+    // The root as both parties signed it: processId 0. Its process id is the
+    // digest of that commitment under the Core's domain, as the Core derives
+    // it, and every order of the process carries that id in the store.
+    const CORE = "0x00000000000000000000000000000000000c0e01" as const;
+    const TOKEN = `0x${"44".repeat(20)}` as Hex;
+    const signedRoot = {
+        processId: ZERO_PROCESS_ID as Hex,
+        buyer: BUYER as Hex,
+        seller: SELLER as Hex,
+        token: TOKEN,
+        payment: 700n,
+        runningTotal: 700n,
+        checkoutHash: `0x${"e1".repeat(32)}` as Hex,
+        salt: 11n,
+        commitDeadline: 9_000n,
+    };
+    const ROOT_PROCESS = computeCommitmentProcessId(signedRoot, 31337, CORE);
+    // A sub-order: its running total (700 + 300) differs from its payment,
+    // and every field differs from the root's.
+    const signedSub = {
+        processId: ROOT_PROCESS,
+        buyer: BUYER as Hex,
+        seller: STRANGER as Hex,
+        token: TOKEN,
+        payment: 300n,
+        runningTotal: 1_000n,
+        checkoutHash: `0x${"e2".repeat(32)}` as Hex,
+        salt: 22n,
+        commitDeadline: 9_500n,
+    };
+    const stored = (c: typeof signedRoot, over: Partial<Order> = {}): Order => ({
+        ...c,
+        processId: ROOT_PROCESS,
+        orderHash: `0x${c.salt.toString(16).padStart(64, "0")}`,
+        state: OrderState.Active,
+        sellerBond: 2n * c.runningTotal,
+        buyerBond: 2n * c.payment,
+        ...over,
+    });
+
+    it("sends each active order's signed commitment, field by field, and no other", async () => {
         const resolveProcess = vi.fn(async () => `0x${"11".repeat(32)}` as Hex);
         const orders = [
-            order(1),
-            order(2),
-            order(3, { state: OrderState.Resolved }),
-            order(4, { processId: OTHER_PROCESS }),
+            stored(signedRoot),
+            stored(signedSub),
+            stored({ ...signedSub, salt: 33n }, { state: OrderState.Resolved }),
+            stored({ ...signedSub, salt: 44n }, { processId: OTHER_PROCESS }),
         ];
         const deps = {
             isE2EMock: true,
@@ -101,11 +155,12 @@ describe("a resolve names every active order of its process, and only those", ()
             confirmResolve: () => true,
             confirmWithdraw: () => true,
         } as unknown as CapabilityExecutorDeps;
-        await createCapabilityExecutors(deps).executorCallbacks.resolveProcess(PROCESS);
+        await createCapabilityExecutors(deps).executorCallbacks.resolveProcess(ROOT_PROCESS);
         expect(resolveProcess).toHaveBeenCalledTimes(1);
-        const [processId, commitments] = resolveProcess.mock.calls[0] as unknown as [string, { salt: bigint; runningTotal: bigint }[]];
-        expect(processId).toBe(PROCESS);
-        expect(commitments.map((c) => c.salt)).toEqual([1n, 2n]);
-        expect(commitments.map((c) => c.runningTotal)).toEqual([1n, 2n]);
+        const [processId, commitments] = resolveProcess.mock.calls[0] as unknown as [string, unknown[]];
+        expect(processId).toBe(ROOT_PROCESS);
+        // The root goes back with processId 0 and the sub-order with the
+        // root's id: the Core recomputes each order's hash from these fields.
+        expect(commitments).toEqual([signedRoot, signedSub]);
     });
 });

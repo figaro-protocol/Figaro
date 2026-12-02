@@ -1,5 +1,5 @@
 /**
- * The registration lists of one address (`/assemblies/designer`: the published
+ * The registration lists of one address (`/processes/designer`: the published
  * assemblies, the registered agreements, the registered clauses;
  * `/clauses/register`: the registered clauses) with no wallet connected.
  *
@@ -87,9 +87,9 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
-import { ClausesList } from "@/app/(tools)/assemblies/designer/_components/ClausesList";
-import { PublishedList } from "@/app/(tools)/assemblies/designer/_components/PublishedList";
-import { RegisteredAgreementsReclaim } from "@/app/(tools)/assemblies/designer/_components/RegisteredAgreementsReclaim";
+import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
+import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";
+import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 import { RegisteredClausesReclaim } from "@/app/(tools)/clauses/register/_components/RegisteredClausesReclaim";
 
 /** Each list: its component, its test-id prefix, its row's test id, its reclaim control's test id, its public list. */
