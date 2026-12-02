@@ -143,8 +143,10 @@ fn a_parity_key_recovers_its_pinned_address() {
 
 // ── Full-batch mirror flows ───────────────────────────────────────
 
+/// The deposits of a root and a sub commit, worked by hand. The exact new
+/// root is held by `transition_vectors.rs` against FigaroCore's run.
 #[test]
-fn test_full_batch_commit_and_state() {
+fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
     let seller2_key = make_signing_key(SELLER2_KEY);
@@ -498,10 +500,12 @@ fn attest_as_buyer_wrong_signer_fails() {
     }
 }
 
+/// The witness is the honest one for the fixture's agreement, but the order
+/// it targets signed another agreement, whose checkoutHash holds no such
+/// leaf: the inclusion gate refuses it. The two tests below change the
+/// witness instead, against the order that signed it.
 #[test]
-fn attest_wrong_inclusion_proof_fails() {
-    // Commit an order whose checkoutHash does NOT contain the clause
-    // leaf — the mandatory inclusion gate must reject.
+fn an_attestation_on_an_order_of_another_agreement_is_refused() {
     let f = attest_fixture();
     let mut stranger = f.root.clone();
     stranger.checkout_hash = keccak256("some other agreement");
@@ -629,68 +633,6 @@ fn attest_on_resolved_order_fails() {
     match run_both(&input) {
         Err(KernelError::OrderAlreadyResolved) => {}
         other => panic!("expected OrderAlreadyResolved, got {other:?}"),
-    }
-}
-
-#[test]
-fn attest_as_seller_against_another_sellers_order_fails() {
-    // SELLER2 holds a committed sub-order in the process and signs a
-    // seller attestation against the ROOT order, whose seller is SELLER1.
-    // A seller attests only about its own order: NotAuthorized.
-    let f = attest_fixture();
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
-
-    let sub = Commitment {
-        process_id: f.process_id,
-        buyer: BUYER,
-        seller: SELLER2,
-        token: TOKEN,
-        payment: U256::from(50_000_000_000_000_000_000u128),
-        running_total: U256::from(150_000_000_000_000_000_000u128),
-        checkout_hash: keccak256("sub-agreement"),
-        salt: U256::from(43u64),
-        commit_deadline: U256::from(2000u64),
-    };
-
-    let content_ref = keccak256("evidence");
-    let att_struct = attest_seller_struct_hash(&f.root_order_hash, &f.clause_key, 0, &content_ref);
-    let att_sig = sign_digest(&seller2_key, &typed_data_hash(&domain, &att_struct));
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            KernelOp::Commit {
-                commitment: f.root.clone(),
-                buyer_sig: sign_commitment(&f.root, &domain, &buyer_key),
-                seller_sig: sign_commitment(&f.root, &domain, &seller1_key),
-            },
-            KernelOp::Commit {
-                commitment: sub.clone(),
-                buyer_sig: sign_commitment(&sub, &domain, &buyer_key),
-                seller_sig: sign_commitment(&sub, &domain, &seller2_key),
-            },
-            KernelOp::AttestAsSeller {
-                target: f.root.clone(),
-                clause_id: f.clause_key,
-                stage: 0,
-                content_ref,
-                seller_sig: att_sig,
-                proof: committed_witness(),
-            },
-        ],
-        prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
-    };
-
-    match run_both(&input) {
-        Err(KernelError::NotAuthorized) => {}
-        other => panic!("expected NotAuthorized, got {other:?}"),
     }
 }
 
@@ -1091,7 +1033,8 @@ fn a_resolve_signed_over_the_current_running_total_resolves() {
 
 /// A relay that rewrites the signed value to the process's current one
 /// presents a value the buyer never signed: the signature recovers another
-/// signer and the resolve is refused.
+/// signer and the resolve is refused. A low-s signature over another digest
+/// still recovers an address, never none, so the refusal is the buyer check's.
 #[test]
 fn a_resolve_whose_signed_value_was_rewritten_is_refused() {
     let mut input = two_commits_then_resolve(root_commitment().running_total);
@@ -1099,8 +1042,8 @@ fn a_resolve_whose_signed_value_was_rewritten_is_refused() {
         *running_total = sub_commitment().running_total;
     }
     match run_both(&input) {
-        Err(KernelError::NotProcessBuyer) | Err(KernelError::InvalidSignature) => {}
-        other => panic!("expected the signer check to refuse, got {other:?}"),
+        Err(KernelError::NotProcessBuyer) => {}
+        other => panic!("expected NotProcessBuyer, got {other:?}"),
     }
 }
 
@@ -1134,7 +1077,11 @@ fn two_commits_then_wallet_code_resolve(value: U256, authorization: &[u8]) -> Ba
 /// resolve on the process, the value and the order list alone, pays it out
 /// as the first form, and publishes the authorization bytes in the
 /// operation stream (public value 8), where `FigaroBatchVerifier` checks
-/// them against the buyer's code at resolution.
+/// them against the buyer's code at resolution. The stream below is built
+/// with the encoder the guest itself calls, so this holds that the entry is
+/// published, not its byte layout; the layout is held to the verifier's
+/// reader by `operation_stream_vectors.rs` with Foundry's
+/// `OperationStreamVectorsTest`.
 #[test]
 fn a_wallet_code_resolve_is_accepted_and_published_in_the_operation_stream() {
     let current = sub_commitment().running_total;

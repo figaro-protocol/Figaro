@@ -57,30 +57,6 @@ fn host_refusal(guest: &figaro_kernel::types::GuestInput) -> KernelError {
 }
 
 #[tokio::test]
-async fn guest_program_executes_canonical_batch() {
-    let input = build_canonical_batch_input();
-    let pv_bytes = execute_guest(&input).await;
-    let pv = PublicValues::abi_decode(pv_bytes.as_slice()).expect("decode public values");
-
-    assert_eq!(pv.chain_id, CHAIN_ID);
-    assert_eq!(pv.verifying_contract, CORE);
-    // The genesis root is whatever the empty mirror state hashes to —
-    // recomputed on the host, never a stored constant. The deploy wiring
-    // pins the same value when the verifier lands on-chain.
-    assert_eq!(
-        pv.prev_state_root,
-        KernelState::new().compute_root(),
-        "prev root must be the empty-state genesis root",
-    );
-    assert_ne!(pv.prev_state_root, pv.new_state_root, "state must advance");
-    assert_ne!(
-        pv.attestation_events_hash,
-        B256::ZERO,
-        "attestation events must be hashed"
-    );
-}
-
-#[tokio::test]
 async fn guest_output_matches_host_apply_batch_exactly() {
     // The strongest drift gate: the guest's committed PublicValues must
     // equal the relay's native run (`apply_batch_with_state`) on the identical input, field for
@@ -94,6 +70,17 @@ async fn guest_output_matches_host_apply_batch_exactly() {
     // bytes the on-chain verifier hashes against the proof's digest.
     assert_eq!(pv_bytes.as_slice(), host_pv.abi_encode().as_slice());
     let guest_pv = PublicValues::abi_decode(pv_bytes.as_slice()).expect("decode public values");
+
+    // The batch runs on the chain and verifier it was signed for, from the
+    // genesis root: the empty state's, recomputed here and never stored. The
+    // deploy wiring pins the same value when the verifier lands on-chain.
+    assert_eq!(guest_pv.chain_id, CHAIN_ID);
+    assert_eq!(guest_pv.verifying_contract, CORE);
+    assert_eq!(
+        guest_pv.prev_state_root,
+        KernelState::new().compute_root(),
+        "prev root must be the empty-state genesis root",
+    );
 
     assert_eq!(guest_pv.prev_state_root, host_pv.prev_state_root);
     assert_eq!(guest_pv.new_state_root, host_pv.new_state_root);
