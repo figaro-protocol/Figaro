@@ -83,6 +83,6 @@ describe("AssemblyChoiceRow", () => {
     it("offers the inspect link into the read-only designer view", () => {
         renderRow(CHOICE);
         expect(screen.getByTestId(`seller-assembly-inspect-${CHOICE.slug}`))
-            .toHaveAttribute("href", `/assemblies/designer/view?slug=${CHOICE.slug}`);
+            .toHaveAttribute("href", `/processes/designer/view?slug=${CHOICE.slug}`);
     });
 });

@@ -37,10 +37,10 @@ vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null
 vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: [] }) }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => [] }));
-vi.mock("@/app/(tools)/assemblies/designer/view/ViewAssemblyClient", () => ({
+vi.mock("@/app/(tools)/processes/designer/view/ViewAssemblyClient", () => ({
     ViewAssemblyClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
 }));
-vi.mock("@/app/(tools)/assemblies/designer/edit/EditAssemblyClient", () => ({
+vi.mock("@/app/(tools)/processes/designer/edit/EditAssemblyClient", () => ({
     EditAssemblyClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
 }));
 
@@ -48,8 +48,8 @@ import OrderPage from "@/app/(app)/orders/view/page";
 import SellerPage from "@/app/(app)/s/view/page";
 import CheckoutPage from "@/app/(app)/s/checkout/page";
 import AuditPage from "@/app/(app)/audit/view/page";
-import ViewAssemblyPage from "@/app/(tools)/assemblies/designer/view/page";
-import EditAssemblyPage from "@/app/(tools)/assemblies/designer/edit/page";
+import ViewAssemblyPage from "@/app/(tools)/processes/designer/view/page";
+import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
 
 const PAGES = [
     { name: "orders/view", Page: OrderPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },

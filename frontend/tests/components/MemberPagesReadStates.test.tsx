@@ -79,7 +79,7 @@ const EDIT_PAGES = [
     ["/members/edit/identity", MemberEditProfile],
     ["/members/edit/agents", MemberEditAgents],
     ["/members/edit/buyer", MemberEditBuyer],
-    ["/members/edit/assemblies", MemberEditAssemblies],
+    ["/members/edit/processes", MemberEditAssemblies],
     ["/members/edit/catalog", MemberEditCatalog],
 ] as const;
 
@@ -169,7 +169,7 @@ describe("/members/edit/catalog: the registry and the profile answered, the cata
 const WIZARD_STEPS = [
     ["/members/buyer", OnboardingBuyerForm, '[data-testid^="buyer-assembly-"]'],
     ["/members/catalog", OnboardingCatalogForm, '[data-testid$="-clauses"]'],
-    ["/members/assemblies", OnboardingAssembliesForm, '[data-testid^="seller-assembly-"]'],
+    ["/members/processes", OnboardingAssembliesForm, '[data-testid^="seller-assembly-"]'],
 ] as const;
 
 describe("member wizard steps: a failed or empty assembly-registry read shows nothing from the read and no error text", () => {
@@ -200,7 +200,7 @@ const CHOICE = {
 /** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
 describe("member wizard steps: no wallet, the assembly-registry read present", () => {
     it.each([
-        ["/members/assemblies", OnboardingAssembliesForm, "seller-assembly"],
+        ["/members/processes", OnboardingAssembliesForm, "seller-assembly"],
         ["/members/buyer", OnboardingBuyerForm, "buyer-assembly"],
     ] as const)("no wallet, read present: %s lists the registry's assemblies, and no prompt to connect stands in for them", async (_route, Step, prefix) => {
         m.connected = false;

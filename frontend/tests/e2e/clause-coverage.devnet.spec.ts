@@ -549,7 +549,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
             await page.getByTestId('designer-review').click();
 
-            await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
 
@@ -576,7 +576,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             await page.getByRole('button', { name: /\+ MOCK$/ }).click();
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/assemblies/);
+            await expect(page).toHaveURL(/\/members\/processes/);
 
             // Unbind everything a prior rung left checked, then bind MY assembly.
             const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');

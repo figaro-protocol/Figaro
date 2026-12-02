@@ -4,7 +4,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { AssembliesShowcase } from "./_components/AssembliesShowcase";
 
-// The users' side of the assemblies: served at /assemblies on the app host
+// The users' side of the assemblies: served at /processes on the app host
 // (the builders' host serves the registry page there). Everything below the
 // hero is read from the registries as the page opens — see AssembliesShowcase.
 export const metadata: Metadata = withOg({

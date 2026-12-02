@@ -107,7 +107,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                         Every process
                     </Link>
                     {" · "}
-                    <Link href={`/assemblies/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
+                    <Link href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
                         The design, for builders
                     </Link>
                 </p>

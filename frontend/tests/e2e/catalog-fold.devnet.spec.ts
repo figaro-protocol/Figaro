@@ -110,7 +110,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
 
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
         expect(handle, 'review navigated to a draft handle').toBeTruthy();
 
@@ -132,7 +132,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await page.getByRole('button', { name: /\+ MOCK$/ }).click();
         await page.locator('input[name="defaultTokenAddress"]').first().check();
         await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/assemblies/);
+        await expect(page).toHaveURL(/\/members\/processes/);
 
         const myRow = page.getByTestId(`seller-assembly-row-${slug}`);
         await myRow.waitFor({ state: 'visible', timeout: 30000 });

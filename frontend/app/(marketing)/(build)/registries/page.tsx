@@ -7,7 +7,7 @@ import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
 
 // The registry explorer — the ONE reads-only search surface over the three
 // protocol registries. The concept pages
-// (/clauses, /assemblies, /members) keep the pitch plus a live count and a
+// (/clauses, /processes, /members) keep the pitch plus a live count and a
 // link here; this page carries the inventories, searchable and faceted.
 // The nav label derives from this title ("Registries"); the h1 is the
 // page name ("Registry explorer").

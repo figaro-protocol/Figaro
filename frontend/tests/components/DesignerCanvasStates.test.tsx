@@ -31,13 +31,13 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({
         </div>
     ),
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement: () => ({ registerDesignedAgreement: vi.fn(), isPending: false }) }));
 
-import { DesignerCanvas } from "@/app/(tools)/assemblies/designer/_components/DesignerCanvas";
+import { DesignerCanvas } from "@/app/(tools)/processes/designer/_components/DesignerCanvas";
 
 beforeEach(() => {
     specs.state = { loaded: false, failed: false, version: 0 };

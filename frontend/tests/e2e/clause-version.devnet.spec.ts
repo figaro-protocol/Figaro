@@ -57,7 +57,7 @@ test.describe('clause lookalike (devnet)', () => {
             }))[1], `${key} is a live registration`).toBeGreaterThan(0n);
         }
 
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
         await rootNode.click();
@@ -89,7 +89,7 @@ test.describe('clause lookalike (devnet)', () => {
         await page.getByTestId('designer-description-input').fill('Single-node assembly composing a lookalike of a per-run probe clause.');
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
         const slug = await publishOrAdoptReviewed(page, handle!);
 

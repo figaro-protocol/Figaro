@@ -14,7 +14,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 // no forum can call resolve. No registry count, no hash table, no CTA: an
 // attestation is not something you register or design, it is a runtime
 // signature a party files inside a process already running. Companion page
-// to /clauses and /assemblies; same register, narrower concept.
+// to /clauses and /processes; same register, narrower concept.
 export const metadata: Metadata = withOg({
     title: "Attestations — Figaro",
     description:

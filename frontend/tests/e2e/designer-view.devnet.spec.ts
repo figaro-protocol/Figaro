@@ -2,7 +2,7 @@
  * designer-view.devnet.spec.ts
  *
  * Phase 5 A9: the read-only assembly inspector at
- * /assemblies/designer/view (`ViewAssemblyClient`). No devnet spec
+ * /processes/designer/view (`ViewAssemblyClient`). No devnet spec
  * covered the on-chain read-only resolution path before.
  *
  * `ViewAssemblyClient` resolves a slug from a localStorage draft first,
@@ -48,7 +48,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         // The publish flow deleted the local draft, so /view/<slug> resolves from
         // chain. `just-published=1` rides out the Registered indexer race.
         await page.goto(
-            `/assemblies/designer/view?slug=${slug}&just-published=1&e2e=devnet`,
+            `/processes/designer/view?slug=${slug}&just-published=1&e2e=devnet`,
             { waitUntil: 'domcontentloaded' },
         );
 
@@ -75,7 +75,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         // Fork DOES something: no prompt, a local draft under `<slug>-fork`,
         // and the editor open on it (beta r4: the founder's dead button).
         await page.getByTestId('view-fork-button').click();
-        await page.waitForURL(new RegExp(`/assemblies/designer/edit/?\\?slug=${slug}-fork(-\\d+)?(&|$)`), { timeout: 15000 });
+        await page.waitForURL(new RegExp(`/processes/designer/edit/?\\?slug=${slug}-fork(-\\d+)?(&|$)`), { timeout: 15000 });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
 
         // ── An unchanged fork reviewed for publish (beta r9: the founder reached
@@ -89,7 +89,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         await page.getByTestId('designer-description-input').fill('Only the name and the descriptions changed.');
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=.*intent=publish/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=.*intent=publish/, { timeout: 15000 });
         await expect(page.getByTestId('review-banner')).toBeVisible({ timeout: 30000 });
         const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as Hex;
         expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
@@ -116,7 +116,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         const missingSlug = `a9-missing-${Date.now()}`;
 
         await page.goto(
-            `/assemblies/designer/view?slug=${missingSlug}&e2e=devnet`,
+            `/processes/designer/view?slug=${missingSlug}&e2e=devnet`,
             { waitUntil: 'domcontentloaded' },
         );
 

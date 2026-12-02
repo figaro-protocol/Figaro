@@ -204,7 +204,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         await page.getByTestId('designer-description-input').fill(`Single-node assembly carrying ${CLAUSE_ID}.`);
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
         expect(handle, 'review navigated to a draft handle').toBeTruthy();
         const slug = await publishOrAdoptReviewed(page, handle!);
@@ -220,7 +220,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         await page.getByRole('button', { name: /\+ MOCK$/ }).click();
         await page.locator('input[name="defaultTokenAddress"]').first().check();
         await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/assemblies/);
+        await expect(page).toHaveURL(/\/members\/processes/);
         const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
         while ((await checkedRows.count()) > 0) await checkedRows.first().uncheck();
         const myRow = page.getByTestId(`seller-assembly-row-${slug}`);

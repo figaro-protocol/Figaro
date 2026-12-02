@@ -153,7 +153,7 @@ export default function Faq() {
                     Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the process design and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/assemblies/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>
+                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/processes/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>
                 </p>
             </MarketingSection>
         </>

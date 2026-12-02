@@ -67,7 +67,7 @@ async function onboardViaWizard(page: Page, slugs: string[]) {
     await page.getByRole('button', { name: /\+ MOCK$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
 
     // Step 2 — Assemblies: clear hydrated bindings, then bind BOTH target
     // assemblies. The multi-order chain binds WITHOUT co-seller

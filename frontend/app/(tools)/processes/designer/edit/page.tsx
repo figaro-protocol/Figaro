@@ -4,7 +4,7 @@ import { QueryParamPage, slugParam } from "@/components/shared/QueryParamPage";
 import { EditAssemblyClient } from "./EditAssemblyClient";
 
 /**
- * /assemblies/designer/edit?slug=<slug> — topology canvas for editing a saved
+ * /processes/designer/edit?slug=<slug> — topology canvas for editing a saved
  * draft.
  *
  * The slug must resolve to a localStorage draft; the client renders a

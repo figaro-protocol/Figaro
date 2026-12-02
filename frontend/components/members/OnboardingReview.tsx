@@ -353,7 +353,7 @@ export function OnboardingReview() {
                 <div className="flex items-start justify-between gap-4">
                     <h2 className="text-heading-h2 text-ink-heading">Assemblies ({bindings.length})</h2>
                     <Link
-                        href="/members/assemblies"
+                        href="/members/processes"
                         className="text-xs text-ink-muted hover:text-ink-heading underline"
                     >
                         Edit assemblies →

@@ -79,7 +79,7 @@ export function AssemblyChoiceRow({
                     </div>
                 </label>
                 <Link
-                    href={`/assemblies/designer/view?slug=${encodeURIComponent(choice.slug)}`}
+                    href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`}
                     target="_blank"
                     rel="noopener"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center shrink-0"

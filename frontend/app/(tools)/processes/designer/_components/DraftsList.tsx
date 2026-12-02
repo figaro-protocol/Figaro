@@ -66,13 +66,13 @@ export function DraftsList() {
                     </div>
                     <div className="flex flex-col gap-2 shrink-0">
                         <Link
-                            href={`/assemblies/designer/edit?slug=${encodeURIComponent(d.slug)}`}
+                            href={`/processes/designer/edit?slug=${encodeURIComponent(d.slug)}`}
                             className="text-xs px-3 py-1.5 rounded border border-ink-heading bg-paper hover:bg-subtle text-ink-primary text-center"
                         >
                             Edit
                         </Link>
                         <Link
-                            href={`/assemblies/designer/view?slug=${encodeURIComponent(d.slug)}`}
+                            href={`/processes/designer/view?slug=${encodeURIComponent(d.slug)}`}
                             className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
                             data-testid={`draft-inspect-${d.slug}`}
                         >

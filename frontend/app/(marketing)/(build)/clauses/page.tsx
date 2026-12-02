@@ -9,11 +9,11 @@ import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 // This page holds SIX things and nothing else: what a clause IS (a contract
 // clause, verifiable; it may include attestations but is NOT an attestation);
 // the § "In plain words" opener carrying the register-shift warning (the device
-// is /assemblies', copied rather than re-invented); the writing requirements as
+// is /processes', copied rather than re-invented); the writing requirements as
 // BULLETS, never an exposé; the live registry COUNT plus a link into
 // /registries (the inventory itself lives in the registry explorer); the
 // hash-identity reference (§ "What the hash covers", the clause mirror of
-// /assemblies' § "What the assembly hash covers" — it belongs on the concept
+// /processes' § "What the assembly hash covers" — it belongs on the concept
 // page, never forked onto the register tool); and the add-your-own + RPGF
 // invitation with EXACTLY ONE link to the register page.
 // The page is not split — no /clauses/authoring route exists. Public/private
@@ -160,7 +160,7 @@ buildOrderAgreement(buyer, seller, { [clauseKey]: {} }, specs);
                     Off-chain well-formedness gates every signature. The batched, proof-based resolution path binds hashes as the coordinator does: one generic SP1 program proves each attestation&apos;s signer, its open order and its leaf&apos;s inclusion under the signed <code>checkoutHash</code>, and reads no clause. Its verification key covers the Core&apos;s rules, not a clause list, so a never-seen clause resolves through the proven path with zero code changes. There are no per-clause validator contracts, by design &mdash; a clause is data, not code. (A local development run sits behind a mock verifier. A deployment pins one SP1 verifier contract, never a gateway, and the program&apos;s key, both fixed at deploy.)
                 </p>
                 <p className="text-sm text-ink-muted leading-relaxed mt-4">
-                    The process design&apos;s side of the same question &mdash; what enters its hash, and what is excluded from it &mdash; is on <Link href="/assemblies" className="underline">Process designs</Link>.
+                    The process design&apos;s side of the same question &mdash; what enters its hash, and what is excluded from it &mdash; is on <Link href="/processes" className="underline">Process designs</Link>.
                 </p>
             </MarketingSection>
 

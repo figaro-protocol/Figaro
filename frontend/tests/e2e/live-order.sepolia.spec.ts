@@ -187,7 +187,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             }
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/assemblies/);
+            await expect(page).toHaveURL(/\/members\/processes/);
             const rows = page.locator('[data-testid^="seller-assembly-row-"]');
             await rows.first().waitFor({ state: 'visible', timeout: 120_000 });
             const checked = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');

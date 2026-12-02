@@ -115,7 +115,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // ── COMPOSE (design time, the designer's verb): a blank canvas, the
         //    root order's drawer, the probe clause composed on its registry tab. ──
-        await gotoAsWallet(page, DESIGNER, '/assemblies/designer/new?fresh=1&e2e=devnet');
+        await gotoAsWallet(page, DESIGNER, '/processes/designer/new?fresh=1&e2e=devnet');
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
@@ -185,7 +185,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         //    (RegisteredAgreementsReclaim → ReclaimStakeRow, test ids
         //    `agreement-reclaim-row-<key>` / `agreement-reclaim-state-<key>` /
         //    `agreement-withdraw-button` / `agreement-withdraw-caveat`). ──
-        await gotoAsWallet(page, DESIGNER, '/assemblies/designer?e2e=devnet');
+        await gotoAsWallet(page, DESIGNER, '/processes/designer?e2e=devnet');
         await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const row = page.getByTestId(`agreement-reclaim-row-${agreementHash}`);
@@ -403,7 +403,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── GATE, BLOCKED: the designer's registered-agreements list. The row's
         //    reclaim is disabled and its reason names the one verified trade. ──
         const designerRowButton = async () => {
-            await gotoAsWallet(page, designer.address, '/assemblies/designer?e2e=devnet');
+            await gotoAsWallet(page, designer.address, '/processes/designer?e2e=devnet');
             await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
             await waitForConnected(page);
             const row = page.getByTestId(`agreement-reclaim-row-${agreementHash}`);

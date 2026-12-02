@@ -539,7 +539,7 @@ async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }
 
 // ── Standard scenario-authoring verification ────────────────────────────────
 // After a scenario test publishes an assembly, mainnet-compliance means it must
-// be (1) anchored on-chain, (2) PINNED in IPFS, and (3) SURFACED on /assemblies.
+// be (1) anchored on-chain, (2) PINNED in IPFS, and (3) SURFACED on /processes.
 // (1) is a getContractEvents check in the spec; (2) and (3) are these helpers,
 // meant to be called by every scenario-<slug> authoring spec.
 
@@ -1292,7 +1292,7 @@ export async function openFreshDesigner(page: Page): Promise<void> {
             for (const key of keys) window.localStorage.removeItem(key);
         } catch { /* noop */ }
     }, [NEW_DESIGN_AUTOSAVE_KEY, DRAFT_INDEX_KEY]);
-    await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+    await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
     await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 }
@@ -1351,7 +1351,7 @@ export async function publishOrAdoptReviewed(
     handle: string,
     onPublishScreen?: () => Promise<void>,
 ): Promise<string> {
-    await page.goto(`/assemblies/designer/view?slug=${handle}&intent=publish&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/processes/designer/view?slug=${handle}&intent=publish&e2e=devnet`, { waitUntil: 'domcontentloaded' });
     const confirmBtn = page.getByTestId('review-confirm-publish');
     await confirmBtn.waitFor({ state: 'visible', timeout: 30000 });
     await waitForConnected(page);
@@ -1504,10 +1504,10 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         await page.getByTestId('designer-description-input').fill('The local-commerce runtime: the buyer orders with the delivery modality; the courier order carries the goods; each transfer is attested; one resolve pays both.');
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
         expect(handle, 'review navigated to a draft handle').toBeTruthy();
-        await page.goto(`/assemblies/designer/view?slug=${handle}&intent=publish&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`/processes/designer/view?slug=${handle}&intent=publish&e2e=devnet`, { waitUntil: 'domcontentloaded' });
         const confirmBtn = page.getByTestId('review-confirm-publish');
         await confirmBtn.waitFor({ state: 'visible', timeout: 15000 });
         await waitForConnected(page);

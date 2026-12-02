@@ -43,7 +43,7 @@ export default function Assemblies() {
                 <p className="text-sm text-ink-muted leading-relaxed max-w-2xl mt-4">
                     This page explains process designs. The composing happens in the designer.
                 </p>
-                <CtaLink href="/assemblies/designer" className="mt-4" data-testid="cta-open-designer">
+                <CtaLink href="/processes/designer" className="mt-4" data-testid="cta-open-designer">
                     Open the designer
                 </CtaLink>
             </MarketingHero>

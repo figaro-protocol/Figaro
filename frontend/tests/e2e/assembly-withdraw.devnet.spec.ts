@@ -107,7 +107,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         await page.getByRole('button', { name: /\+ MOCK$/ }).click();
         await page.locator('input[name="defaultTokenAddress"]').first().check();
         await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/assemblies/);
+        await expect(page).toHaveURL(/\/members\/processes/);
 
         const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
         while ((await checkedRows.count()) > 0) await checkedRows.first().uncheck();
@@ -194,7 +194,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    reason naming the ONE verified in-flight trade — the buyer's
         //    unresolved process, verified through this context's witnessed
         //    agreement. ──
-        await gotoAsWallet(page, REGISTERED_BY, `/assemblies/designer/view?slug=${slug}&e2e=devnet`);
+        await gotoAsWallet(page, REGISTERED_BY, `/processes/designer/view?slug=${slug}&e2e=devnet`);
         await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const withdrawBtn = page.getByTestId('view-withdraw-button');
@@ -239,7 +239,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    (party-private, never witnessed here) → the caveat strip renders
         //    iff such trades exist — informational, never blocking. Determined
         //    out of band from the same chain state the gate reads. ──
-        await gotoAsWallet(page, REGISTERED_BY, `/assemblies/designer/view?slug=${slug}&e2e=devnet`);
+        await gotoAsWallet(page, REGISTERED_BY, `/processes/designer/view?slug=${slug}&e2e=devnet`);
         await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const reclaimBtn = page.getByTestId('view-withdraw-button');

@@ -47,7 +47,7 @@ describe("ONBOARDING_STEPS — member wizard order", () => {
 describe("wizard navigation derives from the step order", () => {
     it("routes each step to its own URL under /members", () => {
         expect(onboardingStepHref("profile")).toBe("/members/identity");
-        expect(onboardingStepHref("assemblies")).toBe("/members/assemblies");
+        expect(onboardingStepHref("assemblies")).toBe("/members/processes");
         expect(onboardingStepHref("review")).toBe("/members/review");
     });
 
@@ -55,7 +55,7 @@ describe("wizard navigation derives from the step order", () => {
         const walk: string[] = [];
         for (const step of ONBOARDING_STEPS) walk.push(onboardingNextHref(step.id));
         expect(walk).toEqual([
-            "/members/assemblies",
+            "/members/processes",
             "/members/buyer",
             "/members/catalog",
             "/members/agents",
@@ -68,7 +68,7 @@ describe("wizard navigation derives from the step order", () => {
 
     it("walks back in ONBOARDING_STEPS order and stops at the first step", () => {
         expect(onboardingPrevHref("assemblies")).toBe("/members/identity");
-        expect(onboardingPrevHref("buyer")).toBe("/members/assemblies");
+        expect(onboardingPrevHref("buyer")).toBe("/members/processes");
         expect(onboardingPrevHref("catalog")).toBe("/members/buyer");
         expect(onboardingPrevHref("profile")).toBe("/members/identity");
     });
