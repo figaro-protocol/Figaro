@@ -10,6 +10,8 @@
         "name": { "type": "string", "description": "The designer's own words, for a reader; never part of the hash." },
         "summary": { "type": "string", "description": "One sentence a stranger reads first; never part of the hash." },
         "description": { "type": "string", "description": "The designer's longer telling; never part of the hash." },
+        "imageURI": { "type": "string", "description": "The designer's own image for the process design, a content-addressed locator (`ipfs://…`) as a member's `logoURI` is; presentation a reader may show or ignore; never part of the hash." },
+        "imageAlt": { "type": "string", "description": "The designer's own words for a reader who cannot see the image; never part of the hash." },
         "faq": {
             "type": "array",
             "description": "Questions a designer answers about the assembly, in plain words; never part of the hash.",

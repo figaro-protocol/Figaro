@@ -7,6 +7,7 @@ import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
+import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { profileToListing } from "@/lib/registries/memberListing";
@@ -72,6 +73,7 @@ function AssemblyCard({ choice, sellers }: { choice: AssemblyChoice; sellers: Se
     const line = sellersLine(sellers, choice.slug);
     return (
         <li className="flex flex-col" data-testid="showcase-assembly">
+            <ProcessDesignImageView choice={choice} className="w-full h-40 rounded object-cover mb-3" />
             <h3 className="text-heading-h3 text-ink-heading mb-1">
                 <Link href={`/communities?slug=${encodeURIComponent(choice.slug)}`} className="hover:underline">
                     {choice.name}

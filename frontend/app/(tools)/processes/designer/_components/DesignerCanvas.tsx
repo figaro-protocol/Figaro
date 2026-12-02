@@ -39,6 +39,7 @@ import { TopologyCanvas } from "@/components/runtime/TopologyCanvas";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
+import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
 import type { Order } from "@/lib/core/store";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import {
@@ -89,6 +90,8 @@ interface InitialState {
     name: string;
     summary: string;
     description: string;
+    imageURI: string;
+    imageAlt: string;
     slug: string | null;
     clausesByOrderId: Record<string, Record<string, Record<string, unknown>>>;
     registeredByOrderId: Record<string, `0x${string}`>;
@@ -106,6 +109,8 @@ function buildBlankInitial(): InitialState {
         name: "",
         summary: "",
         description: "",
+        imageURI: "",
+        imageAlt: "",
         slug: null,
         clausesByOrderId: {},
         registeredByOrderId: {},
@@ -125,6 +130,8 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
         name: snap.name,
         summary: snap.summary ?? "",
         description: snap.description ?? "",
+        imageURI: snap.imageURI ?? "",
+        imageAlt: snap.imageAlt ?? "",
         slug: snap.slug || null,
         clausesByOrderId: snap.clausesByOrderId ?? {},
         registeredByOrderId: snap.registeredByOrderId ?? {},
@@ -199,6 +206,10 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const [name, setName] = useState<string>(initial.name);
     const [summary, setSummary] = useState<string>(() => initial.summary);
     const [description, setDescription] = useState<string>(() => initial.description);
+    // The designer's own image and its words — presentation, hash-excluded
+    // like the prose. Blank = no image, and no card shows one in its place.
+    const [imageURI, setImageURI] = useState<string>(() => initial.imageURI);
+    const [imageAlt, setImageAlt] = useState<string>(() => initial.imageAlt);
 
     // Character limits on the editorial identity — enforced (maxLength) and shown.
     const NAME_MAX = 80;
@@ -273,6 +284,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             setName(restored.name);
             setSummary(restored.summary);
             setDescription(restored.description);
+            setImageURI(restored.imageURI);
+            setImageAlt(restored.imageAlt);
             setSlug(restored.slug);
             setClausesByOrderId(restored.clausesByOrderId);
             setRegisteredByOrderId(restored.registeredByOrderId);
@@ -289,6 +302,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             setName(init.name);
             setSummary(init.summary);
             setDescription(init.description);
+            setImageURI(init.imageURI);
+            setImageAlt(init.imageAlt);
             setSlug(init.slug);
             setClausesByOrderId(init.clausesByOrderId);
             setRegisteredByOrderId(init.registeredByOrderId);
@@ -308,6 +323,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             name,
             summary: summary || undefined,
             description: description || undefined,
+            ...(imageURI ? { imageURI } : {}),
+            ...(imageURI && imageAlt ? { imageAlt } : {}),
             processId: session.processId,
             nextOrderIndex: session.nextOrderIndex,
             nextSellerIndex: session.nextSellerIndex,
@@ -321,7 +338,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         if (matchesSaved(snap, savedDraftRef.current)) clearAutosave(autosaveOwnerRef.current);
         else saveAutosave(autosaveOwnerRef.current, snap);
         setSavedAt(Date.now());
-    }, [hydrated, seedError, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, name, summary, description, slug, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
+    }, [hydrated, seedError, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, name, summary, description, imageURI, imageAlt, slug, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
 
     // Read both chain gas ceilings (each depends on the live block gas limit, so
     // it's a runtime read; recompute when the chain changes).
@@ -489,6 +506,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setName("");
         setSummary("");
         setDescription("");
+        setImageURI("");
+        setImageAlt("");
         setSlug(null);
         setClausesByOrderId({});
         setRegisteredByOrderId({});
@@ -528,6 +547,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setName(assembly.name ?? "");
         setSummary(assembly.summary ?? "");
         setDescription(assembly.description ?? "");
+        setImageURI(assembly.imageURI ?? "");
+        setImageAlt(assembly.imageAlt ?? "");
         setSlug(null);
         setClausesByOrderId(restored.clausesByOrderId);
         setRegisteredByOrderId(restored.registeredByOrderId);
@@ -558,6 +579,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 name,
                 summary: summary || undefined,
                 description: description || undefined,
+                ...(imageURI ? { imageURI } : {}),
+                ...(imageURI && imageAlt ? { imageAlt } : {}),
                 processId: session.processId,
                 nextOrderIndex: session.nextOrderIndex,
                 nextSellerIndex: session.nextSellerIndex,
@@ -569,7 +592,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 updatedAt: Date.now(),
             },
         };
-    }, [slug, name, summary, description, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, session]);
+    }, [slug, name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, session]);
 
     function explainSnapshotReason(_reason: "empty-composition"): string {
         return "Add at least one order before publishing.";
@@ -759,7 +782,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     disabled={!canPublish}
                     data-testid="designer-review"
                     className="font-semibold shrink-0"
-                    title={publishBlockedReason ?? "Review the assembly, then publish from the review page (where the deposit is locked and the slug is anchored on-chain)."}
+                    title={publishBlockedReason ?? "Review the assembly, then publish from the review page (where the stake is paid and the slug is anchored on-chain)."}
                 >
                     Review
                 </Button>
@@ -844,6 +867,34 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading resize-y"
                         />
                     </label>
+                    <div className="block" data-testid="designer-image">
+                        <span className="block text-xs font-semibold text-ink-heading">Image</span>
+                        <div className="mt-1 flex">
+                            <IpfsImageUpload
+                                value={imageURI}
+                                onChange={(uri) => { setImageURI(uri); if (!uri) setImageAlt(""); }}
+                                label="Upload image"
+                            />
+                        </div>
+                        <p className="mt-1 text-[10px] text-ink-muted">
+                            Optional. Your own picture, pinned to IPFS and shown on this process design&rsquo;s cards. With none, the cards show no picture. Not part of the hash.
+                        </p>
+                    </div>
+                    {imageURI && (
+                        <label className="block">
+                            <span className="text-xs font-semibold text-ink-heading">Image description</span>
+                            <Input
+                                type="text"
+                                value={imageAlt}
+                                onChange={(e) => setImageAlt(e.target.value)}
+                                maxLength={SUMMARY_MAX}
+                                placeholder="What the image shows, for a reader who cannot see it"
+                                aria-label="Image description"
+                                data-testid="designer-image-alt-input"
+                                className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
+                            />
+                        </label>
+                    )}
                     </div>
 
                     {/* The single order counter — consolidated from the old

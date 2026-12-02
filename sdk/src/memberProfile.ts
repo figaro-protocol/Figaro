@@ -68,6 +68,11 @@ export interface AcceptedTokenMetadata {
  */
 export interface MemberBrandingMetadata {
     logoURI?: string;
+    /** The member's own cover image, a locator as `logoURI` is, and its
+     *  words for a reader who cannot see it. Presentation only: a profile
+     *  that names none has no cover, and a reader supplies none. */
+    coverImageURI?: string;
+    coverImageAlt?: string;
 }
 
 // ── Profile sub-types ─────────────────────────────────────────────────────────
@@ -402,6 +407,8 @@ function parseBrandingField(value: unknown, path: string): MemberBrandingMetadat
     const record = asRecord(value, path);
     return {
         logoURI: asOptionalString(record.logoURI, `${path}.logoURI`),
+        coverImageURI: asOptionalString(record.coverImageURI, `${path}.coverImageURI`),
+        coverImageAlt: asOptionalString(record.coverImageAlt, `${path}.coverImageAlt`),
     };
 }
 

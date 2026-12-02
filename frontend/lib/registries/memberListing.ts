@@ -32,6 +32,11 @@ export interface Listing {
     specialty?: string;
     /** Member logo URI (ipfs:// or https://). */
     logoURI?: string;
+    /** The member's own cover image, checked as the logo is, and its words
+     *  for a reader who cannot see it. Absent when the profile names none:
+     *  the card then shows no picture. */
+    coverImageURI?: string;
+    coverImageAlt?: string;
     /** Member's home geohash. */
     geohash?: string;
     /** Human-readable location text (e.g. "Lower Manhattan, NY"). */
@@ -72,6 +77,8 @@ export function profileToListing(
         description: profile.description ?? "",
         specialty: profile.specialty,
         logoURI: safeURI(profile.branding?.logoURI),
+        coverImageURI: safeURI(profile.branding?.coverImageURI),
+        coverImageAlt: profile.branding?.coverImageAlt,
         geohash: profile.location?.geohash,
         addressText: profile.location?.addressText,
         acceptedTokens: profile.acceptedTokens ?? [],

@@ -131,6 +131,14 @@ export interface ProcessDesign {
     name?: string;
     summary?: string;
     description?: string;
+    /** EDITORIAL — the designer's own image for the process design, a
+     *  content-addressed locator (`ipfs://…`) as a member's `logoURI` is, and
+     *  the designer's words for a reader who cannot see it. Presentation only:
+     *  nothing on the chain reads it, it is EXCLUDED from the hash like the
+     *  prose, and another frontend may ignore it. A design that names none
+     *  has no image; a reader supplies none in its place. */
+    imageURI?: string;
+    imageAlt?: string;
     /** EDITORIAL — the questions a party to THIS assembly asks and the
      *  designer's answers: where orders come from, what a party needs in hand,
      *  how and when each side is paid under this design. Rendered wherever the

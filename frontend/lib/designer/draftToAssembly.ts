@@ -68,6 +68,8 @@ export function snapshotToAssembly(snapshot: DesignSnapshot): BuiltProcessDesign
         name: snapshot.name.trim() || undefined,
         summary: snapshot.summary?.trim() || undefined,
         description: snapshot.description?.trim() || undefined,
+        imageURI: snapshot.imageURI?.trim() || undefined,
+        imageAlt: snapshot.imageURI?.trim() ? snapshot.imageAlt?.trim() || undefined : undefined,
         orders: snapshot.orders,
         clausesByOrderId: snapshot.clausesByOrderId ?? {},
         registeredByOrderId: readAgreements(snapshot.registeredByOrderId, "bound to an agreement"),

@@ -39,6 +39,17 @@ export function MemberCard({
             data-testid="member-card"
             data-seller-address={listing.address}
         >
+            {/* The member's own cover, only when its profile names one: no
+                picture stands in for a cover the member did not choose. */}
+            {listing.coverImageURI && (
+                <ContentImage
+                    src={listing.coverImageURI}
+                    alt={listing.coverImageAlt ?? ""}
+                    className="w-full h-28 rounded object-cover mb-3"
+                    fallback={null}
+                />
+            )}
+
             {/* Title block — the only navigation target on the card. */}
             <Link
                 href={href}

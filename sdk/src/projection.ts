@@ -1550,6 +1550,9 @@ export function buildProcessDesign(args: {
     name?: string;
     summary?: string;
     description?: string;
+    /** The designer's image and its alternative text — editorial, outside the hash. */
+    imageURI?: string;
+    imageAlt?: string;
     orders: readonly ProcessOrderNode[];
     /** orderId → clauseKey → the designer's composed values. */
     clausesByOrderId: Readonly<Record<string, Readonly<Record<Hex, Record<string, unknown>>>>>;
@@ -1563,7 +1566,7 @@ export function buildProcessDesign(args: {
     assemblyClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
     specs: SpecSource;
 }): BuiltProcessDesign {
-    const { name, summary, description, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, specs } = args;
+    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, specs } = args;
     // SCOPE VERIFICATION: a clause binds where its spec
     // declares — an assembly-scoped clause composed on an order (or an
     // agreement-scoped clause composed at assembly level) is a build error,
@@ -1632,6 +1635,8 @@ export function buildProcessDesign(args: {
             ...(name ? { name } : {}),
             ...(summary ? { summary } : {}),
             ...(description ? { description } : {}),
+            ...(imageURI ? { imageURI } : {}),
+            ...(imageAlt ? { imageAlt } : {}),
             ...(Object.keys(assemblySelection).length > 0 ? { assemblyClauses: assemblySelection } : {}),
             agreements: entries,
         },
@@ -1716,6 +1721,8 @@ export function composeAuthoredProcessDesign(
         name?: string;
         summary?: string;
         description?: string;
+        imageURI?: string;
+        imageAlt?: string;
         faq?: ProcessDesign["faq"];
         assemblyClauses?: Record<Hex, Record<string, unknown>>;
         agreements?: { id?: string; agreement?: string; follows?: string[]; clauses?: unknown }[];
@@ -1745,6 +1752,8 @@ export function composeAuthoredProcessDesign(
             ...(doc.name !== undefined ? { name: doc.name } : {}),
             ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
             ...(doc.description !== undefined ? { description: doc.description } : {}),
+            ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
+            ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
             ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
             ...(doc.assemblyClauses !== undefined ? { assemblyClauses: doc.assemblyClauses } : {}),
             agreements: entries,

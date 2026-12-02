@@ -100,7 +100,7 @@ type DraftState = ReturnType<typeof useOnboardingState>["state"];
 function draftShowsNothing(state: DraftState): boolean {
     const p = state.profile;
     const profileEmpty = !p || !(p.name || p.specialty || p.description || p.location?.geohash
-        || p.location?.addressText || p.branding?.logoURI || (p.acceptedTokens ?? []).length > 0);
+        || p.location?.addressText || p.branding?.logoURI || p.branding?.coverImageURI || (p.acceptedTokens ?? []).length > 0);
     return profileEmpty
         && (state.catalog?.items ?? []).length === 0
         && (state.assemblies ?? []).length === 0

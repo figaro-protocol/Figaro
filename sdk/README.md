@@ -2283,6 +2283,18 @@ agreement once beside the assembly. Neither runs on a read path. Each document's
 `src/agreement.schema.json` and `src/assembly.schema.json`, held to the composer and the builder by
 `tests/documents/schema-conformance.test.ts`.
 
+A process design's document carries the designer's own words beside the
+composition: `name`, `summary`, `description`, `faq`, and an image,
+`imageURI` (a content-addressed locator, `ipfs://<cid>`, as a member's
+`logoURI` is) with `imageAlt`, the designer's words for a reader who cannot
+see it. All are optional, and none is part of `processDesignHashOf`: adding,
+changing or removing the image never changes the key, so a design already
+registered keeps its key when its document is pinned again with an image.
+The image is presentation: nothing on the chain reads it, and a reader may
+show it or ignore it. A document that names no image has none; a reader
+supplies no picture in its place. `buildProcessDesign` and
+`composeAuthoredProcessDesign` carry both fields into the document.
+
 ## From Adopted Assembly to Signed Agreement — the ONE walk
 
 Every consumer that turns an assembly into `FigaroCore` orders — an agent originating a
@@ -2607,6 +2619,11 @@ registration at all.
     `relay` (`RELAY_SERVICE_KEY`) names a relay for the batch path, read with
     `profileRelayUrl`: a URL, never a verdict. Check it against the chain
     (§ "The relay wire") before you send it anything.
+  - `branding` is `MemberBrandingMetadata`: `logoURI`, and the member's
+    cover image, `coverImageURI` with `coverImageAlt` (the member's words for
+    a reader who cannot see it). Each is optional and a locator as
+    `logoURI` is; the parser refuses one that is not a string. A profile that
+    names no cover has none, and a reader supplies no picture in its place.
   - `buyerAssemblies` is an array of `BuyerProcessSubscription` — the buyer's
     assembly SUBSCRIPTIONS, `{ processDesignHash }` each: which registered
     assemblies this member buys through and monetizes data from.

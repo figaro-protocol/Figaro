@@ -17,7 +17,7 @@ import { clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource
 import { truncateHex } from "@/lib/shared/formatHex";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { chainById } from "@/lib/shared/chains";
-import { scheduleContentRetry } from "@/lib/shared/ipfsService";
+import { resolveMemberDocumentUri, scheduleContentRetry } from "@/lib/shared/ipfsService";
 import {
     usePublishedAssemblies,
     fetchHydratedAssembly, getAssemblyLoadError } from "@/lib/registries/useProcessRegistry";
@@ -107,6 +107,13 @@ export interface AssemblyChoice {
      *  assembly that carries neither — a reader gets the slug and the shape,
      *  never invented words. */
     summary: string | null;
+    /** The designer's own image for this process design, from the pinned
+     *  document's `imageURI` and `imageAlt`, checked as a member's logo is
+     *  (a content-addressed locator the page resolves through its gateways;
+     *  a raw http(s) locator is refused). `null` until the document loads,
+     *  and for a document that names none: the site supplies no picture for
+     *  someone else's design. `alt` is the designer's words, or empty. */
+    image: ProcessDesignImage | null;
     /** Available when state === "loaded". */
     agreementCount: number | null;
     /** Available when state === "loaded". Sorted, deduped clause keys. */
@@ -119,6 +126,21 @@ export interface AssemblyChoice {
     /** True when the registering wallet has withdrawn the stake — present only
      *  on reads that opted in to withdrawn rows (or wallet-scoped reads). */
     stakeWithdrawn: boolean;
+}
+
+/** A process design's own image, as a card shows it. */
+export interface ProcessDesignImage {
+    uri: string;
+    alt: string;
+}
+
+/** The image a pinned process design document names, or null when it names
+ *  none or names a locator the page would not load (the logo's rule:
+ *  `resolveMemberDocumentUri`). Presentation only: no hash covers it. */
+export function processDesignImageOf(doc: { imageURI?: unknown; imageAlt?: unknown } | null | undefined): ProcessDesignImage | null {
+    const uri = doc?.imageURI;
+    if (typeof uri !== "string" || !resolveMemberDocumentUri(uri)) return null;
+    return { uri, alt: typeof doc?.imageAlt === "string" ? doc.imageAlt : "" };
 }
 
 /**
@@ -240,6 +262,7 @@ export function useAssemblyChoices(
                 // the content-derived slug (the identity) while it loads.
                 name: assembly?.name ?? event.slug,
                 summary: assembly?.summary ?? assembly?.description ?? null,
+                image: processDesignImageOf(assembly),
                 agreementCount: assembly ? assembly.agreements.length : null,
                 clauses: hydratedAssembly ? processDesignComposedClauseKeys(hydratedAssembly.assembly, hydratedAssembly.agreements) : null,
                 hydratedAssembly,

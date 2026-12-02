@@ -104,6 +104,17 @@ describe("anchorProcessDesign", () => {
         const renamed = { ...assembly, name: "Renamed" };
         expect(anchorProcessDesign(renamed, hash)).toBe(renamed);
     });
+    it("keeps the designer's image and its words, and the hash is the one without them", () => {
+        const pictured = { ...assembly, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" };
+        expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(assembly));
+        const anchored = anchorProcessDesign(pictured, processDesignHashOf(assembly));
+        expect(anchored?.imageURI).toBe("ipfs://bafyimage");
+        expect(anchored?.imageAlt).toBe("A harbor at dawn");
+        const bare = anchorProcessDesign(assembly, processDesignHashOf(assembly));
+        expect(bare).not.toBeNull();
+        expect(bare?.imageURI).toBeUndefined();
+        expect(bare?.imageAlt).toBeUndefined();
+    });
     it("refuses a changed composition", () => {
         const changed = { ...assembly, agreements: [{ ...assembly.agreements[0], follows: ["agreement-1"] }] };
         expect(anchorProcessDesign(changed, processDesignHashOf(assembly))).toBeNull();

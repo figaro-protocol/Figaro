@@ -124,6 +124,11 @@ export interface DesignSnapshot {
     summary?: string;
     /** Editorial long-form description; optional. Hash-excluded, like `name`. */
     description?: string;
+    /** The designer's own image for the process design (an `ipfs://`
+     *  locator) and its words for a reader who cannot see it; optional.
+     *  Hash-excluded, like `name`. */
+    imageURI?: string;
+    imageAlt?: string;
     /** Synthetic process id this design lives under. */
     processId: string;
     /** Counter for generating new order ids — preserved across saves. */
@@ -198,6 +203,8 @@ function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
             name: serialized.name,
             summary: serialized.summary ?? "",
             description: serialized.description ?? "",
+            imageURI: serialized.imageURI ?? "",
+            imageAlt: serialized.imageAlt ?? "",
             processId: serialized.processId,
             nextOrderIndex: serialized.nextOrderIndex,
             nextSellerIndex: serialized.nextSellerIndex,
