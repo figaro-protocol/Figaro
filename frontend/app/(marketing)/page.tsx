@@ -105,7 +105,7 @@ const FRAMES: { line: string; fact: string }[] = [
 // unaltered, linking to the project. The "Other protocols" half of "What it
 // composes with".
 const COMPOSES_WITH: { name: string; href: string; src: string; note: string }[] = [
-    { name: "IPFS", href: "https://ipfs.tech", src: "/built-with/ipfs.svg", note: "Holds the designs of clauses, agreements and assemblies, and members' profiles; the chain keeps their fingerprints." },
+    { name: "IPFS", href: "https://ipfs.tech", src: "/built-with/ipfs.svg", note: "Holds the designs of clauses, agreements and process designs, and members' profiles; the chain keeps their fingerprints." },
     { name: "Uniswap", href: "https://uniswap.org", src: "/built-with/uniswap.svg", note: "Swaps another token into the process's denomination for a bond, in the same transaction as the commit." },
     { name: "XMTP", href: "https://xmtp.org", src: "/built-with/xmtp.svg", note: "One channel a buyer and each seller coordinate on." },
     { name: "Disperse", href: "https://disperse.app", src: "/built-with/disperse.png", note: "Lets a wallet split what it was paid, after resolution." },
@@ -181,7 +181,11 @@ export default function Home() {
                         <Link href="/discover" className="text-ink-heading font-medium hover:underline">
                             public registry of members
                         </Link>
-                        , each listed with a live stake, and in the communities that build on Figaro; no marketplace stands between them.
+                        , each listed with a live stake, and in the communities that build on Figaro, through{" "}
+                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">
+                            the processes designers have published
+                        </Link>
+                        ; no marketplace stands between them.
                     </p>
                 </div>
 

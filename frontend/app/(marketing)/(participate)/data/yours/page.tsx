@@ -8,7 +8,7 @@ import { MerkleForestFigure } from "@/components/figures/MerkleForestFigure";
 export const metadata: Metadata = withOg({
     title: "Your data — Figaro",
     description:
-        "Opening your own books to a buyer is an ordinary bonded sale, on your terms. What arrives carries proof of where it came from. The protocol never holds your private trade data, only a fingerprint.",
+        "On Figaro, strangers organize work and trade with no one above them, and the data each trade leaves is its parties' own. Opening your own books to a buyer is an ordinary sale, on your terms. What arrives carries proof of where it came from. The protocol never holds your private trade data, only a fingerprint.",
 });
 
 export default function Data() {
@@ -18,14 +18,14 @@ export default function Data() {
                 title="Your data. Your terms."
                 lead={
                     <>
-                        Opening your own books to a buyer is an ordinary bonded sale, on your terms. Letting someone else in on your trade data is itself a trade. You sell access to it the same bonded way you sell anything else. None of it needed a new smart contract: this whole market is two ordinary clauses composed onto a bonded sale. Each trade you resolve leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className="text-ink-heading font-medium hover:underline">the two traces</Link>).
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Beside the processes they trade through and the tokens they are paid in, each party keeps a third thing: the data its trades leave, held by the party, with only a fingerprint on the chain. Letting someone else in on your trade data is itself a trade, on your terms. You sell access to it the same bonded way you sell anything else. None of it needed a new smart contract: this whole market is two ordinary clauses composed onto a bonded sale. Each trade you resolve leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className="text-ink-heading font-medium hover:underline">the two traces</Link>).
                     </>
                 }
             />
 
             <MarketingSection title="Two clauses, and no new smart contract.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The data market runs on two ordinary clauses. One sets the disclosure regime for a process&apos;s own data. The other sets the terms of a specific sale. Two reference assemblies show the whole round trip. One is a credentialed survey whose flight data is licensed onward. The other is a standing subscription to another member&apos;s growing data. Both are proved end to end on the developer network the reference suite runs against. Browse the <Link href="/clauses" className="text-ink-heading font-medium hover:underline">clauses</Link> and <Link href="/assemblies" className="text-ink-heading font-medium hover:underline">assemblies</Link> for the exact terms, and publish your own beside them. The reference set is a starting point, not the catalog.
+                    The data market runs on two ordinary clauses. One sets the disclosure regime for a process&apos;s own data. The other sets the terms of a specific sale. Two reference process designs show the whole round trip. One is a credentialed survey whose flight data is licensed onward. The other is a standing subscription to another member&apos;s growing data. Both are proved end to end on the developer network the reference suite runs against. Browse the <Link href="/clauses" className="text-ink-heading font-medium hover:underline">clauses</Link> and <Link href="/assemblies" className="text-ink-heading font-medium hover:underline">process designs</Link> for the exact terms, and publish your own beside them. The reference set is a starting point, not the catalog.
                 </p>
             </MarketingSection>
 

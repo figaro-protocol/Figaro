@@ -31,7 +31,7 @@ import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";
 const NOUN: Record<RegistryFamily, [string, string]> = {
     clauses: ["clause", "clauses"],
     agreements: ["agreement", "agreements"],
-    assemblies: ["assembly", "assemblies"],
+    assemblies: ["process design", "process designs"],
     members: ["member", "members"],
 };
 

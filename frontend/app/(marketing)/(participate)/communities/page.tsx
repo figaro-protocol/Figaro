@@ -10,7 +10,7 @@ import { AssembliesShowcase } from "./_components/AssembliesShowcase";
 export const metadata: Metadata = withOg({
     title: "Communities — Figaro",
     description:
-        "What you can trade on Figaro: every assembly a designer has published, what each is for, who offers it, and the questions its designer answers — read from the registry as the page opens.",
+        "What you can trade on Figaro: every process a designer has published, what each is for, who offers it, and the questions its designer answers — read from the registry as the page opens.",
 });
 
 export default function AssembliesForUsers() {
@@ -20,7 +20,7 @@ export default function AssembliesForUsers() {
                 title="What you can trade."
                 lead={
                     <>
-                        An assembly is a design for one kind of trade: who does what, in what order, under which agreements. Designers publish them; sellers bind to them. Every published assembly is below, read from the registry as this page opens.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. A community writes its own rules once and publishes them as a process: who does what, in what order, under which agreements. Anyone can use it, and nobody stands in the middle. Designers publish processes, sellers bind to them, and buyers select them. Every published process is below, read from the registry as this page opens.
                     </>
                 }
             />

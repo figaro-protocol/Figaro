@@ -224,7 +224,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "Code Is Constitution: The Entrenched Layer Beneath Enactment",
                 href: "/papers/code-is-constitution",
-                summary: "Not code is law but code is constitution: a sufficiently abstract protocol holds a simple set of invariants that secure any economic system composed over it, and the clauses, agreements, and assemblies written over them are the laws, legislated in the constitution's language.",
+                summary: "Not code is law but code is constitution: a sufficiently abstract protocol holds a simple set of invariants that secure any economic system composed over it, and the clauses, agreements, and process designs written over them are the laws, legislated in the constitution's language.",
                 keywords: ["constitutional political economy", "code is law", "lex cryptographia", "invariants", "abstraction", "legality", "rule of recognition"],
                 industries: ["Regulation and licensing", "Legal and dispute resolution"],
             },

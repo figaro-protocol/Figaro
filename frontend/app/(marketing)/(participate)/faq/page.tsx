@@ -31,7 +31,7 @@ export default function Faq() {
                 title="FAQ."
                 lead={
                     <>
-                        Plain-language answers to the questions you should ask before sending tokens through a protocol you didn&apos;t write. The pre-trade checklist below names each concern. It links the answer that owns it in full, with the residual risk stated plainly, never in a footnote. The deeper protocol answers live on the <Link href="/core/faq" className="text-ink-heading font-medium hover:underline">Core FAQ</Link>. Questions about the trade you are in &mdash; where orders come from, what you need in hand &mdash; are answered by each published assembly, under Questions about a trade.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. Below are plain-language answers to the questions you should ask before sending tokens through a protocol you didn&apos;t write. The pre-trade checklist below names each concern. It links the answer that owns it in full, with the residual risk stated plainly, never in a footnote. The deeper protocol answers live on the <Link href="/core/faq" className="text-ink-heading font-medium hover:underline">Core FAQ</Link>. Questions about the trade you are in &mdash; where orders come from, what you need in hand &mdash; are answered by each published process, under Questions about a trade.
                     </>
                 }
             />
@@ -108,7 +108,7 @@ export default function Faq() {
                     No platform routes orders to you. A buyer finds you in the members catalog on <Link href="/discover" className="text-ink-heading font-medium hover:underline">Discover</Link>, or through a link you share. The customers you already have can order from you directly.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    What a buyer can order from you is set by the assemblies you bind to. Each published assembly answers its own questions below, under Questions about a trade.
+                    What a buyer can order from you is set by the processes you bind to. Each published process answers its own questions below, under Questions about a trade.
                 </p>
             </MarketingSection>
 

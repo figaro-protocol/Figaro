@@ -104,7 +104,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                 <AssemblyShapeLine choice={choice} className="text-sm" />
                 <p className="text-sm mt-4">
                     <Link href="/communities" className="text-ink-heading font-medium hover:underline">
-                        Every assembly
+                        Every process
                     </Link>
                     {" · "}
                     <Link href={`/assemblies/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
@@ -116,7 +116,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
             <MarketingSection title="Who to order from." sectionId="sellers">
                 {bound.length === 0 ? (
                     sellers?.complete ? (
-                        <p className="text-base text-ink-body leading-relaxed">No seller is bound to this assembly yet.</p>
+                        <p className="text-base text-ink-body leading-relaxed">No seller is bound to this process yet.</p>
                     ) : null
                 ) : (
                     <ul className="[&>li]:border-b [&>li]:border-default text-base">
@@ -166,8 +166,8 @@ export function AssembliesShowcase() {
             return (
                 <MarketingSection title={isLoading ? "Reading the registry…" : "Not published."} sectionId="assembly">
                     <p className="text-base text-ink-body leading-relaxed">
-                        {isLoading ? null : "No published assembly has this address."}{" "}
-                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every assembly</Link>
+                        {isLoading ? null : "No published process has this address."}{" "}
+                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every process</Link>
                     </p>
                 </MarketingSection>
             );
@@ -176,7 +176,7 @@ export function AssembliesShowcase() {
     }
 
     return (
-        <MarketingSection title="Every published assembly." sectionId="assemblies">
+        <MarketingSection title="Every published process." sectionId="assemblies">
             {choices.length === 0 ? (
                 <p className="text-base text-ink-body leading-relaxed">
                     {isLoading ? "Reading the registry…" : "Nothing is published on this network yet."}
