@@ -3082,7 +3082,7 @@ if (closed && amount > 0n) {
 ```
 
 The list is a **lookup key, never a claim of ownership**: each entry is checked
-against the process registry, so a process design you did not register, or whose
+against the list of keys under the process design kind, so a process design you did not register, or whose
 stake was withdrawn, reverts `NotDesignerOfRecord`, and a repeated entry reverts
 `DuplicateProcessDesign`. `claim` adds three of its own: `NotLiveMember` (the
 caller holds no live member stake), `NothingToClaim` (the unclaimed process

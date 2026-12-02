@@ -2554,7 +2554,7 @@ several, and claiming some forfeits none of the rest:</p>
 </code><button type="button">Copy</button></pre>
 
 <p>The list is a <strong>lookup key, never a claim of ownership</strong>: each entry is checked
-against the process registry, so a process design you did not register, or whose
+against the list of keys under the process design kind, so a process design you did not register, or whose
 stake was withdrawn, reverts <code>NotDesignerOfRecord</code>, and a repeated entry reverts
 <code>DuplicateProcessDesign</code>. <code>claim</code> adds three of its own: <code>NotLiveMember</code> (the
 caller holds no live member stake), <code>NothingToClaim</code> (the unclaimed process

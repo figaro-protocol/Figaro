@@ -4,11 +4,11 @@ Nouns and their definitions. One name per thing.
 
 ## Figaro specific terminology
 
-**agreement** — A merkle tree of clauses. It defines the relationship between a buyer and a seller. Its design is saved on IPFS and registered in the agreement registry under its merkle root, the `agreementHash`, and its CID, for designers to reuse in process designs. Completed at checkout, it is a new tree whose merkle root, the `checkoutHash`, commits to the parties' data; the commitment carries the root, never the data.
+**agreement** — A merkle tree of clauses. It defines the relationship between a buyer and a seller. Its design is saved on IPFS and registered in the list of keys (`KeyRegistry`) under the agreement kind, keyed by its merkle root, the `agreementHash`, with its CID, for designers to reuse in process designs. Completed at checkout, it is a new tree whose merkle root, the `checkoutHash`, commits to the parties' data; the commitment carries the root, never the data.
 
 **attestation** — A statement a party signs with its wallet, during the process, about a clause of its agreement. The chain accepts it only from the process's buyer or one of its sellers, only before resolution, and only once the clause is proved in the `checkoutHash`; it keeps the hash of the content, never the content, and checks who signed it and what it is bound to, never whether it is true.
 
-**clause** — A term in an agreement. Its spec is saved on IPFS and registered in the clause registry under its key and its CID, for designers to reuse in agreements.
+**clause** — A term in an agreement. Its spec is saved on IPFS and registered in the list of keys under the clause kind, with its key and its CID, for designers to reuse in agreements.
 
 **commitment** — The object a buyer and a seller both sign, one per seller in a process: the parties, the token, the payment, the process's running total, the `checkoutHash`, a salt and a commit deadline, past which it can no longer be committed. `FigaroCore` accepts it with both signatures and locks both bonds.
 
@@ -16,7 +16,7 @@ Nouns and their definitions. One name per thing.
 
 **Core** — The four contracts every trade runs on. `FigaroCore` holds each bond on the direct path and resolves a process when its buyer calls it. `CommitmentTypes` defines the commitment each party signs and how it is hashed for signing. `AttestationCoordinator` binds what a party attests to the agreement it signed. `FigaroBatchVerifier` accepts a validity proof of many processes, nets each party's deposits and payouts across them, and moves only the difference in one transaction.
 
-**process** — A merkle tree of agreements, designed once and run many times. Its design, the process design, has one leaf per agreement, each verifiable by a merkle proof; when the design carries terms that belong to the whole process, one further leaf holds them, and that leaf is not an agreement. The design is saved on IPFS and registered in the process registry under its merkle root, the `processDesignHash`, and its CID, and every run of it reuses it. A run is opened by a buyer's first commitment, extended by each further commitment in the same token, and ended by the buyer's resolution. The Core identifies a run by the hash of its first commitment, the `processId`, and holds its buyer, its token, its running total and its open commitments.
+**process** — A merkle tree of agreements, designed once and run many times. Its design, the process design, has one leaf per agreement, each verifiable by a merkle proof; when the design carries terms that belong to the whole process, one further leaf holds them, and that leaf is not an agreement. The design is saved on IPFS and registered in the list of keys under the process design kind, keyed by its merkle root, the `processDesignHash`, with its CID, and every run of it reuses it. A run is opened by a buyer's first commitment, extended by each further commitment in the same token, and ended by the buyer's resolution. The Core identifies a run by the hash of its first commitment, the `processId`, and holds its buyer, its token, its running total and its open commitments.
 
 **refund** — The return of a bond to the party that locked it, at resolution: each seller's whole, the buyer's less the payments it carried. Only a bond is ever refunded; a payment transfers.
 
