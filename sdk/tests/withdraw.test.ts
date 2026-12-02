@@ -80,7 +80,7 @@ describe("deriveInFlightOrders", () => {
     it("drops orders whose process resolved (atomic resolution)", () => {
         const events = coreEvents({
             orderCommitted: [committed()],
-            orderResolved: [{ orderHash: ORDER_1, processId: PROC_A, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 2 } as OrderResolvedEvent],
+            orderResolved: [{ orderHash: ORDER_1, processId: PROC_A, sellerPayout: 3000n, buyerPayout: 1000n, blockNumber: 2 } as OrderResolvedEvent],
             processResolved: [{ processId: PROC_A, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent],
         });
         expect(deriveInFlightOrders(events)).toEqual([]);

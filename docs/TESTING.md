@@ -15,7 +15,7 @@ never a variant of success.
 
 **No test skips.** A test whose prerequisite is missing fails and names it. The
 Foundry fork suites fail without `MAINNET_RPC_URL` or `SEPOLIA_RPC_URL`
-(§ Foundry); the SDK's five chain files are left out of `npm test` and run
+(§ Foundry); the SDK's six chain files are left out of `npm test` and run
 under `npm run test:chain`, failing without their Anvil or relay binary
 (§ "Rust — the proof apparatus"); the `devnet-relay` Playwright project fails
 without the relay binary (§ Playwright).
@@ -603,12 +603,32 @@ the buyer's signed resolve pays out through it, and the verifier's
 `OrderCommitted` and `OrderResolved` events name the order. A further case
 points `proveAndSettle` at a contract that is no batch verifier: the relay
 refuses to start, the call rejects with the relay's own output, and no batch
-lands. It is one of the SDK's five chain files (`sdk/vitest.chain.config.ts`
+lands. It is one of the SDK's six chain files (`sdk/vitest.chain.config.ts`
 `CHAIN_TEST_FILES`), which `npm test` leaves out and `npm run test:chain`
 runs; with no Anvil reachable or no relay binary built, the file fails at
 collection naming what is missing, and never skips (`sdk/tests/batchHarness.ts`).
-`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the five
-files, one `npm run test:chain` process per file.
+`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the six
+files, one `npm run test:chain` process per file. The same test, after the
+batches land, reads the verifier's real events back through the SDK's readers
+(`fetchCoreEvents`, `fetchProcessesResolved`, `fetchRunningTotal`,
+`fetchAttestationRecords`), so a reader that decodes a shape the verifier
+does not emit fails there.
+
+`sdk/tests/direct-readers-e2e.test.ts` does the same for the direct path and
+the designer rewards, with no relay. On the Anvil at `ANVIL_URL` it deploys
+the Core, the coordinator, the list of keys, the members registry, the
+counter, the florin and the minter from out/, and runs one process of two
+orders. It holds the signer gate's bond figure to what `FigaroCore.commit`
+pulls on the second order, where the payment (200) and the running total
+(500) differ; it reads the Core's, the coordinator's and the registries'
+logs through `fetchCoreEvents`, `fetchRunningTotal`, `fetchProcessesResolved`,
+`fetchAttestationRecords` and `fetchDiscoveryEvents`; it counts both sellers
+and reads `UsageRecorded` and `ProcessAttributed` through `fetchUsageRecords`,
+`fetchProcessAttributions` and `computeUsageAccruals`; then it moves the
+clock past the period, finalizes it and claims, and holds `PeriodFinalized`
+read through `fetchPeriodFinalizations` to the SDK's mirror of the release
+rule (`finalizeRpgfPeriods`) and `Claimed` to the whole allocation. Every
+expected figure is worked by hand in the file.
 
 `sdk/tests/batch-revoke-e2e.test.ts` drives the relay's deterministic-revert
 arm on the same harness (`sdk/tests/batchHarness.ts`, which both files share):
@@ -742,10 +762,13 @@ agreements, each `agreementHash` with its key bytes, the agreement bytes and
 leaves, the process design's terms leaf, the process design's root, every agreement's
 membership proof, and the provenance bytes and leaf for each agreement's two keys
 into `test/fixtures/assembly-vectors.json` (`HARVEST_ASSEMBLY_VECTORS=1`
-regenerates); it also asserts a membership proof does not verify under
-another process design's root. No contract and no guest proves a membership
-(`DESIGN_DECISIONS.md` § 24, § 47), so the root and the membership proofs are the
-SDK's alone; `test/core/attestation/MerkleParityTest.t.sol`
+regenerates). No contract and no guest proves a membership
+(`DESIGN_DECISIONS.md` § 24, § 47), so for the root and the membership proofs the
+frozen file is a regression lock on the SDK's output; the test rebuilds every
+frozen value from its bytes with `sdk/tests/independentMerkle.ts`, a few lines
+over `@noble/hashes` that restate OpenZeppelin's pair order and the leaf shapes
+and share no code with the SDK, and `sdk/tests/assembly.test.ts` holds
+`processDesignHashOf` to a root that file builds from literal bytes; `test/core/attestation/MerkleParityTest.t.sol`
 (`test_everyAgreementHashIsTheRootOverItsClauseLeaves`) and
 `prover/lib/tests/merkle_parity.rs`
 (`every_agreement_hash_is_the_root_over_its_clause_leaves`,
@@ -808,7 +831,11 @@ engine — every character position of the datetime format, every hex width,
 every shape the regex screen reads, every construct on which regex
 libraries part and every edge of the portable pattern core, every bound a
 spec declares, the specs that parse and the ones that do not — and states the
-verdict or the bytes beside each case. The vectors hold each rule of the
+verdict or the bytes beside each case. Those verdicts and bytes are a
+regression lock, taken from the engine's own output, and the file's header
+says so; two cases in it build the encoded bytes with viem's
+`encodeAbiParameters` from ABI types written by hand from `docs/CLAUSES.md`
+§ "The type mapping", one per row of the table. The vectors hold each rule of the
 disposition, of `formatFromField`, of
 the private set's blinding field (a set that declares a private field declares
 exactly one, of one shape, at its top level, and never mixes public and private
@@ -1294,14 +1321,18 @@ Per workflow, what it runs and when:
   main and dispatch — installs the SP1
   toolchain the way `sequencer-release` does, builds the sequencer, runs
   Clippy and `cargo test` on `figaro-sequencer` and `figaro-prove-test`, then
-  starts an Anvil and runs the SDK's five chain files (`integration`,
-  `batch-e2e`, `batch-revoke-e2e`, `batch-accrual-skip-e2e`,
-  `batch-traces-e2e`), each through `npm run test:chain`; a missing chain or
-  binary fails a file, never skips it.
+  starts an Anvil and runs the SDK's six chain files (`integration`,
+  `direct-readers-e2e`, `batch-e2e`, `batch-revoke-e2e`,
+  `batch-accrual-skip-e2e`, `batch-traces-e2e`), each through
+  `npm run test:chain`; a missing chain or binary fails a file, never skips
+  it. Its pull-request trigger names the same paths as its push trigger, the
+  SDK's source and tests among them, so a change the chain files read is
+  tested on a chain before it merges.
 - **`sdk-ci`** — push/PR, path-filtered (re-triggers on
-  `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**` and
+  `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**`,
   `docs/DATA_LAYER.md`, whose event-field table `sdk/tests/abiParity.test.ts`
-  reads, too): tsc type-check, the test-file lint,
+  reads, and the data the tests read: `clauses/**`, `agreements/**`,
+  `assemblies/**` and `test/fixtures/**`): tsc type-check, the test-file lint,
   `npm test`, build, and the typedoc freshness gate — the committed API reference
   (`frontend/public/sdk-api`) must equal what typedoc emits from source. A second job runs the agent runtime's `node --test` suite
   (`ecosystem-agents/runtime/tests/`) against the SDK's build, on every push

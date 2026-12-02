@@ -35,7 +35,7 @@ export {
     BATCH_VERIFIER_ABI,
     // External canonical contracts (not Figaro's) the swap-funded bond path
     // composes with — curated so integrators don't hand-roll or re-fetch them.
-    PERMIT2_ABI, SWAP_ROUTER_02_ABI, QUOTER_V2_ABI, UNISWAP_V3_FEE_TIERS,
+    SWAP_ROUTER_02_ABI, QUOTER_V2_ABI, UNISWAP_V3_FEE_TIERS,
     // Commitment struct tuple — a core primitive, used by composition-layer
     // contract ABIs that take a Commitment as a calldata arg.
     COMMITMENT_TUPLE,
@@ -57,7 +57,6 @@ export {
     EV_ORDER_RESOLVED,
     EV_PROCESS_RESOLVED,
     EV_ATTESTATION,
-    EV_USAGE_RECORDED,
 } from "./abis.js";
 
 // Types
@@ -477,8 +476,6 @@ export {
     fetchUsageClaimContext,
     usageDeferral,
     fetchUsageSeasoning,
-    RPGF_FORMULA,
-    RPGF_PERIOD_COUNT,
     RPGF_RELEASE_DIVISOR,
 } from "./rpgf/index.js";
 // The usage claims of a batch's operation stream, the `operations` of

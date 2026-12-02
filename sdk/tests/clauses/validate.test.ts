@@ -17,7 +17,7 @@ function specOf(fields: object[], stages?: Record<number, object[]>) {
     return result.spec;
 }
 
-describe("validateContent — happy paths", () => {
+describe("validateContent", () => {
     it("accepts a valid object with all required fields", () => {
         const spec = specOf([
             { name: "name", type: "string", required: true, minLength: 1 },

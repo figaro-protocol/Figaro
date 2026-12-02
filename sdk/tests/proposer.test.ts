@@ -117,7 +117,13 @@ describe("proposeActions", () => {
         expect(found).toBeDefined();
         const resolve = narrow(found!, "type", "resolve-process");
         expect(resolve.commitments).toHaveLength(2);
-        expect(resolve.settlements).toHaveLength(2);
+        // Worked by hand from the Core's closing: a seller gets twice its
+        // running total plus its payment, the buyer gets its payment back
+        // from its bond of twice the payment. Order 1: 2×100+100 and 100;
+        // order 2: 2×150+50 and 50.
+        expect(resolve.settlements.map((s) => [s.orderHash, s.seller, s.resolution.sellerPayout, s.resolution.buyerPayout]))
+            .toEqual([[OH1, SELLER, 300n, 100n], [OH2, SELLER2, 350n, 50n]]);
+        expect([resolve.totalSellerPayout, resolve.totalBuyerPayout]).toEqual([650n, 150n]);
     });
 
 });

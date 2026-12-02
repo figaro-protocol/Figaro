@@ -5,6 +5,10 @@
  * computed `checkoutHash` root; the root is clause-order-insensitive; and a
  * tampered clause can never reuse the original proof.
  *
+ * Every proof is checked by `ozVerify`, an independent restatement of
+ * OpenZeppelin's MerkleProof.verify (tests/independentMerkle.ts), never by the
+ * SDK's own verifier, so the properties fail when the SDK's tree changes.
+ *
  * Complements (never replaces) the fixture suite in `agreement.test.ts`.
  */
 import fc from "fast-check";
@@ -13,10 +17,10 @@ import {
     buildSignedClauseInclusionProof,
     computeCheckoutHash,
     computeClauseLeaf,
-    verifyInclusionProof,
     type Agreement,
 } from "../src/agreement.js";
 import { agreementArb } from "./propertyArbs.js";
+import { ozVerify } from "./independentMerkle.js";
 
 describe("agreement merkle — property inclusion", () => {
     it("every clause of any agreement proves inclusion against the computed root", () => {
@@ -26,7 +30,7 @@ describe("agreement merkle — property inclusion", () => {
                 for (const clauseEntry of agreement.clauses) {
                     const { leaf, proof } = buildSignedClauseInclusionProof(agreement, clauseEntry.clause);
                     expect(leaf).toBe(computeClauseLeaf(clauseEntry));
-                    expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+                    expect(ozVerify(root, leaf, proof)).toBe(true);
                 }
             }),
         );
@@ -73,7 +77,7 @@ describe("agreement merkle — property inclusion", () => {
                 // The tampered tree commits to different bytes…
                 expect(computeClauseLeaf(tampered.clauses[i])).not.toBe(leaf);
                 // …so the original leaf + proof can never verify against it.
-                expect(verifyInclusionProof(tamperedRoot, leaf, proof)).toBe(false);
+                expect(ozVerify(tamperedRoot, leaf, proof)).toBe(false);
             }),
         );
     });

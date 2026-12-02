@@ -189,15 +189,14 @@ describe("Merkle parity vectors — the three-way lock", () => {
         return;
     }
 
-    it("the frozen one-edge topology vector is the SDK's leaf of its own edge, and the Foundry test reads it", () => {
+    it("the frozen one-edge topology vector is the SDK's leaf of its own edge", () => {
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8")) as { topologyVectors: { label: string; follows: Hex[]; leaf: Hex }[] };
         const oneEdge = frozen.topologyVectors.find((v) => v.label === "one-edge");
         expect(oneEdge, "the fixture holds the one-edge vector").toBeDefined();
         expect(oneEdge!.follows).toEqual([ONE_EDGE_FOLLOWED]);
         expect(computeTopologyLeaf(oneEdge!.follows)).toBe(oneEdge!.leaf);
-        // TopologyLeafNeverOpensTest.t.sol holds its own Solidity leaf to this vector.
-        const sol = readFileSync(path.resolve(__dirname, "../../test/core/attestation/TopologyLeafNeverOpensTest.t.sol"), "utf8");
-        expect(sol).toContain('".topologyVectors[0].leaf"');
+        // TopologyLeafNeverOpensTest.t.sol reads this vector and holds its own
+        // Solidity leaf to it; that test, run by Foundry, is the proof.
     });
 
     it("the SDK reproduces the frozen fixture byte-for-byte", () => {

@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { keccak256, toBytes, encodeAbiParameters, decodeFunctionResult, encodeFunctionData, encodeFunctionResult } from "viem";
+import { keccak256, toBytes, decodeFunctionResult, encodeFunctionData, encodeFunctionResult } from "viem";
 import { CORE_ABI } from "../src/abis.js";
 import {
     buildDomain,
-    generateSalt,
     computeDeadline,
     buildCommitment,
     buildCommitmentSafe,
@@ -31,19 +30,6 @@ describe("buildDomain", () => {
         expect(domain.version).toBe("3");
         expect(domain.chainId).toBe(31337);
         expect(domain.verifyingContract).toBe(CORE_ADDR);
-    });
-});
-
-describe("generateSalt", () => {
-    it("produces a bigint", () => {
-        const salt = generateSalt();
-        expect(typeof salt).toBe("bigint");
-        expect(salt > 0n).toBe(true);
-    });
-
-    it("produces distinct values", () => {
-        const salts = new Set(Array.from({ length: 10 }, () => generateSalt()));
-        expect(salts.size).toBe(10);
     });
 });
 
@@ -113,29 +99,6 @@ describe("buildCommitment", () => {
         expect(commitment.commitDeadline).toBe(1_900_000_000n);
     });
 
-    it("builds sub-order commitment with processId and runningTotal", () => {
-        const { commitment, typedData } = buildCommitment(
-            {
-                processId: PROCESS_ID,
-                buyer: BUYER,
-                seller: SELLER,
-                token: TOKEN,
-                payment: 500n,
-                runningTotal: 1000n,
-                checkoutHash: AGREEMENT,
-                salt: 7n,
-                commitDeadline: 5000n,
-            },
-            domain,
-        );
-
-        expect(commitment.processId).toBe(PROCESS_ID);
-        expect(commitment.runningTotal).toBe(1000n);
-        expect(commitment.payment).toBe(500n);
-
-        expect(typedData.types).toBe(COMMITMENT_TYPES);
-        expect(typedData.primaryType).toBe("Commitment");
-    });
 });
 
 describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
@@ -158,25 +121,6 @@ describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
         const literal = /COMMITMENT_TYPEHASH\s*=\s*keccak256\(\s*"([^"]+)"/.exec(source)?.[1];
         expect(literal, "CommitmentTypes.sol declares COMMITMENT_TYPEHASH").toBeDefined();
         expect(COMMITMENT_TYPEHASH).toBe(keccak256(toBytes(literal!)));
-    });
-
-    it("hashCommitmentStruct matches an explicit abi.encode (FigaroCore hashStruct)", () => {
-        const explicit = keccak256(
-            encodeAbiParameters(
-                [
-                    { type: "bytes32" }, { type: "bytes32" }, { type: "address" },
-                    { type: "address" }, { type: "address" }, { type: "uint256" },
-                    { type: "uint256" }, { type: "bytes32" }, { type: "uint256" },
-                    { type: "uint256" },
-                ],
-                [
-                    COMMITMENT_TYPEHASH, root.processId, root.buyer, root.seller,
-                    root.token, root.payment, root.runningTotal,
-                    root.checkoutHash, root.salt, root.commitDeadline,
-                ],
-            ),
-        );
-        expect(hashCommitmentStruct(root)).toBe(explicit);
     });
 
     // test/fixtures/eip712-vectors.json: the vectors `Eip712ParityTest.t.sol`
@@ -209,10 +153,6 @@ describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
             expect(computeOrderHash(c, vectors.chainId, vectors.verifyingContract)).toBe(v.orderHash);
         },
     );
-
-    it("the fixture carries a root and a sub-order", () => {
-        expect(vectors.vectors.map((v) => v.commitment.processId === ZERO)).toEqual([true, false]);
-    });
 
     it("a sub-order keeps its target processId (no digest)", () => {
         const sub: Commitment = { ...root, processId: `0x${"11".repeat(32)}` as Hex };

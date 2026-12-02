@@ -114,7 +114,15 @@ describe("parseClauseSpec — meta-clause validation", () => {
                 items: { type: "string", name: "*", required: true },
             }],
         });
-        expect(result.ok).toBe(true);
+        expect(result.ok && result.spec.fields[0]).toEqual({
+            name: "tags", required: true, type: "array", items: { name: "*", required: true, type: "string" },
+        });
+        // A malformed item spec is refused at its own path: the parser reads it.
+        const bad = parseClauseSpec({
+            clauseId: "t", version: 1, title: "T", description: "D",
+            fields: [{ name: "tags", type: "array", required: true, items: { type: "nonsense", name: "*", required: true } }],
+        });
+        expect(!bad.ok && bad.errors.map((e) => e.path)).toEqual(["$.fields[0].items.type"]);
     });
 
     it("recursively parses object.fields", () => {
@@ -128,7 +136,17 @@ describe("parseClauseSpec — meta-clause validation", () => {
                 ],
             }],
         });
-        expect(result.ok).toBe(true);
+        expect(result.ok && result.spec.fields[0]).toEqual({
+            name: "loc", required: true, type: "object", fields: [
+                { name: "lat", required: true, type: "integer" },
+                { name: "lon", required: true, type: "integer" },
+            ],
+        });
+        const bad = parseClauseSpec({
+            clauseId: "t", version: 1, title: "T", description: "D",
+            fields: [{ name: "loc", type: "object", required: true, fields: [{ name: "lat", type: "nonsense", required: true }] }],
+        });
+        expect(!bad.ok && bad.errors.map((e) => e.path)).toEqual(["$.fields[0].fields[0].type"]);
     });
 
     it("validates enum requires non-empty values array", () => {
@@ -136,7 +154,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "x", type: "enum", required: true, values: [] }],
         });
-        expect(result.ok).toBe(false);
+        expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].values", message: "enum requires a non-empty values array" }]);
     });
 
     it("rejects an enum past the uint8 encode ceiling AT PARSE TIME — never after first-write-wins registration", () => {
@@ -173,7 +191,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "amount", type: "bigint", required: true, min: 0 }],
         });
-        expect(result.ok).toBe(false);
+        expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].min", message: "min must be a decimal string for bigint" }]);
     });
 
     it("rejects invalid regex pattern", () => {
@@ -181,7 +199,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "x", type: "string", required: true, pattern: "(unclosed" }],
         });
-        expect(result.ok).toBe(false);
+        expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].pattern", message: "pattern must be written in the portable core" }]);
     });
 
     // NOTE: the `block` slice (designer/runtime composition metadata) is
@@ -253,7 +271,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             clauseId: "t", version: 1, title: "T", description: "D",
             fields: [{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", default: "none", required: false }],
         });
-        expect(result.ok).toBe(false);
+        expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);
     });
 
     it("rejects an adversarially deep-nested field spec instead of overflowing the stack", () => {
@@ -267,7 +285,24 @@ describe("parseClauseSpec — meta-clause validation", () => {
             clauseId: "deep", version: 1, title: "Deep", description: "Adversarial nesting.",
             fields: [leaf],
         });
-        expect(result.ok).toBe(false);
+        // Refused at the first field past the bound: the top field is depth 0, so
+        // the refusal path names 18 nested fields, and nothing deeper is read.
+        expect(!result.ok && result.errors).toEqual([{
+            path: "$" + ".fields[0]".repeat(18),
+            message: "field nesting exceeds the maximum depth of 16",
+        }]);
+    });
+
+    it("accepts a field nested exactly to the bound, sixteen below the top", () => {
+        let leaf: Record<string, unknown> = { name: "leaf", type: "string", required: true };
+        for (let i = 0; i < 16; i++) {
+            leaf = { name: `n${i}`, type: "object", required: true, fields: [leaf] };
+        }
+        const result = parseClauseSpec({
+            clauseId: "deep", version: 1, title: "Deep", description: "At the bound.",
+            fields: [leaf],
+        });
+        expect(result.ok).toBe(true);
     });
 
     it("rejects a clause that mixes public and private field dispositions", () => {

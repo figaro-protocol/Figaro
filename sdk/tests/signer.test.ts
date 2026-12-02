@@ -22,7 +22,8 @@ import {
     signerHealth, reviveTypedMessage, APPROVE_SELECTOR,
     type SignerPolicy,
 } from "../src/signer/index.js";
-import { buildCommitment, buildDomain, calculateBonds } from "../src/index.js";
+import { buildCommitment, buildDomain } from "../src/index.js";
+import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -74,13 +75,18 @@ function tx(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     };
 }
 
-function commitmentMessage(payment: bigint, buyer: Address, seller: Address) {
+/** A Commitment message as a wallet is asked to sign it. `runningTotal` is
+ *  the process's running total through this order, its own payment
+ *  included, so it equals the payment only for the first order of a
+ *  process. The bond tests use a later order, where the two differ, so a
+ *  gate that took one for the other is caught. */
+function commitmentMessage(payment: bigint, buyer: Address, seller: Address, runningTotal: bigint = payment) {
     return {
         processId: "0x" + "00".repeat(32),
         buyer, seller,
         token: TOKEN,
         payment: payment.toString(),
-        runningTotal: payment.toString(),
+        runningTotal: runningTotal.toString(),
         checkoutHash: "0x" + "11".repeat(32),
         salt: "1",
         commitDeadline: "9999999999",
@@ -176,34 +182,77 @@ describe("domain binding", () => {
 // ── Ceiling refusal ─────────────────────────────────────────────────────────
 
 describe("ceilings", () => {
-    it("binds the wallet's own bond side: buyer 2×payment, seller 2×cumulative", () => {
-        const asBuyer = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(750_000n, WALLET, OTHER)), NO_SPEND);
-        expect(asBuyer.risk.token).toBe(calculateBonds(750_000n, 750_000n).buyerBond);
-        const asSeller = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(750_000n, OTHER, WALLET)), NO_SPEND);
-        expect(asSeller.risk.token).toBe(calculateBonds(750_000n, 750_000n).sellerBond);
+    // A second order of a process: the first order paid 400_000, this one
+    // pays 300_000, so its running total is 700_000. The Core pulls the
+    // buyer twice the payment and the seller twice the running total
+    // (FigaroCore.sol, `commit`). Each expected figure below is worked by
+    // hand from that rule, never by the SDK's own bond function.
+    const SECOND_PAYMENT = 300_000n;
+    const SECOND_RUNNING_TOTAL = 700_000n;
+
+    it("binds the wallet's own bond side: buyer 2×payment, seller 2×running total", () => {
+        const asBuyer = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, OTHER, SECOND_RUNNING_TOTAL)), NO_SPEND);
+        expect(asBuyer.allow, asBuyer.reason).toBe(true);
+        expect(asBuyer.risk.token).toBe(600_000n);
+        const asSeller = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), NO_SPEND);
+        expect(asSeller.allow, asSeller.reason).toBe(true);
+        expect(asSeller.risk.token).toBe(1_400_000n);
     });
 
-    it("refuses over the per-action ceiling", () => {
-        // bond = 2×1_500_000 > perAction 2_000_000
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(1_500_000n, WALLET, OTHER)), NO_SPEND);
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/perAction/);
+    it("refuses over the per-action ceiling, and grants a bond exactly at it", () => {
+        // perAction is 2_000_000. A seller whose running total is 1_000_000
+        // bonds exactly 2_000_000: granted. One more unit of running total
+        // bonds 2_000_002: refused. The payment, 250_000, bonds the buyer
+        // side only 500_000, so the seller's figure alone decides.
+        const atCeiling = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_000n)), NO_SPEND);
+        expect(atCeiling.allow, atCeiling.reason).toBe(true);
+        expect(atCeiling.risk.token).toBe(2_000_000n);
+        const over = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_001n)), NO_SPEND);
+        expect(over.allow).toBe(false);
+        expect(over.reason).toMatch(/token risk 2000002 exceeds perAction ceiling 2000000/);
+        // The same order seen from its buyer bonds 500_000 and is granted.
+        const buyerSide = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(250_000n, WALLET, OTHER, 1_000_001n)), NO_SPEND);
+        expect(buyerSide.allow, buyerSide.reason).toBe(true);
+        expect(buyerSide.risk.token).toBe(500_000n);
     });
 
     it("refuses when the rolling window would overflow perPeriod", () => {
-        const d = evaluateTypedData(
-            policy(), WALLET,
-            typedReq(CORE, commitmentMessage(1_000_000n, WALLET, OTHER)),
-            { token: 3_500_000n, native: 0n },
-        );
+        // perPeriod is 5_000_000 and 3_500_000 is already spent. As the
+        // seller of the second order the wallet bonds 1_400_000: 4_900_000,
+        // granted. With a running total of 800_000 it bonds 1_600_000:
+        // 5_100_000, refused.
+        const spent = { token: 3_500_000n, native: 0n };
+        const fits = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), spent);
+        expect(fits.allow, fits.reason).toBe(true);
+        const d = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, 800_000n)), spent);
         expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/perPeriod/);
+        expect(d.reason).toMatch(/token risk 1600000 \+ window 3500000 exceeds perPeriod ceiling 5000000/);
     });
 
     it("attestations carry zero risk", () => {
-        for (const primaryType of ["AttestSeller", "AttestBuyer"]) {
-            const d = evaluateTypedData(policy(), WALLET, typedReq(VERIFIER, { any: "thing" }, primaryType), { token: 5_000_000n, native: 0n });
-            expect(d.allow, primaryType).toBe(true);
+        // The messages are the ones a wallet is asked to sign on the batch
+        // path, built by the SDK's own builder for a real order.
+        const target = buildCommitment({
+            processId: ("0x" + "00".repeat(32)) as Hex,
+            buyer: OTHER, seller: WALLET, token: TOKEN,
+            payment: SECOND_PAYMENT, runningTotal: SECOND_PAYMENT,
+            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
+            salt: 3n, commitDeadline: 9_999_999_999n,
+        }, buildDomain(11155111, VERIFIER)).commitment;
+        const at = { target, clauseId: ("0x" + "22".repeat(32)) as Hex, stage: 1, contentRef: ("0x" + "33".repeat(32)) as Hex, clauseDataHash: ("0x" + "44".repeat(32)) as Hex, proof: [] };
+        for (const role of ["seller", "buyer"] as const) {
+            const typed = batchAttestationTypedData(role, at, 11155111, VERIFIER);
+            const d = evaluateTypedData(policy(), WALLET,
+                { domain: typed.domain, primaryType: typed.primaryType, message: typed.message as Record<string, unknown> },
+                { token: 5_000_000n, native: 0n });
+            expect(d.allow, role).toBe(true);
             expect(d.risk.token).toBe(0n);
         }
     });
@@ -250,15 +299,19 @@ describe("ceilings", () => {
     });
 
     it("counts both bonds when the wallet is buyer and seller", () => {
-        // The Core admits buyer == seller and pulls both bonds from it.
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(400_000n, WALLET, WALLET)), NO_SPEND);
-        const bonds = calculateBonds(400_000n, 400_000n);
+        // The Core admits buyer == seller and pulls both bonds from it:
+        // 2×300_000 + 2×700_000 = 2_000_000, exactly the per-action ceiling.
+        const d = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, SECOND_RUNNING_TOTAL)), NO_SPEND);
         expect(d.allow, d.reason).toBe(true);
-        expect(d.risk.token).toBe(bonds.buyerBond + bonds.sellerBond);
-        // And refuses when the two together pass the ceiling one alone would not.
-        const over = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(600_000n, WALLET, WALLET)), NO_SPEND);
+        expect(d.risk.token).toBe(2_000_000n);
+        // And refuses when the two together pass the ceiling one alone would
+        // not: 2×300_000 + 2×700_001 = 2_000_002, while each side alone is
+        // under 2_000_000.
+        const over = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, 700_001n)), NO_SPEND);
         expect(over.allow).toBe(false);
-        expect(over.reason).toMatch(/perAction/);
+        expect(over.reason).toMatch(/token risk 2000002 exceeds perAction/);
     });
 });
 
@@ -575,11 +628,22 @@ describe("daemon and socket account", () => {
         expect(audit).toMatch(/personal_sign is not a protocol operation/);
     });
 
-    it("audits every decision with risk figures", () => {
+    it("audits every decision with risk figures", async () => {
+        // This case makes its own decision: the wallet signs, as seller, a
+        // second order of a process (payment 400_000, running total
+        // 900_000), so its bond is 2×900_000 = 1_800_000.
+        const account = socketSignerAccount({ socketPath, address: WALLET });
+        const { typedData } = buildCommitment({
+            processId: ("0x" + "44".repeat(32)) as Hex,
+            buyer: OTHER, seller: WALLET, token: TOKEN,
+            payment: 400_000n, runningTotal: 900_000n,
+            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
+            salt: 8n, commitDeadline: 9_999_999_999n,
+        }, buildDomain(p.chainId, CORE));
+        await account.signTypedData(typedData);
         const lines = fs.readFileSync(auditPath, "utf-8").trim().split("\n").map((l) => JSON.parse(l));
-        expect(lines.length).toBeGreaterThanOrEqual(3);
-        const granted = lines.find((l) => l.allow === true && l.op === "signTypedData");
-        expect(granted.riskToken).toBe("1000000");
+        const granted = lines.filter((l) => l.allow === true && l.op === "signTypedData");
+        expect(granted.map((l) => l.riskToken)).toContain("1800000");
     });
 });
 

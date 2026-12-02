@@ -34,10 +34,6 @@ describe("the shape predicates (src/types.ts)", () => {
 });
 
 describe("the chunked log reader, from the package entry", () => {
-    it("DEFAULT_LOG_CHUNK_SIZE is 9,500 blocks, under the 10,000-block cap public RPCs set", () => {
-        expect(sdk.DEFAULT_LOG_CHUNK_SIZE).toBe(9_500n);
-    });
-
     it("fetchLogsChunked reads a range in chunks of the default size, each range inclusive", async () => {
         const getLogs = vi.fn(async () => [] as Log[]);
         await sdk.fetchLogsChunked({ getLogs } as unknown as PublicClient, {

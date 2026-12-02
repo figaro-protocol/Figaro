@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import { reconstruct, Topology, isProcessRoot } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
 import { OrderState } from "../src/types.js";
+import { keccak256, toHex } from "viem";
+import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type {
+    Commitment,
     Hex,
     Address,
     OrderCommittedEvent,
@@ -12,10 +15,10 @@ import type {
 
 const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
 const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
+const OTHER_BUYER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
 const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
-const OHASH = "0x0000000000000000000000000000000000000000000000000000000000000002" as Hex;
-const OHASH2 = "0x0000000000000000000000000000000000000000000000000000000000000003" as Hex;
+const CORE = "0x1111111111111111111111111111111111111111" as Address;
+const CHAIN_ID = 31337;
 
 function mkEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
     return {
@@ -26,22 +29,38 @@ function mkEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
     };
 }
 
-function mkCommit(hash: Hex, processId: Hex, blockNumber: number): OrderCommittedEvent {
-    return {
-        orderHash: hash,
-        processId,
-        buyer: BUYER,
-        seller: SELLER,
-        token: TOKEN,
-        payment: 100n,
-        runningTotal: 100n,
-        checkoutHash: "0x" as Hex,
-        salt: 1n,
-        commitDeadline: 999999999n,
-        blockNumber,
-        transactionHash: null,
-    };
+/** The OrderCommitted events FigaroCore emits for one process whose orders
+ *  pay `payments` in turn: one buyer, a running total that is the prefix
+ *  sum of the payments, the process id and order hashes derived as the
+ *  Core derives them (`commit`), and a bytes32 checkout hash per order. */
+function commitSequence(buyer: Address, payments: bigint[], salt: bigint, firstBlock: number): OrderCommittedEvent[] {
+    let processId: Hex = `0x${"00".repeat(32)}`;
+    let runningTotal = 0n;
+    return payments.map((payment, i) => {
+        runningTotal += payment;
+        const commitment: Commitment = {
+            processId, buyer, seller: SELLER, token: TOKEN, payment, runningTotal,
+            checkoutHash: keccak256(toHex(`checkout ${salt} ${i}`)),
+            salt: salt + BigInt(i), commitDeadline: 999999999n,
+        };
+        const id = computeCommitmentProcessId(commitment, CHAIN_ID, CORE);
+        const event: OrderCommittedEvent = {
+            ...commitment,
+            processId: id,
+            orderHash: computeOrderHash(commitment, CHAIN_ID, CORE),
+            blockNumber: firstBlock + i,
+            transactionHash: null,
+        };
+        processId = id;
+        return event;
+    });
 }
+
+const [FIRST, SECOND] = commitSequence(BUYER, [100n, 150n], 1n, 1);
+const PID = FIRST.processId;
+const OHASH = FIRST.orderHash;
+const OHASH2 = SECOND.orderHash;
+const [OTHER] = commitSequence(OTHER_BUYER, [70n], 9n, 2);
 
 describe("reconstruct", () => {
     it("returns empty map for no events", () => {
@@ -51,7 +70,7 @@ describe("reconstruct", () => {
 
     it("builds a process from a single commit", () => {
         const events = mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
         });
         const processes = reconstruct(events);
         expect(processes.size).toBe(1);
@@ -62,7 +81,7 @@ describe("reconstruct", () => {
 
     it("applies resolution to orders", () => {
         const events = mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
             processResolved: [
                 { processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent,
             ],
@@ -90,22 +109,24 @@ describe("Topology", () => {
 
         // First batch: commit
         topology.applyEvents(mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
         }));
         expect(topology.getProcess(PID)).toBeDefined();
         expect(topology.getOrder(OHASH)?.state).toBe(OrderState.Active);
 
         // Second batch: another order in same process
         topology.applyEvents(mkEvents({
-            orderCommitted: [mkCommit(OHASH2, PID, 2)],
+            orderCommitted: [SECOND],
         }));
         expect(topology.getProcess(PID)!.orders.size).toBe(2);
+        // The second order joins the first one's process at its running total.
+        expect(topology.getOrder(OHASH2)?.runningTotal).toBe(250n);
     });
 
     it("getActiveProcesses returns only unresolved", () => {
         const topology = new Topology();
         topology.applyEvents(mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
         }));
         expect(topology.getActiveProcesses().length).toBe(1);
 
@@ -121,25 +142,18 @@ describe("Topology", () => {
     });
 
     it("getProcessesByBuyer filters correctly", () => {
-        const otherBuyer = "0xdddddddddddddddddddddddddddddddddddddd" as Address;
         const topology = new Topology();
         topology.applyEvents(mkEvents({
-            orderCommitted: [
-                mkCommit(OHASH, PID, 1),
-                {
-                    ...mkCommit(OHASH2, "0x0000000000000000000000000000000000000000000000000000000000000099" as Hex, 2),
-                    buyer: otherBuyer,
-                },
-            ],
+            orderCommitted: [FIRST, OTHER],
         }));
-        expect(topology.getProcessesByBuyer(BUYER).length).toBe(1);
-        expect(topology.getProcessesByBuyer(otherBuyer).length).toBe(1);
+        expect(topology.getProcessesByBuyer(BUYER).map((p) => p.processId)).toEqual([PID]);
+        expect(topology.getProcessesByBuyer(OTHER_BUYER).map((p) => p.processId)).toEqual([OTHER.processId]);
     });
 
     it("getOrdersBySeller filters correctly", () => {
         const topology = new Topology();
         topology.applyEvents(mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
         }));
         expect(topology.getOrdersBySeller(SELLER).length).toBe(1);
         expect(topology.getOrdersBySeller(BUYER).length).toBe(0);
@@ -148,7 +162,7 @@ describe("Topology", () => {
     it("buildAgentContext returns structured data", () => {
         const topology = new Topology();
         topology.applyEvents(mkEvents({
-            orderCommitted: [mkCommit(OHASH, PID, 1)],
+            orderCommitted: [FIRST],
         }));
         const ctx = topology.buildAgentContext(PID);
         expect(ctx).not.toBeNull();

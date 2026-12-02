@@ -122,6 +122,8 @@ export const MOCK_ERC20_ABI = parseAbi([
 
 export interface BatchStack {
     tokenAddress: Address;
+    /** The FigaroCore the counter reads; the batch path lands nothing on it. */
+    coreAddress: Address;
     processRegistryAddress: Address;
     batchVerifierAddress: Address;
     usageCounterAddress: Address;
@@ -306,6 +308,7 @@ export async function deployBatchStack(
 
     return {
         tokenAddress,
+        coreAddress,
         processRegistryAddress,
         batchVerifierAddress,
         usageCounterAddress,

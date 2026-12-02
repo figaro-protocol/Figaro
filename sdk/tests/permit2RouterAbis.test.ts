@@ -1,8 +1,6 @@
 /**
  * Shape assertions for the external-canonical-contract ABIs the swap-funded
- * bond path composes with: Permit2's witness transfer surface (the
- * coordinator's on-chain pull — `WitnessSwapAndCommitCoordinator._fund`) and
- * the Uniswap SwapRouter02 / QuoterV2 pair the venue seam
+ * bond path composes with: the Uniswap SwapRouter02 / QuoterV2 pair the venue seam
  * (`frontend/lib/composability/swapVenue.ts`) encodes against. These are curated
  * constants for EXTERNAL contracts (not Figaro's), same rationale as
  * `ERC20_ABI` — so no FigaroCore/registry-style behavioral test applies. This file
@@ -13,12 +11,10 @@
  * byte from `route()`: the cross-surface lockstep proof that what an
  * integrator builds from this package is what the shipped venue seam signs.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Abi, AbiFunction, AbiParameter } from "viem";
 import { encodeFunctionData, getAddress } from "viem";
-import { PERMIT2_ABI, QUOTER_V2_ABI, SWAP_ROUTER_02_ABI } from "../src/abis.js";
+import { QUOTER_V2_ABI, SWAP_ROUTER_02_ABI } from "../src/abis.js";
 
 function findFunctions(abi: Abi, name: string): AbiFunction[] {
     return abi.filter((item): item is AbiFunction => item.type === "function" && item.name === name);
@@ -28,56 +24,6 @@ function findFunctions(abi: Abi, name: string): AbiFunction[] {
 function components(p: AbiParameter | undefined): readonly AbiParameter[] {
     return p !== undefined && "components" in p ? p.components : [];
 }
-
-/** The coordinator's `IPermit2WitnessTransfer` interface, read from the
- *  contract source: each struct's `(type, name)` members and the one
- *  function's parameters, in declaration order. The SDK's PERMIT2_ABI is held
- *  to this, so the two cannot drift apart. */
-function permit2Interface(): { structs: Record<string, [string, string][]>; params: [string, string][] } {
-    const source = readFileSync(path.resolve(__dirname, "../../src/composability/WitnessSwapAndCommitCoordinator.sol"), "utf8");
-    const start = source.indexOf("interface IPermit2WitnessTransfer");
-    const body = source.slice(start, source.indexOf("\n}", start));
-    const pairs = (text: string) => text.split(/[;,]/).map((m) => m.trim()).filter(Boolean)
-        .map((m) => { const w = m.split(/\s+/).filter((x) => x !== "calldata"); return [w[0]!, w[w.length - 1]!] as [string, string]; });
-    const structs: Record<string, [string, string][]> = {};
-    for (const m of body.matchAll(/struct (\w+) \{([^}]*)\}/g)) structs[m[1]!] = pairs(m[2]!);
-    const fn = /function permitWitnessTransferFrom\(([^)]*)\)/.exec(body);
-    if (!fn) throw new Error("IPermit2WitnessTransfer.permitWitnessTransferFrom not found");
-    return { structs, params: pairs(fn[1]!) };
-}
-
-/** An ABI parameter's Solidity type as a source names it: a tuple by its struct. */
-function solType(p: AbiParameter, structs: Record<string, [string, string][]>): string {
-    if (p.type !== "tuple") return p.type;
-    const names = components(p).map((c) => c.name);
-    const match = Object.entries(structs).find(([, members]) => members.map(([, n]) => n).join() === names.join());
-    return match ? match[0] : "tuple";
-}
-
-describe("PERMIT2_ABI", () => {
-    it("carries exactly one function: the witness variant of permitTransferFrom", () => {
-        const functions = (PERMIT2_ABI as Abi).filter((item): item is AbiFunction => item.type === "function");
-        expect(functions).toHaveLength(1);
-        expect(functions[0]!.name).toBe("permitWitnessTransferFrom");
-    });
-
-    it("permitWitnessTransferFrom is the coordinator's IPermit2WitnessTransfer declaration, parameter by parameter and struct by struct", () => {
-        const { structs, params } = permit2Interface();
-        const [fn] = findFunctions(PERMIT2_ABI, "permitWitnessTransferFrom");
-        expect(fn).toBeDefined();
-        expect(fn!.inputs.map((i) => [solType(i, structs), i.name])).toEqual(params);
-        // Each tuple's members, nested ones included, are the struct's.
-        const check = (p: AbiParameter) => {
-            if (p.type !== "tuple") return;
-            const struct = structs[solType(p, structs)];
-            expect(struct, `${p.name}: a struct of the interface`).toBeDefined();
-            expect(components(p).map((c) => [solType(c, structs), c.name])).toEqual(struct);
-            components(p).forEach(check);
-        };
-        fn!.inputs.forEach(check);
-        expect(fn!.stateMutability).toBe("nonpayable");
-    });
-});
 
 describe("SWAP_ROUTER_02_ABI", () => {
     it("carries exactly the venue shapes the coordinator's route composes: factory (the probe) and exactOutputSingle", () => {

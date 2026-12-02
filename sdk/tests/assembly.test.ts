@@ -21,9 +21,10 @@ import {
     buildRegisteredClauseInclusionProof,
 } from "../src/assembly.js";
 import type { ProcessDesign, RegisteredAgreement } from "../src/assembly.js";
-import { PROVENANCE_LEAF_KEY, buildMerkleRoot, canonicalize, computeClauseLeaf, hashClauseData, sortLeaves, verifyInclusionProof } from "../src/agreement.js";
+import { PROVENANCE_LEAF_KEY, buildMerkleRoot, canonicalize, computeClauseLeaf, hashClauseData, sortLeaves } from "../src/agreement.js";
 import { composeAuthoredProcessDesign, composeAuthoredAgreement, composeAuthoredAgreements } from "../src/projection.js";
 import { hydrateAuthored } from "./hydrate.js";
+import { keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
 import { keyOf, rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
 
 describe("processDesignComposedClauseKeys", () => {
@@ -71,8 +72,8 @@ describe("the registered agreement hash", () => {
             const { leaf, proof, fillsHash } = buildRegisteredClauseInclusionProof(composed, clauseKey);
             expect(fillsHash).toBe(keccak256(toHex(canonicalize(composed.clauses[clauseKey]))));
             expect(leaf).toBe(computeClauseLeaf({ clause: clauseKey, dataHash: fillsHash }));
-            expect(verifyInclusionProof(agreementHashOf(composed), leaf, proof)).toBe(true);
-            expect(verifyInclusionProof(agreementHashOf({ clauses: { [clauseKey]: {} } }), leaf, proof)).toBe(false);
+            expect(ozVerify(agreementHashOf(composed), leaf, proof)).toBe(true);
+            expect(ozVerify(agreementHashOf({ clauses: { [clauseKey]: {} } }), leaf, proof)).toBe(false);
         }
         expect(() => buildRegisteredClauseInclusionProof(composed, keyOf("figaro-handoff"))).toThrow(/not composed/);
     });
@@ -94,7 +95,40 @@ describe("the composition tree", () => {
     const B = `0x${"bb".repeat(32)}` as Hex;
     const COMMERCE = keyOf("figaro-commerce");
 
-    it("an agreement's bytes are canonical {clauses, follows, slot} — slot, the wire name for the agreement's index", () => {
+    it("is the root an independent builder computes from the published format, written out by hand", () => {
+        // The process design's tree has no second implementation in the
+        // contracts or the proof program, so its format is restated here in
+        // literals and a few lines of @noble/hashes (tests/independentMerkle.ts):
+        // a leaf is keccak256(keccak256(keccak256("figaro-assembly-leaf") ‖
+        // key ‖ dataHash)); an agreement's data is the UTF-8 of the canonical
+        // JSON {"agreement":i,"clauses":{…},"follows":[…]}; the terms leaf's
+        // key is keccak256("figaro-assembly-terms") and its data the
+        // canonical JSON of the assembly-scoped clauses.
+        const LAW = keyOf("figaro-applicable-law");
+        const design: ProcessDesign = {
+            assemblyClauses: { [LAW]: { law: "x" } },
+            agreements: [
+                { id: "agreement-0", agreementHash: A, clauses: { [COMMERCE]: { x: 1 } } },
+                { id: "agreement-1", agreementHash: B, clauses: {}, follows: ["agreement-0"] },
+            ],
+        };
+        const domain = keccakHex(utf8Hex("figaro-assembly-leaf"));
+        const leaf = (key: string, data: string) => keccakHex(keccakHex(domain, key, keccakHex(utf8Hex(data))));
+        const leaves = [
+            leaf(A, `{"agreement":0,"clauses":{"${COMMERCE}":{"x":1}},"follows":[]}`),
+            leaf(B, `{"agreement":1,"clauses":{},"follows":["agreement-0"]}`),
+            leaf(keccakHex(utf8Hex("figaro-assembly-terms")), `{"${LAW}":{"law":"x"}}`),
+        ];
+        expect(processDesignHashOf(design)).toBe(rootOf(leaves));
+        // Every membership proof the SDK builds opens under OpenZeppelin's rule.
+        for (const i of [0, 1]) {
+            const { leaf: l, proof } = buildAgreementInclusionProof(design, i);
+            expect(l).toBe(leaves[i]);
+            expect(ozVerify(processDesignHashOf(design), l, proof)).toBe(true);
+        }
+    });
+
+    it("an agreement's bytes are canonical {agreement, clauses, follows}, agreement being the entry's index", () => {
         const bytes = agreementLeafBytes({ clauses: { [COMMERCE]: { x: 1 } }, follows: ["agreement-0"] }, 1);
         expect(Buffer.from(bytes.slice(2), "hex").toString("utf8"))
             .toBe(`{"agreement":1,"clauses":{"${COMMERCE}":{"x":1}},"follows":["agreement-0"]}`);
@@ -139,7 +173,7 @@ describe("the composition tree", () => {
         expect(processDesignHashOf({ ...two, name: "x", faq: [{ question: "q", answer: "a" }] })).toBe(processDesignHashOf(two));
         for (const i of [0, 1]) {
             const { leaf, proof } = buildAgreementInclusionProof(two, i);
-            expect(verifyInclusionProof(processDesignHashOf(two), leaf, proof)).toBe(true);
+            expect(ozVerify(processDesignHashOf(two), leaf, proof)).toBe(true);
         }
         expect(() => buildAgreementInclusionProof(two, 2)).toThrow(/not in the assembly/);
     });
@@ -161,7 +195,7 @@ describe("the composition tree", () => {
         const t1: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {} }, { id: "agreement-1", agreementHash: B, clauses: {} }] };
         const t2: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: B, clauses: {} }, { id: "agreement-1", agreementHash: A, clauses: {} }] };
         const { leaf, proof } = buildAgreementInclusionProof(t1, 0);
-        expect(verifyInclusionProof(processDesignHashOf(t2), leaf, proof)).toBe(false);
+        expect(ozVerify(processDesignHashOf(t2), leaf, proof)).toBe(false);
     });
 
     it("refuses the two reserved format keys as an agreement's agreement hash", () => {
