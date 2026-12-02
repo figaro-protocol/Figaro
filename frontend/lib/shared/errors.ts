@@ -142,7 +142,9 @@ export function contractRevertMessage(errorName: string | undefined): string | n
  * The ONE viem revert-extraction preamble: walk to the decoded
  * `ContractFunctionRevertedError`, hand its errorName + args to the caller's
  * message table, and fall through to the generic `toError` when the table
- * has nothing to say (a wallet rejection, an RPC failure).
+ * has nothing to say (a wallet rejection, an RPC failure). The translated
+ * error keeps the decoded one as its `cause`, so a caller that decides by the
+ * revert reads its name (`revertErrorName`), never the translated text.
  */
 export function translateContractRevert(err: unknown, message: RevertMessage): Error {
     if (err instanceof BaseError) {
@@ -150,9 +152,24 @@ export function translateContractRevert(err: unknown, message: RevertMessage): E
             (e) => e instanceof ContractFunctionRevertedError,
         ) as ContractFunctionRevertedError | undefined;
         const translated = message(revert?.data?.errorName, revert?.data?.args);
-        if (translated) return new Error(translated);
+        if (translated) return Object.assign(new Error(translated), { cause: err });
     }
     return toError(err);
+}
+
+/** The name of the contract error a thrown value carries, as viem decoded it
+ *  from the contract's ABI: on the value itself or on any error in its
+ *  `cause` chain (a translated revert keeps the decoded one there).
+ *  Undefined for anything that is not a decoded revert. */
+export function revertErrorName(err: unknown): string | undefined {
+    for (let e: unknown = err, depth = 0; e !== undefined && e !== null && depth < 8; depth++) {
+        if (e instanceof BaseError) {
+            const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | undefined;
+            if (revert?.data?.errorName) return revert.data.errorName;
+        }
+        e = (e as { cause?: unknown }).cause;
+    }
+    return undefined;
 }
 
 type ErrorLike = {

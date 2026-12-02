@@ -15,6 +15,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
+    AGREEMENT_KIND,
+    PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
     CLAUSE_KIND,
@@ -76,7 +78,9 @@ const chainClient = {
             })).filter((l) => fromBlock === undefined || l.blockNumber >= fromBlock)
             : [],
     readContract: async ({ args }: { args: [Hex, Hex] }) => {
-        const uri = bindings.get(args[1].toLowerCase());
+        // Keyed by kind and key, as the contract is: a read under the wrong
+        // kind finds nothing.
+        const uri = bindings.get(`${args[0]}:${args[1]}`.toLowerCase());
         return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
     },
 };
@@ -136,8 +140,8 @@ function design(extraClauses: Record<string, Record<string, unknown>> = {}) {
     const processDesignHash = processDesignHashOf(assembly);
     designed.push(processDesignHash);
     const anchor = () => {
-        bindings.set(processDesignHash.toLowerCase(), `ipfs://assembly-${caseId}`);
-        bindings.set(agreementHash.toLowerCase(), `ipfs://agreement-${caseId}`);
+        bindings.set(`${PROCESS_DESIGN_KIND}:${processDesignHash}`.toLowerCase(), `ipfs://assembly-${caseId}`);
+        bindings.set(`${AGREEMENT_KIND}:${agreementHash}`.toLowerCase(), `ipfs://agreement-${caseId}`);
         pinned.set(`ipfs://assembly-${caseId}`, JSON.stringify(assembly));
         pinned.set(`ipfs://agreement-${caseId}`, JSON.stringify(registered));
     };

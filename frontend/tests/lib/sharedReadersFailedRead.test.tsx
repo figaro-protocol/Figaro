@@ -46,6 +46,7 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
     usePublishedAssemblies: () => ({ read: mocks.published, refetch: () => undefined }),
 }));
 
+import { CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { createRegistryEventScan } from "@/lib/registries/registryEventScan";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
@@ -84,10 +85,10 @@ describe("a failed network read is `absent` in every shared reader", () => {
     it("R1 registry event scan: a failed scan is absent, never `[]`", async () => {
         const useScan = createRegistryEventScan<{ id: string }>({
             getRegistry: () => "0x3333333333333333333333333333333333333333",
-            kind: `0x${"ab".repeat(32)}`,
-            abi: [] as Abi,
+            kind: CLAUSE_KIND,
+            abi: KEY_REGISTRY_ABI as Abi,
             registeredEventName: "Registered",
-            withdrawnEventName: "Withdrawn",
+            withdrawnEventName: "DepositWithdrawn",
             label: "test",
             toRows: () => [],
         });
