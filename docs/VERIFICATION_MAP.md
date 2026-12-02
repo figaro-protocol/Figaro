@@ -616,9 +616,18 @@ whole range the parties' funding admits (a payment up to `INITIAL_BALANCE / 2`).
 (the default, which `scripts/test-halmos.sh` keeps), at the loop of four address checks
 that stated the first premise, before any commit. The harness states the premises
 without a loop: four `vm.assume` lines, and each signature's `s` taken from `vm.sign`'s
-own return values. All four compile and pass concretely in Foundry at the counterexample
-payments; none has run under Halmos since. The five other properties have no loop
-before their commit and reported no loop-bound warning in either run.
+own return values. The third run, at `6794ffde2`, passed 8 of the 9, with no
+loop-bound warning: the two refusals, conservation, and the five others.
+`check_reach_aCommitSucceeds` failed on 4 of its 12 paths, each counterexample at a
+payment of 2^126. A concrete Foundry run of the property at 2^126, at 2^126 - 1 and at
+the top of the range commits each time, so the failing paths are the model's, not
+the chain's; the counterexample alone does not name the call that reverts, and
+reading the Core's checks against Halmos's models of `vm.addr`, `vm.sign`,
+`ecrecover` and keccak did not find it. That property carries Halmos's per-function
+option `-vv` (`/// @custom:halmos -vv`), so its next run prints each counterexample's
+trace. Every property that commits through a direct call has at least one path on
+which the commit succeeds: Halmos reports an error when every path of a property
+reverts, as it did for the four properties of the second run.
 
 The path counts are those of the run named in the header. Since that run,
 `check_tokenConservation_afterCommit` holds the Core to its own gain (the Core

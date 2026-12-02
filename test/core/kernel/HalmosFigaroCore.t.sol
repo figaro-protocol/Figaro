@@ -191,7 +191,14 @@ contract HalmosFigaroCore is Test {
     // same commit every property here sends, by a low-level call, and
     // asserts that it succeeds and leaves the order committed: it fails when
     // the commit is unreachable.
+    //
+    // On the EVM the commit succeeds at every payment in the range, the top
+    // and 2^126 among them (a concrete run of this function). Under Halmos it
+    // has failed on paths whose cause the counterexample alone does not show,
+    // so this one property prints the trace of each counterexample (`-vv`,
+    // Halmos's per-function option), which names the call that reverted.
 
+    /// @custom:halmos -vv
     function check_reach_aCommitSucceeds(uint256 payment) public {
         vm.assume(payment > 0 && payment <= INITIAL_BALANCE / 2);
         CommitmentTypes.Commitment memory c = _rootOf(payment);
