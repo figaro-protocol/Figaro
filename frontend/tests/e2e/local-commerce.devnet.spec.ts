@@ -104,7 +104,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -806,6 +806,7 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
             await assertPinnedInIpfs(agreementCid);
             const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+            expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), `the ${label} IPFS agreement rehashes, out of band, to the on-chain checkoutHash`).not.toBeNull();
             const agreement = JSON.parse(agreementJson) as { clauses: AgreementClause[]; follows?: string[] };
             if (label === 'delivery') deliveryClauses = agreement.clauses;
             // The topology leaf: the merchant's order is the root, the courier's follows it.

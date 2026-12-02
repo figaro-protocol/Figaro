@@ -579,13 +579,17 @@ path: it starts the built sequencer with nothing (`REBUILD_FROM_CHAIN=1`)
 against the DEVNET's own verifier (the devnet pins that binary's guest,
 `scripts/deploy-local.sh`), commits one order through it as an agent would
 (`SequencerClient`), waits for the batch, reads the verifier's `stateRoot()`,
-the buyer's balance and the verifier's `OrderCommitted` out of band, then
+both parties' balances and the verifier's `OrderCommitted` (its seller,
+payment and running total) out of band, then the `Attestation` (attester,
+clause, stage and fingerprint), `OrderResolved` and `ProcessResolved`, then
 opens `/audit/view` with no relay endpoint anywhere and asserts the order
 renders from chain events, its signatures "Proved in a batch", bound to the
 batch the chain names. After the batched resolution the seller splits part of
 its payout to two recipients through the public multisender on its order
 page, and the spec reads both recipients' balances and the seller's from the
-token. It is in the `devnet-relay` Playwright project, and with no relay binary
+token. Every batch act is signed in Node, beside the page, by wallets derived
+from the spec's name, so no other spec moves the balances it reads. It is in
+the `devnet-relay` Playwright project, and with no relay binary
 built it fails naming the binary (`requireRelayBinary`, `frontend/tests/e2e/relayProcess.ts`),
 never skips; the full scope of `Devnet E2E CI` builds the binary and runs the project.
 
@@ -599,8 +603,27 @@ buyer resolves there. Each act goes to the relay the page found in the
 profile and checked against the chain. The spec reads the bonds' allowances
 to the verifier, the verifier's `OrderCommitted`, `Attestation`,
 `OrderResolved` and `ProcessResolved`, the silence of `FigaroCore` and the
-coordinator, and both parties' token balances, out of band. Same project, same
-failure without the binary.
+coordinator, and the buyer's, the seller's and the verifier's token balances,
+out of band, and after the resolve it reads the order page as completed. Same
+project, same failure without the binary.
+
+`frontend/tests/e2e/batch-process.devnet.spec.ts` drives a process of two
+orders on the batch path through the UI. A designer publishes a two-order
+process design on the canvas; the lead seller binds it and designates a
+co-seller for the sub-order. The buyer picks the batch path and signs both
+orders, each seller accepts on its own `/orders` page, the lead seller and
+the buyer each attest on the order page, and the buyer resolves there. The
+spec moves the chain's clock past the counter's seasoning time before the
+resolve, so the usage claims the page sends after the batched resolve are
+counted. Out of band it reads both orders' `OrderCommitted`, every bond and
+payout, both attestations, `ProcessResolved`, the counter's `UsageRecorded`,
+`ProcessAttributed` and `tallyOf` against the gates `usageGates` reads, and
+the absence of `BatchAccrualSkipped`. It reads the order page and the data
+explorer's overlay row for the probe clause, which is attested on the batch
+path alone. Past the period's end the designer claims on `/rewards`, and the
+florins minted equal the share `expectedClaimShare` computes from the
+minter's and the counter's reads. Same project, same failure without the
+binary.
 
 ## Frontend Vitest (`frontend/tests/`) — 2 tiers
 
@@ -930,8 +953,8 @@ list, is the census):
   audit their OWN full cycle (`permissionless-clause`, `clause-coverage`,
   `assembly-withdraw`, `clause-authoring`); they share no seeded state, so they
   do not pull the authoring gate.
-- **`devnet-relay`** — the two runtime specs that start the relay binary this
-  tree builds (`batch-events`, `relay-transport`); depends on
+- **`devnet-relay`** — the three runtime specs that start the relay binary this
+  tree builds (`batch-events`, `batch-process`, `relay-transport`); depends on
   `devnet-authoring`; `npm run test:e2e:devnet:relay`. With no binary built,
   each fails naming it.
 - **`devnet`** — every other `*.devnet.spec.ts`; depends on `devnet-authoring`.
@@ -1283,8 +1306,9 @@ Per workflow, what it runs and when:
   export. For the full scope a `relay` job builds the relay's release binary,
   with the toolchain and the cargo cache of `prover-ci`'s `sp1` job, and hands
   it on as an artifact; the deploy pins the guest it reports, and the job
-  runs the `devnet-relay` project (`batch-events.devnet.spec.ts` and
-  `relay-transport.devnet.spec.ts`), which fails without the binary. The spine scope builds no relay, and the project is not in
+  runs the `devnet-relay` project (`batch-events.devnet.spec.ts`,
+  `batch-process.devnet.spec.ts` and `relay-transport.devnet.spec.ts`), which
+  fails without the binary. The spine scope builds no relay, and the project is not in
   its selection.
 - **`Dependency Audit CI`** — push/PR, NOT path-filtered: three npm-audit legs (root
   production deps at high+; frontend production deps at high+, through

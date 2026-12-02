@@ -46,7 +46,7 @@ import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, 
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { anchorAgreement, calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import type { Page } from '@playwright/test';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -473,6 +473,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         await assertPinnedInIpfs(agreementCid); // the SSoT copy is genuinely pinned, not a local cache
         const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
         const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+        expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), 'the IPFS agreement rehashes, out of band, to the on-chain checkoutHash').not.toBeNull();
         const agreement = JSON.parse(agreementJson) as { clauses: { clause: string }[] };
         const leafClauses = agreement.clauses.map((s) => s.clause.toLowerCase());
         expect(leafClauses, 'the committed merkle tree carries all three clause leaves')
