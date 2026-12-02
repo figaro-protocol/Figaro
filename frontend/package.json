@@ -83,5 +83,8 @@
     "optionalDependencies": {
         "@next/swc-darwin-x64": "16.4.6",
         "@rollup/rollup-linux-x64-gnu": "4.60.1"
+    },
+    "overrides": {
+        "ws": "^8.23.1"
     }
 }
