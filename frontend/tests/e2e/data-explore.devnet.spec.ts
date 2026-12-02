@@ -559,7 +559,9 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         //    account connected — the spectator posture is the surface. ──
         await page.goto('/data/explore');
         await expect(page.getByTestId('corpus-line'), 'the corpus read resolves').toBeVisible({ timeout: 60_000 });
-        await expect(page.getByTestId('corpus-line')).toContainText('substance recovered for');
+        // The chain's graphs are drawn first; the substance fills in once the
+        // gateway has answered for every attestation, withheld ones included.
+        await expect(page.getByTestId('corpus-line'), 'the substance read resolves').toContainText('substance recovered for', { timeout: 60_000 });
 
         // Market shape — boundary named, then the seeded assembly's row held
         // to the fold. The search narrowing by assembly hash is the UI
@@ -629,6 +631,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         ).toHaveText(processId);
         await page.goBack();
         await expect(page.getByTestId('corpus-line')).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByTestId('corpus-line'), 'the substance read resolves').toContainText('substance recovered for', { timeout: 60_000 });
         await page.getByTestId('market-search').fill(marketKey);
         await expect(page.getByTestId('market-count')).toContainText('1 market attributed', { timeout: 60_000 });
 
@@ -1200,6 +1203,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── THE PAGE: one family row, both universes, named by address. ──
         await page.goto('/data/explore');
         await expect(page.getByTestId('corpus-line'), 'the corpus read resolves').toBeVisible({ timeout: 60_000 });
+        await expect(page.getByTestId('corpus-line'), 'the substance read resolves').toContainText('substance recovered for', { timeout: 60_000 });
         await page.getByTestId('graph-view-overlays').click();
         const geoRow = page.getByTestId(`overlay-row-${geoKey}`);
         await expect(geoRow, 'the geo family draws ONE row under its computed key').toBeVisible({ timeout: 60_000 });
