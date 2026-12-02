@@ -14,7 +14,7 @@
  *           saved, states the same orders, the same clauses on each, the same
  *           assembly-scoped term and the same composition hash.
  *   back    the browser's back button returns to the canvas
- *           (/assemblies/designer/new), which resumes the new design's
+ *           (/processes/designer/new), which resumes the new design's
  *           autosave: the same orders, the same clauses, the same term, the
  *           same editorial identity and the same composition hash.
  *
@@ -57,7 +57,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
     test.setTimeout(180_000);
 
     test('the Review screen states the canvas composition before any navigation, after a reload, and the back button returns the same design to the canvas', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -113,7 +113,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         // ── REVIEW: the client-side transition, asserted before any goto. ──
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = new URL(page.url()).searchParams.get('slug');
         expect(handle, 'the review names the draft it reads').toMatch(/^asm-/);
         await expectReviewStatesTheDesign('on the client-side transition');
@@ -125,7 +125,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
 
         // ── BACK: the browser's back button returns the design to the canvas. ──
         await page.goBack({ waitUntil: 'domcontentloaded' });
-        await expect(page).toHaveURL(/\/assemblies\/designer\/new\/?(\?|$)/);
+        await expect(page).toHaveURL(/\/processes\/designer\/new\/?(\?|$)/);
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
         await expect(orderNodes, 'after the back button: both orders').toHaveCount(2, { timeout: 10000 });

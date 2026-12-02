@@ -2,8 +2,8 @@
  * DesignerCanvas — a reload and a back navigation keep the designer's work.
  *
  * The canvas autosaves its whole state on every change, under the key of the
- * design it holds: the new design on /assemblies/designer/new, or the named
- * draft it opened on /assemblies/designer/edit?slug= (`syntheticDesignStore`).
+ * design it holds: the new design on /processes/designer/new, or the named
+ * draft it opened on /processes/designer/edit?slug= (`syntheticDesignStore`).
  * A route resumes its own autosave on mount when that autosave is newer than
  * what it would otherwise open. A reload and a return by the browser's back
  * button both mount the route again from nothing, so each is an unmount and a
@@ -57,7 +57,7 @@ const h = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: (p: string) => h.push.push(p), replace: () => undefined, prefetch: () => undefined }),
     useSearchParams: () => h.search,
-    usePathname: () => "/assemblies/designer/new",
+    usePathname: () => "/processes/designer/new",
 }));
 // No public client: the gas ceilings are not read, so no order cap applies.
 // `useAccount` is here only so a test can connect a wallet between two mounts.
@@ -78,19 +78,19 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({
         return <div data-testid="topology-canvas" data-orders={props.orders.length} />;
     },
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AgreementDrawer", () => ({
+vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({
     AgreementDrawer: (props: NonNullable<Handlers["drawer"]>) => {
         h.handlers.drawer = props;
         return null;
     },
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyTermsPanel", () => ({
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({
     AssemblyTermsPanel: (props: NonNullable<Handlers["terms"]>) => {
         h.handlers.terms = props;
         return null;
     },
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/CompositionAssist", () => ({
+vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({
     CompositionAssist: (props: NonNullable<Handlers["assist"]>) => {
         h.handlers.assist = props;
         return null;
@@ -101,14 +101,14 @@ vi.mock("@/lib/designer/assemblyToDraft", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/designer/assemblyToDraft")>()),
     assemblyToDraft: (hydrated: { draft: unknown }) => hydrated.draft,
 }));
-vi.mock("@/app/(tools)/assemblies/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement: () => ({ registerDesignedAgreement: vi.fn(), isPending: false }) }));
 
-import { NewAssemblyClient } from "@/app/(tools)/assemblies/designer/new/NewAssemblyClient";
-import { EditAssemblyClient } from "@/app/(tools)/assemblies/designer/edit/EditAssemblyClient";
-import NewAssemblyPage from "@/app/(tools)/assemblies/designer/new/page";
-import EditAssemblyPage from "@/app/(tools)/assemblies/designer/edit/page";
-import { DraftsList } from "@/app/(tools)/assemblies/designer/_components/DraftsList";
+import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
+import { EditAssemblyClient } from "@/app/(tools)/processes/designer/edit/EditAssemblyClient";
+import NewAssemblyPage from "@/app/(tools)/processes/designer/new/page";
+import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
+import { DraftsList } from "@/app/(tools)/processes/designer/_components/DraftsList";
 import { listNamedDrafts, loadNamedDraft, saveAutosave } from "@/lib/designer/syntheticDesignStore";
 
 const CLAUSE_A = `0x${"a1".repeat(32)}`;
@@ -220,7 +220,7 @@ beforeEach(() => {
     h.wallet = { address: undefined, isConnected: false };
 });
 
-describe("DesignerCanvas — unsaved work on /assemblies/designer/new survives", () => {
+describe("DesignerCanvas — unsaved work on /processes/designer/new survives", () => {
     it("a reload: every kind of work is back, exactly, with no Save", async () => {
         // The person opens a blank canvas; the client strips ?fresh=1 from the URL.
         h.search = new URLSearchParams("fresh=1");
@@ -231,7 +231,7 @@ describe("DesignerCanvas — unsaved work on /assemblies/designer/new survives",
         expect(h.push, "nothing was saved: no Save navigated").toEqual([]);
         expect(listNamedDrafts(), "nothing was saved as a named draft").toEqual([]);
 
-        // Reload: the page unloads and loads /assemblies/designer/new again.
+        // Reload: the page unloads and loads /processes/designer/new again.
         first.unmount();
         h.search = new URLSearchParams();
         await mount(<NewAssemblyClient />);
@@ -257,7 +257,7 @@ describe("DesignerCanvas — unsaved work on /assemblies/designer/new survives",
         expect(screen.queryByTestId("topology-canvas")).toBeNull();
         away.unmount();
 
-        // Back: the history entry is /assemblies/designer/new, with no seed.
+        // Back: the history entry is /processes/designer/new, with no seed.
         h.search = new URLSearchParams();
         await mount(<NewAssemblyClient />);
         const after = await readWork();
@@ -283,7 +283,7 @@ describe("DesignerCanvas — unsaved work on /assemblies/designer/new survives",
 });
 
 describe("DesignerCanvas — two saved drafts do not leak into each other", () => {
-    it("each named draft opens on /assemblies/designer/edit with its own work only", async () => {
+    it("each named draft opens on /processes/designer/edit with its own work only", async () => {
         // Draft one: the full work, saved.
         h.search = new URLSearchParams("fresh=1");
         const first = await mount(<NewAssemblyClient />);
@@ -319,7 +319,7 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
     });
 });
 
-describe("DesignerCanvas — unsaved work on a named draft at /assemblies/designer/edit?slug=", () => {
+describe("DesignerCanvas — unsaved work on a named draft at /processes/designer/edit?slug=", () => {
     /** Save the built work as a named draft, and open it in the editor. */
     async function openSavedDraft() {
         h.search = new URLSearchParams("fresh=1");
@@ -360,7 +360,7 @@ describe("DesignerCanvas — unsaved work on a named draft at /assemblies/design
     });
 });
 
-describe("DesignerCanvas — opening a saved draft does not overwrite unsaved work on /assemblies/designer/new", () => {
+describe("DesignerCanvas — opening a saved draft does not overwrite unsaved work on /processes/designer/new", () => {
     it("unsaved work on /new is still there after another draft is opened and the person goes back", async () => {
         // A saved draft, blank but for its name.
         h.search = new URLSearchParams("fresh=1");
@@ -583,7 +583,7 @@ describe("DesignerCanvas — on a named draft, the autosave follows what the can
 // design it holds — a fresh one on /new, the saved draft on /edit — and the
 // canvas's own controls, and no prompt to connect stands in for them.
 describe("DesignerCanvas — the pages with no wallet connected", () => {
-    it("/assemblies/designer/new — no wallet, read present: the canvas, its editorial inputs and Save show, and no prompt to connect stands in for them", async () => {
+    it("/processes/designer/new — no wallet, read present: the canvas, its editorial inputs and Save show, and no prompt to connect stands in for them", async () => {
         h.search = new URLSearchParams("fresh=1");
         await mount(<NewAssemblyPage />);
         expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("1");
@@ -592,7 +592,7 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
         expect(screen.queryByText(/connect (a|your) wallet/i)).toBeNull();
     });
 
-    it("/assemblies/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them", async () => {
+    it("/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them", async () => {
         h.search = new URLSearchParams("fresh=1");
         const first = await mount(<NewAssemblyClient />);
         await act(async () => { canvas().onAddSubOrder(canvas().orders[0].orderHash); });

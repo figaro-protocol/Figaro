@@ -55,7 +55,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
             setForking(choice.slug);
             try {
                 const outcome = forkPublishedAssembly(choice.slug, choice.hydratedAssembly);
-                router.push(`/assemblies/designer/edit?slug=${encodeURIComponent(outcome.finalSlug)}`);
+                router.push(`/processes/designer/edit?slug=${encodeURIComponent(outcome.finalSlug)}`);
             } catch (err) {
                 const message = extractErrorMessage(err, "Loading the published assemblies failed.");
                 window.alert(`Fork failed: ${message}`);
@@ -115,7 +115,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                             {forking === choice.slug ? "Forking…" : "Fork"}
                         </Button>
                         <Link
-                            href={`/assemblies/designer/view?slug=${encodeURIComponent(choice.slug)}`}
+                            href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`}
                             className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
                             data-testid={`published-inspect-${choice.slug}`}
                         >

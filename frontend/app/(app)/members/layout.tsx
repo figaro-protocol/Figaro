@@ -3,7 +3,7 @@ import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 
 /**
  * Shared layout for `/members` and all its sub-routes (the wizard
- * steps at /members/identity, /catalog, /assemblies, /agents,
+ * steps at /members/identity, /catalog, /processes, /agents,
  * /review, and the edit surfaces at /members/edit/*). Provides the
  * container + max-width the onboarding surface carried before the
  * directory restructure. Every step publishes or erases through this

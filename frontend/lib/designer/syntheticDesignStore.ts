@@ -6,9 +6,9 @@
  *   1. Autosaves — the canvas writes its whole state on every change, under
  *      the key of the design it holds, so a reload or a back navigation loses
  *      no work on either designer route:
- *        - the new design (/assemblies/designer/new):
+ *        - the new design (/processes/designer/new):
  *          figaro:designer:autosave:new
- *        - a named draft (/assemblies/designer/edit?slug=<slug>):
+ *        - a named draft (/processes/designer/edit?slug=<slug>):
  *          figaro:designer:autosave:drafts:<slug>
  *      Each design's unsaved work is kept apart, so opening one never writes
  *      over another's.
@@ -306,7 +306,7 @@ export function deleteNamedDraft(slug: string): void {
 
 /** After a draft is published: remove the draft and its autosave, and the
  *  new design's autosave when it holds the same design (a Review from
- *  /assemblies/designer/new leaves the work there too). A new design's
+ *  /processes/designer/new leaves the work there too). A new design's
  *  autosave of other work stays. */
 export function discardPublishedDraft(published: DesignSnapshot): void {
     deleteNamedDraft(published.slug);

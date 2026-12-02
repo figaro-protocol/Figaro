@@ -34,7 +34,7 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
         line: "A process design composes agreements into a process anyone can run.",
         body: "It states who takes part, in what order and under which terms, and it composes with the chain's other contracts, such as a swap or a payment splitter. Sellers bind the process designs they trade under, and buyers choose among them.",
         cta: "Process designs",
-        href: "/assemblies",
+        href: "/processes",
     },
     {
         line: "Four smart contracts, decentralized and permissionless, form the Core.",

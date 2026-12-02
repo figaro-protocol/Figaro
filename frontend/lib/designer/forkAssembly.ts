@@ -22,7 +22,7 @@
  *   - Error handling around the hydrated read.
  *
  * Returns the final slug (caller navigates to
- * `/assemblies/designer/edit?slug=${finalSlug}`).
+ * `/processes/designer/edit?slug=${finalSlug}`).
  */
 
 import {

@@ -4,7 +4,7 @@ import { SearchParamsBoundary } from "@/components/shared/QueryParamPage";
 import { NewAssemblyClient } from "./NewAssemblyClient";
 
 /**
- * /assemblies/designer/new — topology-canvas designer for fresh assemblies.
+ * /processes/designer/new — topology-canvas designer for fresh assemblies.
  *
  * Server component — exports static metadata; renders the client
  * NewAssemblyClient (which carries all the React state, autosave,

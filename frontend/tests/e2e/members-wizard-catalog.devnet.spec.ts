@@ -139,7 +139,7 @@ async function walkToCatalog(page: Page, slug: string): Promise<void> {
     await page.getByRole('button', { name: /\+ MOCK$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await next(page).click();
-    await expect(page).toHaveURL(/\/members\/assemblies/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
 
     const row = page.getByTestId(`seller-assembly-row-${slug}`);
     await row.waitFor({ state: 'visible', timeout: 30_000 });
@@ -252,7 +252,7 @@ test.describe('member wizard — catalog and assemblies steps (devnet)', () => {
         await page.getByRole('button', { name: /\+ MOCK$/ }).click();
         await page.locator('input[name="defaultTokenAddress"]').first().check();
         await next(page).click();
-        await expect(page).toHaveURL(/\/members\/assemblies/, { timeout: 30_000 });
+        await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
 
         // Every anchored assembly is a row, in the chain's order — never a
         // list that waits on its assemblies to settle into place.

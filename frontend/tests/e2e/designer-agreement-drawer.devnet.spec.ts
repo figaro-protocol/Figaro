@@ -8,7 +8,7 @@
  * composes it onto the selected order, and the composition must survive the
  * save + reload round-trip — through the UI on both ends:
  *
- *   1. /assemblies/designer/new?fresh=1 — blank canvas, one root order.
+ *   1. /processes/designer/new?fresh=1 — blank canvas, one root order.
  *   2. Open the drawer → registry tab → compose figaro-geolocation (awaited into
  *      existence: checkboxes render once the spec cache warms chain→IPFS).
  *   3. A clause with NO designer fills exposes NO field editors in the drawer
@@ -18,7 +18,7 @@
  *      `block.design.fills` (figaro-consent) DOES expose editors for exactly
  *      those fields — the designer's tailoring affix.
  *   4. Save; discover the assigned draft handle from the hub's drafts list and
- *      reload via /assemblies/designer/edit?slug=<slug> — the geolocation checkbox is
+ *      reload via /processes/designer/edit?slug=<slug> — the geolocation checkbox is
  *      STILL CHECKED.
  *   5. Uncheck it, save, reload — STILL UNCHECKED. Both directions of a
  *      user-driven clause edit persist.
@@ -35,8 +35,8 @@
  * drawer, an assembly term and the editorial identity (the description half
  * typed), with no Save. A reload brings every piece back, and so does leaving
  * for the designer hub and returning with the browser's back button: the
- * canvas resumes the new design's autosave on /assemblies/designer/new.
- * The same holds for a saved draft edited on /assemblies/designer/edit?slug=:
+ * canvas resumes the new design's autosave on /processes/designer/new.
+ * The same holds for a saved draft edited on /processes/designer/edit?slug=:
  * its unsaved edits come back from that draft's own autosave.
  *
  * A second test covers what a design fill's VALUE does to the composition:
@@ -100,7 +100,7 @@ async function saveDraft(page: Page): Promise<string> {
     await expect(page.getByTestId('designer-save')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('designer-save').click();
     // Save lands on the hub, preserving ?e2e=devnet in the query.
-    await page.waitForURL(/\/assemblies\/designer\/?(\?|$)/, { timeout: 15000 });
+    await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
     const row = page.locator('[data-testid^="draft-row-"]').first();
     await row.waitFor({ state: 'visible', timeout: 15000 });
     const testId = await row.getAttribute('data-testid');
@@ -111,7 +111,7 @@ async function saveDraft(page: Page): Promise<string> {
 
 /** Reopen the saved draft in the editor. */
 async function reopenDraft(page: Page, slug: string) {
-    await page.goto(`/assemblies/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/processes/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
 }
 
@@ -119,7 +119,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     test.setTimeout(180_000);
 
     test('toggling the geo clause persists through save and reload — both directions; editors gate on design.fills', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -168,7 +168,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('unsaved work on the canvas survives a reload, and leaving the page and coming back with the back button', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -243,15 +243,15 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         await expectWorkBack('after a reload');
 
         // ── Away to another route, then back with the browser's back button ──
-        await page.goto('/assemblies/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('designer-canvas-toolbar')).toHaveCount(0);
         await page.goBack({ waitUntil: 'domcontentloaded' });
-        await expect(page).toHaveURL(/\/assemblies\/designer\/new/);
+        await expect(page).toHaveURL(/\/processes\/designer\/new/);
         await expectWorkBack('after the back button');
     });
 
     test('unsaved edits to a saved draft survive a reload, and leaving the page and coming back with the back button', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -305,19 +305,19 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
 
         // ── Reload ───────────────────────────────────────────────────────────
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await expect(page).toHaveURL(new RegExp(`/assemblies/designer/edit\\?slug=${slug}`));
+        await expect(page).toHaveURL(new RegExp(`/processes/designer/edit\\?slug=${slug}`));
         await expectEditsBack('after a reload');
 
         // ── Away to another route, then back with the browser's back button ──
-        await page.goto('/assemblies/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('designer-canvas-toolbar')).toHaveCount(0);
         await page.goBack({ waitUntil: 'domcontentloaded' });
-        await expect(page).toHaveURL(new RegExp(`/assemblies/designer/edit\\?slug=${slug}`));
+        await expect(page).toHaveURL(new RegExp(`/processes/designer/edit\\?slug=${slug}`));
         await expectEditsBack('after the back button');
     });
 
     test('an enum design fill renders its spec labels, and changing its value moves the composition identity', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
 
         // The canvas states its composition identity as soon as there is a
@@ -397,7 +397,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('the Review screen states exactly the terms the canvas composed — chips, ticks, and the same identity', async ({ page }) => {
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
@@ -439,7 +439,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
 
         // ── Review: the CLIENT-SIDE transition, with no reload to re-hydrate ──
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         await expect(page.getByTestId('view-source-badge')).toContainText('review', { timeout: 30000 });
 
         // No order may read as termless when the canvas composed its terms.

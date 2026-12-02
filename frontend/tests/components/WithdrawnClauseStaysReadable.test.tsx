@@ -49,8 +49,8 @@ vi.mock("@/lib/registries/useClauseRegistry", async () => {
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 
-import { AgreementDrawer } from "@/app/(tools)/assemblies/designer/_components/AgreementDrawer";
-import { AssemblyTermsPanel } from "@/app/(tools)/assemblies/designer/_components/AssemblyTermsPanel";
+import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
+import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { describeClause } from "@/lib/shared/clauseSpecSource";

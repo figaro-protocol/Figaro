@@ -6,7 +6,7 @@
  * its lazily-fetched assembly (name, agreement count, clause set), projected into
  * the selectable/inspectable `AssemblyChoice` shape. Consumed by every
  * reading surface — the designer's published list, the member-profile
- * assembly picker, the marketing `/assemblies` inventory. AUTHORING (build /
+ * assembly picker, the marketing `/processes` inventory. AUTHORING (build /
  * pin / anchor) lives in `lib/designer/` — design is design; this module
  * only reads.
  */

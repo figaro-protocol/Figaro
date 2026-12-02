@@ -208,7 +208,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await page.getByTestId('designer-description-input').fill('Multi-parent topology: the leaf order carries two parents — the DAG join FigaroCore never sees, committed in the topology leaf.');
             await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
             await page.getByTestId('designer-review').click();
-            await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
             const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
             expect(handle, 'review navigated to a draft handle').toBeTruthy();
             return await publishOrAdoptReviewed(page, handle!);
@@ -243,7 +243,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await page.getByRole('button', { name: /\+ MOCK$/ }).click();
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/assemblies/);
+            await expect(page).toHaveURL(/\/members\/processes/);
 
             const row = page.getByTestId(`seller-assembly-row-${kitSlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
@@ -286,7 +286,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         // Each co-seller pins the assembly it participates in (even-surfacing).
         const ensureBound = async (seller: Hex, label: string) => {
             if ((await memberProfileBindings(seller)).some((b) => isBindingOf(b, kitHash))) return;
-            await gotoAsWallet(page, seller, '/members/edit/assemblies?e2e=devnet');
+            await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
             const r = page.getByTestId(`seller-assembly-row-${kitSlug}`);
             await r.waitFor({ state: 'visible', timeout: 30000 });
             await r.locator('input[type="checkbox"]').first().check();

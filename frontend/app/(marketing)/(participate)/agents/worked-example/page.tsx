@@ -80,7 +80,7 @@ export default function WorkedExample() {
                     two so the arithmetic stays on one line; the shape holds for as many
                     contributors as the work needs, and the reading below does not change when a
                     third joins. It sits among the registered shapes on{" "}
-                    <Link href="/assemblies" className="text-ink-heading font-medium hover:underline">Assemblies</Link>,
+                    <Link href="/processes" className="text-ink-heading font-medium hover:underline">Assemblies</Link>,
                     where anyone can open it or fork it.
                 </p>
             </MarketingSection>

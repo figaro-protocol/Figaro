@@ -220,7 +220,7 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             );
         };
         if (!(await merchantConformant())) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/assemblies?e2e=devnet');
+            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
@@ -233,7 +233,7 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
         }).toBe(true);
         if (!(await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, COURIER, '/members/edit/assemblies?e2e=devnet');
+            await gotoAsWallet(page, COURIER, '/members/edit/processes?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();

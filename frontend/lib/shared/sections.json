@@ -98,7 +98,7 @@
             ]
         ],
         [
-            "/assemblies",
+            "/processes",
             [
                 "build"
             ]

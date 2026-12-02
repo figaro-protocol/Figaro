@@ -119,13 +119,13 @@ async function onboardViaWizard(
     await page.getByRole("button", { name: /\+ MOCKP$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
 
     // The draft is the seller's work: a reload must not cost them it. Reload
     // here, walk Back, and read the identity fields off the restored form.
     await draftCarries(page, SELLER.specialty);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
     await page.getByRole("link", { name: /^← Back/ }).click();
     await expect(page).toHaveURL(/\/members\/identity/);
     await expect(page.locator("#profile-name")).toHaveValue(SELLER.name, { timeout: 30_000 });
@@ -135,7 +135,7 @@ async function onboardViaWizard(
     // clamped one, never the door-grade string that was typed.
     await expect(page.locator("#profile-geohash")).toHaveValue(clampPublicGeohash(SELLER.geohash));
     await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
 
     // Assemblies come BEFORE the catalog: the bindings decide which clauses
     // the seller's trades carry, and those clauses decide which item fields
@@ -169,7 +169,7 @@ async function onboardViaWizard(
     await expect(
         page.getByRole("alert").filter({ hasText: /bind at least one published assembly/i }),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/members\/assemblies/);
+    await expect(page).toHaveURL(/\/members\/processes/);
     // Then bind the single-order seed assembly, by slug from shape discovery.
     const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);
     await assemblyRow.waitFor({ state: 'visible', timeout: 30_000 });

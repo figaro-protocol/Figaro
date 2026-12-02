@@ -41,8 +41,8 @@ vi.mock("@/lib/registries/useClauseRegistry", async () => {
 });
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
-import { AgreementDrawer } from "@/app/(tools)/assemblies/designer/_components/AgreementDrawer";
-import { AssemblyTermsPanel } from "@/app/(tools)/assemblies/designer/_components/AssemblyTermsPanel";
+import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
+import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { canonicalFileBytes, keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";

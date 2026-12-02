@@ -332,7 +332,7 @@ export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
  *  registered", the concept page answers "what it is". */
 export const FAMILY_CONCEPT_ROUTE: Record<RegistryFamily, string> = {
     clauses: "/clauses",
-    agreements: "/assemblies",
-    assemblies: "/assemblies",
+    agreements: "/processes",
+    assemblies: "/processes",
     members: "/members",
 };

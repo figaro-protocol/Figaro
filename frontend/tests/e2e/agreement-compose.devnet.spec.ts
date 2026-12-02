@@ -107,7 +107,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const probeKey = await registerProbeClause(makeProbeSpec(`figaro-probe-agreement-${nonce}`, `Agreement probe ${nonce}`));
 
         // ── ACTION: compose on the canvas. ──
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
         const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -144,7 +144,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await page.getByTestId('designer-description-input').fill('Root agreement: a registered agreement. Sub-order: a new agreement composed for it.');
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/assemblies\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
         const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
 
         const slug = await publishOrAdoptReviewed(page, handle!, async () => {
@@ -304,7 +304,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
 
         // ── ACTION: compose the probe clause on the root order, then register
         //    the agreement on its own — no assembly is published. ──
-        await page.goto('/assemblies/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
         await waitForConnected(page);

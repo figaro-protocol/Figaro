@@ -125,7 +125,7 @@ function assertNoIpfsNodeInPublicChainBuild() {
 //     it client-side from a query param behind a Suspense boundary:
 //       /orders/view?process=<id>   /audit/view?process=<id>
 //       /s/view?seller=<addr>       /s/checkout?seller=<addr>
-//       /assemblies/designer/{view,edit}?slug=<slug>
+//       /processes/designer/{view,edit}?slug=<slug>
 
 const nextConfig = {
     reactStrictMode: true,

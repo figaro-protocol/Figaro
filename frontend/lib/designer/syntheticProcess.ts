@@ -1,7 +1,7 @@
 /**
  * Synthetic process helpers for the designer canvas.
  *
- * Builds in-memory orders for the /assemblies/designer/new canvas, each
+ * Builds in-memory orders for the /processes/designer/new canvas, each
  * anchored by the checkout hash of the agreement its clauses project.
  *
  * IDs are deterministically generated within a session by counter; checkout

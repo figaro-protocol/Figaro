@@ -148,8 +148,8 @@ const eslintConfig = [
         //    the caller's `update`, and `seeded`, which the render's gate
         //    reads, turns true only after it.
         files: [
-            "app/(tools)/assemblies/designer/_components/DesignerCanvas.tsx",
-            "app/(tools)/assemblies/designer/view/ViewAssemblyClient.tsx",
+            "app/(tools)/processes/designer/_components/DesignerCanvas.tsx",
+            "app/(tools)/processes/designer/view/ViewAssemblyClient.tsx",
             "components/runtime/PrivateFilingsPanel.tsx",
             "lib/data/handoff/useCeremonyChannel.ts",
             "lib/registries/onboardingState.ts",

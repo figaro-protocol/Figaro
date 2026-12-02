@@ -13,7 +13,7 @@
  *   /members/edit/identity   — change name, submit via OnboardingProfileForm
  *   /members/edit/catalog  — Delete-catalog affordance (clear catalogURI)
  *   /members/edit/agents     — set MCP endpoint, submit
- *   /members/edit/assemblies — toggle a registered assembly on, submit
+ *   /members/edit/processes — toggle a registered assembly on, submit
  *
  * Each test seeds anvil[23], a wallet no other spec uses, as a registered
  * member with a fresh
@@ -282,7 +282,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         expect(loopErrors, `Expected no Maximum-update-depth warnings; saw: ${loopErrors.join(' | ')}`).toEqual([]);
     });
 
-    test('/members/edit/assemblies — toggle published assembly on, submit, MemberProfileUpdated emits', async ({ page }) => {
+    test('/members/edit/processes — toggle published assembly on, submit, MemberProfileUpdated emits', async ({ page }) => {
         const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
@@ -309,7 +309,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             },
         });
 
-        await gotoAsWallet(page, SELLER, '/members/edit/assemblies?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, SELLER, '/members/edit/processes?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // The assembly row carries `seller-assembly-row-<slug>` testid.
         const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);

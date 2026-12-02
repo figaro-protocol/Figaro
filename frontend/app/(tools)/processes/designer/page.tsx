@@ -18,7 +18,7 @@ export default function DesignerLanding() {
             <section className="container mx-auto px-6 pt-24 pb-12 max-w-3xl">
                 <Breadcrumb
                     items={[
-                        { label: "Assemblies", href: "/assemblies" },
+                        { label: "Assemblies", href: "/processes" },
                         { label: "Designer" },
                     ]}
                 />
@@ -26,11 +26,11 @@ export default function DesignerLanding() {
                     Compose an assembly.
                 </h1>
                 <p className="text-body-lead text-ink-body max-w-2xl mb-4">
-                    An assembly composes agreements into a design anyone can use and reuse; each run of it is a process. It is anchored on the on-chain list of keys, under the process design kind,. Full explanation of how one is composed: <Link href="/assemblies" className="underline">/assemblies</Link>.
+                    An assembly composes agreements into a design anyone can use and reuse; each run of it is a process. It is anchored on the on-chain list of keys, under the process design kind,. Full explanation of how one is composed: <Link href="/processes" className="underline">/assemblies</Link>.
                 </p>
                 <div className="mt-8">
                     <Link
-                        href="/assemblies/designer/new?fresh=1"
+                        href="/processes/designer/new?fresh=1"
                         className="inline-flex rounded-tile border border-ink-primary bg-ink-primary text-paper px-5 py-2.5 text-sm font-semibold hover:bg-ink-body"
                     >
                         Start a blank assembly
