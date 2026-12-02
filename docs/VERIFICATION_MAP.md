@@ -608,7 +608,7 @@ make the buyer the third wallet, the Core or the token. Second, `vm.sign` return
 `s` anywhere in (0, n) and models the malleable high form as valid, which
 OpenZeppelin's `ECDSA` refuses with `ECDSAInvalidSignatureS`; Foundry's `vm.sign`
 returns the low form. The commits of the conservation and reachability checks now run
-under those two premises, stated in the harness (`_assumeDistinctWallets`, `_signLow`), over the
+under those premises, stated in the harness (`_assumeDistinctWallets`, `_signLow`), over the
 whole range the parties' funding admits (a payment up to `INITIAL_BALANCE / 2`).
 `check_aHighSSignatureIsRefused` states the refusal of the high form, and
 `check_aBondAboveTheBalanceIsRefused` the refusal above the range. The second run, at
@@ -624,8 +624,14 @@ the top of the range commits each time, so the failing paths are the model's, no
 the chain's; the counterexample alone does not name the call that reverts, and
 reading the Core's checks against Halmos's models of `vm.addr`, `vm.sign`,
 `ecrecover` and keccak did not find it. That property carries Halmos's per-function
-option `-vv` (`/// @custom:halmos -vv`), so its next run prints each counterexample's
-trace. Every property that commits through a direct call has at least one path on
+option `-vv` (`/// @custom:halmos -vv`). The fourth run, at `53f716456`, printed the
+trace: on each failing path the Core's signature check reverted, `InvalidBuyerSignature`,
+`InvalidSellerSignature` or OpenZeppelin's `ECDSAInvalidSignature`, because the model
+treats the `ecrecover` precompile as an uninterpreted function, so a signature from
+`vm.sign` may recover to another address or to none. On the EVM a signature made with
+a key recovers that key's address. The harness states this as a third premise in
+`_signLow`: `ecrecover` of the digest and the signature equals `vm.addr(key)`. The
+same run passed every property of the other five passes. Every property that commits through a direct call has at least one path on
 which the commit succeeds: Halmos reports an error when every path of a property
 reverts, as it did for the four properties of the second run.
 

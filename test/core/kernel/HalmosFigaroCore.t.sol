@@ -45,7 +45,7 @@ contract HalmosFigaroCore is Test {
     //
     // Halmos (0.3.3, `cheatcodes.py`) models two cheatcodes more loosely than
     // the EVM runs them, and a property that reads balances or asserts a
-    // commit succeeds must state the two facts the model leaves open:
+    // commit succeeds must state the three facts the model leaves open:
     //
     // 1. `vm.addr(key)` is an uninterpreted address, kept distinct from other
     //    `vm.addr` results only. On the EVM the buyer and the seller are the
@@ -59,6 +59,12 @@ contract HalmosFigaroCore is Test {
     //    Core recovers through OpenZeppelin's `ECDSA`, which refuses the high
     //    form with `ECDSAInvalidSignatureS`; `check_aHighSSignatureIsRefused`
     //    states that refusal.
+    // 3. The `ecrecover` precompile is an uninterpreted function in the model,
+    //    so a low-`s` signature from `vm.sign` may recover to another address
+    //    or to none. On the EVM a signature made with a key recovers that
+    //    key's address. The third run's trace showed `check_reach_aCommitSucceeds`
+    //    failing on exactly these paths (`InvalidBuyerSignature`,
+    //    `InvalidSellerSignature`, `ECDSAInvalidSignature`).
 
     /// @dev n / 2 for secp256k1: the largest `s` OpenZeppelin's `ECDSA` accepts.
     uint256 internal constant HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
@@ -78,19 +84,22 @@ contract HalmosFigaroCore is Test {
         vm.assume(buyer != BYSTANDER && seller != BYSTANDER);
     }
 
-    /// @dev Premise 2: `key`'s signature of `c` under the Core's domain, its
-    ///      `v`, `r` and `s` taken from `vm.sign` itself, with `s` in the low
-    ///      half. Nothing is decoded from signature bytes.
+    /// @dev Premises 2 and 3: `key`'s signature of `c` under the Core's domain,
+    ///      its `v`, `r` and `s` taken from `vm.sign` itself, with `s` in the
+    ///      low half, recovering to `key`'s address. Nothing is decoded from
+    ///      signature bytes.
     function _signLow(CommitmentTypes.Commitment memory c, uint256 key)
         internal
         view
         returns (uint8 v, bytes32 r, bytes32 s)
     {
-        (v, r, s) = vm.sign(key, SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct()));
+        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct());
+        (v, r, s) = vm.sign(key, digest);
         vm.assume(uint256(s) <= HALF_N);
+        vm.assume(ecrecover(digest, v, r, s) == vm.addr(key));
     }
 
-    /// @dev Both parties' signatures of `c`, packed `r ‖ s ‖ v`, under both premises.
+    /// @dev Both parties' signatures of `c`, packed `r ‖ s ‖ v`, under the premises.
     function _signedOnTheEvm(CommitmentTypes.Commitment memory c)
         internal
         view
@@ -194,9 +203,10 @@ contract HalmosFigaroCore is Test {
     //
     // On the EVM the commit succeeds at every payment in the range, the top
     // and 2^126 among them (a concrete run of this function). Under Halmos it
-    // has failed on paths whose cause the counterexample alone does not show,
-    // so this one property prints the trace of each counterexample (`-vv`,
-    // Halmos's per-function option), which names the call that reverted.
+    // failed on paths where the model's `ecrecover` gave another signer or
+    // none, which premise 3 now rules out. It keeps Halmos's per-function
+    // option `-vv`, so a counterexample prints the trace of the call that
+    // reverted.
 
     /// @custom:halmos -vv
     function check_reach_aCommitSucceeds(uint256 payment) public {
