@@ -89,7 +89,7 @@ never silently declines — on a tampered one:
   restates either declares a field its spec does not and is refused; where the assembly
   composes a denomination pin, the gate asserts pin == the commitment's token. A missing
   required term is refused too. In the SDK this is `validateOffer`'s fourth parameter, a
-  `SpecSource` built from the live clause registry → IPFS specs; **a spec violation or a
+  `SpecSource` built from the live list of keys under the clause kind → IPFS specs; **a spec violation or a
   pin contradiction is treated as TAMPER — it throws, exactly like a forged signature.**
   Without a `SpecSource` this half is skipped, and the offer is counter-signed with no
   content check whatsoever: the check is only as present as the specs the checker loaded.
