@@ -619,6 +619,17 @@ that empties a fixture fails before the push rather than in Frontend CI.
   catalog pipeline, IPFS service, geocode, and the rest —
   the directory listing is the census, never this prose.
 
+The shared setup (`frontend/tests/setup.ts`) stands in for `wagmi` in every file
+that does not stand in for it itself. Its `useAccount` answers as wagmi does with
+no wallet connected: no address, `isConnected: false`. A test that means a
+connected wallet says so with `connectUnitWallet(address)`
+(`frontend/tests/support/unitWallet.ts`), and the setup disconnects it after each
+test (`frontend/tests/lib/unitWalletState.test.tsx`). The setup also approves the
+signing modal for every test, in a `beforeEach` that imports the module only
+then, so a file's stand-in for the public client reaches the chain's clock
+the commitment's deadline is read from; a test of the modal sets its own mode
+in its own `beforeEach`.
+
 **The paper PDFs** (`frontend/scripts/build-paper-pdfs.mjs`, FRONTEND.md §
 "Static export") have two checks. `frontend/tests/lib/paperLatex.test.tsx` (lib tier)
 renders the real `PaperLayout` and `Math` to static markup and asserts the

@@ -18,7 +18,7 @@ const w = vi.hoisted(() => {
         fail: false,
         /** Two accruing keys in place of one. */
         twoKeys: false,
-        /** The keys `claimed(period, kind, key)` answers true for. */
+        /** The keys `claimed(period, design)` answers true for. */
         claimedKeys: new Set<string>(),
         /** A per-key `claimed` read throws. */
         failClaimed: false,
@@ -27,6 +27,10 @@ const w = vi.hoisted(() => {
         holdPeriodEnd: false,
         /** The counter holds no period. */
         noPeriods: false,
+        /** Period 0 finalized on the minter, its release in `PeriodFinalized`. */
+        finalizedOne: false,
+        /** The `PeriodFinalized` read throws. */
+        failFinalizedEvent: false,
         client: {} as Record<string, unknown>,
     };
 });
@@ -44,7 +48,14 @@ vi.mock("@/lib/core/eventCache", () => ({
         const keys = w.twoKeys ? [w.key, w.key2] : [w.key];
         // The list's entries of the process design kind, keccak256("figaro:process-design").
         if (eventName === "Registered") return keys.map((k) => ({ args: { kind: "0xe1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617", registeredBy: w.address, key: k } }));
-        if (eventName === "UsageRecorded") return keys.map((k) => ({ args: { processDesignHash: k, period: 0 } }));
+        if (eventName === "UsageRecorded") {
+            const periods = w.finalizedOne ? [0, 1] : [0];
+            return periods.flatMap((period) => keys.map((k) => ({ args: { processDesignHash: k, period } })));
+        }
+        if (eventName === "PeriodFinalized") {
+            if (w.failFinalizedEvent) throw new Error("HTTP request failed");
+            return w.finalizedOne ? [{ args: { periodId: 0, alloc: RELEASE_0, totalTally: 40n, released: RELEASE_0 } }] : [];
+        }
         return [];
     },
 }));
@@ -57,6 +68,11 @@ vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "p
 const GENESIS = 1_899_990_000n;
 const LENGTH = 10_000n;
 const END_0 = GENESIS + LENGTH;
+/** The designers' reserve, and the rule: each half-year with a counted use
+ *  releases a thirty-second of what is left, shared by tally. */
+const RESERVE = 6n * 10n ** 26n;
+const RELEASE_0 = RESERVE / 32n;
+const RELEASE_1 = (RESERVE - RELEASE_0) / 32n;
 
 const READS: Record<string, unknown> = {
     periodCount: 256n,
@@ -81,6 +97,8 @@ beforeEach(() => {
     w.failPeriodEnd = false;
     w.holdPeriodEnd = false;
     w.noPeriods = false;
+    w.finalizedOne = false;
+    w.failFinalizedEvent = false;
     w.client = {
         // The chain's clock: inside period 0 until a test moves it, and
         // before genesis when the counter holds no open period yet.
@@ -89,6 +107,17 @@ beforeEach(() => {
         watchBlocks: vi.fn(() => () => undefined),
         readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
             if (w.fail && functionName === "allocation") throw new Error("HTTP request failed");
+            if (w.finalizedOne) {
+                // Period 0 is finalized: released through it a thirty-second
+                // of the reserve, its tally 40 across all process designs, 10
+                // of them this wallet's, so its share is 10/40 of the release.
+                // Period 1 is open: allocated now, a thirty-second of what is
+                // left, over a tally of 8.
+                if (functionName === "finalizedThrough") return 1n;
+                if (functionName === "released") return RELEASE_0;
+                if (functionName === "allocation") return args?.[0] === 0 ? [RELEASE_0, 40n] : [RELEASE_1, 8n];
+                if (functionName === "claimable") return args?.[0] === 0 ? (RELEASE_0 * 10n) / 40n : 0n;
+            }
             if (functionName === "periodEnd") {
                 if (w.failPeriodEnd) throw new Error("HTTP request failed");
                 if (w.holdPeriodEnd) return new Promise(() => undefined);
@@ -296,5 +325,40 @@ describe("the period's end, as the chain holds it", () => {
         expect(w.client.readContract as ReturnType<typeof vi.fn>).not.toHaveBeenCalledWith(
             expect.objectContaining({ functionName: "periodEnd" }),
         );
+    });
+
+    it("a finalized period: the release its PeriodFinalized event holds, its allocation and the wallet's share, as the rule gives them", async () => {
+        w.finalizedOne = true;
+        w.client.getBlock = vi.fn(async () => ({ timestamp: END_0 + 1n }));
+        const { result } = renderHook(() => useRpgfRewards());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const read = result.current.read;
+        if (read.status !== "present") throw new Error("unreachable");
+        const [p0, p1] = read.value.periods;
+        // 600M / 32 = 18,750,000 florins released through period 0; the
+        // wallet's 10 of 40 counts claim a quarter of it, 4,687,500.
+        expect(p0).toMatchObject({ finalized: true, allocation: RELEASE_0, totalTally: 40n, claimable: 4_687_500n * 10n ** 18n });
+        expect(p0.released).toEqual({ status: "present", value: 18_750_000n * 10n ** 18n });
+        // Period 1, open, walked by the rule from the minter's present sum:
+        // 18,750,000 + (600M - 18,750,000) / 32 = 36,914,062.5 florins.
+        expect(p1).toMatchObject({ finalized: false, allocation: RELEASE_1, totalTally: 8n });
+        expect(p1.released).toEqual({ status: "present", value: 36_914_062_500_000_000_000_000_000n });
+        render(<RewardsView />);
+        expect((await screen.findByTestId("period-allocation-0")).textContent).toBe("Allocated: 18750000 FLORIN · released through it 18750000 FLORIN");
+        expect(screen.getByTestId("period-claimable-0").textContent).toBe("Claimable: 4687500 FLORIN");
+        expect(screen.getByTestId("period-allocation-1").textContent).toContain("released through it 36914062.5 FLORIN");
+    });
+
+    it("a finalized period whose PeriodFinalized read failed: its release is absent, never 0", async () => {
+        w.finalizedOne = true;
+        w.failFinalizedEvent = true;
+        w.client.getBlock = vi.fn(async () => ({ timestamp: END_0 + 1n }));
+        const { result } = renderHook(() => useRpgfRewards());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const read = result.current.read;
+        if (read.status !== "present") throw new Error("unreachable");
+        expect(read.value.periods[0].released).toEqual({ status: "absent" });
+        render(<RewardsView />);
+        expect((await screen.findByTestId("period-allocation-0")).textContent).toBe("Allocated: 18750000 FLORIN");
     });
 });

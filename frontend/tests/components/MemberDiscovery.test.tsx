@@ -3,6 +3,13 @@ import { render, screen } from "@testing-library/react";
 
 const listingsMock = vi.fn();
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => listingsMock() }));
+// The page reads no connected wallet: the account hooks throw here, so a read
+// of one fails the file. It reads the chain through the chain id and the public client, which
+// need no wallet.
+vi.mock("wagmi", () => {
+    const noWallet = (name: string) => () => { throw new Error(`MemberDiscovery read the wallet hook ${name}`); };
+    return { useAccount: noWallet("useAccount"), useChainId: () => 31337, useConnection: noWallet("useConnection"), usePublicClient: () => null };
+});
 vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
@@ -29,7 +36,7 @@ describe("MemberDiscovery — a failed read renders nothing, never that nothing 
         expect(screen.getByTestId("discover-empty-cta")).toBeInTheDocument();
     });
 
-    // The page calls no wallet hook: the module mocks none, and wagmi throws outside its provider.
+    // The page reads no account hook: each throws in this file.
     it("no wallet, read present: the registry's members show, and no prompt to connect stands in for them", () => {
         listingsMock.mockReturnValue({
             read: {

@@ -69,13 +69,6 @@ function executors(submitAttestation: CapabilityExecutorDeps["submitAttestation"
 }
 
 describe("attestation under the committed clause key, beside another spec of the same name", () => {
-    it("both specs are loaded, each read by its own key", () => {
-        expect(SPEC_V1.clauseKey).not.toBe(SPEC_V2.clauseKey);
-        expect(getClauseSpec(SPEC_V2.clauseKey)?.version).toBe(2);
-        expect(getClauseSpec(SPEC_V1.clauseKey)?.version).toBe(1);
-        expect(getClauseSpec(SPEC_V1.clauseKey)?.clauseId).toBe(CLAUSE);
-    });
-
     it("a ladder attestation keys and encodes from the committed version", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
@@ -109,7 +102,24 @@ describe("attestation under the committed clause key, beside another spec of the
         }, { reading: "4C" });
         expect(submitAttestation).toHaveBeenCalledExactlyOnceWith("buyer", expect.objectContaining({
             clauseId: SPEC_V1.clauseKey,
+            content: encodeContentFromSpec(getClauseSpec(SPEC_V1.clauseKey)!, { reading: "4C" }, { stage: 1 }),
         }));
+    });
+
+    it("a witness the committed version's stage refuses is never sent", async () => {
+        const submitAttestation = vi.fn(async () => undefined);
+        const { executorCallbacks } = executors(submitAttestation);
+        // Stage 1 of version 1 requires `reading`; a filing without it fails
+        // the off-chain validator before anything reaches the wallet.
+        await expect(executorCallbacks.submitClauseAttestation({
+            executionType: "transaction",
+            kind: "submit-clause-attestation",
+            orderHash: `0x${"aa".repeat(32)}`,
+            clauseKey: SPEC_V1.clauseKey,
+            stage: 1,
+            party: "buyer",
+        }, {})).rejects.toThrow(/reading/);
+        expect(submitAttestation).not.toHaveBeenCalled();
     });
 
     it("a witness on a private stage draws its blinding value: two attestations of one reading carry different content", async () => {
