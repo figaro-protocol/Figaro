@@ -153,9 +153,11 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
             {corpus.process.processes.size} process{corpus.process.processes.size === 1 ? "" : "es"} ·{" "}
             {corpus.resolution.chains.size} order chain{corpus.resolution.chains.size === 1 ? "" : "s"} ·{" "}
             {attestations} attestation{attestations === 1 ? "" : "s"} across {corpus.overlays.length}{" "}
-            clause famil{corpus.overlays.length === 1 ? "y" : "ies"} · substance recovered for{" "}
-            {corpus.substance.recovered} of the {corpus.substance.attempted} most recent
-            {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}.
+            clause famil{corpus.overlays.length === 1 ? "y" : "ies"} ·{" "}
+            {corpus.substance.recovering ? "recovering the substance of" : `substance recovered for ${corpus.substance.recovered} of`}{" "}
+            the {corpus.substance.attempted} most recent
+            {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}
+            {corpus.substance.recovering ? "…" : "."}
             {" "}Order and process events are read from FigaroCore and from FigaroBatchVerifier,
             which emits the same events for a batched trade, so both paths reach these
             graphs.

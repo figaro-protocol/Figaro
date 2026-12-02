@@ -100,10 +100,12 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
 
     it("the corpus is present and states each empty answer as the chain gave it", async () => {
         const { result } = renderHook(() => useGraphCorpus());
-        await waitFor(() => expect(result.current.status).toBe("present"));
+        // The chain's projection lands first; this waits for the one drawn
+        // after the gateway has answered.
+        await waitFor(() => expect(result.current.status === "present" && !result.current.value.substance.recovering).toBe(true));
         if (result.current.status !== "present") return;
         const corpus = result.current.value;
-        expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1 });
+        expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1, recovering: false });
         expect(venuePosture(corpus.venue, corpus.valueFlow.edges)).toEqual({ state: "no-legs", venue: m.VENUE });
         expect(corpus.market.unattributedProcessCount).toBe(1);
         expect([...corpus.tokenMeta.values()]).toEqual([{ symbol: "", decimals: 18 }]);

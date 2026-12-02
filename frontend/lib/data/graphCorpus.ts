@@ -87,7 +87,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { ABSENT, PENDING, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { DesignedEdges } from "@/lib/data/explorer";
 
@@ -119,8 +119,10 @@ export interface GraphCorpus {
     valueFlow: ValueFlowGraph;
     /** Per-assembly aggregates, keyed by declared processDesignHash. */
     market: MarketShape;
-    /** How much attested substance this pass recovered, and how much it tried. */
-    substance: { attempted: number; recovered: number; total: number };
+    /** How much attested substance this pass recovered, and how much it tried.
+     *  `recovering` is true on the projection drawn from the chain alone, before
+     *  the gateway has answered for the content (`recovered` is then 0). */
+    substance: { attempted: number; recovered: number; total: number; recovering: boolean };
     /** Lowercased token address → metadata, absent when unreadable. */
     tokenMeta: Map<string, TokenMeta>;
     /** The composed swap venue this deployment records, or null. */
@@ -288,11 +290,14 @@ async function readTokenMeta(
  * uses the standalone public client, which is what makes this surface
  * walletless. Internal — `useGraphCorpus` is this module's contract.
  */
-async function readGraphCorpus(deps?: {
-    client?: PublicClient;
-    chainId?: number;
-    assemblies?: readonly CorpusAssembly[];
-}): Promise<GraphCorpus> {
+async function readGraphCorpus(
+    deps?: {
+        client?: PublicClient;
+        chainId?: number;
+        assemblies?: readonly CorpusAssembly[];
+    },
+    onChainProjection?: (corpus: GraphCorpus) => void,
+): Promise<GraphCorpus> {
     const client = deps?.client ?? (publicClient as unknown as PublicClient);
     const chainId = deps?.chainId ?? activeChain.id;
 
@@ -304,9 +309,17 @@ async function readGraphCorpus(deps?: {
     ]);
     const fundingLegs = await readCommitFundingLegs(client, chainId, committedLogs, core.orderCommitted);
 
-    // 2. RECOVER — substance at the edge, newest first and capped.
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
+    const projectWith = await corpusProjector({ client, chainId, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, counterAttributions, attempted });
+
+    // 2. DRAW what the chain alone holds. Content a party withheld costs the
+    //    gateway its own miss deadline, and several such misses hold every
+    //    connection the browser allows one host; the chain's graphs never wait
+    //    on them.
+    onChainProjection?.(projectWith(new Map(), true));
+
+    // 3. RECOVER — substance at the edge, newest first and capped.
     const recoveredContent = await Promise.all(
         ordered.slice(0, attempted).map(async (event) => {
             try {
@@ -322,23 +335,56 @@ async function readGraphCorpus(deps?: {
     recoveredContent.forEach((content, i) => {
         if (content) contentByRef.set(ordered[i].contentRef.toLowerCase(), content as Hex);
     });
+    return projectWith(contentByRef, false);
+}
+
+/**
+ * The projection of one pass's chain reads, for any set of recovered content:
+ * each graph carries its own truth boundary. The token metadata is read once,
+ * since no denomination depends on content.
+ */
+async function corpusProjector(input: {
+    client: PublicClient;
+    chainId: number;
+    assemblies: readonly CorpusAssembly[];
+    core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
+    attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
+    fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>;
+    counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
+    attempted: number;
+}): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
+    const { client, chainId, core, attestations, fundingLegs, counterAttributions, attempted } = input;
+    const deps = { assemblies: input.assemblies };
+    const specs = specSource();
+    const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
+    const resolution = projectResolutionGraph(core);
+    const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
+    const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
+    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, contentByRef, recovering });
+}
+
+function projectCorpus(input: {
+    chainId: number;
+    deps: { assemblies: readonly CorpusAssembly[] };
+    core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
+    attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
+    counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
+    attempted: number;
+    specs: ReturnType<typeof specSource>;
+    resolution: ResolutionGraph;
+    valueFlow: ValueFlowGraph;
+    tokenMeta: Map<string, TokenMeta>;
+    contentByRef: ReadonlyMap<string, Hex>;
+    recovering: boolean;
+}): GraphCorpus {
+    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
     }));
 
-    // 3. PROJECT — each graph carries its own truth boundary.
-    const specs = specSource();
     const process = projectProcessGraph(core);
-    const resolution = projectResolutionGraph(core);
     const overlays = extractOverlays(records, specs);
-
-    // Utility-token pins are a designer's registered fact, read off the
-    // assemblies the page loaded — never a bundled token list.
-    const pins = readAssemblyUtilityTokenPins(deps?.assemblies ?? [], specs);
-    // The swap legs beside the commits: the value flowing between
-    // denominations, read from the venue's own transfers.
-    const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
 
     const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [], counterAttributions });
     const byProcess = new Map<string, string>();
@@ -354,8 +400,6 @@ async function readGraphCorpus(deps?: {
         if (design) designByProcess.set(processId.toLowerCase(), design);
     }
 
-    const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-
     const assemblyNames = new Map<string, string>();
     for (const assembly of deps?.assemblies ?? []) {
         assemblyNames.set(assembly.processDesignHash.toLowerCase(), assembly.name);
@@ -368,7 +412,7 @@ async function readGraphCorpus(deps?: {
         overlays,
         valueFlow,
         market,
-        substance: { attempted, recovered: contentByRef.size, total: attestations.length },
+        substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
         venue: getSwapRouter(),
         assemblyNames,
@@ -457,7 +501,17 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
 
     useEffect(() => {
         if (specsFailed || !inputsLoaded) return;
-        return applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ assemblies })), setCorpus);
+        let canceled = false;
+        // The chain's projection lands first; the projection with the
+        // recovered content replaces it when the gateway has answered.
+        const drawn = (corpusSoFar: GraphCorpus) => {
+            if (!canceled) setCorpus(present(corpusSoFar));
+        };
+        const cleanup = applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ assemblies }, drawn)), setCorpus);
+        return () => {
+            canceled = true;
+            cleanup();
+        };
         // `specVersion` bumps as clause specs resolve from IPFS: overlays
         // decode and provenance attributions appear without a reload.
     }, [specsFailed, inputsLoaded, assemblies, specVersion]);
