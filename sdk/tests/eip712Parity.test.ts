@@ -31,7 +31,7 @@ import {
     type Commitment,
 } from "../src/index.js";
 import { RESOLVE_PROCESS_TYPES, hashResolveProcess } from "../src/commitments.js";
-import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES } from "../src/agent/sequencer.js";
+import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } from "../src/agent/sequencer.js";
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
 import { writeHarvestedFixture } from "./harvest.js";
 
@@ -209,6 +209,37 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
                 core: frozen.batch.verifyingContract,
             }),
         ).toBe(v!.digest);
+    });
+
+    it("batchAttestationTypedData signs under the verifier's domain, over the order's own id, as the vectors do", () => {
+        // The attestation vectors above are built from the domain rule and
+        // the types directly. A wallet signs what `batchAttestationTypedData`
+        // builds, so the builder is held to the same rule: the domain names
+        // the batch verifier, and the message carries the order hash and
+        // process id derived under that verifier from the attested commitment.
+        const target: Commitment = {
+            processId: `0x${"00".repeat(32)}`,
+            buyer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            token: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+            payment: 250n, runningTotal: 250n,
+            checkoutHash: keccak256(toBytes("batch-checkout")),
+            salt: 9n, commitDeadline: 1_900_000_000n,
+        };
+        const domain = { name: "FigaroCore", version: "3", chainId: CHAIN_ID, verifyingContract: BATCH_VERIFIER } as const;
+        const at = {
+            target, clauseId: keccak256(toBytes("batch-clause")), stage: 1,
+            contentRef: keccak256(toBytes("batch-content")), clauseDataHash: keccak256(toBytes("batch-data")), proof: [],
+        };
+        const orderHash = computeOrderHash(target, CHAIN_ID, BATCH_VERIFIER);
+        const processId = computeCommitmentProcessId(target, CHAIN_ID, BATCH_VERIFIER);
+        const seller = { orderHash, clauseId: at.clauseId, stage: 1, contentRef: at.contentRef };
+        const builtSeller = batchAttestationTypedData("seller", at, CHAIN_ID, BATCH_VERIFIER);
+        expect(hashTypedData(builtSeller as Parameters<typeof hashTypedData>[0]))
+            .toBe(hashTypedData({ domain, types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", message: seller }));
+        const builtBuyer = batchAttestationTypedData("buyer", at, CHAIN_ID, BATCH_VERIFIER);
+        expect(hashTypedData(builtBuyer as Parameters<typeof hashTypedData>[0]))
+            .toBe(hashTypedData({ domain, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: { processId, ...seller } }));
     });
 
     it("the SDK's batch types are the verifier's and the fixture's, field by field and in order", () => {

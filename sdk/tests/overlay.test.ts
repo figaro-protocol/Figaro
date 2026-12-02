@@ -8,6 +8,7 @@ import { computeClauseKey } from "../src/discovery.js";
 import type { SpecSource, ProjectionSpecView } from "../src/projection.js";
 import type { UniverseAttestationEvent } from "../src/events.js";
 import type { Hex, Address } from "../src/types.js";
+import { keccak256, toHex } from "viem";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes, provenanceContentRef } from "../src/agreement.js";
 
 const ATTESTER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
@@ -68,6 +69,16 @@ function mkEvent(
     };
 }
 
+/** A recovered attestation as a reader holds it: the event's `contentRef` is
+ *  the keccak256 of the content (`prepareAttestationContent`,
+ *  src/agent/autonomous.ts), so the pair is one the chain and the attester
+ *  produce together. A record whose content the reader lacks keeps the
+ *  fingerprint of content it never received. */
+function recovered(clauseKey: Hex, content: Hex | null, overrides: Partial<UniverseAttestationEvent> = {}): RecoveredAttestation {
+    const contentRef = keccak256(content ?? toHex("content this reader never received"));
+    return { event: mkEvent(clauseKey, { contentRef, ...overrides }), content };
+}
+
 describe("extractOverlays", () => {
     const spec = parsedSpec(NEVER_SEEN_SPEC_JSON);
     const key = computeClauseKey(NEVER_SEEN_SPEC_JSON);
@@ -78,7 +89,7 @@ describe("extractOverlays", () => {
             position: "9q8yyk",
             altitudeMeters: 120,
         });
-        const records: RecoveredAttestation[] = [{ event: mkEvent(key), content }];
+        const records: RecoveredAttestation[] = [recovered(key, content)];
 
         const graphs = extractOverlays(records, specs);
         expect(graphs).toHaveLength(1);
@@ -89,6 +100,9 @@ describe("extractOverlays", () => {
         expect(graph.entries).toHaveLength(1);
         expect(graph.entries[0].decoded).toEqual({ position: "9q8yyk", altitudeMeters: 120 });
         expect(graph.entries[0].universe).toBe("direct");
+        // The entry carries the event's fingerprint, the hash of the very
+        // content decoded above.
+        expect(graph.entries[0].contentRef).toBe(keccak256(content));
     });
 
     it("geo is the worked instance: fields found by DECLARED format compose with geo helpers", () => {
@@ -96,7 +110,7 @@ describe("extractOverlays", () => {
             position: "9q8yyk",
             altitudeMeters: 120,
         });
-        const [graph] = extractOverlays([{ event: mkEvent(key), content }], specs);
+        const [graph] = extractOverlays([recovered(key, content)], specs);
 
         // Route by declared format, never by clause or field name.
         const geoFields = graph.spec!.fields.filter(
@@ -128,14 +142,14 @@ describe("extractOverlays", () => {
     });
 
     it("unrecovered content stays fingerprint-only even when the spec resolves", () => {
-        const [graph] = extractOverlays([{ event: mkEvent(key), content: null }], specs);
+        const [graph] = extractOverlays([recovered(key, null)], specs);
         expect(graph.spec).not.toBeNull();
         expect(graph.entries[0].decoded).toBeNull();
     });
 
     it("bytes that do not decode against the spec degrade to fingerprint-only, without throwing", () => {
         const [graph] = extractOverlays(
-            [{ event: mkEvent(key), content: "0xdead" as Hex }],
+            [recovered(key, "0xdead" as Hex)],
             specs,
         );
         expect(graph.entries[0].decoded).toBeNull();
@@ -144,7 +158,7 @@ describe("extractOverlays", () => {
     it("decodes against the spec's stage field set when the event's stage declares one", () => {
         const content = encodeContentFromSpec(spec, { checkpoint: "perigee-pass" }, { stage: 2 });
         const [graph] = extractOverlays(
-            [{ event: mkEvent(key, { stage: 2 }), content }],
+            [recovered(key, content, { stage: 2 })],
             specs,
         );
         expect(graph.entries[0].decoded).toEqual({ checkpoint: "perigee-pass" });
@@ -158,9 +172,9 @@ describe("extractOverlays", () => {
 
         const graphs = extractOverlays(
             [
-                { event: mkEvent(key, { blockNumber: 30 }), content },
-                { event: mkEvent(otherKey, { blockNumber: 5 }), content },
-                { event: mkEvent(key, { blockNumber: 20, universe: "batch" }), content },
+                recovered(key, content, { blockNumber: 30 }),
+                recovered(otherKey, content, { blockNumber: 5 }),
+                recovered(key, content, { blockNumber: 20, universe: "batch" }),
             ],
             both,
         );
@@ -192,8 +206,8 @@ describe("extractOverlays — the agreement's provenance leaf", () => {
     it("unrecovered or foreign bytes stay fingerprint-only", () => {
         const [graph] = extractOverlays(
             [
-                { event: mkEvent(PROVENANCE_LEAF_KEY), content: null },
-                { event: mkEvent(PROVENANCE_LEAF_KEY), content: "0x7b7d" as Hex },
+                recovered(PROVENANCE_LEAF_KEY, null),
+                recovered(PROVENANCE_LEAF_KEY, "0x7b7d" as Hex),
             ],
             specSourceOf([]),
         );

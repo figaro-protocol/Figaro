@@ -32,7 +32,7 @@ function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedE
         token: TOKEN,
         payment: 100n,
         runningTotal: 100n,
-        checkoutHash: "0x" as Hex,
+        checkoutHash: `0x${"5c".repeat(32)}` as Hex,
         salt: 1n,
         commitDeadline: 999999999n,
         blockNumber: 1,
@@ -41,14 +41,16 @@ function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedE
     };
 }
 
-/** A root order + a sub-order, root process resolved. */
+/** A root order + a second order of the same process, the process resolved.
+ *  Every order of one process has the process's one buyer: the Core refuses
+ *  any other (FigaroCore.sol, `NotProcessBuyer`). The second order's running
+ *  total, 250, is the first payment plus its own. */
 function resolvedChainEvents(): CoreEvents {
     return mkEvents({
         orderCommitted: [
             mkCommit({ blockNumber: 1 }),
             mkCommit({
                 orderHash: OHASH2,
-                buyer: SELLER,
                 seller: SELLER2,
                 payment: 150n,
                 runningTotal: 250n,
@@ -186,7 +188,6 @@ describe("marketShape", () => {
             mkCommit({ blockNumber: 1 }),
             mkCommit({
                 orderHash: OHASH2,
-                buyer: SELLER,
                 seller: SELLER2,
                 payment: 150n,
                 runningTotal: 250n,
@@ -210,7 +211,7 @@ describe("marketShape", () => {
         const group = shape.groups.get("assembly-x")!;
         expect(group.processCount).toBe(1);
         expect(group.orderCount).toBe(2);
-        expect(group.distinctPairCount).toBe(2); // buyer→seller, seller→seller2
+        expect(group.distinctPairCount).toBe(2); // buyer→seller, buyer→seller2
         expect(group.processCommitBlocks).toEqual([1]);
         const volume = group.volumeByDenomination.get(TOKEN.toLowerCase())!;
         expect(volume.committed).toBe(250n);
@@ -263,7 +264,19 @@ describe("marketShape", () => {
 
 describe("walletRecord", () => {
     it("filters the process graph by buyer and seller address", () => {
-        const graph = projectProcessGraph(resolvedChainEvents());
+        // The seller of the first process buys its own inputs in a second
+        // process, where it is the root buyer: a wallet's roles are per
+        // order, and one process has one buyer.
+        const graph = projectProcessGraph(mkEvents({
+            orderCommitted: [
+                mkCommit({ blockNumber: 1 }),
+                mkCommit({ orderHash: OHASH2, processId: PID2, buyer: SELLER, seller: SELLER2, payment: 60n, runningTotal: 60n, blockNumber: 2 }),
+            ],
+            orderResolved: [
+                { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+            ],
+            processResolved: [{ processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 5 }],
+        }));
 
         const asRoot = walletRecord(graph, BUYER);
         expect(asRoot.boundary).toBe("protocol-enforced");
@@ -271,9 +284,9 @@ describe("walletRecord", () => {
         expect(asRoot.ordersAsBuyer.map((o) => o.orderHash)).toEqual([OHASH]);
         expect(asRoot.ordersAsSeller).toEqual([]);
 
-        // The mid-chain party is buyer of the sub-order and seller of the root order.
+        // The seller of the first process is the buyer of the second.
         const mid = walletRecord(graph, SELLER);
-        expect(mid.processesAsRootBuyer).toEqual([]);
+        expect(mid.processesAsRootBuyer.map((p) => p.processId)).toEqual([PID2]);
         expect(mid.ordersAsBuyer.map((o) => o.orderHash)).toEqual([OHASH2]);
         expect(mid.ordersAsSeller.map((o) => o.orderHash)).toEqual([OHASH]);
         expect(mid.ordersAsSeller[0].sellerPayout).toBe(300n);

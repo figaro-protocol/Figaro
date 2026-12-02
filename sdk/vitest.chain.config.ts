@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
  */
 export const CHAIN_TEST_FILES = [
     "tests/integration.test.ts",
+    "tests/direct-readers-e2e.test.ts",
     "tests/batch-e2e.test.ts",
     "tests/batch-revoke-e2e.test.ts",
     "tests/batch-accrual-skip-e2e.test.ts",

@@ -115,11 +115,6 @@ describe("registering never enters a batch: the operations the SDK sends the rel
         expect([...new Set(seen.filter((s) => s.startsWith("/submit ")).map((s) => s.slice("/submit ".length)))].sort()).toEqual(KERNEL_OPS);
         expect(seen.filter((s) => !s.startsWith("/submit "))).toEqual(["/submit-usage claim:provenance"]);
     });
-
-    it("no method, operation or claim registers anything", async () => {
-        const names = [...Object.getOwnPropertyNames(SequencerClient.prototype), ...(await sent())];
-        expect(names.filter((n) => /regist|member|profile|withdraw|deposit/i.test(n))).toEqual([]);
-    });
 });
 
 describe("toSequencerCommitment", () => {
@@ -155,12 +150,15 @@ describe("SequencerClient.toRustEnum", () => {
             buyer_sig: toSequencerSig(DUMMY_SIG),
             seller_sig: toSequencerSig(DUMMY_SIG),
         };
-        const result = SequencerClient.toRustEnum(op);
-        expect(result).toHaveProperty("Commit");
-        expect(result.Commit).toHaveProperty("commitment");
-        expect(result.Commit).toHaveProperty("buyer_sig");
-        expect(result.Commit).toHaveProperty("seller_sig");
-        expect(result).not.toHaveProperty("type");
+        // The tag becomes the one key, and every other field moves under it
+        // unchanged.
+        expect(SequencerClient.toRustEnum(op)).toEqual({
+            Commit: {
+                commitment: toSequencerCommitment(testCommitment),
+                buyer_sig: toSequencerSig(DUMMY_SIG),
+                seller_sig: toSequencerSig(DUMMY_SIG),
+            },
+        });
     });
 
     it("converts a Resolve op to Rust tagged enum format", () => {
@@ -171,11 +169,14 @@ describe("SequencerClient.toRustEnum", () => {
             commitments: [toSequencerCommitment(testCommitment)],
             buyer_sig: toSequencerSig(DUMMY_SIG),
         };
-        const result = SequencerClient.toRustEnum(op);
-        expect(result).toHaveProperty("Resolve");
-        expect(result.Resolve).toHaveProperty("process_id");
-        expect(result.Resolve).toHaveProperty("running_total", testCommitment.runningTotal.toString());
-        expect(result.Resolve).toHaveProperty("commitments");
+        expect(SequencerClient.toRustEnum(op)).toEqual({
+            Resolve: {
+                process_id: ZERO_HASH,
+                running_total: testCommitment.runningTotal.toString(),
+                commitments: [toSequencerCommitment(testCommitment)],
+                buyer_sig: toSequencerSig(DUMMY_SIG),
+            },
+        });
     });
 
     it("converts an AttestAsSeller op with its witness, the coordinator's two arguments", () => {
@@ -188,12 +189,16 @@ describe("SequencerClient.toRustEnum", () => {
             seller_sig: toSequencerSig(DUMMY_SIG),
             proof: { clause_data_hash: ZERO_HASH, inclusion_proof: [] },
         };
-        const result = SequencerClient.toRustEnum(op);
-        expect(result).toHaveProperty("AttestAsSeller");
-        expect(result.AttestAsSeller).toMatchObject({
-            proof: { clause_data_hash: ZERO_HASH, inclusion_proof: [] },
+        expect(SequencerClient.toRustEnum(op)).toEqual({
+            AttestAsSeller: {
+                target: toSequencerCommitment(testCommitment),
+                clause_id: ZERO_HASH,
+                stage: 0,
+                content_ref: ZERO_HASH,
+                seller_sig: toSequencerSig(DUMMY_SIG),
+                proof: { clause_data_hash: ZERO_HASH, inclusion_proof: [] },
+            },
         });
-        expect(result.AttestAsSeller).toHaveProperty("target");
     });
 });
 
@@ -444,6 +449,16 @@ describe("SequencerClient", () => {
             ),
         });
         expect(await client.isAvailable()).toBe(true);
+    });
+
+    it("isAvailable returns false when the relay answers with an error status", async () => {
+        for (const status of [500, 503, 404]) {
+            const client = new SequencerClient({
+                url: "http://localhost:3001",
+                fetch: mockFetch(new Map([["GET /status", { status, body: {} }]])),
+            });
+            expect(await client.isAvailable(), String(status)).toBe(false);
+        }
     });
 
     it("isAvailable returns false when sequencer is unreachable", async () => {

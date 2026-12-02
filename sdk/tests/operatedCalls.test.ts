@@ -58,6 +58,11 @@ describe("the source: function names by record key, selectors from the SDK's ABI
         expect(s.membersRegistry).toEqual([
             "0xf2c298be", "0x009299e3", "0xdbaf2145", "0x3ccfd60b",
         ]);
+        // The selectors of the compiled FigaroBatchVerifier and
+        // WitnessSwapAndCommitCoordinator (abi/*.json), written out: a
+        // parameter dropped from the SDK's ABI moves either one.
+        expect(s.batchVerifier).toEqual(["0x615816f4"]);
+        expect(s.witnessSwapAndCommitCoordinator).toEqual(["0x82f0fccc"]);
         for (const sels of Object.values(s)) for (const x of sels) expect(x).toMatch(/^0x[0-9a-f]{8}$/);
     });
 

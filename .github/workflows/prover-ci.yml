@@ -31,11 +31,14 @@ name: Prover CI
 # way `.github/workflows/sequencer-release.yml` does, runs the sequencer and
 # guest test suites, then runs the SDK's chain selection (`npm run test:chain`'s
 # files): the four-layer batch e2e (TypeScript signs, the Rust sequencer
-# proves and submits, the Solidity verifier settles on a live Anvil) and the
-# SDK's round-trip on that Anvil. A missing chain or binary fails each file.
-# The PR trigger's paths are the narrower list below: a change to the relay or
-# to what it proves is tested before it merges, and a PR that touches only the
-# SDK or a document does not pay the toolchain's cost.
+# proves and submits, the Solidity verifier lands the batch on a live Anvil),
+# the SDK's round-trip on that Anvil, and the direct path's events read back
+# through the SDK's readers. A missing chain or binary fails each file.
+# The pull-request trigger names the same paths as the push trigger: a change
+# to the relay, to what it proves, or to anything the chain step reads (the
+# SDK's source and tests among them) is tested on the chain before it merges.
+# A pull request that touches only a document does not pay the toolchain's
+# cost.
 
 on:
     workflow_dispatch:
@@ -48,9 +51,6 @@ on:
             - "src/core/verifier/**"
             - "test/core/kernel/KernelDifferentialFuzzTest.t.sol"
             - "test/core/attestation/MerkleParityTest.t.sol"
-            - "sdk/src/agreement.ts"
-            - "sdk/src/clauses/**"
-            - "sdk/tests/merkleParity.test.ts"
             - "clauses/**"
             - "test/fixtures/clause-keys.json"
             - "scripts/test-cross-impl-fuzz.sh"
@@ -58,27 +58,28 @@ on:
             - "test/fixtures/operation-stream-vectors.json"
             - "test/fixtures/public-values-vectors.json"
             - ".github/workflows/prover-ci.yml"
-            # What the `sp1` job's chain step reads: its five test files, the
-            # harness they share and the config that selects them; the SDK it
-            # builds and imports; the contracts the harness
-            # deploys from out/ (the Core's above, the four registries, the
-            # counter and two mocks) and the build settings behind out/; the
-            # dependencies `npm ci` installs.
-            - "sdk/tests/batch-e2e.test.ts"
-            - "sdk/tests/batch-revoke-e2e.test.ts"
-            - "sdk/tests/batch-accrual-skip-e2e.test.ts"
-            - "sdk/tests/batch-traces-e2e.test.ts"
-            - "sdk/tests/integration.test.ts"
-            - "sdk/tests/batchHarness.ts"
+            # What the `sp1` job's chain step reads: its test files and the
+            # harness they share (every file under sdk/tests, since a chain
+            # file imports helpers beside it), the config that selects them;
+            # the SDK it builds and imports; the contracts the harness and the
+            # chain files deploy from out/ (the Core's above, the two
+            # registries, the designer rewards and three mocks), the TLA+
+            # traces one of them replays and the script that exports them, and
+            # the build settings behind out/; the dependencies `npm ci`
+            # installs.
+            - "sdk/tests/**"
             - "sdk/vitest.chain.config.ts"
             - "sdk/src/**"
             - "sdk/package.json"
             - "sdk/tsconfig.json"
             - "package-lock.json"
             - "src/registries/**"
-            - "src/rewards/UsageCounter.sol"
+            - "src/rewards/**"
             - "src/mocks/MockERC20.sol"
             - "src/mocks/MockSP1Verifier.sol"
+            - "src/mocks/MockERC1271Wallet.sol"
+            - "test/fixtures/tlc-traces.json"
+            - "scripts/export-tlc-traces.sh"
             - "foundry.toml"
     pull_request:
         branches: [main]
@@ -89,19 +90,36 @@ on:
             - "src/core/verifier/**"
             - "test/core/kernel/KernelDifferentialFuzzTest.t.sol"
             - "test/core/attestation/MerkleParityTest.t.sol"
-            - "sdk/src/agreement.ts"
-            - "sdk/src/clauses/**"
-            - "sdk/tests/merkleParity.test.ts"
             - "clauses/**"
             - "test/fixtures/clause-keys.json"
             - "scripts/test-cross-impl-fuzz.sh"
             - "fuzz/prover/**"
             - "test/fixtures/operation-stream-vectors.json"
             - "test/fixtures/public-values-vectors.json"
-            # The contracts the `sp1` job's batch e2e deploys beside the Core.
-            - "src/registries/**"
-            - "src/rewards/UsageCounter.sol"
             - ".github/workflows/prover-ci.yml"
+            # What the `sp1` job's chain step reads: its test files and the
+            # harness they share (every file under sdk/tests, since a chain
+            # file imports helpers beside it), the config that selects them;
+            # the SDK it builds and imports; the contracts the harness and the
+            # chain files deploy from out/ (the Core's above, the two
+            # registries, the designer rewards and three mocks), the TLA+
+            # traces one of them replays and the script that exports them, and
+            # the build settings behind out/; the dependencies `npm ci`
+            # installs.
+            - "sdk/tests/**"
+            - "sdk/vitest.chain.config.ts"
+            - "sdk/src/**"
+            - "sdk/package.json"
+            - "sdk/tsconfig.json"
+            - "package-lock.json"
+            - "src/registries/**"
+            - "src/rewards/**"
+            - "src/mocks/MockERC20.sol"
+            - "src/mocks/MockSP1Verifier.sol"
+            - "src/mocks/MockERC1271Wallet.sol"
+            - "test/fixtures/tlc-traces.json"
+            - "scripts/export-tlc-traces.sh"
+            - "foundry.toml"
 
 permissions:
     contents: read
@@ -330,11 +348,12 @@ jobs:
                   echo "anvil did not come up"; cat /tmp/anvil.log; exit 1
 
             # The chain selection (sdk/vitest.chain.config.ts): the SDK's
-            # round-trip on this Anvil, then the batch e2e (SDK → sequencer →
-            # verifier). Each file fails, never skips, when the chain or the
-            # binary is missing. The round-trip deploys its own token and Core
-            # and the batch files their own stacks, so the order holds no state.
-            - name: SDK chain tests (round-trip, batch e2e)
+            # round-trip on this Anvil, the direct path's events read by the
+            # SDK's readers, then the batch e2e (SDK → sequencer → verifier).
+            # Each file fails, never skips, when the chain or the binary is
+            # missing. Each file deploys its own contracts, so the order holds
+            # no state.
+            - name: SDK chain tests (round-trip, direct-path readers, batch e2e)
               working-directory: ./sdk
               # One vitest process per file: run together in one process, the runner
               # is shut down about three minutes in, while each file passes alone.
@@ -342,6 +361,7 @@ jobs:
               run: |
                   set -e
                   npm run test:chain -- tests/integration.test.ts
+                  npm run test:chain -- tests/direct-readers-e2e.test.ts
                   npm run test:chain -- tests/batch-e2e.test.ts
                   npm run test:chain -- tests/batch-revoke-e2e.test.ts
                   npm run test:chain -- tests/batch-accrual-skip-e2e.test.ts

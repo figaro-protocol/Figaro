@@ -517,11 +517,20 @@ describe("checkPayloadTerms — the one term check the offer leg and the race dr
         expect(draftSide).toEqual({ ok: false, reason: "draft names a different seller" });
     });
 
-    it("refuses an agreement that does not hash to the committed checkoutHash, and a seller whose profile does not bind", async () => {
+    it("refuses an agreement that does not hash to the committed checkoutHash, and an offer whose binding no reader can check", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const tampered = { ...offer, agreement: { ...offer.agreement, buyer: SELLER.address } };
-        expect((await checkPayloadTerms(tampered, SELLER.address, "offer", undefined, undefined, null, BOUND)).ok).toBe(false);
-        expect((await checkPayloadTerms(offer, SELLER.address, "offer", undefined, undefined, null, undefined)).ok).toBe(false);
+        // A clause's terms changed after the commitment was hashed.
+        const [first, ...rest] = offer.agreement.clauses;
+        const reworded = { ...offer, agreement: { ...offer.agreement, clauses: [{ ...first, data: { ...first.data, swapped: true } }, ...rest] } };
+        const hashCheck = await checkPayloadTerms(reworded, SELLER.address, "offer", undefined, undefined, null, BOUND);
+        expect(hashCheck.ok).toBe(false);
+        expect(hashCheck.reason).toMatch(/agreement does not hash to the committed checkoutHash/);
+        // No profile reader: whether the seller bound the design cannot be
+        // read, so the offer is refused. A profile that binds another design
+        // is refused in the suite on the seller's bound assemblies above.
+        const unread = await checkPayloadTerms(offer, SELLER.address, "offer", undefined, undefined, null, undefined);
+        expect(unread.ok).toBe(false);
+        expect(unread.reason).toMatch(/no member-profile reader is given/);
     });
 
     it("applies the operator's economic floor when a policy is given", async () => {

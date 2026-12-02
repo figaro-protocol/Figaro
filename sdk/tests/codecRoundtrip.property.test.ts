@@ -123,6 +123,18 @@ describe("Assembly document — property round-trip", () => {
                     ),
                 };
                 expect(serializeProcessDesign(grown).processDesignHash).not.toBe(processDesignHash);
+                // …and so does an edge: the last entry follows agreement-0, or
+                // stops following it.
+                const last = assembly.agreements.length - 1;
+                const reEdged: ProcessDesign = {
+                    ...assembly,
+                    agreements: assembly.agreements.map((a, i) => {
+                        if (i !== last) return a;
+                        const follows = a.follows ?? [];
+                        return { ...a, follows: follows.includes("agreement-0") ? follows.filter((f) => f !== "agreement-0") : [...follows, "agreement-0"] };
+                    }),
+                };
+                expect(serializeProcessDesign(reEdged).processDesignHash).not.toBe(processDesignHash);
             }),
         );
     });

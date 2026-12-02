@@ -35,10 +35,11 @@ const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 // ── Arbitraries ─────────────────────────────────────────────────────────────
 
 /** An acyclic chain shape: node 0 is the root; node i>0 parents 1–2 earlier
- *  nodes. Payments are per-node uint96-ish values (no overflow at depth 6). */
+ *  nodes. Payments are per-node uint96-ish values (no overflow at depth 6),
+ *  each at least 1: the Core refuses a payment of zero (`ZeroPayment`). */
 const chainArb = fc.integer({ min: 1, max: 6 }).chain((n) =>
     fc.record({
-        payments: fc.array(fc.bigInt({ min: 0n, max: (1n << 96n) - 1n }), {
+        payments: fc.array(fc.bigInt({ min: 1n, max: (1n << 96n) - 1n }), {
             minLength: n,
             maxLength: n,
         }),
@@ -103,6 +104,9 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                 // Conservation: running total is the prefix sum in commit order…
                 let running = 0n;
                 for (const order of orders) {
+                    // Each order pays the payment its node was given, so a
+                    // payment moved to another node fails here.
+                    expect(order.payment).toBe(paymentOf.get(order.nodeId));
                     running += order.payment;
                     expect(order.runningTotal).toBe(running);
                     // …and it is exactly what the signed struct names.

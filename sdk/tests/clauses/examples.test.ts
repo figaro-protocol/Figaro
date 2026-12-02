@@ -29,6 +29,11 @@ import handoffSpecRaw from "../../../clauses/figaro-handoff.json" with { type: "
 import scheduleSpecRaw from "../../../clauses/figaro-schedule.json" with { type: "json" };
 import { narrow } from "../narrow.js";
 
+/** Every refusal of a content the clause refuses, path and message. A
+ *  rejection test asserts the whole list, so a second refusal cannot mask
+ *  the one the test names, and the reason is pinned with the path. */
+const refusals = (r: ReturnType<typeof validateContent>) => narrow(r, "ok", false).errors;
+
 describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-commerce ──
 
@@ -50,7 +55,8 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(commerceSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         for (const restated of [{ payment: "1000000000000000000" }, { currency: "0x" + "ab".repeat(20) }]) {
-            expect(validateContent({ ...restated, lineItems: [] }, parsed.spec).ok).toBe(false);
+            const [name] = Object.keys(restated);
+            expect(refusals(validateContent({ ...restated, lineItems: [] }, parsed.spec))).toEqual([{ path: `$.${name}`, message: `unknown field "${name}" not declared in clause` }]);
         }
     });
 
@@ -70,8 +76,8 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(contentHandoffSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         expect(validateContent({ contentHandoff: ["encrypted-transfer", "public-release"] }, parsed.spec).ok).toBe(true);
-        expect(validateContent({ contentHandoff: [] }, parsed.spec).ok).toBe(false);
-        expect(validateContent({ contentHandoff: ["carrier-pigeon"] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ contentHandoff: [] }, parsed.spec))).toEqual([{ path: "$.contentHandoff", message: "array shorter than minItems 1" }]);
+        expect(refusals(validateContent({ contentHandoff: ["carrier-pigeon"] }, parsed.spec))).toEqual([{ path: "$.contentHandoff[0]", message: "value \"carrier-pigeon\" not in enum [encrypted-transfer, repository-grant, public-release]" }]);
     });
 
     // ── figaro-utility-token ──
@@ -89,7 +95,7 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(utilityTokenSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         expect(validateContent({ currency: "0x" + "ab".repeat(20) }, parsed.spec).ok).toBe(true);
-        expect(validateContent({ currency: "the MARIA token" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ currency: "the MARIA token" }, parsed.spec))).toEqual([{ path: "$.currency", message: "string does not match format address-hex" }]);
     });
 
 
@@ -113,21 +119,33 @@ describe("example clause specs — parse + validate sample content", () => {
         // (docs/DESIGN_DECISIONS.md, the entry on the grain cap's firmness).
         const standard = parsed.spec.fields.find((f) => f.name === "geocodeStandard");
         expect(standard?.type === "enum" && standard.values).toEqual(["geohash", "h3", "s2", "olc"]);
-        expect(validateContent({
+        expect(refusals(validateContent({
             geocodeStandard: "iso3166-2",
             origin: "DE-BY",
             destination: "US-NY",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.geocodeStandard", message: "value \"iso3166-2\" not in enum [geohash, h3, s2, olc]" }]);
     });
 
     it("figaro-geolocation rejects a code past the shape cap — the cap is the SPEC's, not a frontend's", () => {
-        const parsed = parseClauseSpec(geolocationSpecRaw);
+        // A public code past 32 characters is also past the six-character
+        // grain cap, so the grain cap would refuse it whatever maxLength says.
+        // Under a private disposition the grain cap is 12, and a 33-character
+        // origin is refused first by maxLength 32, the spec's own shape cap.
+        const privateRaw = {
+            ...geolocationSpecRaw,
+            fields: [
+                ...geolocationSpecRaw.fields.map((f) => ({ ...f, disposition: "private" })),
+                { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            ],
+        };
+        const parsed = parseClauseSpec(privateRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             geocodeStandard: "geohash",
-            origin: "u4pruydqqvj8pr4h4kjkjfa4knvokjhpqrstuv",
+            origin: "u4pruydqqvj8pr4h4kjkjfa4knvokjhpq",
             destination: "9q8yyk",
-        }, parsed.spec).ok).toBe(false);
+            blinding: `0x${"5a".repeat(32)}`,
+        }, parsed.spec))).toEqual([{ path: "$.origin", message: "string longer than maxLength 32" }, { path: "$.origin", message: "a private geohash carries at most 12 characters; give the cell's first 12 characters" }]);
     });
 
     it("figaro-geolocation rejects a pair with no declared standard — the standard is required", () => {
@@ -136,10 +154,10 @@ describe("example clause specs — parse + validate sample content", () => {
         // Character grammar is per-standard and lives with readers/frontends
         // (the emissions-methodology pattern); what off-chain validation enforces is the
         // DECLARATION: no code means anything without its standard.
-        expect(validateContent({
+        expect(refusals(validateContent({
             origin: "u4pruy",
             destination: "9q8yyk",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.geocodeStandard", message: "required field \"geocodeStandard\" is missing" }]);
     });
 
     // The grain cap, cap(disposition, geocodeStandard): the spec carries the
@@ -205,15 +223,13 @@ describe("example clause specs — parse + validate sample content", () => {
         expect(finer.ok).toBe(false);
         expect(narrow(finer, "ok", false).errors.map((e) => e.path)).toEqual(["$.destination"]);
         // A value that is no code of the standard has no grain to read, and is refused.
-        expect(validateContent({ geocodeStandard: standard, origin: atCap, destination: "x".repeat(8) }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ geocodeStandard: standard, origin: atCap, destination: "x".repeat(8) }, parsed.spec))).toEqual([{ path: "$.destination", message: `not a ${standard} code, so its grain cannot be read` }]);
     });
 
     it("figaro-geolocation rejects missing required fields", () => {
         const parsed = parseClauseSpec(geolocationSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
-            originGeohash: "u",
-        }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({}, parsed.spec))).toEqual([{ path: "$.geocodeStandard", message: "required field \"geocodeStandard\" is missing" }, { path: "$.origin", message: "required field \"origin\" is missing" }, { path: "$.destination", message: "required field \"destination\" is missing" }]);
     });
 
     // ── figaro-cargo ──
@@ -227,13 +243,13 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-cargo rejects zero mass", () => {
         const parsed = parseClauseSpec(cargoSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ massGrams: 0, volumeMl: 1 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ massGrams: 0, volumeMl: 1 }, parsed.spec))).toEqual([{ path: "$.massGrams", message: "value 0 is below min 1" }]);
     });
 
     it("figaro-cargo rejects zero volume", () => {
         const parsed = parseClauseSpec(cargoSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ massGrams: 1, volumeMl: 0 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ massGrams: 1, volumeMl: 0 }, parsed.spec))).toEqual([{ path: "$.volumeMl", message: "value 0 is below min 1" }]);
     });
 
     // ── figaro-hazmat (UN dangerous goods) ──
@@ -262,21 +278,36 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-hazmat rejects a malformed UN number", () => {
         const parsed = parseClauseSpec(hazmatSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        // Too short: refused by the length bound before the pattern.
+        expect(refusals(validateContent({
             unNumber: "1203",
             properShippingName: "Petrol",
             hazardClass: "3",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.unNumber", message: "string shorter than minLength 6" }, { path: "$.unNumber", message: "string does not match pattern ^UN[0-9]{4}$" }]);
+    });
+
+    it("figaro-hazmat refuses a UN number of the right length that only the pattern refuses", () => {
+        const parsed = parseClauseSpec(hazmatSpecRaw);
+        if (!parsed.ok) throw new Error("spec failed to parse");
+        // Six characters, as minLength and maxLength ask: only `^UN[0-9]{4}$`
+        // refuses these.
+        for (const unNumber of ["UN12A3", "XX1203"]) {
+            expect(refusals(validateContent({
+                unNumber,
+                properShippingName: "Petrol",
+                hazardClass: "3",
+            }, parsed.spec))).toEqual([{ path: "$.unNumber", message: "string does not match pattern ^UN[0-9]{4}$" }]);
+        }
     });
 
     it("figaro-hazmat rejects an unknown hazard class", () => {
         const parsed = parseClauseSpec(hazmatSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             unNumber: "UN1203",
             properShippingName: "Petrol",
             hazardClass: "10",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.hazardClass", message: "value \"10\" not in enum [1, 2, 3, 4, 5, 6, 7, 8, 9]" }]);
     });
 
     // ── figaro-cold-chain (GDP cold-chain) ──
@@ -307,32 +338,32 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-cold-chain rejects an unknown temperature class", () => {
         const parsed = parseClauseSpec(coldChainSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             tempClass: "warm",
             tempMinC: 20,
             tempMaxC: 25,
             recordingIntervalSeconds: 900,
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.tempClass", message: "value \"warm\" not in enum [frozen, refrigerated, cool, controlled-room-temp]" }]);
     });
 
     it("figaro-cold-chain rejects a missing recording interval (the periodicity is a committed term)", () => {
         const parsed = parseClauseSpec(coldChainSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             tempClass: "frozen",
             tempMinC: -25,
             tempMaxC: -18,
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.recordingIntervalSeconds", message: "required field \"recordingIntervalSeconds\" is missing" }]);
     });
 
     it("figaro-cold-chain rejects a missing temperature bound", () => {
         const parsed = parseClauseSpec(coldChainSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             tempClass: "frozen",
             tempMinC: -25,
             recordingIntervalSeconds: 900,
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.tempMaxC", message: "required field \"tempMaxC\" is missing" }]);
     });
 
     it("figaro-cold-chain stage-1 witness carries the period record (excursion derived, never stored)", () => {
@@ -346,11 +377,11 @@ describe("example clause specs — parse + validate sample content", () => {
         };
         expect(validateContent(record, parsed.spec, { stage: 1 }).ok).toBe(true);
         // The committed fields do NOT validate at the witness stage…
-        expect(validateContent({
+        expect(refusals(validateContent({
             tempClass: "refrigerated", tempMinC: 2, tempMaxC: 8, recordingIntervalSeconds: 900,
-        }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.periodStart", message: "required field \"periodStart\" is missing" }, { path: "$.periodEnd", message: "required field \"periodEnd\" is missing" }, { path: "$.observedMinC", message: "required field \"observedMinC\" is missing" }, { path: "$.observedMaxC", message: "required field \"observedMaxC\" is missing" }, { path: "$.tempClass", message: "unknown field \"tempClass\" not declared in clause" }, { path: "$.tempMinC", message: "unknown field \"tempMinC\" not declared in clause" }, { path: "$.tempMaxC", message: "unknown field \"tempMaxC\" not declared in clause" }, { path: "$.recordingIntervalSeconds", message: "unknown field \"recordingIntervalSeconds\" not declared in clause" }]);
         // …and the witness does not validate against the committed fields.
-        expect(validateContent(record, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent(record, parsed.spec))).toEqual([{ path: "$.tempClass", message: "required field \"tempClass\" is missing" }, { path: "$.tempMinC", message: "required field \"tempMinC\" is missing" }, { path: "$.tempMaxC", message: "required field \"tempMaxC\" is missing" }, { path: "$.recordingIntervalSeconds", message: "required field \"recordingIntervalSeconds\" is missing" }, { path: "$.periodStart", message: "unknown field \"periodStart\" not declared in clause" }, { path: "$.periodEnd", message: "unknown field \"periodEnd\" not declared in clause" }, { path: "$.observedMinC", message: "unknown field \"observedMinC\" not declared in clause" }, { path: "$.observedMaxC", message: "unknown field \"observedMaxC\" not declared in clause" }]);
     });
 
     // ── figaro-freight-class (NMFC) ──
@@ -373,7 +404,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-freight-class rejects an unknown class", () => {
         const parsed = parseClauseSpec(freightClassSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ nmfcClass: "73" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ nmfcClass: "73" }, parsed.spec))).toEqual([{ path: "$.nmfcClass", message: "value \"73\" not in enum [50, 55, 60, 65, 70, 77.5, 85, 92.5, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]" }]);
     });
 
     // ── figaro-incoterms (ICC Incoterms® 2020) ──
@@ -391,16 +422,16 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(incotermsSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         // DAT was retired by the 2020 edition (replaced by DPU).
-        expect(validateContent({
+        expect(refusals(validateContent({
             incotermsRule: "DAT",
             incotermsNamedPlace: "Rotterdam Terminal 4",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.incotermsRule", message: "value \"DAT\" not in enum [EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF]" }]);
     });
 
     it("figaro-incoterms rejects a rule without the named place", () => {
         const parsed = parseClauseSpec(incotermsSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ incotermsRule: "EXW" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ incotermsRule: "EXW" }, parsed.spec))).toEqual([{ path: "$.incotermsNamedPlace", message: "required field \"incotermsNamedPlace\" is missing" }]);
     });
 
     // ── figaro-credential (declared credential vs the issuing institution's register) ──
@@ -427,9 +458,9 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-credential rejects a declared register with no declared identifier", () => {
         const parsed = parseClauseSpec(credentialSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             credentialRegisterUri: "https://example.org/register?entry={id}",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.credentialId", message: "required field \"credentialId\" is missing" }]);
     });
 
     // ── figaro-modalities ──
@@ -450,13 +481,13 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-modalities rejects an unknown modality", () => {
         const parsed = parseClauseSpec(modalitiesSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ modality: "teleport" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ modality: "teleport" }, parsed.spec))).toEqual([{ path: "$.modality", message: "value \"teleport\" not in enum [consume-onsite, pickup, delivery, virtual]" }]);
     });
 
     it("figaro-modalities rejects a missing modality", () => {
         const parsed = parseClauseSpec(modalitiesSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({}, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({}, parsed.spec))).toEqual([{ path: "$.modality", message: "required field \"modality\" is missing" }]);
     });
 
     // ── figaro-arbitration-kleros ──
@@ -476,13 +507,13 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-arbitration-kleros rejects unknown klerosCourt", () => {
         const parsed = parseClauseSpec(arbitrationKlerosSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ klerosCourt: "small-claims" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ klerosCourt: "small-claims" }, parsed.spec))).toEqual([{ path: "$.klerosCourt", message: "value \"small-claims\" not in enum [general, blockchain-nontechnical, blockchain-technical, english-language]" }]);
     });
 
     it("figaro-arbitration-kleros rejects missing klerosCourt", () => {
         const parsed = parseClauseSpec(arbitrationKlerosSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ klerosMinJurors: 3 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ klerosMinJurors: 3 }, parsed.spec))).toEqual([{ path: "$.klerosCourt", message: "required field \"klerosCourt\" is missing" }]);
     });
 
     // ── figaro-applicable-law ──
@@ -502,32 +533,37 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-applicable-law hardening rejects malformed shapes", () => {
         const parsed = parseClauseSpec(applicableLawSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        // applicableLaw: must be a hyphen-joined alnum token starting with a letter.
-        expect(validateContent({ applicableLaw: "US CA" }, parsed.spec).ok).toBe(false);
-        expect(validateContent({ applicableLaw: "-US" }, parsed.spec).ok).toBe(false);
+        // Each content differs from a valid one in one field, and carries the
+        // required forum, so the one refusal is the shape under test.
+        expect(validateContent({ applicableLaw: "US", forum: "ICC-arbitration" }, parsed.spec).ok).toBe(true);
+        // applicableLaw: must be a hyphen-joined alnum token starting with a
+        // letter. Both values are within the length bounds: only the pattern
+        // refuses them.
+        expect(refusals(validateContent({ applicableLaw: "US CA", forum: "ICC-arbitration" }, parsed.spec))).toEqual([{ path: "$.applicableLaw", message: "string does not match pattern ^[A-Za-z][A-Za-z0-9-]{1,15}$" }]);
+        expect(refusals(validateContent({ applicableLaw: "-US", forum: "ICC-arbitration" }, parsed.spec))).toEqual([{ path: "$.applicableLaw", message: "string does not match pattern ^[A-Za-z][A-Za-z0-9-]{1,15}$" }]);
         // forum: empty string is not a valid value.
-        expect(validateContent({ applicableLaw: "US", forum: "" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ applicableLaw: "US", forum: "" }, parsed.spec))).toEqual([{ path: "$.forum", message: "string shorter than minLength 1" }, { path: "$.forum", message: "string does not match pattern ^[A-Za-z0-9][A-Za-z0-9 ./-]{0,63}$" }]);
         // language: ISO 639 / BCP 47 shape — a full word is not a code.
-        expect(validateContent({ applicableLaw: "US", language: "english" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ applicableLaw: "US", forum: "ICC-arbitration", language: "english" }, parsed.spec))).toEqual([{ path: "$.language", message: "string does not match pattern ^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$" }]);
     });
 
     it("figaro-applicable-law requires the forum once the clause is composed; the language stays optional", () => {
         const parsed = parseClauseSpec(applicableLawSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ applicableLaw: "EU" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ applicableLaw: "EU" }, parsed.spec))).toEqual([{ path: "$.forum", message: "required field \"forum\" is missing" }]);
         expect(validateContent({ applicableLaw: "EU", forum: "ICC-arbitration" }, parsed.spec).ok).toBe(true);
     });
 
     it("figaro-applicable-law rejects missing applicableLaw", () => {
         const parsed = parseClauseSpec(applicableLawSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ forum: "JAMS-arbitration" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ forum: "JAMS-arbitration" }, parsed.spec))).toEqual([{ path: "$.applicableLaw", message: "required field \"applicableLaw\" is missing" }]);
     });
 
     it("figaro-applicable-law rejects applicableLaw shorter than 2 chars", () => {
         const parsed = parseClauseSpec(applicableLawSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ applicableLaw: "U" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ applicableLaw: "U", forum: "ICC-arbitration" }, parsed.spec))).toEqual([{ path: "$.applicableLaw", message: "string shorter than minLength 2" }, { path: "$.applicableLaw", message: "string does not match pattern ^[A-Za-z][A-Za-z0-9-]{1,15}$" }]);
     });
 
     // ── figaro-emissions (disclosure: free-form standard; no stored scope —
@@ -558,18 +594,18 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-emissions rejects an empty standard", () => {
         const parsed = parseClauseSpec(emissionsSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ standard: "" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ standard: "" }, parsed.spec))).toEqual([{ path: "$.standard", message: "string shorter than minLength 1" }]);
     });
 
     it("figaro-emissions stage-1 witness carries measured grams (no sister measurement clause)", () => {
         const parsed = parseClauseSpec(emissionsSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         expect(validateContent({ gramsCO2e: 1200 }, parsed.spec, { stage: 1 }).ok).toBe(true);
-        expect(validateContent({ gramsCO2e: -1 }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        expect(refusals(validateContent({ gramsCO2e: -1 }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.gramsCO2e", message: "value -1 is below min 0" }]);
         // The committed disclosure does not validate at the witness stage…
-        expect(validateContent({ standard: "ISO 14064" }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        expect(refusals(validateContent({ standard: "ISO 14064" }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.gramsCO2e", message: "required field \"gramsCO2e\" is missing" }, { path: "$.standard", message: "unknown field \"standard\" not declared in clause" }]);
         // …and grams do not validate as committed content.
-        expect(validateContent({ gramsCO2e: 1200 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ gramsCO2e: 1200 }, parsed.spec))).toEqual([{ path: "$.standard", message: "required field \"standard\" is missing" }, { path: "$.gramsCO2e", message: "unknown field \"gramsCO2e\" not declared in clause" }]);
     });
 
     // ── figaro-proximity-policy ──
@@ -591,22 +627,22 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-proximity-policy rejects empty bands array", () => {
         const parsed = parseClauseSpec(proximityPolicySpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ bands: [] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ bands: [] }, parsed.spec))).toEqual([{ path: "$.bands", message: "array shorter than minItems 1" }]);
     });
 
     it("figaro-proximity-policy rejects an unknown band", () => {
         const parsed = parseClauseSpec(proximityPolicySpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ bands: ["psychic"] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ bands: ["psychic"] }, parsed.spec))).toEqual([{ path: "$.bands[0]", message: "value \"psychic\" not in enum [zone-wifi, nearby-ble, precise-uwb, contact-nfc]" }]);
     });
 
     it("figaro-proximity-policy rejects unknown fields (closed clause — the proof lives in the witness stage)", () => {
         const parsed = parseClauseSpec(proximityPolicySpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             bands: ["contact-nfc"],
             nonce: "0x" + "ab".repeat(32),
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.nonce", message: "unknown field \"nonce\" not declared in clause" }]);
     });
 
     it("figaro-proximity-policy stage-1 witness carries the detected band (sufficiency read-time-derived)", () => {
@@ -617,9 +653,9 @@ describe("example clause specs — parse + validate sample content", () => {
             { band: "zone-wifi", evidenceUri: "ipfs://bafy.../bssid-artifact" },
             parsed.spec, { stage: 1 },
         ).ok).toBe(true);
-        expect(validateContent({ band: "psychic" }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        expect(refusals(validateContent({ band: "psychic" }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.band", message: "value \"psychic\" not in enum [zone-wifi, nearby-ble, precise-uwb, contact-nfc]" }]);
         // The committed policy shape does not validate at the witness stage.
-        expect(validateContent({ bands: ["zone-wifi"] }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        expect(refusals(validateContent({ bands: ["zone-wifi"] }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.band", message: "required field \"band\" is missing" }, { path: "$.bands", message: "unknown field \"bands\" not declared in clause" }]);
     });
 
     // ── figaro-merchant-process ──
@@ -635,7 +671,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-merchant-process rejects unknown eventType", () => {
         const parsed = parseClauseSpec(merchantSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ eventType: "burned-the-meal" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ eventType: "burned-the-meal" }, parsed.spec))).toEqual([{ path: "$.eventType", message: "value \"burned-the-meal\" not in enum [prep-started, ready-for-pickup, handed-off]" }]);
     });
 
     // ── figaro-courier-process ──
@@ -651,7 +687,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-courier-process rejects unknown eventType", () => {
         const parsed = parseClauseSpec(courierSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ eventType: "teleported" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ eventType: "teleported" }, parsed.spec))).toEqual([{ path: "$.eventType", message: "value \"teleported\" not in enum [en-route-pickup, arrived-pickup, in-transit, arrived-dropoff, completed]" }]);
     });
 
     // ── figaro-dimweight (dimensional/volumetric billed weight) ──
@@ -665,13 +701,13 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-dimweight rejects a zero billed weight", () => {
         const parsed = parseClauseSpec(dimweightSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ billedMassGrams: 0, divisor: 5000 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ billedMassGrams: 0, divisor: 5000 }, parsed.spec))).toEqual([{ path: "$.billedMassGrams", message: "value 0 is below min 1" }]);
     });
 
     it("figaro-dimweight rejects a missing divisor (billed weight is not reproducible without it)", () => {
         const parsed = parseClauseSpec(dimweightSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ billedMassGrams: 5000 }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ billedMassGrams: 5000 }, parsed.spec))).toEqual([{ path: "$.divisor", message: "required field \"divisor\" is missing" }]);
     });
 
     // ── figaro-handoff (physical hand-off point) ──
@@ -693,13 +729,13 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-handoff rejects an empty hand-off list", () => {
         const parsed = parseClauseSpec(handoffSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ handoff: [] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ handoff: [] }, parsed.spec))).toEqual([{ path: "$.handoff", message: "array shorter than minItems 1" }]);
     });
 
     it("figaro-handoff rejects an unknown hand-off kind", () => {
         const parsed = parseClauseSpec(handoffSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ handoff: ["teleport"] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ handoff: ["teleport"] }, parsed.spec))).toEqual([{ path: "$.handoff[0]", message: "value \"teleport\" not in enum [face-to-face, dead-drop, parking-area, locker]" }]);
     });
 
     // ── figaro-schedule ──
@@ -721,12 +757,12 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(scheduleSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         // The iso-datetime format is the SPEC's gate, not a frontend's.
-        expect(validateContent({
+        expect(refusals(validateContent({
             windowStart: "tomorrow morning",
             windowEnd: "2026-07-22T12:30:00Z",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.windowStart", message: "string does not match format iso-datetime" }]);
         // windowEnd is required.
-        expect(validateContent({ windowStart: "2026-07-22T09:00:00Z" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ windowStart: "2026-07-22T09:00:00Z" }, parsed.spec))).toEqual([{ path: "$.windowEnd", message: "required field \"windowEnd\" is missing" }]);
     });
 
     // ── figaro-data-license ──
@@ -753,11 +789,11 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-data-license rejects an undeclared access mode", () => {
         const parsed = parseClauseSpec(dataLicenseSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({
+        expect(refusals(validateContent({
             licenseScope: "Depot lane telemetry, 2026 H1",
             access: "perpetual",
             redistribution: "prohibited",
-        }, parsed.spec).ok).toBe(false);
+        }, parsed.spec))).toEqual([{ path: "$.access", message: "value \"perpetual\" not in enum [snapshot, stream]" }]);
     });
 
     // ── figaro-data-terms ──
@@ -782,7 +818,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-data-terms rejects a missing buyer choice — consent is explicit, never inferred", () => {
         const parsed = parseClauseSpec(dataTermsSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ disclosure: "closed" }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ disclosure: "closed" }, parsed.spec))).toEqual([{ path: "$.buyerDisclosure", message: "required field \"buyerDisclosure\" is missing" }]);
     });
 
     // ── figaro-chain-of-custody ──
@@ -837,12 +873,12 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-chain-of-custody rejects a missing scheme and an undeclared custody event", () => {
         const parsed = parseClauseSpec(chainOfCustodySpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ unitIdentifier: "MSKU1234567" }, parsed.spec).ok).toBe(false);
-        expect(validateContent({
+        expect(refusals(validateContent({ unitIdentifier: "MSKU1234567" }, parsed.spec))).toEqual([{ path: "$.custodyScheme", message: "required field \"custodyScheme\" is missing" }]);
+        expect(refusals(validateContent({
             event: "opened",
             unitIdentifier: "MSKU1234567",
             occurredAt: "2026-08-01T10:00:00Z",
-        }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.event", message: "value \"opened\" not in enum [applied, inspected-intact, transferred, breached, removed]" }]);
     });
 
     // ── figaro-property-transfer ──
@@ -897,14 +933,14 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-property-transfer rejects no anticipated event, a zero transfer, and a variation without its revised terms", () => {
         const parsed = parseClauseSpec(propertyTransferSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ anticipatedEvents: [] }, parsed.spec).ok).toBe(false);
+        expect(refusals(validateContent({ anticipatedEvents: [] }, parsed.spec))).toEqual([{ path: "$.anticipatedEvents", message: "array shorter than minItems 1" }]);
         const base = {
             event: "Cargo resold in transit",
             transfers: [{ from: "0x" + "22".repeat(20), to: "0x" + "11".repeat(20), amount: "0" }],
             revisedTermsHash: "0x" + "c2".repeat(32),
         };
-        expect(validateContent(base, parsed.spec, { stage: 1 }).ok).toBe(false);
-        expect(validateContent({ event: "Cargo resold in transit", transfers: [] }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        expect(refusals(validateContent(base, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.transfers[0].amount", message: "value 0 is below min 1" }]);
+        expect(refusals(validateContent({ event: "Cargo resold in transit", transfers: [] }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.revisedTermsHash", message: "required field \"revisedTermsHash\" is missing" }]);
     });
 
     // ── figaro-acceptance-criteria ──
@@ -943,14 +979,14 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(acceptanceCriteriaSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
         // criteriaHash carries the bytes32-hex format — the SPEC's gate.
-        expect(validateContent({
+        expect(refusals(validateContent({
             acceptanceBasis: "AQL 2.5 per ISO 2859-1 against PO 4711",
             criteriaHash: "not-hex",
-        }, parsed.spec).ok).toBe(false);
-        expect(validateContent({
+        }, parsed.spec))).toEqual([{ path: "$.criteriaHash", message: "string does not match format bytes32-hex" }]);
+        expect(refusals(validateContent({
             outcome: "rejected",
             occurredAt: "2026-08-02T15:30:00Z",
-        }, parsed.spec, { stage: 1 }).ok).toBe(false);
+        }, parsed.spec, { stage: 1 }))).toEqual([{ path: "$.outcome", message: "value \"rejected\" not in enum [conforming, non-conforming, conditionally-accepted]" }]);
     });
 
 });

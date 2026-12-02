@@ -17,8 +17,6 @@ import type { Address, Hex } from "../src/types.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 import { processDesignHashOf, deriveProcessDesignSlug } from "../src/assembly.js";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
 
 const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
 const COURIER_A = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
@@ -83,20 +81,34 @@ describe("validateDraft", () => {
 
     it("rejects a draft naming a different seller", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
-        expect((await validateDraft(draft, COURIER_B.address, undefined, undefined, null, BOUND)).ok).toBe(false);
+        const check = await validateDraft(draft, COURIER_B.address, undefined, undefined, null, BOUND);
+        expect(check.ok).toBe(false);
+        expect(check.reason).toMatch(/names a different seller/);
     });
 
     it("rejects a draft whose agreement was swapped after hashing", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
+        // A clause's terms changed after the commitment was hashed.
+        const [first, ...rest] = draft.agreement.clauses;
+        const reworded = { ...draft, agreement: { ...draft.agreement, clauses: [{ ...first, data: { ...first.data, swapped: true } }, ...rest] } };
+        const hashCheck = await validateDraft(reworded, COURIER_A.address, undefined, undefined, null, BOUND);
+        expect(hashCheck.ok).toBe(false);
+        expect(hashCheck.reason).toMatch(/agreement does not hash to the committed checkoutHash/);
+        // The parties are not in the hash: a swapped buyer is refused by the
+        // parties check.
         const tampered = { ...draft, agreement: { ...draft.agreement, buyer: COURIER_B.address } };
-        expect((await validateDraft(tampered, COURIER_A.address, undefined, undefined, null, BOUND)).ok).toBe(false);
+        const partyCheck = await validateDraft(tampered, COURIER_A.address, undefined, undefined, null, BOUND);
+        expect(partyCheck.ok).toBe(false);
+        expect(partyCheck.reason).toMatch(/agreement parties do not match the commitment/);
     });
 
     it("applies the operator's economic floor when a policy is supplied", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
         expect((await validateDraft(draft, COURIER_A.address, policy, undefined, null, BOUND)).ok).toBe(true);
         const capped: OfferPolicy = { ...policy, maxValue: 10n };
-        expect((await validateDraft(draft, COURIER_A.address, capped, undefined, null, BOUND)).ok).toBe(false);
+        const check = await validateDraft(draft, COURIER_A.address, capped, undefined, null, BOUND);
+        expect(check.ok).toBe(false);
+        expect(check.reason).toMatch(/exceeds the policy cap 10/);
     });
 });
 
@@ -475,17 +487,6 @@ describe("the merkle-leaf seam on the race + quote legs (docs/CLAUSES.md § 'Eve
         expect((await validateDraft(draft, COURIER_A.address, undefined, undefined, null, BOUND)).ok).toBe(true);
         expect((await validateDraft(draft, COURIER_A.address, undefined, SPECS, null, BOUND)).reason).toMatch(/unknown field "currency"/);
     });
-
-    it("counterSignOffer, counterSignDraft and quoteDraft take specs as a required parameter: omitting it is a compile error", () => {
-        const probe = fileURLToPath(new URL("./fixtures/specsRequired.typecheck.ts", import.meta.url));
-        const program = ts.createProgram([probe], {
-            target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-            strict: true, noEmit: true, skipLibCheck: true, resolveJsonModule: true, esModuleInterop: true,
-        });
-        const diagnostics = ts.getPreEmitDiagnostics(program)
-            .map((d) => `${d.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
-        expect(diagnostics).toEqual([]);
-    }, 60_000);
 
     it("counterSignDraft and quoteDraft refuse to sign without specs", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);

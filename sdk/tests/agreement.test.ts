@@ -6,13 +6,13 @@ import {
     computeClauseLeaf,
     computeCheckoutHash,
     buildSignedClauseInclusionProof,
-    verifyInclusionProof,
     getClauseDataBytes,
     hashClauseData,
     withholdClauseContent,
     type Agreement,
     type AgreementClause,
 } from "../src/agreement.js";
+import { ozVerify, clauseLeaf, rootOf } from "./independentMerkle.js";
 
 const K = (label: string): `0x${string}` => keccak256(toHex(label));
 
@@ -91,6 +91,13 @@ describe("computeCheckoutHash", () => {
         expect(computeCheckoutHash(a)).toBe(computeClauseLeaf(COMMERCE));
     });
 
+    it("is the root an independent builder computes from the clause keys and data hashes", () => {
+        for (const clauses of [[COMMERCE], [COMMERCE, GEO], [COMMERCE, GEO, GHG]]) {
+            const leaves = clauses.map((c) => clauseLeaf(c.clause, hashClauseData(c)));
+            expect(computeCheckoutHash(agreement(clauses))).toBe(rootOf(leaves));
+        }
+    });
+
     it("is deterministic and order-insensitive", () => {
         const h1 = computeCheckoutHash(agreement([COMMERCE, GEO, GHG]));
         const h2 = computeCheckoutHash(agreement([GHG, COMMERCE, GEO]));
@@ -111,13 +118,18 @@ describe("computeCheckoutHash", () => {
     });
 });
 
-describe("buildSignedClauseInclusionProof + verifyInclusionProof", () => {
+describe("buildSignedClauseInclusionProof, checked by an independent verifier", () => {
+    // Every proof the SDK builds is checked by `ozVerify`, a restatement of
+    // OpenZeppelin's MerkleProof.verify written over @noble/hashes
+    // (tests/independentMerkle.ts), never by the SDK's own verifier: a
+    // builder and a verifier that agree with each other prove nothing.
+
     it("single clauseEntry: empty proof verifies", () => {
         const a = agreement([COMMERCE]);
         const root = computeCheckoutHash(a);
         const { leaf, proof } = buildSignedClauseInclusionProof(a, K("figaro-commerce"));
         expect(proof).toHaveLength(0);
-        expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+        expect(ozVerify(root, leaf, proof)).toBe(true);
     });
 
     it("two clauses: proof has one sibling per clause", () => {
@@ -126,7 +138,7 @@ describe("buildSignedClauseInclusionProof + verifyInclusionProof", () => {
         for (const s of a.clauses) {
             const { leaf, proof } = buildSignedClauseInclusionProof(a, s.clause);
             expect(proof).toHaveLength(1);
-            expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+            expect(ozVerify(root, leaf, proof)).toBe(true);
         }
     });
 
@@ -135,7 +147,7 @@ describe("buildSignedClauseInclusionProof + verifyInclusionProof", () => {
         const root = computeCheckoutHash(a);
         for (const s of a.clauses) {
             const { leaf, proof } = buildSignedClauseInclusionProof(a, s.clause);
-            expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+            expect(ozVerify(root, leaf, proof)).toBe(true);
         }
     });
 
@@ -144,7 +156,7 @@ describe("buildSignedClauseInclusionProof + verifyInclusionProof", () => {
         const root = computeCheckoutHash(a);
         for (const s of a.clauses) {
             const { leaf, proof } = buildSignedClauseInclusionProof(a, s.clause);
-            expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+            expect(ozVerify(root, leaf, proof)).toBe(true);
         }
     });
 
@@ -152,7 +164,7 @@ describe("buildSignedClauseInclusionProof + verifyInclusionProof", () => {
         const a1 = agreement([COMMERCE, GHG]);
         const a2 = agreement([COMMERCE, MODALITIES]);
         const { leaf, proof } = buildSignedClauseInclusionProof(a1, K("figaro-commerce"));
-        expect(verifyInclusionProof(computeCheckoutHash(a2), leaf, proof)).toBe(false);
+        expect(ozVerify(computeCheckoutHash(a2), leaf, proof)).toBe(false);
     });
 
     it("throws when the clause is absent", () => {
@@ -180,7 +192,7 @@ describe("content-withheld clauseEntries (the private side of the data seam)", (
         const a = agreement([COMMERCE, withholdClauseContent(GEO), GHG]);
         const root = computeCheckoutHash(a);
         const { leaf, proof } = buildSignedClauseInclusionProof(a, K("figaro-geolocation"));
-        expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
+        expect(ozVerify(root, leaf, proof)).toBe(true);
     });
 
     it("getClauseDataBytes refuses a withheld clauseEntry (only its fingerprint is known)", () => {

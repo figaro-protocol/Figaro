@@ -9,9 +9,25 @@
  * give; every spec case is a raw spec and whether the parser accepts it; every
  * encode case is content and the ABI bytes it must encode to. The expected
  * verdicts and bytes are stated in this file, beside the cases.
+ *
+ * What these expectations are: a regression lock. The verdict letters and
+ * the encoded bytes are the engine's own output, and no second
+ * implementation reads them. They catch a change; they do not show
+ * the engine was right. The rules themselves are held elsewhere, each with an
+ * expected value stated from the published clause format and never taken
+ * from the engine: the type mapping of the encoding (docs/CLAUSES.md § "The
+ * type mapping") by the two independent encoding cases at the end of this
+ * file, which build the bytes with viem's `encodeAbiParameters` from ABI
+ * types written by hand; each value rule (lengths, pattern, format, bounds,
+ * enum, items, required and unknown fields, the grain cap) by
+ * `validate.test.ts`, `examples.test.ts` and `grain.test.ts`, whose expected
+ * refusals are written out; each spec rule by `schema-conformance.test.ts`,
+ * which holds the parser to Ajv over the published JSON Schema; and pattern
+ * matching by `safeRegex.test.ts`, which holds it to JavaScript's RegExp.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { encodeAbiParameters, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import { canonicalize } from "../../src/agreement.js";
 import {
@@ -1802,6 +1818,76 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
 
     it("every encode case encodes to its stated bytes", () => {
         built.encodings.forEach((c, i) => expect(c.encoded, c.label).toBe(ENCODE_CASES[i].encoded));
+    });
+
+    it("every recorded encode case is the published type mapping's bytes, built without the engine", () => {
+        // The ABI types and values below are written by hand from
+        // docs/CLAUSES.md § "The type mapping": enum → uint8 position,
+        // integer → int256, bigint → uint256, bytes32-hex → bytes32,
+        // bytes-hex → bytes, a string of any other format → string.
+        const independent: Record<string, Hex> = {
+            "a private set with its blinding value": encodeAbiParameters([{ type: "uint8" }, { type: "bytes32" }], [1, B32 as Hex]),
+            "a private stage with its blinding value": encodeAbiParameters([{ type: "int256" }, { type: "bytes32" }], [42n, `0x${"cd".repeat(32)}`]),
+            "a stage-0 set": encodeAbiParameters([{ type: "int256" }], [7n]),
+            "a public geohash at the cap": encodeAbiParameters([{ type: "string" }], ["dr5reg"]),
+            "bytes-hex empty": encodeAbiParameters([{ type: "bytes" }], ["0x"]),
+            "bytes-hex one byte": encodeAbiParameters([{ type: "bytes" }], ["0x00"]),
+            "bytes-hex 01": encodeAbiParameters([{ type: "bytes" }], ["0x01"]),
+            "bytes-hex long": encodeAbiParameters([{ type: "bytes" }], [`0x${"ab".repeat(40)}`]),
+            "bytes-hex upper": encodeAbiParameters([{ type: "bytes" }], ["0xabcd"]),
+            "bigint leading zeros": encodeAbiParameters([{ type: "uint256" }], [7n]),
+            "integer negative": encodeAbiParameters([{ type: "int256" }], [-273n]),
+            "integer safe max": encodeAbiParameters([{ type: "int256" }], [9007199254740991n]),
+            "string outside ASCII": encodeAbiParameters([{ type: "string" }], ["é🚚"]),
+        };
+        expect(Object.keys(independent).sort()).toEqual(ENCODE_CASES.map((c) => c.label).sort());
+        for (const c of ENCODE_CASES) expect(c.encoded.toLowerCase(), c.label).toBe(independent[c.label]);
+    });
+
+    it("encodes every row of the published type mapping as the hand-written ABI types say", () => {
+        // One field per row of docs/CLAUSES.md § "The type mapping", and an
+        // absent optional field, which encodes as its ABI zero-value.
+        const fields = [
+            { name: "flag", type: "boolean", required: true },
+            { name: "amount", type: "bigint", required: true },
+            { name: "delta", type: "integer", required: true, min: -100, max: 100 },
+            { name: "grade", type: "enum", required: true, values: ["low", "mid", "high"] },
+            { name: "note", type: "string", required: true },
+            { name: "digest", type: "string", format: "bytes32-hex", required: true },
+            { name: "payee", type: "string", format: "address-hex", required: true },
+            { name: "blob", type: "string", format: "bytes-hex", required: true },
+            { name: "freeText", type: "string", format: "a-format-nobody-declared", required: true },
+            { name: "tags", type: "array", required: true, items: { type: "enum", values: ["x", "y"] } },
+            { name: "where", type: "object", required: true, fields: [
+                { name: "cell", type: "string", required: true },
+                { name: "floor", type: "integer", required: false },
+            ] },
+            { name: "absentFlag", type: "boolean", required: false },
+        ];
+        const parsed = parseClauseSpec(specOf(fields));
+        if (!parsed.ok) throw new Error(`the spec does not parse: ${JSON.stringify(parsed.errors)}`);
+        const payee = "0x00000000000000000000000000000000000000aa";
+        const content = {
+            flag: true, amount: "12345678901234567890", delta: -5, grade: "high", note: "hello",
+            digest: `0x${"12".repeat(32)}`, payee, blob: "0xbeef", freeText: "free text",
+            tags: ["y", "x", "y"], where: { cell: "dr5reg" },
+        };
+        expect(validateContent(content, parsed.spec).ok).toBe(true);
+        const expected = encodeAbiParameters(
+            [
+                { type: "bool" }, { type: "uint256" }, { type: "int256" }, { type: "uint8" }, { type: "string" },
+                { type: "bytes32" }, { type: "address" }, { type: "bytes" }, { type: "string" }, { type: "uint8[]" },
+                { type: "tuple", components: [{ type: "string" }, { type: "int256" }] },
+                { type: "bool" },
+            ],
+            [
+                true, 12345678901234567890n, -5n, 2, "hello",
+                `0x${"12".repeat(32)}`, payee, "0xbeef", "free text", [1, 0, 1],
+                ["dr5reg", 0n],
+                false,
+            ],
+        );
+        expect(encodeContentFromSpec(parsed.spec, content)).toBe(expected);
     });
 
     it("the vectors hold both verdicts in every group that can have both", () => {

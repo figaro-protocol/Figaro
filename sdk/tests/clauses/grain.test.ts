@@ -20,19 +20,7 @@ import {
     H3_FORMAT,
     OLC_FORMAT,
     S2_FORMAT,
-    PRIVATE_GEOHASH_MAX_PRECISION,
-    PUBLIC_GEOHASH_MAX_PRECISION,
 } from "../../src/clauses/index.js";
-
-describe("the precision constants (the clause spec's own numbers)", () => {
-    it("public cap is 6 — the neighborhood cell the spec's '≤6 chars' names", () => {
-        expect(PUBLIC_GEOHASH_MAX_PRECISION).toBe(6);
-    });
-
-    it("private ceiling is 12 — the fine-grain factory/machine bound", () => {
-        expect(PRIVATE_GEOHASH_MAX_PRECISION).toBe(12);
-    });
-});
 
 describe("clampPublicGeohash", () => {
     it("cuts a door-grade 9-char geohash to the 6-char neighborhood prefix", () => {
@@ -100,12 +88,12 @@ describe("capGeohashGrain (cap by disposition)", () => {
 
 describe("geohashCapturePrecision (device-capture mirror of the cap)", () => {
     it("captures at neighborhood grain for public and absent dispositions — a public device capture can never overshoot the cap", () => {
-        expect(geohashCapturePrecision("public")).toBe(PUBLIC_GEOHASH_MAX_PRECISION);
-        expect(geohashCapturePrecision(undefined)).toBe(PUBLIC_GEOHASH_MAX_PRECISION);
+        expect(geohashCapturePrecision("public")).toBe(6);
+        expect(geohashCapturePrecision(undefined)).toBe(6);
     });
 
     it("captures at fine grain for private disposition", () => {
-        expect(geohashCapturePrecision("private")).toBe(PRIVATE_GEOHASH_MAX_PRECISION);
+        expect(geohashCapturePrecision("private")).toBe(12);
     });
 });
 
