@@ -98,6 +98,7 @@ const BILL_OF_LADING: DocumentLayout = {
 
 /** The document layouts the audit bundle projects. Add a genre by adding a
  *  layout object to this array — the engine and renderer are generic. */
+// lint-allow-duplicate-symbol: the list of layouts typed by `DocumentLayout` (documentProjection.ts), not a second definition of it
 export const DOCUMENT_LAYOUTS: readonly DocumentLayout[] = [
     COMMERCIAL_INVOICE,
     BILL_OF_LADING,
