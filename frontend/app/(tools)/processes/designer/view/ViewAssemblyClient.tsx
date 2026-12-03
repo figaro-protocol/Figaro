@@ -478,10 +478,10 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 rows={[
                     ...receipt.agreements.flatMap((a, i) => [
                         { label: `Agreement ${i + 1} key`, value: a.agreementHash },
-                        { label: `Agreement ${i + 1} transaction`, value: a.hash },
+                        { label: `Agreement ${i + 1} transaction`, value: a.hash, transaction: a.hash },
                         { label: `Agreement ${i + 1} IPFS URI`, value: a.ipfsURI },
                     ]),
-                    { label: "Transaction", value: receipt.hash },
+                    { label: "Transaction", value: receipt.hash, transaction: receipt.hash },
                     { label: "IPFS URI", value: receipt.ipfsURI },
                 ]}
                 rowsClassName="text-xs text-ink-body space-y-2 pt-2 border-t border-default w-full"

@@ -48,11 +48,14 @@ import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseToken, tokenFigure } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { StepIndicator } from "@/components/shared/StepIndicator";
+import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
+import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
 
 function SignPageContent() {
     const { address } = useAccount();
     const searchParams = useSearchParams();
-    const { acceptOrder, counterSignAndReturn, quoteAndReturn, commitOrder, step, error: commitError, relayReceipt, reset } = useOrderCommitmentFlow();
+    const { acceptOrder, counterSignAndReturn, quoteAndReturn, commitOrder, step, error: commitError, relayReceipt, commitHash, reset } = useOrderCommitmentFlow();
     const hydratedPayloadRef = useRef<string | null>(null);
     const receivedTransportOrderIdsRef = useRef<Set<string>>(new Set());
 
@@ -297,6 +300,12 @@ function SignPageContent() {
     const sellerShortOfDenomination = isSeller
         && myDenominationBalance.status === "present"
         && myDenominationBalance.value < myBondAmount;
+    // What the seller lacks of its bond, in the process's token: derived from
+    // the balance read and the seller's bond; null while the balance read
+    // failed or is in flight, or decimals() has not answered.
+    const sellerShortfall = sellerShortOfDenomination && myDenominationBalance.status === "present" && tokenDecimals !== undefined
+        ? { amount: myBondAmount - myDenominationBalance.value, decimals: tokenDecimals }
+        : null;
     const fundingNeedChanged = useDepsChanged([sellerShortOfDenomination, sellerFundingCandidates.length]);
     if (fundingNeedChanged && sellerShortOfDenomination && sellerFundingCandidates.length > 0) setFundingOpen(true);
 
@@ -427,6 +436,14 @@ function SignPageContent() {
                     </Button>
                 </Card>
             )}
+
+            {/* The seller's acts on this order, the one the flow is in
+                marked: derived from the flow's state on the live path (a
+                buyer-signed order, or an offer), stored nowhere. */}
+            {parsed && isSeller && (() => {
+                const strip = sellerSignStrip(step, { offer: isDraft || isQuoteRequest, approved: approvalDone });
+                return <StepIndicator steps={strip.steps} currentStepId={strip.current} label="Order progress" testId="sign-step-strip" />;
+            })()}
 
             {/* Step 2: Review & counter-sign */}
             {parsed && commitment && step !== "done" && step !== "awaiting-buyer" && (
@@ -649,6 +666,7 @@ function SignPageContent() {
                                     authorization={sellerFunding}
                                     onAuthorize={() => swapFunding.authorize(sellerMargin.maxInput)}
                                     margin={sellerMargin}
+                                    shortfall={sellerShortfall}
                                 />
                             )}
                             {fundingOpen && swapFunding.authorizeFailed && (
@@ -785,6 +803,7 @@ function SignPageContent() {
                     <p className="text-xs text-ink-muted">
                         Both parties&apos; bonds are now locked. The order is Active.
                     </p>
+                    {commitHash && <TransactionExplorerLink hash={commitHash} testId="sign-commit-explorer-link" />}
                     <Button
                         variant="link"
                         size="sm"

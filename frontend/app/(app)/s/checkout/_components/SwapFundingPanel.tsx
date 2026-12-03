@@ -125,6 +125,7 @@ export function SwapFundingPanel({
     authorization,
     onAuthorize,
     margin,
+    shortfall,
 }: {
     candidates: AcceptedTokenMetadata[];
     /** The wallet funding its bond — buyer at checkout, seller at accept. */
@@ -137,6 +138,12 @@ export function SwapFundingPanel({
     onAuthorize: () => void;
     /** The slippage margin field (`useFundingMargin`); shown once a token is chosen. */
     margin: FundingMarginField | null;
+    /** What the party must lock less what it holds, in the process's token,
+     *  with that token's decimals. Each caller derives it from its own two
+     *  reads (the checkout from the whole process's buyer bond, /sign from
+     *  the seller's bond) and passes null while either read failed or is in
+     *  flight: the line then states no figure. */
+    shortfall?: { amount: bigint; decimals: number } | null;
 }) {
     return (
         <div
@@ -147,6 +154,11 @@ export function SwapFundingPanel({
             <p className="text-xs font-semibold text-ink-muted">
                 Not enough {currencySymbol || "the denomination"} — fund your bond from another accepted token
             </p>
+            {shortfall && shortfall.amount > 0n && (
+                <p className="text-xs text-ink-body tabular-nums" data-testid="swap-funding-shortfall">
+                    You are {tokenFigure(shortfall.amount, shortfall.decimals)} {currencySymbol} short of your bond.
+                </p>
+            )}
             <p className="text-[11px] text-ink-muted leading-relaxed">
                 The chosen token is swapped into {currencySymbol || "the denomination"} when the
                 order commits; the swap route is bound into your signature, so no relayer can change

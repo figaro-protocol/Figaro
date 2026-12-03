@@ -225,7 +225,7 @@ export function OnboardingReview() {
                         }
                         proseClassName="text-sm text-ink-body"
                         rows={[
-                            { label: "Transaction", value: receipt.hash },
+                            { label: "Transaction", value: receipt.hash, transaction: receipt.hash },
                             { label: "Profile URI", value: receipt.profileURI },
                             ...(receipt.catalogURI ? [{ label: "Catalog URI", value: receipt.catalogURI }] : []),
                         ]}

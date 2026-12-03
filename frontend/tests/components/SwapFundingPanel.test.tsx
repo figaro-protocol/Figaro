@@ -140,3 +140,34 @@ describe("SwapFundingPanel — the slippage margin field", () => {
         expect(screen.queryByTestId("funding-margin-input")).toBeNull();
     });
 });
+
+// The shortfall in the process's token: what the party must lock less what
+// it holds, derived by each caller from its own two reads (the checkout from
+// the whole process's buyer bond, /sign from the seller's bond). The panel
+// states it in its heading line; with either read failed or in flight the
+// caller passes null and the panel states no figure.
+describe("SwapFundingPanel — the shortfall in the process's token", () => {
+    const props = {
+        candidates: [], party: PARTY, currencySymbol: "MOCK",
+        fundingToken: null, onSelect: () => {}, onAuthorize: () => {}, authorization: "none" as const, margin: null,
+    };
+
+    it("states how much the party lacks, in the process's token", () => {
+        render(<SwapFundingPanel {...props} shortfall={{ amount: 3_500_000n, decimals: 6 }} />);
+        expect(screen.getByTestId("swap-funding-shortfall")).toHaveTextContent("You are 3.5 MOCK short of your bond.");
+    });
+
+    it("states no figure when the caller has none (a read failed or is in flight)", () => {
+        const { rerender } = render(<SwapFundingPanel {...props} shortfall={null} />);
+        expect(screen.queryByTestId("swap-funding-shortfall")).toBeNull();
+        rerender(<SwapFundingPanel {...props} />);
+        expect(screen.queryByTestId("swap-funding-shortfall")).toBeNull();
+        // The heading line stays, with no figure in it.
+        expect(screen.getByText(/fund your bond from another accepted token/)).toBeInTheDocument();
+    });
+
+    it("states no figure for a shortfall of zero or less", () => {
+        render(<SwapFundingPanel {...props} shortfall={{ amount: 0n, decimals: 6 }} />);
+        expect(screen.queryByTestId("swap-funding-shortfall")).toBeNull();
+    });
+});

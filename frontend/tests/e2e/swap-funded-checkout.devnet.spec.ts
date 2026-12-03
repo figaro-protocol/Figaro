@@ -340,12 +340,21 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
 
         // The buyer holds no MPMT: its funding leg, from MOCK.
         await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
+        // The panel states the shortfall in the process's token: the buyer's
+        // bond on the amount it signs, less its MPMT balance read out of band.
+        const pickedHeld = await balanceOf(pickedToken, BUYER);
+        const signedBond = calculateBonds(parseUnits(signed, 18), parseUnits(signed, 18)).buyerBond;
+        const shortfallShown = page.getByTestId('swap-funding-shortfall');
+        await expect(shortfallShown, 'the shortfall is the bond less the balance, in MPMT')
+            .toHaveText(`You are ${formatToken(signedBond - pickedHeld, 18)} MPMT short of your bond.`);
         await page.getByTestId(`funding-token-option-${defaultToken.toLowerCase()}`).click();
         await authorizeFundingToken(page);
         await placeAndShare(page, { expectSwap: true });
         await sellerAcceptsOnOrders(page);
 
         const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore);
+        // Chain fact: the bond the Core pulled is the one the line was short against.
+        expect(buyerBond, 'the bond the Core pulled is the one the shortfall line was computed from').toBe(signedBond);
         expect(receipt.to?.toLowerCase(), 'the funding leg routed through WitnessSwapAndCommitCoordinator')
             .toBe(coordinator.toLowerCase());
         // The invariants, in the denomination.

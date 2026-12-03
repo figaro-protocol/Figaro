@@ -313,7 +313,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                             Your stake is back in your wallet: {nativeAmount(receipt.amount)} tokens.
                         </span>
                     }
-                    rows={[{ label: "Tx:", value: receipt.hash }]}
+                    rows={[{ label: "Tx:", value: receipt.hash, transaction: receipt.hash }]}
                     rowsLayout="inline"
                     actions={
                         <Button
@@ -460,7 +460,7 @@ function WithdrawRow({
                             : " now — come back to this page for it."}
                     </>
                 }
-                rows={[{ label: "Tx:", value: receiptHash }]}
+                rows={[{ label: "Tx:", value: receiptHash, transaction: receiptHash }]}
                 rowsLayout="inline"
                 actions={
                     <>

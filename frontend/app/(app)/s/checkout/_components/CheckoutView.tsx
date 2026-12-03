@@ -59,6 +59,8 @@ import {
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
 import { SwapFundingPanel } from "./SwapFundingPanel";
+import { StepIndicator } from "@/components/shared/StepIndicator";
+import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
 import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
 import useTokenDecimals from "@/hooks/useTokenDecimals";
@@ -697,6 +699,12 @@ export function CheckoutView({ sellerAddress }: Props) {
         ? null
         : planTotal > 0n ? calculateBonds(planTotal, planTotal).buyerBond : 0n;
     const hasInsufficientBalance = !!buyer && tokenBalance !== undefined && lockedTotal !== null && balance < lockedTotal;
+    // What the buyer lacks of the process's lock, in its token: derived from
+    // the balance read and the whole process's lock, and null while either is
+    // unknown (a failed read or one in flight) or decimals() has not answered.
+    const buyerShortfall = hasInsufficientBalance && tokenBalance !== undefined && lockedTotal !== null && tokenDecimals !== undefined
+        ? { amount: lockedTotal - tokenBalance, decimals: tokenDecimals }
+        : null;
     // Each order's buyer bond, one swap leg each. Every leg draws on the same
     // funding token and pulls its own cap from the one Permit2 allowance, so
     // the cap the panel asks the buyer to authorize is the sum of each leg's
@@ -1447,6 +1455,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 authorization={buyerFunding}
                                 onAuthorize={() => swapFunding.authorize(buyerMargin.maxInput)}
                                 margin={buyerMargin}
+                                shortfall={buyerShortfall}
                             />
                         )}
                         {swapFunding.authorizeFailed && (
@@ -1512,6 +1521,14 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 testIdPrefix="checkout"
                             />
                         )}
+
+                        {/* The acts of the order, the one the flow is in
+                            marked: derived from the flow's state, stored
+                            nowhere (`buyerCheckoutStrip`). */}
+                        {assemblyOptions.length > 0 && (() => {
+                            const strip = buyerCheckoutStrip(commitStep, isApproving);
+                            return <StepIndicator steps={strip.steps} currentStepId={strip.current} label="Order progress" testId="checkout-step-strip" />;
+                        })()}
 
                         <CheckoutSigningNote />
 

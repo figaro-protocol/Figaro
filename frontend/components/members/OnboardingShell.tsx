@@ -1,8 +1,11 @@
 "use client";
 
 import { ReactNode } from "react";
-import { OnboardingStepIndicator } from "@/components/members/OnboardingStepIndicator";
-import { type OnboardingStep } from "@/lib/registries/onboardingState";
+import { StepIndicator } from "@/components/shared/StepIndicator";
+import { ONBOARDING_STEPS, onboardingStepHref, type OnboardingStep } from "@/lib/registries/onboardingState";
+
+/** The wizard's steps for the indicator: each links back to its own route. */
+const WIZARD_STEPS = ONBOARDING_STEPS.map((s) => ({ id: s.id, label: s.label, href: onboardingStepHref(s.id) }));
 
 interface OnboardingShellProps {
     stepId: OnboardingStep["id"];
@@ -33,7 +36,7 @@ export function OnboardingShell({
 }: OnboardingShellProps) {
     return (
         <div className="space-y-12">
-            <OnboardingStepIndicator currentStepId={stepId} />
+            <StepIndicator steps={WIZARD_STEPS} currentStepId={stepId} label="Onboarding progress" />
             <header className="space-y-4">
                 <h1 className="text-heading-h1 text-ink-heading">{title}</h1>
                 {description && (
