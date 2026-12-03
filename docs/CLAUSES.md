@@ -304,10 +304,15 @@ its manual.
   and an Open Location Code of length 6 is 0.05 degrees a side, where length 8
   is about 0.05 km². Each private cap is the standard's own finest grade,
   except geohash's, which stops at 12 characters. Under one of these formats,
-  a value finer than its disposition's cap is refused, and so is a value that
-  is no code of the standard (an H3 index whose mode is not a cell, an S2
+  a value finer than its disposition's cap is refused. Under `h3`, `s2` and
+  `olc`, so is a value that is no code of the standard (an H3 index whose mode is not a cell, an S2
   token whose lowest set bit is at an odd position or above bit 60, an Open
-  Location Code with odd padding), because no grain can be read from it. The field's
+  Location Code with odd padding), because no grain can be read from it. A
+  geohash's grain is its length alone, and its characters are not checked: a
+  value of the right length that is no geohash passes the cap, which still
+  holds, since a geohash cell is no finer than its length (`grainOf`,
+  `sdk/src/clauses/grain.ts`). A field that must hold a geohash declares a
+  `pattern`. The field's
   `maxLength` stays the structural ceiling. An array whose item spec declares
   one of these formats caps each item by the array field's disposition. A
   standard it carries no grain knowledge of is bounded by `maxLength` only. The
