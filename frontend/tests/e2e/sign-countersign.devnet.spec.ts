@@ -66,6 +66,12 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         const place = page.getByTestId('btn-place-order');
         await expect(place, 'buyer connected + order ready → "Place order"')
             .toHaveText(/Place order/, { timeout: 20000 });
+        // The strip of the buyer's acts, before the first: every act ahead
+        // named, the first one current.
+        const buyerStrip = page.getByTestId('checkout-step-strip');
+        await expect(buyerStrip.getByRole('listitem')).toHaveCount(5);
+        await expect(buyerStrip.locator('[aria-current="step"]'), 'the first act is current before the buyer starts')
+            .toContainText('Approve your bond');
         await place.click();
         // The buyer's sign runs through the shared confirm gate (sign intent).
         const buyerModal = page.getByTestId('agreement-preview-modal');
@@ -74,12 +80,16 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
             .toContainText('Review before signing');
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
+        await expect(buyerStrip.locator('[aria-current="step"]'), 'signed: the strip moves to sending it to the seller')
+            .toContainText('Send it to the seller');
         await page.getByTestId('send-commitment-xmtp').click();
         await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
 
         // ── Seller (anvil[13]) → /sign; the page's channel listener receives ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
         await waitForConnected(page);
+        const sellerStrip = page.getByTestId('sign-step-strip');
+        await expect(sellerStrip.getByRole('listitem'), 'a buyer-signed order: four acts for the seller').toHaveCount(4, { timeout: 60000 });
 
         // The SHARED review renders the full agreement INLINE — before any
         // authorization or signature: parties, line items, and the hash the
@@ -139,6 +149,14 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         // ── UI reaction on the SAME page: /sign reaches its success state ──
         await expect(page.getByText('Commitment submitted on-chain.'), 'the /sign page confirms the commit')
             .toBeVisible({ timeout: 30000 });
+        await expect(sellerStrip.locator('[aria-current="step"]'), 'committed: the closing is the buyer\'s act ahead')
+            .toContainText('Buyer closes the process');
+        // The commit's transaction links to the explorer the chain's own
+        // definition names. The devnet's chain names none, so the place stays
+        // empty; the link's href is held by TransactionExplorerLink.test.tsx.
+        expect(LOCAL_ANVIL.blockExplorers?.default, 'the devnet chain names no explorer').toBeUndefined();
+        await expect(page.getByTestId('sign-commit-explorer-link'), 'a chain with no explorer in its definition shows no link')
+            .toHaveCount(0);
 
         // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the

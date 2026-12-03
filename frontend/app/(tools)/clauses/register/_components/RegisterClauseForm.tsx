@@ -97,7 +97,7 @@ export function RegisterClauseForm() {
                 proseClassName="text-sm text-ink-body"
                 rows={[
                     { label: "Clause key", value: receipt.clauseKey },
-                    { label: "Transaction", value: receipt.hash },
+                    { label: "Transaction", value: receipt.hash, transaction: receipt.hash },
                     { label: "Spec URI", value: receipt.contentURI },
                 ]}
                 actions={

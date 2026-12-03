@@ -2,41 +2,47 @@
 
 import Link from "@/components/shared/Link";
 import { cn } from "@/lib/shared/utils";
-import {
-    ONBOARDING_STEPS,
-    onboardingStepHref,
-    type OnboardingStep,
-} from "@/lib/registries/onboardingState";
 
-interface OnboardingStepIndicatorProps {
-    /** id of the currently-rendered step. */
-    currentStepId: OnboardingStep["id"];
+export interface StepIndicatorStep {
+    /** Stable id: the key and what `currentStepId` names. */
+    id: string;
+    label: string;
+    /** A step to the left of the current one links here when given; a step
+     *  with no `href` is never a link. */
+    href?: string;
+}
+
+interface StepIndicatorProps {
+    steps: readonly StepIndicatorStep[];
+    /** The step the page is on; null marks none (nothing is filled). */
+    currentStepId: string | null;
+    /** The list's accessible name. */
+    label: string;
+    testId?: string;
 }
 
 /**
- * Horizontal step-bar shown at the top of every onboarding screen.
+ * Horizontal step-bar: the member wizard's progress, and the acts of an
+ * order at checkout and at `/sign`.
  *
- * Position-only rendering: a step is filled (bg-ink-heading +
- * text-paper) if it is the current step OR any step to the left of
- * the current step. Steps to the right of current render as outline
- * (border-default + text-ink-muted). No data-completion check, no
- * `optional` flag effect — the indicator is a pure progress tracker,
- * not a data-state reflection. The form's "Next" handler still gates
- * on data presence; the indicator just doesn't mirror that.
+ * Position-only rendering: a step is filled (bg-ink-primary + text-paper)
+ * if it is the current step OR any step to the left of the current step.
+ * Steps to the right of current render as outline (border-default +
+ * text-ink-muted). The caller derives the current step; the indicator reads
+ * no data and stores nothing.
  */
-export function OnboardingStepIndicator({
-    currentStepId,
-}: OnboardingStepIndicatorProps) {
-    const currentIndex = ONBOARDING_STEPS.findIndex((s) => s.id === currentStepId);
+export function StepIndicator({ steps, currentStepId, label, testId }: StepIndicatorProps) {
+    const currentIndex = steps.findIndex((s) => s.id === currentStepId);
 
     return (
         <ol
-            className="flex items-center gap-1.5 text-xs"
-            aria-label="Onboarding progress"
+            className="flex flex-wrap items-center gap-1.5 text-xs"
+            aria-label={label}
+            data-testid={testId}
         >
-            {ONBOARDING_STEPS.map((step, index) => {
-                const isCurrent = step.id === currentStepId;
-                const isPast = index < currentIndex;
+            {steps.map((step, index) => {
+                const isCurrent = index === currentIndex;
+                const isPast = currentIndex >= 0 && index < currentIndex;
                 const isVisited = isCurrent || isPast;
 
                 const circleClasses = cn(
@@ -54,10 +60,9 @@ export function OnboardingStepIndicator({
                     isCurrent ? "font-semibold text-ink-heading" : "text-ink-muted hidden sm:inline",
                 );
 
-                const href = onboardingStepHref(step.id);
                 const content = (
                     <span className="flex items-center gap-2">
-                        <span className={circleClasses}>{step.number}</span>
+                        <span className={circleClasses}>{index + 1}</span>
                         <span className={labelClasses}>{step.label}</span>
                     </span>
                 );
@@ -68,14 +73,14 @@ export function OnboardingStepIndicator({
                         className="flex items-center gap-1.5"
                         aria-current={isCurrent ? "step" : undefined}
                     >
-                        {isPast ? (
-                            <Link href={href} className="hover:text-ink-heading transition-colors">
+                        {isPast && step.href ? (
+                            <Link href={step.href} className="hover:text-ink-heading transition-colors">
                                 {content}
                             </Link>
                         ) : (
                             content
                         )}
-                        {index < ONBOARDING_STEPS.length - 1 && (
+                        {index < steps.length - 1 && (
                             <span
                                 aria-hidden="true"
                                 className={cn(

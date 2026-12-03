@@ -325,11 +325,17 @@ export function useOrderCommitmentFlow() {
     // What a relay answered for the last commit sent on the batch path: the
     // order is with the relay, not yet on the chain.
     const [relayReceipt, setRelayReceipt] = useState<RelayReceipt | null>(null);
+    // The transaction of the last commit landed on the direct path, whose
+    // receipt the broadcaster verified (`simulateWriteVerify`). The batch
+    // path has none here: the relay answers with an operation, and the
+    // batch's transaction exists only once a batch carries it.
+    const [commitHash, setCommitHash] = useState<Hex | null>(null);
 
     const reset = useCallback(() => {
         setStep("idle");
         setError(null);
         setRelayReceipt(null);
+        setCommitHash(null);
     }, []);
 
     /**
@@ -662,6 +668,7 @@ export function useOrderCommitmentFlow() {
             waitForReceipt: false,
         });
 
+        setCommitHash(hash);
         setStep("done");
         return hash;
     }), [address, broadcasterFor, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted]);
@@ -812,6 +819,7 @@ export function useOrderCommitmentFlow() {
             publicClient,
             waitForReceipt: false,
         });
+        setCommitHash(hash);
         setStep("done");
         return hash;
     }), [broadcasterFor, publicClient, chainId, runStep, assertPathAccepted]);
@@ -820,6 +828,7 @@ export function useOrderCommitmentFlow() {
         step,
         error,
         relayReceipt,
+        commitHash,
         signCommitment,
         quoteBuyerFunding,
         signAndShare,

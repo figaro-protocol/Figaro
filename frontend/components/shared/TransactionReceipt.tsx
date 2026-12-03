@@ -1,4 +1,6 @@
 import type { ElementType, ReactNode } from "react";
+import type { Chain } from "viem";
+import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 
 interface TransactionReceiptRow {
     label: ReactNode;
@@ -6,6 +8,9 @@ interface TransactionReceiptRow {
     /** data-testid on this row's wrapper — most rows don't need one; pass it
      *  only where an existing test selects a specific row. */
     testId?: string;
+    /** The transaction this row names: linked to the chain's block explorer
+     *  beside the value, where the chain's definition names one. */
+    transaction?: `0x${string}`;
 }
 
 export interface TransactionReceiptProps {
@@ -32,6 +37,9 @@ export interface TransactionReceiptProps {
     /** Rendered verbatim after the rows — callers that need their own action
      *  row layout (flex alignment, dividers) supply it already wrapped. */
     actions?: ReactNode;
+    /** The chain the rows' transactions landed on; the page's chain when
+     *  absent (`TransactionExplorerLink`). */
+    chain?: Chain | null;
 }
 
 const DEFAULT_LIST_ROWS_CLASSNAME = "text-xs text-ink-body space-y-2 pt-2 border-t border-default";
@@ -57,7 +65,10 @@ export function TransactionReceipt({
     rowsLayout = "list",
     rowsClassName,
     actions,
+    chain,
 }: TransactionReceiptProps) {
+    const explorerLink = (row: TransactionReceiptRow) =>
+        row.transaction ? <> <TransactionExplorerLink hash={row.transaction} {...(chain !== undefined ? { chain } : {})} /></> : null;
     const Root = as as ElementType;
     const Heading = headingAs as ElementType;
 
@@ -74,7 +85,7 @@ export function TransactionReceipt({
                                 className={rowsClassName ?? DEFAULT_INLINE_ROWS_CLASSNAME}
                                 data-testid={row.testId}
                             >
-                                {row.label} {row.value}
+                                {row.label} {row.value}{explorerLink(row)}
                             </p>
                         ))}
                     </>
@@ -84,6 +95,7 @@ export function TransactionReceipt({
                             <div key={i} data-testid={row.testId}>
                                 <dt className="text-ink-muted">{row.label}</dt>
                                 <dd className="font-mono break-all">{row.value}</dd>
+                                {row.transaction && <dd>{explorerLink(row)}</dd>}
                             </div>
                         ))}
                     </dl>
