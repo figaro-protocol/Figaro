@@ -75,8 +75,12 @@
 //     writes these rules watch (checks, effects, interactions), so no outcome
 //     of it reaches them. The florin's cap is `FlorinToken.spec`'s.
 //
-// NOT RUN. This specification was rewritten with the release rule and has not
-// been run against the prover; no result stands for it.
+// RUN. This specification ran with `scripts/test-certora.sh RpgfMinter`
+// (certora-cli 8.8.1), on a tree whose `src/` and `certora/` equal those of
+// commit 90710ca72 apart from this file, after F5 was rewritten to write the
+// first total back before the second run: all 26 rules SUCCESS, F5 among them
+// and not vacuous, "No errors found by Prover!"
+// (https://prover.certora.com/output/9512759/aab595d3c7de46a8b2b89fa0fb7da842).
 
 ghost mapping(bytes32 => mapping(address => bool)) g_isDesigner;
 ghost mapping(address => bool) g_isMember;
@@ -262,15 +266,19 @@ rule releasedNeverFalls(method f) {
 // ═══════════════════════════════════════════════════════════════════
 
 // Two runs from one storage that differ only in the counter's total tally for
-// the period, both totals non-zero: the same reserve, the same `released`, the
-// same `finalizedThrough`, the same closed periods. Both runs write the same
-// allocation. The snapshot `init` holds ghost state too, so the second total
-// is written AFTER the snapshot: the first run reads it, and `at init`
-// restores the first total for the second run. The rule asserts that each run
-// read the total meant for it, so a snapshot that carried the write over would
-// fail the rule rather than compare a run with itself. `_finalizeThrough`
-// reads the counter's `periodClosed` and `totalTallyIn` alone, so the per-design
-// tallies (`tallyOf`) cannot reach the allocation; the rule fixes them too.
+// the period, both totals non-zero and different: the same reserve, the same
+// `released`, the same `finalizedThrough`, the same closed periods. Both runs
+// write the same allocation. The first total is read from the ghost before the
+// snapshot `init`; the second is written to the ghost before the first run.
+// Before the second run the rule writes the first total back. Whether `at init`
+// restores a ghost or leaves it as the first run left it, the second run then
+// reads the first total: the construction does not rest on either reading of
+// the snapshot. (The rule as first written relied on `at init` restoring the
+// ghost alone, and the prover found the second run reading the second total.)
+// The rule asserts that each run read the total meant for it, so it never
+// compares a run with itself. `_finalizeThrough` reads the counter's
+// `periodClosed` and `totalTallyIn` alone, so the per-design tallies
+// (`tallyOf`) cannot reach the allocation; the rule fixes them too.
 rule theReleaseReadsNoAmountOfUse(uint8 upTo, uint256 otherTotal) {
     require to_mathint(finalizedThrough()) == to_mathint(upTo);
     uint256 firstTotal = g_totalTallyIn[upTo];
@@ -282,6 +290,7 @@ rule theReleaseReadsNoAmountOfUse(uint8 upTo, uint256 otherTotal) {
     uint256 allocOther = alloc(upTo);
     assert total(upTo) == otherTotal, "the first run read the second total";
 
+    g_totalTallyIn[upTo] = firstTotal;
     finalize(upTo) at init;
     assert total(upTo) == firstTotal, "the second run read the first total";
 
