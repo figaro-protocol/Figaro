@@ -1,0 +1,265 @@
+{
+  "transactions": [
+    {
+      "hash": "0x846dd42d71cba3ea96f0454f87c342f4fa5e871c1d3f21945441eeca2e45369e",
+      "transactionType": "CREATE",
+      "contractName": "FigaroCore",
+      "contractAddress": "0x771504ba5fb9de9481ae276a639d4997d2f55c0f",
+      "function": null,
+      "arguments": null
+    },
+    {
+      "hash": "0x59059138a768e3bb4de2d682173db7d55915caec7bc9ea8d58527d36568f56d7",
+      "transactionType": "CREATE",
+      "contractName": "AttestationCoordinator",
+      "contractAddress": "0x008d0943a4a0d5b41ce5ae12470e8373459a5442",
+      "function": null,
+      "arguments": [
+        "0x771504bA5fb9de9481Ae276a639d4997D2F55c0F"
+      ]
+    },
+    {
+      "hash": "0x94829e2b3c2d9c3dcf12cbdf3a9ae0296d1c6d8226f8a28ce629a6017716418c",
+      "transactionType": "CREATE",
+      "contractName": "WitnessSwapAndCommitCoordinator",
+      "contractAddress": "0x37b004569ab0c20d10f92087ed02d605df544e1b",
+      "function": null,
+      "arguments": [
+        "0x771504bA5fb9de9481Ae276a639d4997D2F55c0F",
+        "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+        "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E"
+      ]
+    },
+    {
+      "hash": "0x00606a481b0f9748c20958834dfe86794d6c5cd2ab8ba7e9d7ddf5e85c359c2e",
+      "transactionType": "CREATE",
+      "contractName": "KeyRegistry",
+      "contractAddress": "0xcc8c84cadf3ab588c45170ddda95341f96a656bb",
+      "function": null,
+      "arguments": [
+        "50000000000000000"
+      ]
+    },
+    {
+      "hash": "0x45740ac264d72b8e1702795ce8d93360fcd25ac3178a8f9296a74191f0a906f3",
+      "transactionType": "CREATE",
+      "contractName": "MembersRegistry",
+      "contractAddress": "0x406d5c62988cbc885d8c329fd97059efab10b32a",
+      "function": null,
+      "arguments": [
+        "50000000000000000",
+        "2419200"
+      ]
+    },
+    {
+      "hash": "0x69c62ab4fe43639fe3a5c13129510a051fb3b28f43fd3d62e2ceccac3b3e0f9f",
+      "transactionType": "CREATE",
+      "contractName": "UsageCounter",
+      "contractAddress": "0x4ec822f03014c1b3baf266118d5830cd351dbe4f",
+      "function": null,
+      "arguments": [
+        "0x771504bA5fb9de9481Ae276a639d4997D2F55c0F",
+        "0x406D5C62988cbC885d8c329Fd97059EFab10B32a",
+        "0xCC8C84cADF3Ab588c45170DDDa95341f96a656bb",
+        "0x8641494349c93816a108B503aF8c5209aD906f70",
+        "0x40Ba633dceeff3596341cA2AD2B9Cf7F9E0BF5Bf",
+        "0x1DbF8EAc5c22Fde9400793c9f051Aa087baefD9D",
+        "3",
+        "[1827081780, 1858617780, 1890153780, 1921689780, 1953225780, 1984761780, 2016297780, 2047833780, 2079369780]"
+      ]
+    },
+    {
+      "hash": "0x86e49ecfd6c0ec976da6b08e1b2b1fa4c446e1bcba5b0810ced92dc7bc2a74c6",
+      "transactionType": "CREATE",
+      "contractName": "FigaroBatchVerifier",
+      "contractAddress": "0x1dbf8eac5c22fde9400793c9f051aa087baefd9d",
+      "function": null,
+      "arguments": [
+        "0xb69f2584CBcFf99a58C4e7002E8b89Af54a6f4e2",
+        "0x00d1f1fe224bc200a910029f1a6121b2cd7da95263692b8b60dd11ccb91cdc9f",
+        "0x4EC822f03014c1B3bAF266118d5830Cd351dBE4F"
+      ]
+    },
+    {
+      "hash": "0x746c15cf9aa9168ad8224233fd498af81cbb1e771bf3de7584c938a93b106ad7",
+      "transactionType": "CREATE",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": null,
+      "arguments": null
+    },
+    {
+      "hash": "0x8da905397967cac7977c71ad51d3a2494ddcb1e165d1b3c9d0445457611e696f",
+      "transactionType": "CREATE",
+      "contractName": "RpgfMinter",
+      "contractAddress": "0xf0198ffa5934a36ede5ddeb96fc6b50ae71dd417",
+      "function": null,
+      "arguments": [
+        "0x36E989bbCD8abE737E51eD2bbcC636663fFb4C20",
+        "0x4EC822f03014c1B3bAF266118d5830Cd351dBE4F",
+        "0x406D5C62988cbC885d8c329Fd97059EFab10B32a",
+        "0xCC8C84cADF3Ab588c45170DDDa95341f96a656bb",
+        "0x8641494349c93816a108B503aF8c5209aD906f70",
+        "0x40Ba633dceeff3596341cA2AD2B9Cf7F9E0BF5Bf",
+        "[45000000000000000000000000, 45000000000000000000000000, 60000000000000000000000000, 60000000000000000000000000, 60000000000000000000000000, 82500000000000000000000000, 82500000000000000000000000, 82500000000000000000000000, 82500000000000000000000000]"
+      ]
+    },
+    {
+      "hash": "0x49765fe749c5b5ff579b665c2ab64b94ad0f966e7f3988491ac03b4545544ae1",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "registerMinter(address,uint256)",
+      "arguments": [
+        "0xF0198ffA5934A36EDE5dDEb96Fc6B50Ae71DD417",
+        "600000000000000000000000000"
+      ]
+    },
+    {
+      "hash": "0x5fcf0875ef4a62b368ce3057196716e0efbf854dfc17ca053a6a10e6a312fefb",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "registerMinter(address,uint256)",
+      "arguments": [
+        "0x0B786c1b915623322BCDcE5ab4EA766D217A36AE",
+        "400000000000000000000000000"
+      ]
+    },
+    {
+      "hash": "0x784f8067051d5aee9484183c68da35b8488c9987518235dd8fddfcdef358d50f",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "mint(address,uint256)",
+      "arguments": [
+        "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
+        "70000000000000000000000000"
+      ]
+    },
+    {
+      "hash": "0x154fa47bf88dfd51b9a3ff760ee85e6819ab93ab8c84de1442bb2e351d0629b9",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "mint(address,uint256)",
+      "arguments": [
+        "0xE75DA40Ee55ecECBc1161A4dD6798086b968C87C",
+        "30000000000000000000000000"
+      ]
+    },
+    {
+      "hash": "0x58d5c8ef79c69432f41c1bb681097c0f9f8338a137d62a8390b2fc48e8b9e898",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "mint(address,uint256)",
+      "arguments": [
+        "0x0f222950011d0a37670d5290e04739491CEc7386",
+        "300000000000000000000000000"
+      ]
+    },
+    {
+      "hash": "0x7f50e80d70d6d8a87a2efac2417e98d460b7fd1f135b7f8f9fb291fdd3c0c7fe",
+      "transactionType": "CALL",
+      "contractName": "FlorinToken",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20",
+      "function": "renounceDeployerMint()",
+      "arguments": []
+    }
+  ],
+  "receipts": [
+    {
+      "status": "0x1",
+      "transactionHash": "0x846dd42d71cba3ea96f0454f87c342f4fa5e871c1d3f21945441eeca2e45369e",
+      "blockNumber": "0xba396e",
+      "contractAddress": "0x771504ba5fb9de9481ae276a639d4997d2f55c0f"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x59059138a768e3bb4de2d682173db7d55915caec7bc9ea8d58527d36568f56d7",
+      "blockNumber": "0xba396f",
+      "contractAddress": "0x008d0943a4a0d5b41ce5ae12470e8373459a5442"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x94829e2b3c2d9c3dcf12cbdf3a9ae0296d1c6d8226f8a28ce629a6017716418c",
+      "blockNumber": "0xba3970",
+      "contractAddress": "0x37b004569ab0c20d10f92087ed02d605df544e1b"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x00606a481b0f9748c20958834dfe86794d6c5cd2ab8ba7e9d7ddf5e85c359c2e",
+      "blockNumber": "0xba3971",
+      "contractAddress": "0xcc8c84cadf3ab588c45170ddda95341f96a656bb"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x45740ac264d72b8e1702795ce8d93360fcd25ac3178a8f9296a74191f0a906f3",
+      "blockNumber": "0xba3974",
+      "contractAddress": "0x406d5c62988cbc885d8c329fd97059efab10b32a"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x69c62ab4fe43639fe3a5c13129510a051fb3b28f43fd3d62e2ceccac3b3e0f9f",
+      "blockNumber": "0xba3975",
+      "contractAddress": "0x4ec822f03014c1b3baf266118d5830cd351dbe4f"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x86e49ecfd6c0ec976da6b08e1b2b1fa4c446e1bcba5b0810ced92dc7bc2a74c6",
+      "blockNumber": "0xba3976",
+      "contractAddress": "0x1dbf8eac5c22fde9400793c9f051aa087baefd9d"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x746c15cf9aa9168ad8224233fd498af81cbb1e771bf3de7584c938a93b106ad7",
+      "blockNumber": "0xba3977",
+      "contractAddress": "0x36e989bbcd8abe737e51ed2bbcc636663ffb4c20"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x8da905397967cac7977c71ad51d3a2494ddcb1e165d1b3c9d0445457611e696f",
+      "blockNumber": "0xba3978",
+      "contractAddress": "0xf0198ffa5934a36ede5ddeb96fc6b50ae71dd417"
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x49765fe749c5b5ff579b665c2ab64b94ad0f966e7f3988491ac03b4545544ae1",
+      "blockNumber": "0xba3979",
+      "contractAddress": null
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x5fcf0875ef4a62b368ce3057196716e0efbf854dfc17ca053a6a10e6a312fefb",
+      "blockNumber": "0xba397a",
+      "contractAddress": null
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x784f8067051d5aee9484183c68da35b8488c9987518235dd8fddfcdef358d50f",
+      "blockNumber": "0xba397b",
+      "contractAddress": null
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x154fa47bf88dfd51b9a3ff760ee85e6819ab93ab8c84de1442bb2e351d0629b9",
+      "blockNumber": "0xba397c",
+      "contractAddress": null
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x58d5c8ef79c69432f41c1bb681097c0f9f8338a137d62a8390b2fc48e8b9e898",
+      "blockNumber": "0xba397d",
+      "contractAddress": null
+    },
+    {
+      "status": "0x1",
+      "transactionHash": "0x7f50e80d70d6d8a87a2efac2417e98d460b7fd1f135b7f8f9fb291fdd3c0c7fe",
+      "blockNumber": "0xba397e",
+      "contractAddress": null
+    }
+  ],
+  "chain": 11155111,
+  "pending": []
+}

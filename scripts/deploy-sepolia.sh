@@ -35,6 +35,12 @@ set -e
 #   - RECORD_DIR names the directory the record is written to (default
 #     deployments/; under SKIP_VERIFY=1, ${TMPDIR:-/tmp}/figaro-rehearsal-deployments)
 #
+# A broadcast that stopped part way (an RPC failure, a dropped transaction) is
+# continued with the same command plus `--resume`: forge resumes from
+# broadcast/DeploySepolia.s.sol/11155111/run-latest.json, and the addresses are read
+# from that file (scripts/broadcast-addresses.mjs), which refuses unless every
+# contract has one creation with a status 0x1 receipt.
+#
 # Usage:
 #   RELEASE_COMMIT=<full sha> \
 #   SEPOLIA_DEPLOY_CONFIRM=yes \
@@ -64,6 +70,12 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# --resume continues a broadcast that stopped part way (forge's own --resume) and
+# reads the addresses from forge's broadcast file, not its output
+# (run_forge_script, scripts/deploy-common.sh).
+RESUME=
+if [ "${1:-}" = "--resume" ]; then RESUME=1; fi
 DEPLOY_DIR="$REPO_ROOT/deployments"
 SEPOLIA_CHAIN_ID=11155111
 # Every step this wrapper shares with scripts/deploy-mainnet.sh.
