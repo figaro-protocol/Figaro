@@ -189,7 +189,9 @@ jobs:
               id: tlc
               working-directory: formal
               run: |
-                  set -uo pipefail
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
                   meta="$RUNNER_TEMP/tlc-meta"
                   log="$RUNNER_TEMP/tlc.log"
                   # -metadir puts the run's files in a dated subdirectory of

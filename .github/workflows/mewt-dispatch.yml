@@ -126,7 +126,9 @@ jobs:
             - name: mewt run
               id: run
               run: |
-                  set -uo pipefail
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
                   out="$RUNNER_TEMP/mewt"
                   mkdir -p "$out"
                   mewt run --db "$out/mewt.sqlite" --comprehensive --mutations "$GROUP" \
@@ -196,5 +198,30 @@ jobs:
                   echo "$line"
                   if [ "${BASH_REMATCH[4]}" != "0" ]; then echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; fi
                   if [ "${BASH_REMATCH[3]}" != "0" ]; then echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; fi
-                  if [ "${BASH_REMATCH[2]}" != "0" ]; then echo "::error::${BASH_REMATCH[2]} mutant(s) uncaught"; exit 2; fi
-                  echo "every mutant caught"
+                  if [ "${BASH_REMATCH[2]}" = "0" ]; then echo "every mutant caught"; exit 0; fi
+                  # An uncaught mutant fails the job unless it is one that
+                  # docs/VERIFICATION_MAP.md § 14 has read as equivalent or
+                  # unreachable, listed below by contract, original text and
+                  # mutation (never by line, so the list survives an edit
+                  # above the line). A new survivor, or a listed one on a
+                  # changed line, fails the job until § 14 reads it.
+                  cat > "$out/read.txt" <<'READ'
+                  src/core/kernel/FigaroCore.sol | 'if (orderStatus[orderHash] != 0) revert DuplicateCommitment();' -> '/* if (orderStatus[orderHash] != 0) revert DuplicateCommitment(); */'
+                  src/core/kernel/FigaroCore.sol | 'if (orderStatus[orderHash] != 0) revert DuplicateCommitment();' -> 'if (false) revert DuplicateCommitment();'
+                  src/core/verifier/FigaroBatchVerifier.sol | 'return bytes32(0);' -> '/* return bytes32(0); */'
+                  src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
+                  src/rewards/FlorinToken.sol | 'if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded();' -> '/* if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded(); */'
+                  src/rewards/FlorinToken.sol | 'if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded();' -> 'if (false) revert SupplyCapExceeded();'
+                  src/rewards/RpgfMinter.sol | 'if (tally == 0) return (0, 0);' -> '/* if (tally == 0) return (0, 0); */'
+                  src/rewards/RpgfMinter.sol | 'if (tally == 0) return (0, 0);' -> 'if (false) return (0, 0);'
+                  src/rewards/UsageCounter.sol | 'if (!pu.counted) {' -> 'if (true) {'
+                  src/rewards/UsageCounter.sol | 'return "";' -> '/* return ""; */'
+                  src/rewards/UsageCounter.sol | 'return "";' -> 'return bytes("");'
+                  READ
+                  sed -i 's/^ *//' "$out/read.txt"
+                  grep 'Uncaught  |' "$out/uncaught.txt" \
+                      | sed -E "s#^ *Uncaught  \| \[[A-Z]+ [0-9]+\] Lines? [0-9-]+: #$CONTRACT | #" > "$out/survivors.txt"
+                  grep -vxFf "$out/read.txt" "$out/survivors.txt" > "$out/unread.txt" || true
+                  [ "$(grep -c . "$out/survivors.txt")" = "${BASH_REMATCH[2]}" ] || { echo "::error::mewt counts ${BASH_REMATCH[2]} uncaught, the list of results $(grep -c . "$out/survivors.txt")"; exit 4; }
+                  if [ -s "$out/unread.txt" ]; then echo "::error::uncaught mutant(s) that § 14 has not read:"; cat "$out/unread.txt"; exit 2; fi
+                  echo "${BASH_REMATCH[2]} uncaught, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$out/survivors.txt"

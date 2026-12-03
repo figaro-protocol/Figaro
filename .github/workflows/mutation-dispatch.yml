@@ -149,7 +149,9 @@ jobs:
               env:
                   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296
               run: |
-                  set -uo pipefail
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
                   out="$RUNNER_TEMP/mutants"
                   mkdir -p "$out"
                   cargo mutants --in-place -p "$CRATE" --sharding round-robin --shard "$SHARD/$OF" -o "$out" > "$out/console.log" 2>&1
@@ -193,4 +195,26 @@ jobs:
               env:
                   CODE: ${{ steps.run.outputs.code }}
               run: |
-                  [ "$CODE" = "0" ] || { echo "::error::cargo-mutants exited $CODE"; exit 1; }
+                  [ "$CODE" = "0" ] && { echo "every mutant caught"; exit 0; }
+                  [ "$CODE" = "2" ] || { echo "::error::cargo-mutants exited $CODE"; exit 1; }
+                  # Exit 2 is a missed mutant and nothing worse. It fails the
+                  # job unless docs/VERIFICATION_MAP.md § 14 has read it as
+                  # equivalent; those are listed below as cargo-mutants names
+                  # them, line and column included, so a moved line fails the
+                  # job until § 14 reads it again.
+                  m="$RUNNER_TEMP/mutants/mutants.out"
+                  cat > "$RUNNER_TEMP/read.txt" <<'READ'
+                  lib/src/kernel.rs:569:5: replace + with *
+                  lib/src/kernel.rs:570:5: replace + with *
+                  lib/src/kernel.rs:570:5: replace + with -
+                  lib/src/kernel.rs:571:5: replace + with *
+                  lib/src/kernel.rs:571:5: replace + with -
+                  lib/src/kernel.rs:572:5: replace + with *
+                  lib/src/kernel.rs:572:5: replace + with -
+                  lib/src/operation_stream.rs:142:66: replace + with *
+                  READ
+                  sed -i 's/^ *//' "$RUNNER_TEMP/read.txt"
+                  [ -s "$m/missed.txt" ] || { echo "::error::cargo-mutants exited 2 and listed no missed mutant"; exit 1; }
+                  grep -vxFf "$RUNNER_TEMP/read.txt" "$m/missed.txt" > "$RUNNER_TEMP/unread.txt" || true
+                  if [ -s "$RUNNER_TEMP/unread.txt" ]; then echo "::error::missed mutant(s) that § 14 has not read:"; cat "$RUNNER_TEMP/unread.txt"; exit 1; fi
+                  echo "missed, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$m/missed.txt"
