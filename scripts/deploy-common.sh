@@ -225,12 +225,28 @@ read_deployment_block() {
 # seven times forge's figure for a creation) sizes its own transactions;
 # pair it with a small multiplier so the largest creation stays under the
 # per-transaction gas cap. Sets FORGE_OUT.
+# RESUME=1 (the wrappers' --resume): forge continues the broadcast that stopped
+# (forge's `--resume`, beside `--broadcast`), and the addresses are read
+# from its broadcast file (scripts/broadcast-addresses.mjs), since a resumed run
+# prints none of the contracts that landed before the stop. FORGE_OUT then holds
+# the lines parse_stack_addresses reads, and DEPLOYMENT_BLOCK is the lowest block
+# of a creation, not the chain's head.
 run_forge_script() { # <script path:contract>
+  local resume_flag=
+  [ -z "${RESUME:-}" ] || resume_flag=--resume
   FORGE_OUT=$(forge script "$1" \
       --rpc-url "$RPC_URL" \
-      --broadcast --slow --via-ir \
+      --broadcast ${resume_flag:+"$resume_flag"} --slow --via-ir \
       ${FORGE_GAS_MULTIPLIER:+--gas-estimate-multiplier "$FORGE_GAS_MULTIPLIER"} ${FORGE_SKIP_SIMULATION:+--skip-simulation} 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
   echo "$FORGE_OUT"
+  if [ -n "${RESUME:-}" ]; then
+    local run_file="$REPO_ROOT/broadcast/$(basename "${1%%:*}")/$ACTUAL_CHAIN_ID/run-latest.json"
+    FORGE_OUT=$(node "$SCRIPT_DIR/broadcast-addresses.mjs" "$run_file" --chain-id "$ACTUAL_CHAIN_ID" \
+        --founder "$FOUNDER_WALLET" --supporters "$SUPPORTERS_WALLET" --dao "$DAO_WALLET") \
+      || { echo "❌ the broadcast file does not show a complete deployment: $run_file"; exit 1; }
+    echo "$FORGE_OUT"
+    DEPLOYMENT_BLOCK=$(printed_number 'DEPLOYMENT_BLOCK=')
+  fi
 }
 
 # ── Parse addresses from the script's NEXT_PUBLIC_* summary block ──────────
