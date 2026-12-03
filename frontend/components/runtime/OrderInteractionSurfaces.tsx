@@ -13,6 +13,7 @@
  */
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getInteractionSurface } from "@/components/runtime/interactionSurfaces";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 
@@ -32,6 +33,10 @@ export function OrderInteractionSurfaces({
     path?: ResolutionUniverse;
 }) {
     const agreements = useProcessAgreements([checkoutHash]);
+    // The spec cache is a module singleton read synchronously below; calling
+    // the loader re-renders this surface as specs land, so an agreement read
+    // before its clause's spec still mounts the surface the spec declares.
+    useClauseSpecs();
     const agreement = agreements.get(checkoutHash);
     if (!agreement) return null;
 
