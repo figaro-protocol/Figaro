@@ -48,7 +48,7 @@ read from `prover/Cargo.lock`, the same read the CI workflows make.
 **Layer 2 — fork rehearsal** (spends nothing; the fork inherits live balances):
 
 ```sh
-FORK_RPC=<keyed Sepolia RPC> ./run-fork.sh
+FORK_RPC=<keyed RPC of the chain> ./run-fork.sh
 # deploy a validation pair onto the fork if the guest changed (new vkey),
 # then:
 SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> USAGE_COUNTER=<addr> \
