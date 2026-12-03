@@ -16,14 +16,24 @@ on:
             - "abi/**"
             # The same test reads the event-field table of docs/DATA_LAYER.md.
             - "docs/DATA_LAYER.md"
+<<<<<<< Updated upstream
             # The tests read the repository's data: the reference clauses,
             # agreements and process designs, and the shared vectors other
             # implementations write or read. A change to any of them alone
             # re-runs the tests that read it.
+=======
+            # The SDK's tests read the reference clauses, agreements and
+            # process designs, the shared fixtures and the deployment records
+            # from outside sdk/: a change there re-runs the tests that read it.
+>>>>>>> Stashed changes
             - "clauses/**"
             - "agreements/**"
             - "assemblies/**"
             - "test/fixtures/**"
+<<<<<<< Updated upstream
+=======
+            - "deployments/**"
+>>>>>>> Stashed changes
             - ".github/workflows/sdk-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -37,6 +47,10 @@ on:
             - "agreements/**"
             - "assemblies/**"
             - "test/fixtures/**"
+<<<<<<< Updated upstream
+=======
+            - "deployments/**"
+>>>>>>> Stashed changes
 
 permissions:
     contents: read
