@@ -55,7 +55,14 @@ through the SDK's entropy source (`freshBlindingHex`), and keeps it in the raw
 capture. A tag's serial and a Bluetooth device id are published as
 `keccak256` over that value and the identifier
 (`blindedIdentifierFingerprint`), and the raw capture's hash covers the value
-too (`toPublicEvidence` in `frontend/lib/shared/deviceEvidence.ts`). The holder
+too (`toPublicEvidence` in `frontend/lib/shared/deviceEvidence.ts`). That hash
+is `canonicalContentHash` of the raw capture: keccak256 over its JSON with the
+keys sorted, so the same capture gives the same hash whatever order its keys
+were written in. A capture made before commit `11978c5f0` was hashed as keccak256
+of `JSON.stringify(raw)`, which follows the order of the keys, so a reader
+recomputing it the canonical way gets another hash; no code verifies a capture
+against its hash today, and a verifier written later names which of the two
+hashes a capture carries, or refuses the older one by name. The holder
 discloses the raw capture to a forum, which recomputes every fingerprint from
 it. The capture's kind and time, its geohash cell and accuracy, and the
 types of its NDEF records stay public, and two orders that share them can be
