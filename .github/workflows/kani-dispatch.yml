@@ -108,7 +108,9 @@ jobs:
               id: run
               working-directory: formal/kani
               run: |
-                  set -uo pipefail
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
                   log="$RUNNER_TEMP/kani.log"
                   args=()
                   if [ "$HARNESS" != "all" ]; then

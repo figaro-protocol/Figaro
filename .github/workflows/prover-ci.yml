@@ -245,7 +245,9 @@ jobs:
 
             - name: cargo fuzz run operation_stream, five minutes
               run: |
-                  set -uo pipefail
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
                   cargo +"$FUZZ_NIGHTLY" fuzz run operation_stream --fuzz-dir fuzz/prover -- -max_total_time=300 > "$RUNNER_TEMP/fuzz.log" 2>&1
                   code=$?
                   tail -15 "$RUNNER_TEMP/fuzz.log"

@@ -119,6 +119,7 @@ const deployBlock = BigInt(record.deploymentBlock);
 // raises nothing. A record the chain does not carry is a heartbeat failure.
 const WATCHED = ["figaroCore", "florinToken", "rpgfMinter", "batchVerifier", "membersRegistry", "keyRegistry"];
 for (const key of WATCHED) {
+    if (!record[key]) throw new Error(`record names no ${key}: it was written by an earlier deploy than the code this watch reads, and the next deploy writes one it can read`);
     const code = await client.getCode({ address: record[key] });
     if (!code || code === "0x") throw new Error(`record ${key} ${record[key]} holds no code on chain ${chainId} — the record is not this chain's deployment`);
 }
