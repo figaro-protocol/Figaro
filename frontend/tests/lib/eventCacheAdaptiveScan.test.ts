@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getLogsAdaptive } from "@/lib/core/eventCache";
+import { cachedGetLogs, getLogsAdaptive } from "@/lib/core/eventCache";
 
 /** A provider that refuses any range wider than `cap` blocks the way public
  *  gateways do, and otherwise returns one synthetic log per block that
@@ -41,7 +41,7 @@ describe("getLogsAdaptive", () => {
         const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: from });
         expect(logs.map((l) => l.blockNumber)).toEqual(logBlocks);
         // Successful calls tile [from, latest] contiguously.
-        const ok = p.calls.filter(([a, b]) => b - a + 1n <= 1_000n);
+        const ok = p.calls.filter(([a, b], i) => b - a + 1n <= 1_000n && !(i > 0 && p.calls[i - 1][0] === a && p.calls[i - 1][1] === b));
         expect(ok[0][0]).toBe(from);
         expect(ok[ok.length - 1][1]).toBe(latest);
         for (let i = 1; i < ok.length; i++) expect(ok[i][0]).toBe(ok[i - 1][1] + 1n);
@@ -60,7 +60,7 @@ describe("getLogsAdaptive", () => {
         const p = cappingProvider(50n, latest, logBlocks, message);
         const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: from });
         expect(logs.map((l) => l.blockNumber)).toEqual(logBlocks);
-        const ok = p.calls.filter(([a, b]) => b - a + 1n <= 50n);
+        const ok = p.calls.filter(([a, b], i) => b - a + 1n <= 50n && !(i > 0 && p.calls[i - 1][0] === a && p.calls[i - 1][1] === b));
         expect(ok[0][0]).toBe(from);
         expect(ok[ok.length - 1][1]).toBe(latest);
         for (let i = 1; i < ok.length; i++) expect(ok[i][0]).toBe(ok[i - 1][1] + 1n);
@@ -195,5 +195,39 @@ describe("getLogsAdaptive", () => {
         const p = cappingProvider(10n, 5n, [1n], "unused");
         expect(await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 6n })).toEqual([]);
         expect(p.calls).toEqual([]);
+    });
+
+    it("asks a range again when the node answers it empty, and finds the event in it", async () => {
+        let asks = 0;
+        const p = {
+            getBlockNumber: async () => 100n,
+            getLogs: async (): Promise<unknown[]> => {
+                asks++;
+                return asks === 1 ? [] : [{ address: ADDRESS, blockNumber: 50n, transactionHash: "0x01", logIndex: 0 }];
+            },
+        };
+        const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 0n });
+        expect(logs.map((l) => l.blockNumber)).toEqual([50n]);
+        expect(asks).toBe(2);
+    });
+});
+
+describe("cachedGetLogs cursor", () => {
+    it("stores the block the scan covered, so a block landing during the scan is read by the next", async () => {
+        const address = "0x00000000000000000000000000000000000c0de1" as const;
+        const event = { type: "event", name: "E", inputs: [] };
+        let reads = 0;
+        const log = { address, blockNumber: 101n, transactionHash: "0x65", logIndex: 0 };
+        const client = {
+            // The first scan reads 100; block 101 lands during it, so a later read answers 102.
+            getBlockNumber: async () => (reads++ < 1 ? 100n : 102n),
+            getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+                return 101n >= fromBlock && 101n <= toBlock ? [log] : [];
+            },
+        };
+        const first = await cachedGetLogs(client as never, 9001, { address, event, eventName: "E" });
+        expect(first).toEqual([]);
+        const second = await cachedGetLogs(client as never, 9001, { address, event, eventName: "E" });
+        expect(second.map((l) => l.blockNumber)).toEqual([101n]);
     });
 });

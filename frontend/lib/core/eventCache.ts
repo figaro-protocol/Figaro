@@ -190,15 +190,27 @@ function isForeignLogRefusal(err: unknown): boolean {
     return err instanceof Error && err.message.startsWith("fetchLogsChunked: the node answered a log query for ");
 }
 
+/** How many times a range is asked while the node answers it empty: a public
+ *  RPC sometimes answers eth_getLogs with an empty list and no error, so an
+ *  empty answer is not taken for an empty range until it was given again.
+ *  Two asks, not the monitor's three (`scripts/monitor-sepolia.mjs`): most
+ *  ranges of a young deployment are empty, every visitor's browser pays each
+ *  ask against a public node that limits its rate, and the monitor runs once
+ *  a day. */
+export const EMPTY_RANGE_ASKS = 2;
+
+/** Every log of `params.address` from `params.fromBlock` to `params.toBlock`,
+ *  or to the chain's latest block read now when `toBlock` is omitted; a caller
+ *  that keeps how far the scan went passes the `toBlock` it read. */
 export async function getLogsAdaptive(
     client: LogScanClient,
-    params: { address: `0x${string}`; event: PublicGetLogsParams["event"]; fromBlock: bigint },
+    params: { address: `0x${string}`; event: PublicGetLogsParams["event"]; fromBlock: bigint; toBlock?: bigint },
     options: { retryDelayMs?: (attempt: number) => number } = {},
 ): Promise<CachedLog[]> {
     // Uncached: viem memoizes getBlockNumber for `cacheTime` (4 s default);
     // a read fired right after a receipt would otherwise bound the range
     // BELOW the block that just landed and miss its events.
-    const toBlock = await client.getBlockNumber({ cacheTime: 0 });
+    const toBlock = params.toBlock ?? (await client.getBlockNumber({ cacheTime: 0 }));
     if (params.fromBlock > toBlock) return [];
     const logs: CachedLog[] = [];
     let from = params.fromBlock;
@@ -206,14 +218,17 @@ export async function getLogsAdaptive(
     while (from <= toBlock) {
         const to = from + window - 1n < toBlock ? from + window - 1n : toBlock;
         try {
-            const chunk = await fetchLogsChunked(client as unknown as PublicClient, {
-                address: params.address,
-                fromBlock: from,
-                toBlock: to,
-                chunkSize: to - from + 1n,
-                ...(params.event ? { events: [params.event] } : {}),
-                ...(options.retryDelayMs ? { retryDelayMs: options.retryDelayMs } : {}),
-            });
+            let chunk: Awaited<ReturnType<typeof fetchLogsChunked>> = [];
+            for (let ask = 0; ask < EMPTY_RANGE_ASKS && chunk.length === 0; ask++) {
+                chunk = await fetchLogsChunked(client as unknown as PublicClient, {
+                    address: params.address,
+                    fromBlock: from,
+                    toBlock: to,
+                    chunkSize: to - from + 1n,
+                    ...(params.event ? { events: [params.event] } : {}),
+                    ...(options.retryDelayMs ? { retryDelayMs: options.retryDelayMs } : {}),
+                });
+            }
             logs.push(...(chunk as unknown as CachedLog[]));
             from = to + 1n;
         } catch (err) {
@@ -319,30 +334,19 @@ async function _fetchAndCache(
     //    an eth_getLogs block range (1 000 / 10 000 / 50 000 blocks depending
     //    on the gateway) and refuse the whole-range read a devnet answers in
     //    one call; the first visit to a public network otherwise never loads.
+    //    The latest block is read once, here: the scan covers up to it and
+    //    the cursor is that same block, so a block landing during the scan
+    //    is read by the next one.
+    const scannedTo = await client.getBlockNumber({ cacheTime: 0 });
     const fresh = await getLogsAdaptive(client as unknown as LogScanClient, {
         address: params.address,
         event: params.event as PublicGetLogsParams["event"],
         fromBlock: startBlock,
+        toBlock: scannedTo,
     });
 
-    // 6. Current block for cursor (use the max blockNumber from fresh logs
-    //    if available, otherwise query the chain)
-    let newCursor: bigint;
-    if (fresh.length > 0) {
-        newCursor = fresh.reduce(
-            (max, l) => {
-                const bn = typeof l.blockNumber === "bigint" ? l.blockNumber : 0n;
-                return bn > max ? bn : max;
-            },
-            0n,
-        );
-    } else if (entry) {
-        // No new logs — keep cursor but advance to latest so we don't re-query
-        // the same empty range next time.
-        newCursor = await client.getBlockNumber({ cacheTime: 0 });
-    } else {
-        newCursor = await client.getBlockNumber({ cacheTime: 0 });
-    }
+    // 6. Cursor: the block the scan covered, never below the cached cursor.
+    const newCursor = entry && entry.cursor > scannedTo ? entry.cursor : scannedTo;
 
     // 7. Merge with dedup — use (blockNumber, txHash, logIndex) as fingerprint
     const existing = entry?.logs ?? [];
