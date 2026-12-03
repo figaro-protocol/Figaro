@@ -27,7 +27,7 @@ name: Solidity Mutation (dispatch)
 # largest contract yields about 335 mutants, which one job of 355 minutes
 # cannot be trusted to finish. The mutation types fall into three groups of
 # about a third each (ER; CR; IF, IT, NR, RCI and RDV), so every contract
-# runs as three jobs: 36 in all, queued under the account's limit on jobs
+# runs as three jobs: 30 in all for the ten contracts, queued under the account's limit on jobs
 # at once.
 #
 # A job fails when a mutant went uncaught or timed out, or when the
