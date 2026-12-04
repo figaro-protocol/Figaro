@@ -231,7 +231,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
                 ? 'the heading names the design that was not read'
                 : 'no design goes unread')
                 .toHaveText(expected === notRead
-                    ? [new RegExp(`assembly ${payload.agreement.provenance!.processDesignHash}, was not read`, 'i')]
+                    ? [new RegExp(`names, ${payload.agreement.provenance!.processDesignHash}, was not read`, 'i')]
                     : []);
             await expect(page.getByTestId('sign-agreement-refused'), 'the heading refuses the terms without calling them a mismatch')
                 .toHaveText('These terms are refused — do not proceed.');
