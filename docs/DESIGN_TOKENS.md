@@ -274,7 +274,9 @@ Every variant declares a border — including the two transparent ones — so sw
 
 ### Form input / select / textarea (`components/ui/{Input,Select,Textarea}.tsx`)
 
-One string, shared verbatim by all three:
+One string, shared verbatim by all three, except that `Select` omits
+`placeholder:text-ink-muted`, since a `<select>` has no placeholder
+(`frontend/components/ui/Select.tsx`):
 
 ```
 flex min-h-11 w-full rounded-tile border border-default bg-surface
@@ -388,9 +390,12 @@ All three close with `Footer` (`frontend/components/shared/Footer.tsx`). Every p
 
 `frontend/app/(marketing)/page.tsx`; its header comment states the shape and its reasons.
 
-- `MarketingHero` (`frontend/components/marketing/MarketingHero.tsx`): title and lead, then as children one example line (`text-base text-ink-body leading-relaxed max-w-2xl`) whose numbers render from `KERNEL_EQUILIBRIUM` (`@figaro-protocol/sdk`), and the three doors in `grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-8`, each one `text-base text-ink-body` sentence over one `CtaLink` (`frontend/components/marketing/CtaLink.tsx`).
-- One section, `pb-20`: six frames, each a row `border-t border-default pt-10` (`mt-12` after the first) in `grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6 items-center`, its claim `text-heading-h3 text-ink-heading`, its fact `text-base text-ink-body leading-relaxed`, its picture `WholeStripFrame` (`frontend/components/figures/WholeStripFigure.tsx`); the picture side alternates through `md:order-*`.
-- Three foot strips, each `mt-12 border-t border-default pt-8` under a `text-sm text-ink-muted` label: the on-chain compositions (each mark `h-6 w-6`, its name `text-sm text-ink-body hover:text-ink-heading`, its note `text-sm text-ink-muted`), the off-chain compositions (`text-sm text-ink-body`), and two `text-sm text-ink-muted max-w-2xl` lines, each ending in an inline link `text-ink-heading font-medium hover:underline`.
+- `MarketingHero` (`frontend/components/marketing/MarketingHero.tsx`): title and lead, then as children five paragraphs (`text-base text-ink-body leading-relaxed max-w-2xl`, the first `mt-6`, the rest `mt-4`), one proof line (`mt-8 text-body-lead text-ink-heading font-medium max-w-2xl`), and the three doors (`Doors`) in `grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-8`, each one `text-base text-ink-body leading-relaxed` sentence over one `CtaLink` (`frontend/components/marketing/CtaLink.tsx`).
+- One section, `container mx-auto px-6 pb-20 max-w-3xl`. "The problem" and "A fix", each a block `border-t border-default pt-10` (`mt-16` for the second) under an `h2` `text-heading-h2 text-ink-heading mb-5`, their paragraphs `text-base text-ink-body leading-relaxed`, inline links `text-ink-heading font-medium hover:underline`. The doors again, `mt-12 border-t border-default pt-10`.
+- "What changes for you" (`h2`, `mt-16 … mb-8`): six frames, each a row `border-t border-default pt-10` (`mt-12` after the first) in `grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6 items-center`, its claim `text-heading-h3 text-ink-heading`, its fact `text-base text-ink-body leading-relaxed`, its picture `WholeStripFrame` (`frontend/components/figures/WholeStripFigure.tsx`); the picture side alternates through `md:order-*`; then one closing paragraph, `mt-12`.
+- "What it composes with" (`mt-16 border-t border-default pt-10`, `h2` `mb-8`): two lists, each under a `text-sm text-ink-muted mb-4` label: other protocols (each mark `h-6 w-6`, its name `text-sm text-ink-body hover:text-ink-heading`, its note `text-sm text-ink-muted`) and legal and regulatory norms (`text-sm text-ink-body`).
+- "Why it is safe" (`mt-16 border-t border-default pt-10`, `h2` `mb-5`): one `text-body-lead text-ink-heading font-medium` line, then paragraphs `text-base text-ink-body leading-relaxed max-w-2xl`, each ending in an inline link.
+- The doors a third time, `mt-16 border-t border-default pt-10`, and the page's last line, `mt-12 text-body-lead text-ink-heading font-medium`.
 
 ### Landing — `/core`
 

@@ -43,19 +43,9 @@ and `frontend-ci` workflows run it as the step "Lint the test files".
 
 ## Foundry (`test/`)
 
-The test tree mirrors `src/` (`test/core/{kernel,attestation,verifier}/`, `test/registries/`, `test/rewards/`, `test/composability/`,
-`test/mocks/`); audit by `find test -name '*.t.sol'`,
-not by this paragraph. Current: `FigaroCoreTest`, `FigaroCore_RevertBranch`,
-`FigaroCore_EventEmission`, `AttestationCoordinatorTest`, `KeyRegistryTest`,
-`MembersRegistryTest`, `GasCeilingTest`,
-`WitnessSwapAndCommitCoordinatorTest`, `WitnessSwapAndCommitCoordinatorForkTest`,
-`FigaroBatchVerifierTest`, `UsageCounterTest`, `RpgfMinterTest`, `RpgfMinterPeriodBoundTest`,
-`RpgfIntegrationTest`,
-`TreasuryProcurementTest`, `ReentrancyAdversarialTest`,
-`Eip712ParityTest`, `MerkleParityTest`, `KernelTransitionVectorsTest`,
-`AttestationVectorsTest`, `KernelDifferentialFuzzTest`, `CoreBatchEquivalenceTest`,
-`BatchVerifierStepsWriteNoStorageTest`,
-`WeirdTokenTest`, `DeployWiringTest`, `HalmosFigaroCore`, `FlorinToken.t.sol`.
+The test tree mirrors `src/` (`test/core/{kernel,attestation,verifier}/`, `test/registries/`, `test/rewards/`, `test/composability/`),
+beside `test/script/`, `test/echidna/`, `test/helpers/` and `test/fixtures/`, with two suites at `test/`'s root;
+audit by `find test -name '*.t.sol'`, not by this paragraph. Current, by file, 44 suites: `AttestationCoordinatorTest`, `AttestationLeavesCoreUnchangedTest`, `AttestationVectorsTest`, `BatchGasCeilingTest`, `BatchVerifierNeverRegistersTest`, `BatchVerifierStepsWriteNoStorageTest`, `CommitmentTypesLeafTest`, `CoreBatchEquivalenceTest`, `DeployWiringTest`, `EchidnaHarnessesLiveTest`, `Eip712ParityTest`, `FigaroBatchVerifierTest`, `FigaroCoreEventEmissionTest`, `FigaroCoreInvariantTest`, `FigaroCoreRevertBranchTest`, `FigaroCoreTest`, `FlorinToken`, `GasCeilingTest`, `HalmosFigaroCore`, `HalmosKeyRegistry`, `HalmosMembersRegistry`, `HalmosRpgfMinter`, `HalmosUsageCounter`, `KernelDifferentialFuzzTest`, `KernelTransitionVectorsTest`, `KeyRegistryTest`, `KeyWithdrawalReentrancyTest`, `KeyWithdrawalRegressionTest`, `MemberWithdrawalReentrancyTest`, `MembersRegistryTest`, `MerkleParityTest`, `OperationStreamVectorsTest`, `PublicValuesVectorsTest`, `ReentrancyAdversarialTest`, `ResolutionWindowReadersTest`, `RpgfIntegrationTest`, `RpgfMinterPeriodBoundTest`, `RpgfMinterTest`, `TopologyLeafNeverOpensTest`, `TreasuryProcurement`, `UsageCounterTest`, `WeirdTokenTest`, `WitnessSwapAndCommitCoordinatorForkTest`, `WitnessSwapAndCommitCoordinatorTest`.
 
 `UsageCounterTest` covers the reward-accrual counter: the RESOLVED-order gate; the
 attribution of a process by its first order alone — the provenance leaf proved under the
@@ -249,16 +239,19 @@ commit, withdrawal, count or release its other properties rely on, and asserts t
 call succeeds and changes the state. Halmos counts a reverting path as no
 counterexample, so without it a property whose every path reverted would hold
 vacuously. The reachability checks, the rewritten Core conservation and buyer-dominance
-properties, and the rewritten `HalmosUsageCounter` routes compile. Only the Core
-harness has run under Halmos, in the Halmos job of pull request 407, three times:
-first two counterexamples, neither reproduced by a concrete run of its payment; then,
-with its premises stated in a loop, four errors, every path cut at Halmos's loop bound
-of 2 before the commit; then 8 of 9 passed, and `check_reach_aCommitSucceeds` failed on
-4 paths whose payment commits in a concrete run (`VERIFICATION_MAP.md` § 9 says what
-is known of each). A harness states such premises without a loop. The wrapper runs
-every pass whatever an earlier pass found, and exits non-zero at the end naming each
-pass that failed; in those three jobs it stopped at the first failing pass, so the
-other harnesses have not run.
+properties, and the rewritten `HalmosUsageCounter` routes compile. All five
+harnesses ran in the Halmos job of Foundry CI run 47009764299 (`gh run view
+47009764299 --job 143924287800 --log`), head `90710ca72`: the six passes printed
+9, 1, 9, 10, 2 and 8 passed, 39 of 39, with no failure and no timeout. `src/`,
+`test/`, `foundry.toml` and `scripts/test-halmos.sh` are unchanged from that head
+to this tree (`git diff --stat 90710ca72 HEAD -- src test foundry.toml
+scripts/test-halmos.sh` prints nothing). Earlier, in the Halmos job of pull
+request 407, the Core harness first found two counterexamples, neither reproduced
+by a concrete run of its payment, then, with its premises stated in a loop, four
+errors at Halmos's loop bound of 2 (`VERIFICATION_MAP.md` § 9 says what is known
+of each). A harness states such premises without a loop. The wrapper runs every
+pass whatever an earlier pass found, and exits non-zero at the end naming each
+pass that failed.
 
 | Harness | Properties | Key invariants |
 |---|---|---|
@@ -268,7 +261,7 @@ other harnesses have not run.
 | `HalmosRpgfMinter.t.sol` | 2 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally; `check_reach_aPeriodWithUseReleasesTheRule` |
 | `HalmosKeyRegistry.t.sol` | 8 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, cross-kind isolation over symbolic kinds, and `check_reach_aRegistrationAndItsWithdrawalSucceed`. Its mutation check is owed: `VERIFICATION_MAP.md` § 9 gives the one made on the harnesses that came before it. |
 
-Run with `scripts/test-halmos.sh` (eight passes). **Halmos does not model
+Run with `scripts/test-halmos.sh` (six passes, `scripts/test-halmos.sh:132-208`). **Halmos does not model
 `expectRevert`** — assert on a low-level call's own success flag instead. It
 also needs the compiler AST, so a build made without it silently yields "no
 tests found"; the runner's `forge build --ast` handles that, but a manual
@@ -425,8 +418,10 @@ the code by hand.
 (`figaro-prover` — the SP1 guest at `prover/program` — plus `figaro-prove-test`
 and `figaro-sequencer`) need the SP1 toolchain (`cargo prove`) to build; without
 it, `cargo test -p figaro-kernel` runs the host-only crate,
-the subset `prover-ci` gates on every PR (its `sp1` job runs the other three on
-main). The crates: `figaro-kernel` (frozen Foundry parity vectors for commit/resolve;
+the subset `prover-ci`'s `test` job runs; its `sp1` job runs the other three on
+every pull request and every push to main, path-filtered, and on dispatch (it carries
+no condition, `.github/workflows/prover-ci.yml:266`; pull request run 47110270067 ran
+it). The crates: `figaro-kernel` (frozen Foundry parity vectors for commit/resolve;
 the transition replay — `prover/lib/tests/transition_vectors.rs` replays
 `test/fixtures/kernel-transition-vectors.json`, harvested from the live `FigaroCore`
 by `KernelTransitionVectorsTest`, and asserts every id, bond, payout,
@@ -676,7 +671,7 @@ that empties a fixture fails before the push rather than in Frontend CI.
 
 - **Component tier** (`tests/components/`) — React Testing Library:
   `Header`, `MobileNav`, `CapabilityRail`,
-  `MemberTrackRecord`, `TokenAddressInput`, `TokenApprovalFlow`, …
+  `TokenAddressInput`, `TokenApprovalFlow`, …
 - **Lib tier** (`tests/lib/`) — pure-client unit tests: commitment
   preparation + stores, clause-spec source, discovery +
   catalog pipeline, IPFS service, geocode, and the rest —
@@ -996,7 +991,7 @@ app-code edit — a reused server keeps serving the build it started with.
 iteration. In production builds, test-helper gating honors only the explicit
 `NEXT_PUBLIC_ENABLE_TEST_HELPERS` build-time opt-in (`lib/shared/testHelpers.ts`,
 `lib/shared/e2e.ts`); real deployments never set it, so their builds inline the
-hard-off (RA-5 intent preserved).
+hard-off.
 
 The projects, as `playwright.config.ts` declares them (the config, not this
 list, is the census):
@@ -1201,7 +1196,7 @@ stranger auditing the chain would. Assert on that. The UI's own display is a
   spec has already accrued. Assert the real relationship (`>=`), not the
   isolated case.
 - **Quoting a different set than the UI acts on.** The rewards page claims EVERY
-  clause or assembly the wallet designed; quoting one and asserting equality is a category
+  process design the wallet is designer of record of (no clause and no agreement earns); quoting one and asserting equality is a category
   error. Prefer asserting **what the UI promised the user** — the rendered figure
   — against what the chain moved: the number on screen is the number that moves.
 - **Running a consumer spec without its producer.** `tradelens-runtime` consumes
@@ -1303,8 +1298,7 @@ Per workflow, what it runs and when:
   and Semgrep over the guest's and the relay's sources; `cross-impl-fuzz` on every push/PR — four
   rounds of the differential fuzz seeded from the run id; `decoder-fuzz` on
   every push/PR — `cargo fuzz` over the operation stream decoder for five
-  minutes (§ "cargo-fuzz"); `sp1` on push to
-  main and dispatch — installs the SP1
+  minutes (§ "cargo-fuzz"); `sp1` on every push/PR and dispatch — installs the SP1
   toolchain the way `sequencer-release` does, builds the sequencer, runs
   Clippy and `cargo test` on `figaro-sequencer` and `figaro-prove-test`, then
   starts an Anvil and runs the SDK's six chain files (`integration`,
@@ -1384,8 +1378,7 @@ Per workflow, what it runs and when:
   `prover/Cargo.lock` (fails on any vulnerability advisory; unmaintained and
   yanked notices are warnings; an advisory no release of the crate's dependents
   can take the fix for is set aside by id in `prover/.cargo/audit.toml`, each
-  with its path and the reason). `scripts/frozen-scope.sh` names the audit
-  scope for the guards that read it. The
+  with its path and the reason). The
   whole-tree guard battery and the Claude semantic open-world gate run
   maintainer-side, in pre-commit — they are private tooling and not part of
   the public CI tree.
@@ -1401,6 +1394,15 @@ Per workflow, what it runs and when:
   `sp1*` crate is in an affected range; and `zizmor` (1.31.1) over
   `.github/workflows/`, failing on a high-severity finding, then printing
   every finding without failing.
+- **`CodeQL`** (`.github/workflows/codeql.yml`) — push/PR to main, weekly (Mondays 04:17 UTC) and
+  dispatch, NOT path-filtered: GitHub code scanning in advanced setup over three
+  languages (`actions`, `javascript-typescript`, `rust`), the default setup's query
+  suite with one rule, `rust/hard-coded-cryptographic-value`, filtered off the
+  prover's test directories.
+- **`Docs Site CI`** (`.github/workflows/docs-site-ci.yml`) — push/PR to main or develop, path-filtered
+  to `docs-site/**`, `frontend/public/sdk-api/**` and `.nvmrc`, and dispatch: one job
+  that assembles and builds the docs-site static export and uploads it as an
+  artifact; it never deploys.
 - **`scorecard`** — weekly (Mondays 05:17 UTC) + dispatch: the OpenSSF
   Scorecard over the repository, its SARIF and JSON kept as a workflow
   artifact with 90-day retention. `publish_results` is false, so nothing
@@ -1469,11 +1471,11 @@ Four maintainer-side scripts, none run by CI. `scripts/mewt-run.sh <target.sol>`
 `scripts/cargo-mutants-run.sh <crate>` launch one mutation run detached on a
 local machine,
 holding `.mewt.lock` (the two never overlap; `cargo-mutants-run.sh` runs
-`--in-place` over `figaro-kernel`, from a full checkout). Both
-print `gate_layers` from `scripts/frozen-scope.sh` first: "full gate" when a
-scope file's stripped code moved or a build configuration changed since the
-handover's baseline commit, else "quick layers only" (the mutation and Certora
-reports stand). `scripts/check-red-on-parent.sh [<commit>]` runs the `function
+`--in-place` over `figaro-kernel`, from a full checkout). On the
+maintainer's machine both first print which layers of the gate a change re-runs:
+the full gate when a scope file's stripped code moved or a build configuration
+changed since the handover's baseline commit, else the quick layers only (the
+mutation and Certora reports stand). `scripts/check-red-on-parent.sh [<commit>]` runs the `function
 test*` names a change adds under `test/` against `src/` as it stood before, and
 fails when every one passes there; a `Red-on-parent:` trailer in the commit
 message runs it from `.husky/commit-msg`.
@@ -1488,7 +1490,7 @@ across a matrix with `--shard k/n` (40 shards by default, dealt round-robin),
 one `mutants.out` per shard; a shard fails on a missed mutant. `mewt-dispatch.yml`
 is the Solidity mutation run: `mewt` at the revision its `MEWT_REV` pins, with
 `--comprehensive`, over every contract under `src/` that holds code, one job per
-contract and per group of mutation types (three groups, 36 jobs). Each job
+contract and per group of mutation types (ten contracts, three groups, 30 jobs; `.github/workflows/mewt-dispatch.yml:82-93`, run 47121909414). Each job
 passes its whole configuration on the command line, so no `mewt.toml` is read
 or needed, and tests each mutant against the Foundry suite as `TEST_CMD` states
 it: the fuzz seed fixed, the gas-ceiling tests and the fork suite left out. A job

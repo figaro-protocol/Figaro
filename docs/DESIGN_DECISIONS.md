@@ -70,8 +70,8 @@ is a choice, not an exploit.
 
 ## 3. No admin, no escape hatch — by design
 
-**Pattern**: FigaroCore, AttestationCoordinator, the list of keys' clause entries,
-MembersRegistry, the list of keys' agreement entries, and the list of keys' process design entries have no admin, no
+**Pattern**: FigaroCore, AttestationCoordinator, the list of keys (`KeyRegistry`)
+and MembersRegistry have no admin, no
 pause function, no upgrade path, and no admin recovery. FlorinToken has a one-shot
 deployer who registers minter contracts then renounces (`deployerMintRenounced`)
 — a bounded privileged actor, documented separately in `CONTRACTS.md`.
@@ -205,7 +205,7 @@ between the same parties with the same terms.
 ## 6. Attestations are confined to active orders — the evidence window closes at resolve
 
 **Pattern**: `AttestationCoordinator._requireKnownCommitment` reverts with
-`OrderResolved` for orders with `orderStatus == 2` (resolved); only
+`OrderAlreadyResolved` for orders with `orderStatus == 2` (resolved); only
 `orderStatus == 1` (committed, active) orders are attestable.
 
 **Why it looks wrong**: Post-resolution evidence (a warranty claim, a late
@@ -223,11 +223,11 @@ receive the resolved process's complete, closed evidentiary data as input.
 
 ## 7. The list of keys' clause entries is fully permissionless
 
-**Pattern**: Anyone can call the list of keys' `register(clauseKey, contentURI)` with any
+**Pattern**: Anyone can call the list of keys' `register(kind, key, contentURI)` under the clause kind with any
 key and any URI, placing the fixed registration stake
 (`registrationDeposit`, immutable at deploy). There is no approval and no identity check.
 First write wins per key (`AlreadyRegistered` revert) and
-the binding is permanent — `withdrawDeposit` returns the stake without
+the binding is permanent — `withdrawDeposit(kind, key)` returns the stake without
 clearing it; readers de-surface a withdrawn clause for new compositions.
 The key is `keccak256` of the canonical bytes of the spec without its
 top-level `block` (`computeClauseKey(spec)`); `block` is presentation and
@@ -276,7 +276,7 @@ since a clause key, an `agreementHash` and an assembly's `processDesignHash` are
 content. The same holds on the list of keys under the agreement kind and the list of keys' process design entries: anyone can
 compute a pinned agreement's hash or a process design's root from the document, so a
 front-runner can become designer of record there too, at the same stake, and
-on the list of keys under the process design kind under the same usage-only reward; both contracts accept it as stated. Revisit only if reward-capture griefing is
+on the list of keys under the process design kind under the same usage-only reward; the list of keys accepts it under either kind, as stated. Revisit only if reward-capture griefing is
 observed in the wild; the fallback is commit-reveal on the list of keys under the process design kind alone.
 
 ---
@@ -830,12 +830,12 @@ for one block.
 
 **Is correct because:** the stake is a stake, not a history. What the one-block
 rental costs is the registration stake locked for the cooldown, per claim
-(0.05 ether for 28 days on the public networks; the devnet sets both to zero),
+(0.05 ether for 28 days on the public networks; the devnet sets a stake of 0.001 ether and no wait, `script/Deploy.s.sol:125`),
 which is the same price the seller-side gate puts on an identity (§20), and a
 withdrawal request withholds every later claim until the wallet registers again,
 since `registered` clears at the request. The alternative, reading membership at
 accrual time, would have `UsageCounter` resolve each counted process design to its designer
-through the process registry and read that designer's membership — new reads
+through the list of keys under the process design kind and read that designer's membership — new reads
 and a new arrow between the registries for every usage counted, to enforce a
 continuity the stake does not promise. The claim is the one moment the designer
 acts, so the gate reads there, stateless, as every other gate in the minter does.
@@ -1024,15 +1024,17 @@ agreement's membership: the counter proves only a first order's provenance leaf
 under `checkoutHash` (§ 47), and the SDK rebuilds the tree.
 
 **Why it looks wrong**: An assembly that composes registered agreements reads
-like it should hold an on-chain list of them, and the process registry like
+like it should hold an on-chain list of them, and the list of keys like
 it should refuse an assembly naming an unregistered agreement. A proof
 supplied by the caller reads like trust handed to the caller.
 
 **Why it is correct**: A list stored in the list of keys under the process design kind, or a lookup into
-the list of keys' agreement entries at assembly registration, is an edge between two
-registry families, and the families are parallel (CLAUDE.md § "The six
-layers"): assemblies use agreements, agreements use clauses, and neither
-knows what uses it. The root carries the membership instead: an agreement leaf
+the list of keys' agreement entries at registration, is an edge from an
+entry of one kind to entries of another, and the list of keys holds no such
+edge: it gives no kind a rule of its own and takes each key as given
+(`src/registries/KeyRegistry.sol:12-20`; CLAUDE.md § "What the build
+refuses": no registry reads another or curates). Process designs use
+agreements, agreements use clauses, and neither knows what uses it. The root carries the membership instead: an agreement leaf
 either hashes up to the registered `processDesignHash` or it does not, so the
 caller can supply nothing the root did not already commit, and a wrong
 `agreementHash` or agreement content derives a leaf that is not in the tree. A
@@ -1217,10 +1219,10 @@ chain without trusting this project's software or documents.
 |---|---|---|
 | `FlorinToken.MinterRegistered(minter, cap)` | The list of every wallet that may mint florins and its cap; the `minters(address)` getter answers only for an address already known | Anyone checking the florin supply plan against the chain, from the token's logs alone |
 | `MembersRegistry.MemberWithdrawn(member, amount)` | The receipt of the release: the stake left the registry, to which wallet, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
-| `registeredAt` in the list of keys' `bindings(agreementHash)` | The block timestamp at which the key was registered, which our readers test only against zero (the counter reads the list of keys' for seasoning, § 46) | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
+| `registeredAt` in the list of keys' `bindings(kind, key)`, read under the agreement kind | The block timestamp at which the key was registered, which our readers test only against zero (the counter reads the list of keys' for seasoning, § 46) | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
 | `UsageCounter.PERIOD_COUNT()` | The number of periods, 256, as a constant of the bytecode; our readers call `periodCount()`, which returns it | Anyone reading the schedule's length from the verified source and its getter alike |
 | `RpgfMinter.finalize(upTo)` | Writes the allocation and the sum released of every closed period up to `upTo`, in order, without a claim; our tooling claims, and `claim` finalizes up to its period itself | A stranger who wants a period's allocation written and logged (`PeriodFinalized`) before any designer claims, or who finalizes a long run of periods in chunks (§ 48) |
-| `amount` in `DepositWithdrawn` of the list of keys' clause entries, the list of keys' agreement entries and the list of keys' process design entries | How much stake left the registry with this withdrawal, which the SDK's parsers skip | Anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
+| `amount` in the list of keys' `DepositWithdrawn`, for an entry of any kind | How much stake left the registry with this withdrawal, which the SDK's parsers skip | Anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
 
 A commit-time guard, `scripts/lint-contract-surface-read.sh`, holds this
 entry: it refuses a commit that leaves a public function, variable or event of
@@ -1271,8 +1273,8 @@ document states a reason for the move. The reason above
 is the one that stands: the bonds read only the running total, and the
 counter-signer and the registered process design give each reader the edges.
 
-**Tests**: `COMMITMENT_TYPEHASH equals FigaroCore's literal type string`
-(`sdk/tests/commitments.test.ts`) pins the struct's fields.
+**Tests**: `COMMITMENT_TYPEHASH is the hash of the type string CommitmentTypes.sol declares`
+(`sdk/tests/commitments.test.ts:118`) pins the struct's fields.
 
 ---
 
@@ -1788,12 +1790,12 @@ in one of two types. The seller signs
 `AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`;
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
-(`prover/lib/src/eip712.rs:94` and `:115`;
-`src/core/verifier/FigaroBatchVerifier.sol:710-713`). The guest recovers the
+(`prover/lib/src/eip712.rs:101` and `:123`;
+`src/core/verifier/FigaroBatchVerifier.sol:712-715`). The guest recovers the
 signer over the role's type (`apply_attestation`,
-`prover/lib/src/kernel.rs:443-458`), and the verifier asks a wallet's code
+`prover/lib/src/kernel.rs:472`, its recovery at `:491-502`), and the verifier asks a wallet's code
 about the same digest (`_attestDigest`,
-`src/core/verifier/FigaroBatchVerifier.sol:876`).
+`src/core/verifier/FigaroBatchVerifier.sol:877`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1804,9 +1806,9 @@ order of another process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
 `compute_order_hash` (`prover/lib/src/eip712.rs:157`),
 `_requireKnownCommitment` (`src/core/attestation/AttestationCoordinator.sol:184`)
-and `_attestTarget` (`src/core/verifier/FigaroBatchVerifier.sol:858-859`). The
-guest (`derive_commitment_ids`, `prover/lib/src/kernel.rs:314`) and the
-verifier (`_attestTarget`, `src/core/verifier/FigaroBatchVerifier.sol:851`)
+and `_attestTarget` (`src/core/verifier/FigaroBatchVerifier.sol:860`). The
+guest (`derive_commitment_ids`, `prover/lib/src/kernel.rs:328`) and the
+verifier (`_attestTarget`, `src/core/verifier/FigaroBatchVerifier.sol:852`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An
@@ -1958,8 +1960,10 @@ mempool closes the rest.
 `test_claimThenWithdraw_keepsTheEarnedPeriod`): a designer that withdraws its
 stake after a period closed and before claiming cannot claim it, and the share
 is never minted; a designer that claims first and then withdraws keeps the
-period. Each registry's suite (`test/registries/*RegistryTest.t.sol`) holds the
-one-call withdrawal by the registrant, once; `RpgfMinterTest`
+period. The list of keys' suite (`test/registries/KeyRegistryTest.t.sol`:
+`test_withdrawDeposit_inTheSameBlock`, `test_withdrawDeposit_onlyOnce`,
+`test_withdrawDeposit_onlyTheRegistrant`) holds the one-call withdrawal by the
+registrant, once; the members registry's withdrawal is the two-step one of § 14; `RpgfMinterTest`
 (`test_aWithdrawnStakeForfeitsTheReward`) holds the forfeit at the claim.
 
 ---
@@ -2411,12 +2415,12 @@ not run).
 | 21 | Batch resolve: nonce-less, deadline-less `ResolveProcess(processId, runningTotal)` authorization, by the buyer's key or its wallet code | batch-path | The canonical EIP-712 replay shape | The authorization binds a cumulative value, so it pays exactly the prefix of the process that value names and a later commit invalidates it; resolution is terminal and single-shot — the guest's root-chained state rejects a second resolve; the domain pins chain + verifier so the signature travels nowhere; a wallet-code attestation's refusal reverts the batch by name, a call that ran out of gas included, so no gas limit lands a batch without it, and the relay dead-letters it alone |
 | 22 | No site pinning account; a browser with no node and no service publishes nothing | site/pinning | A visitor without a node cannot publish until it sets one | A bundled credential names its holder and makes one account a central dependency; each publishing wallet pins through its own node or a service it chose, on every chain; with neither, a publishing page shows one line and the setting, and nothing is sent |
 | 23 | The reward counts process designs alone (see § 47) | reward-path | A clause key, an agreement hash and a process design hash are not told apart by their bytes, and all three are listed in one list of keys | The list stores every entry under its kind and its key together (`KeyRegistry.bindings(kind, key)`), and the counter and the minter read entries of the process design kind only, through `standing(kind, key)` (`PROCESS_DESIGN_KIND`, `src/rewards/ProcessDesignKind.sol`): the same bytes listed under the clause or the agreement kind are, to them, an unlisted key, and earn nothing of the reward, on the direct path (`RpgfIntegrationTest.test_aKeyListedUnderAnotherKindIsAnUnlistedKeyToTheRewards`) and on the batch path (`FigaroBatchVerifierTest.test_settleBatch_aKeyListedUnderAnotherKindIsSkippedAsAnUnlistedKeyIs`) |
-| 24 | The process design root is a merkle tree over registered agreement hashes | registry | No stored list of a process design's agreements | A stored list or a cross-registry lookup is an edge between parallel families; the root commits membership; the reward proves no membership, since every tree is public (§ 47) |
+| 24 | The process design root is a merkle tree over registered agreement hashes | registry | No stored list of a process design's agreements | A stored list or a lookup from one kind to another is an edge the list of keys does not hold; the root commits membership; the reward proves no membership, since every tree is public (§ 47) |
 | 25 | Ordered agreements; one agreement may hold two | registry | A repeated key looks like a duplicate leaf | Designs repeat terms; the index makes each leaf distinct and the root commits the multiplicity; the reward counts no agreement, so a repeat adds no use |
 | 26 | The batch path validates no content and reads no registry | batch-path/evidence | A proof could check each attested content against its spec, and the chain could vouch that the spec is registered | The direct path validates no content either, so the two paths apply the same checks; a check inside the proof is no evidence to a reader; the Core depends on no registry; one unregistered key would revert every party's batch; the key freezes no clause format |
 | 27 | A state-neutral batch's proof can land twice | batch-path/reward-path | A proof submitted twice is the replay shape, and `BatchSettled` repeats | A batch that moves no state has prev root == new root; its second landing moves no token, and the counter's once-ever `sellerCounted` skips every use, so nothing a reader relies on changes; a batch that moved the root cannot land twice |
 | 28 | `FlorinToken.mint` checks the supply cap the minters' caps already bound | token | A check that cannot fire reads as dead code | It states the billion bound in the token, at the one function that creates florins, where a stranger reads it; one storage read, no outcome changes |
-| 29 | Public pieces no code of ours reads | registry/reward-path/token | Surface nothing reads is surface to audit for nothing | Each answers a stranger's question of the chain: who may mint, which keys are reserved, when an agreement was registered, where a stake went and how much, which sellers counted, how many periods, and each finalized period's allocation before a claim |
+| 29 | Public pieces no code of ours reads | registry/reward-path/token | Surface nothing reads is surface to audit for nothing | Each answers a stranger's question of the chain: who may mint and up to what cap, where a member's stake went and how much, when an agreement was registered, how many periods, each finalized period's allocation before a claim, and how much stake a withdrawal from the list of keys returned |
 | 30 | Topology is not in the commitment struct | Core-critical | The process's shape reads as part of what is bonded, and the events alone do not show the graph of orders | The bonds are sized by the running total alone; the parties sign the edges through the `checkoutHash`; a wallet outside the trade reads the design's edges between its entries from the registered process design, and matches no entry to an order; the counter-signer checks a sub-order's edges before it signs; version 3 validated parent ids on the chain, version 4 signed them in the struct, version 5 moved them into the agreement |
 | 31 | The topology leaf has a shape of its own | agreement format/registry | The provenance leaf takes the clause-leaf shape under a reserved key, and a leaf no contract rebuilds reads as unprovable | A reserved key in the clause-leaf shape could be listed and attested by anyone; a 96-byte inner preimage opens under no clause key, with no contract or verification key moved, and the edges have no stage after commit to attest |
 | 32 | A reader names the opening order from the chain, and the edges from the agreement | reader/frontend | A test on `runningTotal` in a reader of the process's shape reads as bond arithmetic deciding the graph | It decides no edge: it answers which order opened the process, the Core's own fact at commit; the edges come only from the agreement's topology leaf, and unknown edges are shown as none |

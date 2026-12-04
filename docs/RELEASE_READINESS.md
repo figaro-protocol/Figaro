@@ -21,7 +21,7 @@ There is one line of work, and it ends before the first public deploy. A test ne
 and mainnet run the same code, on the same kind of chain, under the same rules; they
 differ only in what their tokens are worth. A deployed contract and the guest cannot be
 changed, so every task below is done before the stack goes public on any chain, and none
-waits for a later network. **Public on testnet** is the launch flip: the site leaves
+waits for a later network. **Going public** is the opening of the site: the site leaves
 noindex, and strangers read it and trade on Sepolia; it is blocked on the seven items
 below. The seventh is every security matter: the in-house security program's pass over
 the audit scope (Task 2), which stands in place of an external audit, the frontend's
@@ -31,7 +31,7 @@ the same checks of § "Deployment verification, on every chain", on a chain whos
 have value. Only the act and the values that exist only at it (a wallet's address, the
 key built from the release guest, a gas figure read on that chain) are left to it.
 
-## Public on testnet
+## Before the stack goes public
 
 1. **The model is coherent.** Each open design thread is ruled, built, and held by a
    test that fails on the old behavior: no clause written into an agreement the
@@ -202,11 +202,14 @@ read from a search summary, never the firm's own page):
   daily scan; SEAL's frameworks for incident management, monitoring and supply
   chain; SEAL Wargames would rehearse the disclosure and advisory legs the Rekt
   Test leaves unrehearsed (cost not published).
-- **Checklists to score against,** beside the Rekt Test, Trail of Bits' maturity
-  categories and L2BEAT already scored: OWASP Smart Contract Top 10 with its
-  checklist, Cyfrin's audit checklist, Hacken's methodology v3.0, OpenZeppelin's
-  audit-readiness guide, Immunefi's severity classification (to map
-  `SECURITY.md`'s table onto).
+- **Checklists scored against.** Three are adopted: EEA EthTrust Security
+  Levels, version 3, at level [M] for the contracts; SEAL Certifications as a
+  self-assessment for the project's own keys, treasury, accounts, site, domain and
+  relay host; and the
+  OpenSSF OSPS Baseline, levels 1 to 3 with level 2 the target, for the
+  open-source release and its supply chain. Each row and its score is in
+  `docs/RELEASE_CHECKLISTS.md`. Immunefi's severity classification is the scale
+  `SECURITY.md`'s table maps onto.
 - **Programs that cost nothing or by quote.** HackerOne Community Edition lists a
   bounty without charge, keeping five percent of a cash payout only, for an
   OSI-licensed project with a `SECURITY.md`; Cantina's free bounty tier, *unverified*. Guardian's
@@ -256,7 +259,7 @@ measurement at one block's gas price, repeated before each broadcast.
   jurisdiction, so 6 years is a floor, not a fixed term — each agreement carries a
   per-party option to extend.
 
-### Task 7: Testnet — the Polygon leg + the doc flip
+### Task 7: The Polygon deploy, and the deployment-context statements
 
 Sepolia is live and rehearsed. Remaining:
 
@@ -342,7 +345,7 @@ is the delivery-of-the-frontend half:
    frontend exists. Copy edits go through the repo's copy-owner agents
    (`.claude/agents/`: figaro-marketing-copy, figaro-builders-docs) at execution time.
 
-### Task 12 (residue): the launch flip
+### Task 12 (residue): opening the site to crawlers
 
 Un-gate the site from crawlers, and set the site URL — ONLY on the maintainer's
 explicit order. `frontend/app/layout.tsx` hardcodes `robots: noindex, nofollow`
@@ -370,13 +373,17 @@ Before any public genesis seeding, on any chain:
 
 1. The seeding run is a WRITTEN registration plan — each clause key (with the
    spec name and version it was resolved from) and its registrar — that the
-   maintainer reviews BEFORE the first broadcast; the vault-registrar mode is
-   invoked with `SEED_CLAUSES` naming exactly the clauses the plan gives the vault, as
-   `name` or `name@version`, which `populate-clauses.mjs` resolves to keys over the specs
-   it loads from `clauses/`, and every other run uses the founder's Ledger as
-   direct registrar.
+   maintainer reviews BEFORE the first broadcast. The expectations files give the
+   vault no clause (`deployments/1.expected.json` and
+   `deployments/11155111.expected.json` § registrations hold `default`,
+   `assemblies`, `agreements`, `members` and `assemblyToken`, and no `byClause`),
+   so every run uses the founder's Ledger as direct registrar. Were a plan to
+   give the vault a clause, the vault-registrar mode is invoked with
+   `SEED_CLAUSES` naming exactly those clauses, as `name` or `name@version`,
+   which `populate-clauses.mjs` resolves to keys over the specs it loads from
+   `clauses/`.
 2. Rehearse the plan on an Anvil fork of the target chain with the real devices before its broadcast.
-3. Keep `CONTRACTS.md` § "Designer rewards", `DESIGNER_REWARDS.md`, and `DAO.md` in
+3. Keep `CONTRACTS.md` § "`src/rewards/` — designer rewards: usage accounting, the florin, the minter", `DESIGNER_REWARDS.md`, and `DAO.md` in
    sync if the rule moves.
 
 ## Deployment verification, on every chain
@@ -387,8 +394,8 @@ live, the same on every chain. The ones the chain can answer are stated ahead in
 `scripts/check-deployment.mjs` (run with `--artifacts` from a
 `forge build --via-ir` at the release commit): it must report nothing that does not
 hold before the deployment record is published. The registry stakes and the members' waiting
-time are decided: `script/DeployBase.s.sol`, which the mainnet and Sepolia scripts share, deploys 0.05 ETH for each of the four
-registries and 28 days, the values Sepolia runs. A deployment record's remaining `null`s are values
+time are decided: `script/DeployBase.s.sol`, which the mainnet and Sepolia scripts share, deploys 0.05 ETH for each of the two
+registries and 28 days (`_deployRegistries(0.05 ether, 0.05 ether, 28 days)`), the values Sepolia runs. A deployment record's remaining `null`s are values
 that exist only at the deploy: the wallets' addresses and the key built from the
 release guest. `jq '[paths(. == null)]' deployments/<chainId>.expected.json`
 lists them. A wallet name the plan uses with no entry in `wallets` is not
@@ -434,7 +441,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   it; nothing else enforces it. After the reference process designs are registered,
   the list of keys' process design entries `registeredBy` for each == the founder's wallet, the
   designer of record the reserve rewards.
-- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; the list of keys' clause entries, the list of keys' agreement entries and the list of keys' process design entries `.registrationDeposit` == 0.05 ETH (NOT the devnet `0.001 ether` / `0` placeholders). Every one is immutable and cannot be corrected after deploy.
+- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `KeyRegistry.registrationDeposit` == 0.05 ETH, the one stake for every kind (clause, agreement, process design) (NOT the devnet `0.001 ether` stakes and `0` wait, `script/Deploy.s.sol:125`). Every one is immutable and cannot be corrected after deploy.
 - `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed the list of keys' process design entries, `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days) and `UsageCounter.seasoning` == 90 days — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.reserve` == 600M, equal to the florin's cap on the minter, and `.divisor` == 32.
 - Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
 - **No test members on mainnet — ever.** The rehearsal

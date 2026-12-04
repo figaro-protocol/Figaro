@@ -35,9 +35,12 @@ execution environment must preserve these properties:
 If an execution environment changes any of these, it is not scaling the
 `FigaroCore`. It is proposing a different protocol.
 
-(These nine are `FigaroCore` invariants K-1–K-9; their canonical definitions and
-code/test/formal-layer mappings are authoritative in `VERIFICATION_MAP.md` —
-this list is the scaling-relevant restatement, not a second source.)
+(Eight of these nine are `FigaroCore` invariants of `VERIFICATION_MAP.md` § 2:
+1 is K-1, 2 is K-8, 3 is K-2, 4 is K-3, 5 is K-5, 6 is K-7, 7 is K-6 and 9 is
+K-4. Item 8 has no K id, and K-9, the content-addressed order id, is not on
+this list. Their canonical definitions and code/test/formal-layer mappings are
+authoritative in `VERIFICATION_MAP.md` — this list is the scaling-relevant
+restatement, not a second source.)
 
 ## Two Constraints
 
@@ -175,7 +178,10 @@ operation stream: every commit and resolve the batch applied, whole — a
 wallet-code resolve with its authorization bytes — and every usage claim,
 `prover/lib/src/operation_stream.rs`), and the clock the
 guest checked deadlines against. The canonical
-batch (all four op kinds) executes in 976,636 cycles with the k256 SP1
+batch (a commit, a seller attestation, a buyer attestation and a resolve,
+four of the six operation variants of `KernelOp`, `prover/lib/src/types.rs:80`,
+and one usage claim; `build_canonical_batch_input`,
+`prover/script/src/lib.rs:103`) executes in 976,636 cycles with the k256 SP1
 precompile on an otherwise empty state, 1,496,355 beside 1,000 stored orders
 and 1,527,895 beside 10,000, measured at `927013e75` by
 `cargo run --release --locked -p figaro-prove-test --example guest_cycles`
@@ -321,7 +327,8 @@ ceiling several-fold and negates the batch path's gas advantage entirely.
 
 1. **Proof system**: SP1 (Succinct) — a RISC-V zkVM. Chosen for Rust
    compatibility, a mature toolchain, and a mock prover for development.
-2. **State representation**: the mirror's three maps, committed as a compact
+2. **State representation**: the mirror's two maps (`processes` and
+   `order_status`, `prover/lib/src/state.rs:54-55`), committed as a compact
    sparse merkle tree over keccak256 (`prover/lib/src/state_tree.rs`): a leaf
    per process and a leaf per order (its status and process id), a lone leaf
    its own subtree, the empty state's root zero. The guest receives a witness
@@ -357,10 +364,10 @@ ceiling several-fold and negates the batch path's gas advantage entirely.
    against the landing block. Whoever builds and proves the batch chooses that
    clock; `settleBatch` accepts it when it is no later than the landing
    block's `block.timestamp`, however old it is
-   (`src/core/verifier/FigaroBatchVerifier.sol:419`), so a proof that took
+   (`src/core/verifier/FigaroBatchVerifier.sol:420`), so a proof that took
    long to make still lands. `settleBatch` then reads
    each commit's deadline in the operation stream's `0x01` entry and refuses
-   the batch (`DeadlineExpired`, `src/core/verifier/FigaroBatchVerifier.sol:741`) when it is before the landing block's
+   the batch (`DeadlineExpired`, `src/core/verifier/FigaroBatchVerifier.sol:743`) when it is before the landing block's
    `block.timestamp`, as `FigaroCore.commit` refuses the commitment
    (`src/core/kernel/FigaroCore.sol:147`). A commitment therefore bonds on
    either path only while its deadline has not passed at the block that bonds

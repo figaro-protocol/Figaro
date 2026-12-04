@@ -14,11 +14,11 @@ content. (This is the instruction-system form of "derive, don't store.")
 
 | Concept | Owner |
 |---|---|
-| The system: 2 Core mechanisms + 6 nouns | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system` (public); `THEORY.md` carries the mechanism's restatement; the agent frame is maintainer-private build tooling |
+| The system: the whole and its parts | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system`, § 2 and Figure 1 (public); `THEORY.md` carries the mechanism's restatement; the nouns are `LEXICON.md`'s; the agent frame is maintainer-private build tooling |
 | The `clause.block` seam (fields = protocol, block = presentation) | `CLAUSES.md` § "Clause-spec format" |
 | The coordinator pattern (composing the Core) | `CONTRACTS.md` § Coordinators |
 | The data layer — the public/sealed seam, and the rule that decides it | `DATA_LAYER.md` |
-| Open-world lens, composition model, semantic layer | `OPEN_WORLD.md` §1–§3 |
+| Open-world lens, composition model, semantic-derivation layer | `OPEN_WORLD.md` §1–§4 (the semantic-derivation layer is §4) |
 | The equilibrium theorem and its proof | the asymmetric-bonding paper (`frontend/app/(marketing)/papers/asymmetric-bonding/page.tsx`); its figures once in `sdk/src/equilibrium.json`, guarded |
 | The equilibrium bound to the Core's transfers | `THEORY.md` |
 | The six invariants, stated once | `frontend/app/(marketing)/(research)/invariants/page.tsx` (each mapped to its code, test and formal layer in `VERIFICATION_MAP.md`) |
@@ -34,12 +34,13 @@ content. (This is the instruction-system form of "derive, don't store.")
 | Guard scripts — each guard's rule, rationale, and ruling | maintainer-private build tooling (not shipped in a public clone; TESTING.md inventories test harnesses, not guards) |
 | Commands, env vars, services, deploy scripts | `LOCAL_DEV.md` |
 | Design system — color/type/spacing tokens, component shapes, a11y anti-patterns | `DESIGN_TOKENS.md` |
-| Canonical names per tier | `LEXICON.md` |
+| Figaro's nouns and their definitions, and the outside words beside them | `LEXICON.md` |
 | The florin — the token, its supply, its allocation | `FLORIN_TOKEN.md` |
 | Designer rewards — who earns the 600M, on what meter and schedule | `DESIGNER_REWARDS.md` |
 | The DAO — what it is for, how it spends, who holds the treasury | `DAO.md` |
 | Batch-scaling design (BUILT — witness prover/verifier/sequencer beside the direct path) | `SCALING_STRATEGY.md` |
 | Open release tasks (testnet + mainnet) | `RELEASE_READINESS.md` |
+| Release checklists and their scores | `RELEASE_CHECKLISTS.md` |
 | External-audit handover (scope in both languages, the baseline commit, validation gate, accepted risks) | `AUDITOR_HANDOVER.md` |
 | Why the flow-map gets built under a uniform reward, and what the stake does and does not do | `DATA_LAYER.md` |
 | Comparative-substrates analysis (the firm in its two business models, hierarchy and the platform, the court and the bond, on ten institutional axes: fiscal legibility, monetary neutrality, transparency-verifiability-privacy conjunction, discriminating alignment) | `/papers/coordination-substrates` (`frontend/app/(marketing)/papers/coordination-substrates/page.tsx`) |
@@ -101,11 +102,11 @@ process. It is never rendered to the public. docs-site does NOT mirror it; the t
 touch.
 
 **docs-site is the public technical manual**, written for an outsider who builds
-on the protocol. Its lesson from the genesis clean-room experiment
-(`work/2026-09-10-genesis-cleanroom/`): a cold reader with ordinary priors slides
-into a different, coherent, defensible design unless the whole model is held at
-once — so docs-site STATES the whole (the two mechanisms, the six nouns, the
-forest) before any per-object detail, and never assumes the reader induces it.
+on the protocol. A cold reader with ordinary priors slides into a different,
+coherent, defensible design unless the whole model is held at once, so docs-site
+STATES the whole (the parts of the cryptoeconomic-system paper's § 2, and the
+nouns of `LEXICON.md`) before any per-object detail, and never assumes the
+reader induces it.
 
 **Where the technical detail behind the doors goes:** the four hashes and the
 clause-spec format, how an assembly is composed and the assembly hash,
@@ -128,7 +129,7 @@ Each layer owns one thing; every other layer states it as a summary plus a point
 | `.claude/rules/*.md` | the discipline for one part of the tree, loaded when an agent reads or edits a file its `paths:` names; a rule with no `paths:` loads beside `CLAUDE.md` |
 | `docs/` | the internal build reference and one owner per concept (this map) |
 | docs-site | the public technical manual |
-| `.claude/agents/*.md` | one public surface each (marketing-copy, builders-docs, papers-editor, runtime-ui) |
+| `.claude/agents/*.md` | one task each: four write a public surface (marketing-copy, builders-docs, papers-editor, runtime-ui); visual-design keeps the design system and memory-hygiene the memories; the others read and report and edit no file |
 | `scripts/lint-*.sh` | the mechanical rules that enforce the above |
 | memory dir (private) | rulings, preferences, lessons |
 

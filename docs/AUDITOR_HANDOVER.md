@@ -170,7 +170,7 @@ and environment: `docs/LOCAL_DEV.md` § "Commands"; the harness inventory:
 | `cd prover && cargo test --locked` | 0 failed, none ignored. The differential fuzz's Rust half (`prover/lib/tests/fuzz_stream.rs`) needs the `cross-impl-fuzz` feature and runs in the next row. Without SP1, `cargo test --locked -p figaro-kernel` runs the guest's crate |
 | `./scripts/test-cross-impl-fuzz.sh [seed]` | `✅ The implementations agree on every operation and agreement`, with the rounds and the seed; the same seed reproduces a run |
 | `scripts/prover-box/build-guest.sh` on a host prepared by `scripts/prover-box/provision.sh` | the ELF's SHA-256 and the verification key |
-| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the five chain files; `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
+| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the six chain files (`CHAIN_TEST_FILES`, `sdk/vitest.chain.config.ts`); `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
 
 ## The system on one page
 
@@ -268,7 +268,6 @@ The properties the review is asked to break, by the ids
 - **A-7** A fee-on-transfer token is rejected at the pull (§ 4)
 - **A-8** The Core holds exactly the bonds of its committed orders (§ 4)
 - **A-9** Resolution moves exactly the payment buyer → seller and refunds both bonds whole (§ 4)
-- **A-10** Every committed order is bound to its process once, at commit (§ 4)
 - **E-1** Only a party to the order attests on it (§ 5)
 - **E-2** A registration is never overwritten (§ 5)
 - **E-4, E-5** The member stake's two-step reclaim, and the stake mechanics the reward's Sybil bound assumes (§ 5)
@@ -276,9 +275,9 @@ The properties the review is asked to break, by the ids
 - **E-7** Batch usage is proof-gated, counted once ever, route-blind (§ 5)
 - **E-9** Every persistent effect of `settleBatch` is bound by a public value (§ 5)
 - **E-10** Every immutable the deploy scripts set reads back as given (§ 5)
-- **E-12** Membership in an agreement is proved, never looked up (§ 5)
+- **E-12** Membership in an agreement is proved, never looked up (§ 5; § 2 does not list it)
 - **E-13, E-16** A batched process is a process in every respect a reader or a party can test, and resolves by what resolves it on the Core (§ 5, § "E-13 — the two paths, operation by observable")
-- **E-14** The batch path's resolve authorization pays exactly what the buyer signed (§ 5)
+- **E-14** The batch path's resolve authorization pays exactly what the buyer signed (§ 5; § 2 does not list it)
 - **E-15** A batched attestation discloses what a direct one discloses (§ 5)
 - **E-17** A claim mints a share of its period's allocation, once per process design, to its designer of record (§ 5)
 - **E-26** A seller and a process design count only once their stakes have stood the seasoning time (§ 5)
@@ -327,7 +326,7 @@ neither covers:
 - `resolveProcess`'s `RunningTotalOverflow` guard is unreachable while the token keeps the Core's balance: the process's bonds already held total at least four times the value.
 - `FlorinToken.renounceDeployerMint` emits no event; `deployerMintRenounced` is the state.
 - `FlorinToken` reads a cap of zero as "not a minter": a minter registered with a zero cap is indistinguishable from an unregistered one, and can be registered again.
-- `UsageCounter._count` holds the scope's one `unchecked` block, `c` and `d` each incremented by at most one; a seller of a process is recorded once ever (`sellerCounted`), so `c` and `d` are each bounded by the sellers of resolved processes.
+- The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:532-534`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
 - No crate in scope has an `unsafe` block. The mirror returns every refusal as a `KernelError`; the guest's entry point ends on it, so a batch the mirror refuses has no proof.
 
 ## Accepted risks and known limitations
@@ -376,7 +375,7 @@ these rows summarize, with every run's id and job.
 | Coverage, `scripts/coverage.sh` (legacy pipeline) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list) | lines 697 of 698 (99.86%), statements 934 of 937 (99.68%), branches 186 of 189 (98.41%), functions 90 of 90; what is left uncovered is in `FigaroCore` (one line, two statements, two branches) and `FlorinToken` (one statement, one branch) | `927013e75` |
 | Mutation, `mewt` (`.github/workflows/mewt-dispatch.yml`) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list), every mutation type | 1,176 mutants, 1,166 caught, 10 uncaught, none timed out; the ten are the `DuplicateCommitment` guard (2) and the `RunningTotalOverflow` guard in `FigaroCore`, the genesis root's write and return in `FigaroBatchVerifier` (2), `UsageCounter`'s seller-seen write, `RpgfMinter`'s `score == 0` return (2) and `FlorinToken.mint`'s `MAX_SUPPLY` check (2), each read as unreachable or equivalent in § 14 | `927013e75` |
 | Mutation, `cargo-mutants` (`.github/workflows/mutation-dispatch.yml`) | `figaro-kernel` | 309 mutants: 270 caught, 30 unviable, 9 missed, none timed out; the nine, a buffer's capacity (7), `2 * 2` for `2 + 2` (1) and an error's text (1), each read as equivalent in § 14 | `927013e75` |
-| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
+| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside at `927013e75` (the tree now sets six aside, below) | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
 | Real proof | two Groth16 proofs through Succinct's gateway, resolved by a `FigaroBatchVerifier` deployed with the guest's key | both accepted; bonds, payouts, re-emitted attestation and state root read from the chain | `cf6ba4ab`, on a Sepolia fork |
 | Batch gas anchors against live receipts | the relay's plan (`prover/sequencer/src/gas.rs` `settle_gas_estimate`, from each transaction's own calldata) against the receipts of the seven `settleBatch` transactions on `FigaroBatchVerifier` `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`, Sepolia blocks 12106569 to 12107150 | under `1ce96ade`'s anchors the first `settleBatch` (690,760) exceeded its plan (594,600) and the use's 270,000 sat under its live cost of about 366,000, both from EIP-8037's state-creation price; with a position at 120,000 and a use at 500,000 (`BatchGasCeilingTest`) every plan covers its receipt, the thinnest by 23,840 | `1ce96ade`, blocks 12106569–12107150 |
 | Guest build, `scripts/prover-box/build-guest.sh` | the ELF and key the Sepolia verifier pins | ELF `36de7f99f3c06cb807316ad0c295e21e0e46fe2e84aa4cc55dd97885e4846de4`, key `0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9` | `2fd6a376` |
