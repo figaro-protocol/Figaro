@@ -380,7 +380,7 @@ The Designer is a DAG editor — assembly designers start blank or fork an exist
 
 ## Components (`components/`)
 
-- **`runtime/`** — order flows, bond/token, attestation + capability surfaces (the lens system; e.g. `CapabilityRail`)
+- **`runtime/`** — order flows, bond/token, attestation + capability surfaces (e.g. `CapabilityRail`)
 - **`members/`** — member onboarding shell + edit panels (profile, catalog)
 - **`registries/`** — the registry-explorer surfaces (`RegistryExplorer`)
 - **`assemblies/`** — assembly display + designer surfaces
