@@ -8,7 +8,9 @@
  *   if (!uri) return null;
  *   if (cache.hit) return cache.value;
  *   url = resolveMemberDocumentUri(uri);   // null for http(s)
- *   doc = await safeJsonFromResponse(await fetch(url));
+ *   bytes = await fetchCappedBinary(url);
+ *   if (checkContentAddress(uri, bytes) !== "match") return null;
+ *   doc = safeJsonParse(bytes as UTF-8);
  *   parsed = parse(doc);
  *   cache.set(uri, parsed);
  *   return parsed;
@@ -24,8 +26,9 @@
  * this frontend publishes always reads back; an http(s) URI reads as absent.
  */
 
-import { fetchCappedContent, resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
-import { safeJsonFromResponse } from "@/lib/shared/safeJson";
+import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { fetchCappedBinary, resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { safeJsonParse } from "@/lib/shared/safeJson";
 
 export interface UriFetcherConfig<T> {
     /**
@@ -84,8 +87,13 @@ export function createUriFetcher<T>(config: UriFetcherConfig<T>): UriFetcher<T> 
                 // Size-capped fetch (F4): an oversized member-pinned document
                 // aborts mid-stream (throws → the catch below → null). An
                 // injected `config.fetch` transport is capped the same way.
-                const res = await fetchCappedContent(url, { fetch: config.fetch });
-                const doc = await safeJsonFromResponse(res);
+                const res = await fetchCappedBinary(url, { fetch: config.fetch });
+                if (!res.ok || res.bytes === null) return null;
+                // The registry holds only the URI, so the CID it names is the one
+                // anchor of what the member pinned: bytes that do not hash to it
+                // are a gateway's words, not the member's, and read as no document.
+                if (checkContentAddress(uri, res.bytes) !== "match") return null;
+                const doc = safeJsonParse(new TextDecoder("utf-8", { fatal: true }).decode(res.bytes));
                 if (!doc) return null;
 
                 const parsed = config.parse(doc, uri);
