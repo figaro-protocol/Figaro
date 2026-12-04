@@ -32,6 +32,8 @@ frontend/.figaro/
 # the seam is BUILD vs USE — the public prompts are ecosystem-agents/, nothing
 # else; the guards, hooks, and discipline files are internal tooling).
 .claude/
+# The memories, tracked in place by the private repository; .claude/ above already covers them.
+.claude/memory/
 /CLAUDE.md
 scripts/lint-*.sh
 scripts/prose-scope.sh
