@@ -41,7 +41,7 @@ is rewarded only as the designer of record of a process design that composes it.
   *from the registry events*, so registering makes the clause discoverable everywhere that
   reads the registry — no frontend to satisfy. `block` is presentation: how a UI shows
   the clause (labels, nesting, runtime chrome). The clause key leaves it out, and no
-  fingerprint reads it. **But six hints inside it are the reference tooling's rules for
+  fingerprint reads it. **But eleven hints inside it are the reference tooling's rules for
   collecting the data a party signs** (Step 3a): set one wrong and that tooling writes the
   wrong values into what parties sign.
 - **You do not commit or push.** You produce the clause and register it (or hand the
@@ -79,16 +79,16 @@ types `string` (formats `bytes32-hex` / `address-hex` / `bytes-hex` / `iso-datet
 **`block.design.article`**). Set them thoughtfully, then read Step 3a before you write any
 of them. Write the spec as the **user's** document (their workspace).
 
-## Step 3a — The six `block` hints the reference tooling collects by (and the empty anchor)
+## Step 3a — The eleven `block` hints the reference tooling collects by (and the empty anchor)
 
 **Say this out loud to the user; it is the highest-cost thing on this page.** The
 clause key covers the spec without its top-level `block`, so a change to `block` alone
-keeps the clause's key. But six hints inside `block` steer which values the reference
-tooling writes into a designer's *assembly* and a party's *signed agreement*. Another tool
+keeps the clause's key. But eleven hints inside `block` steer which values the reference
+tooling writes into a designer's *process design* and a party's *signed agreement*. Another tool
 may collect the data differently; both parties sign one `checkoutHash`, which either
 recomputes from the agreement alone. Verify what your spec declares with
-`parseProjectionHints(spec)` from `@figaro-protocol/sdk` — it returns exactly these six and
-nothing else:
+`parseProjectionHints(spec)` from `@figaro-protocol/sdk` — it returns exactly these eleven and
+nothing else (`ProjectionHints`, `sdk/src/projection.ts`):
 
 | Hint | Writes into | Effect |
 |---|---|---|
@@ -96,6 +96,12 @@ nothing else:
 | `block.design.fills` | `agreementHash` | names the fields whose DESIGN-TIME values survive into an agreement; name nothing and the agreement carries `{}` |
 | `block.checkout.catalogueFills` / `profileFills` | `checkoutHash` | names which fields the seller's catalog / profile folds write onto the leaf at checkout |
 | `block.checkout.catalogueMeasures` | `checkoutHash` | maps a field to the catalog-item field it is read from and how the order's lines combine it (`"sum"`, or `"single-unit"` for a one-unit order); a measure the items do not supply stays missing, so give such a field no `default` |
+| `block.design.article` | none directly | groups the clause; a few values make the reference frontend route it differently (`"attestations"`, `"consent"`, `"denomination"`, `"dispute-resolution"` — the builders' manual, Clauses and agreements); any other word is a group heading only |
+| `block.checkout.pricedLines` | `checkoutHash` | marks the field that carries the order's priced lines and the role of each item field; the tooling writes the order's lines there |
+| `block.checkout.derives` | `checkoutHash` | for each field it lists, the rule the checkout computes the value by, and that rule's inputs |
+| `block.checkout.timeWindow` | `checkoutHash` | names the field that holds the clause's time window's start and the one that holds its end |
+| `block.checkout.endpoints` | `checkoutHash` | names the field that holds the route's origin and the one that holds its destination |
+| `block.checkout.dataSources` | `checkoutHash` | names the field that lists the processes whose data the clause grants access to |
 
 **What the parties sign is a top-level choice, never the article's.** A spec that
 declares `"emptyAnchor": true` at its top level (outside `block`) signs the EMPTY anchor
@@ -206,12 +212,12 @@ A tool in another language applies the limits the published format states
 - contentURI:   ipfs://…  (pins canonicalize(spec), exactly)
 - tx:           0x…  (registeredBy = <user wallet>)
 - signs the empty anchor: <yes, emptyAnchor: true | no>
-- block hints declared: <parseProjectionHints output — the six, or "none">
+- block hints declared: <parseProjectionHints output — any of the eleven, or "none">
 - Discoverable now in any UI that reads the registry.
 ```
 
 State the empty-anchor line and the `block` hints line even when they are empty: they are
-the user's note that no empty anchor, no assembly scope, and no fills were declared by
+the user's note that no empty anchor, no process design scope, and no fills were declared by
 accident.
 
 ## Refuse, and teach, on these (closed-world tells)

@@ -24,7 +24,9 @@ signature you request passes the signer's own gate before it exists.
 
 The owner runs the signer daemon (`npx figaro-signer --policy <policy.json>
 --keystore <keystore>`, its socket at `~/.figaro-signer/signer.sock` — the reference policy ships per deployment,
-e.g. `deployments/signer-policy.<chainId>.json`), launches YOU through the sandbox
+e.g. `deployments/signer-policy.<chainId>.json`, and allowlists the contracts its deployment record
+names: `deployments/11155111.json` names three registries, `clauseRegistry`, `processRegistry` and
+`agreementRegistry`, and no `keyRegistry`, so its policy allowlists those three), launches YOU through the sandbox
 wrapper (`figaro-run-sandboxed` in `ecosystem-agents/runtime/`, given the same
 `--keystore <keystore>` — workspace-scoped writes, network only through the
 policy's egress proxy, the keystore and the other secret paths unreadable by
@@ -219,7 +221,7 @@ const result = await originateProcess(buyerWallet, publicClient, addresses, {
 **4. Write the transaction particulars — ROUTED BY DECLARED FIELD, never by clause name.**
 A published assembly arrives value-free and is passed HYDRATED (`HydratedProcessDesign {
 assembly, agreements }`): each agreement names a registered agreement by `agreementHash`, and
-you hydrate it from its agreement registry binding with `anchorRegisteredAgreement(raw,
+you hydrate it from its binding in the list of keys under `AGREEMENT_KIND` with `anchorRegisteredAgreement(raw,
 agreementHash)`, which returns the agreement only when its recomputed key matches —
 `null` (a failed fetch, parse or match) means the assembly is not offered, never a fallback.
 The designer composed the clause SELECTION and their own tailoring; the remaining required content fields are the BUYER's to fill at
@@ -272,7 +274,7 @@ While the process is OPEN you may attest that leaf as the buyer —
 p.proof, p.contentRef)` with `p = provenanceLeafAttestation(agreement)` — which makes the
 process-to-design link public: a reader matches the attestation's `contentRef` against
 `provenanceContentRef(agreementHash, processDesignHash)` for a registered agreement and assembly. The coordinator refuses
-every attestation once the order is resolved (`OrderResolved`).
+every attestation once the order is resolved (`OrderAlreadyResolved`).
 
 **5. Resolve — and count the usage in the same breath.** Only the buyer can end a process,
 and resolution is atomic and terminal. After `executeAction` dispatches the
@@ -467,7 +469,7 @@ an *unfetchable* one is an unknown.
 
 Struct-level legibility in the wallet is a `FigaroCore` question and is deliberately out:
 its root-binding is exactly what lets you do all of the above
-outside any origin. Public statement of the threat and the recipe: `/faq#signing` §
+outside any origin. Public statement of the threat and the recipe: `/core/faq#signing` §
 "Can this website lie about what you're signing?". Walletless per-order verdicts for the
 owner: `/audit/view?process=`.
 
@@ -522,8 +524,8 @@ process designs earned, read `tallyOf(processDesignHash, period)`, the one tally
 mirror the events off-chain, fold `ProcessAttributed` and `UsageRecorded`, which both routes
 emit.
 
-Public statement of all of this, for the owner: `/spec#resolution-paths` § "The two paths
-share no state" — which also answers "Is it resolved?".
+Public statement of all of this, for the owner: the builders' manual, its page `docs-site/site/protocol/contracts.mdx`,
+§ "The two paths share no state" — which also answers "Is it resolved?".
 
 ### Getting the wallet's trade ONTO the batch path — a relay you do not have to trust
 
@@ -575,9 +577,9 @@ never treat a repeat as a double-spend. `503` means the relay's mempool is at ca
 not that your submission was rejected — retry after the next batch. `413` is the body cap
 (1 MiB default) and `422` a body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
-with `seq.process(processId)` for the published data, and verify from chain what the owner
-acts on — the ERC-20 transfers, `BatchSettled` on the verifier, and `tallyOf` for the usage
-leg. If the owner has not configured a URL, the direct path is the whole answer — say that
+on the chain, and verify there what the owner acts on — the verifier's own `OrderCommitted`
+and `OrderResolved` for the order (filter by the verifier's address), the ERC-20 transfers,
+`BatchSettled` on the verifier, and `tallyOf` for the usage leg. If the owner has not configured a URL, the direct path is the whole answer — say that
 rather than invent an endpoint.
 
 ## Forming a market — the race and the RFQ

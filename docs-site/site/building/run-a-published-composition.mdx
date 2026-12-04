@@ -20,7 +20,7 @@ From the repository root:
 ./scripts/devup.sh
 ```
 
-It builds `sdk/dist`, starts Anvil on `:8545` with 39 funded test accounts, deploys the protocol, and pins and registers every published clause, agreement and reference assembly — the containerized import chain among them. It writes the addresses to `.deployments/local.json`; every step reads them from that file, never from this page, because a fresh deploy puts the contracts at new addresses. Prerequisites and the native-Kubo recipe are in [`docs/LOCAL_DEV.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/LOCAL_DEV.md).
+It builds `sdk/dist`, starts Anvil on `:8545` with 47 funded test accounts (indices 0 to 46), deploys the protocol, and pins and registers every published clause, agreement and reference assembly — the containerized import chain among them. It writes the addresses to `.deployments/local.json`; every step reads them from that file, never from this page, because a fresh deploy puts the contracts at new addresses. Prerequisites and the native-Kubo recipe are in [`docs/LOCAL_DEV.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/LOCAL_DEV.md).
 
 Then make a project beside the checkout and install the SDK from it:
 
@@ -32,7 +32,7 @@ export DEPLOYMENT_FILE=../Figaro/.deployments/local.json
 export RPC_URL=http://127.0.0.1:8545
 ```
 
-The [SDK manual](/building/sdk/) covers the registry install and the one trap of a `file:` install.
+The SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section covers the one trap of a `file:` install.
 
 ## 2. The shared module
 
@@ -139,7 +139,7 @@ export async function printDeltas(label, before) {
 The assembly is found on the chain, not in the repository: the list of keys emits its `processDesignHash` and `contentURI` under `PROCESS_DESIGN_KIND`, and `hydrate` keeps it only when the pinned document hashes to that key (`anchorProcessDesign`) and each registered agreement it binds verifies against its own key (`hydrateProcessDesign`). Selecting it by the name its designer gave it is a reader's choice; the identity is the hash.
 
 ```bash
-node -e '
+node --input-type=module -e '
 const { ctx, hydrate } = await import("./figaro.mjs");
 for (const r of ctx.getAssemblies()) {
   const h = await hydrate(r);

@@ -5,7 +5,7 @@ TypeScript SDK for the Figaro Protocol — agreements between strangers, made go
 Event parsing, state reconstruction, EIP-712 commitment building, bond math,
 agent coordination, the assembly→orders projection, and the runtime handoff
 key-agreement. Three runtime dependencies: `viem`, plus `@noble/curves` +
-`@noble/hashes` for the handoff ECDH/AES-GCM (audited, zero-dependency crypto).
+`@noble/hashes` for the handoff ECDH/AES-GCM (zero-dependency crypto).
 
 ## Install
 
@@ -60,7 +60,7 @@ npm run build --workspace sdk     # produces sdk/dist
 
 The shortest path from nothing to a bonded order on chain, on a devnet you own.
 Every step is a command in a checkout of the public repo — which is also how you
-install the SDK today (see Install above). Nothing here is hosted by anyone: your
+install the SDK (see Install above). Nothing here is hosted by anyone: your
 Anvil, your IPFS node, contracts you deployed, the standard public Anvil test
 keys. The SDK calls are the same ones you make against a public chain; only the
 addresses, the RPC URL and the signer change.
@@ -117,10 +117,10 @@ What it does, in order:
    picks its assembly by HYDRATING each `contentURI` from the IPFS gateway —
    the assembly checked against its assembly hash (`anchorProcessDesign`), each
    agreement's registered agreement read from the list of keys' binding and
-   checked against its key (`hydrateProcessDesign`) — and taking the first
-   single-order assembly — no hardcoded id — and locates the
-   clause whose spec marks priced lines (`block.checkout.pricedLines`), never by
-   clause name or field name.
+   checked against its key (`hydrateProcessDesign`) — and taking the
+   single-order process design with the fewest clauses — no hardcoded id — and
+   locates the commerce clause by the field its spec declares (`lineItems`),
+   never by clause name.
 2. **Registers the seller loop.** `makeSellerOfferHandler(…)` on an
    `InProcessChannel`, with both refusal floors filled in explicitly (an `accept`
    business rule plus an economic `policy` bounding currency and magnitude) and
@@ -164,6 +164,7 @@ A green run prints:
 ```
 ✓ discovered a single-order seed assembly
 ✓ located the commerce clause by its declared field
+✓ the seller's own profile binds the assembly
 ✓ origination returned a tx (seller counter-signed, commit submitted)
 ✓ initiate-process commit landed on chain (status success)
 ✓ the originated process is discoverable on chain with the right seller + payment
@@ -211,7 +212,11 @@ import { instantiateRootAgreement, recordProcessUsage } from "@figaro-protocol/s
 // `checkoutHash` the counter opens the provenance leaf's proof against. Note the return
 // shape: this is the bare Agreement — when you need its hash, compute it with
 // `computeCheckoutHash(agreement)` (root export); only `buildOrderAgreement`
-// returns the `{ agreement, checkoutHash }` pair.
+// returns the `{ agreement, checkoutHash }` pair. The rebuild reproduces the root only
+// when no clause of the agreement is private: `buildBuyerOffer` (which originateProcess
+// calls) draws a fresh blinding value for each private set, so a rebuild gives another
+// root and the counter refuses the proof. With a private clause, build the offer with
+// `buildBuyerOffer` yourself and keep the `agreement` it returns beside the commitment.
 const agreement = instantiateRootAgreement(assembly, { buyer, seller: resolve.commitments[0].seller, overrides });
 const report = await recordProcessUsage(walletClient, publicClient, addresses.usageCounter!, [  // optional on the record type; present on every shipped record
   // each order of the process with the agreement it carries
@@ -329,7 +334,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |
 | `anchorRegisteredAgreement` | root | A fetched registered agreement as `Anchored<RegisteredAgreement>` when `agreementHashOf` of it is the key; null (absence) otherwise. |
-| `anchorProcessDesign` | root | A fetched assembly as `Anchored<Assembly>` when its merkle root over the agreements and terms is the list of keys' `processDesignHash`; null otherwise. |
+| `anchorProcessDesign` | root | A fetched process design as `Anchored<ProcessDesign>` when its merkle root over the agreements and terms is the list of keys' `processDesignHash`; null otherwise. |
 | `assertAgreementSignable` | root | The ONE pre-signature thrower: every clause conforms to its spec, the terms equal the struct, every clause of the design is carried and none beyond it, and the designer's values equal the design's; it refuses what it cannot read — a clause whose spec is not in the `SpecSource`, and a content-withheld clause. |
 | `assertApprovalCoversBond` | root | Throws when an approval is short of the full per-order bond `FigaroCore` will pull. |
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
@@ -340,6 +345,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildCommitmentSafe` | root | `buildCommitment` for a sub-order, its `runningTotal` the process's landed running total plus the order's payment, so the struct matches what `commit` and the proof program check. The process is read on either path (`readProcessState`) when `addresses.batchVerifier` is set; pass the deployment's `deploymentBlock` as `fromBlock` in its fifth argument. |
 | `buildDomain` | root | The EIP-712 domain for a chain id + `FigaroCore` address. |
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
+| `ecdhAuthText` | `/handoff` | The text a sender's wallet signs to authenticate an ECDH message: its type, the order and the body. |
+| `verifyEcdhMessageAuth` | `/handoff` | True when an ECDH message's signature recovers to its `senderAddress`; the caller still checks that address is the order's counterparty. |
 | `withClauseBlinding` | root | One clause's committed values with the blinding value of its private set drawn (`blinding: true` in the spec), read by the clause key from a `SpecSource`; it always draws, over any value the data already carries, so no seed is carried into a second commitment; call it once per draft and keep the result; a public clause, a process-log clause and an unloaded spec pass unchanged. It takes no parameter for the caller's own blinding value, and a value the caller's data carries is not kept, so a caller that rebuilds a draft by filling it again gets another `checkoutHash`. `buildBuyerOffer`, `buildQuoteRequest` and `buildChainOffers` likewise draw over a blinding value their `overrides` carry (`withAgreementBlinding`, which `sdk/src/agent/originate.ts` exports for the SDK's own modules and which neither the package root nor its `/agent` entry re-exports, takes no such parameter either). |
 | `withFreshBlinding` | root | One set of fields' values (a clause's `fields` or one `stages[N]`) with its blinding value drawn where absent; given the party's own data, it keeps only the value that data carries and draws over any other (one a design carried). |
 | `prepareAttestationContent` | `/agent` | A witness's content checked against its spec (the private set's rules re-checked), its blinding value drawn (a zero one, or the committed set's own, refused), encoded: `{ content, contentRef, values }`; keep `content` and `values` before sending a private one. |
@@ -358,7 +365,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `calculateRootApproval` | root | The ERC-20 approval each party needs before a ROOT commit. |
 | `calculateResolution` | root | What each party receives after `resolveProcess`: its bond back, and exactly `payment` crossing. |
 | `calculateSubOrderApproval` | root | The approval before a SUB-order commit — the FULL bond, never the increment. |
-| `canonicalContentHash` | root | `keccak256` over the canonical serialization — a clause's key when pinned in that form, and the process registry's digest. |
+| `canonicalContentHash` | root | `keccak256` over the canonical serialization — a clause's key when given the spec without its `block`, and the hash of a designer's fills in an agreement's clause leaf. |
 | `capGeohashGrain` | `/clauses` | Truncate a geohash to its disposition's grain cap: 6 characters when public, 12 when private. |
 | `canonicalize` | root | THE canonical-JSON convention: sorted keys at every depth, array order kept, no whitespace. |
 | `checkSellerBindsProcess` | root | The seller's bound-assembly check: the assembly an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
@@ -443,7 +450,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
 | `planSubOrderSellers` | root | Topologically order an assembly's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
-| `parseAgreementRegistryLogs` | root | Decode the list of keys' agreement entries logs into registrations and stake withdrawals, keyed by `agreementHash`. |
+| `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated assembly's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
 | `profileValuesFor` | root | The profile-filled clause values a given seller publishes, read from its catalog. |
@@ -571,6 +578,9 @@ import {
   calculateResolution,
   buildCommitment,
   buildDomain,
+  readChainTimestamp,
+  computeDeadline,
+  fetchEndpointLogAgreement,
   Topology,
   maxOrdersResolvablePerProcess,
 } from "@figaro-protocol/sdk";
@@ -583,8 +593,8 @@ const addresses = addressesFromDeploymentRecord(deploymentRecord);
 // and by design: a record carrying extras the SDK has never heard of (a local
 // development record's own keys, a future deployment's additions) maps cleanly.
 // Only a missing `figaroCore` throws. Keys that carry no SDK field at all —
-// `florinToken`, `swapQuoter`, `chainId`, `deploymentBlock` — you read off the
-// record yourself; `deploymentBlock` is the `fromBlock` every scan below wants.
+// `florinToken`, `swapQuoter`, `chainId`, `programVKey`, `deploymentBlock`, `rpcUrl` —
+// you read off the deployment record yourself; `deploymentBlock` is the `fromBlock` every scan below wants.
 // WHICH TOKEN CAN YOU SPEND? On a devnet record the denomination balances sit in the
 // MOCK tokens — `tokenAddress` (MOCK) and `permitTokenAddress` (MPMT), 100,000 of
 // each pre-funded to the standard Anvil test keys. `florinToken` is not the
@@ -624,7 +634,7 @@ const report = await fetchEndpointLogAgreement(
     { endpoint: "https://rpc-one.example", client },
     { endpoint: "https://rpc-two.example", client: secondClient },
   ],
-  { address: addresses.core, fromBlock: BigInt(record.deploymentBlock), toBlock },
+  { address: addresses.core, fromBlock: BigInt(deploymentRecord.deploymentBlock ?? 0), toBlock },
 );
 // → per-endpoint counts with each endpoint's missing keys named, the
 //   union/intersection delta (`disputedKeys`), and a verdict you render:
@@ -665,8 +675,9 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:32-34`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export) is
-// 0x9d425568778c7002ed587827499c6d092bedbcee393e6350e7aac9edd89a4d1c.
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:86`) is keccak256 of that
+// type string. Recompute it yourself and compare:
+//   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS
 // client, a Rust signer) must reproduce that order: permute two fields and the
 // struct hash changes, so FigaroCore recovers a different address and rejects
@@ -677,10 +688,13 @@ const { commitment, typedData } = buildCommitment(
     processId: "0x0000000000000000000000000000000000000000000000000000000000000000",
     buyer,
     seller,
-    currency,
+    token,
     payment,
     runningTotal: payment,
     checkoutHash,
+    // chain time, never the host clock: a deadline past the block's timestamp
+    // reverts DeadlineExpired at commit
+    commitDeadline: computeDeadline(await readChainTimestamp(client)),
   },
   domain,
 );
@@ -862,13 +876,13 @@ already supplies the contract, so the protocol owns none of it: **Disperse**
 2018 at the same address across 16 chains. It reads no `FigaroCore` state, no
 bond and no registry; it is composition, not protocol. So the SDK carries the
 ADDRESS but not the interface: `addressesFromDeploymentRecord` maps a deployment record's `multisender` key onto `addresses.multisender`, and there is no `DISPERSE_ABI`
-export — you declare the three functions yourself. A deployment record that omits the key (the published one does) is not a missing deployment: the canonical
+export — you declare the three functions yourself. A deployment record that omits the key is not a missing deployment (`deployments/11155111.json` carries it): the canonical
 contract sits at the same address on every chain it is on, so read it off the deployment record when it is there and use the canonical address when it is not — after
 checking `getCode` is non-empty on the chain you are actually on.
 
 ```ts
 import { ERC20_ABI } from "@figaro-protocol/sdk";
-import { parseAbi } from "viem";
+import { parseAbi, parseEther } from "viem";
 
 // The canonical Disperse surface — three functions, no admin, no fee.
 const DISPERSE_ABI = parseAbi([
@@ -879,7 +893,7 @@ const DISPERSE_ABI = parseAbi([
 
 const legs = [                                   // shares of the resolved receipt,
   { recipient: taxAddress,     amount: parseEther("21") },   // in the order's OWN
-  { recipient: savingsAddress, amount: parseEther("30") },   // currency units
+  { recipient: savingsAddress, amount: parseEther("30") },   // token units
   { recipient: partnerAddress, amount: parseEther("49") },
 ];
 const total = legs.reduce((sum, leg) => sum + leg.amount, 0n);
@@ -970,15 +984,15 @@ makes this off-origin check possible.
 A half-committed process — the root landed but a sub-order's counter-signature
 never arrived, or a client crashed mid-checkout — is recoverable from chain
 state alone, because `OrderCommitted` carries the FULL commitment payload
-(`processId, buyer, seller, currency, payment, runningTotal, checkoutHash,
-salt, deadline` — everything except the two signatures).
+(`processId, buyer, seller, token, payment, runningTotal, checkoutHash,
+salt, commitDeadline` — everything except the two signatures).
 
 1. `const events = await fetchCoreEvents(client, addresses, fromBlock)` and read
-   `events.orderCommitted` for the process (or `reconstruct(events)` for the live
-   `ProcessState`).
+   `events.orderCommitted` for the process (or `reconstruct(events)`, a
+   `Map<Hex, Process>` keyed by process id, for the live state).
 2. Re-derive the `Commitment` struct from an event's fields — the payload IS the
-   struct. `reconstruct` also gives you the running `runningTotal` and
-   `activeOrderCount`, so a resuming sub-order signs the correct
+   struct. The `Process` that `reconstruct` returns carries the process's
+   `runningTotal` and its `orders`, so a resuming sub-order signs the correct
    `runningTotal` (previous cumulative + this order's payment).
 3. Continue: re-request the missing counter-signature for that struct and
    re-broadcast the `commit`, or — as the buyer — `resolveProcess` the orders
@@ -1170,7 +1184,8 @@ const a2a = new A2aChannel({
     resolveEndpoint: didWebEndpointResolver(sellerToDid, { serviceType: "A2AEndpoint", chainId }),
 });
 const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
-    { channel: a2a, assembly, buyer, seller, currency, payment, chainId, core, overrides });
+    { channel: a2a, assembly, buyer, seller, currency, payment, chainId, core, overrides,
+      deadline, specs });   // the same chain-time deadline and the same required sign gate
 // SELLER: the SDK ships no server. `makeA2aOfferResponder` is a pure
 // request→response function any server drives (node:http, express, a
 // serverless function), wrapping the SAME `makeSellerOfferHandler` — so the
@@ -1254,6 +1269,7 @@ const drafts = candidates.map((seller) => buildQuoteRequest({
     assembly, buyer, seller, currency, ceiling, chainId, core,
     pricedFields,
     overrides,
+    deadline,                                      // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
     specs,                                         // required: each private clause's blinding value is drawn here, once
 }));
 const { winner: quoted } = await requestQuotes(channel, drafts, { chainId, core });
@@ -1274,14 +1290,14 @@ import { deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 // of `Anchored<T>`: they return the document when the digests agree and null
 // when they do not, so code that takes `Anchored<T>` cannot be handed bytes a
 // gateway served unchecked. `Anchored<T>` is a `T` wherever a `T` is taken.
-import { anchorClauseSpec, anchorProcessDesign, hydrateProcessDesign, type Anchored, type Assembly } from "@figaro-protocol/sdk";
+import { anchorClauseSpec, anchorProcessDesign, hydrateProcessDesign, type Anchored, type ProcessDesign } from "@figaro-protocol/sdk";
 const spec = anchorClauseSpec(specBytes, clause.clauseKey); // Uint8Array or the exact text
-const assembly: Anchored<Assembly> | null =
-    anchorProcessDesign(JSON.parse(assemblyText, strippingReviver), registered.processDesignHash);
-// Each agreement of the list is a registered agreement, read by key: read its binding from
-// The list of keys' agreement entries (whatever its stake — a binding is never cleared), fetch,
-// and check it against the key. Any agreement that fails makes the assembly absent.
-const assembly = assembly && await hydrateProcessDesign(assembly, async (agreementHash) => {
+const anchoredDesign: Anchored<ProcessDesign> | null =
+    anchorProcessDesign(JSON.parse(designText, strippingReviver), registered.processDesignHash);
+// Each agreement of the list is a registered agreement, read by key: read its binding in
+// the list of keys under the agreement kind (whatever its stake — a binding is never cleared),
+// fetch, and check it against the key. Any agreement that fails makes the process design absent.
+const hydrated = anchoredDesign && await hydrateProcessDesign(anchoredDesign, async (agreementHash) => {
     const binding = ctx.getAgreementBinding(agreementHash);           // FigaroContext / DiscoveryGraph
     return binding ? fetchText(binding.contentURI) : null;           // your IPFS read
 });
@@ -1392,9 +1408,11 @@ const committed = await client.getContractEvents({
 // so the state behind the verifier's root is rebuilt from the chain alone: a
 // relay started with REBUILD_FROM_CHAIN=1 does it (prover/sequencer).
 // Errors are SequencerError with .statusCode: 400 signature/witness-gate
-// rejection (carrying FigaroCore's own reason string) or malformed JSON, 422
-// not a valid operation shape, 413 over the 1 MiB body cap, 503 mempool at
-// capacity — capacity, never rejection; retry after the next batch.
+// rejection (carrying FigaroCore's own reason string) or malformed JSON, 402
+// a commit whose bonds do not fund, 413 over the 1 MiB body cap, 415 wrong
+// content type, 422 not a valid operation shape, 429 submission rate limit,
+// 503 mempool at capacity — capacity, never rejection; retry after the next
+// batch. The table under "The relay wire" lists each code.
 
 // did:web: an agent resolves a counterparty's DID Document, verifies the on-chain
 // address it binds, and reads the coordination endpoint to route an offer to
@@ -1492,11 +1510,12 @@ client raises it as a `SequencerError` carrying `.statusCode`:
 
 | Code | When | Note |
 |---|---|---|
-| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer; a usage claim with a zero clause-or-assembly or no checkout hash), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
+| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer; a usage claim with no checkout hash, or whose provenance names a zero process design or sits on an order that is not its process's first), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
 | `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission) | the reason names the party and the shortfall; fund the bond and resubmit |
 | `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
 | `415` | wrong content type | send `application/json` |
-| `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field |
+| `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field, or a field the format does not name |
+| `429` | more submissions from one address than the relay's per-minute limit | retry after the window; the relay's operator sets the limit, and zero disables it |
 | `503` | mempool at capacity, or the relay could not read a commit's bonds or a wallet-code resolve's buyer code from the chain | never rejection — retry (after the next batch resolves, for capacity) |
 
 
@@ -1537,7 +1556,7 @@ import {
 const attestationLogs = await client.getLogs({
   address: addresses.attestationCoordinator!,
   event: EV_ATTESTATION,
-  fromBlock: BigInt(record.deploymentBlock),  // never 0n on a public network
+  fromBlock: BigInt(record.deploymentBlock),  // never 0n
 });
 const attestations = parseAttestationLogs(attestationLogs);
 
@@ -1643,9 +1662,8 @@ const shape = marketShape(process, (processId) => assemblyKeyFor(processId), fol
 const rec   = walletRecord(process, "0x…");        // empty arrays = no history
 ```
 
-The five graphs named in `DATA_LAYER.md` are the canonical presentation
-grouping; **the class is open**. Process and Resolution fall out of the
-must-have clauses by construction, overlays are spec-derived one per attestable
+The graphs above are one presentation grouping; **the class is open**.
+Process and Resolution fall out of the must-have clauses by construction, overlays are spec-derived one per attestable
 clause family in use, and composition graphs come from whatever on-network
 venues a deployment record touches — so `extractOverlays` groups by the attestation's
 opaque on-chain clause key and decodes through the spec you loaded, and a family
@@ -1752,8 +1770,9 @@ content hash — the key IS the content hash — and emits `Registered(bytes32
 indexed kind, bytes32 indexed key, address indexed registeredBy, string
 contentURI)`. Discovery decodes it into `RegisteredClause
 { clauseKey, contentURI, registeredBy, stakeWithdrawn }`. The same key is
-every agreement clause's `clause`, the `clauseId` argument of
-`attestAs{Seller,Buyer}`, and the key usage counts under.
+every agreement clause's `clause` and the `clauseId` argument of
+`attestAs{Seller,Buyer}`. No use is counted under it: the designer rewards
+count process designs only (`src/rewards/UsageCounter.sol:39`).
 
 ```ts
 import { canonicalize, computeClauseKey, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -1776,7 +1795,7 @@ const taken = registeredAt !== 0n;
 const contentURI = await pinToIpfs(bytes);     // your node, your pin service
 
 // Deposit is a deploy-time immutable — read it, never hardcode it. Under AND
-// over both revert with WrongDeposit, and an overpay is not refunded.
+// over both revert with WrongDeposit: send exactly the deposit.
 const deposit = await client.readContract({
   address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI,
   functionName: "registrationDeposit",
@@ -1849,23 +1868,47 @@ import {
   deriveSharedSecretAsReceiver,
   wrapWithSharedSecret,
   unwrapWithSharedSecret,
+  ecdhAuthText,
+  verifyEcdhMessageAuth,
 } from "@figaro-protocol/sdk/handoff";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
 
-// RECEIVER: mint a per-order ephemeral keypair, publish the public key.
+// Each ECDH message carries its sender's wallet address and an EIP-191 signature
+// over ecdhAuthText(type, orderId, body): the transport proves nothing.
+
+// RECEIVER: mint a per-order ephemeral keypair, sign it, publish the public key.
 const kp = generateOrderKeypair(); // { privateKeyHex, publicKeyHex } — compressed 66-char pub
-await channel.sendEcdhPubkey({ recipientAddress: senderAddr, orderId, pubKeyHex: kp.publicKeyHex });
+await channel.sendEcdhPubkey({
+  recipientAddress: senderAddr, orderId, pubKeyHex: kp.publicKeyHex,
+  senderAddress: myAddr,
+  sig: await walletClient.signMessage({ account: myAddr, message: ecdhAuthText("ECDH_PUBKEY", orderId, kp.publicKeyHex) }),
+});
 
-// SENDER: on the receiver's pubkey, derive with OWN priv + receiver's pub, then
-// wrap the AES handoff key (a base64url string) and send the blob publicly.
-const secretS = deriveSharedSecretAsSender(myPrivHex, receiverPubHex);
-const wrappedKeyB64 = await wrapWithSharedSecret(keyB64, secretS); // base64url: 12-byte IV || AES-256-GCM
-await channel.sendWrappedKey({ recipientAddress: receiverAddr, orderId, wrappedKeyB64 });
+// SENDER: keep only a pubkey whose signature recovers to the order's counterparty
+// (read from the chain); a message that fails is skipped, and the listener keeps
+// listening. Derive with OWN priv + receiver's pub, wrap the AES handoff key (a
+// base64url string), sign the blob and send it publicly.
+channel.onEcdhPubkey(orderId, async (msg) => {
+  if (!(await verifyEcdhMessageAuth(msg))) return;
+  if (msg.senderAddress.toLowerCase() !== counterparty.toLowerCase()) return;
+  const secretS = deriveSharedSecretAsSender(myPrivHex, msg.pubKeyHex);
+  const wrappedKeyB64 = await wrapWithSharedSecret(keyB64, secretS); // base64url: 12-byte IV || AES-256-GCM
+  await channel.sendWrappedKey({
+    recipientAddress: msg.senderAddress, orderId, wrappedKeyB64, senderAddress: myAddr,
+    sig: await walletClient.signMessage({ account: myAddr, message: ecdhAuthText("ECDH_WRAPPED_KEY", orderId, wrappedKeyB64) }),
+  });
+});
 
-// RECEIVER: derive with sender's pub + OWN priv (the same 32 bytes), unwrap.
-const secretR = deriveSharedSecretAsReceiver(senderPubHex, kp.privateKeyHex);
-const keyB64Back = await unwrapWithSharedSecret(wrappedKeyB64, secretR);
-// keyB64Back === keyB64 → the receiver holds the AES key and opens the sealed payload.
+// RECEIVER: the same two checks on the wrapped key, then derive with the sender's
+// pub + OWN priv (the same 32 bytes) and unwrap. `senderPubHex` is the public key
+// of the private key the sender derived with.
+channel.onWrappedKey(orderId, async (msg) => {
+  if (!(await verifyEcdhMessageAuth(msg))) return;
+  if (msg.senderAddress.toLowerCase() !== counterparty.toLowerCase()) return;
+  const secretR = deriveSharedSecretAsReceiver(senderPubHex, kp.privateKeyHex);
+  const keyB64Back = await unwrapWithSharedSecret(msg.wrappedKeyB64, secretR);
+  // keyB64Back === keyB64 → the receiver holds the AES key and opens the sealed payload.
+});
 ```
 
 A `HandoffChannel` implementation carries each `ChannelMessage` shape between two
@@ -2049,7 +2092,7 @@ assembly identity). The SDK now ships that projection (`dist/projection.d.ts`) �
 you do not hand-assemble clauses.
 
 **The SDK holds NO spec cache.** Every projection function takes a `SpecSource`
-— the consumer's window onto its loaded the list of keys' clause entries → IPFS specs:
+— the consumer's window onto the clause specs it loaded (the list of keys under the clause kind → IPFS):
 
 ```ts
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
@@ -2197,7 +2240,7 @@ const priced = readPricedLines(agreement.clauses, specs); // [{ clause, lines: [
 
 ## Registered agreements — compose, register, hydrate, prove
 
-Three design-time objects are kept apart, each in its own registry family. A
+Three design-time objects are kept apart, each under its own kind in the one list of keys. A
 **clause** is its spec (the list of keys' clause entries, keyed by the hash of the canonical
 spec without its `block`). A **registered agreement** is the design of an agreement: a merkle
 tree of clauses, value-free, with the designer's fills and no topology, since who
@@ -2267,7 +2310,9 @@ const assembly = anchored && await hydrateProcessDesign(anchored, async (agreeme
 if (!assembly) { /* absence: the assembly is not offered */ }
 // What agreement i instantiates: its registered agreement, the agreement's fills over it.
 const clauses = agreementClauses(assembly, assembly.assembly.agreements[i]);
-// Its membership under the root — what the assembly reward claim carries.
+// Its membership under the root. A reward claim carries none of this: it carries
+// the provenance leaf's proof under the first order's signed checkoutHash
+// (buildProvenanceInclusionProof, which buildUsageClaim calls).
 const { leaf, proof, agreementContentHash } = buildAgreementInclusionProof(assembly.assembly, i);
 ```
 
@@ -2323,6 +2368,7 @@ signature — the caller signs each node's `typedData` (per node via `onOrder`).
 ```ts
 import {
   reconstructOrdersFromProcessDesign, planProcessOrders, fillPricedLines, specPricedLines,
+  readChainTimestamp, computeDeadline,
 } from "@figaro-protocol/sdk";
 
 // The order's lines as an override: written into the composed clause whose
@@ -2352,6 +2398,8 @@ const planned = planProcessOrders(assembly);
 //    FigaroCore sees a consistent running cumulative total.
 const orders = await reconstructOrdersFromProcessDesign(assembly, {
   buyer, currency, chainId, core: addresses.core, specs,
+  // Chain time, never the host clock: every commitment carries this deadline.
+  deadline: computeDeadline(await readChainTimestamp(client)),
   // One ReconstructNodeSpec per agreement: who sells it, what it pays, and
   // the per-clause checkout values (keyed by clause key — the SDK names none).
   nodes: (node) => ({
@@ -2493,7 +2541,7 @@ sub-order — looks like this:
 ```ts
 import {
   reconstructOrdersFromProcessDesign, fillPricedLines, fillClassClauses,
-  fillProfileClauses, profileValuesFor,
+  fillProfileClauses, profileValuesFor, readChainTimestamp, computeDeadline,
   type ProcessCheckoutLineItem, type PlannedProcessOrder,
 } from "@figaro-protocol/sdk";
 
@@ -2511,6 +2559,7 @@ const lineItems: ProcessCheckoutLineItem[] = [
 
 await reconstructOrdersFromProcessDesign(assembly, {
   buyer, currency, chainId, core: addresses.core!, specs,
+  deadline: computeDeadline(await readChainTimestamp(client)),
   nodes: (planned: PlannedProcessOrder) => {
     // `planned.clauses` is ALREADY the assembly-scope FOLD over the order
     // agreement's clauses: planProcessOrders (the walk
@@ -2589,7 +2638,7 @@ registration at all.
   - `processBindings` is an array of `ProcessBindingRecord` — one entry per
     assembly the wallet sells through, each
     `{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }`.
-    `processDesignHash` is the bound assembly's full the list of keys' process design entries key — the
+    `processDesignHash` is the bound process design's full key in the list of keys — the
     same identity a `buyerAssemblies` entry and an agreement's provenance leaf
     carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
     never stored. A seller accepts an order only under an assembly this list
@@ -2751,8 +2800,10 @@ treats one as a process design's designer of record.
 
 The catalog follows the same shape: `parseMemberCatalogDocument(cat)` →
 `pinJSON(cat)` → set the resulting URI as the profile's `catalogURI` and
-`updateProfile`. First-write-wins binding means the wallet→profile edge is
-permanent; `updateProfile` swaps only the pointer.
+`updateProfile`, which emits a new `metadataURI` for the wallet; the latest
+event of either kind is the current profile. The edge lasts while the stake is
+live: `requestWithdrawal` ends it at once, and the wallet may `register` again
+with a new profile (`src/registries/MembersRegistry.sol:161-202`).
 
 There is no on-chain getter for a profile — `MembersRegistry` exposes
 `register`/`updateProfile`/`requestWithdrawal`/`withdraw` and no view returning a
@@ -3043,17 +3094,23 @@ a name and never from a bundled file (a chain that anchors none returns nothing,
 which is the correct answer, not an error):
 
 ```ts
+import {
+  reconstructDiscovery, fetchDiscoveryEvents, anchorProcessDesign, hydrateProcessDesign,
+  agreementClauses, specDataSources,
+} from "@figaro-protocol/sdk";
+
 const graph = reconstructDiscovery(await fetchDiscoveryEvents(client, addresses, fromBlock));
 for (const a of graph.getAssemblies()) {
-  const assembly = anchorProcessDesign(await (await fetch(gateway(a.contentURI))).json(), a.processDesignHash);
-  const assembly = assembly && await hydrateProcessDesign(assembly, async (key) => {
+  const anchored = anchorProcessDesign(await (await fetch(gateway(a.contentURI))).json(), a.processDesignHash);
+  const hydrated = anchored && await hydrateProcessDesign(anchored, async (key) => {
     const binding = graph.getAgreementBinding(key);
     return binding ? (await fetch(gateway(binding.contentURI))).text() : null;
   });
-  if (!assembly) continue;  // absence: not offered
-  const composed = Object.keys(agreementClauses(assembly, assembly.assembly.agreements[0]));
-  const licenses = composed.some((c) => (specs.get(c)?.fields ?? []).some((f) => f.name === "licenseScope"));
-  if (licenses) { /* this assembly sells access to records */ }
+  if (!hydrated) continue;  // absence: not offered
+  const composed = Object.keys(agreementClauses(hydrated, hydrated.assembly.agreements[0])) as `0x${string}`[];
+  // By the spec's data-sources mark (`block.checkout.dataSources`), never by a field name.
+  const licenses = composed.some((c) => { const spec = specs.get(c); return spec !== undefined && specDataSources(spec) !== undefined; });
+  if (licenses) { /* this process design sells access to the data of named processes */ }
 }
 ```
 
@@ -3064,7 +3121,7 @@ particular assembly, only the clauses your buyer and you both sign.
 
 Everything above earns. If the wallet registered a process design and other
 people's trade ran processes from it, the 600M designer-rewards reserve is
-claimed by its **designer of record** — the wallet the list of keys' process design entries stored as
+claimed by its **designer of record** — the wallet the list of keys stored, under the process design kind, as
 `registeredBy`, only while its registration stake is still un-withdrawn, and
 only while the wallet holds a live member stake. No clause and no registered
 agreement has a claim. Each process design is rewarded once per period,
@@ -3131,7 +3188,7 @@ closed there is no claim expiry, no admin and no sweep: its allocation and its
 total are written once, so a late claim is exactly the same share as a prompt
 one.
 
-The amount is `alloc · yourScore / totalScore`, uniform: no tag, category or
+The amount is `alloc · yourTally / totalTally`, rounded down, uniform: no tag, category or
 weight. To predict it before the period closes, or to audit a claim
 afterwards, run the off-chain mirror (`finalizeRpgfPeriods`, then
 `computeRpgfAllocations`; Protocol Primitives above) — and fold the counter's
@@ -3140,7 +3197,7 @@ one `UsageRecorded` stream, which both paths feed.
 ## Design Principles
 
 - **Minimal dependencies** — `viem` for chain I/O, `@noble/curves` + `@noble/hashes`
-  for the handoff key-agreement (both audited, zero-dependency). No ethers, no
+  for the handoff key-agreement (both zero-dependency). No ethers, no
   web3.js, no framework lock-in.
 - **Pure where possible** — price curves, bond math, and state reconstruction are pure functions. Chain reads are isolated and clearly marked.
 - **ECDSA signers only** — the SDK builds EIP-712 typed data, and any signer that
@@ -3157,7 +3214,7 @@ one `UsageRecorded` stream, which both paths feed.
 
 ## Versioning & stability
 
-`@figaro-protocol/sdk` is pre-1.0 (currently `0.1.2`). Per semver's pre-1.0 convention,
+`@figaro-protocol/sdk` is pre-1.0 (currently `0.2.0`, `sdk/package.json`). Per semver's pre-1.0 convention,
 **minor version bumps may include breaking changes** — there is no stable
 public API yet. Pin an exact version or a narrow range if you need
 reproducible builds against this package.
@@ -3165,7 +3222,7 @@ reproducible builds against this package.
 Every published change is recorded in the repo-root
 [`CHANGELOG.md`](../CHANGELOG.md) (Keep a Changelog format) — check it before
 upgrading. Each published version is tagged in the public repository:
-`v0.1.0` marks the repository release, `sdk-v<version>` the commit that
+`v0.1.0` and `v0.2.0` mark repository releases, `sdk-v<version>` the commit that
 version was built and published from. Verify the tie yourself rather than
 taking it on trust — `npm audit signatures` checks the provenance attestation
 that binds the tarball to that repository and that commit.

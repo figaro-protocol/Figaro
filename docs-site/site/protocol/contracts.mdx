@@ -5,17 +5,21 @@ description: Every deployed contract a builder calls — purpose, external signa
 
 Everything on this page is a permissionless primitive. No contract belongs to an app, and none has an admin, an owner, a pause, or an upgrade key. You reach them with a wallet and `cast` or `viem` over a public RPC — nothing is gated on who you are.
 
-Read the [whole model](/) first; this page assumes it. In those terms: **`FigaroCore`** holds the two mechanisms — asymmetric bonding at commit, buyer dominance with atomic resolution — and the six nouns (buyer, seller, clause, agreement, assembly, composition) live in the data those calls carry and in the registries that anchor them. An order has exactly two operations, **commit** and **resolve**, and they happen one of two ways that share no state: the **direct path** calls `FigaroCore`; the **batch path** proves many operations at once against `FigaroBatchVerifier`. Both paths carry commit *and* resolve.
+Read the [whole model](/) first; this page assumes it. In those terms: **`FigaroCore`** holds the two mechanisms — asymmetric bonding at commit, buyer dominance with atomic resolution — and the [lexicon](/start-here/lexicon/)'s nouns (clause, agreement, process, commitment, attestation, composition) live in the data those calls carry and in the list of keys that anchors them. Buyer and seller are roles a wallet takes per order, not nouns. An order has exactly two operations, **commit** and **resolve**, and they happen one of two ways that share no state: the **direct path** calls `FigaroCore`; the **batch path** proves many operations at once against `FigaroBatchVerifier`. Both paths carry commit *and* resolve.
 
 Solidity 0.8.26, MIT, at [figaro-protocol/Figaro](https://github.com/figaro-protocol/Figaro). Every fact below is cited to the source line a builder would read; nothing here asks you to edit a repository file — the path is the chain, the SDK, and IPFS.
 
 ## Install the client
 
-`@figaro-protocol/sdk` builds the EIP-712 commitments, reconstructs process state from events, and computes every hash on this page, over `viem` as a peer dependency:
+`@figaro-protocol/sdk` builds the EIP-712 commitments, reconstructs process state from events, and computes every hash on this page, over `viem` as a peer dependency. Build it from a checkout of the public repository:
 
 ```bash
-npm install @figaro-protocol/sdk viem
+git clone https://github.com/figaro-protocol/Figaro && cd Figaro
+npm install                       # root: hoists typescript for the sdk workspace
+npm run build --workspace sdk     # produces sdk/dist
 ```
+
+Then depend on it with `"@figaro-protocol/sdk": "file:<path to the checkout>/sdk"` beside `viem`. The samples on these pages use exports of the SDK as the repository holds it; the package on the npm registry may lag behind it, so install from the checkout. The order of steps and the one trap of a `file:` install are in the SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section.
 
 You do not need it — every call below is reachable with raw `cast` — but it is the difference between signing a struct by hand and calling `buildCommitment`. Its manual is the [SDK page](/building/sdk/); its generated API reference is at [`/sdk-api/`](/sdk-api/index.html).
 
@@ -35,9 +39,9 @@ function resolveProcess(bytes32 processId, CommitmentTypes.Commitment[] calldata
 
 Both are `nonReentrant`. `commit` verifies both EIP-712 signatures over `c`, then pulls `2 × payment` from the buyer and `2 × runningTotal` from the seller. A root order (`c.processId == 0`) opens a process; any other order extends one and must carry the same `c.buyer` as the process's root buyer and an `runningTotal` equal to the live accumulator plus this order's `payment`. `resolveProcess` requires `msg.sender` to be the root buyer and the complete active-order list, then pays every seller `2 × runningTotal + payment` and refunds the buyer `payment` — every deposited token leaves in one call; `FigaroCore` never holds a withdrawable balance.
 
-**Public reads:** `orderStatus(bytes32 orderHash) → uint8` (0 unknown, 1 committed, 2 resolved), the `processes` mapping (`ProcessState{rootBuyer, currency, runningTotal, activeOrderCount}`), and `DOMAIN_SEPARATOR() → bytes32` (`src/core/kernel/FigaroCore.sol:81-111`). `orderStatus` answers for the **direct path only** — a batch-resolved order reads `0` here forever, so `0` means "not on this path," never "not resolved."
+**Public reads:** `orderStatus(bytes32 orderHash) → uint8` (0 unknown, 1 committed, 2 resolved), the `processes` mapping (`ProcessState{rootBuyer, token, runningTotal, activeOrderCount}`), and `DOMAIN_SEPARATOR() → bytes32` (`src/core/kernel/FigaroCore.sol:81-111`). `orderStatus` answers for the **direct path only** — a batch-resolved order reads `0` here forever, so `0` means "not on this path," never "not resolved."
 
-**The EIP-712 domain is `{ name: "FigaroCore", version: "3", chainId, verifyingContract }`** (`src/core/kernel/FigaroCore.sol:101`). The version counts changes to the commitment struct's layout, not deploys.
+**The EIP-712 domain is `{ name: "FigaroCore", version: "3", chainId, verifyingContract }`** (`src/core/kernel/FigaroCore.sol:100`). The version counts changes to the commitment struct's layout, not deploys.
 
 **Custom errors** (`src/core/kernel/FigaroCore.sol:62-77`): `DeadlineExpired`, `InvalidBuyerSignature`, `InvalidSellerSignature`, `ZeroPayment`, `ProcessAlreadyExists`, `UnknownProcess`, `RunningTotalMismatch(expected, actual)`, `NotProcessBuyer`, `TokenMismatch`, `OrderNotCommitted(orderHash)`, `NoActiveOrders`, `IncompleteOrderList(required, provided)`, `DuplicateCommitment`, `FeeOnTransferDetected`, `InvalidRootRunningTotal`, `ProcessAlreadyResolved`. Decode them by name with `CORE_ABI` from `@figaro-protocol/sdk`, which also carries the standard ERC-20 error fragments (`ERC20InsufficientAllowance` shows up when a sub-order approval falls short — `FigaroCore` pulls the full per-order bond every time and nets nothing against bonds it already holds).
 
@@ -65,7 +69,7 @@ To resolve, rebuild the full active-order set from `OrderCommitted` events (noth
 
 ## CommitmentTypes — the signed struct
 
-`CommitmentTypes` is the shared struct-and-hashing library both `FigaroCore` and its coordinators import (`src/core/kernel/CommitmentTypes.sol:19`). One `Commitment` covers root and sub-orders:
+`CommitmentTypes` is the shared struct-and-hashing library both `FigaroCore` and its coordinators import (`src/core/kernel/CommitmentTypes.sol:8`, the struct at `:20`). One `Commitment` covers root and sub-orders:
 
 ```solidity
 struct Commitment {
@@ -150,18 +154,18 @@ Zero-storage, merkle-only attestation bound to the signed `checkoutHash` (`src/c
 function attestAsSeller(
     CommitmentTypes.Commitment calldata target,
     bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] calldata proof, bytes32 contentRef
-) external;                                    // :105
+) external;                                    // :106
 function attestAsBuyer(
     CommitmentTypes.Commitment calldata target,
     bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] calldata proof, bytes32 contentRef
-) external;                                    // :127
+) external;                                    // :128
 ```
 
 `attestAsSeller`'s caller must equal `target.seller`: a seller attests about a clause of its own order. `attestAsBuyer`'s caller must equal `target.buyer`. A party attests for itself. Every call carries fingerprints, never preimages: `clauseDataHash = keccak256(clauseData)`, `contentRef = keccak256(content)`. The coordinator verifies a merkle inclusion proof of `leaf = keccak256(keccak256(clauseId || clauseDataHash))` against `target.checkoutHash`, then emits `Attestation(orderHash, processId, attester, clauseId, stage, contentRef)`. A clause not committed at signing cannot be attested; a never-seen clause is attestable with zero per-clause code.
 
 The coordinator checks that the caller is the named order's seller or buyer, that the clause sits under the agreement both parties signed, and that the order is committed and not yet resolved. It emits `contentRef` as given and never reads the content behind it. An attestation is the attester's representation: the chain proves who made it, against which order, and when, never that it is true. What stands behind a seller's attestation is the buyer's decision: a buyer who finds it false before resolving can withhold resolution, which keeps the seller's bond locked, and its own, and pays nobody, until it is put right; co-sellers whose own payment waits on the same resolution have their own reason to press. A buyer's own attestation meets no such pressure. After resolution, which no one can reverse, the attestation stays in the public data and in its signer's resolution history. Parties acting together are outside that reach.
 
-**Errors** (`:87-90`): `NotAuthorized`, `UnknownOrder`, `OrderResolved`, `InvalidInclusionProof(checkoutHash, clauseId)`. Build the proof with `buildSignedClauseInclusionProof` from the SDK, over the agreement that was actually signed.
+**Errors** (`:88-91`): `NotAuthorized`, `UnknownOrder`, `OrderAlreadyResolved`, `InvalidInclusionProof(checkoutHash, clauseId)`. Build the proof with `buildSignedClauseInclusionProof` from the SDK, over the agreement that was actually signed.
 
 ## WitnessSwapAndCommitCoordinator — bond in a token you do not hold
 
@@ -171,9 +175,9 @@ Direct-path only. Lets a buyer and/or seller fund a bond from a token other than
 function swapAndCommit(
     CommitmentTypes.Commitment calldata c, bytes calldata buyerSig, bytes calldata sellerSig,
     SwapFunding calldata buyerFunding, SwapFunding calldata sellerFunding
-) external returns (bytes32 processId, bytes32 orderHash);   // :180
-function swapWitness(address inputToken, uint256 maxInput, bytes calldata swapData)
-    external view returns (bytes32);                          // :170
+) external returns (bytes32 processId, bytes32 orderHash);   // :210
+function swapWitness(address inputToken, uint256 maxInput, bytes calldata swapData,
+    bytes32 commitmentHash, uint8 role) public view returns (bytes32);   // :192
 ```
 
 For each enabled leg it pulls the input token through a Permit2 witness signature, forwards the swap calldata to an immutable Uniswap `SwapRouter02`, sends the swapped denomination to the party's own address, then calls `FigaroCore.commit`. Bond amounts derive from `c` (`2·payment`, `2·runningTotal`), never from calldata; the witness binds `{router, inputToken, maxInput, keccak256(swapData), commitmentHash, role}` so no relayer can reroute the swap, and no caller can spend a leg on another commitment naming the party or in the other party's place (`commitmentHash` is the commitment's EIP-712 struct hash, `role` 0 for the buyer and 1 for the seller). `FigaroCore` still sees a single-currency, bilaterally-signed commitment. On the batch path there is no funding leg — swap in your own wallet before submitting.
@@ -200,11 +204,11 @@ The constructor takes `(verifier, programVKey, usageCounter)` (`:320`); the veri
 
 **What a batch publishes beside its proof.** The operation stream (every commit and resolve the batch applied, whole, every attestation authorized by wallet code, and every usage claim) is the last calldata argument, hash-bound to word 8; the verifier reads it and emits, for every commit, `OrderCommitted` and `OrderSeller`, in the order `FigaroCore.commit` emits them, and for every resolution `OrderResolved` per order and `ProcessResolved` — the Core's own events, with the order and process ids derived under the verifier's EIP-712 domain (`FigaroCore` version 3 at the verifier's address, the domain the batch's signatures were made under). It also logs the stream itself with the clock, usage period and provenance leaf its replay needs (`BatchOperations`), so the state behind any root is rebuilt from the verifier's own logs, however the call reached it; a relay started with `REBUILD_FROM_CHAIN=1` does it. The state root starts at `genesisRoot()`, the empty state's, computed by the contract and never supplied.
 
-**Errors** (`:270-309`): `PublicValuesLengthMismatch(expected, actual)` — the public values are not the 288 bytes of nine words, refused before the proof is read; `OperationsHashMismatch` — the operation stream sent is not the one the proof committed; `MalformedOperationStream` — the stream's bytes do not parse as whole operations; `StateRootMismatch(expected, actual)`, `ChainIdMismatch(expected, actual)`, `VerifyingContractMismatch(expected, actual)`, `PositionHashMismatch`, `AttestationHashMismatch`, `UsageAccrualHashMismatch`, `BatchTimestampOutOfRange(committed, current)`, `DeadlineExpired` — a commit in the stream names a deadline before this block's timestamp, `FigaroCore.commit`'s refusal by its name; `AccrualStarvedOfGas` — the call to `UsageCounter.applyBatchAccrual` failed after it used up the gas it was handed, so the submitter's gas limit, never a gate of the counter, stopped it, and the batch reverts rather than land with its uses uncounted; `FeeOnTransferDetected`; for a resolve or an attestation authorized by wallet code (ERC-1271), `BuyerHasNoCode(processId, buyer)`, `WalletCodeAuthorizationRefused(processId, buyer)`, `AttesterHasNoCode(orderHash, attester)` and `WalletCodeAttestationRefused(orderHash, attester)`; at construction, `ZeroVerifier`, `VerifierNotContract`, `VerifierNotPinned` (a verifier with no `VERIFIER_HASH()`, such as a gateway), `ZeroUsageCounter` and `UsageCounterNotBoundToThis` (a usage counter that names another verifier, so the pair would count no use). The ABI also carries the errors the contract inherits from OpenZeppelin: `ReentrancyGuardReentrantCall`, `SafeERC20FailedOperation(token)`, `InvalidShortString` and `StringTooLong(str)`. **Events:** `BatchSettled(batchId, prevStateRoot, newStateRoot, positionCount)`, `BatchAccrualSkipped(batchId, reason)`, and `Attestation` — which **shares its topic hash with the coordinator's, so filter by contract address, not by topic** (`:257-265`).
+**Errors** (`:270-309`): `PublicValuesLengthMismatch(expected, actual)` — the public values are not the 288 bytes of nine words, refused before the proof is read; `OperationsHashMismatch` — the operation stream sent is not the one the proof committed; `MalformedOperationStream` — the stream's bytes do not parse as whole operations; `StateRootMismatch(expected, actual)`, `ChainIdMismatch(expected, actual)`, `VerifyingContractMismatch(expected, actual)`, `PositionHashMismatch`, `AttestationHashMismatch`, `UsageAccrualHashMismatch`, `BatchTimestampOutOfRange(committed, current)`, `DeadlineExpired` — a commit in the stream names a deadline before this block's timestamp, `FigaroCore.commit`'s refusal by its name; `AccrualStarvedOfGas` — the call to `UsageCounter.applyBatchAccrual` failed after it used up the gas it was handed, so the submitter's gas limit, never a gate of the counter, stopped it, and the batch reverts rather than land with its uses uncounted; `FeeOnTransferDetected`; for a resolve or an attestation authorized by wallet code (ERC-1271), `BuyerHasNoCode(processId, buyer)`, `WalletCodeAuthorizationRefused(processId, buyer)`, `AttesterHasNoCode(orderHash, attester)` and `WalletCodeAttestationRefused(orderHash, attester)`; at construction, `ZeroVerifier`, `VerifierNotContract`, `VerifierNotPinned` (a verifier with no `VERIFIER_HASH()`, such as a gateway), `ZeroUsageCounter` and `UsageCounterNotBoundToThis` (a usage counter that names another verifier, so the pair would count no use). The ABI also carries the errors the contract inherits from OpenZeppelin: `ReentrancyGuardReentrantCall`, `SafeERC20FailedOperation(token)`, `InvalidShortString` and `StringTooLong(str)`. **Events:** `BatchSettled(batchId, prevStateRoot, newStateRoot, positionCount)`, `BatchAccrualSkipped(batchId, reason)`, and `Attestation` — which **shares its topic hash with the coordinator's, so filter by contract address, not by topic** (`:259`).
 
 ### The two paths share no state
 
-A batch-resolved process never acquires `FigaroCore` status: `core.orderStatus` stays `0` for it, permanently, and there is no migration between the two. The single thing that crosses is the uses for designer rewards, which the counter counts into the same tally the direct path feeds. `settleBatch` is `external` with no caller gate — anyone who can produce the proof may land it — but producing the proof is the work a **sequencer** relay does for you. The relay is transport, not an authority; its powers are to delay and to censor. It cannot withhold the state its batches are built on: `settleBatch` refuses operations whose hash is not the proof's committed `operationsHash` and logs the whole stream in `BatchOperations` beside `BatchSettled`, so the state behind any root the verifier holds is rebuilt from the verifier's logs alone (a relay started with `REBUILD_FROM_CHAIN=1` does exactly that). A batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract` and does not verify on `FigaroCore`: going direct opens a new process on `FigaroCore`, signed for its domain, while a process already open on the batch path resolves only through a batch built on the state behind the verifier's root. Its wire protocol and the read endpoints (which mirror `FigaroCore` events a batch-resolved order does not emit) are on the [SDK page](/building/sdk/) and in [`docs/SCALING_STRATEGY.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/SCALING_STRATEGY.md).
+A batch-resolved process never acquires `FigaroCore` status: `core.orderStatus` stays `0` for it, permanently, and there is no migration between the two. The single thing that crosses is the uses for designer rewards, which the counter counts into the same tally the direct path feeds. `settleBatch` is `external` with no caller gate — anyone who can produce the proof may land it — but producing the proof is the work a **sequencer** relay does for you. The relay is transport, not an authority; its powers are to delay and to censor. It cannot withhold the state its batches are built on: `settleBatch` refuses operations whose hash is not the proof's committed `operationsHash` and logs the whole stream in `BatchOperations` beside `BatchSettled`, so the state behind any root the verifier holds is rebuilt from the verifier's logs alone (a relay started with `REBUILD_FROM_CHAIN=1` does exactly that). A batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract` and does not verify on `FigaroCore`: going direct opens a new process on `FigaroCore`, signed for its domain, while a process already open on the batch path resolves only through a batch built on the state behind the verifier's root. The relay's wire format is in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-four-routes-a-published-format), and `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks it.
 
 Running your own relay, as opposed to using one, is the one advanced path that is not public-surface-only: the proving apparatus is the repository's `prover/` Rust workspace, and its reproducible build and run recipe are in [`prover/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/README.md) and [`prover/sequencer/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/sequencer/README.md). Because `settleBatch` is permissionless, a relay adds throughput, never trust.
 
@@ -287,7 +291,7 @@ function minted(uint8 p) external view returns (uint256);                       
 function claimed(uint8 p, bytes32 processDesignHash) external view returns (bool); // :117
 ```
 
-**Allocation.** Each closed period is finalized once, in period order, by `finalize` or by a `claim` of it. A period whose total tally (`UsageCounter.totalTallyIn`) is not zero releases `(reserve − released) / divisor`, a fixed fraction of the florins still in the reserve; a period with no counted use releases nothing and leaves the reserve as it was (`_finalizeThrough`, `:256`; `_allocate`, `:278`). The release reads no amount of use. `reserve()` and `divisor()` are deploy parameters: the repository's deploy passes the 600M and 32. Each finalization emits `PeriodFinalized(periodId, alloc, totalTally, released)`.
+**Allocation.** Each closed period is finalized once, in period order, by `finalize` or by a `claim` of it. A period whose total tally (`UsageCounter.totalTallyIn`) is not zero releases `(reserve − released) / divisor`, a fixed fraction of the florins still in the reserve; a period with no counted use releases nothing and leaves the reserve as it was (`_finalizeThrough`, `:258`; `_allocate`, `:280`). The release reads no amount of use. `reserve()` and `divisor()` are deploy parameters: the repository's deploy passes the 600M and 32. Each finalization emits `PeriodFinalized(periodId, alloc, totalTally, released)`.
 
 **Claim.** `claim` requires the period closed (`PeriodStillAccruing`) and the caller to hold a live `MembersRegistry` stake (`NotLiveMember`, read before any process design; `claimable` quotes a non-member zero). It mints `alloc(p) · callerTally / total(p)`, where `callerTally` sums the listed process designs not yet claimed in the period. Each listed process design must have the caller as `KeyRegistry.standing(PROCESS_DESIGN_KIND, ..).registeredBy`, its stake not withdrawn (`NotDesignerOfRecord` otherwise; `_isDesigner`, `:321`); a list may name a claimed one again, which counts zero, and a duplicate within one list reverts. The SDK's `computeRpgfAllocations` returns each designer's list as `allocation.processDesigns`. The backstop is `minted[p] ≤ alloc[p]`, beside the florin's own cap on the minter.
 
@@ -299,14 +303,11 @@ The deployment record also wires external canonical contracts `FigaroCore` neith
 
 ## Canonical deployments
 
-Addresses are deploy-time configuration, published in a per-chain deployment record — never hardcode them, and never quote a deposit or gas figure as mainnet-stable, since each is a deploy-time parameter.
+Addresses are deploy-time configuration, published in a per-chain deployment record — never hardcode them, and never quote a deposit or gas figure as stable across deployments, since each is a deploy-time parameter.
 
-| Network | Chain ID | Where the addresses are |
-|---|---|---|
-| Local Anvil | `31337` | the local run's own deployment record, handed to you by the run |
-| Ethereum Sepolia | `11155111` | the committed public deployment record: [`deployments/11155111.json`](https://github.com/figaro-protocol/Figaro/blob/main/deployments/11155111.json) |
+Each deployment record is a file under [`deployments/`](https://github.com/figaro-protocol/Figaro/tree/main/deployments) in the public repository, named by its chain id: `deployments/<chainId>.json`. Read the chain id from your node and open that file. A local run writes its own deployment record and hands it to you.
 
-A deployment is one set of the contracts on one chain, and its identity is the pair `chainId` and `figaroCore`: the pair every EIP-712 domain of the deployment is bound to. The site serves every deployment record its build carries, one deployment per page, and a link to the site names the one it shows with two query parameters, `chainID` and `coreAddress` (for Sepolia, `?chainID=11155111&coreAddress=<figaroCore>`). A link that names neither shows the site's default deployment; a link that names a deployment the site does not carry shows none. The deployment record also carries `rpcUrl`, a keyless public JSON-RPC endpoint for the chain, and `deploymentBlock`, where an event scan of the deployment starts.
+A deployment is one set of the contracts on one chain, and its identity is the pair `chainId` and `figaroCore`: the pair every EIP-712 domain of the deployment is bound to. The site serves every deployment record its build carries, one deployment per page, and a link to the site names the one it shows with two query parameters, `chainID` and `coreAddress` (for chain 11155111, `?chainID=11155111&coreAddress=<figaroCore>`). A link that names neither shows the site's default deployment; a link that names a deployment the site does not carry shows none. The deployment record also carries `rpcUrl`, a keyless public JSON-RPC endpoint for the chain, and `deploymentBlock`, where an event scan of the deployment starts.
 
 Fetch the public deployment record and hash it to confirm the site and the repository serve the same bytes:
 
@@ -324,7 +325,7 @@ curl -s https://raw.githubusercontent.com/figaro-protocol/Figaro/main/deployment
   | shasum -a 256
 ```
 
-If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped.
+If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped. The site computes the fingerprint only when the deployment record carries all thirteen fields; for a deployment record that lacks one, it shows none, and the recipe's hash then matches nothing. `deployments/11155111.json` has no `keyRegistry` field, so its checkout shows no fingerprint.
 
 Then map it into the SDK's address type in one call — the record keys are **not** the SDK's field names, and spreading a record verbatim leaves renamed fields `undefined`, silently:
 
@@ -333,6 +334,6 @@ import { addressesFromDeploymentRecord } from "@figaro-protocol/sdk";
 const addresses = addressesFromDeploymentRecord(record);   // never { ...record }
 ```
 
-Two keys are renamed (`figaroCore → core`, `tokenAddress → token`), five carry no SDK field (`florinToken`, `swapQuoter`, `permitTokenAddress`, `chainId`, `deploymentBlock`), and every other address key passes through under its own name. Only a missing `figaroCore` throws; every unknown key is ignored, never an error. Start every `getLogs` scan at the record's `deploymentBlock` — there are no getters to fall back on, so the event log is the read path, and scanning from block `0` on a public network is a great deal of range for nothing.
+Two keys are renamed (`figaroCore → core`, `tokenAddress → token`), six carry no SDK field (`chainId`, `florinToken`, `swapQuoter`, `programVKey`, `deploymentBlock`, `rpcUrl`), and the other address keys the deployment record type names pass through under their own names (`sdk/src/types.ts`, `addressesFromDeploymentRecord`). Only a missing `figaroCore` throws; every unknown key is ignored, never an error. Start every `getLogs` scan at the deployment record's `deploymentBlock` — there are no getters to fall back on, so the event log is the read path, and scanning from block `0` on a public network is a great deal of range for nothing.
 
 The audit scope, its baseline commit and the change policy for a change inside it are in [`docs/AUDITOR_HANDOVER.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/AUDITOR_HANDOVER.md).

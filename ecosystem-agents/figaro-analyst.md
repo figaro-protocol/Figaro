@@ -305,11 +305,17 @@ Launch shape (the whole thing inside the sandbox wrapper; no signer, because not
 
 ```sh
 cd ecosystem-agents/runtime && npm install       # once
-RPC_URL=… DEPLOYMENT_RECORD=…/deployments/11155111.json \
+RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json \
 IPFS_GATEWAY_URL=… FIGARO_ANALYST_PORT=8620 \
-npx figaro-run-sandboxed --policy …/deployments/signer-policy.11155111.json \
+npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
   --workspace ~/analyst-workspace -- npx figaro-analyst
 ```
+
+The deployment record decides which list of keys the analyst reads clause specs, agreements and
+process designs from: the deployment record's `keyRegistry`. `deployments/11155111.json` names three
+older registries, `clauseRegistry`, `processRegistry` and `agreementRegistry`, and no
+`keyRegistry`, so against that deployment record the analyst reads no clause spec, no registered
+agreement and no process design from the chain.
 
 The policy's **`egress` list is the half that binds a read-only analyst** — the RPC and the
 IPFS gateway, each matched by host and port. A keyed provider URL in `RPC_URL` (or in
@@ -334,8 +340,10 @@ unknown, so no order of it is read as a root for want of them.
 
 `node --test tests/analyst.test.mjs` covers the address derivation against a vector a real
 Kubo produced, the projections and queries over a fixture corpus, the absence cases, and
-the model loop's dispatch. The live model leg SKIPS with its reason stated when no key is
-configured; it is never faked.
+the model loop's dispatch over a stub transport. The live model leg is its own file,
+`ecosystem-agents/runtime/tests/analyst.live.test.mjs`, run by `npm run test:live` and never by `npm test`; with
+`ANTHROPIC_API_KEY` or `ANTHROPIC_MODEL` unset it fails, naming both. It is never skipped
+and never faked.
 
 ## Buying the substance you were not given
 
