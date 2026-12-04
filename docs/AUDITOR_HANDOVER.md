@@ -33,10 +33,9 @@ No audit is engaged, so no commit is under audit. When one is, this section
 names the commit it reviews, every bench in § "Verification evidence" is run
 there once, and a tag is placed at it. Until then each figure in this document
 stands at the revision its row names, and for that revision alone. Whether a
-change from one revision to another moves the scope's code is
-`scripts/frozen-scope.sh` `gate_layers`: "full gate" when a scope file's code,
-comments stripped, or a build configuration moved; "quick layers only"
-otherwise. NatSpec enters the compiler's metadata (`foundry.toml` sets no
+change from one revision to another moves the scope's code is decided by one
+rule: the full gate runs again when a scope file's code, comments stripped, or
+a build configuration moved; only the quick layers run again otherwise. NatSpec enters the compiler's metadata (`foundry.toml` sets no
 `bytecode_hash`), so a review builds at the commit it reviews. The benches
 last ran at `927013e75`, the revision most rows of § "Verification evidence"
 name; it is neither a baseline nor a tag.

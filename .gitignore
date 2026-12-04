@@ -35,6 +35,7 @@ frontend/.figaro/
 /CLAUDE.md
 scripts/lint-*.sh
 scripts/prose-scope.sh
+scripts/frozen-scope.sh
 scripts/audit-*.sh
 scripts/semantic-precommit-audit.sh
 scripts/preflight-commit-message.sh

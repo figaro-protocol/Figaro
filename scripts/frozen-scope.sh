@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 #
 # frozen-scope.sh — what the audit scope covers, and the code of a file with
-# its comments out: sourced by the maintainer's pre-commit gate
-# (the handover's scope statement), so every reader judges by one rule.
-# Comments and NatSpec are stripped so a scope file's code can be compared.
+# its comments out, so every reader judges by one rule. Sourced by the runs
+# that print which layers of the gate a change re-runs (scripts/mewt-run.sh,
+# scripts/cargo-mutants-run.sh, scripts/test-certora.sh) and by
+# scripts/lint-handover-line-counts.sh. Comments and NatSpec are stripped so a
+# scope file's code can be compared.
 
 # The scope, as docs/AUDITOR_HANDOVER.md § "Scope" lists it.
 in_scope() {
     case "$1" in
         src/core/*.sol|src/registries/*.sol|src/rewards/*.sol|src/composability/*.sol) return 0 ;;
-        script/Deploy.s.sol|script/DeployMainnet.s.sol|script/DeploySwapCoordinator.s.sol) return 0 ;;
+        script/DeployBase.s.sol|script/Deploy.s.sol|script/DeployMainnet.s.sol|script/DeploySwapCoordinator.s.sol) return 0 ;;
         prover/program/*|prover/lib/*|prover/sequencer/*)
             case "$1" in *.rs|*/Cargo.toml) return 0 ;; esac ;;
         prover/Cargo.toml|prover/Cargo.lock) return 0 ;;

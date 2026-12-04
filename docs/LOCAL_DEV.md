@@ -31,7 +31,6 @@ forge test --via-ir
 ./scripts/mewt-run.sh <target.sol> [log]            # mewt over one Solidity contract, detached
 ./scripts/cargo-mutants-run.sh <crate> [log] [args] # cargo-mutants over figaro-kernel, in place, detached (MUTANTS_DRY_RUN=1 prints the command)
 bash scripts/check-red-on-parent.sh [<commit>]      # the change's new tests fail on src/ before it (a `Red-on-parent:` trailer in the message runs it at commit-msg)
-source scripts/frozen-scope.sh && gate_layers       # "full gate" or "quick layers only" for a change from the handover's baseline to HEAD
 cd prover && cargo test       # Rust prover workspace. Prereq: SP1 toolchain (cargo prove); without it,
                               #   cargo test -p figaro-kernel (the host-only crate, = prover-ci).
 
