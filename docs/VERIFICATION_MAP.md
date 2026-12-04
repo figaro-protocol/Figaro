@@ -1199,7 +1199,7 @@ The CI results are read with `gh run list --workflow <file> --branch main --limi
 | Check | What it read | Last result, and where it is kept | Status |
 |---|---|---|---|
 | Foundry | `UsageCounterTest`, `RpgfMinterTest`, `RpgfIntegrationTest`, `KeyWithdrawalRegressionTest`, `FlorinTokenTest`, `TreasuryProcurementTest` | the job "Forge Test" of Foundry CI run 46644541405 on `main` at `34683750c` (§ 14) | pass at `34683750c` |
-| Halmos | `HalmosUsageCounter`, 9 properties; `HalmosRpgfMinter`, 1 property | the job "Halmos Symbolic Proofs" of Foundry CI run 46644541405 on `main` at `34683750c`: `HalmosUsageCounter` 9 of 9 passed; `HalmosRpgfMinter` 1 of 1 passed | pass at `34683750c` |
+| Halmos | `HalmosUsageCounter`, 9 properties; `HalmosRpgfMinter`, 1 property | the job "Halmos Symbolic Proofs" of Foundry CI run 46644541405 on `main` at `34683750c`, where `HalmosUsageCounter` passed 9 of 9 and `HalmosRpgfMinter` 1 of 1 | pass at `34683750c` |
 | Slither and Semgrep | `src/rewards` within the scans of § 16.1 | as § 16.1 | pass at the code |
 | Certora | `RpgfMinter.spec`, `RpgfMinterAuthor.spec`, `FlorinToken.spec` | `FlorinToken.spec` at `927013e75`; the two minter specs rewritten (the release rule; the getter keyed by kind), not run | not run for the minter |
 | Echidna | `EchidnaFlorinToken`, 8 properties | § 14, at `927013e75` | pass at the code |

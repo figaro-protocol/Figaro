@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const openDrawer = () => fireEvent.click(screen.getByLabelText(/toggle mobile menu/i));
-const sectionButton = (name: string) => screen.getByRole("button", { name });
+const doorButton = (name: string) => screen.getByRole("button", { name });
 
 describe("MobileNav", () => {
     beforeEach(() => {
@@ -42,10 +42,10 @@ describe("MobileNav", () => {
         openDrawer();
 
         expect(MARKETING_MAP.map((g) => g.section)).toEqual(["Participate", "Build", "Research"]);
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
-        expect(sectionButton("Build")).toHaveAttribute("aria-current", "true");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Build")).toHaveAttribute("aria-current", "true");
         for (const group of MARKETING_MAP.filter((g) => g.section !== "Build")) {
-            const trigger = sectionButton(group.section);
+            const trigger = doorButton(group.section);
             expect(trigger).toHaveAttribute("aria-expanded", "false");
             expect(trigger).not.toHaveAttribute("aria-current");
         }
@@ -71,9 +71,9 @@ describe("MobileNav", () => {
         openDrawer();
 
         const open = MARKETING_MAP.find((g) => g.section === "Build")!;
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "true");
         for (const group of MARKETING_MAP.filter((g) => g.section !== "Build")) {
-            const trigger = sectionButton(group.section);
+            const trigger = doorButton(group.section);
             expect(trigger).toHaveAttribute("aria-expanded", "false");
             expect(document.getElementById(trigger.getAttribute("aria-controls"))).toBeNull();
             // A shared surface the open door also lists (Agents) is on screen
@@ -93,7 +93,7 @@ describe("MobileNav", () => {
         openDrawer();
 
         // Participate does not hold this route, so it opens closed.
-        const trigger = sectionButton("Participate");
+        const trigger = doorButton("Participate");
         const panelId = trigger.getAttribute("aria-controls");
         expect(panelId).toBeTruthy();
         expect(document.getElementById(panelId)).toBeNull();
@@ -118,11 +118,11 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        expect(sectionButton("Research")).toHaveAttribute("aria-expanded", "true");
-        fireEvent.click(sectionButton("Build"));
+        expect(doorButton("Research")).toHaveAttribute("aria-expanded", "true");
+        fireEvent.click(doorButton("Build"));
 
-        expect(sectionButton("Research")).toHaveAttribute("aria-expanded", "false");
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Research")).toHaveAttribute("aria-expanded", "false");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "true");
     });
 
     // The reader lands where they already are: the group holding the route
@@ -132,12 +132,12 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        const research = sectionButton("Research");
+        const research = doorButton("Research");
         expect(research).toHaveAttribute("aria-expanded", "true");
         expect(research).toHaveAttribute("aria-current", "true");
         expect(screen.getByRole("link", { name: "Invariants" })).toHaveAttribute("aria-current", "page");
         // Every other group stays shut.
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "false");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "false");
     });
 
     // A page no menu lists sits behind a listed entry; the section map still
@@ -147,10 +147,10 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "true");
-        expect(sectionButton("Build")).toHaveAttribute("aria-current", "true");
-        expect(sectionButton("Participate")).not.toHaveAttribute("aria-current");
-        expect(sectionButton("Research")).not.toHaveAttribute("aria-current");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Build")).toHaveAttribute("aria-current", "true");
+        expect(doorButton("Participate")).not.toHaveAttribute("aria-current");
+        expect(doorButton("Research")).not.toHaveAttribute("aria-current");
     });
 
     // A shared surface is listed by two doors; only the door owning it in the
@@ -160,10 +160,10 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        expect(sectionButton("Participate")).toHaveAttribute("aria-expanded", "true");
-        expect(sectionButton("Participate")).toHaveAttribute("aria-current", "true");
-        expect(sectionButton("Build")).toHaveAttribute("aria-expanded", "false");
-        expect(sectionButton("Build")).not.toHaveAttribute("aria-current");
+        expect(doorButton("Participate")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Participate")).toHaveAttribute("aria-current", "true");
+        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "false");
+        expect(doorButton("Build")).not.toHaveAttribute("aria-current");
     });
 
     // The builder documentation is the docs-site, a separate build: a plain
@@ -186,7 +186,7 @@ describe("MobileNav", () => {
             render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
             openDrawer();
 
-            const trigger = sectionButton(group.section);
+            const trigger = doorButton(group.section);
             fireEvent.click(trigger);
             const panel = document.getElementById(trigger.getAttribute("aria-controls"));
             for (const link of group.links) {
@@ -205,7 +205,7 @@ describe("MobileNav", () => {
         openDrawer();
 
         // /orders is in the App group, so the group is already open on arrival.
-        expect(sectionButton("App")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("App")).toHaveAttribute("aria-expanded", "true");
         for (const link of NAV_LINKS_APP_PRIMARY) {
             expect(screen.getByRole("link", { name: link.label })).toHaveAttribute("href", link.href);
         }

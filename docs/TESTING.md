@@ -266,7 +266,7 @@ other harnesses have not run.
 | `HalmosMembersRegistry.t.sol` | 9 | The stake mechanics the designer-reward Sybil bound assumes: solvency, no stake recycling, de-surfacing at request, `liveSince` the stake's own start, the counter reads that gate, and `check_reach_aWithdrawalSucceedsOnceItsCooldownElapses` |
 | `HalmosUsageCounter.t.sol` | 10 | The accrual arithmetic above the stake gate: direct-path monotonicity, `check_eachSellerOfAProcessIsOneCount`, `check_aUseCountsTheSameOnEitherRoute`, `check_thePeriodTotalIsTheSumOfTheTallies`, the open period by arithmetic, a wrong period rejected, isolation across process designs, `check_anAttributionIsWrittenOnceAndNeverChanges`, `check_seasoningReadAtTheCount`, and `check_reach_aUseCountsOnEitherRoute`. The direct route is `recordUse` itself, over a one-leaf provenance tree and a Core stand-in that reports every order resolved. Each one's statement: `VERIFICATION_MAP.md` § "9) Halmos symbolic testing — current posture". |
 | `HalmosRpgfMinter.t.sol` | 2 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally; `check_reach_aPeriodWithUseReleasesTheRule` |
-| `HalmosKeyRegistry.t.sol` | 8 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, cross-kind isolation over symbolic kinds, and `check_reach_aRegistrationAndItsWithdrawalSucceed`. The mutation check (4/4 counterexamples) was made on the three sources this one replaced, not yet on this one. |
+| `HalmosKeyRegistry.t.sol` | 8 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, cross-kind isolation over symbolic kinds, and `check_reach_aRegistrationAndItsWithdrawalSucceed`. Its mutation check is owed: `VERIFICATION_MAP.md` § 9 gives the one made on the harnesses that came before it. |
 
 Run with `scripts/test-halmos.sh` (eight passes). **Halmos does not model
 `expectRevert`** — assert on a low-level call's own success flag instead. It
@@ -306,8 +306,8 @@ Companion: `certora/token-ops.inventory` — declarative inventory of every ERC2
 
 | Harness | Properties | Path |
 |---|---|---|
-| `EchidnaFuzzer` | 8 | `src/echidna/EchidnaFuzzer.sol` — `FigaroCore`: solvency, active-count consistency, cumulative accounting, state monotonicity, token conservation (the Core holds exactly the bonds of the orders it accepted and has not paid out, against a ghost the actions keep), buyer dominance, atomic resolution, and every call the Core must accept landing (`echidna_valid_calls_land`: a commit both parties can bond, or the buyer's resolve of every open order, never reverts) |
-| `EchidnaFlorinToken` | 7 | `src/echidna/EchidnaFlorinToken.sol` — FlorinToken: MAX_SUPPLY never exceeded, no deployer mint after renounce, minter cap enforced, no zero-address minter and no mint to zero address (each refused by its own check, by its exact error), total supply = sum of balances, transfer preserves supply |
+| `EchidnaFuzzer` | 8 | `src/echidna/EchidnaFuzzer.sol` — `FigaroCore`: eight properties, from solvency to `echidna_valid_calls_land`; what each asserts, and the invariant it holds, is in `VERIFICATION_MAP.md` § 8 |
+| `EchidnaFlorinToken` | 7 | `src/echidna/EchidnaFlorinToken.sol` — FlorinToken: the supply cap, the renounced deployer, the minter caps, the zero address refused as a minter and as a recipient, and the supply equal to the balances; each property is stated in the harness, and its run is in `VERIFICATION_MAP.md` § 14 |
 
 The changed properties compile and pass `test/echidna/EchidnaHarnessesLiveTest.t.sol`;
 they have not run under Echidna or Medusa.
@@ -397,64 +397,27 @@ by design: core Lean 4 + `omega`, no Mathlib — `lake build` from
 margin result `deterrent_gap`). Optional
 credibility asset, not release path.
 
-The same `lake build` checks two lemmas about the data, each a model of
-the code it names, with keccak a parameter and nothing assumed of it.
-`FigaroKeccak.lean` defines the 32-byte word and `CollisionIn keccak U`:
-two different inputs in the finite list `U` with one digest. Each lemma
-concludes its property OR a collision among a list its own statement names,
-the inputs its computation hashes. The list holds digests keccak itself
-computed, so it depends on the function; still the disjunct is not true of
-every function: walk the bounded computation bottom-up and give each new
-input a fresh word, distinct from every word given before and from zero,
-which 2^256 words allow for any finite list. A counterexample about
-keccak256 therefore hands over a keccak256 collision between two inputs the
-computation actually hashed. `#print axioms` shows `propext` and
-`Quot.sound` for the merkle lemmas, and `Classical.choice` besides for
-`state_tree_update`; the project declares no axiom. (No lemma assumes keccak
-injective on all byte strings: no function into 32-byte words is, so a
-lemma resting on that would be vacuous.) `FigaroMerkle.lean` models the agreement and
-assembly tree (`sdk/src/agreement.ts` `hashPair` and `buildMerkleRoot`,
-OpenZeppelin `MerkleProof.verify`, `CommitmentTypes.clauseLeaf`,
-`prover/lib/src/merkle.rs`) and proves `merkle_binding`: if
-`verify(proof, buildMerkleRoot(leaves), keccak leafIn)` holds, the leaves
-nonempty and each the digest of an input that is not 64 bytes long, as is
-`leafIn`, then `leafIn` is one of the leaf inputs, or two different inputs
-among the leaf inputs, the build's node inputs (`rootInputs`) and the
-check's node inputs (`foldInputs`) have one digest. `clause_binding`
-specializes it to the clause key and data hash: a clause opens against an
-agreement's `checkoutHash` only if it is one of the agreement's clauses, or
-such a collision exists among those inputs and the clauses' `key ‖ dataHash`
-preimages. `clause_binding` models a tree of clause leaves alone: the
-provenance leaf has a clause leaf's shape and is covered as the pair of its
-key and data hash, while a tree that also holds the topology leaf (a 96-byte
-inner input) is covered by `merkle_binding`, not by `clause_binding`. The tree tells leaves from nodes by length: a leaf is
-double-hashed, so its outer input is 32 bytes and a node's is 64.
-`FigaroStateTree.lean` models `prover/lib/src/state_tree.rs` whole (the
-`0x00` and `0x01` prefixes, the lone leaf that rises, the empty root zero,
-the descent over Empty, Leaf, Node and Descend, the refusal of a Descend at
-depth 256 and of an unconsumed proof) and proves `state_tree_update`: when
-`verifyAndUpdate` accepts a witness for a previous root that is the root of
-a state S, its new root is the root of S updated by the batch's writes, or
-two different inputs among those hashed for the root of S (`TIn`) and by the
-descent (`beforeInputs`) have one digest, or one of those inputs hashes to
-the zero word, which the tree writes for an empty subtree. The model's
-`walk` returns a ghost list of the inputs it hashes for the previous root;
-the code computes no such list, and the ghost changes no other output.
-Two places differ from the code, both stated in the file: the model splits
-by filtering on the bit where the code splits a sorted slice, and it refuses
-where the code would read bit 256 and panic, which strictly increasing paths
-never reach. No lemma proves completeness: a check that refused every
-proof, or a descent that refused every witness, would satisfy them.
-Completeness is held for the code by the parity tests that verify honest
-proofs (`sdk/tests/merkleParity.test.ts`, `MerkleParityTest`,
-`prover/lib/tests/merkle_parity.rs`) and by the state tree's Rust tests. The
+The same `lake build` checks the data lemmas, three files:
+
+| File | Lemma | The code it models |
+|---|---|---|
+| `FigaroKeccak.lean` | none: the 32-byte word and `CollisionIn` | keccak as a parameter |
+| `FigaroMerkle.lean` | `merkle_binding`, `clause_binding` | the agreement and process design trees: `sdk/src/agreement.ts` (`hashPair`, `buildMerkleRoot`), OpenZeppelin `MerkleProof.verify`, `CommitmentTypes.clauseLeaf`, `prover/lib/src/merkle.rs` |
+| `FigaroStateTree.lean` | `state_tree_update` | the proof program's state tree, `prover/lib/src/state_tree.rs` |
+
+What each lemma states, and why its collision disjunct holds of keccak256
+and not of every function, is owned by `formal/README.md` § "The data
+lemmas (Lean)". What each lemma leaves out (completeness, the topology leaf
+under `clause_binding`), its axioms, its mutation checks and its last run are
+owned by `docs/VERIFICATION_MAP.md`: the Lean row of § 0 and the two rows of
+the modeled trees in § 14. The two places where the state tree's model
+departs from the code are stated in `FigaroStateTree.lean` itself. The
+harnesses that hold completeness for the code are the merkle parity suites
+(`sdk/tests/merkleParity.test.ts`, `MerkleParityTest`,
+`prover/lib/tests/merkle_parity.rs`) and the state tree's Rust tests; the
 shared vectors (`test/fixtures/merkle-vectors.json`) tie the three codebases
-to each other; no vector runs in Lean, and the models are transcribed from
+to each other. No vector runs in Lean, and the models are transcribed from
 the code by hand.
-Mutation-checked against these statements: a single-hashed clause leaf, and
-the state tree without its leaf and node prefixes or without the lone leaf's
-rise, each fails the build. The depth-256 refusal's mutation was checked
-only against the earlier, vacuous statement.
 
 ## Rust — the proof apparatus (`prover/`)
 
