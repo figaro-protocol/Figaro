@@ -38,11 +38,12 @@ describe("Header", () => {
             expect(button).toHaveAttribute("aria-expanded", "false");
         }
         // The current page's door is marked current, and no other door is.
-        const current = MARKETING_MAP.filter((group) =>
-            within(nav).getByRole("link", { name: group.section }).getAttribute("aria-current") === "true");
-        expect(current.map((group) => group.section)).toEqual(["Participate"]);
-        for (const group of MARKETING_MAP.filter((g) => g.section !== "Participate")) {
-            expect(within(nav).getByRole("link", { name: group.section })).not.toHaveAttribute("aria-current");
+        const doors = MARKETING_MAP.map((group) => group.section);
+        const current = doors.filter((door) =>
+            within(nav).getByRole("link", { name: door }).getAttribute("aria-current") === "true");
+        expect(current).toEqual(["Participate"]);
+        for (const door of doors.filter((d) => d !== "Participate")) {
+            expect(within(nav).getByRole("link", { name: door })).not.toHaveAttribute("aria-current");
         }
     });
 
