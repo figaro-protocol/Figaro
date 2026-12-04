@@ -186,7 +186,7 @@ export function OnboardingAssembliesForm({
         // from (checkout enables only for a bound profile) — neither the
         // wizard nor the edit surface may produce one.
         if (selected.size === 0) {
-            setSubmitError("Bind at least one published assembly — a member profile without one cannot be ordered from.");
+            setSubmitError("Bind at least one published process design — a member profile without one cannot be ordered from.");
             return;
         }
         setSubmitError(null);
@@ -205,21 +205,21 @@ export function OnboardingAssembliesForm({
         <form onSubmit={handleNext} className="space-y-8">
             <Card className="p-6 space-y-3 text-sm text-ink-body">
                 <p>
-                    Pick the assemblies you sell through. Each binding publishes
+                    Pick the process designs you sell through. Each binding publishes
                     onto your profile as part of the document pinned at publish.
-                    At least one binding is required — a profile with no assembly
+                    At least one binding is required — a profile with no process design
                     binding cannot be ordered from. You can add more later through
                     the member-edit surface.
                 </p>
                 <p>
                     Each row carries the designer&apos;s own name and summary for
-                    the assembly, then its shape: how many agreements it composes
+                    the process design, then its shape: how many agreements it composes
                     and which clauses they carry. Inspect opens the whole
                     composition. Read the summary first &mdash; it is the sentence
-                    that says which trade the assembly is for.
+                    that says which trade the process design is for.
                 </p>
                 <p>
-                    Assemblies that include sub-orders you organize (e.g. a
+                    Process designs that include sub-orders you organize (e.g. a
                     delivery courier) prompt for the wallets you trust to fill
                     those sub-orders. Without those addresses the cart has
                     nowhere to read your co-sellers from at checkout time.
@@ -301,8 +301,8 @@ export function OnboardingAssembliesForm({
             </div>
 
             {/* Profile-sourced clause values (a dim-weight divisor, a declared
-                credential id) — the member's master data the bound assemblies read at
-                checkout. Scoped to the clauses the assemblies selected above
+                credential id) — the member's master data the bound process designs read at
+                checkout. Scoped to the clauses the process designs selected above
                 compose, exactly as the catalog step scopes its item
                 properties; filled here, where a binding exists, never on
                 Identity, where nothing is bound yet. Stored on the profile

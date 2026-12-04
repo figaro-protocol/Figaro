@@ -61,7 +61,7 @@ describe("/members/catalog", () => {
 
     it("no wallet, read present: the item fields the bound assembly's clause asks for show, and no prompt to connect stands in for them", async () => {
         render(<OnboardingCatalogPage />);
-        expect(await screen.findByText("Item properties the assemblies you bound ask for (all optional)")).toBeInTheDocument();
+        expect(await screen.findByText("Item properties the process designs you bound ask for (all optional)")).toBeInTheDocument();
         expect(screen.getByText("Freight class")).toBeInTheDocument();
         for (const field of ["nmfcClass", "nmfcItem"]) {
             expect(document.querySelector(`[data-testid*="-clause-${m.clauseKey}-${field}"]`), field).not.toBeNull();

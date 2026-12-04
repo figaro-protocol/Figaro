@@ -39,7 +39,7 @@ describe("PinnedTokenNote — binding a pinned assembly accepts its token", () =
         specsState.loaded = true;
         render(<PinnedTokenNote assembly={pinned()} slug="pinned" />);
         const note = screen.getByTestId("seller-assembly-pinned-token-pinned");
-        expect(note.textContent).toContain("By binding this assembly you accept MOCK (" + TOKEN + ")");
+        expect(note.textContent).toContain("By binding this process design you accept MOCK (" + TOKEN + ")");
         expect(note.textContent).toContain("every payment and bond under it");
     });
 

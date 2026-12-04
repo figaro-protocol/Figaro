@@ -44,7 +44,7 @@ function CompositionAgreements({ composition }: { composition: { processDesignHa
             <p className="text-xs font-semibold text-ink-body">Composition</p>
             <p className="text-xs text-ink-muted leading-relaxed">
                 The root is the process design key in the list of keys: the merkle root over the agreements, each
-                binding one registered agreement by its agreement registry key, and the assembly terms.
+                binding one registered agreement by its agreement registry key, and the process design terms.
             </p>
             <p className="font-mono text-[10px] text-ink-body break-all" data-testid="assembly-composition-root" title={composition.processDesignHash}>
                 {composition.processDesignHash}
@@ -106,10 +106,10 @@ export function AssemblyTermsPanel({
         <>
         {entries}
         <section data-testid="assembly-terms-panel" className="border border-default rounded bg-paper p-3 space-y-2">
-            <p className="text-xs font-semibold text-ink-body">Assembly terms</p>
+            <p className="text-xs font-semibold text-ink-body">Process design terms</p>
             <p className="text-xs text-ink-muted leading-relaxed">
                 Terms of the whole composition — composed once here, carried in the
-                assembly&rsquo;s identity, and folded into <strong>every</strong> agreement at
+                process design&rsquo;s identity, and folded into <strong>every</strong> agreement at
                 checkout so every party signs them.
             </p>
             {assemblyClauses.map(({ clauseKey }) => {

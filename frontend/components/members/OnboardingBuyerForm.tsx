@@ -81,9 +81,9 @@ export function OnboardingBuyerForm({
         <form onSubmit={handleNext} className="space-y-8">
             <Card className="p-6 space-y-3 text-sm text-ink-body">
                 <p>
-                    Subscribe the assemblies you buy through. Every trade
+                    Subscribe the process designs you buy through. Every trade
                     co-produces data, and the data from your side of a
-                    purchase are yours — subscribing an assembly surfaces its
+                    purchase are yours — subscribing a process design surfaces its
                     data below, where you choose what you offer
                     for sale, to whom, and from when. This step is optional: a
                     member who only sells simply leaves it empty.
@@ -122,7 +122,7 @@ export function OnboardingBuyerForm({
                         agreement both parties sign.
                     </p>
                     <p>
-                        To make those items orderable, bind a data-sale assembly on
+                        To make those items orderable, bind a data-sale process design on
                         the{" "}
                         <Link href="/members/processes" className="text-ink-heading font-medium hover:underline">
                             Sell through

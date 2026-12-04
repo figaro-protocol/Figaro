@@ -8,7 +8,7 @@
  * autosave, drawer, toolbar) is identical.
  *
  * Toolbar surface (left → right):
- *   ← Assemblies | Agent assist | saved hint | Save | Review | Reset
+ *   ← Process designs | Agent assist | saved hint | Save | Review | Reset
  *
  * Buttons are weighted by the action we want to incentivize:
  *   - Publish:  filled primary    — irreversible, places the stake
@@ -532,7 +532,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         if (nonTrivial) {
             const ok = typeof window === "undefined"
                 ? true
-                : window.confirm("Replace the current canvas with the imported assembly? The current state stays autosaved until then.");
+                : window.confirm("Replace the current canvas with the imported process design? The current state stays autosaved until then.");
             if (!ok) return false;
         }
         // The imported assembly is an unnamed design: its work autosaves as
@@ -666,7 +666,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const canSaveDraft = orders.length > 0;
     const publishBlockedReason = orders.length === 0
         ? "Add at least one order to the canvas."
-        : name.trim() === "" ? "Name your assembly."
+        : name.trim() === "" ? "Name your process design."
         : summary.trim() === "" ? "Add a short description."
         : description.trim() === "" ? "Add a full description."
         : null;
@@ -718,13 +718,13 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             href="/processes/designer"
                             className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
                         >
-                            ← Back to assemblies
+                            ← Back to process designs
                         </Link>
                         <Link
                             href="/processes/designer/new?fresh=1"
                             className="text-xs px-3 py-1.5 rounded border border-ink-primary bg-ink-primary text-paper hover:bg-ink-body font-semibold"
                         >
-                            Start a blank assembly
+                            Start a blank process design
                         </Link>
                     </div>
                 </div>
@@ -742,7 +742,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     href="/processes/designer"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong shrink-0"
                 >
-                    ← Assemblies
+                    ← Process designs
                 </Link>
                 <CompositionAssist
                     getSnapshot={() => {
@@ -782,7 +782,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     disabled={!canPublish}
                     data-testid="designer-review"
                     className="font-semibold shrink-0"
-                    title={publishBlockedReason ?? "Review the assembly, then publish from the review page (where the stake is paid and the slug is anchored on-chain)."}
+                    title={publishBlockedReason ?? "Review the process design, then publish from the review page (where the stake is paid and the slug is anchored on-chain)."}
                 >
                     Review
                 </Button>
@@ -812,16 +812,16 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                         stands apart from the amber ink-heading field labels.
                         No background; the emphasis is color + size + weight. */}
                     <p className="mb-4 text-sm font-medium text-ink-primary leading-relaxed">
-                        Compose an assembly — a group of bonded orders representing one scenario.
+                        Compose a process design — a group of bonded orders representing one scenario.
                         Each order is a buyer↔seller relationship; draw the orders and their
-                        connections, then click one to compose its terms. Keep each assembly
-                        specific — offer variety with more assemblies, not more options.
+                        connections, then click one to compose its terms. Keep each process design
+                        specific — offer variety with more process designs, not more options.
                     </p>
                     <PublishTargetNotice className="mb-4" />
                     <div data-testid="designer-editorial" className="space-y-2">
                     <label className="block">
                         <div className="flex items-baseline justify-between">
-                            <span className="text-xs font-semibold text-ink-heading">Assembly Name</span>
+                            <span className="text-xs font-semibold text-ink-heading">Process design name</span>
                             <span className="text-[10px] text-ink-muted tabular-nums">{name.length}/{NAME_MAX}</span>
                         </div>
                         <Input
@@ -829,8 +829,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             maxLength={NAME_MAX}
-                            placeholder="A short, memorable name for this assembly"
-                            aria-label="Assembly name"
+                            placeholder="A short, memorable name for this process design"
+                            aria-label="Process design name"
                             data-testid="designer-name-input"
                             className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
                         />
@@ -845,8 +845,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             value={summary}
                             onChange={(e) => setSummary(e.target.value)}
                             maxLength={SUMMARY_MAX}
-                            placeholder="One line on what this assembly is for"
-                            aria-label="Assembly summary"
+                            placeholder="One line on what this process design is for"
+                            aria-label="Process design summary"
                             data-testid="designer-summary-input"
                             className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
                         />
@@ -861,7 +861,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             onChange={(e) => setDescription(e.target.value)}
                             maxLength={DESCRIPTION_MAX}
                             placeholder="What the buyer receives, and how the parties coordinate"
-                            aria-label="Assembly description"
+                            aria-label="Process design description"
                             rows={3}
                             data-testid="designer-description-input"
                             className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading resize-y"

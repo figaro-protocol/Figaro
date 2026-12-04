@@ -101,7 +101,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
                 <h1 className="text-3xl font-bold text-ink-primary">No member page for {truncateHex(sellerAddressLower, { head: 10, tail: 0 })}</h1>
                 <p className="text-sm text-ink-body">
                     This wallet holds no live registration in <code className="text-xs">MembersRegistry</code> on the network
-                    you&apos;re connected to, or its profile binds no published assembly, or it has pinned no catalog. If this is your wallet, you can complete the registration through the onboarding flow.
+                    you&apos;re connected to, or its profile binds no published process design, or it has pinned no catalog. If this is your wallet, you can complete the registration through the onboarding flow.
                 </p>
                 <div className="flex items-center gap-3 pt-2">
                     <Link href="/members" className="inline-block text-sm px-3 py-1.5 rounded border border-ink-primary bg-ink-primary text-paper hover:bg-ink-body">

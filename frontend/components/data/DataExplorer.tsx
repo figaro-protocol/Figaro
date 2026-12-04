@@ -193,10 +193,10 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             </p>
             {corpus.market.unattributedProcessCount > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-unattributed">
-                    A process is attributed to an assembly when the usage counter recorded
-                    a use of that assembly for it, or when a party to one of its orders
+                    A process is attributed to a process design when the usage counter recorded
+                    a use of that process design for it, or when a party to one of its orders
                     attested the provenance its agreement carries &mdash; that attestation is
-                    public, and its fingerprint names the assembly. Where neither is
+                    public, and its fingerprint names the process design. Where neither is
                     recoverable here, the process is counted and left unattributed: the
                     resolution skeleton is public, the body that says <em>which</em> composition
                     produced it stays party-private until someone discloses or sells it.
@@ -206,7 +206,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-contested">
                     {corpus.contestedProcesses.size} of the unattributed process
                     {corpus.contestedProcesses.size === 1 ? " is" : "es are"} contested: attestations
-                    name two assemblies for it, and the counter names none, so no assembly is shown
+                    name two process designs for it, and the counter names none, so no process design is shown
                     for it.
                 </p>
             ) : null}
@@ -521,7 +521,7 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                                         {r.settledOrderCount} resolved order{r.settledOrderCount === 1 ? "" : "s"} ·{" "}
                                         <Amount value={r.settledVolume} token={r.token} corpus={corpus} /> transferred at
                                         resolution
-                                        {r.pinned ? " · pinned by a designer as an assembly's denomination" : ""}
+                                        {r.pinned ? " · pinned by a designer as a process design's denomination" : ""}
                                     </span>
                                     {/* The figures fold OrderCommitted and OrderResolved, the
                                         resolution edges `projectValueFlow` marks protocol-enforced. */}

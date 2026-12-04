@@ -5,9 +5,9 @@ import { withOg } from "@/lib/shared/pageMetadata";
 // param read client-side), so its metadata rides on this pass-through layout:
 // the one static-export-compatible home for a client page's own og card.
 export const metadata: Metadata = withOg({
-    title: "Assembly — Figaro",
+    title: "Process design — Figaro",
     description:
-        "Read-only inspection of an assembly — a local draft or one published on-chain.",
+        "Read-only inspection of a process design — a local draft or one published on-chain.",
 });
 
 export default function ViewAssemblyLayout({ children }: { children: React.ReactNode }) {

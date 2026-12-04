@@ -56,7 +56,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
     // that still needs them. A profile without assembly bindings cannot be
     // ordered from — the register is refused, not just the step navigation
     // (deep links and stale drafts land here too).
-    if ((state.assemblies ?? []).length === 0) return { error: `${onboardingStepLabel("assemblies")} is incomplete: bind at least one published assembly — a member profile without one cannot be ordered from.` };
+    if ((state.assemblies ?? []).length === 0) return { error: `${onboardingStepLabel("assemblies")} is incomplete: bind at least one published process design — a member profile without one cannot be ordered from.` };
 
     const profileMetadata: Omit<MemberProfileMetadata, "catalogURI"> = {
         subjectAddress: wallet,
@@ -351,12 +351,12 @@ export function OnboardingReview() {
             {/* Assemblies */}
             <Card className="p-6 space-y-3">
                 <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Assemblies ({bindings.length})</h2>
+                    <h2 className="text-heading-h2 text-ink-heading">Process designs ({bindings.length})</h2>
                     <Link
                         href="/members/processes"
                         className="text-xs text-ink-muted hover:text-ink-heading underline"
                     >
-                        Edit assemblies →
+                        Edit process designs →
                     </Link>
                 </div>
                 {bindings.length > 0 ? (
@@ -366,7 +366,7 @@ export function OnboardingReview() {
                         ))}
                     </ul>
                 ) : (
-                    <p className="text-sm text-ink-muted">Unbound — the member stays registered but won&apos;t surface to assembly-scoped discovery.</p>
+                    <p className="text-sm text-ink-muted">Unbound — the member stays registered but won&apos;t surface to process-design-scoped discovery.</p>
                 )}
             </Card>
 

@@ -33,7 +33,7 @@ import { OneAddressList, RegistryListState, type ListedAddress } from "@/compone
 
 export function PublishedList() {
     return (
-        <OneAddressList testId="published" what="published assemblies" publicHref="/registries?family=assemblies">
+        <OneAddressList testId="published" what="published process designs" publicHref="/registries?family=assemblies">
             {(listed) => <PublishedOf {...listed} />}
         </OneAddressList>
     );
@@ -57,7 +57,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                 const outcome = forkPublishedAssembly(choice.slug, choice.hydratedAssembly);
                 router.push(`/processes/designer/edit?slug=${encodeURIComponent(outcome.finalSlug)}`);
             } catch (err) {
-                const message = extractErrorMessage(err, "Loading the published assemblies failed.");
+                const message = extractErrorMessage(err, "Loading the published process designs failed.");
                 window.alert(`Fork failed: ${message}`);
             } finally {
                 setForking(null);
@@ -70,10 +70,10 @@ function PublishedOf({ subject, signer }: ListedAddress) {
         <RegistryListState
             read={read}
             testId="published"
-            loading="Loading registered assemblies…"
+            loading="Loading registered process designs…"
             empty={signer
-                ? "You haven't published any assemblies yet. Publish a draft from the designer to see it here."
-                : "This address has published no assemblies."}
+                ? "You haven't published any process designs yet. Publish a draft from the designer to see it here."
+                : "This address has published no process designs."}
         >
             {(data) => (
         <ul className="space-y-3" data-testid="published-list">

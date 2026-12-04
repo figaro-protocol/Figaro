@@ -13,7 +13,7 @@ import { ViewAssemblyClient } from "./ViewAssemblyClient";
  */
 export default function Page() {
     return (
-        <QueryParamPage param="slug" validate={slugParam} shows="one assembly, read only">
+        <QueryParamPage param="slug" validate={slugParam} shows="one process design, read only">
             {(slug) => <ViewAssemblyClient slug={slug} />}
         </QueryParamPage>
     );

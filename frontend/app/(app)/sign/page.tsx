@@ -456,7 +456,7 @@ function SignPageContent() {
                         <div className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg" data-testid="sign-agreement-invalid">
                             {agreementCheck.unreadDesign !== null && (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-unread">
-                                    The design this agreement names, assembly {agreementCheck.unreadDesign}, was not read, so its designer values cannot be checked — do not proceed.
+                                    The process design this agreement names, {agreementCheck.unreadDesign}, was not read, so its designer values cannot be checked — do not proceed.
                                 </p>
                             )}
                             {agreementCheck.issues.length > 0 && (

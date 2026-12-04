@@ -296,7 +296,7 @@ function ClauseRows({ rows, state, onFacet }: { rows: Array<ExplorerRow & RowTex
                                     {r.description ? <>{r.description} </> : null}
                                     <span className="block mt-1 text-xs text-ink-muted">
                                         <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline mr-2" onClick={() => onFacet({ family: "assemblies", clause: r.id })}>
-                                            assemblies composing it
+                                            process designs composing it
                                         </Button>
                                         <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
                                             registered by {truncateHex(r.registeredBy)}
@@ -413,7 +413,7 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                         {m?.profile?.description ? <p className="text-sm text-ink-body">{m.profile.description}</p> : null}
                         <p className="text-xs text-ink-muted">
                             {m?.profile?.specialty ? <>{m.profile.specialty} · </> : null}
-                            {offers ? "offers assemblies — orderable on /discover" : "registered; not offering assemblies"}
+                            {offers ? "offers process designs — orderable on /discover" : "registered; not offering process designs"}
                             {r.stakeWithdrawn ? " · stake withdrawn" : ""}
                         </p>
                     </li>

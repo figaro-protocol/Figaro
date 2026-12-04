@@ -59,7 +59,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
             testId="agreements-reclaim"
             loading="Loading the registered agreements…"
             empty={signer
-                ? "You haven't registered any agreements yet. Register one from an order's drawer on the composition canvas, or publish an assembly, which registers each of its agreements first."
+                ? "You haven't registered any agreements yet. Register one from an order's drawer on the composition canvas, or publish a process design, which registers each of its agreements first."
                 : "This address has registered no agreements."}
         >
             {(rows) => (

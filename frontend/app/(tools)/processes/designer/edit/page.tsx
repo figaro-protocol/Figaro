@@ -18,7 +18,7 @@ import { EditAssemblyClient } from "./EditAssemblyClient";
  */
 export default function Page() {
     return (
-        <QueryParamPage param="slug" validate={slugParam} shows="one assembly on the design canvas">
+        <QueryParamPage param="slug" validate={slugParam} shows="one process design on the design canvas">
             {(slug) => <EditAssemblyClient slug={slug} />}
         </QueryParamPage>
     );

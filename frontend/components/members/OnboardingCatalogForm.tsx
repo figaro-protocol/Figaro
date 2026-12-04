@@ -644,7 +644,7 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
             </div>
 
             {/* Catalog-filled clause values — one spec-driven group per
-                clause the member's bound assemblies compose, rendered from the
+                clause the member's bound process designs compose, rendered from the
                 registry, never hardcoded. Only each clause's OWN catalog
                 fills appear; its checkout- and profile-filled fields belong
                 to other surfaces. Optional throughout: an item that has no
@@ -652,7 +652,7 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
             {catalogClauses.length > 0 && (
                 <div className="space-y-4 border-t border-default pt-3" data-testid={`${idPrefix}-clauses`}>
                     <p className="text-xs text-ink-muted">
-                        Item properties the assemblies you bound ask for (all optional)
+                        Item properties the process designs you bound ask for (all optional)
                     </p>
                     {catalogClauses.map(({ clauseKey }) => {
                         const spec = getClauseSpec(clauseKey);

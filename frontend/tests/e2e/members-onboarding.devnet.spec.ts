@@ -167,7 +167,7 @@ async function onboardViaWizard(
     await page.getByRole("button", { name: /^Next/ }).click();
     // Scoped filter — the step indicator is its own live-region alert.
     await expect(
-        page.getByRole("alert").filter({ hasText: /bind at least one published assembly/i }),
+        page.getByRole("alert").filter({ hasText: /bind at least one published process design/i }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/members\/processes/);
     // Then bind the single-order seed assembly, by slug from shape discovery.

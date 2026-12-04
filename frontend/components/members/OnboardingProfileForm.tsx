@@ -459,7 +459,7 @@ export function OnboardingProfileForm({
                 </FormField>
                 {/* Profile-sourced clause values (dimweight's divisor, a declared
                     credential id) are filled on the Sell through step, scoped to the
-                    clauses the bound assemblies compose; this form only carries the
+                    clauses the bound process designs compose; this form only carries the
                     draft's values through. */}
             </section>
 

@@ -109,7 +109,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
             // fails here, before any state is replaced.
             setImportError(extractErrorMessage(
                 cause,
-                "Could not hydrate the assembly — does it compose a clause not registered on this network?",
+                "Could not hydrate the process design — does it compose a clause not registered on this network?",
             ));
         }
     }, [importText, onImportAssembly]);
@@ -159,8 +159,8 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                         <code className="text-xs">figaro-assembly-designer</code> is a public ecosystem
                         agent — a prompt you run in your own agent runtime, acting for your own wallet
                         (<Link href="/agents" className="underline">how agents participate</Link>).
-                        Hand it the assembly below as its starting point; it composes or forks and
-                        returns a assembly. Paste that back here to continue on the canvas — you
+                        Hand it the process design below as its starting point; it composes or forks and
+                        returns a process design. Paste that back here to continue on the canvas — you
                         review, edit, and publish. Invoked assistance is your delegate; composing
                         stays your act.
                     </p>
@@ -168,7 +168,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                     <div className="space-y-2">
                         <div className="flex items-baseline justify-between">
                             <h3 className="text-xs font-semibold text-ink-heading">
-                                Your draft — the assembly your agent starts from
+                                Your draft — the process design your agent starts from
                             </h3>
                             {draft.json && (
                                 <Button
@@ -188,7 +188,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                                 readOnly
                                 value={draft.json}
                                 rows={8}
-                                aria-label="Current draft as assembly JSON"
+                                aria-label="Current draft as process design JSON"
                                 data-testid="designer-assist-assembly"
                                 className="text-[11px] font-mono px-2 py-1.5 rounded bg-subtle text-ink-body resize-y"
                             />
@@ -201,14 +201,14 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
 
                     <div className="space-y-2">
                         <h3 className="text-xs font-semibold text-ink-heading">
-                            Import your agent&apos;s assembly
+                            Import your agent&apos;s process design
                         </h3>
                         <Textarea
                             value={importText}
                             onChange={(e) => { setImportText(e.target.value); setImportError(null); }}
                             rows={8}
                             placeholder='Paste the composition your agent returned — {"assembly": {...}, "agreements": {...}}'
-                            aria-label="Assembly JSON to import"
+                            aria-label="Process design JSON to import"
                             data-testid="designer-assist-import-input"
                             className="text-[11px] font-mono px-2 py-1.5 rounded bg-paper text-ink-body resize-y"
                         />
