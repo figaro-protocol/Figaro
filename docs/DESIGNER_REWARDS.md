@@ -5,7 +5,8 @@ actually runs. This document owns the mechanism's reasoning: who earns, on what
 meter, on what schedule, and what deliberately does not exist.
 
 The contract surfaces — `UsageCounter`, `RpgfMinter`, their proof shapes and
-revert reasons — are `docs/CONTRACTS.md` § "Designer rewards". The stake's
+revert reasons — are `docs/CONTRACTS.md` § "`src/rewards/` — designer rewards:
+usage accounting, the florin, the minter". The stake's
 rationale and the honest Sybil bound are `docs/DATA_LAYER.md` § "What
 the stake does and does not do". The academic form is
 `/papers/substrate-broadening-rpgf`. The 600M's place in the supply is one row
@@ -26,10 +27,12 @@ same terms, from the same reserve, through the same call: there is no seniority
 between them, and no distinction between a designer who registered one process
 design and one who registered fifty.
 
-**A clause and a registered agreement earn nothing from the reserve.** Their
-registries list them under a stake, and the stake is each entry's listing
-price; no contract of the designer rewards reads either registry
-(`src/rewards/UsageCounter.sol`, `src/rewards/RpgfMinter.sol`). The reason is
+**A clause and a registered agreement earn nothing from the reserve.** The list
+of keys holds them under a stake, and the stake is each entry's listing price.
+The designer rewards read the list of keys under the process design kind only,
+so to them a clause or an agreement is an unlisted key
+(`UsageCounter._refusal`, `src/rewards/UsageCounter.sol:496`;
+`RpgfMinter._isDesigner`, `src/rewards/RpgfMinter.sol:322`). The reason is
 what one count is: a buyer buys one process, a process is one run of one
 process design, and each of its sellers is one count of that design. A count
 per clause or per agreement would turn one fabricated process into many counts, and the cheapest way to earn would be one more
@@ -203,7 +206,7 @@ own currency:
   claimant in the list of keys under the process design kind, its stake not withdrawn.
 
 The process design's stake is reclaimable in one call,
-`withdrawDeposit(processDesignHash)`, by the wallet that registered it, with
+`withdrawDeposit(PROCESS_DESIGN_KIND, processDesignHash)`, by the wallet that registered it, with
 no wait. Withdrawing ends the process design's earning and gives up each
 closed period still unclaimed: the claim refuses a process design
 whose stake is withdrawn, its share stays allocated, and nobody mints it.
@@ -280,10 +283,14 @@ The meter is the agreement format's reserved provenance leaf, the link from an
 order to the registered agreement and the process design it instantiated
 (`CLAUSES.md` § "Every clause is a merkle leaf"). It is no registration: its
 key, `keccak256("figaro-agreement-provenance")`, is a constant of the format,
-distinct from every clause key under keccak256's second-preimage resistance,
-and the list of keys' agreement entries refuses it as a registration, as it refuses the format's
-other constant, the process design's terms leaf key,
-`keccak256("figaro-assembly-terms")`. The line they draw is **terms versus
+distinct from every clause key under keccak256's second-preimage resistance.
+The format's other constant is the process design's terms leaf key,
+`keccak256("figaro-assembly-terms")`. The list of keys refuses neither as a
+registration: it takes any key under any kind, since a registry lists and never
+admits. The SDK refuses both as a reserved format key, where a process design
+names an agreement and where an agreement composes a clause
+(`assertNotReservedKey`, `sdk/src/assembly.ts:307`, called at `:58` and
+`:318`). The line they draw is **terms versus
 meter**.
 
 A clause is a contract *term* the parties agree to, and a designer composes it

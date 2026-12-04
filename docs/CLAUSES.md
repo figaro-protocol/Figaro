@@ -181,7 +181,7 @@ under the agreement format's own leaf convention (`agreementHashOf(doc)` in the
 SDK; a one-clause agreement's hash is its leaf), so a clause's membership in a
 registered agreement is a merkle proof (`buildRegisteredClauseInclusionProof`); the
 editorial fields are excluded from it. The designer pins the document and registers the key with
-the list of keys' `register(agreementHash, contentURI)` under a stake.
+the list of keys' `register(kind, key, contentURI)`, under the agreement kind with the `agreementHash` as the key, under a stake.
 The design-time `agreementHash` is never the runtime `checkoutHash`: the first
 names the value-free composition, the second is the merkle root of one filled
 order.
@@ -234,7 +234,11 @@ constants of the format, never a clause key and never an `agreementHash` a
 reader resolves. No registry refuses them: the list of keys
 (`src/registries/KeyRegistry.sol`) reserves no key but zero under any kind, and no contract credits a key, so a registration
 under either is a listing no reader hydrates. The SDK refuses a clause entry
-under either key (`agreementLeaves`, `sdk/src/agreement.ts`).
+under the provenance key or the topology leaf's domain
+(`agreementLeaves`, `sdk/src/agreement.ts:720-722`), and refuses both reserved
+keys as an `agreementHash` in a process design or a composed clause key
+(`assertNotReservedKey`, `sdk/src/assembly.ts:307`, called at `:58` and
+`:318`).
 
 **An agreement carries the clauses its designer composed, and no other.**
 No clause is written into an agreement by the tooling: `composeOrderAgreement`
@@ -507,7 +511,7 @@ events, never stored.
 
 Two touch points, and neither validates content.
 
-**Registration.** The list of keys' `register(clauseKey, contentURI)` —
+**Registration.** The list of keys' `register(kind, key, contentURI)`, under the clause kind with the clause key as the key —
 permissionless, first-write-wins on the key, immutable, under a stake. The
 key is `keccak256` of the canonical bytes of the spec without its top-level
 `block`: `computeClauseKey(spec)`, which hashes `clauseKeyPreimage(spec)`
@@ -539,7 +543,7 @@ and integrity in one word: no group field (grouping is `block.design.article`
 in the spec, off-chain), no reward tag (a clause earns nothing from the designers'
 reserve, which rewards process designs uniformly on real use), no validator (a registered clause is immediately attestable). Stake,
 withdrawal, and the registry's other semantics are in `CONTRACTS.md`
-§ Registries.
+§ "`src/registries/` — the two registries".
 
 **The canonical form, exactly.** `canonicalize` is ECMAScript's
 `JSON.stringify` with no whitespace, applied after each object's keys are
@@ -986,7 +990,10 @@ or a bundled copy of a registry is drift.
 
 **Every attribute is expressed — zero, empty, or `null`, never absent.** The
 specs in `clauses/` all comply, enforced by the conformance suite in
-`sdk/tests/clauses/`; consumers still treat an absent attribute as its empty
+`sdk/tests/clauses/` (`schema-conformance.test.ts`, the top-level attributes
+and each part of `block`). One attribute is the exception: `emptyAnchor` is
+present only as `true` (`sdk/src/clauses/clause-spec.schema.json:28-31`), so a
+clause that commits content leaves it out, as 24 of the 26 specs do; consumers still treat an absent attribute as its empty
 value, so a sparser third-party spec surfaces fine.
 
 **`block.design.article` is the one grouping word** — the contract-document
@@ -1045,7 +1052,7 @@ designer fills and which the parties fill, and what it composes with; the
 public inventory at `/clauses` and the designer's drawer render from the live
 registry and the same specs. Do not restate a description here.
 
-Two structural notes that no single spec can carry:
+Three structural notes that no single spec can carry:
 
 - The order of the sellers in a process is the agreement format's topology
   leaf (§ "Every clause is a merkle leaf"), never a clause. It is committed at
@@ -1158,7 +1165,7 @@ needs no step: the proof program reads no clause.
    `sdk/tests/clauses/` reads the new spec from `clauses/` as a fixture. The
    validator and the encoder are generic and need no per-clause case.
 3. Register: `frontend/scripts/populate-clauses.mjs` pins the spec to IPFS and
-   calls the list of keys' `register(clauseKey, contentURI)` under the stake, the key
+   calls the list of keys' `register(kind, key, contentURI)` under the clause kind and the stake, the key
    being `computeClauseKey(spec)`, the hash of the canonical spec without its
    `block`. The Solidity deploy scripts deploy the registry and register no
    clauses. No validator step exists, and no interface step: the drawer, the

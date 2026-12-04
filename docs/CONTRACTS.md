@@ -3,7 +3,7 @@
 Every contract in `src/`. Solidity 0.8.26, Foundry. The directory is the layer
 map, one directory per layer — **Core** `src/core/{kernel,attestation,verifier}/`
 (FigaroCore and its commitment types, the attestation coordinator, the batch verifier);
-**registries** `src/registries/` (the clause, agreement, assembly and members registries);
+**registries** `src/registries/` (two contracts side by side: the list of keys, `KeyRegistry`, which holds clauses, agreements and process designs, and `MembersRegistry`);
 **designer rewards** `src/rewards/` (the usage counter, the minter and the florin);
 **composability** `src/composability/` (the swap coordinator) — plus `src/mocks/` and `src/echidna/`. The test tree and the sections
 below mirror it; if they diverge, the filesystem is right.
@@ -64,7 +64,7 @@ a process when its buyer calls it.
 - Two state-changing entry points: `commit(Commitment c, bytes buyerSig,
   bytes sellerSig)` and `resolveProcess(bytes32 processId, Commitment[]
   commitments)`.
-- Two mappings: `processes` (`ProcessState{rootBuyer, currency,
+- Two mappings: `processes` (`ProcessState{rootBuyer, token,
   runningTotal, activeOrderCount}`) and `orderStatus` (`uint8`: 0 unknown,
   1 committed, 2 resolved).
 - `commit` verifies both EIP-712 signatures over `c`, then pulls `2 × payment`
@@ -161,8 +161,11 @@ The proof-based path that resolves batches of processes beside the direct
   itself with the clock, usage period and provenance leaf its replay needs
   (`BatchOperations`, so the state behind any root is rebuilt from this
   contract's logs, however the call reached it), hands the batch's uses to
-  `UsageCounter.applyBatchAccrual` (a whole-call revert there is caught and
-  logged as `BatchAccrualSkipped`, so the reward never unwinds the trade), and
+  `UsageCounter.applyBatchAccrual` (a refusal there is caught and logged as
+  `BatchAccrualSkipped`, so the reward never unwinds the trade; a call starved
+  of gas, left with less than a thirty-second of the gas it was given, reverts
+  the whole batch with `AccrualStarvedOfGas`, which is sent again:
+  `_applyAccrual`, `src/core/verifier/FigaroBatchVerifier.sol:509-518`), and
   advances the state root.
 - Immutable `verifier` / `verifierHash` / `programVKey` / `usageCounter`; no admin, no upgrade path — a program change is a fresh
   deploy. Not a florin minter. The constructor binds one routed SP1 verifier
@@ -548,7 +551,7 @@ round and no crowd mechanism.
 
 ## The members registry (`src/registries/`) and the swap coordinator (`src/composability/`)
 
-`MembersRegistry` is the fourth of the four parallel registries (§ Registries).
+`MembersRegistry` stands beside the list of keys, and neither reads the other (§ "`src/registries/` — the two registries").
 `WitnessSwapAndCommitCoordinator` has the coordinator shape (§ Coordinators).
 
 **`src/registries/MembersRegistry.sol`** — Permissionless member

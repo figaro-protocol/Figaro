@@ -189,8 +189,8 @@ every composition.
   Arrows point one way, off-chain: assemblies use agreements; agreements use
   clauses; neither knows what uses it. An assembly's `processDesignHash` is a merkle root
   over its agreements' `agreementHash`s, so membership is proved against the root, never
-  looked up in another registry. (This is the
-  open-world restatement of the Separation of Concerns — Registry Families discipline.)
+  looked up in another registry. (`src/registries/KeyRegistry.sol:10-20` states
+  the rule in the code: the list reads no other contract, holds no list of kinds and gives no kind a rule of its own.)
 
 ### Where a composed contract may stand — the four placements
 

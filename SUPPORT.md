@@ -21,5 +21,5 @@ look and how to ask.
 
 ## What this is not
 
-There is no paid support, no SLA, and no guaranteed response time. Figaro is
-pre-deployment; questions are answered on a best-effort basis.
+There is no paid support, no SLA, and no guaranteed response time. Questions
+are answered on a best-effort basis.

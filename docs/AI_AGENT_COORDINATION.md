@@ -1,8 +1,8 @@
 # AI Agent Coordination via Public Graphs
 
 This document describes how autonomous agents — human or AI — coordinate
-through the public graph data emitted by Figaro institutions. It is the
-operational corollary of the "Post-Firm Economy" thesis in THEORY.md.
+through the public graph data emitted by Figaro institutions. The whole it
+serves is the cryptoeconomic-system paper's, `/papers/figaro-as-a-cryptoeconomic-system`.
 
 ---
 
@@ -25,7 +25,7 @@ Pre-defined agents are **maintainer-facing by default** — they act on this rep
 
 - **Public ecosystem agents** (this document's subject; any user, acting for their own wallet, never the repo) are prompt definitions in `ecosystem-agents/`, one per capacity:
   - **`figaro-operator`** — *operate* a wallet: sign every transaction on the owner's behalf (accept, resolve, originate, attest) using `@figaro-protocol/sdk/agent`, guided by the owner's policy (HITL by default; refuse-all until a rule is set). Role is read from process state, so the same operator is buyer in one process and seller in another.
-  - **`figaro-clause-author` / `figaro-assembly-designer`** — write or **fork** a clause/assembly and register it on the permissionless registries (an off-chain `ClauseSpec` / a `RegisteredAgreement` / a `ProcessDesign` → IPFS → the list of keys' clause entries/the list of keys' agreement entries/the list of keys' process design entries, under the **user's** key). The designer composes an assembly from registered agreements and registers a new one only when none fits. The clause, agreement or assembly belongs to the user, and designer rewards follow its use.
+  - **`figaro-clause-author` / `figaro-assembly-designer`** — write or **fork** a clause/assembly and register it on the permissionless registries (an off-chain `ClauseSpec` / a `RegisteredAgreement` / a `ProcessDesign` → IPFS → the list of keys, under the clause, agreement or process design kind, under the **user's** key). The designer composes a process design from registered agreements and registers a new one only when none fits. The clause, agreement or process design belongs to the user; only a process design earns designer rewards, by its use, and a clause or an agreement earns nothing from the reserve.
   - **`figaro-analyst`** — *read and analyze* a market's public graphs with `@figaro-protocol/sdk/derive` (base graphs from the must-have clauses, overlays spec-derived per attestable clause family in use, composition graphs from discovered venues). It holds **no key and signs nothing**; substance it was not given it BUYS as an ordinary data-market buyer, through the operator; and it sells **analyses**, never the corpus. Reference runnable: `ecosystem-agents/runtime/figaro-analyst.mjs` — a service, not a script: six HTTP routes (`GET /status`, `GET /graphs`, three `GET /queries/*`, and a key-gated `POST /prompt`), CORS answered so browsers read it directly, with opt-in cross-checking against extra RPC endpoints via `FIGARO_ANALYST_CROSSCHECK_RPC_URLS`.
 - **Maintainer-facing repo agents** (the subagents that build THIS repo, acting only for the maintainer): their definitions are NOT in the public tree — the build side of the seam is private, and `ecosystem-agents/` is the whole public set. They touch the repo, which is their job; nothing in this document applies to them.
 
@@ -91,8 +91,10 @@ never silently declines — on a tampered one:
   required term is refused too. In the SDK this is `validateOffer`'s fourth parameter, a
   `SpecSource` built from the live list of keys under the clause kind → IPFS specs; **a spec violation or a
   pin contradiction is treated as TAMPER — it throws, exactly like a forged signature.**
-  Without a `SpecSource` this half is skipped, and the offer is counter-signed with no
-  content check whatsoever: the check is only as present as the specs the checker loaded.
+  `validateOffer` called without a `SpecSource` skips this half: the check is only as
+  present as the specs the checker loaded. `counterSignOffer` takes the `SpecSource` as a
+  required argument and throws without one (`requireSpecs`, `sdk/src/agent/originate.ts:504`,
+  reached through `gateSellerLeg` at `:467`), so no offer is counter-signed unchecked.
 
 A clean offer a *decision floor* rejects returns "declined" (no signature); only a
 malformed, forged, or term-contradicting one throws. This gate is the whole reason the
@@ -218,10 +220,11 @@ publishes that comparison nor endorses it.
 
 **Provenance rides committed leaves.** The agreement format's reserved
 provenance leaf carries the `agreementHash` and the `processDesignHash` that name
-which registered agreement and which registered assembly an order instantiated —
-the same values the once-per-process agreement and assembly credits are claimed
-from, each counting only while its own registry holds a live binding, the
-assembly credit with the agreement's membership proof under the root — and the topology
+which registered agreement and which registered process design an order instantiated —
+the first order's leaf is what `UsageCounter` proves under `checkoutHash` to attribute
+the process to one process design, counted only while the list of keys holds that
+process design's entry live and seasoned; no agreement and no clause is credited, and no
+membership proof is made (`DESIGN_DECISIONS.md` § 47) — and the topology
 leaf's `follows` carries the edges the Core does not store. Both are merkle
 leaves under `checkoutHash`, so a provenance claim is verifiable by inclusion proof
 against the on-chain root instead of trusted from an index. That supports asking
@@ -259,8 +262,9 @@ reconstruction has no order in that range, which says nothing about blocks outsi
 
 ## Coordination signals — what the network actually emits
 
-THEORY.md calls these signals **economic pheromones**, and the metaphor is exact about
-one thing: nobody emits them for anybody else. There is **no signaling channel, no
+`DATA_LAYER.md` § "Why the public side is public" calls these signals **economic
+pheromones**, and the metaphor is exact about one thing: nobody emits them for anybody
+else. There is **no signaling channel, no
 broadcast, no ranking and no analytics feed** — every signal below is an ordinary event
 or view, written because some wallet did something for its own account. Any aggregate
 picture is the reader's own derivation, never a surface someone maintains.
@@ -274,10 +278,11 @@ What is emitted, and what each thing is evidence of:
   `services`. `MemberWithdrawalRequested` / `MemberWithdrawn` are the same signal run
   backwards. Evidence of: a counterparty holding a live, reclaimable stake — never a
   score, never a gate.
-- **New terms and new shapes of trade exist.** The list of keys' `Registered`,
-  the list of keys' `Registered` and the list of keys' `Registered` carry
-  the designer and a `contentURI`; the content resolves chain → IPFS, and a reader
-  verifies it against the key (an agreement by recomputing its `agreementHash`). Either registry's `DepositWithdrawn` de-surfaces the entry for new
+- **New terms and new shapes of trade exist.** The list of keys' one `Registered`
+  event, `Registered(kind, key, registeredBy, contentURI)`, carries the kind, the key,
+  the designer and a `contentURI` for a clause, an agreement or a process design alike;
+  the content resolves chain → IPFS, and a reader verifies it against the key (an
+  agreement by recomputing its `agreementHash`). The list of keys' `DepositWithdrawn` de-surfaces the entry for new
   compositions while every order already committed against it still resolves.
 - **Someone bonded.** `FigaroCore.OrderCommitted`, with `OrderSeller`
   beside it: a value at one link of a chain, in a named token, backed 2×. The TERMS behind
@@ -337,7 +342,8 @@ composes.
   returns the processes the wallet could START, one per discovered assembly. Origination is
   `originateProcess` / `originateChain` (the handshake above); resolution is
   `resolve-process` followed in the same breath by `recordProcessUsage`, without which the
-  process credits no clause designer and no assembly designer.
+  process credits no designer: only the process design's designer is credited, and no
+  clause or agreement designer ever is.
 - **Seller** — derived as an order naming my address as its seller; the same
   `proposeActions` call returns `attest-as-seller` for it. Work arrives through the
   handshake — `makeSellerOfferHandler` (the anti-tamper gate, the bound-assembly check,
@@ -354,14 +360,15 @@ composes.
   the root a counterparty recomputes before it signs; `assertAgreementSignable` is the gate
   every signature passes.
 - **Clause designer** — no process role at all:
-  The list of keys' `register(clauseKey, contentURI)` under the designer's own key,
+  The list of keys' `register(kind, key, contentURI)`, under the clause kind with the clause key as the key, under the designer's own key,
   over a spec pinned off-chain as its canonical bytes; the clause key is `keccak256` of
   the canonical bytes of the spec without its top-level `block` (`computeClauseKey(spec)`),
   and the spec's `clauseId` and `version` are its label. Permissionless, first-write-wins,
   deposit-backed; the capacity's prompt is `ecosystem-agents/figaro-clause-author.md`.
-- **Assembly designer** — the list of keys' `register(agreementHash, contentURI)`
-  for each agreement no registration already carries, then
-  the list of keys' `register(processDesignHash, contentURI)` over a published
+- **Assembly designer** — the list of keys' `register(kind, key, contentURI)`, under the
+  agreement kind with the `agreementHash` as the key, for each agreement no registration
+  already carries, then `register(kind, key, contentURI)` under the process design kind
+  with the `processDesignHash` as the key, over a published
   assembly whose agreements name registered agreements. Composition is the designer's act and happens only there,
   never mid-checkout and never mid-process (`OPEN_WORLD.md` §1, pattern 1); the prompt is
   `ecosystem-agents/figaro-assembly-designer.md`.
@@ -385,8 +392,8 @@ observing the network.
 Four components meet them, and the requirements are structural where those
 components reach: the key lives in the signer's process (F1–F3), fetched content
 arrives framed (F4), and the sandbox wrapper carries the write, secret and egress
-denials (F5, F6). `RELEASE_READINESS.md` § Pre-Mainnet names the runtime as the
-release gate on the whole ecosystem-agent tier.
+denials (F5, F6). `RELEASE_READINESS.md` § "Deployment verification, on every chain"
+names the runtime as the release gate on the whole ecosystem-agent tier.
 
 **1. The policy signer — a separate PROCESS that holds the key (F1, F2, F3).**
 `@figaro-protocol/sdk/signer`: a daemon the wallet's owner runs, loading the key into
@@ -432,8 +439,9 @@ sits anywhere a shell can read it.
 `ecosystem-agents/runtime/`: `dataChannel.mjs` (`makeEnvelope` / `renderEnvelope` /
 `frame`) renders a typed envelope with a per-render BOUNDARY NONCE, so content cannot
 close its own block and speak as instructions, and a fixed untrusted-data notice rides
-inside the frame. `figaro-fetch` has five modes — clause spec, assembly,
-member profile, raw CID, attestation witness — the registry-addressed modes resolving
+inside the frame. `figaro-fetch` has six modes — clause spec, registered agreement,
+process design (`assembly`), member profile, raw CID, attestation witness
+(`ecosystem-agents/runtime/figaro-fetch.mjs:68-140`) — the registry-addressed modes resolving
 through the live registries and the rest by content address, each emitted as ONE
 framed block. A forged closing delimiter cannot escape the frame. F4 is structural at
 the fetch boundary when the host wires ALL network arrivals through `frame()`,

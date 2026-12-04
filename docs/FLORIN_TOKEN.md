@@ -173,11 +173,12 @@ supporters + DAO genesis allocation, then seals minting. `FOUNDER_ALLOC = 70M`,
 `SUPPORTERS_ALLOC = 30M`, `DAO_ALLOC = 300M`, `RPGF_ALLOC = 600M`.
 
 ```
-1. Deploy FlorinToken (deployer becomes the constructor deployer).
-2. Deploy UsageCounter (over FigaroCore, MembersRegistry and the list of keys' process design entries),
-   then RpgfMinter over it (florin + counter + MembersRegistry + the list of keys' process design entries,
-   the reserve of 600M and the divisor of 32). Periods, the release rule and
-   seasoning are DESIGNER_REWARDS.md's.
+1. Deploy UsageCounter (over FigaroCore, MembersRegistry and the list of keys' process design entries),
+   with FigaroBatchVerifier as an adjacent pair: each names the other (`_deployPair`).
+2. Deploy FlorinToken (deployer becomes the constructor deployer), then
+   RpgfMinter over it (florin + counter + MembersRegistry + the list of keys' process design entries,
+   the reserve of 600M and the divisor of 32) (`_deployFlorinAndMinter`).
+   Periods, the release rule and seasoning are DESIGNER_REWARDS.md's.
 3. fig.registerMinter(rpgfMinter, 600M) — MUST precede renounce (irreversible).
 4. Register the deployer as a one-shot genesis minter with cap 400M (= FOUNDER_ALLOC + SUPPORTERS_ALLOC + DAO_ALLOC).
 5. fig.mint(FOUNDER_WALLET, 70M)     — founder genesis mint.

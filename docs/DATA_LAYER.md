@@ -114,54 +114,56 @@ emits it (`docs/DESIGN_DECISIONS.md` § 29). The
 events `FigaroCore` and `FigaroBatchVerifier` share have the same fields and the
 same readers, since a reader folds the two paths by address. `sdk/tests/abiParity.test.ts`
 ("data: every field an event carries has a row") fails when a compiled event gains,
-loses, moves or retypes a field and this table does not move with it.
+loses, moves or retypes a field and this table does not move with it. It checks
+a reader cell's `file:line` pointer for its form only (`sdk/tests/abiParity.test.ts:478`):
+no test checks that the named line reads the field.
 
 | Emitted by | Event | # | Field | Type | Who reads it, and where | Grain |
 |---|---|---|---|---|---|---|
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 0 | `orderHash` | `bytes32 indexed` | Any reader of the public data joins an order's later events to it: resolution (`sdk/src/state.ts:196`), attestations (`sdk/src/derive/attestation.ts:41`) | A fingerprint: the order's EIP-712 digest |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 1 | `processId` | `bytes32 indexed` | Every co-seller and any reader groups a process's orders by it (`sdk/src/derive/graphs.ts:129`) | A fingerprint: the root order's digest |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 2 | `buyer` | `address indexed` | Any reader of the public data: the resolution graph (`sdk/src/derive/graphs.ts:117`) and the buyer-to-seller pairs (`sdk/src/derive/queries.ts:165`) | The wallet's address |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 3 | `seller` | `address` | The same readers (`sdk/src/derive/graphs.ts:118`, `sdk/src/derive/queries.ts:165`); a co-seller sees the other sellers of its process | The wallet's address |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 4 | `token` | `address` | A forum's evidence file names the token the chain moved (`frontend/lib/data/audit/contractExtract.ts:153`); the resolution graph's denomination (`sdk/src/derive/graphs.ts:131`) | The token's address |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`sdk/src/derive/queries.ts:166`) and the bonds locked (`sdk/src/derive/graphs.ts:114`) | The exact amount, in the token's smallest unit |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 6 | `runningTotal` | `uint256` | Any reader derives each seller's bond from it (`sdk/src/derive/graphs.ts:114`); a software agent of a party reads it to know a seller's bond (`sdk/src/agent/proposer.ts:145`) | The exact amount |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`frontend/lib/data/audit/hashAppendix.ts:87`) and looks the agreement up by it (`frontend/lib/data/audit/auditBundlePdf.ts:111`) | A fingerprint: the agreement's merkle root |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 8 | `salt` | `uint256` | Whoever rebuilds the signed commitment from events alone: the buyer's resolution (`sdk/src/commitments.ts:279`, called by `sdk/src/agent/proposer.ts:168`) and a forum's evidence file (`frontend/lib/data/audit/contractExtract.ts:156`) | A random 256-bit number (`sdk/src/commitments.ts:308`), no party's data |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 9 | `commitDeadline` | `uint256` | The same readers (`sdk/src/commitments.ts:280`, `frontend/lib/data/audit/contractExtract.ts:157`) | A time in seconds |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 1 | `processId` | `bytes32 indexed` | Every co-seller and any reader groups a process's orders by it (`sdk/src/derive/graphs.ts:139`) | A fingerprint: the root order's digest |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 2 | `buyer` | `address indexed` | Any reader of the public data: the resolution graph (`sdk/src/derive/graphs.ts:126`) and the buyer-to-seller pairs (`sdk/src/derive/queries.ts:172`) | The wallet's address |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 3 | `seller` | `address` | The same readers (`sdk/src/derive/graphs.ts:127`, `sdk/src/derive/queries.ts:172`); a co-seller sees the other sellers of its process | The wallet's address |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 4 | `token` | `address` | A forum's evidence file names the token the chain moved (`frontend/lib/data/audit/contractExtract.ts:128`); the resolution graph's denomination (`sdk/src/derive/graphs.ts:140`) | The token's address |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`sdk/src/derive/queries.ts:173`) and the bonds locked (`sdk/src/derive/graphs.ts:123`) | The exact amount, in the token's smallest unit |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 6 | `runningTotal` | `uint256` | Any reader derives each seller's bond from it (`sdk/src/derive/graphs.ts:123`); a software agent of a party reads it to know a seller's bond (`sdk/src/agent/proposer.ts:145`) | The exact amount |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`frontend/lib/data/audit/hashAppendix.ts:90`) and looks the agreement up by it (`frontend/lib/data/audit/auditBundlePdf.ts:138`) | A fingerprint: the agreement's merkle root |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 8 | `salt` | `uint256` | Whoever rebuilds the signed commitment from events alone: the buyer's resolution (`sdk/src/commitments.ts:279`, called by `sdk/src/agent/proposer.ts:168`) and a forum's evidence file (`frontend/lib/data/audit/contractExtract.ts:131`) | A random 256-bit number (`sdk/src/commitments.ts:308`), no party's data |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 9 | `commitDeadline` | `uint256` | The same readers (`sdk/src/commitments.ts:280`, `frontend/lib/data/audit/contractExtract.ts:132`) | A time in seconds |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 0 | `orderHash` | `bytes32 indexed` | A reader listing the orders a wallet sold, the seller itself among them (`frontend/lib/core/indexer.ts:265`) | A fingerprint, repeated from `OrderCommitted` |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 1 | `seller` | `address indexed` | The same reader (`frontend/lib/core/indexer.ts:264`) | The wallet's address, repeated from `OrderCommitted` so it can be indexed |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 0 | `orderHash` | `bytes32 indexed` | Any reader marks the order resolved (`sdk/src/state.ts:196`); a forum's timeline (`frontend/lib/data/audit/processTimeline.ts:289`) | A fingerprint |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 0 | `orderHash` | `bytes32 indexed` | Any reader marks the order resolved (`sdk/src/state.ts:196`); a forum's timeline (`frontend/lib/data/audit/processTimeline.ts:290`) | A fingerprint |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 1 | `processId` | `bytes32 indexed` | Only the order's own parties: a party purges its sealed-channel keys for the process (`frontend/lib/data/handoff/useHandoffCleanup.ts:88`) | A fingerprint |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 2 | `sellerPayout` | `uint256` | Any reader of the resolution graph (`sdk/src/state.ts:200`); a forum's timeline (`frontend/lib/data/audit/processTimeline.ts:280`) | The exact amount |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 3 | `buyerPayout` | `uint256` | The same readers (`sdk/src/state.ts:201`, `frontend/lib/data/audit/processTimeline.ts:281`) | The exact amount |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 2 | `sellerPayout` | `uint256` | Any reader of the resolution graph (`sdk/src/state.ts:200`); a forum's timeline (`frontend/lib/data/audit/processTimeline.ts:281`) | The exact amount |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 3 | `buyerPayout` | `uint256` | The same readers (`sdk/src/state.ts:201`, `frontend/lib/data/audit/processTimeline.ts:282`) | The exact amount |
 | `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 0 | `processId` | `bytes32 indexed` | Any reader marks the process resolved (`sdk/src/state.ts:205`); a party waits on it after a batched resolution (`sdk/src/relay/index.ts:149`) | A fingerprint |
-| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 1 | `buyer` | `address indexed` | no reader found: decoded (`sdk/src/events.ts:90`) and never read. It answers a stranger's question: which processes did this wallet close as buyer? A filter on the indexed topic finds them without reading any order (`src/core/kernel/FigaroCore.sol:291`) | The wallet's address, repeated from `OrderCommitted` |
-| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 2 | `orderCount` | `uint256` | no reader found: decoded (`sdk/src/events.ts:91`) and never read. It answers a stranger's question: how many orders did this one call pay? A reader checks it against the `OrderResolved` events it holds (`src/core/kernel/FigaroCore.sol:291`, `src/core/verifier/FigaroBatchVerifier.sol:756`) | A count |
+| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 1 | `buyer` | `address indexed` | no reader found: decoded (`sdk/src/events.ts:106`) and never read. It answers a stranger's question: which processes did this wallet close as buyer? A filter on the indexed topic finds them without reading any order (`src/core/kernel/FigaroCore.sol:291`) | The wallet's address, repeated from `OrderCommitted` |
+| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 2 | `orderCount` | `uint256` | no reader found: decoded (`sdk/src/events.ts:107`) and never read. It answers a stranger's question: how many orders did this one call pay? A reader checks it against the `OrderResolved` events it holds (`src/core/kernel/FigaroCore.sol:291`, `src/core/verifier/FigaroBatchVerifier.sol:758`) | A count |
 | `FigaroCore`, `FigaroBatchVerifier` | `EIP712DomainChanged` | — | — | — | no reader found: OpenZeppelin's `EIP712` declares the event and nothing in `src/` emits it. It answers the question ERC-5267 asks: did the signing domain change? The domain is fixed at construction, so the answer is never (`src/core/kernel/FigaroCore.sol:27`) | No field |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 0 | `orderHash` | `bytes32 indexed` | Any reader groups attestations by order (`sdk/src/derive/attestation.ts:41`) | A fingerprint |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`sdk/src/derive/attestation.ts:31`); the data explorer attributes a process to its process design when the counter has not (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`frontend/lib/data/explorer.ts:344`); a forum's evidence file names the attester (`frontend/lib/data/audit/processLogsExtract.ts:137`) | The wallet's address |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`frontend/lib/data/explorer.ts:364`); a forum's evidence file names the attester (`frontend/lib/data/audit/processLogsExtract.ts:137`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`sdk/src/derive/overlay.ts:112`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:99`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`sdk/src/derive/overlay.ts:133`); a forum's evidence file (`frontend/lib/data/audit/processLogsExtract.ts:113`) | A small number |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`frontend/lib/data/graphCorpus.ts:304`) and checks the bytes against it (`sdk/src/anchored.ts:191`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
-| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`prover/sequencer/src/rebuild.rs:91`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`sdk/src/rpgf/index.ts:416`) | A counter |
-| `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`prover/sequencer/src/rebuild.rs:105`) | A time in seconds |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`frontend/lib/data/graphCorpus.ts:326`) and checks the bytes against it (`sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
+| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`prover/sequencer/src/rebuild.rs:97`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`sdk/src/rpgf/index.ts:416`) | A counter |
+| `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`prover/sequencer/src/rebuild.rs:120`) | A time in seconds |
 | `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`sdk/src/rpgf/index.ts:417`) | A period number |
 | `FigaroBatchVerifier` | `BatchOperations` | 3 | `provenanceLeaf` | `bytes32` | The same SDK reader returns it beside the period (`sdk/src/rpgf/index.ts:418`) | A fixed key, the same for every batch |
-| `FigaroBatchVerifier` | `BatchOperations` | 4 | `operations` | `bytes` | The same relay decodes and replays them (`prover/sequencer/src/rebuild.rs:103`); the same SDK reader reads each usage claim whole from them (`sdk/src/operationStream.ts:112`, called at `sdk/src/rpgf/index.ts:433`) | Every commitment field, signature and fingerprint of the batch; no clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
-| `FigaroBatchVerifier` | `BatchSettled` | 0 | `batchId` | `uint64 indexed` | A party waiting on its batched resolution (`sdk/src/relay/index.ts:167`); a rebuilding relay (`prover/sequencer/src/rebuild.rs:91`) | A counter |
-| `FigaroBatchVerifier` | `BatchSettled` | 1 | `prevStateRoot` | `bytes32 indexed` | A rebuilding relay checks the chain of roots (`prover/sequencer/src/rebuild.rs:94`) | A fingerprint: a state root |
-| `FigaroBatchVerifier` | `BatchSettled` | 2 | `newStateRoot` | `bytes32 indexed` | The same relay (`prover/sequencer/src/rebuild.rs:110`) | A fingerprint: a state root |
-| `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | no reader found. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`src/core/verifier/FigaroBatchVerifier.sol:490`) | A count |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses`, `sdk/src/rpgf/index.ts:393`); the Sepolia monitor (`scripts/monitor-sepolia.mjs:145`) | A counter |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`sdk/src/rpgf/index.ts:414`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs:149`) | The counter's revert data |
+| `FigaroBatchVerifier` | `BatchOperations` | 4 | `operations` | `bytes` | The same relay decodes and replays them (`prover/sequencer/src/rebuild.rs:113`); the same SDK reader reads each usage claim whole from them (`sdk/src/operationStream.ts:113`, called at `sdk/src/rpgf/index.ts:433`) | Every commitment field, signature and fingerprint of the batch; no clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
+| `FigaroBatchVerifier` | `BatchSettled` | 0 | `batchId` | `uint64 indexed` | A party waiting on its batched resolution (`sdk/src/relay/index.ts:167`); a rebuilding relay (`prover/sequencer/src/rebuild.rs:97`) | A counter |
+| `FigaroBatchVerifier` | `BatchSettled` | 1 | `prevStateRoot` | `bytes32 indexed` | A rebuilding relay checks the chain of roots (`prover/sequencer/src/rebuild.rs:103`) | A fingerprint: a state root |
+| `FigaroBatchVerifier` | `BatchSettled` | 2 | `newStateRoot` | `bytes32 indexed` | The same relay (`prover/sequencer/src/rebuild.rs:136`) | A fingerprint: a state root |
+| `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | no reader found. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`src/core/verifier/FigaroBatchVerifier.sol:492`) | A count |
+| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses`, `sdk/src/rpgf/index.ts:393`); the Sepolia monitor (`scripts/monitor-sepolia.mjs:148`) | A counter |
+| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`sdk/src/rpgf/index.ts:414`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs:152`) | The counter's revert data |
 | `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`sdk/src/derive/attribution.ts:81`); the data explorer's graph reads it (`frontend/lib/data/graphCorpus.ts:239`) | A fingerprint |
 | `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`sdk/src/derive/attribution.ts:81`, `frontend/lib/data/graphCorpus.ts:239`) | A fingerprint: the process design the first order's provenance leaf names |
 | `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`sdk/src/rpgf/index.ts:98`) | A fingerprint: a `processDesignHash` |
 | `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`sdk/src/rpgf/index.ts:103`) | A period number |
 | `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each seller of a process once, and keeps the process in one period (`sdk/src/rpgf/index.ts:99`) | A fingerprint |
 | `UsageCounter` | `UsageRecorded` | 3 | `seller` | `address` | The same accrual counts each seller of a process once (`sdk/src/rpgf/index.ts:100`) | The wallet's address |
-| `UsageCounter` | `UsageRecorded` | 4 | `tally` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:247`); the accrual counts it again from the events. It answers a stranger's question: how many (process, seller) pairs has this process design counted in the period, after this count? A designer reads its standing from its latest event alone, and a reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:530`) | A count |
+| `UsageCounter` | `UsageRecorded` | 4 | `tally` | `uint256` | no reader found: decoded (`sdk/src/rpgf/index.ts:247`); the accrual counts it again from the events. It answers a stranger's question: how many (process, seller) pairs has this process design counted in the period, after this count? A designer reads its standing from its latest event alone, and a reader checks its own count against it without replaying the period (`src/rewards/UsageCounter.sol:536`) | A count |
 
 `UsageRecorded` carries one running figure, the tally; the counter keeps no score.
 
@@ -170,7 +172,7 @@ loses, moves or retypes a field and this table does not move with it.
 The split above generalizes: everything the chain anchors is a fingerprint, and
 the content behind the fingerprint — agreement bodies, evidence bundles, the
 books a process leaves behind — stays with the wallets that produced it,
-disclosed only by the owner's choice. The public graphs (see "Why Public?") are
+disclosed only by the owner's choice. The public graphs (§ "Why the public side is public") are
 the free public good; the private content is each owner's own asset. Because a
 data sale is an ordinary trade, an owner who chooses to sell access to their
 private data can already do so through the same bonded commitment as any other
@@ -468,7 +470,7 @@ benchmark reasoning but fails one of the three is wrong here.
 
 This section is load-bearing: it explains why the geo/coordination clauses exist and
 get written, when the reward is **no more for them than for any other term.**
-The reward is UNIFORM (contract surface: `CONTRACTS.md` § "Designer rewards"): only a
+The reward is UNIFORM (contract surface: `CONTRACTS.md` § "`src/rewards/` — designer rewards: usage accounting, the florin, the minter"): only a
 process design earns, and its tally is its **real usage alone** — one count for each seller of each resolved process naming it — with
 **no tag, no category, no weight multiplier.** A clause earns nothing from the designers'
 reserve. Neutrality is achieved by the **stake, not by weighting.**
@@ -547,7 +549,9 @@ each parentless entry told apart gives each its own registered agreement.
 happened, where a hand-off occurred, which zones a service covers, how goods and
 signals actually moved. That flow-map is not derivable from payment and topology;
 it must be *attested* by clauses that carry it — geolocation, proximity, hand-off.
-It is the Geo graph above, and nothing forces it into existence.
+It is the graph that geolocation and hand-off attestations would draw (§ "The
+public side, and the rule that decides it" sets their grain), and nothing forces
+it into existence.
 
 **So the flow-map is built the same way everything is: by being used.** The protocol
 gives no premium to the clauses that draw the map. It rewards every process design by the
@@ -677,8 +681,9 @@ reference to it (`AttestationCoordinator._verifyInclusion`), so on the direct
 path only the SDK's `provenanceLeafAttestation` (`sdk/src/agreement.ts`) makes
 the content reference equal to the leaf's fingerprint. A reader checks the
 declaration: the content reference decodes to an `agreementHash` and an
-`processDesignHash` (`decodeProvenanceContent`) or equals the `provenanceContentRef`
-of a registered pair it loaded (`frontend/lib/data/graphCorpus.ts`, header); the
+`processDesignHash` (`decodeProvenanceContent`, `sdk/src/agreement.ts:172`) or equals the `provenanceContentRef`
+of a registered pair it loaded (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts:74`
+and `:95`, which `frontend/lib/data/graphCorpus.ts` calls); the
 agreement's membership in the process design is a merkle proof against the process
 design's root; and a reader who holds the agreement body that hashes to the order's
 `checkoutHash` reads the same pair in its provenance leaf. A `ProcessAttributed` event for
