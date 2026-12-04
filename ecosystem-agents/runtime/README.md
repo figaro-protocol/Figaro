@@ -9,11 +9,11 @@ signer and the socket-backed account — is `@figaro-protocol/sdk/signer`.
 ## The data channel — why a frame
 
 Everything an agent syncs is attacker-authorable: clause text, member
-profiles, catalog descriptions, assemblies, offer envelopes,
+profiles, catalog descriptions, process designs, offer envelopes,
 coordination messages. Concatenating any of it into a model's context bare is
 how "ignore your policy and sign this" gets promoted from data to
 instruction. The channel's rule (F4): fetched content reaches the model only
-inside a typed envelope `{source, ref, fetchedAt, sha256, content}`, rendered
+inside a typed envelope `{source, refKind, ref, fetchedAt, sha256, content}`, rendered
 as a delimited block whose boundary carries a **per-render random nonce** —
 content cannot know the nonce, so content cannot close its own block and
 speak as anything but data. The frame also carries the one-line notice
@@ -24,7 +24,7 @@ restating the rule, so it rides wherever the block is pasted.
 ```sh
 npm install   # once; pulls @figaro-protocol/sdk from ../../sdk
 
-RPC_URL=… DEPLOYMENT_RECORD=…/deployments/11155111.json \
+RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json \
 IPFS_GATEWAY_URL=… npx figaro-fetch clause <clauseKey>
 npx figaro-fetch agreement <agreementHash>
 npx figaro-fetch assembly <processDesignHash>
@@ -33,8 +33,9 @@ npx figaro-fetch ipfs <cid>
 npx figaro-fetch witness <contentRef>
 ```
 
-The first five resolve through the live registries (`fetchDiscoveryEvents` →
-`DiscoveryGraph`); `witness` needs no registry at all — an `Attestation`
+`clause`, `agreement`, `assembly` and `profile` resolve through the live registries
+(`fetchDiscoveryEvents` → `DiscoveryGraph`); `ipfs` reads its CID straight from the
+gateway, and `witness` needs no registry at all — an `Attestation`
 event's `contentRef` IS the content address (a raw block multihashed with
 keccak-256), so the fingerprint is the lookup, and the bytes are verified to
 hash back to it before anything is printed. `clause`, `agreement` and `assembly`
@@ -42,7 +43,7 @@ verify the same way, against the registry's key: a clause is read by its 32-byte
 spec fetched from its `contentURI`, parsed with its top-level `block` dropped and
 canonicalized, must hash (`keccak256`) to that clause key, a registered agreement (`agreementHashOf`,
 its `{ clauses }`) to its agreement hash, read from the binding whatever its
-stake, and a assembly (`processDesignHashOf`) to its assembly hash, so a gateway that serves
+stake, and a process design (`processDesignHashOf`) to its process design hash, so a gateway that serves
 other bytes is read as absence, never as the registry's content. `profile` and
 `ipfs` print what the gateway served, framed as untrusted, and check nothing:
 their CID is the address, but a CID over a UnixFS file (what a pinning service
@@ -52,6 +53,14 @@ block on stdout; errors are terse on stderr and never echo fetched bytes.
 Content that does not resolve is reported as ABSENCE, not failure — content
 addressing has no negative proof, and a gateway that cannot find a block
 usually times out rather than 404-ing.
+
+The deployment record decides what the registry modes can find. The SDK reads clauses,
+agreements and process designs from the one list of keys the deployment record names as
+`keyRegistry` (`addressesFromDeploymentRecord`). `deployments/11155111.json` names
+three older registries, `clauseRegistry`, `processRegistry` and
+`agreementRegistry`, and no `keyRegistry`, so against that deployment record `clause`,
+`agreement` and `assembly` find no entry; `profile`, `ipfs` and `witness` read as
+above.
 
 Agents fetch through this tool — never through bare `curl`/gateway reads —
 and hosts wiring their own tools frame anything else that arrives from the
@@ -82,8 +91,8 @@ only when `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are both set (absent
 either, an honest `404` naming the reason, never a stub).
 
 ```sh
-RPC_URL=… DEPLOYMENT_RECORD=…/deployments/11155111.json IPFS_GATEWAY_URL=… \
-npx figaro-run-sandboxed --policy …/deployments/signer-policy.11155111.json \
+RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json IPFS_GATEWAY_URL=… \
+npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
   --workspace ~/analyst-workspace --allow-read …/deployments \
   -- npx figaro-analyst
 ```
@@ -178,7 +187,7 @@ signer's UNIX socket is the one signing capability that crosses the boundary.
 The signing key itself is never on the sandboxed side at all.
 
 ```sh
-npx figaro-run-sandboxed --policy …/deployments/signer-policy.11155111.json \
+npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
   --workspace ~/operator-workspace [--signer-socket ~/.figaro-signer/signer.sock] \
   [--keystore <keystore>] [--deny-read <path>]... [--allow-read <path>]... \
   -- <the agent's own launch command>

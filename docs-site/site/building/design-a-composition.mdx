@@ -49,16 +49,16 @@ At each commit the passenger bonds `2P` and the provider bonds `2G`, where `G` i
 The passenger's aggregate is twice the ticket whatever the sequence. The providers' aggregate is `2 Σ (n − j + 1) Pⱼ` over the commit positions `j`: a payment committed at position `j` sits inside the bond base of its own order and of every later one, so the commit order you write into the assembly sets how large the providers' aggregate is. Move the 5 catering order to the front and it falls to 3,222, with nothing else changed. Check both with the SDK's own arithmetic:
 
 ```bash
-node -e '
+node --input-type=module -e '
 const { calculateBonds } = await import("@figaro-protocol/sdk");
 const total = (ps) => { let G = 0n, buyer = 0n, sellers = 0n;
   for (const p of ps) { G += p; const b = calculateBonds(G, p); buyer += b.buyerBond; sellers += b.sellerBond; }
   return `${buyer} ${sellers}`; };
 console.log(total([65n, 45n, 40n, 15n, 5n, 15n, 20n, 20n, 6n, 19n]));
-console.log(total([19n, 65n, 45n, 40n, 15n, 5n, 15n, 20n, 20n, 6n]));'
+console.log(total([5n, 65n, 45n, 40n, 15n, 15n, 20n, 20n, 6n, 19n]));'
 ```
 
-It prints `500 3512` and `500 3392`. Until the passenger resolves, the whole pool stays locked and no payment moves; when a provider slips, the remedy is put right before the passenger resolves, and each provider can compute from its own `P + 2G` what the wait costs it.
+It prints `500 3512` and `500 3222`. Until the passenger resolves, the whole pool stays locked and no payment moves; when a provider slips, the remedy is put right before the passenger resolves, and each provider can compute from its own `P + 2G` what the wait costs it.
 
 ## 3. The term each order carries
 
@@ -332,7 +332,7 @@ node attest-journey.mjs
 node resolve.mjs
 ```
 
-**register.mjs** prints ten `register  success` lines and the nine sub-orders mapped to their providers in commit order. **open.mjs** prints the ten `OrderCommitted` rows of the table in section 2 (in wei) and the deltas: the passenger down 500, each provider down its `2G`, `FigaroCore` up 4,012. **attest-journey.mjs** files six events, stages 0 to 5. **resolve.mjs** resolves the ten orders in one call: the passenger nets −250, the ticket; each provider nets its `P`; `FigaroCore` returns to where it stood; and the usage report counts fifteen clause legs, the air-service event log among them, beside the registered agreements and the assembly.
+**register.mjs** prints ten `register  success` lines and the nine sub-orders mapped to their providers in commit order. **open.mjs** prints the ten `OrderCommitted` rows of the table in section 2 (in wei) and the deltas: the passenger down 500, each provider down its `2G`, `FigaroCore` up 4,012. **attest-journey.mjs** files six events, stages 0 to 5. **resolve.mjs** resolves the ten orders in one call: the passenger nets −250, the ticket; each provider nets its `P`; `FigaroCore` returns to where it stood. Run **usage.mjs** after it, as the previous tutorial does: once the process design's registration and each provider's member stake have stood `seasoning()`, the process design's tally for the open period gains ten counts, one for each provider. No clause and no registered agreement is counted.
 
 ## What the design leaves open
 

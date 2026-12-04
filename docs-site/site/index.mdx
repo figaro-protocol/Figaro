@@ -22,12 +22,11 @@ The protocol's nouns are few, and the [lexicon](/start-here/lexicon/) is their o
 
 - **clause** — a term in an agreement; its spec is registered under the hash of its bytes.
 - **agreement** — the clauses composed for one trade; its design is registered under its merkle root, and at checkout it is completed into the tree whose root, the `checkoutHash`, both parties sign.
-- **assembly** — agreements composed into something anyone can reuse, registered under its root.
-- **process** — the runtime instance of an assembly: opened by a buyer's first commitment, extended by each further commitment, ended by the buyer's resolution.
+- **process** — a merkle tree of agreements, designed once and run many times. The design, the process design, is registered under its merkle root, the `processDesignHash`; a run of it is opened by a buyer's first commitment, extended by each further commitment, and ended by the buyer's resolution.
 - **commitment** — the object a buyer and a seller both sign, one per seller: the parties, the token, the payment, the running total, the `checkoutHash`, a salt and a deadline.
 - **attestation** — a party's signed statement, during the process, about a clause of its agreement; the chain keeps its hash and checks who signed and what it is bound to, never whether it is true.
 - **resolution** — the buyer's one act that ends a process: every payment transfers and every bond is refunded in one transaction.
-- **composition** — how anything here is built: clauses into agreements, agreements into assemblies, assemblies into processes; a process with other contracts on-chain; a process with legal and regulatory norms off-chain.
+- **composition** — how anything here is built: clauses into agreements, agreements into process designs, and a process design instantiated as a process at checkout; a process with other contracts on-chain; a process with legal and regulatory norms off-chain.
 
 Roles are per order, not nouns: in any order the buyer pays and resolves and a seller adds value, and the same wallet can be buyer in one order and seller in the next.
 
@@ -42,7 +41,7 @@ Both operations happen one of two ways, and the two share no state: the **direct
     The nouns and the lifecycle in depth, and the equilibrium the bonds produce.
   </Card>
   <Card title="The protocol" href="/protocol/contracts/">
-    The contract catalog, the clause and agreement model with its four hashes, on-chain and off-chain composition, the data layer, and batch scaling.
+    The contract catalog, the clause and agreement model with its five hashes, on-chain and off-chain composition, the data layer, and batch scaling.
   </Card>
   <Card title="Verification and security" href="/verification/verification-map/">
     Each protocol property beside the code that enforces it and the bench that proves it; the patterns an auditor will question; the security posture.
