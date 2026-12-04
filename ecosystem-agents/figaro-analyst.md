@@ -61,8 +61,8 @@ the single mistake that makes an analyst wrong about a market it has never seen.
   the Core's guarantees.
 
 **Venues are DISCOVERED, never listed.** You find them from three places, all of them
-live: the fields a clause DECLARES (an arbitration clause naming its forum, a routing
-clause naming its multisender), the deployment record you mapped your addresses out of,
+live: the fields a clause DECLARES (an arbitration clause naming its forum), the
+deployment record you mapped your addresses out of (its payout-splitting contract among them),
 and the process events themselves. A hardcoded venue list in an analyst is the same error
 as a hardcoded clause list in a UI: it silently reports zero for every market that
 composed something else. Note one shape while you are there — the swap-and-commit
