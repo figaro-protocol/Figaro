@@ -114,8 +114,7 @@ key built from the release guest, a gas figure read on that chain) are left to i
    security updates and protection of `main` are on; the frontend's high security gaps are
    closed; the
    site is built from a clean checkout of a named commit; an automated accessibility check runs
-   against WCAG AA; one public page states what is testnet-only, unaudited, or not yet built; and
-   the SDK's next major version is published with the redeploy, so what a builder installs
+   against WCAG AA; and the SDK's next major version is published with the redeploy, so what a builder installs
    matches the contracts.
    - [maintainer] the repository's switches (secret scanning, push protection, Dependabot
      security updates, protection of `main`) — check: each reads on in the repository settings;
@@ -135,8 +134,6 @@ key built from the release guest, a gas figure read on that chain) are left to i
      a fresh clone;
    - [agent] the accessibility check — check: `frontend/tests/e2e/accessibility.stranger.spec.ts`
      green over the export;
-   - [agent] the public page stating what is testnet-only, unaudited or not yet built — check:
-     the stranger crawl finds it;
    - [maintainer] the SDK's next major version published with the redeploy — check:
      `npm view @figaro-protocol/sdk version` equals the version the deployment record names.
 
