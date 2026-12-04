@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "@/components/shared/Link";
 import { parseUnits, type Hex } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -84,7 +83,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
                 through the public multisender this deployment composes with. Your
                 wallet, your receipts — the batch is atomic and the split becomes
                 part of your own on-chain data.{" "}
-                <Link href="/composition#multisender" className="underline">What is this for?</Link>
+                <a href="/docs/protocol/composition/#what-is-wired-today" className="underline">What is this for?</a>
             </p>
             <div className="space-y-2">
                 {legs.map((leg, i) => (
