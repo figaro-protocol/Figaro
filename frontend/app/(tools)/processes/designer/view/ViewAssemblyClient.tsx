@@ -20,10 +20,10 @@
  * that FAILS renders nothing (docs/OPEN_WORLD.md § 1 "No fallbacks").
  *
  * Renders the same `TopologyCanvas` as /new and /edit/[slug] in
- * designerMode (so per-node clauses/values surface via the lens
- * overlays), but with no edit handlers — drag-add, delete, drawer
+ * designerMode (so each node's clauses and values surface), but with
+ * no edit handlers — drag-add, delete, drawer
  * mutations all absent. The `AgreementDrawer` mounts in read-only
- * mode so clicking a node surfaces its clauses/clauses without
+ * mode so clicking a node surfaces its clauses without
  * permitting edits. The action button at the right of the toolbar is
  * "Edit" for drafts and "Fork" for published assemblies.
  *

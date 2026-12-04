@@ -150,8 +150,8 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
         // contract's logs).
         if (!address) { console.log(`[estate] ${kind} — no registry in the record, skipped`); continue; }
         const uris = (await collect(address, event, pick)).filter(Boolean);
-        if (uris.length === 0 && kind === "clause") {
-            // publicnode's silent-empty failure mode: clauses can never be zero
+        if (uris.length === 0 && kind === "key") {
+            // publicnode's silent-empty failure mode: the list of keys can never be empty
             // on a seeded network — treat as an RPC fault, not a clean estate.
             console.error("[estate] zero Registered logs — suspect RPC (publicnode returns silent empties); set RPC_URL to the Infura endpoint");
             process.exit(2);
