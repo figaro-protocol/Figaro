@@ -25,7 +25,7 @@ for need in prover/Cargo.toml clauses test/fixtures; do
     [[ -e "$root/$need" ]] || { echo "cargo-mutants-run: $root is not a full checkout ($need missing); the kernel's parity tests read it from the workspace root"; exit 1; }
 done
 # Which layers this change re-runs (handover § "The baseline commit"), said before the run.
-( cd "$root" && source scripts/frozen-scope.sh && gate_layers ) || true
+( cd "$root" && [ -f scripts/frozen-scope.sh ] && source scripts/frozen-scope.sh && gate_layers ) || true
 cmd=(cargo mutants --in-place -p "$crate" "$@")
 if [[ -n "${MUTANTS_DRY_RUN:-}" ]]; then
     echo "cargo-mutants-run: would run in $root/prover: ${cmd[*]} > $log"

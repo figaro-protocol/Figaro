@@ -136,7 +136,7 @@ fi
 
 # Which layers this change re-runs (handover § "The baseline commit"): a change
 # whose stripped code is equal to the baseline's needs the quick layers only.
-( cd "$(dirname "$0")/.." && source scripts/frozen-scope.sh && gate_layers ) || true
+( cd "$(dirname "$0")/.." && [ -f scripts/frozen-scope.sh ] && source scripts/frozen-scope.sh && gate_layers ) || true
 echo ""
 
 echo "🔎 Using: $(command -v certoraRun)"
