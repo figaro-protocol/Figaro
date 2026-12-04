@@ -454,7 +454,7 @@ function RegisteredAgreementsPanel({
                         <p className="text-xs text-ink-body" data-testid="drawer-composed-agreement">
                             A new agreement, composed from the clauses on the registry tab. Publishing
                             registers it in the list of keys under the agreement kind first,
-                            or register it now on its own: one stake, reusable in any assembly.
+                            or register it now on its own: one stake, reusable in any process design.
                         </p>
                         {!readOnly && onRegisterAgreement && (
                             <Button

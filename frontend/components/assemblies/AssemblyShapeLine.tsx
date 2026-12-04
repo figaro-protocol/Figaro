@@ -13,7 +13,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
  * renders the lazy IPFS-hydration states so those surfaces cannot drift on how
  * an assembly is described.
  *
- *   loading → "Loading assembly content…"
+ *   loading → "Loading process design content…"
  *   error   → "Document unavailable …"  (the on-chain identity still rendered)
  *   loaded  → "N orders · M clauses: <clause list>"
  *
@@ -34,7 +34,7 @@ export function AssemblyShapeLine({
     // once the spec cache has warmed (a re-render on each warm).
     useClauseSpecs();
     if (choice.state === "loading") {
-        return <p className={`${className} text-ink-muted`}>Loading assembly content&hellip;</p>;
+        return <p className={`${className} text-ink-muted`}>Loading process design content&hellip;</p>;
     }
     if (choice.state === "loaded" && choice.agreementCount !== null && choice.clauses !== null) {
         return (

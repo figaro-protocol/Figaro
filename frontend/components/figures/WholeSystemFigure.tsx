@@ -36,7 +36,7 @@ const PARTS: readonly WholeSystemPart[] = [
     {
         n: 3,
         name: "The designs and the designers’ rewards",
-        gloss: ["terms and assemblies; florins for", "real use alone, with no vote"],
+        gloss: ["terms and process designs; florins for", "real use alone, with no vote"],
         y: 492,
     },
     { n: 4, name: "The florin", gloss: ["the one token the protocol issues:", "no claim on revenue, no vote"], y: 424 },

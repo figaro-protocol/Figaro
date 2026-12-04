@@ -121,6 +121,6 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         );
 
         await expect(page.getByTestId('assembly-view-error')).toBeVisible({ timeout: 30000 });
-        await expect(page.getByRole('heading', { name: 'Assembly not found' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Process design not found' })).toBeVisible();
     });
 });

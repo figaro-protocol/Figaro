@@ -122,7 +122,7 @@ export function SellerCatalogPicker({ tokenSymbol, processDesignHash, onSelect }
             )}
             {sellerHasNotBound && (
                 <p className="text-xs text-ink-muted" data-testid="seller-not-bound">
-                    This seller has not bound this assembly ({deriveProcessDesignSlug(processDesignHash)}), so it would
+                    This seller has not bound this process design ({deriveProcessDesignSlug(processDesignHash)}), so it would
                     refuse the order. Pick a seller that has.
                 </p>
             )}

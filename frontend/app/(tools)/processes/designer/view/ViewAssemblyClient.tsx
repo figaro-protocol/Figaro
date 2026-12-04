@@ -347,7 +347,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         if (missingTerms.length > 0) {
             setPublishError(
                 `Still to fill: ${missingTerms.map((m) => `${m.clauseTitle} · ${m.fieldLabel}`).join("; ")}. `
-                + "A required assembly term is empty; go back to the editor and fill it.",
+                + "A required process design term is empty; go back to the editor and fill it.",
             );
             return;
         }
@@ -377,7 +377,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 agreements: outcome.agreements,
             });
         } catch (err) {
-            setPublishError(extractErrorMessage(err, "Publishing the assembly failed."));
+            setPublishError(extractErrorMessage(err, "Publishing the process design failed."));
             // Stay on the review page so the user can hit "← Back to editor"
             // and fix the underlying problem (e.g. rename the slug).
         } finally {
@@ -440,13 +440,13 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 className="min-h-screen bg-canvas p-8 flex flex-col items-start gap-4"
                 data-testid="assembly-view-error"
             >
-                <h1 className="text-heading-h2 text-ink-heading">Assembly not found</h1>
+                <h1 className="text-heading-h2 text-ink-heading">Process design not found</h1>
                 <p className="text-sm text-ink-body max-w-2xl">No draft in this browser and no on-chain registration derives the slug &ldquo;{resolved.slug}&rdquo;.</p>
                 <Link
                     href="/processes/designer"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
                 >
-                    ← Back to assemblies
+                    ← Back to process designs
                 </Link>
             </div>
         );
@@ -466,7 +466,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 prose={
                     <>
                         The slug <code data-testid="receipt-slug">{receipt.slug}</code> is now anchored on
-                        the list of keys (process design kind). The assembly is pinned to IPFS;
+                        the list of keys (process design kind). The process design is pinned to IPFS;
                         the slug binding is irreversible.
                         {receipt.agreements.length > 0 && (
                             <> {receipt.agreements.length === 1 ? "One new agreement was" : `${receipt.agreements.length} new agreements were`}{" "}
@@ -501,7 +501,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                             className="font-semibold"
                             data-testid="receipt-continue"
                         >
-                            Continue to assemblies
+                            Continue to process designs
                         </Button>
                     </div>
                 }
@@ -565,7 +565,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 disabled={confirming || !clauseSpecsLoaded || !review?.ok || missingTerms.length > 0 || !!anchoredBinding}
                 className="font-semibold"
                 data-testid="review-confirm-publish"
-                title="Pin the assembly to IPFS, place the stake, anchor the slug on-chain. Irreversible."
+                title="Pin the process design to IPFS, place the stake, anchor the slug on-chain. Irreversible."
             >
                 {confirming
                     ? "Publishing…"
@@ -574,7 +574,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                         : anchoredBinding
                             ? "Already anchored"
                         : review?.ok && missingTerms.length > 0
-                            ? "Fill the required assembly terms"
+                            ? "Fill the required process design terms"
                         : review?.ok
                             ? "Confirm publish — irreversible"
                             : "Composition unavailable"}
@@ -608,9 +608,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     data-testid="view-withdraw-button"
                     title={
                         stakeWithdrawn
-                            ? "This assembly's registration stake has already been reclaimed."
+                            ? "This process design's registration stake has already been reclaimed."
                             : (withdrawBlockedReason(withdrawGate)
-                                ?? "Reclaim your registration stake. The binding stays anchored; the assembly de-surfaces for new orders. Claim its closed reward periods on /rewards first: withdrawing the stake forfeits any not yet claimed.")
+                                ?? "Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new orders. Claim its closed reward periods on /rewards first: withdrawing the stake forfeits any not yet claimed.")
                     }
                 >
                     {stakeWithdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}
@@ -672,7 +672,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     </p>
                     <p className="text-xs text-warning-fg mt-1 max-w-3xl leading-relaxed">
                         Confirming will register each newly agreement on the
-                        the list of keys (agreement kind) (one stake each), pin the assembly to
+                        the list of keys (agreement kind) (one stake each), pin the process design to
                         IPFS, place the stake, and anchor the slug{" "}
                         <code className="font-mono">/{slug}</code> on-chain. The slug
                         binding is permanent — once registered it cannot be reassigned,
@@ -693,7 +693,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     {review?.ok && (
                         <div className="mt-2 max-w-3xl space-y-1" data-testid="review-agreements">
                             <p className="text-xs text-warning-fg leading-relaxed">
-                                Assembly root{" "}
+                                Process design root{" "}
                                 <code className="font-mono" data-testid="review-composition-root" title={review.processDesignHash}>
                                     {review.processDesignHash}
                                 </code>
@@ -751,7 +751,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                                 {deriveProcessDesignSlug(review.processDesignHash)}
                             </Link>
                             . Its identity is the composition, and the name and descriptions sit outside
-                            it, so publishing would anchor nothing new. To publish a different assembly,
+                            it, so publishing would anchor nothing new. To publish a different process design,
                             change a composed clause or one of its values in the editor.
                         </p>
                     )}
@@ -765,7 +765,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     href="/processes/designer"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
                 >
-                    ← Assemblies
+                    ← Process designs
                 </Link>
                 <span className="text-sm font-semibold text-ink-heading">{resolved.name}</span>
                 <span className="font-mono text-xs text-ink-muted">/{slug}</span>

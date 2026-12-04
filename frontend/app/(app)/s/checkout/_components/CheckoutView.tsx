@@ -899,13 +899,13 @@ export function CheckoutView({ sellerAddress }: Props) {
         // for the type. FigaroCore sees a linear commit chain; the parent edges
         // are off-chain topology reconstructed from the assembly.
         if (!pickedAssembly) {
-            setCheckoutError("This seller has no published assembly to order from.");
+            setCheckoutError("This seller has no published process design to order from.");
             return;
         }
         // `pickedRoot` (computed in render scope) carries the design-time clause
         // choices, spread verbatim — the checkout names no clause.
         if (!pickedRoot) {
-            setCheckoutError("This assembly has no root order.");
+            setCheckoutError("This process design has no root order.");
             return;
         }
         try {
@@ -1002,7 +1002,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
         if (marginHeld) return;
         if (!orderPath) {
-            setCheckoutError("The sellers of this assembly share no path this page can serve, so no order can be placed.");
+            setCheckoutError("The sellers of this process design share no path this page can serve, so no order can be placed.");
             return;
         }
         if (orderPath === "batch" && fundingToken) {
@@ -1093,7 +1093,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         )}
                         {utilityTokenPin && (
                             <p className="text-xs text-ink-muted border-t border-default pt-3" data-testid="payment-token-pinned">
-                                This assembly is denominated by design{tokenSymbol ? ` — every bond and payment moves in ${tokenSymbol}` : ""}.
+                                This process design is denominated by design{tokenSymbol ? ` — every bond and payment moves in ${tokenSymbol}` : ""}.
                             </p>
                         )}
                         {/* The translation, when a seller lists in a token
@@ -1486,7 +1486,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     <p className="text-ink-muted" data-testid="checkout-path-reading">Reading the paths the sellers accept…</p>
                                 )}
                                 {pathsOffered.status === "present" && pathsOffered.value.length === 0 && (
-                                    <p data-testid="checkout-path-none">The sellers of this assembly share no path this page can serve, so no order can be placed.</p>
+                                    <p data-testid="checkout-path-none">The sellers of this process design share no path this page can serve, so no order can be placed.</p>
                                 )}
                                 {pathsOffered.status === "present" && pathsOffered.value.length > 1 && pathsOffered.value.map((p) => (
                                     <label key={p} className="mr-4 inline-flex items-center gap-1">

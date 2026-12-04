@@ -4,7 +4,7 @@ import { MemberEditBuyer } from "@/components/members/MemberEditBuyer";
 
 export const metadata: Metadata = withOg({
     title: "Edit what you buy through — Figaro",
-    description: "Subscribe the assemblies the wallet buys through and choose which of its data it offers for sale. Re-pins the profile JSON, then dispatches MembersRegistry.updateProfile.",
+    description: "Subscribe the process designs the wallet buys through and choose which of its data it offers for sale. Re-pins the profile JSON, then dispatches MembersRegistry.updateProfile.",
 });
 
 export default function EditBuyerPage() {
@@ -15,7 +15,7 @@ export default function EditBuyerPage() {
                     Edit what you buy through.
                 </h1>
                 <p className="text-body-lead text-ink-body">
-                    Toggle which assemblies your wallet buys through and which of
+                    Toggle which process designs your wallet buys through and which of
                     the records those trades co-produce you offer for sale. Saving
                     re-pins the profile JSON and dispatches <code>updateProfile</code>.
                     Prices live in your catalog.

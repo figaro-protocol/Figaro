@@ -74,7 +74,7 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     )}
                 </dl>
                 <p className="text-[11px] text-ink-muted max-w-2xl mt-3">
-                    One statement per seller (individual register) plus the assembly
+                    One statement per seller (individual register) plus the process design
                     consolidation. Cash-basis projection of on-chain commit + resolve
                     events. Each line traces to one or more on-chain events. Not an
                     audited statement under any accounting standard — interpretation

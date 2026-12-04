@@ -48,7 +48,7 @@ export function ProfileClauseValues({
     return (
         <div className="space-y-4 border-t border-default pt-3" data-testid="profile-clauses">
             <p className="text-xs text-ink-muted">
-                Standing declarations (optional — master data the assemblies you bound
+                Standing declarations (optional — master data the process designs you bound
                 read from your profile at checkout)
             </p>
             {profileClauses.map(({ clauseKey }) => {

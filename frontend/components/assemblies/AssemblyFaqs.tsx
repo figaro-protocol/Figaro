@@ -42,7 +42,7 @@ export function AssemblyFaqs() {
     return (
         <MarketingSection title="Questions about a trade." sectionId="assemblies">
             <p className="text-base text-ink-body leading-relaxed mb-6">
-                Each published assembly answers its own questions, in its designer&apos;s words. They are read from the registry as this page opens.
+                Each published process design answers its own questions, in its designer&apos;s words. They are read from the registry as this page opens.
             </p>
             {groups.map((g) => (
                 <div key={g.slug} className="mb-8" data-testid="assembly-faq">
@@ -57,7 +57,7 @@ export function AssemblyFaqs() {
                     </dl>
                     <p className="mt-3 text-sm">
                         <Link href={`/processes/designer/view?slug=${encodeURIComponent(g.slug)}`} className="text-ink-heading font-medium hover:underline">
-                            The assembly
+                            The process design
                         </Link>
                     </p>
                 </div>

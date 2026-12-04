@@ -78,7 +78,7 @@ export function AssemblyIdentity({ snapshot }: { snapshot: DesignSnapshot | null
                         the process design key in the list of keys, derived from the composed clauses and
                         their design-time values. Change any of them — including a
                         clause&rsquo;s composed value — and this becomes a different
-                        assembly, anchored beside the one you started from rather than
+                        process design, anchored beside the one you started from rather than
                         replacing it. The name and descriptions are excluded, so editing
                         the prose leaves it unmoved.
                     </p>

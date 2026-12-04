@@ -314,7 +314,7 @@ function SearchMode() {
                     && hexEqual(computeProvenanceLeaf(agreement.provenance.agreementHash, agreement.provenance.processDesignHash), target)) {
                     found.push({
                         kind: "provenance-leaf",
-                        label: `Provenance leaf — agreement ${agreement.provenance.agreementHash} in assembly ${agreement.provenance.processDesignHash}`,
+                        label: `Provenance leaf — agreement ${agreement.provenance.agreementHash} in process design ${agreement.provenance.processDesignHash}`,
                         location: `Merkle leaf under checkoutHash ${order.checkoutHash} (order ${order.orderHash})`,
                     });
                 }

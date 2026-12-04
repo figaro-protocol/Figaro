@@ -28,14 +28,14 @@ export function PinnedTokenNote({ assembly, slug }: { assembly: ProcessDesign; s
     if (!loaded) {
         return (
             <p className="mt-3 text-xs text-ink-muted" data-testid={`seller-assembly-terms-reading-${slug}`}>
-                Reading the assembly&rsquo;s terms&hellip;
+                Reading the process design&rsquo;s terms&hellip;
             </p>
         );
     }
     if (!pin) return null;
     return (
         <p className="mt-3 text-xs text-ink-muted" data-testid={`seller-assembly-pinned-token-${slug}`}>
-            By binding this assembly you accept {symbol ? `${symbol} (${pin})` : pin} for every payment and
+            By binding this process design you accept {symbol ? `${symbol} (${pin})` : pin} for every payment and
             bond under it: its designer pinned the token.
         </p>
     );

@@ -136,7 +136,7 @@ export function RecoursePanel({
                     data-testid="dispute-recourse-list"
                 >
                     <p className="text-[11px] font-semibold text-ink-muted">
-                        Recourse forum — from the assembly&apos;s dispute-resolution clauses
+                        Recourse forum — from the process design&apos;s dispute-resolution clauses
                     </p>
                     {recourses.map((r) => {
                         // Render generically from the clause's OWN spec — the panel

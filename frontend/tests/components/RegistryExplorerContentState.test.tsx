@@ -134,7 +134,7 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
         replaceMock.mockClear();
 
         render(<RegistryExplorer />);
-        fireEvent.click(screen.getByRole("button", { name: "assemblies composing it" }));
+        fireEvent.click(screen.getByRole("button", { name: "process designs composing it" }));
 
         expect(replaceMock).toHaveBeenCalledTimes(1);
         const url = String(replaceMock.mock.calls[0][0]);

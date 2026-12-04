@@ -153,7 +153,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         await page.goto('/registries?family=clauses');
         const row = page.locator(`#clause-${clauseKey}`);
         await expect(row).toBeVisible({ timeout: 30_000 });
-        await row.getByRole('button', { name: 'assemblies composing it' }).click();
+        await row.getByRole('button', { name: 'process designs composing it' }).click();
 
         // The URL carries the facet INTO the assemblies family (the click's promise).
         await expect(page).toHaveURL(new RegExp(`family=assemblies.*clause=${clauseKey}|clause=${clauseKey}.*family=assemblies`));

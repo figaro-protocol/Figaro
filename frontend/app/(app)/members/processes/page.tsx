@@ -5,17 +5,17 @@ import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembl
 
 export const metadata: Metadata = withOg({
     title: "Sell through — Member onboarding",
-    description: "Pick the assemblies registered on this network that you bind to. Per-assembly customization is added after first registration.",
+    description: "Pick the process designs registered on this network that you bind to. Per-process-design customization is added after first registration.",
 });
 
 export default function OnboardingAssembliesPage() {
     return (
         <OnboardingShell
             stepId="assemblies"
-            title="Assemblies you sell through"
+            title="Process designs you sell through"
             description={
                 <p>
-                    Pick the assemblies registered on this network that you bind to. Per-assembly customization (trusted co-sellers, mechanism configuration) is added after first registration.
+                    Pick the process designs registered on this network that you bind to. Per-process-design customization (trusted co-sellers, mechanism configuration) is added after first registration.
                 </p>
             }
         >

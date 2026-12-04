@@ -210,7 +210,7 @@ describe("/sign — the terms check", () => {
         await flush();
         const block = screen.getByTestId("sign-agreement-invalid").textContent ?? "";
         expect(screen.getByTestId("sign-agreement-unread").textContent).toBe(
-            `The design this agreement names, assembly ${processDesignHash}, was not read, so its designer values cannot be checked — do not proceed.`,
+            `The process design this agreement names, ${processDesignHash}, was not read, so its designer values cannot be checked — do not proceed.`,
         );
         expect(block).not.toMatch(/do NOT match/);
         // The heading names the unread design once; no item repeats it.

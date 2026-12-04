@@ -4,7 +4,7 @@ import { MemberEditAssemblies } from "@/components/members/MemberEditAssemblies"
 
 export const metadata: Metadata = withOg({
     title: "Edit what you sell through — Figaro",
-    description: "Pick which assemblies the wallet participates in. Re-pins the profile JSON with the updated processBindings array, then dispatches MembersRegistry.updateProfile.",
+    description: "Pick which process designs the wallet participates in. Re-pins the profile JSON with the updated processBindings array, then dispatches MembersRegistry.updateProfile.",
 });
 
 export default function EditAssembliesPage() {
@@ -15,7 +15,7 @@ export default function EditAssembliesPage() {
                     Edit what you sell through.
                 </h1>
                 <p className="text-body-lead text-ink-body">
-                    Toggle which assemblies your wallet participates in. Saving re-pins the profile JSON with the updated bindings and dispatches <code>updateProfile</code>. A member with no bindings is still registered on-chain — the assemblies just don&apos;t surface to assembly-scoped discovery.
+                    Toggle which process designs your wallet participates in. Saving re-pins the profile JSON with the updated bindings and dispatches <code>updateProfile</code>. A member with no bindings is still registered on-chain — the process designs just don&apos;t surface to process-design-scoped discovery.
                 </p>
             </div>
             <MemberEditAssemblies />

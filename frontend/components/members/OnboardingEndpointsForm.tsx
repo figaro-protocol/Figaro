@@ -35,7 +35,7 @@ const FIELDS: HintedFieldDef<
         key: "ipfsApiUrl",
         label: "IPFS node (API)",
         placeholder: "https://ipfs.example.com:5001",
-        hint: "Your own node. Everything you publish — profile, catalog, clauses, assemblies, evidence — pins here: you pay for it, you can erase it.",
+        hint: "Your own node. Everything you publish — profile, catalog, clauses, process designs, evidence — pins here: you pay for it, you can erase it.",
     },
     {
         key: "pinServiceUrl",
