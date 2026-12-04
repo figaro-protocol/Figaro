@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
     fetchMemberCatalog,
@@ -6,6 +7,7 @@ import {
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { createCatalogService } from "@/lib/registries/catalogService";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
+import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -25,6 +27,19 @@ const VALID_MERCHANT_DOC: MemberCatalogMetadata = {
     version: "1",
 };
 
+/** The raw CIDv1 (base16) of `text`, the form the fetcher recomputes. */
+function cidOf(text: string): string {
+    return `f01551220${createHash("sha256").update(text).digest("hex")}`;
+}
+
+/** Every gateway answers with `text`, a fresh body per request. */
+function gatewayServes(text: string) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(text, { status: 200 }));
+}
+
+const DOC_TEXT = JSON.stringify(VALID_MERCHANT_DOC);
+const DOC_URI = `ipfs://${cidOf(DOC_TEXT)}`;
+
 // ── catalogFetcher ──────────────────────────────────────────────────────────
 
 describe("catalogFetcher", () => {
@@ -37,13 +52,9 @@ describe("catalogFetcher", () => {
     });
 
     it("fetches and parses a valid metadata document", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-            ok: true,
-            json: () => Promise.resolve(VALID_MERCHANT_DOC),
-            text: () => Promise.resolve(JSON.stringify(VALID_MERCHANT_DOC)),
-        } as Response);
+        gatewayServes(DOC_TEXT);
 
-        const result = await fetchMemberCatalog("ipfs://QmTest1111111111111111111111111111111111111111");
+        const result = await fetchMemberCatalog(DOC_URI);
         expect(result).not.toBeNull();
         expect(result!.subjectAddress).toBe("0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
         expect(result!.items).toHaveLength(1);
@@ -70,28 +81,22 @@ describe("catalogFetcher", () => {
     });
 
     it("caches results and does not refetch", async () => {
-        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve(VALID_MERCHANT_DOC),
-            text: () => Promise.resolve(JSON.stringify(VALID_MERCHANT_DOC)),
-        } as Response);
+        const fetchSpy = gatewayServes(DOC_TEXT);
+        invalidateCatalogCache(DOC_URI);
 
-        await fetchMemberCatalog("ipfs://QmCached11111111111111111111111111111111111111");
-        await fetchMemberCatalog("ipfs://QmCached11111111111111111111111111111111111111");
+        await fetchMemberCatalog(DOC_URI);
+        await fetchMemberCatalog(DOC_URI);
 
         expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     it("invalidateCatalogCache allows refetch", async () => {
-        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve(VALID_MERCHANT_DOC),
-            text: () => Promise.resolve(JSON.stringify(VALID_MERCHANT_DOC)),
-        } as Response);
+        const fetchSpy = gatewayServes(DOC_TEXT);
+        invalidateCatalogCache(DOC_URI);
 
-        await fetchMemberCatalog("ipfs://QmJnv11111111111111111111111111111111111111111");
-        invalidateCatalogCache("ipfs://QmJnv11111111111111111111111111111111111111111");
-        await fetchMemberCatalog("ipfs://QmJnv11111111111111111111111111111111111111111");
+        await fetchMemberCatalog(DOC_URI);
+        invalidateCatalogCache(DOC_URI);
+        await fetchMemberCatalog(DOC_URI);
 
         expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
@@ -163,13 +168,11 @@ describe("catalogPublisher", () => {
         });
 
         it("invalidates the published URI's cached catalog, so the next read refetches", async () => {
-            const uri = "ipfs://QmPubkished12311111111111111111111111111111111";
+            // The pin answers with the CID of the bytes it pinned, so the read back checks.
+            vi.mocked(DEFAULT_IPFS_SERVICE.pinJSON).mockResolvedValueOnce(cidOf(DOC_TEXT));
+            const uri = DOC_URI;
             invalidateCatalogCache(uri);
-            const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-                ok: true,
-                json: () => Promise.resolve(VALID_MERCHANT_DOC),
-                text: () => Promise.resolve(JSON.stringify(VALID_MERCHANT_DOC)),
-            } as Response);
+            const fetchSpy = gatewayServes(DOC_TEXT);
 
             // Positive control: a second read of the same URI is served from the cache.
             await fetchMemberCatalog(uri);

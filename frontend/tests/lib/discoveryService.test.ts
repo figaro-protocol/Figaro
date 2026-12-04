@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createDiscoveryService } from '@/lib/registries/discoveryService';
 
@@ -15,8 +16,8 @@ vi.mock('@/lib/shared/ipfsService', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@/lib/shared/ipfsService')>();
     return {
         ...actual,
-        fetchCappedContent: (url: string, options?: Parameters<typeof actual.fetchCappedContent>[1]) =>
-            actual.fetchCappedContent(url, { ...options, fetch: (u: string) => fetchDocumentMock(u) }),
+        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
+            actual.fetchCappedBinary(url, { ...options, fetch: (u: string) => fetchDocumentMock(u) }),
     };
 });
 
@@ -27,11 +28,12 @@ vi.mock('@/lib/registries/contracts', () => ({
 }));
 
 function makeJsonResponse(body: unknown): Response {
-    return {
-        ok: true,
-        json: async () => body,
-        text: async () => JSON.stringify(body),
-    } as unknown as Response;
+    return new Response(JSON.stringify(body), { status: 200 });
+}
+
+/** The URI a member records for `body`: the raw CIDv1 (base16) of the exact bytes served for it. */
+function uriOf(body: unknown): string {
+    return `ipfs://f01551220${createHash('sha256').update(JSON.stringify(body)).digest('hex')}`;
 }
 
 // The list of keys' anchored assembly hashes the surfacing rule
@@ -69,14 +71,7 @@ describe('discoveryService', () => {
     });
 
     it('maps a MemberCatalogMetadata document into a discovery restaurant', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
-                role: 1,
-                metadataURI: 'ipfs://Qmmerchanta11111111111111111111111111111111111',
-            },
-        ]);
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        const catalogDoc = {
             subjectAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
             name: 'Merchant A',
             description: 'Test merchant',
@@ -96,7 +91,11 @@ describe('discoveryService', () => {
             defaultTokenAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
             processBindings: anchoredBinding('0x70997970C51812dc3A010C7d01b50e0d17dc79C8'),
             version: '1.0.0',
-        }));
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', role: 1, metadataURI: uriOf(catalogDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(catalogDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
@@ -107,15 +106,14 @@ describe('discoveryService', () => {
     });
 
     it('maps a member profile document into a discovery restaurant and follows catalogURI', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
-                metadataURI: 'ipfs://Qmopprofike11111111111111111111111111111111111',
-            },
-        ]);
-        // First fetch: member profile
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        const catalogDoc = {
+            subjectAddress: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
+            version: '1',
+            items: [
+                { id: 'taco-1', name: 'Al Pastor', price: '0.05', category: 'Tacos', available: true },
+            ],
+        };
+        const profileDoc = {
             name: 'Street Tacos',
             description: 'Local taco stand',
             acceptedTokens: [
@@ -123,16 +121,15 @@ describe('discoveryService', () => {
             ],
             defaultTokenAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
-            catalogURI: 'ipfs://Qmopcatakogue111111111111111111111111111111111',
-        }));
+            catalogURI: uriOf(catalogDoc),
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        // First fetch: member profile
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
         // Second fetch: catalog document
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
-            subjectAddress: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-            version: '1',
-            items: [
-                { id: 'taco-1', name: 'Al Pastor', price: '0.05', category: 'Tacos', available: true },
-            ],
-        }));
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(catalogDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs[0]).toEqual(expect.objectContaining({
@@ -143,22 +140,21 @@ describe('discoveryService', () => {
     });
 
     it('surfaces nothing of a catalog document that does not parse: the member lists with no items', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
-                metadataURI: 'ipfs://Qmopprofike11111111111111111111111111111111111',
-            },
-        ]);
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        // No subjectAddress or version, and an item with no price: not a member catalog.
+        // It is served under its own CID, so its absence comes from the parse.
+        const badCatalogDoc = {
+            items: [{ id: 'taco-1', name: 'Al Pastor', available: true }],
+        };
+        const profileDoc = {
             name: 'Street Tacos',
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
-            catalogURI: 'ipfs://Qmopcatakogue111111111111111111111111111111111',
-        }));
-        // No subjectAddress or version, and an item with no price: not a member catalog.
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
-            items: [{ id: 'taco-1', name: 'Al Pastor', available: true }],
-        }));
+            catalogURI: uriOf(badCatalogDoc),
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(badCatalogDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
@@ -166,17 +162,14 @@ describe('discoveryService', () => {
     });
 
     it('surfaces nothing of a profile document that does not parse', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
-                metadataURI: 'ipfs://Qmopprofike11111111111111111111111111111111111',
-            },
-        ]);
-        // No name: not a member profile.
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        // No name: not a member profile. Served under its own CID.
+        const profileDoc = {
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
-        }));
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs).toHaveLength(0);
@@ -197,38 +190,32 @@ describe('discoveryService', () => {
     });
 
     it('reads an http(s) catalogURI as absent: the profile lists with an empty menu and the catalog is never requested', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
-                metadataURI: 'ipfs://Qmopprofike11111111111111111111111111111111111',
-            },
-        ]);
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        const profileDoc = {
             name: 'Street Tacos',
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
             catalogURI: 'https://member-chosen.example/catalog.json',
-        }));
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
         expect(result.catalogs[0].items).toHaveLength(0);
         expect(fetchDocumentMock).toHaveBeenCalledTimes(1);
-        expect(String(fetchDocumentMock.mock.calls[0][0])).toMatch(/\/ipfs\/Qmopprofike/);
+        expect(String(fetchDocumentMock.mock.calls[0][0])).toMatch(/\/ipfs\/f01551220/);
     });
 
     it('maps a member profile without a catalogURI into a restaurant with an empty menu', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
-                metadataURI: 'ipfs://Qmopprofikenocat111111111111111111111111111111',
-            },
-        ]);
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        const profileDoc = {
             name: 'Ghost Kitchen',
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
-        }));
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
         expect(result.catalogs[0].name).toBe('Ghost Kitchen');
@@ -245,16 +232,9 @@ describe('discoveryService', () => {
     });
 
     it('excludes sellers without an anchored assembly binding (surfacing rule, applied evenly)', async () => {
-        getActiveMembersMock.mockResolvedValueOnce([
-            {
-                address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
-                role: 1,
-                metadataURI: 'ipfs://Qmunbound1111111111111111111111111111111111111',
-            },
-        ]);
         // Parses fine as a profile — but binds nothing anchored in the
         // the list of keys (process design kind), so this frontend does not surface it anywhere.
-        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+        const profileDoc = {
             subjectAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
             name: 'Unbound Seller',
             processBindings: [{
@@ -263,7 +243,11 @@ describe('discoveryService', () => {
                 processDesignHash: `0x${'b2'.repeat(32)}`,
                 coSellerBindings: [],
             }],
-        }));
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
 
@@ -288,16 +272,17 @@ describe('discoveryService', () => {
     describe('member logo is read IPFS-only', () => {
         const WALLET = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
         async function catalogWithLogo(logoURI: string) {
-            getActiveMembersMock.mockResolvedValueOnce([
-                { address: WALLET.toLowerCase(), role: 1, metadataURI: 'ipfs://Qmmerchanta11111111111111111111111111111111111' },
-            ]);
-            fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse({
+            const doc = {
                 subjectAddress: WALLET,
                 name: 'Logo Merchant',
                 branding: { logoURI },
                 processBindings: anchoredBinding(WALLET),
                 version: '1.0.0',
-            }));
+            };
+            getActiveMembersMock.mockResolvedValueOnce([
+                { address: WALLET.toLowerCase(), role: 1, metadataURI: uriOf(doc) },
+            ]);
+            fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(doc));
             const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
             return result.catalogs[0];
         }
