@@ -134,11 +134,13 @@ cannot do on the batch path, as the code stands:
   - It drafts a dispatch race and a quote request on the direct path alone, because a draft carries no signature that names a path.
   - It pays a bond through a swap on the direct path alone, because the swap coordinator commits through `FigaroCore`.
   - No reader of the app shows the operations a relay holds in its queue for one process.
+  - It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`, `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`, `frontend/lib/core/relayTransport.ts`). A seller's binding names the batch path and no verifier (`paths`, `sdk/src/memberProfile.ts`), so it accepts the batch path of whichever verifier the buyer's tool reads.
 - Through the SDK:
   - The agents start trades on the direct path only: `originateProcess`, the seller loop and `executeAction`'s `initiate-process` commit through `FigaroCore`.
   - `executeAction` sends a batched process's resolve or attestation to a relay only when it is given one (`ExecuteActionConfig.relay`); without one it sends nothing and returns `sent: "nothing"`.
   - `recordProcessUsage` counts the uses of a direct resolution only; a batched one's go through `buildProcessUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call.
   - `SequencerClient.status` reports the relay's counts, and no reader lists the operations it holds for one process.
+  - `executeAction` does not check the relay it is given against the chain, as the app's `checkRelay` does. The wallet signs under the domain of `addresses.batchVerifier` and the chain id (`buildDomain`, `sdk/src/agent/autonomous.ts`), so a relay that lands at another verifier, on another chain or under another key lands nothing of it. The relay's answer is an operation id, and the outcome is read from the chain.
 
 `SequencerClient` itself submits every batch-path operation, the commit
 included (`submitCommit`); the lists above say what the app and the agent
