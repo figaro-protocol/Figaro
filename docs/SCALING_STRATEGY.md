@@ -1,7 +1,7 @@
 # Scaling Strategy
 
 Two resolution paths, one set of rules — `FigaroCore`'s. The direct path — `FigaroCore`'s atomic
-`resolveProcess`, per-process ceiling about 550 orders under the chain's cap on one transaction's gas (EIP-7825's 2^24, which mainnet enforces; the block's budget where that is smaller — about 920 at a 30M block on a chain without the cap; the SDK reads the limit live and takes the cap) — is
+`resolveProcess`, its per-process ceiling set by the chain's cap on one transaction's gas (EIP-7825's cap, which mainnet enforces; the block's budget where that is smaller; the SDK reads the limit live and takes the cap, `maxOrdersResolvablePerProcess`) — is
 the always-available floor. The batch path is the throughput tier beside it: a
 Rust mirror of `FigaroCore` and of `AttestationCoordinator`'s checks
 (`prover/lib`) executes many `FigaroCore` transitions off-chain, an SP1 guest
@@ -52,7 +52,7 @@ cheaper execution — the batch path below.
 **Depth**: single-process order count bounded by gas. `resolveProcess`
 iterates every commitment in the process in one transaction (the per-order
 constant `RESOLVE_GAS_PER_ORDER` in `sdk/src/gasCeilings.ts`, read from live
-post-fork receipts), so under the chain's cap on one transaction's gas the ceiling is about 550 orders (about 920 at a 30M block on a chain without the cap); practical assemblies stay well
+post-fork receipts), so the ceiling is the chain's cap on one transaction's gas, or the block's budget on a chain without the cap, divided by that constant (`maxOrdersResolvablePerProcess`); practical assemblies stay well
 below it (50–100). No code links one process to another, so the ceiling bounds
 each process; clients read it live and refuse the order that would pass it
 (`assertOrderFitsResolveCap`, `VERIFICATION_MAP.md` A-6). (`FigaroCore` sees
@@ -292,21 +292,20 @@ path but one net position on the batch path. Netting is the batch path's
 structural advantage.
 
 **Why it is not "half of FigaroCore."** A naive comparison of the batch
-verifier's ceiling (about 115 orders in one resolution under the 2^24 transaction cap, about
-410 at a 60M block without it, as the relay plans a batch from its own
+verifier's ceiling (the orders of one resolution, as the relay plans a batch from its own
 execution — `prover/sequencer/src/gas.rs`) against `resolveProcess`'s
-ceiling (about 550 orders under the transaction cap, about 920 at a 30M block without it) is misleading: that figure measures only the resolve step — the
+ceiling, which is several times higher under the same cap, is misleading: that figure measures only the resolve step — the
 cheapest part of the direct lifecycle. The `commit()` calls that precede
 those resolutions are one transaction per order, each dearer than its share
 of the resolve. The batch path eliminates all of that: every commit, resolution,
 and attestation runs off-chain inside the prover, and only the net effects
 land on-chain.
 
-**Ceilings.** The direct path's resolve ceiling is about 550 orders under the
-2^24 transaction cap (`maxOrdersResolvablePerProcess` reads it live); its
+**Ceilings.** The direct path's resolve ceiling is set by the chain's cap on one
+transaction's gas (`maxOrdersResolvablePerProcess` reads it live); its
 commit rate is how many `commit()` transactions fit a block
-(`maxCommitsLandableInOneBlock`). The batch path's ceiling is about 115 orders
-in one resolution under the 2^24 transaction cap (EIP-7825, mainnet), each one
+(`maxCommitsLandableInOneBlock`). The batch path's ceiling is the orders
+of one resolution that fit the same cap (EIP-7825, mainnet), each one
 position, its commitment published in the operation stream and its events,
 planned in the dearer of the resolve's two forms (the wallet-code one, with
 the wallet's own execution); without the cap it grows with the block limit,
