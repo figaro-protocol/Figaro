@@ -102,8 +102,8 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => {
         }),
     };
 });
-vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: { status: "absent" } }) }));

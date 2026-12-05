@@ -15,7 +15,7 @@ import type { MemberResolutionIndicators as ResolutionHistory } from "@/lib/regi
 import { truncateHex } from "@/lib/shared/formatHex";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { tokenFigure } from "@/lib/shared/utils";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 
 interface Props {
     record: ResolutionHistory | null;

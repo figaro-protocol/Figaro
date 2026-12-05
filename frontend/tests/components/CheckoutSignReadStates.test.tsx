@@ -60,9 +60,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: m.symbol }) }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
-vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/hooks/useTokenApproval", () => ({
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
+vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
+vi.mock("@/lib/core/useTokenApproval", () => ({
     default: () => ({
         needsApproval: () => false, allowanceKnown: true, isAllowanceRefetching: false,
         isApprovePending: false, isApproveConfirming: false, isApproveError: false, allowance: undefined, approve: () => undefined,

@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({
     written: [] as Record<string, string>[],
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (href: string) => m.push(href) }) }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => m.mounted }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => m.mounted }));
 vi.mock("@/lib/shared/userEndpoints", () => ({
     readUserEndpoints: () => m.stored,
     writeUserEndpoints: (next: Record<string, string>) => { m.written.push(next); },

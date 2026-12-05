@@ -112,7 +112,7 @@ const swapAndCommit = vi.fn(async () => `0x${"c2".repeat(32)}` as Hex);
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit }) }));
 vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit }) }));
 const services = { handoffMessaging: { tag: "handoff" }, evidenceTransport: { tag: "evidence" } };
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({ useRuntimeServices: () => services }));
+vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => services }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 

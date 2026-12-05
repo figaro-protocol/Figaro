@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     usePathname: () => "/data/explore",
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => present(EMPTY_CORPUS) }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 

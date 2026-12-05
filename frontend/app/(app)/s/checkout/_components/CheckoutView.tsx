@@ -63,7 +63,7 @@ import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
 import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { isSiblingFormatSource, type FormatPreset } from "@/components/runtime/fieldFormatInputs";

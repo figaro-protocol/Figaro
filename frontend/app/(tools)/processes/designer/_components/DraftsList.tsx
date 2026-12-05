@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import Link from "@/components/shared/Link";
 import { Button } from "@/components/ui/Button";
 import {

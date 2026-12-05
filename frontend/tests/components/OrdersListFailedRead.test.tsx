@@ -37,7 +37,7 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     getCoreEvents: (...a: unknown[]) => mocks.coreEvents(...a),
 }));
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => undefined }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a ?? mocks.walletParam }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" }, listings: [] }) }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
@@ -56,7 +56,7 @@ vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
 }));
 // The channel behind a Send is the links-only floor; the agreement's public
 // pin is not this test's subject.
-vi.mock("@/lib/shared/runtimeServicesContext", async () => {
+vi.mock("@/lib/data/runtimeServicesContext", async () => {
     const { createNullChannel } = await import("@/lib/data/handoff/nullChannel");
     const floor = createNullChannel();
     return {
@@ -69,8 +69,7 @@ vi.mock("@/lib/shared/runtimeServicesContext", async () => {
 // The order hash a Send keys the order by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/core/agreementFetch", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/agreementFetch")>()),
+vi.mock("@/lib/data/agreementPublish", () => ({
     publishAgreement: async () => undefined,
 }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));

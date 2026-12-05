@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ZERO_BYTES32, type Agreement, type Commitment, type Hex } from "@figaro-protocol/sdk";
 
-vi.mock("@/hooks/useTokenDecimals", () => ({
+vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: () => ({ decimals: undefined, ready: false, loading: true }),
 }));
 

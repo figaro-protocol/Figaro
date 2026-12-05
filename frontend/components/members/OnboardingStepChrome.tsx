@@ -4,7 +4,7 @@ import { useAccount } from "wagmi";
 import Link from "@/components/shared/Link";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingNextHref, useOnboardingState, type OnboardingStep } from "@/lib/registries/onboardingState";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 

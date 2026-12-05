@@ -33,7 +33,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWaitForTransactionReceipt: (config: unknown) => { wagmiState.receiptConfigs.push(config); return wagmiState.receipt; },
 }));
 
-import useTokenApproval from "@/hooks/useTokenApproval";
+import useTokenApproval from "@/lib/core/useTokenApproval";
 
 const TOKEN = `0x${"7e".repeat(20)}` as `0x${string}`;
 const OWNER = `0x${"0a".repeat(20)}` as `0x${string}`;

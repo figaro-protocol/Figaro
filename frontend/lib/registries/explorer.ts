@@ -15,7 +15,7 @@
  */
 
 import { agreementHashOf, canonicalize, processDesignHashOf, computeClauseKey } from "@figaro-protocol/sdk";
-import type { BreadcrumbItem } from "@/components/shared/Breadcrumb";
+import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { safeJsonParse, strippingReviver } from "@/lib/shared/safeJson";
 import { pick, queryParam } from "@/lib/shared/urlQuery";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";

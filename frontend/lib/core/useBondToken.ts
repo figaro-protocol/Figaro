@@ -1,8 +1,8 @@
 "use client";
 
-import useTokenApproval from "@/hooks/useTokenApproval";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
-import useTokenBalance from "@/hooks/useTokenBalance";
+import useTokenApproval from "@/lib/core/useTokenApproval";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
+import useTokenBalance from "@/lib/core/useTokenBalance";
 
 /**
  * useBondToken — what a wallet about to lock a bond reads of the bond's

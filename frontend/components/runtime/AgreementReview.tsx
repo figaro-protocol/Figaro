@@ -20,7 +20,7 @@
  */
 
 import { formatToken } from "@/lib/shared/utils";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateBonds, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
 import { ZERO_BYTES32 } from "@figaro-protocol/sdk";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";

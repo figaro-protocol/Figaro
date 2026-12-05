@@ -23,7 +23,7 @@ import { ensureRpc } from "@/lib/data/handoff/rpc";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import { sweepStaleEcdhKeypairs } from "@/lib/data/handoff/ecdh";
-import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 
 /** Age bound for ABANDONED-ceremony ephemeral key material. An order that never
  *  resolves has no terminal event to trigger the resolution-path purge; this

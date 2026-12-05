@@ -27,7 +27,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     },
 }));
 
-vi.mock("@/hooks/useTokenApproval", () => ({
+vi.mock("@/lib/core/useTokenApproval", () => ({
     __esModule: true,
     default: (args: unknown) => (mocks.approvalArgs.push(args), {
         allowance: mocks.allowance,
@@ -39,7 +39,7 @@ vi.mock("@/hooks/useTokenApproval", () => ({
     }),
 }));
 
-vi.mock("@/hooks/useTokenDecimals", () => ({
+vi.mock("@/lib/core/useTokenDecimals", () => ({
     __esModule: true,
     default: () => ({
         decimals: mocks.decimals,

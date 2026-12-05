@@ -32,7 +32,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useDisconnect: () => ({ disconnect: () => undefined }),
 }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 // The helper's rule: the connected wallet, else the address ?wallet= names.
 // `named` set beside `connected` stands for a page whose shown address is not
 // the connected wallet.
@@ -44,8 +44,8 @@ vi.mock("@/lib/rewards/useRpgfRewards", () => ({
         available: true, account: subject, claim: async () => undefined, refresh: () => undefined, read: m.read,
     }),
 }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useTokenBalance", () => ({
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
+vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (_token: unknown, owner: unknown) => ({ read: owner ? m.balanceRead : { status: "absent" }, refetch: () => undefined }),
 }));
 

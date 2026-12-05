@@ -29,7 +29,7 @@ import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { MemberResolutionHistory } from "@/components/runtime/MemberResolutionHistory";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";

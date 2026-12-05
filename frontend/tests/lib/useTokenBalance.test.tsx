@@ -18,7 +18,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
     },
 }));
 
-import useTokenBalance from "@/hooks/useTokenBalance";
+import useTokenBalance from "@/lib/core/useTokenBalance";
 
 const TOKEN = "0x00000000000000000000000000000000000000d1" as const;
 const OWNER = "0x00000000000000000000000000000000000000a1" as const;

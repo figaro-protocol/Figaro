@@ -40,7 +40,7 @@ vi.mock("wagmi", () => ({
     useAccount: () => mocks.account,
     usePublicClient: () => ({}),
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useMembersRegistry", async () => {
     const React = await import("react");
     return {

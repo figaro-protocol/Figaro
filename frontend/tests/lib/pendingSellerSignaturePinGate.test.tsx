@@ -6,9 +6,9 @@ import {
     awaitsMyCounterSign,
     isCommitmentParty,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { RuntimeServicesProvider } from "@/lib/shared/runtimeServicesContext";
-import type { RuntimeServices } from "@/lib/shared/runtimeServices";
-import { publishAgreement } from "@/lib/core/agreementFetch";
+import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
+import type { RuntimeServices } from "@/lib/data/runtimeServices";
+import { publishAgreement } from "@/lib/data/agreementPublish";
 
 /**
  * Regression for the unsolicited-pin finding (frontend security audit,
@@ -67,7 +67,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
 });
 
 // The pin — the side effect the gate must protect. We assert on its calls.
-vi.mock("@/lib/core/agreementFetch", () => ({
+vi.mock("@/lib/data/agreementPublish", () => ({
     publishAgreement: vi.fn().mockResolvedValue(undefined),
 }));
 
