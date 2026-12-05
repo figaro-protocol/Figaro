@@ -60,7 +60,7 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         expect(body).toContain("the list of keys (process design kind)");
         expect(body).not.toContain("the list of keys (clause kind)");
         const hrefs = Array.from(document.querySelectorAll("a")).map((a) => a.getAttribute("href"));
-        expect(hrefs).toContain("https://github.com/figaro-protocol/Figaro/tree/main/assemblies");
+        expect(hrefs).toContain("https://github.com/figaro-protocol/Figaro/tree/main/process-designs");
     });
 
     it("members: the count line alone — /members is a one-subject page and carries no scaffolding", () => {

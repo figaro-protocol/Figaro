@@ -152,11 +152,11 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         const checkbox = page.getByTestId(`drawer-registry-clause-${TARGET_CLAUSE}`);
         await expect(checkbox, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`).toHaveCount(1, { timeout: 20000 });
         await checkbox.check();
-        // The composition IS the freelancer reference (assemblies/freelancer.json):
+        // The composition IS the freelancer reference (process-designs/freelancer.json):
         // content-handoff + geolocation. Identity is the
         // composition, so publishing collapses onto the reference's anchor —
         // this spec is the freelancer reference's named test
-        // (assemblies/README.md).
+        // (process-designs/README.md).
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-geolocation')}`).check();
         await page.getByTestId('designer-name-input').fill('Freelance deliverable');
         await page.getByTestId('designer-summary-input').fill('A single-order digital hand-off: the artifact travels the encrypted channel.');

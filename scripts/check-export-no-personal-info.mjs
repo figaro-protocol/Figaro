@@ -5,7 +5,7 @@
 // the bundle, in any token inside it, or in a document it publishes. Run over the export
 // before every upload (the site's build script), in the frontend CI after its build
 // (.github/workflows/frontend-ci.yml), and over the documents the repository pins
-// (clauses/, agreements/, assemblies/, members/).
+// (clauses/, agreements/, process-designs/, members/).
 //
 // What it reads, in every text file under the given directories and in the text layer of
 // every PDF (read with pypdf, scripts/pdf-text.mjs; a PDF it cannot read fails the check):

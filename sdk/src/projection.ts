@@ -1703,7 +1703,7 @@ export function composeAuthoredAgreements(
 }
 
 /**
- * Build an AUTHORED assembly (`assemblies/*.json`) over authored agreements:
+ * Build an AUTHORED assembly (`process-designs/*.json`) over authored agreements:
  * each agreement names the agreement it binds (`agreements[].agreement`,
  * the authored agreement's name) and carries its own topology as
  * `follows` (`agreement-<j>` labels); `assemblyClauses` are written by

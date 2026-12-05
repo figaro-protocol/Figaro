@@ -163,7 +163,7 @@ The list of keys checks nothing about a process design's agreements, and the
 designer rewards read entries of the process design kind alone: only a process design earns. Each document's published
 shape is a JSON Schema beside the clause's: `sdk/src/agreement.schema.json` and
 `sdk/src/assembly.schema.json`, each covering the written form (clauses and
-agreements by name, as `agreements/` and `assemblies/` are written) and the
+agreements by name, as `agreements/` and `process-designs/` are written) and the
 registered or pinned form (by key), each `.schema.json` kept in lockstep with the
 composer and the builder over the reference files by
 `sdk/tests/documents/schema-conformance.test.ts` beside `sdk/src/agreement.schema.json`.

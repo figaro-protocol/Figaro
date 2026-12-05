@@ -48,7 +48,7 @@ describe("rootAgreementOf", () => {
     });
 
     it("in every reference process design the root is the first entry that follows nothing", () => {
-        const dir = path.resolve(__dirname, "../../assemblies");
+        const dir = path.resolve(__dirname, "../../process-designs");
         const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) {

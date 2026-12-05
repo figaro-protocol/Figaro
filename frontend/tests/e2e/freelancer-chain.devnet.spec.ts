@@ -2,7 +2,7 @@
  * freelancer-chain.devnet.spec.ts
  *
  * FREELANCE VALUE CHAIN — the reference assembly's named test
- * (assemblies/freelancer-value-chain.json; family 8b — a lead freelancer and
+ * (process-designs/freelancer-value-chain.json; family 8b — a lead freelancer and
  * two contributors, each a co-equal bonded order in one process, every
  * deliverable traveling the encrypted content hand-off, one resolution).
  *

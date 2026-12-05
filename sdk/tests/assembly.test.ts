@@ -310,7 +310,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(() => composeAuthoredProcessDesign({ agreements: [] }, { bare }, specs)).toThrow(/no agreements/);
     });
 
-    it("derives every reference assembly in assemblies/ over agreements/ against clauses/, each agreement file bound", () => {
+    it("derives every reference assembly in process-designs/ over agreements/ against clauses/, each agreement file bound", () => {
         const clausesDir = path.resolve(__dirname, "../../clauses");
         const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
             .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
@@ -326,7 +326,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
             byName[name] = document;
         }
         const used = new Set<string>();
-        const dir = path.resolve(__dirname, "../../assemblies");
+        const dir = path.resolve(__dirname, "../../process-designs");
         for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
             const authored = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as { agreements: { agreement: string }[] };
             for (const entry of authored.agreements) used.add(entry.agreement);
@@ -406,7 +406,7 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
             };
             for (const key of Object.keys(resolved.clauses)) expect(all.get(key as Hex), `${file} ${key}`).toBeDefined();
         }
-        const dir = path.resolve(__dirname, "../../assemblies");
+        const dir = path.resolve(__dirname, "../../process-designs");
         for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
             const resolved = resolveAuthoredClauseKeys(JSON.parse(readFileSync(path.join(dir, file), "utf8")), all) as {
                 assemblyClauses?: Record<string, unknown>;

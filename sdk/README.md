@@ -503,7 +503,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `serializeProcessDesign` | root | The pinned process design's canonical JSON beside its `processDesignHash`. |
 | `agreementClauses` | root | The clauses an agreement instantiates: its registered agreement's, with the agreement's own fills over them. |
 | `composeAuthoredAgreement` | root | SEED-TIME only: a written agreement file (`agreements/*.json`, clause names, the designer's fills) → the document the seeding pins and its key. |
-| `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`assemblies/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
+| `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`process-designs/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
 | `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "assembly"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
 | `processDesignComposedClauseKeys` | root | Every clause key a hydrated process design composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
 | `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design terms. |

@@ -73,7 +73,7 @@ export function keyOf(name: string, version?: number): Hex {
 
 /** The specs in `clauses/` as the seeding's authored spec set — each with the
  *  its clause key — for tests that load the maintainer's
- *  name-authored `agreements/*.json` / `assemblies/*.json` / `members/*.json`. */
+ *  name-authored `agreements/*.json` / `process-designs/*.json` / `members/*.json`. */
 export function authoredSpecSet(): { list(): { clauseKey: Hex; clauseId: string; version: number; spec: Record<string, unknown> }[] } {
     const specs = readdirSync(EXAMPLES_DIR)
         .filter((f) => f.endsWith(".json"))
@@ -103,12 +103,12 @@ export function authoredAgreements(): Record<string, RegisteredAgreement> {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authored, specSource())).map(([name, { document }]) => [name, document]));
 }
 
-/** A reference assembly (`assemblies/<name>`) built exactly as the seeding
+/** A reference assembly (`process-designs/<name>`) built exactly as the seeding
  *  builds it: over the authored agreements its agreements name
  *  (`composeAuthoredProcessDesign`), every registered agreement beside the assembly,
  *  keyed by lowercased key, as a registry read hands them to checkout. */
 export function referenceAssembly(name: string): HydratedProcessDesign {
-    const authored = JSON.parse(readFileSync(path.resolve(process.cwd(), "../assemblies", name), "utf8")) as object;
+    const authored = JSON.parse(readFileSync(path.resolve(process.cwd(), "../process-designs", name), "utf8")) as object;
     const { assembly, agreements } = composeAuthoredProcessDesign(authored, authoredAgreements(), specSource());
     const byKey: Record<Hex, RegisteredAgreement> = {};
     for (const [key, doc] of Object.entries(agreements)) byKey[key.toLowerCase() as Hex] = doc;
