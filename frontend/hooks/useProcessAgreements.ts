@@ -22,6 +22,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
+import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Agreement } from "@figaro-protocol/sdk";
 
@@ -98,14 +99,34 @@ function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; v
         // The store is shared by every consumer, so an answer lands in it
         // whether or not the component that asked is still mounted: a hash
         // left in flight would read as pending to every other consumer.
-        for (const hash of missing) {
-            void fetchAgreement(hash).then((read) => {
+        // A failed read is not final: the pin may not have reached the node
+        // yet, or the URI pointer is written a moment after this page asked.
+        // It is read again on the content-retry schedule while this consumer
+        // stays mounted, as the clause-spec loader does, so a surface that
+        // waits on the agreement mounts once it lands without a reload.
+        let canceled = false;
+        const timers = new Set<ReturnType<typeof setTimeout>>();
+        const read = (hash: string, attempt: number) => {
+            void fetchAgreement(hash).then((result) => {
                 store.inflight.delete(hash);
-                if (read.status === "present") store.cache.set(hash, read.value);
+                if (result.status === "present") store.cache.set(hash, result.value);
                 else store.failed.add(hash);
                 for (const sub of store.subscribers) sub();
+                if (result.status === "present" || canceled) return;
+                scheduleContentRetry(timers, attempt, () => {
+                    if (store.cache.has(hash) || store.inflight.has(hash)) return;
+                    store.inflight.add(hash);
+                    store.failed.delete(hash);
+                    for (const sub of store.subscribers) sub();
+                    read(hash, attempt + 1);
+                });
             });
-        }
+        };
+        for (const hash of missing) read(hash, 0);
+        return () => {
+            canceled = true;
+            for (const t of timers) clearTimeout(t);
+        };
     }, [stableKey, store]);
 
     return { store, version, asked: askedKey === stableKey };
