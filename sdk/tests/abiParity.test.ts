@@ -26,6 +26,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import type { Abi, AbiEvent, AbiParameter } from "viem";
 import {
@@ -506,16 +507,26 @@ describe("data: every field an event carries has a row in docs/DATA_LAYER.md, wi
  *  edit above it is caught. A pointer written without its symbol is not held. */
 const SYMBOL_POINTER = /`([A-Za-z_][A-Za-z0-9_]*)` `([A-Za-z0-9_./-]+\.(?:sol|rs|ts|tsx)):(\d+)`/g;
 
-/** The files a pointer names by its last segment, each with its path from the root. */
-const POINTED_FILES: Record<string, string> = {
-    "FigaroBatchVerifier.sol": "src/core/verifier/FigaroBatchVerifier.sol",
-    "FigaroCore.sol": "src/core/kernel/FigaroCore.sol",
-    "UsageCounter.sol": "src/rewards/UsageCounter.sol",
-    "kernel.rs": "prover/lib/src/kernel.rs",
-};
+/** The tracked files, each by its path from the root. */
+const TRACKED = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
 
-/** The documents and comments whose symbol pointers are held. */
-const POINTING_FILES = ["docs/VERIFICATION_MAP.md", "frontend/components/figures/LockedFundsStateFigure.tsx"];
+/** A pointer that names a file by its last segment resolves to the one tracked
+ *  file with that name; a name two files share resolves to none. */
+const POINTED_FILES: Record<string, string> = (() => {
+    const byName = new Map<string, string[]>();
+    for (const f of TRACKED) byName.set(path.basename(f), [...(byName.get(path.basename(f)) ?? []), f]);
+    return Object.fromEntries([...byName].filter(([, paths]) => paths.length === 1).map(([name, [only]]) => [name, only]));
+})();
+
+/** The documents and comments whose symbol pointers are held: every document
+ *  scripts/lint-doc-bare-line-citations.sh reads (docs/*.md less the handover,
+ *  which stands at the commits it names, and the docs-site pages), and the
+ *  bond figure. */
+const POINTING_FILES = [
+    ...TRACKED.filter((f) => /^docs\/[^/]+\.md$/.test(f) && f !== "docs/AUDITOR_HANDOVER.md"),
+    ...TRACKED.filter((f) => /^docs-site\/site\/.+\.mdx$/.test(f)),
+    "frontend/components/figures/LockedFundsStateFigure.tsx",
+];
 
 interface SymbolPointer { from: string; symbol: string; file: string; line: number }
 
@@ -543,8 +554,9 @@ describe("docs: a line pointer written with its symbol lands on a line that hold
         expect(strayPointers(pointers, read)).toEqual([]);
     });
 
-    it("both files carry such pointers, into the verifier, the Core, the counter, the guest and the relay's client", () => {
-        expect(new Set(pointers.map((p) => p.from))).toEqual(new Set(POINTING_FILES));
+    it("the verification map and the bond figure carry such pointers, into the verifier, the Core, the counter, the guest and the relay's client", () => {
+        const from = new Set(pointers.map((p) => p.from));
+        for (const f of ["docs/VERIFICATION_MAP.md", "frontend/components/figures/LockedFundsStateFigure.tsx"]) expect(from.has(f), f).toBe(true);
         const named = new Set(pointers.map((p) => p.file));
         for (const f of ["FigaroBatchVerifier.sol", "FigaroCore.sol", "UsageCounter.sol", "kernel.rs", "sdk/src/agent/sequencer.ts"]) {
             expect(named.has(f), f).toBe(true);
