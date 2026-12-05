@@ -1,6 +1,6 @@
 /**
  * equipment-hire.devnet.spec.ts — THE UTILITY-TOKEN REFERENCE
- * (`assemblies/equipment-hire.json`), end to end.
+ * (`process-designs/equipment-hire.json`), end to end.
  *
  * The scenario: a renter hires a piece of equipment from an owner directly —
  * the same one-order shape as the POS reference (commerce + topology +
@@ -14,7 +14,7 @@
  *              slug), computed from the written assembly with the live
  *              deployment's token filled into the denomination pin the file
  *              leaves unfilled — the exact fill populate-test-data performs
- *              before anchoring (`assemblies/*.json` is written once but a
+ *              before anchoring (`process-designs/*.json` is written once but a
  *              fresh devnet deploys a new token address every time)
  *   bind     → a fresh member registers (accepting BOTH devnet tokens, so
  *              the picker would normally render) and binds the reference
@@ -90,7 +90,7 @@ async function findEquipmentHireAssembly(tokenAddress: Hex): Promise<string> {
     // populate-test-data anchored under.
     const slug = referenceAssemblySlugWithLiveCurrency('equipment-hire.json', tokenAddress);
     const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
-    expect(anchored, 'the equipment-hire reference (assemblies/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
+    expect(anchored, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
 

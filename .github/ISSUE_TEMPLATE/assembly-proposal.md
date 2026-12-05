@@ -9,7 +9,7 @@ labels: assembly-proposal
   An assembly is a composition of clauses + topology, not a code change —
   registering it on the list of keys under the process design kind is permissionless and requires no
   maintainer approval. This issue is for discussion before you register, not
-  a gate you need cleared to register. See assemblies/README.md for the
+  a gate you need cleared to register. See process-designs/README.md for the
   reference-assembly model.
 -->
 

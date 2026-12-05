@@ -100,7 +100,7 @@ Three legitimately bundled categories (do NOT flag):
    CONTENT resolves from the committed pointer. A clause's committed pointer is
    its key — `keccak256` of the canonical spec without its `block` — and a
    reader checks the fetched spec against it. The reference `agreements/*.json`,
-   `assemblies/*.json` and `members/*.json` are the maintainer's written source and name clauses by
+   `process-designs/*.json` and `members/*.json` are the maintainer's written source and name clauses by
    name; `resolveAuthoredClauseKeys` (`sdk/src/assembly.ts`) maps each name to
    a key over the specs the caller loaded — a local authoring read run before
    a document is published (`sdk/src/documentParse.ts` `asClauseKey`), never

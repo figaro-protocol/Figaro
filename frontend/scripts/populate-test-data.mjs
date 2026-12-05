@@ -28,7 +28,7 @@ import { mnemonicToAccount } from 'viem/accounts';
 // identity (processDesignHash). Nothing is re-implemented here.
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
-    AGREEMENTS_DIR, ASSEMBLIES_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
+    AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
     loadAuthoredAgreements, readDeployedAssembly,
     populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount,
 } from './populate-clauses.mjs';
@@ -48,7 +48,7 @@ const REGISTRATION_DEPOSIT = 1_000_000_000_000_000n; // 0.001 ETH
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.
 //
 // Each seller BINDS the reference assembly its specialty names (`binds` is the
-// file in assemblies/), so the world a visitor meets on /discover keeps the
+// file in process-designs/), so the world a visitor meets on /discover keeps the
 // promise the directory makes: a member surfaces only with an anchored
 // binding, and the deploy anchors the references first. DEVNET ONLY — on a
 // public chain a seller binds through the real flow. A courier designation
@@ -72,7 +72,7 @@ const SELLERS = [
  *  populateReferenceAssemblies anchored, never the raw file's. A binding
  *  records it in full. */
 function referenceProcessDesignHash(file, tokenAddress, record) {
-    const { assembly } = readDeployedAssembly(path.join(ASSEMBLIES_DIR, file), { record, deploymentToken: tokenAddress }, AUTHORED, AUTHORED_AGREEMENTS);
+    const { assembly } = readDeployedAssembly(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, AUTHORED, AUTHORED_AGREEMENTS);
     return processDesignHashOf(assembly);
 }
 
@@ -173,7 +173,7 @@ async function main() {
     await populateClauses({ publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, ipfsApiUrl });
 
     // ── 1b. Seed assemblies (idempotent) ────────────────────────────────────
-    //  The REFERENCE assemblies (`assemblies/*.json` — the user-onboarding
+    //  The REFERENCE assemblies (`process-designs/*.json` — the user-onboarding
     //  set, the sibling of `clauses/`) are the deploy's genesis
     //  (`scripts/deploy-local.sh` registers them through populate-clauses,
     //  with this same token), so the call below finds each one's agreements
@@ -181,14 +181,14 @@ async function main() {
     //  agreement hash are content-derived, the registries' `bindings` read is
     //  the already-registered test, and first write wins whoever the
     //  registrar. It still anchors them on a registry that lacks them. Their
-    //  affixed documents (`assemblies/documents/*`) pin beforehand so every
+    //  affixed documents (`process-designs/documents/*`) pin beforehand so every
     //  in-assembly ipfs:// reference resolves. The two inline assemblies are
     //  devnet TEST SCAFFOLDING, not references; specs recognize them by shape
     //  (`discoverSeedAssemblies` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
     console.log('\nAssemblies:');
     const anchorArgs = { publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
-    const documentsDir = path.join(ASSEMBLIES_DIR, 'documents');
+    const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {
             const cid = await pinFile(ipfsApiUrl, path.join(documentsDir, file));

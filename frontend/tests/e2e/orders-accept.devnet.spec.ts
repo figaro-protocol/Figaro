@@ -58,9 +58,9 @@ const ERC20_ABI = parseAbi([
 // wallet, not world-state — the world's sellers are discovered from chain).
 const BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
 
-/** The scenario under test is the POS reference (`assemblies/pos.json` — the
+/** The scenario under test is the POS reference (`process-designs/pos.json` — the
  *  onboarding set's one-order counter sale; this spec is its named test in
- *  assemblies/README.md). The assembly is DISCOVERED by shape from chain →
+ *  process-designs/README.md). The assembly is DISCOVERED by shape from chain →
  *  IPFS (single order composing modalities but not content-handoff — the pos
  *  signature), and the POS seller is seeded in-spec, bound to it (the
  *  shared-world idempotent re-assert every spec uses; the wallet must be
@@ -75,7 +75,7 @@ async function findPosAssembly(): Promise<string> {
     // checkout flow does not fill.
     const slug = referenceAssemblySlug('pos.json');
     const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
-    expect(anchored, 'the pos reference (assemblies/pos.json) is anchored — run populate-test-data').toBe(true);
+    expect(anchored, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
 async function ensurePosSeller(token: Hex): Promise<Hex> {

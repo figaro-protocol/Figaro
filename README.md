@@ -47,8 +47,8 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   `docs/FLORIN_TOKEN.md` (the token), `docs/DESIGNER_REWARDS.md` (the reward),
   `docs/DAO.md` (the treasury that bootstraps).
 - **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
-  seed data) and `assemblies/` (reference assemblies, anchored at deploy).
-  `docs/CLAUSES.md`, `assemblies/README.md`.
+  seed data) and `process-designs/` (reference assemblies, anchored at deploy).
+  `docs/CLAUSES.md`, `process-designs/README.md`.
 - **SDK** — `sdk/`, published as `@figaro-protocol/sdk`: reading and
   reconstructing state, building and signing commitments, validating and
   encoding clause content, the agent runtime. `sdk/README.md` opens with
@@ -82,7 +82,7 @@ src/                        Solidity contracts (0.8.26, Foundry)
   mocks/  echidna/          test contracts, never deployed to a public network
 
 clauses/                    canonical clause specs
-assemblies/                 reference assemblies
+process-designs/                 reference assemblies
 sdk/                        @figaro-protocol/sdk (TypeScript)
 prover/                     Rust proof apparatus
 frontend/                   the site (Next.js, static export)

@@ -1,5 +1,5 @@
 /**
- * The florin-gated twins (`assemblies/*-florin.json`): a designer's token as
+ * The florin-gated twins (`process-designs/*-florin.json`): a designer's token as
  * the door to a process, built over the REAL specs, agreements and
  * assemblies. Each twin composes the same agreements as its open original,
  * unchanged, plus `figaro-utility-token` left unfilled in the written file
@@ -39,7 +39,7 @@ const AGREEMENTS: Record<string, RegisteredAgreement> = Object.fromEntries(
         SPECS,
     )).map(([name, { document }]) => [name, document]),
 );
-const written = (file: string) => readJson(path.join(ROOT, "assemblies", file));
+const written = (file: string) => readJson(path.join(ROOT, "process-designs", file));
 const built = (file: string): BuiltProcessDesign => composeAuthoredProcessDesign(written(file), AGREEMENTS, SPECS);
 
 const FLORIN = "0x097521270f1b6EEc47BD86D834E4995a068B260f" as Address;
@@ -48,8 +48,8 @@ const OTHER = "0x0000000000000000000000000000000000000002" as Address;
 const DEPLOYMENT = { chainId: 11155111, florinToken: FLORIN };
 
 /** Every written process design that names an address of the deployment for its pin. */
-const TWINS = names("assemblies").filter((f) => written(f).deployTimeCurrency !== undefined);
-/** The open design a twin doubles: `assemblies/<base>.json` when one exists,
+const TWINS = names("process-designs").filter((f) => written(f).deployTimeCurrency !== undefined);
+/** The open design a twin doubles: `process-designs/<base>.json` when one exists,
  *  else the one agreement `agreements/<base>.json` as a single order. */
 const baseOf = (twin: string) => twin.replace(/-florin\.json$/, "");
 /** The twins whose base is a written process design; every other twin's base is one agreement. */
@@ -67,13 +67,13 @@ describe("the florin-gated twins — the reference set holds them", () => {
     });
 
     it("doubles a written process design for tradelens and local-commerce, and one agreement for each transport twin", () => {
-        expect(TWINS.filter((twin) => existsSync(path.join(ROOT, "assemblies", `${baseOf(twin)}.json`)))).toEqual(TWINS_OF_A_DESIGN);
+        expect(TWINS.filter((twin) => existsSync(path.join(ROOT, "process-designs", `${baseOf(twin)}.json`)))).toEqual(TWINS_OF_A_DESIGN);
     });
 
     for (const twin of TWINS) {
         describe(twin, () => {
             const base = baseOf(twin);
-            const original = existsSync(path.join(ROOT, "assemblies", `${base}.json`)) ? `${base}.json` : undefined;
+            const original = existsSync(path.join(ROOT, "process-designs", `${base}.json`)) ? `${base}.json` : undefined;
 
             it("names the deployment's florin for its pin, and leaves the pin unfilled", () => {
                 expect(written(twin).deployTimeCurrency).toEqual({ deployment: "florinToken" });

@@ -2,7 +2,7 @@
 // The registrar part of scripts/check-deployment.mjs, run against a stand-in
 // for the chain read (no node needed). Every case is read through the same
 // `checkRegistrars` the command runs, with keys derived from the real files in
-// agreements/ and assemblies/.
+// agreements/ and process-designs/.
 //
 //   node --test scripts/test-check-deployment-registrars.mjs
 //
@@ -76,7 +76,7 @@ test("a withdrawn deposit fails", async () => {
     for (const f of failed) assert.match(f, /withdrawn/);
 });
 
-test("a name with no file in agreements/ or assemblies/ fails", () => {
+test("a name with no file in agreements/ or process-designs/ fails", () => {
     const p = plannedRegistrations({ agreements: { nope: "seeder" }, assemblies: { nada: "seeder" }, assemblyToken: TOKEN });
     assert.equal(p.errors.length, 2);
 });

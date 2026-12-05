@@ -16,7 +16,7 @@
  *     never demanded.
  *
  * No clause is named as a rule — the clause ids below are the fixtures the
- * reference assemblies compose, read from `clauses/` and `assemblies/`.
+ * reference assemblies compose, read from `clauses/` and `process-designs/`.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";

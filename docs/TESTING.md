@@ -790,7 +790,7 @@ written clause names to keys — a local authoring read run before a document
 is published — is covered by
 `sdk/tests/assembly.test.ts` § `resolveAuthoredClauseKeys`: a name two loaded
 specs share is refused unless written `name@version`, and every reference
-assembly in `assemblies/` resolves against `clauses/` and re-hashes.
+assembly in `process-designs/` resolves against `clauses/` and re-hashes.
 
 **`FigaroCore` transition vectors — the mirror replays `FigaroCore`.**
 `test/core/kernel/KernelTransitionVectorsTest.t.sol` runs six scenarios on
@@ -950,7 +950,7 @@ every commit in one block. A reader that holds no agreement gets the commit
 order and no edge. An agreement held for another order, an altered one, and
 one with no topology leaf each leave that order's edges unknown, and
 `marketShape` then counts the process as unshaped. The reference process
-design `assemblies/tradelens.json`, realized through
+design `process-designs/tradelens.json`, realized through
 `reconstructOrdersFromProcessDesign`, gives back each agreement's topology leaf.
 `frontend/tests/lib/graphCorpusDesignedEdges.test.tsx` reads the same out-of-order
 commits through the corpus (`useGraphCorpus`) and `/data/explore`: the page
@@ -974,7 +974,7 @@ stream (`MalformedOperationStream`).
 ## Playwright — the project model (`playwright.config.ts`)
 
 `npm run test:e2e:devnet` (preflight → populate-test-data (clauses + two inline
-test-scaffolding assemblies + every reference assembly from `assemblies/*.json` over `agreements/*.json` +
+test-scaffolding assemblies + every reference assembly from `process-designs/*.json` over `agreements/*.json` +
 sellers; seeding is pre-population, never a test; the clauses and reference
 assemblies are already the deploy's genesis, so it skips them) → run) and
 `npm run test:e2e:mobile`.
@@ -1312,7 +1312,7 @@ Per workflow, what it runs and when:
   `frontend/public/sdk-api/**`, `ecosystem-agents/runtime/**`, `abi/**`,
   `docs/DATA_LAYER.md`, whose event-field table `sdk/tests/abiParity.test.ts`
   reads, and the data the tests read: `clauses/**`, `agreements/**`,
-  `assemblies/**` and `test/fixtures/**`): tsc type-check, the test-file lint,
+  `process-designs/**` and `test/fixtures/**`): tsc type-check, the test-file lint,
   `npm test`, build, and the typedoc freshness gate — the committed API reference
   (`frontend/public/sdk-api`) must equal what typedoc emits from source. A second job runs the agent runtime's `node --test` suite
   (`ecosystem-agents/runtime/tests/`) against the SDK's build, on every push

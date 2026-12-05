@@ -899,11 +899,11 @@ function authoredAgreementsBuilt(): Record<string, RegisteredAgreement> {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authored, authoredSpecSource())).map(([name, { document }]) => [name, document]));
 }
 
-/** A reference assembly (`assemblies/<name>`) built exactly as the seeding
+/** A reference assembly (`process-designs/<name>`) built exactly as the seeding
  *  builds it before registering: over the authored agreements its order
  *  entries name, each distinct agreement beside the assembly (`composeAuthoredProcessDesign`). */
 export function referenceAssemblyBuilt(name: string): BuiltProcessDesign {
-    const doc = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../assemblies', name), 'utf8')) as object;
+    const doc = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../process-designs', name), 'utf8')) as object;
     return composeAuthoredProcessDesign(doc, authoredAgreementsBuilt(), authoredSpecSource());
 }
 
@@ -913,34 +913,34 @@ export function referenceAssemblyBuilt(name: string): BuiltProcessDesign {
  *  assembly IS its composition; it is never a "kind" inferred from which
  *  clauses it happens to carry, so a spec that wants a SPECIFIC assembly must
  *  name it by identity, never select it with a clause-shape heuristic.
- *  `name` is the file in `assemblies/`. */
+ *  `name` is the file in `process-designs/`. */
 export function referenceAssemblySlug(name: string): string {
     return deriveProcessDesignSlug(referenceProcessDesignHash(name));
 }
 
 /** The assembly hash of a REFERENCE assembly — the identity
  *  `referenceAssemblySlug` derives its slug from, and what a profile binding
- *  records. `name` is the file in `assemblies/`. */
+ *  records. `name` is the file in `process-designs/`. */
 export function referenceProcessDesignHash(name: string): `0x${string}` {
     return processDesignHashOf(referenceAssemblyBuilt(name).assembly);
 }
 
 /** Identity of a reference whose written copy leaves its denomination pin
  *  unfilled (a live token address is new every fresh deploy, so
- *  `assemblies/*.json` cannot ship a real one). The seeding fills the pin
+ *  `process-designs/*.json` cannot ship a real one). The seeding fills the pin
  *  BEFORE anchoring (the SDK's `fillDeployTimeCurrency`) with the deployment's
  *  token, or with the record's entry the written file names
  *  (`deployTimeCurrency`, read by `deployTimeCurrencyOf`: the florin-gated
  *  twins name `florinToken`), so a spec wanting such a reference's slug hashes
  *  the FILLED, key-resolved assembly — the raw file's hash never matches what
- *  is anchored. `name` is the file in `assemblies/`; `record` is the
+ *  is anchored. `name` is the file in `process-designs/`; `record` is the
  *  deployment the seeding read, keyed as the record is. */
 export function referenceAssemblySlugWithLiveCurrency(
     name: string,
     tokenAddress: `0x${string}`,
     record: Readonly<Record<string, unknown>> = readLocalDeploymentConfig(),
 ): string {
-    const written = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../assemblies', name), 'utf8')) as object;
+    const written = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../process-designs', name), 'utf8')) as object;
     const token = deployTimeCurrencyOf(written, record, tokenAddress);
     const assembly = fillDeployTimeCurrency(referenceAssemblyBuilt(name).assembly, token, authoredSpecSource());
     return deriveProcessDesignSlug(processDesignHashOf(assembly));
@@ -1248,7 +1248,7 @@ export async function fillDeliveryCheckout(page: Page): Promise<void> {
     await checkoutField(page, DELIVERY_CLAUSES.geo, 'destination').fill(DELIVERY_DEVICE.destination);
 }
 
-/** The freelancer-value-chain reference (`assemblies/freelancer-value-chain.json`),
+/** The freelancer-value-chain reference (`process-designs/freelancer-value-chain.json`),
  *  found by SHAPE over the anchored assemblies: exactly three orders, every
  *  one composing the content hand-off. Returns its slug. */
 export async function findFreelancerChainAssembly(): Promise<string> {
@@ -1257,7 +1257,7 @@ export async function findFreelancerChainAssembly(): Promise<string> {
     const t = (await discoverAnchoredAssemblies()).find((a) =>
         a.agreements.length === 3
         && a.agreements.every((o) => content in (o.clauses ?? {})));
-    expect(t, 'the freelancer-value-chain reference is anchored (assemblies/ — run populate-test-data)').toBeTruthy();
+    expect(t, 'the freelancer-value-chain reference is anchored (process-designs/ — run populate-test-data)').toBeTruthy();
     return t!.slug;
 }
 

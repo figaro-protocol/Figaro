@@ -49,7 +49,7 @@ instrument.
 A designer may make the florin the door to its own process, as it may make
 any token the door (`clauses/figaro-utility-token.json`, the assembly-scoped
 denomination pin). The reference processes show it built: florin-gated twins
-of the logistics designs, `assemblies/*-florin.json` (the import chain, local
+of the logistics designs, `process-designs/*-florin.json` (the import chain, local
 commerce, and one single-order design over each transport agreement), each
 composing its original's agreements unchanged plus the pin, filled at seeding
 with the deployment record's `florinToken` (the written file's
