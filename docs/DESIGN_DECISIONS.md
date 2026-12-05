@@ -107,13 +107,13 @@ breaks buyer dominance. Breaking buyer dominance breaks the MAD equilibrium
 becomes a viable strategy).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
-both parties by ECDSA recovery alone (`FigaroCore.sol:155-160`), so a contract
+both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:142`), so a contract
 wallet — multi-sig, ERC-1271 smart account — can never hold the buyer role,
 and `FigaroCore` as deployed forecloses adding contract-signature support. The live
 mitigation is **pre-installed EIP-7702 delegation**: while it still holds its key, the
 buyer sets a delegation (carrying its own guardian/recovery authorization) on
 the buyer EOA. `resolveProcess` authorizes by `msg.sender`
-(`FigaroCore.sol:255`), so after key loss the delegated code can still
+(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:255`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
 stranded. The same code reaches the proof-batched path: a batched resolve
@@ -475,8 +475,8 @@ buyer commits upfront.
 ## 12. `commitDeadline` is not auction residue and not redundant with `salt`
 
 **Pattern**: The `Commitment` struct carries both a `salt` and a `commitDeadline`;
-`commit` rejects expired commitments (`DeadlineExpired`,
-`FigaroCore.sol:147`) and nothing else in `FigaroCore` reads the field.
+`commit` rejects expired commitments
+(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:147`) and nothing else in `FigaroCore` reads the field.
 
 **Why it looks wrong**: `salt` already appears to "secure" the commitment,
 so `commitDeadline` reads as leftover plumbing from an earlier design (it is not).
@@ -830,7 +830,7 @@ for one block.
 
 **Is correct because:** the stake is a stake, not a history. What the one-block
 rental costs is the registration stake locked for the cooldown, per claim
-(0.05 ether for 28 days on the public networks; the devnet sets a stake of 0.001 ether and no wait, `script/Deploy.s.sol:125`),
+(0.05 ether for 28 days on the public networks; the devnet sets a stake of 0.001 ether and no wait, `_deployRegistries` `script/Deploy.s.sol:125`),
 which is the same price the seller-side gate puts on an identity (§20), and a
 withdrawal request withholds every later claim until the wallet registers again,
 since `registered` clears at the request. The alternative, reading membership at
@@ -1032,7 +1032,7 @@ supplied by the caller reads like trust handed to the caller.
 the list of keys' agreement entries at registration, is an edge from an
 entry of one kind to entries of another, and the list of keys holds no such
 edge: it gives no kind a rule of its own and takes each key as given
-(`src/registries/KeyRegistry.sol:12-20`; CLAUDE.md § "What the build
+(the header above `KeyRegistry` in `src/registries/KeyRegistry.sol`; CLAUDE.md § "What the build
 refuses": no registry reads another or curates). Process designs use
 agreements, agreements use clauses, and neither knows what uses it. The root carries the membership instead: an agreement leaf
 either hashes up to the registered `processDesignHash` or it does not, so the
@@ -1274,7 +1274,7 @@ is the one that stands: the bonds read only the running total, and the
 counter-signer and the registered process design give each reader the edges.
 
 **Tests**: `COMMITMENT_TYPEHASH is the hash of the type string CommitmentTypes.sol declares`
-(`sdk/tests/commitments.test.ts:118`) pins the struct's fields.
+(in `sdk/tests/commitments.test.ts`) pins the struct's fields.
 
 ---
 
@@ -1790,12 +1790,12 @@ in one of two types. The seller signs
 `AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`;
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
-(`prover/lib/src/eip712.rs:101` and `:123`;
-`src/core/verifier/FigaroBatchVerifier.sol:712-715`). The guest recovers the
-signer over the role's type (`apply_attestation`,
-`prover/lib/src/kernel.rs:472`, its recovery at `:491-502`), and the verifier asks a wallet's code
-about the same digest (`_attestDigest`,
-`src/core/verifier/FigaroBatchVerifier.sol:877`).
+(`attest_seller_struct_hash` `prover/lib/src/eip712.rs:94` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:115`;
+`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:712` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:714`). The guest recovers the
+signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:472`,
+its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:501`), and the verifier asks a wallet's code
+about the same digest
+(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:877`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1804,11 +1804,11 @@ order of another process.
 
 **Why it is correct**: The order hash already binds the process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
-`compute_order_hash` (`prover/lib/src/eip712.rs:157`),
-`_requireKnownCommitment` (`src/core/attestation/AttestationCoordinator.sol:184`)
-and `_attestTarget` (`src/core/verifier/FigaroBatchVerifier.sol:860`). The
-guest (`derive_commitment_ids`, `prover/lib/src/kernel.rs:328`) and the
-verifier (`_attestTarget`, `src/core/verifier/FigaroBatchVerifier.sol:852`)
+`compute_order_hash` `prover/lib/src/eip712.rs:157`,
+`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:176`
+and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:852`. The
+guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:328`) and the
+verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:852`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An
@@ -1827,8 +1827,8 @@ arguments, and `attestAsSeller` took the seller's commitment and `orderHash`;
 each batch type listed the ids its direct call named. Commit `6acabf95c`
 gave the buyer's call the target commitment in place of the ids, and the
 seller's a role and a target commitment; commit `2d7d03260` left the seller
-only the target (`src/core/attestation/AttestationCoordinator.sol:106` and
-`:128`). The two signed types kept their shape (`schemaId` since named
+only the target (`attestAsSeller` `src/core/attestation/AttestationCoordinator.sol:106` and
+`attestAsBuyer` `src/core/attestation/AttestationCoordinator.sol:128`). The two signed types kept their shape (`schemaId` since named
 `clauseId`).
 
 **Tests**: `prover/lib/tests/eip712_vectors.rs` and
@@ -1842,8 +1842,8 @@ the verifier's `_attestDigest` to the same type strings.
 
 **Pattern**: The list of keys' clause entries stores a clause key and a `contentURI`, once, by
 whoever registers the key first (§ 7). The key is the hash of the spec without
-its `block` (`computeClauseKey`, `sdk/src/discovery.ts:96`), so a reader's key
-check (`anchorClauseSpec`, `sdk/src/anchored.ts:65`) accepts any `block`. The
+its `block` (`computeClauseKey` `sdk/src/discovery.ts:96`), so a reader's key
+check (`anchorClauseSpec` `sdk/src/anchored.ts:65`) accepts any `block`. The
 reference frontend's default fetcher (`defaultClauseSpecFetcher` in
 `frontend/lib/shared/clauseSpecSource.ts`) therefore checks a second hash
 before the key check: it recomputes the CID of the fetched bytes in the form

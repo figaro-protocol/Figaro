@@ -189,7 +189,7 @@ every composition.
   Arrows point one way, off-chain: assemblies use agreements; agreements use
   clauses; neither knows what uses it. An assembly's `processDesignHash` is a merkle root
   over its agreements' `agreementHash`s, so membership is proved against the root, never
-  looked up in another registry. (`src/registries/KeyRegistry.sol:10-20` states
+  looked up in another registry. (the header above `KeyRegistry` in `src/registries/KeyRegistry.sol` states
   the rule in the code: the list reads no other contract, holds no list of kinds and gives no kind a rule of its own.)
 
 ### Where a composed contract may stand — the four placements
@@ -211,7 +211,7 @@ NEVER a signature.**
   exact-match, so a composition whose result is not fixed when both parties sign cannot resolve;
   counterparty-deferring compositions are dead as a class (the auction abandonment).
 - **Placement 2 constraint — exactly one call qualifies.** `FigaroCore.commit` is the only place
-  Figaro itself pulls a named party's ERC-20 (`_pullExact`, `src/core/kernel/FigaroCore.sol:124-130`), and it
+  Figaro itself pulls a named party's ERC-20 (`_pullExact` `src/core/kernel/FigaroCore.sol:124`), and it
   never checks `msg.sender` — so a coordinator supplies the party's tokens **in place** instead of
   substituting itself, and the commitment stays bilaterally signed
   (`WitnessSwapAndCommitCoordinator` demonstrates the shape). Swap-and-commit is therefore the
@@ -268,7 +268,7 @@ the conversion route bound under the funding party's separate witness signature.
 #### The seller problem is a boundary detector, not a composability defect
 
 Every composition that has failed here put a contract in a **party slot**. `FigaroCore` rejects that
-by construction — ECDSA-only recovery (`src/core/kernel/FigaroCore.sol:155-160`), no EIP-1271 — and the rejection is
+by construction — ECDSA-only recovery (`commit` `src/core/kernel/FigaroCore.sol:142`), no EIP-1271 — and the rejection is
 load-bearing: **a bond prices conduct, and a contract has no conduct to deter.** There is no
 external standard to adopt: EIP-1271, ERC-4337, Safe modules, and hooks all standardize
 contract-as-party, which is precisely what the mechanism design forbids.

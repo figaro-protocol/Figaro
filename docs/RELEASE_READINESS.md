@@ -440,7 +440,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   it; nothing else enforces it. After the reference process designs are registered,
   the list of keys' process design entries `registeredBy` for each == the founder's wallet, the
   designer of record the reserve rewards.
-- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `KeyRegistry.registrationDeposit` == 0.05 ETH, the one stake for every kind (clause, agreement, process design) (NOT the devnet `0.001 ether` stakes and `0` wait, `script/Deploy.s.sol:125`). Every one is immutable and cannot be corrected after deploy.
+- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `KeyRegistry.registrationDeposit` == 0.05 ETH, the one stake for every kind (clause, agreement, process design) (NOT the devnet `0.001 ether` stakes and `0` wait, `_deployRegistries` `script/Deploy.s.sol:125`). Every one is immutable and cannot be corrected after deploy.
 - `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed the list of keys' process design entries, `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days) and `UsageCounter.seasoning` == 90 days — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.reserve` == 600M, equal to the florin's cap on the minter, and `.divisor` == 32.
 - Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
 - **No test members on mainnet — ever.** The rehearsal

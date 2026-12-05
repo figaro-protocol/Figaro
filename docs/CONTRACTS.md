@@ -165,7 +165,7 @@ The proof-based path that resolves batches of processes beside the direct
   `BatchAccrualSkipped`, so the reward never unwinds the trade; a call starved
   of gas, left with less than a thirty-second of the gas it was given, reverts
   the whole batch with `AccrualStarvedOfGas`, which is sent again:
-  `_applyAccrual`, `src/core/verifier/FigaroBatchVerifier.sol:509-518`), and
+  `_applyAccrual` `src/core/verifier/FigaroBatchVerifier.sol:509`), and
   advances the state root.
 - Immutable `verifier` / `verifierHash` / `programVKey` / `usageCounter`; no admin, no upgrade path — a program change is a fresh
   deploy. Not a florin minter. The constructor binds one routed SP1 verifier

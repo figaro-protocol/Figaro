@@ -235,10 +235,10 @@ reader resolves. No registry refuses them: the list of keys
 (`src/registries/KeyRegistry.sol`) reserves no key but zero under any kind, and no contract credits a key, so a registration
 under either is a listing no reader hydrates. The SDK refuses a clause entry
 under the provenance key or the topology leaf's domain
-(`agreementLeaves`, `sdk/src/agreement.ts:720-722`), and refuses both reserved
+(`agreementLeaves` `sdk/src/agreement.ts:714`), and refuses both reserved
 keys as an `agreementHash` in a process design or a composed clause key
-(`assertNotReservedKey`, `sdk/src/assembly.ts:307`, called at `:58` and
-`:318`).
+(`assertNotReservedKey` `sdk/src/assembly.ts:307`, called at `assertNotReservedKey` `sdk/src/assembly.ts:58` and
+`assertNotReservedKey` `sdk/src/assembly.ts:318`).
 
 **An agreement carries the clauses its designer composed, and no other.**
 No clause is written into an agreement by the tooling: `composeOrderAgreement`
@@ -992,7 +992,7 @@ or a bundled copy of a registry is drift.
 specs in `clauses/` all comply, enforced by the conformance suite in
 `sdk/tests/clauses/` (`schema-conformance.test.ts`, the top-level attributes
 and each part of `block`). One attribute is the exception: `emptyAnchor` is
-present only as `true` (`sdk/src/clauses/clause-spec.schema.json:28-31`), so a
+present only as `true` (`emptyAnchor` in `sdk/src/clauses/clause-spec.schema.json`), so a
 clause that commits content leaves it out, as 24 of the 26 specs do; consumers still treat an absent attribute as its empty
 value, so a sparser third-party spec surfaces fine.
 
