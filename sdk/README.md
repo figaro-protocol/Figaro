@@ -3,7 +3,7 @@
 TypeScript SDK for the Figaro Protocol — agreements between strangers, made good before the trade.
 
 Event parsing, state reconstruction, EIP-712 commitment building, bond math,
-agent coordination, the assembly→orders projection, and the runtime handoff
+agent coordination, the process design→orders projection, and the runtime handoff
 key-agreement. Three runtime dependencies: `viem`, plus `@noble/curves` +
 `@noble/hashes` for the handoff ECDH/AES-GCM (zero-dependency crypto).
 
@@ -82,15 +82,15 @@ above), and Foundry (`anvil`, `cast`) plus a running Kubo must already be there.
 Full prerequisites, env vars and the native-Kubo recipe: `docs/LOCAL_DEV.md`.
 
 **2. Put something on the network to discover.** A fresh chain is an EMPTY
-network — no assemblies, no members, nothing to buy, and discovery correctly
+network — no process designs, no members, nothing to buy, and discovery correctly
 returns nothing. Fill it either way:
 
 - **the real path**, identical to what you would do on a public chain: publish a
   profile + catalog (`MembersRegistry` — "Member Profile + Catalog
-  Documents" below) and register an assembly
+  Documents" below) and register a process design
   (the list of keys' `register`), each under its stake;
 - **the shortcut**, to reach a commit today — the repo's test seeder, which
-  registers a few seed assemblies and members through those same contracts:
+  registers a few seed process designs and members through those same contracts:
 
 ```bash
 cd frontend && node scripts/populate-test-data.mjs   # idempotent
@@ -114,8 +114,8 @@ What it does, in order:
 
 1. **Discovers the network.** `new FigaroContext(publicClient, addresses)` +
    `await ctx.sync()` folds the registry event streams into a live catalog. It
-   picks its assembly by HYDRATING each `contentURI` from the IPFS gateway —
-   the assembly checked against its assembly hash (`anchorProcessDesign`), each
+   picks its process design by HYDRATING each `contentURI` from the IPFS gateway —
+   the process design checked against its process design hash (`anchorProcessDesign`), each
    agreement's registered agreement read from the list of keys' binding and
    checked against its key (`hydrateProcessDesign`) — and taking the
    single-order process design with the fewest clauses — no hardcoded id — and
@@ -125,28 +125,28 @@ What it does, in order:
    `InProcessChannel`, with both refusal floors filled in explicitly (an `accept`
    business rule plus an economic `policy` bounding currency and magnitude) and
    the registry-built `SpecSource` (`specs`), which arms the merkle-leaf sign
-   gate, a `readDesign` reader, which hands the gate the hydrated assembly
+   gate, a `readDesign` reader, which hands the gate the hydrated process design
    an offer's provenance leaf names, and a `readProfile` reader, which reads the
    seller's own member profile (MembersRegistry → metadataURI → IPFS) when an
-   offer arrives. The seller first binds the discovered assembly in that
-   profile: a seller accepts only orders under an assembly it has bound. A
+   offer arrives. The seller first binds the discovered process design in that
+   profile: a seller accepts only orders under a process design it has bound. A
    handler missing either floor declines every offer; a handler with no
    `readProfile` or no `specs` refuses every offer, and one without
    `readDesign` refuses every offer naming a design — every offer, since every
-   process instantiates an assembly.
+   process is an instance of a process design.
 3. **Runs the buyer loop.** `originateProcess(…)` instantiates the discovered
-   assembly's root agreement with the buyer's overrides, runs the merkle-leaf
+   process design's root agreement with the buyer's overrides, runs the merkle-leaf
    sign gate (`assertAgreementSignable` — every clause conforms to its spec,
    a composed denomination pin equals the commitment's token, the order
    carries every clause of the design it names, and every designer value the
-   assembly sets arrives unchanged; a missing required term, a clause restating
+   process design sets arrives unchanged; a missing required term, a clause restating
    the token or the payment, a pin contradiction, a dropped clause or a changed
    designer value refuses to sign), signs
    the EIP-712 commitment against a CHAIN-time deadline (`readChainTimestamp` +
    `computeDeadline` — never the machine clock), and hands the offer to the
    channel. The seller re-hashes the agreement against the committed
    `checkoutHash`, reads its own profile to confirm it has bound the
-   assembly the offer's provenance leaf names, runs the same gate through its
+   process design the offer's provenance leaf names, runs the same gate through its
    own `specs`, applies its
    floors, approves its 2× bond and counter-signs. The buyer checks the reply
    is the offer it sent — the same struct, counter-signed by the seller it
@@ -207,7 +207,7 @@ await executeAction(walletClient, publicClient, addresses, resolve);
 // call, the headless twin of what the frontend sends after its resolve. Read
 // the report, not the absence of an exception:
 import { instantiateRootAgreement, recordProcessUsage } from "@figaro-protocol/sdk/agent";
-// The agreement is REBUILT, never stored: step 4's hydrated assembly + the same overrides
+// The agreement is REBUILT, never stored: step 4's hydrated process design + the same overrides
 // re-instantiate it identically, and its merkle root IS the committed
 // `checkoutHash` the counter opens the provenance leaf's proof against. Note the return
 // shape: this is the bare Agreement — when you need its hash, compute it with
@@ -340,7 +340,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
 | `attestAsSeller` | `/agent` | Submit a seller attestation for one clause of a committed order. |
 | `batchAttestationTypedData` | `/agent` | The typed data of a batch-path attestation, `AttestSeller` or `AttestBuyer`, under the batch verifier's domain; the wallet signs it and `SequencerClient.submitSignedAttestation` sends it. |
-| `buildChainOffers` | `/agent` | Buyer-sign a whole chain's offers, in commit order, through the one assembly walk. |
+| `buildChainOffers` | `/agent` | Buyer-sign a whole chain's offers, in commit order, through the one process design walk. |
 | `buildCommitment` | root | Build the `Commitment` struct and the EIP-712 typed data to sign. |
 | `buildCommitmentSafe` | root | `buildCommitment` for a sub-order, its `runningTotal` the process's landed running total plus the order's payment, so the struct matches what `commit` and the proof program check. The process is read on either path (`readProcessState`) when `addresses.batchVerifier` is set; pass the deployment's `deploymentBlock` as `fromBlock` in its fifth argument. |
 | `buildDomain` | root | The EIP-712 domain for a chain id + `FigaroCore` address. |
@@ -352,7 +352,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `prepareAttestationContent` | `/agent` | A witness's content checked against its spec (the private set's rules re-checked), its blinding value drawn (a zero one, or the committed set's own, refused), encoded: `{ content, contentRef, values }`; keep `content` and `values` before sending a private one. |
 | `freshBlindingHex` | root | 32 random bytes as `bytes32-hex`, from `generateSalt`; throws without Web Crypto. |
 | `buildQuoteRequest` | `/agent` | Build an UNSIGNED RFQ draft, priced at the buyer's ceiling. |
-| `buildProcessDesign` | root | Design time: the assembly of agreements plus the new agreements to register; each new agreement carries exactly the clauses composed for its order; binds a registered agreement as is or composes a new one; each entry carries its own `follows`. |
+| `buildProcessDesign` | root | Design time: the process design of agreements plus the new agreements to register; each new agreement carries exactly the clauses composed for its order; binds a registered agreement as is or composes a new one; each entry carries its own `follows`. |
 | `composeOrderAgreement` | root | ONE agreement's registered agreement from the clauses a designer selected — the scope check, the value-free rule, at least one clause — and its `agreementHash`; `buildProcessDesign` composes every new agreement through it, and a designer registers one on its own through it. |
 | `buildProvenanceInclusionProof` | root | Merkle proof that the agreement's provenance leaf sits under a signed `checkoutHash`. |
 | `buildAgreementInclusionProof` | root | An agreement's membership proof under `processDesignHash`, with its `agreementContentHash` — what a reader opens to see that an agreement is one of a process design's. |
@@ -368,7 +368,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `canonicalContentHash` | root | `keccak256` over the canonical serialization — a clause's key when given the spec without its `block`, and the hash of a designer's fills in an agreement's clause leaf. |
 | `capGeohashGrain` | `/clauses` | Truncate a geohash to its disposition's grain cap: 6 characters when public, 12 when private. |
 | `canonicalize` | root | THE canonical-JSON convention: sorted keys at every depth, array order kept, no whitespace. |
-| `checkSellerBindsProcess` | root | The seller's bound-assembly check: the assembly an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
+| `checkSellerBindsProcess` | root | The seller's bound-process-design check: the process design an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
 | `checkEndpointLogAgreement` | root | Agreement over the event sets N endpoints returned for one pinned range — pure, caller-fetched. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
@@ -385,7 +385,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `depthsOverParents` | root | Depth per node over in-set parent edges — root = 0, child = max(parent depths) + 1. |
 | `deriveAnchored` | root | What is read out of an `Anchored` document, typed `Anchored` too; a rejecting parse throws through. |
 | `deriveAgreementWithdrawGate` | `/derive` | Whether a registered agreement's stake is withdrawable: in-flight processes whose provenance names its key. |
-| `deriveProcessWithdrawGate` | `/derive` | Whether an assembly's stake is withdrawable: in-flight processes whose provenance names its assembly hash. |
+| `deriveProcessWithdrawGate` | `/derive` | Whether a process design's stake is withdrawable: in-flight processes whose provenance names its process design hash. |
 | `deriveClauseWithdrawGate` | `/derive` | Whether a clause's stake is withdrawable, and what still blocks it. |
 | `deriveInFlightOrders` | `/derive` | Every committed order whose process has not resolved. |
 | `derivePricedFields` | root | The copies of a quoted figure inside the clauses, read from the composed clauses' specs: the unit price of each line of every clause whose spec marks priced lines (`block.checkout.pricedLines`); empty when no such clause is composed or the specs are not cached. The quote itself moves the commitment's payment, so an empty list still quotes. |
@@ -402,7 +402,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `extractServiceEndpoints` | `/agent` | Read a DID document's `service` entries — WHERE to reach the agent behind it. |
 | `fetchAttestationRecords` | root | Attestations from BOTH paths, address-filtered and tagged per row. |
 | `fetchCoreEvents` | root | The order and process events of BOTH paths in a block range — `FigaroCore`'s and, when `batchVerifier` is set, the verifier's — grouped, typed and in chain order; chunks `getLogs` internally. |
-| `fetchDiscoveryEvents` | root | Registry events (clauses, assemblies, members); an unconfigured registry contributes nothing. |
+| `fetchDiscoveryEvents` | root | Registry events (clauses, process designs, members); an unconfigured registry contributes nothing. |
 | `fetchEndpointLogAgreement` | root | The same agreement report, fetched from caller-supplied clients over one pinned `[fromBlock, toBlock]`. |
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
 | `fetchRunningTotal` | root | A process's landed running total, whichever path made it (`readProcessState`); pass `batchVerifier` and `fromBlock` to read a batched process, which the Core's getter answers as zero. |
@@ -426,8 +426,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP; `204` is the seller declining, not an error. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
-| `hydrateProcessDesign` | root | A assembly with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
-| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated assembly's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
+| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
+| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
 | `isProcessRoot` | root | Whether a committed order is its process's root, from its `OrderCommitted` fields: `runningTotal == payment`. Reads no agreement, so an absent or unread topology leaf never decides it. |
@@ -436,7 +436,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `makeSellerOfferHandler` | `/agent` | SELLER LOOP: validate, apply both refusal floors, approve the bond, counter-sign. |
 | `makeSellerQuoteHandler` | `/agent` | Mountable seller responder for the RFQ quote leg. |
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
-| `marketShape` | `/derive` | Per-assembly aggregates over the process graph; attribution is caller-supplied, never guessed. |
+| `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget. |
 | `offerFromA2aMessage` | `/agent` | Read a commitment payload back out of an A2A message; `null` when the message is not an offer. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
@@ -449,9 +449,9 @@ definition) and `RPGF_*` constant is a **root** export.
 | `parseProjectionHints` | root | Read a spec's `block` projection hints — design fills, checkout fills, article. |
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
-| `planSubOrderSellers` | root | Topologically order an assembly's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
+| `planSubOrderSellers` | root | Topologically order a process design's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
-| `planProcessOrders` | root | A hydrated assembly's agreements in commit order, each with its clause bag (keyed by clause key). |
+| `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
 | `profileValuesFor` | root | The profile-filled clause values a given seller publishes, read from its catalog. |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
@@ -460,17 +460,17 @@ definition) and `RPGF_*` constant is a **root** export.
 | `projectValueFlow` | `/derive` | Denomination nodes and flow edges: resolutions per denomination, swap legs between denominations; no venue list is bundled. |
 | `proveAndSettle` | `/relay` | Prove and land the buyer's resolve on the batch path with a relay of your own, started on the state it rebuilds from the chain. |
 | `proposeActions` | `/agent` | Every action a wallet may take on a process it is already in, each carrying the process's `path`. |
-| `proposeInitiations` | `/agent` | Every process a wallet could START — one per live-staked assembly. |
+| `proposeInitiations` | `/agent` | Every process a wallet could START — one per live-staked process design. |
 | `readChainTimestamp` | root | The chain's `block.timestamp`: the only clock a protocol deadline may be computed from. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
 | `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
 | `readFundingLegs` | `/derive` | The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator. |
 | `readPricedLines` | root | The priced lines an agreement commits, read through each clause spec's `block.checkout.pricedLines` mark; `pricedLinesSum` sums quantity × unit price, which nothing holds equal to the payment. |
-| `readUtilityTokenPin` | root | The designer's pinned denomination, read from an assembly's composed clauses: the one designer-filled `address-hex` field of an assembly-scoped clause of the denomination article (`specDenominationPinField`). |
+| `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "assembly"`) of the denomination article (`specDenominationPinField`). |
 | `reconstruct` | root | Rebuild the full process topology from parsed core events. |
 | `reconstructDiscovery` | root | Rebuild the live registry view; a member's current profile URI is EVENT-derived, not a getter. |
-| `reconstructOrdersFromProcessDesign` | root | THE hydrated-assembly→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
-| `provenanceContentRef` | root | The provenance leaf's fingerprint for an agreement hash and a assembly hash — its data hash, and the `contentRef` its attestation carries. |
+| `reconstructOrdersFromProcessDesign` | root | THE hydrated-process-design→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
+| `provenanceContentRef` | root | The provenance leaf's fingerprint for an agreement hash and a process design hash — its data hash, and the `contentRef` its attestation carries. |
 | `provenanceLeafAttestation` | root | The provenance leaf's attestation inputs — reserved key, fingerprint, proof, content ref — for `attestAsBuyer`. |
 | `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): `recordUse` for the first order with its provenance, then each other seller; a seller not yet seasoned is `deferred`, a call that reverts lands in `failures`, never thrown. |
 | `registerRateQuantitySource` | root | Register a resolver for a catalog's rate-quantity source (a composition tenant, no core edit). |
@@ -479,7 +479,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `resolveDidWeb` | `/agent` | Resolve a `did:web` identifier — https-only, no redirects, size-capped (SSRF-hardened). |
 | `resolveInputFormat` | `/clauses` | A string field's resolved format, static or named by a sibling: the static `format`, or, under `formatFromField`, the named sibling's value, then that sibling's default, then `format`. |
 | `resolveProcess` | `/agent` | The low-level buyer-only resolve. Does NOT restore signed root ids — prefer `executeAction`. |
-| `resolveAuthoredClauseKeys` | root | SEED-TIME authoring only: rewrite the clause NAMES in a assembly or member document you wrote by name to the keys of the specs you loaded (`name@version` disambiguates); never a read path. |
+| `resolveAuthoredClauseKeys` | root | SEED-TIME authoring only: rewrite the clause NAMES in a process design or member document you wrote by name to the keys of the specs you loaded (`name@version` disambiguates); never a read path. |
 | `resolveSubOrderPricing` | root | Price a sub-order live from its own contributor's catalog. |
 | `restoreSignedProcessId` | root | Turn an event-derived ROOT commitment back into the struct that was signed (`processId = 0`). |
 | `specMarkedFields` | root | The fields a `block` mark names, by the spec's own names, when the spec declares each once; undefined when the spec's own fields contradict the mark. |
@@ -500,13 +500,13 @@ definition) and `RPGF_*` constant is a **root** export.
 | `signerHealth` | `/signer` | Ask a running policy-signer daemon which address it operates. |
 | `strippingReviver` | root | A `JSON.parse` reviver that drops `__proto__`/`constructor`/`prototype` keys. |
 | `tagAttestationUniverses` | root | The pure fold under `fetchAttestationRecords`: tag two address-filtered log streams and merge in block order. |
-| `serializeProcessDesign` | root | The pinned assembly's canonical JSON beside its `processDesignHash`. |
+| `serializeProcessDesign` | root | The pinned process design's canonical JSON beside its `processDesignHash`. |
 | `agreementClauses` | root | The clauses an agreement instantiates: its registered agreement's, with the agreement's own fills over them. |
 | `composeAuthoredAgreement` | root | SEED-TIME only: a written agreement file (`agreements/*.json`, clause names, the designer's fills) → the document the seeding pins and its key. |
-| `composeAuthoredProcessDesign` | root | SEED-TIME only: a written assembly (`assemblies/*.json`, agreements naming their agreements) over the composed written agreements → the assembly and each distinct agreement once. |
-| `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference assembly leaves unfilled (an assembly-scoped clause of the denomination article, its designer-filled `address-hex` field), before anchoring. |
-| `processDesignComposedClauseKeys` | root | Every clause key a hydrated assembly composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
-| `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the assembly terms. |
+| `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`assemblies/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
+| `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "assembly"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
+| `processDesignComposedClauseKeys` | root | Every clause key a hydrated process design composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
+| `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design terms. |
 | `topologicalOrder` | root | Order ids so every node follows its parents; `throw` or degrade on a cycle. |
 | `topologyContentRef` | root | The topology leaf's data hash: `keccak256(topologyLeafBytes(follows))`. |
 | `topologyLeafBytes` | root | The topology leaf's committed bytes, canonical `{"follows":["0x<64 lowercase hex>",…]}`; refuses an edge that is not a 32-byte hash and an edge named twice. |
@@ -520,7 +520,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `usageClaimsOfOperationStream` | root | Every usage claim a batch's operation stream (the `operations` of `BatchOperations`) carries, whole and in order, in the wire form `SequencerClient.submitUsageClaim` sends. Walks every other entry by its own length and throws on a malformed stream, as the guest's `decode_operation_stream` refuses it. |
 | `validateCommitmentAgreement` | root | The non-throwing form of `assertAgreementSignable` — returns the findings instead. |
 | `validateContent` | `/clauses` | Validate clause content against its spec; on a closed clause, unknown fields are rejected; a location code under `geohash`, `h3`, `s2` or `olc`, its resolved format static or named by a sibling, is refused past its disposition's grain cap. |
-| `validateDraft` | `/agent` | The check a candidate runs before countersigning a race draft: structure, the bound assembly (`readProfile`), and with `specs` the merkle-leaf gate (`counterSignDraft` and `quoteDraft` run it themselves and refuse without `specs`). |
+| `validateDraft` | `/agent` | The check a candidate runs before countersigning a race draft: structure, the bound process design (`readProfile`), and with `specs` the merkle-leaf gate (`counterSignDraft` and `quoteDraft` run it themselves and refuse without `specs`). |
 | `verifyCommitmentSignature` | root | Does this signature over this commitment recover to this signer? Refuse early, off chain. |
 | `verifyResolveProcessSignature` | root | Does this buyer's resolve signature over this process id and cumulative value recover to the buyer? From the chain, the value is the sum of the listed commitments' payments. The first of the resolve's two forms; the second is checked by the verifier against the buyer's code. |
 | `hashResolveProcess` | root | The `ResolveProcess(processId, runningTotal)` digest under the verifier's domain — what a buyer's wallet code validates for a wallet-code resolve (ERC-1271), and what the verifier derives at resolution. |
@@ -958,7 +958,7 @@ for (const signedClause of shown.clauses) {
   console.log(signedClause.clause, hashClauseData(signedClause),   // what this hash covers
                               computeClauseLeaf(signedClause));
 }
-// The assembly the agreement names, when it names one — its own leaf, not a clause.
+// The process design the agreement names, when it names one — its own leaf, not a clause.
 if (shown.provenance) console.log("provenance", shown.provenance);
 if (computeCheckoutHash(shown).toLowerCase() !==
     typedData.message.checkoutHash.toLowerCase()) {
@@ -1013,7 +1013,7 @@ import { FigaroContext, proposeActions, proposeInitiations, ActionQueue } from "
 import { commit, executeAction } from "@figaro-protocol/sdk/agent";
 
 // Sync on-chain state into a live context — the agent's own processes AND the
-// live-staked network catalog (clauses, members, assemblies).
+// live-staked network catalog (clauses, members, process designs).
 const ctx = new FigaroContext(client, addresses);
 await ctx.sync();
 
@@ -1117,19 +1117,19 @@ await attestAsSeller(
 
 // The provenance leaf is the agreement format's, not a clause: it has no spec,
 // and its bytes are reproduced from the two keys it names (the registered
-// agreement and the assembly). While the process is open the buyer attests it,
-// and that attestation is what links the order to its agreement and assembly
+// agreement and the process design). While the process is open the buyer attests it,
+// and that attestation is what links the order to its agreement and process design
 // in the public data:
 import { provenanceLeafAttestation } from "@figaro-protocol/sdk";
 import { attestAsBuyer } from "@figaro-protocol/sdk/agent";
-const p = provenanceLeafAttestation(agreement); // throws if the agreement names no assembly
+const p = provenanceLeafAttestation(agreement); // throws if the agreement names no process design
 await attestAsBuyer(
   walletClient, addresses.attestationCoordinator!,
   targetCommitment, p.clauseId, p.stage, p.clauseDataHash, p.proof, p.contentRef,
 );
 
 // Autonomous origination — the two-party handshake over a coordination channel:
-// buyer instantiates a discovered assembly + signs; seller validates + counter-signs.
+// buyer instantiates a discovered process design + signs; seller validates + counter-signs.
 import { originateProcess, makeSellerOfferHandler, InProcessChannel } from "@figaro-protocol/sdk/agent";
 // REFUSE-ALL FLOOR, BOTH HALVES: with no `accept` business rule OR no economic
 // `policy` the handler declines EVERY offer. Autonomy is opt-in — these are
@@ -1142,8 +1142,8 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
     specs, // the merkle-leaf sign gate, required — a spec violation, a pin
            // contradiction or a missing required term REFUSES before counter-signing; omit it
            // and every offer is REFUSED
-    readDesign, // (provenance) => the hydrated assembly the offer names, read
-           // by its assembly hash and verified (`anchorProcessDesign` +
+    readDesign, // (provenance) => the hydrated process design the offer names, read
+           // by its process design hash and verified (`anchorProcessDesign` +
            // `hydrateProcessDesign`), or null. An offer whose design is not read,
            // which drops a clause of that design, or whose designer values
            // differ, is REFUSED
@@ -1151,7 +1151,7 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
            // arrives: MembersRegistry's latest metadataURI for the member (a
            // `FigaroContext` sync, then its members) → the pinned document →
            // `tryParseMemberProfileDocument`; null when unreadable. An offer
-           // under an assembly the profile does not bind, an offer with no
+           // under a process design the profile does not bind, an offer with no
            // provenance leaf, and every offer when this reader is omitted or
            // returns null are REFUSED (`checkSellerBindsProcess`)
 }));
@@ -1191,7 +1191,7 @@ const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
 // serverless function), wrapping the SAME `makeSellerOfferHandler` — so the
 // refuse-all floor is unchanged: no `accept` OR no `policy` declines everything.
 const respond = makeA2aOfferResponder(
-    makeSellerOfferHandler(sellerWallet, publicClient, addresses, { accept, policy, specs, readDesign, readProfile }), // the two floors + the sign gate + the bound assembly
+    makeSellerOfferHandler(sellerWallet, publicClient, addresses, { accept, policy, specs, readDesign, readProfile }), // the two floors + the sign gate + the bound process design
 );
 const { status, body } = await respond(rawRequestBody); // status is always 200 — JSON-RPC carries the outcome
 // The three handshake outcomes on the wire, mirroring HttpChannel's 200/204/422:
@@ -1215,13 +1215,13 @@ const { status, body } = await respond(rawRequestBody); // status is always 200 
 // and the seller-address answer. A draft binds nobody and cannot be broadcast
 // (FigaroCore needs both signatures); a losing countersignature expires inert
 // at the struct deadline. Same two candidate-side floors as counterSignOffer,
-// the same bound-assembly check (`readProfile`, the candidate's own profile —
-// a draft under an assembly it has not bound is refused, so a buyer races only
-// candidates whose profiles bind the assembly), and the same required `specs`
+// the same bound-process-design check (`readProfile`, the candidate's own profile —
+// a draft under a process design it has not bound is refused, so a buyer races only
+// candidates whose profiles bind the process design), and the same required `specs`
 // merkle-leaf gate (no SpecSource, no signature): a draft whose clause breaks its spec
 // or whose pin contradicts the token, which drops a clause of the design it names, or whose designer
 // values differ from it
-// (`design`, the hydrated assembly; null refuses a draft naming one), is
+// (`design`, the hydrated process design; null refuses a draft naming one), is
 // refused before any signature.
 import { validateDraft, counterSignDraft, verifyRaceReply, selectRaceWinner } from "@figaro-protocol/sdk/agent";
 const reply = await counterSignDraft(courierWallet, draft, { chainId, core, chainNow }, specs, accept, policy, design, readProfile);
@@ -1579,7 +1579,7 @@ const close = geohashesMatch("dr5ru7", "dr5ru8", 5); // true (5-char prefix matc
 const km = haversineDistance(40.71, -74.00, 34.05, -118.24); // ~3944 km
 
 // Withdraw gate (advisory): the designer of record of a clause, a registered
-// agreement or an assembly must not reclaim the registration stake while trades
+// agreement or a process design must not reclaim the registration stake while trades
 // composed from it are in flight.
 // The join is derived at read time from chain + IPFS, never stored:
 const events = await fetchCoreEvents(client, addresses, 0n);
@@ -1589,7 +1589,7 @@ const inFlight = deriveInFlightOrders(events); // committed, process unresolved
 // is COUNTED as unverified and surfaced, but never blocks: agreement bodies are
 // party-private, and the on-chain inclusion-proof hardening doesn't lock the
 // stake on unrevealed trades either. Then:
-// A clause is found among the agreement's clauses; a registered agreement and an assembly
+// A clause is found among the agreement's clauses; a registered agreement and a process design
 // by the two keys each verified agreement's provenance leaf names.
 const clauseGate = deriveClauseWithdrawGate(clauseKey, agreements);
 const agreementGate = deriveAgreementWithdrawGate(agreementHash, agreements);
@@ -1632,7 +1632,7 @@ const overlays = extractOverlays(atts.map((event) => ({ event, content: null }))
 // buyer's attestations of the provenance leaf (key `PROVENANCE_LEAF_KEY`). It
 // has no spec; an entry whose bytes you supply decodes to
 // `{ agreementHash, processDesignHash }`, and with no bytes the contentRef alone
-// matches a registered agreement in a registered assembly —
+// matches a registered agreement in a registered process design —
 // provenanceContentRef(agreementHash, processDesignHash) === entry.contentRef.
 
 // Composition: the swap legs are the value flowing between denominations.
@@ -1648,7 +1648,7 @@ for (const order of core.orderCommitted) {
 }
 const valueFlow = projectValueFlow(resolution, swapLegs, pins);
 
-// Queries are thin folds over the graphs. Assembly attribution is
+// Queries are thin folds over the graphs. Process design attribution is
 // CALLER-SUPPLIED: a process you cannot key is reported in
 // `unattributedProcessCount`, never binned under a guess.
 // A process's edges: each order's topology leaf, read from the agreement you
@@ -1814,9 +1814,9 @@ A reader verifies a fetched spec by recomputing its key:
 `clauseKey`.
 
 **Seed-time authoring: `resolveAuthoredClauseKeys(doc, specs)`.** A person
-writes an assembly or a member document by clause NAME; a published
+writes a process design or a member document by clause NAME; a published
 document carries keys. `resolveAuthoredClauseKeys` rewrites your OWN
-file — the `clauses` keys in a written agreement, `assemblyClauses` keys in a assembly;
+file — the `clauses` keys in a written agreement, `assemblyClauses` keys in a process design;
 `processBindings[].coSellerBindings[].clauseId` (becomes `clauseKey`) and
 `profileClauseValues` keys in a profile; `items[].clauseValues` keys in a catalog — to
 the keys of the specs you loaded (`specs.list()`), matching each spec's
@@ -2080,15 +2080,15 @@ state file deleted in every case.
 
 ## Projection: from Composed Clauses to the Hashed Agreement
 
-An adopted assembly's registered agreements ship their clause maps mostly
+An adopted process design's registered agreements ship their clause maps mostly
 empty — an empty `{}` means the designer *selected* the clause but set no
 fields, deferring them downstream (the seller at first use, the buyer at
-checkout — `assembly.d.ts`). Turning a hydrated assembly into the filled,
+checkout — `assembly.d.ts`). Turning a hydrated process design into the filled,
 hashed `Agreement` that
 `buildCommitment` signs is a **deterministic projection**: both parties, and any
 second frontend, must reproduce it byte-exactly because its outputs are hashed
 (`checkoutHash` — the merkle root the commitment signs; `processDesignHash` —
-assembly identity). The SDK now ships that projection (`dist/projection.d.ts`) —
+process design identity). The SDK now ships that projection (`dist/projection.d.ts`) —
 you do not hand-assemble clauses.
 
 **The SDK holds NO spec cache.** Every projection function takes a `SpecSource`
@@ -2107,8 +2107,8 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // fingerprint reads them: another frontend may collect the data differently,
 // and both parties sign one checkoutHash either recomputes from the agreement
 // alone. Everything else in `block` is presentation the SDK never reads. `design.fills` names
-// the content fields the DESIGNER authors into the assembly (the tailoring);
-// the assembly keeps those values and strips every other clause's to `{}`.
+// the content fields the DESIGNER fills into the process design (the tailoring);
+// the process design keeps those values and strips every other clause's to `{}`.
 //
 // `block.design.article` is normally your clause's own group name (free text:
 // "coordination", "logistics", …). None changes what the parties sign: a
@@ -2117,7 +2117,7 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // content for it; every other spec signs content validated over its fields.
 // "attestations" marks a process log for presentation (specIsProcessLog),
 // and two values are read by name:
-//   "denomination"       — on an assembly-scoped clause, its unfilled
+//   "denomination"       — on a clause that binds the whole process design, its unfilled
 //                          designer-filled address-hex fields take the
 //                          deployment's token at seeding
 //                          (fillDeployTimeCurrency)
@@ -2195,14 +2195,14 @@ provenance leaf names, whose designer values (`block.design.fills`) differ
 from that design, or whose hash
 mismatches its recomputed root (`validateCommitmentAgreement` is the
 non-throwing form, returning `{ ok, issues }`). The design is the gate's
-fifth argument: the hydrated assembly the provenance names, which the caller
+fifth argument: the hydrated process design the provenance names, which the caller
 reads and verifies (`anchorProcessDesign` + `hydrateProcessDesign`), or `null` when it
 read none — `null` refuses any agreement that names a design, so a design that
 cannot be fetched or does not verify is never signed. The order carries every
-clause of the design it names — its registered agreement's and the assembly-scoped
-ones — by key, and no clause beyond them: a clause the design does not compose
+clause of the design it names — its registered agreement's and those that bind the whole
+process design — by key, and no clause beyond them: a clause the design does not compose
 is refused whatever it carries; a clause dropped is refused, naming the clause
-and the assembly by slug and full hash. The gate refuses what it cannot read:
+and the process design by slug and full hash. The gate refuses what it cannot read:
 a clause whose spec is not in the `SpecSource` (a caller resolves every key
 through the list of keys under the clause kind before gating — the frontend does, so a key the cache
 had not warmed is read and a key no registry holds is never signed), and a
@@ -2214,7 +2214,7 @@ is the designer's and arrives unchanged; a design field the designer left
 unset is a party's to fill. The gate takes the commitment being signed: the
 token and the payment are its fields alone, no clause restates them (a clause
 carrying `payment` or `currency` beside its declared fields is refused by its
-own spec), and where the assembly composes a denomination pin the gate
+own spec), and where the process design composes a denomination pin the gate
 asserts that the pin equals the commitment's token. The negative half matters just as much: `buildOrderAgreement`
 itself validates NOTHING — it is pure projection (apply spec defaults, sort,
 hash) — so a caller that builds an agreement and skips `assertAgreementSignable`
@@ -2228,7 +2228,7 @@ import { buildOrderAgreement, assertAgreementSignable, readPricedLines } from "@
 // reads the spec its key names.
 const { agreement, checkoutHash } = buildOrderAgreement(buyer, seller, clauses, specs);
 // The 4th argument is the commitment being signed (the gate reads its token
-// against any composed denomination pin). The 5th is the hydrated assembly the agreement's provenance names (null
+// against any composed denomination pin). The 5th is the hydrated process design the agreement's provenance names (null
 // for an agreement naming none). The last argument is the label used in the error.
 assertAgreementSignable(agreement, checkoutHash, specs, commitment, hydrated, "checkout"); // throws on any validation issue
 
@@ -2244,20 +2244,20 @@ Three design-time objects are kept apart, each under its own kind in the one lis
 **clause** is its spec (the list of keys' clause entries, keyed by the hash of the canonical
 spec without its `block`). A **registered agreement** is the design of an agreement: a merkle
 tree of clauses, value-free, with the designer's fills and no topology, since who
-follows whom is the assembly entry's `follows` — keyed by
+follows whom is the process design entry's `follows` — keyed by
 `agreementHashOf(composed)` = the merkle root over one leaf per composed clause
 (`buildRegisteredClauseInclusionProof` proves a clause's membership)
-(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). An **assembly** is ordered
+(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). An **process design** is ordered
 agreements, each binding a registered agreement by key and carrying the
 agreement's own fills and its own `follows` (the `["agreement-<j>", …]`
-labels of the entries it follows), plus the assembly-scoped terms; its `processDesignHash` is
+labels of the entries it follows), plus the terms that bind the whole process design; its `processDesignHash` is
 the MERKLE ROOT over one leaf per agreement (key = the agreement hash, bytes =
 canonical `{"agreement":i,"clauses":{…},"follows":[…]}`) and one terms leaf (key
 `PROCESS_TERMS_LEAF_KEY`, bytes = canonical `assemblyClauses`, present only
-when any is composed), built with the assembly tree's own leaf convention,
+when any is composed), built with the process design tree's own leaf convention,
 `computeProcessLeaf(key, dataHash) = keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ key ‖ dataHash))`
 with `PROCESS_LEAF_DOMAIN = keccak256("figaro-assembly-leaf")` (the agreement format's
-leaf carries no domain, so the two trees never share a shape; the list of keys' process design entries). Membership of an agreement in an assembly is a merkle
+leaf carries no domain, so the two trees never share a shape; the list of keys' process design entries). Membership of an agreement in a process design is a merkle
 proof (`buildAgreementInclusionProof`). `PROVENANCE_LEAF_KEY` and
 `PROCESS_TERMS_LEAF_KEY` are format keys, never an agreement hash
 (`assertNotReservedKey`).
@@ -2287,7 +2287,7 @@ for (const [agreementHash, composed] of Object.entries(agreements)) {
     args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
   });
 }
-// Then the assembly, keyed by its root.
+// Then the process design, keyed by its root.
 const { json, processDesignHash } = serializeProcessDesign(assembly);
 ```
 
@@ -2296,7 +2296,7 @@ Readers go the other way. `parseAgreementRegistryLogs` and
 deployment file's `"keyRegistry"` by `addressesFromDeploymentRecord`, read under `AGREEMENT_KIND`) fold the family into
 `DiscoveryGraph`: `getAgreements()` is the LIVE set a drawer offers for a new
 composition, and `getAgreementBinding(key)` is the binding whatever its stake —
-a binding is never cleared, so an assembly composed from a withdrawn agreement
+a binding is never cleared, so a process design composed from a withdrawn agreement
 keeps hydrating.
 
 ```ts
@@ -2307,7 +2307,7 @@ const assembly = anchored && await hydrateProcessDesign(anchored, async (agreeme
   const binding = graph.getAgreementBinding(agreementHash);
   return binding ? fetchText(binding.contentURI) : null;   // anchorRegisteredAgreement checks it
 });
-if (!assembly) { /* absence: the assembly is not offered */ }
+if (!assembly) { /* absence: the process design is not offered */ }
 // What agreement i instantiates: its registered agreement, the agreement's fills over it.
 const clauses = agreementClauses(assembly, assembly.assembly.agreements[i]);
 // Its membership under the root. A reward claim carries none of this: it carries
@@ -2321,10 +2321,10 @@ are the SEED-TIME derivation for the reference set written by hand: an agreement
 designer's fills) resolves its names (`resolveAuthoredClauseKeys`) and composes
 through the one composition rule (`composeOrderAgreement`: the scope check, the
 value-free rule, at least one clause) into the document the seeding pins and its
-key (`composeAuthoredAgreements` composes a whole set by name); an assembly file (agreements naming the written agreements they bind
+key (`composeAuthoredAgreements` composes a whole set by name); a process design file (agreements naming the written agreements they bind
 and carrying their own `follows`) binds each named agreement's hash
 and carries the written `follows` on each entry, returning each DISTINCT
-agreement once beside the assembly. Neither runs on a read path. Each document's published shape is its JSON Schema,
+agreement once beside the process design. Neither runs on a read path. Each document's published shape is its JSON Schema,
 `src/agreement.schema.json` and `src/assembly.schema.json`, held to the composer and the builder by
 `tests/documents/schema-conformance.test.ts`.
 
@@ -2340,18 +2340,18 @@ show it or ignore it. A document that names no image has none; a reader
 supplies no picture in its place. `buildProcessDesign` and
 `composeAuthoredProcessDesign` carry both fields into the document.
 
-## From Adopted Assembly to Signed Agreement — the ONE walk
+## From Adopted Process Design to Signed Agreement — the ONE walk
 
-Every consumer that turns an assembly into `FigaroCore` orders — an agent originating a
+Every consumer that turns a process design into `FigaroCore` orders — an agent originating a
 chain (`@figaro-protocol/sdk/agent` `buildChainOffers`), a checkout realizing a bound
-assembly, a designer displaying a draft — performs the same walk: order the
+process design, a designer displaying a draft — performs the same walk: order the
 agreements so parents precede children, detect the root, replace
-assembly-local parent ids with real EIP-712 order hashes, accumulate cumulative
+design-local parent ids with real EIP-712 order hashes, accumulate cumulative
 value, and derive each order's hash and the process id from the root.
 `reconstructOrdersFromProcessDesign` (`dist/reconstructOrders.d.ts`) is that walk's
 single home; do not hand-assemble clauses order-by-order. It takes a
-`HydratedProcessDesign` — the assembly beside each of its agreements as registered
-agreement — and each order's clauses are the assembly-scoped terms plus
+`HydratedProcessDesign` — the process design beside each of its agreements as registered
+agreement — and each order's clauses are the terms that bind the whole process design plus
 `agreementClauses` (the registered agreement's, with the agreement's fills over
 them). Checkout fills values and writes each order's topology leaf
 (`Agreement.follows`, the order hashes of the orders it follows, `[]` for the
@@ -2383,8 +2383,8 @@ const linesOverride = (clauses, lineItems) => {
   }));
 };
 
-// 1. Hydrate the adopted assembly (the section above): `assembly` is a
-//    HydratedProcessDesign — the anchored assembly beside each agreement's
+// 1. Hydrate the adopted process design (the section above): `assembly` is a
+//    HydratedProcessDesign — the anchored process design beside each agreement's
 //    registered agreement, each verified against its key.
 
 // PURE STRUCTURE for display (no parties, values, or signatures): commit-ordered
@@ -2406,7 +2406,7 @@ const orders = await reconstructOrdersFromProcessDesign(assembly, {
     seller: sellerFor(node.nodeId),
     payment: paymentFor(node.nodeId),
     // The token is the commitment's `currency` param above and the payment
-    // is `payment` here: neither enters a clause. A pinned assembly's token
+    // is `payment` here: neither enters a clause. A pinned process design's token
     // comes from its denomination clause (`readUtilityTokenPin` resolves it);
     // otherwise it is the buyer's pick from the seller's accepted tokens,
     // else the seller's default. Where the design composes a clause whose
@@ -2436,7 +2436,7 @@ const orders = await reconstructOrdersFromProcessDesign(assembly, {
 
 Every realized order carries `agreement.provenance` — `{ agreementHash,
 processDesignHash }`: the registered agreement its agreement binds and the
-assembly's own `processDesignHashOf`, the agreement format's reserved
+process design's own `processDesignHashOf`, the agreement format's reserved
 provenance leaf (`PROVENANCE_LEAF_KEY`, the keccak256 of
 `"figaro-agreement-provenance"`; its committed bytes are
 `{"agreementHash":"0x<lowercase hex>","processDesignHash":"0x<lowercase hex>"}`).
@@ -2447,9 +2447,9 @@ what `UsageCounter.recordUse` reproduces and proves on a process's first order
 to attribute the process to its process design, and what the buyer attests
 while the process is open (`provenanceLeafAttestation`).
 
-For a single order outside an assembly, use `buildOrderAgreement` (above) directly and
+For a single order outside a process design, use `buildOrderAgreement` (above) directly and
 feed its `checkoutHash` into `buildCommitment` as in the `@figaro-protocol/sdk` entry
-point; it names no assembly, so it carries no provenance leaf. The empty
+point; it names no process design, so it carries no provenance leaf. The empty
 agreement hashes to `bytes32(0)`; there is no separate "root" object — the
 `checkoutHash` IS the merkle root over the clause leaves and the provenance
 leaf.
@@ -2561,7 +2561,7 @@ await reconstructOrdersFromProcessDesign(assembly, {
   buyer, currency, chainId, core: addresses.core!, specs,
   deadline: computeDeadline(await readChainTimestamp(client)),
   nodes: (planned: PlannedProcessOrder) => {
-    // `planned.clauses` is ALREADY the assembly-scope FOLD over the order
+    // `planned.clauses` is ALREADY the process-design-scope FOLD over the order
     // agreement's clauses: planProcessOrders (the walk
     // `reconstructOrdersFromProcessDesign` runs internally) merges
     // `assembly.assemblyClauses` into `agreementClauses(assembly, entry)` before you
@@ -2586,7 +2586,7 @@ finds its target clause by what its spec declares, searching only the keys of th
 you pass it (`composedClauseWhere`, `checkoutPlan.ts`) — it never reads
 `assembly.assemblyClauses` itself. So the fold's guarantee is scoped to
 `planned.clauses`, not to whatever local map your own code builds. The moment
-you have a reason to rebuild that map from the hydrated assembly yourself, you
+you have a reason to rebuild that map from the hydrated process design yourself, you
 must re-apply the same fold by hand before running any fill:
 
 ```ts
@@ -2595,7 +2595,7 @@ const clauses = { ...assembly.assembly.assemblyClauses, ...agreementClauses(asse
 const filled = fillProfileClauses(clauses, profileValuesFor(seller, memberCatalogs), specs);
 ```
 
-Skip the pre-merge and every fill finds no assembly-scoped clause in
+Skip the pre-merge and every fill finds no clause that binds the whole process design in
 the agreement's clauses and silently no-ops for it. The clause is still PRESENT in
 the signed agreement either way — the fold inside
 `reconstructOrdersFromProcessDesign` guarantees that — but it arrives without the
@@ -2636,12 +2636,12 @@ registration at all.
     non-clearable once set; a patch that drops it silently orphans the
     document.
   - `processBindings` is an array of `ProcessBindingRecord` — one entry per
-    assembly the wallet sells through, each
+    process design the wallet sells through, each
     `{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }`.
     `processDesignHash` is the bound process design's full key in the list of keys — the
     same identity a `buyerAssemblies` entry and an agreement's provenance leaf
     carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
-    never stored. A seller accepts an order only under an assembly this list
+    never stored. A seller accepts an order only under a process design this list
     binds (`checkSellerBindsProcess`), and every seller in a process must have
     bound it, the designated sub-order co-sellers included. Each
     `coSellerBindings` entry is `{ clauseKey, addresses[], itemIds? }`: the wallets the
@@ -2656,9 +2656,9 @@ registration at all.
     against the keyed wallet's catalog alone. Checkout prices that co-seller's
     sub-order from the named item and refuses the order when the catalog no
     longer offers it (deleted, re-added under a new id, or marked unavailable);
-    a wallet with no entry prices from its first available item. The seller's ROLE in the assembly is
+    a wallet with no entry prices from its first available item. The seller's ROLE in the process design is
     event-derived, never declared here. `paths` lists the paths the seller
-    accepts an order of the assembly on, `"direct"` (`FigaroCore`) and
+    accepts an order of the process design on, `"direct"` (`FigaroCore`) and
     `"batch"` (`FigaroBatchVerifier`, through a relay); absent, the direct
     path alone (`acceptedPaths(profile, processDesignHash)`). The parser keeps
     each known path once and leaves out a path it does not know. Given the
@@ -2674,10 +2674,10 @@ registration at all.
     `logoURI` is; the parser refuses one that is not a string. A profile that
     names no cover has none, and a reader supplies no picture in its place.
   - `buyerAssemblies` is an array of `BuyerProcessSubscription` — the buyer's
-    assembly SUBSCRIPTIONS, `{ processDesignHash }` each: which registered
-    assemblies this member buys through and monetizes data from.
+    process design SUBSCRIPTIONS, `{ processDesignHash }` each: which registered
+    process designs this member buys through and monetizes data from.
     Independent of `processBindings` (the seller's list — a wallet does not
-    buy through the assemblies it sells through); subscribing is the buyer's
+    buy through the process designs it sells through); subscribing is the buyer's
     verb, binding stays the seller's.
 - **Catalog** (`MemberCatalogMetadata`) — the volatile item list pinned at
   `profile.catalogURI`. Required: `subjectAddress`, `items[]`, `version` — and
@@ -2761,7 +2761,7 @@ and the list of keys each require a `registrationDeposit` on
 the registering call (`register`, `payable` on both contracts) — a stake no party can seize, and `msg.value`
 must equal it EXACTLY (there is no sweep). The amount is a deploy-time immutable;
 read it from the contract's `registrationDeposit()` view rather than hardcoding a
-figure. Clause, agreement and assembly stakes come back in one call —
+figure. Clause, agreement and process design stakes come back in one call —
 `withdrawDeposit(kind, key)`, which de-surfaces the entry while
 leaving the binding permanent, because orders already committed against them still
 resolve.
@@ -2789,7 +2789,7 @@ the tuple `(address registeredBy, uint64 registeredAt, bool depositWithdrawn, st
 The existence check is `registeredAt != 0`, NOT the bool: after a normal registration
 `depositWithdrawn` is `false` and stays false while the stake is still locked (the
 surfaced state) — it flips to `true` only once the registering wallet reclaims the stake. So a
-freshly registered assembly correctly reads `depositWithdrawn == false`; that false is
+freshly registered process design correctly reads `depositWithdrawn == false`; that false is
 "stake still held," not "registration failed."
 
 A clause entry's binding is the same struct, surfaced to the SDK as
@@ -2832,7 +2832,7 @@ to are the field its spec marks in `block.checkout.dataSources`
 ### 1. SELL — the data product is a catalog item
 
 A data product is an ordinary item in the seller's own catalog, sold through an
-assembly that composes the data clauses. Nothing about it lives on the profile:
+process design that composes the data clauses. Nothing about it lives on the profile:
 WHAT is sold and on WHICH terms are the data-license clause's own fields, filled
 on the item's `clauseValues` (the clause declares them catalog-filled, so the
 checkout folds them into the agreement both parties sign); the price is the
@@ -2923,11 +2923,11 @@ Two placement rules the specs themselves state, readable with
 - The disclosure regime is **designer-filled**: `figaro-data-terms` declares
   `disclosure` in `block.design.fills` (the designer fixes `closed` /
   `each-own` / `open` at design time, so **regime variants are sibling
-  assemblies**, not a runtime toggle), while `buyerDisclosure` is the buyer's
+  process designs**, not a runtime toggle), while `buyerDisclosure` is the buyer's
   per-order choice over their own half, filled at checkout and committed at
   signing.
 
-Then originate it like any other order — "From Adopted Assembly to Signed
+Then originate it like any other order — "From Adopted Process Design to Signed
 Agreement — the ONE walk" is unchanged, and so is every gate in it.
 
 **Why a bond makes this tradeable at all.** Data cannot be inspected before
@@ -3086,10 +3086,10 @@ third actor with the power to move the next period is exactly the kind of party
 the Core exists to remove.
 
 A worked reference of exactly this shape ships with the protocol and anchors on
-the devnet "Your first commit" brings up — an assembly composing a license
+the devnet "Your first commit" brings up — a process design composing a license
 clause, a hand-off clause and a schedule clause for the access window, published
 as *Data stream*. Whether you are on that devnet or a public chain,
-find it the way you find any assembly — **by shape, from the registry**, never by
+find it the way you find any process design — **by shape, from the registry**, never by
 a name and never from a bundled file (a chain that anchors none returns nothing,
 which is the correct answer, not an error):
 
@@ -3115,7 +3115,7 @@ for (const a of graph.getAssemblies()) {
 ```
 
 Fork it, compose your own, or compose none of it — a data sale needs no
-particular assembly, only the clauses your buyer and you both sign.
+particular process design, only the clauses your buyer and you both sign.
 
 ## Claiming the designer's mint — `RpgfMinter.claim`
 

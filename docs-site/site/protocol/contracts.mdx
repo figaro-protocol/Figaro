@@ -144,7 +144,7 @@ Withdrawal is two steps: `requestWithdrawal()` de-lists you at once and schedule
 
 **Errors** (`:111-116`): `AlreadyRegistered`, `NotRegistered`, `WrongStake` (the exact-match stake check: any other amount, more or less), `NothingPending`, `CooldownActive(releaseAt)`, `TransferFailed`. **Events:** `MemberRegistered`, `MemberProfileUpdated`, `MemberWithdrawalRequested`, `MemberWithdrawn`.
 
-The two registries, the list of keys and the members registry, carry no edges between them — parallel anchors, never nested. Assembly→agreement, agreement→clause and seller→assembly relationships are off-chain: assemblies use agreements, agreements use clauses, and neither knows what uses it.
+The two registries, the list of keys and the members registry, carry no edges between them — parallel anchors, never nested. Process design→agreement, agreement→clause and seller→process design relationships are off-chain: process designs use agreements, agreements use clauses, and neither knows what uses it.
 
 ## AttestationCoordinator — evidence while an order is live
 

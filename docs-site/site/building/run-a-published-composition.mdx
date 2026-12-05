@@ -1,9 +1,9 @@
 ---
 title: Run a published composition
-description: A worked run of the containerized import chain — six registered agreements composed into one published assembly — from a cold devnet to one resolution, every step a command or an SDK call, every token delta read from the chain.
+description: A worked run of the containerized import chain — six registered agreements composed into one published process design — from a cold devnet to one resolution, every step a command or an SDK call, every token delta read from the chain.
 ---
 
-A composition is clauses composed into agreements, agreements into an assembly, and the assembly instantiated as a process at checkout; this tutorial runs one that is already published. The containerized import chain is six registered agreements — shipper, pre-shipment inspection, freight forwarding, reefer carriage, customs filing, destination drayage — composed into one assembly with three terms for the whole design (applicable law, a Kleros forum, property transfer). You bring up a devnet, find the assembly on the chain, register six seller wallets as members that bind it, open the process as the importer (six orders, the importer bonding twice each payment and each seller twice the value through its order), file each leg's attestations while the process is open, and resolve all six with one call, reading the token deltas from the chain after every step. The model it instantiates is on [Composition](/protocol/composition/); the sector reading behind the design is the paper [After TradeLens](https://figaroprotocol.com/papers/after-tradelens); the next tutorial, [Design a composition](/building/design-a-composition/), publishes one of your own.
+A composition is clauses composed into agreements, agreements into a process design, and the process design instantiated as a process at checkout; this tutorial runs one that is already published. The containerized import chain is six registered agreements — shipper, pre-shipment inspection, freight forwarding, reefer carriage, customs filing, destination drayage — composed into one process design with three terms for the whole design (applicable law, a Kleros forum, property transfer). You bring up a devnet, find the process design on the chain, register six seller wallets as members that bind it, open the process as the importer (six orders, the importer bonding twice each payment and each seller twice the value through its order), file each leg's attestations while the process is open, and resolve all six with one call, reading the token deltas from the chain after every step. The model it instantiates is on [Composition](/protocol/composition/); the sector reading behind the design is the paper [After TradeLens](https://figaroprotocol.com/papers/after-tradelens); the next tutorial, [Design a composition](/building/design-a-composition/), publishes one of your own.
 
 Every command below runs against a devnet you own. Nothing is hosted by anyone else: your Anvil, your IPFS node, contracts you deployed, the standard public Anvil test keys. Against a public chain only the deployment file, the RPC URL and the signers change.
 
@@ -20,7 +20,7 @@ From the repository root:
 ./scripts/devup.sh
 ```
 
-It builds `sdk/dist`, starts Anvil on `:8545` with 47 funded test accounts (indices 0 to 46), deploys the protocol, and pins and registers every published clause, agreement and reference assembly — the containerized import chain among them. It writes the addresses to `.deployments/local.json`; every step reads them from that file, never from this page, because a fresh deploy puts the contracts at new addresses. Prerequisites and the native-Kubo recipe are in [`docs/LOCAL_DEV.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/LOCAL_DEV.md).
+It builds `sdk/dist`, starts Anvil on `:8545` with 47 funded test accounts (indices 0 to 46), deploys the protocol, and pins and registers every published clause, agreement and reference process design — the containerized import chain among them. It writes the addresses to `.deployments/local.json`; every step reads them from that file, never from this page, because a fresh deploy puts the contracts at new addresses. Prerequisites and the native-Kubo recipe are in [`docs/LOCAL_DEV.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/LOCAL_DEV.md).
 
 Then make a project beside the checkout and install the SDK from it:
 
@@ -99,7 +99,7 @@ export const specs = {
 export const clauseDeclaring = (clauses, field) =>
     Object.keys(clauses).find((key) => (specs.get(key)?.fields ?? []).some((f) => f.name === field));
 
-// An assembly is used only when its document hashes to its processDesignHash and
+// A process design is used only when its document hashes to its processDesignHash and
 // every registered agreement it binds verifies against its key.
 export async function hydrate(registered) {
     const doc = anchorProcessDesign(await readIpfs(registered.contentURI), registered.processDesignHash);
@@ -114,7 +114,7 @@ export async function findAssembly(name) {
         const hydrated = await hydrate(registered);
         if (hydrated?.assembly.name === name) return { registered, hydrated };
     }
-    throw new Error(`no verified assembly named "${name}" on this network`);
+    throw new Error(`no verified process design named "${name}" on this network`);
 }
 
 // A member's own profile, read at the moment it is needed: MembersRegistry → IPFS.
@@ -134,9 +134,9 @@ export async function printDeltas(label, before) {
 }
 ```
 
-## 3. Find the assembly
+## 3. Find the process design
 
-The assembly is found on the chain, not in the repository: the list of keys emits its `processDesignHash` and `contentURI` under `PROCESS_DESIGN_KIND`, and `hydrate` keeps it only when the pinned document hashes to that key (`anchorProcessDesign`) and each registered agreement it binds verifies against its own key (`hydrateProcessDesign`). Selecting it by the name its designer gave it is a reader's choice; the identity is the hash.
+The process design is found on the chain, not in the repository: the list of keys emits its `processDesignHash` and `contentURI` under `PROCESS_DESIGN_KIND`, and `hydrate` keeps it only when the pinned document hashes to that key (`anchorProcessDesign`) and each registered agreement it binds verifies against its own key (`hydrateProcessDesign`). Selecting it by the name its designer gave it is a reader's choice; the identity is the hash.
 
 ```bash
 node --input-type=module -e '
@@ -147,7 +147,7 @@ for (const r of ctx.getAssemblies()) {
 }'
 ```
 
-One line reads `<processDesignHash> 6 Containerized import chain`. Its six agreements, in commit order, compose these clauses (each agreement also carries the commerce clause and its own topology leaf, and every one carries the three assembly terms):
+One line reads `<processDesignHash> 6 Containerized import chain`. Its six agreements, in commit order, compose these clauses (each agreement also carries the commerce clause and its own topology leaf, and every one carries the three process design terms):
 
 | Agreement | Seller | Clauses beside commerce |
 |---|---|---|
@@ -177,12 +177,12 @@ done
 
 Each wallet also needs the chain's gas token, which Anvil gives indices 0 to 38 at launch.
 
-## 5. Register the sellers as members and bind the assembly
+## 5. Register the sellers as members and bind the process design
 
-A seller accepts an order only under an assembly its own profile binds, and every seller in a process must bind it. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the process-log clause the sub-order carries: the checkout reads a sub-order's seller from these designations (`coSellerBindings`).
+A seller accepts an order only under a process design its own profile binds, and every seller in a process must bind it. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the process-log clause the sub-order carries: the checkout reads a sub-order's seller from these designations (`coSellerBindings`).
 
 ```js title="sellers.mjs"
-// sellers.mjs — the six sellers, one per agreement of the assembly, and what each lists.
+// sellers.mjs — the six sellers, one per agreement of the process design, and what each lists.
 import { account } from "./figaro.mjs";
 
 export const ASSEMBLY_NAME = "Containerized import chain";
@@ -205,7 +205,7 @@ export const sellerKeyOf = (address) => SELLERS.find((s) => s.key.address.toLowe
 ```
 
 ```js title="register.mjs"
-// register.mjs — each seller publishes a profile and a catalog, and binds the assembly.
+// register.mjs — each seller publishes a profile and a catalog, and binds the process design.
 import {
     agreementClauses, canonicalize, planSubOrderSellers, parseMemberCatalogDocument, parseMemberProfileDocument,
     MEMBERS_REGISTRY_ABI,
@@ -283,7 +283,7 @@ cast call "$(jq -r .membersRegistry "$DEPLOYMENT_FILE")" "registered(address)(bo
 
 ## 6. Open the chain as the importer
 
-The importer knows the shipper; everything else it reads. The shipper's profile names the five sub-order sellers, each seller's catalog names its item and price, and the importer fills its particulars by the field each spec declares — never by a clause's name. `fillDerivedClauses` folds the catalog-sourced values (the cargo's mass and volume from the shipper's item, the cold-chain window from the carrier's, the freight class from the drayage carrier's). `originateChain` then walks the assembly (`reconstructOrdersFromProcessDesign`), signs all six orders, sends each to its seller over the channel, and commits root first only once every seller has counter-signed; each seller's handler runs the same spec gate before it signs and approves its own bond.
+The importer knows the shipper; everything else it reads. The shipper's profile names the five sub-order sellers, each seller's catalog names its item and price, and the importer fills its particulars by the field each spec declares — never by a clause's name. `fillDerivedClauses` folds the catalog-sourced values (the cargo's mass and volume from the shipper's item, the cold-chain window from the carrier's, the freight class from the drayage carrier's). `originateChain` then walks the process design (`reconstructOrdersFromProcessDesign`), signs all six orders, sends each to its seller over the channel, and commits root first only once every seller has counter-signed; each seller's handler runs the same spec gate before it signs and approves its own bond.
 
 The importer's particulars sit in their own module, keyed by field; a field no composed spec declares is ignored. The six sellers' agents run in this one process because you hold all seven keys; across machines the channel is `HttpChannel` or `A2aChannel`, with the same envelope.
 
@@ -458,7 +458,7 @@ An attestation is a party's signed statement about a clause of its own order, fi
 | customs agent | `figaro-merchant-process` | prep started, ready for pickup, handed off |
 | destination drayage | `figaro-courier-process`; `figaro-proximity-policy`, stage 1 | the five courier events, the band the hand-off was detected in |
 
-Each seller files on its own order and on no other. The importer then attests each order's provenance leaf (`provenanceLeafAttestation`). That attestation is the buyer's declaration that the order runs a registered agreement and the assembly it instantiated. `AttestationCoordinator` proves the leaf against the signed `checkoutHash` but never ties the attestation's `contentRef` to it; `provenanceLeafAttestation` is what sets the two equal. A reader checks the declaration by computing `provenanceContentRef(agreementHash, processDesignHash)` for registered pairs and comparing it with the attestation's `contentRef`. Times are chain time (`readChainTimestamp`), never the machine clock.
+Each seller files on its own order and on no other. The importer then attests each order's provenance leaf (`provenanceLeafAttestation`). That attestation is the buyer's declaration that the order runs a registered agreement and the process design it instantiated. `AttestationCoordinator` proves the leaf against the signed `checkoutHash` but never ties the attestation's `contentRef` to it; `provenanceLeafAttestation` is what sets the two equal. A reader checks the declaration by computing `provenanceContentRef(agreementHash, processDesignHash)` for registered pairs and comparing it with the attestation's `contentRef`. Times are chain time (`readChainTimestamp`), never the machine clock.
 
 ```js title="attest.mjs"
 // attest.mjs — each party files what it did, on its own order, while the process is open.
@@ -514,7 +514,7 @@ await walk(drayage, COURIER);
 await attest(drayage, "bands", { band: "zone-wifi" }, 1);
 
 // The importer attests each order's provenance leaf: its declaration that the
-// order runs this registered agreement and the assembly it instantiated.
+// order runs this registered agreement and the process design it instantiated.
 for (const { commitment, agreement } of orders.map(deserializeCommitmentPayload)) {
     const p = provenanceLeafAttestation(agreement);
     const { hash } = await attestAsBuyer(walletOf(BUYER), addresses.attestationCoordinator, commitment,
