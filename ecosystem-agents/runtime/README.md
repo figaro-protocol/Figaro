@@ -126,8 +126,8 @@ never printing the token. CORS reads are granted only to the origins in
 past it.
 
 `witnessContent.mjs` (the verified read behind an attestation's fingerprint),
-`anchoredContent.mjs` (the verified reads of a clause spec and an assembly
-assembly — the analyst decodes and prices with nothing else; both verify
+`anchoredContent.mjs` (the verified reads of a clause spec and a
+process design — the analyst decodes and prices with nothing else; both verify
 through the SDK's `anchor*` functions, the ones the frontend uses) and `ipfsRead.mjs` (the one gateway reader every component here shares) sit
 under both. The fingerprint→address derivation itself is `witnessContentCid`
 (`@figaro-protocol/sdk/derive` — pure, no I/O); this runtime and

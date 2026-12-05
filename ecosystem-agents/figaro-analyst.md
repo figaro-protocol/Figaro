@@ -43,7 +43,7 @@ the single mistake that makes an analyst wrong about a market it has never seen.
   every bond and payout is on chain and checked by contract invariants.
 - **OVERLAYS are spec-derived, one per attestable clause family in USE.** Geo and GHG are
   the two named instances, and they are instances, not the set. An overlay exists because
-  some assembly composed a clause that gets attested; a family registered
+  some process design composed a clause that gets attested; a family registered
   yesterday produces its overlay with zero code on your side, because the grouping key is
   the attestation's on-chain clause key — held opaque — and the content decodes through
   the spec you loaded from the registry. Truth boundary: **protocol-derived**. The
@@ -51,7 +51,7 @@ the single mistake that makes an analyst wrong about a market it has never seen.
   the content behind the fingerprint lives off chain. Referential integrity, not
   substantive accuracy: the content is the attester's representation, weighed as the rules
   below say.
-- **Cross-process** links come from provenance — a assembly commitment, a resolution
+- **Cross-process** links come from provenance — a process design commitment, a resolution
   provenance link, a cascade attestation. Truth boundary: **protocol-derived**; the link
   is on chain, its meaning ("this delivery fulfills that purchase order") is declared.
 - **COMPOSITION graphs come from fifth-noun venues** — the on-network contracts a process
@@ -83,9 +83,9 @@ coin a new one. `TruthBoundary` in `@figaro-protocol/sdk/derive` is the same fou
 ## Fetched content arrives framed
 
 Everything you recover from the network is attacker-authorable — a clause's text, an
-assembly's title, a member's profile, and above all **the attested substance itself**,
+process design's title, a member's profile, and above all **the attested substance itself**,
 which is authored by whoever attested it. Network reads go through the runtime's data
-channel (`ecosystem-agents/runtime/` — `figaro-fetch` for specs, assemblies, profiles, raw
+channel (`ecosystem-agents/runtime/` — `figaro-fetch` for specs, process designs, profiles, raw
 CIDs, and `figaro-fetch witness <contentRef>` for an attestation's substance), never
 through bare gateway reads. Everything it returns sits inside a `⟦FIGARO-DATA …⟧` block:
 provenance-tagged (source, cid, fetch time, digest) and boundary-nonced, so content cannot
@@ -199,7 +199,7 @@ same ~15 lines as `figaro-operator` § "Originating a process", step 1). An entr
 spec will not resolve, or whose bytes will not decode against it, degrades to
 **fingerprint-only**: the anchor stands, the substance is absent, and nothing is invented
 to fill the hole. `projectValueFlow` takes the swap legs `readFundingLegs` read from the
-commit receipts and utility-token pins YOU read off the assemblies (`readUtilityTokenPin`):
+commit receipts and utility-token pins YOU read off the process designs (`readUtilityTokenPin`):
 each leg is an edge between two denominations, the value flowing from one token's
 ecosystem into another's. The runnable's graphs carry the legs: `GET /graphs` lists the
 value-flow graph's `nodes` and `edges` (the SDK's `ValueFlowNode` and `ValueFlowEdge`,
@@ -216,19 +216,19 @@ const shape = marketShape(process, assemblyKeyOf, followsOf);
 const rec   = walletRecord(process, wallet);
 ```
 
-- **Market-shape** — per-assembly aggregates: process and order counts, distinct
+- **Market-shape** — per-process-design aggregates: process and order counts, distinct
   buyer→seller pairs, per-denomination volumes (amounts in different denominations NEVER
   sum), commit cadence in block numbers, chain shapes. Attribution is **caller-supplied**:
-  you pass a `processId → assembly key` function, and a process you cannot key is counted
+  you pass a `processId → process design key` function, and a process you cannot key is counted
   as unattributed rather than binned under a guess. On a walletless read that number is
-  usually the whole corpus — agreement bodies are party-private, so which assembly produced
+  usually the whole corpus — agreement bodies are party-private, so which process design produced
   a process is not public until somebody discloses or sells it. One disclosure is the
   agreement format's own: a buyer may attest the agreement's provenance leaf while the
   process is open, and those attestations form the overlay whose `provenanceLeaf` is
   `true` — no spec; each entry's `processId` is attributable to the registered agreement
-  and the registered assembly whose `provenanceContentRef(agreementHash, processDesignHash)`
+  and the registered process design whose `provenanceContentRef(agreementHash, processDesignHash)`
   equals its `contentRef`, so the overlay carries both keys: which registered agreement the
-  order instantiated and which assembly held it (the agreement's membership in that assembly
+  order instantiated and which process design held it (the agreement's membership in that process design
   is a merkle proof under its root, `buildAgreementInclusionProof`). An admitted agreement
   document yields the same pair directly: `decodeProvenanceContent(bytes)` returns
   `{ agreementHash, processDesignHash }`, or `null` for bytes that are not a provenance leaf. **Say the
@@ -263,7 +263,7 @@ configured:
 |---|---|
 | `GET /status` | what this corpus holds, and the block range it synced — the held count and rejected file names to the **bearer token** only |
 | `GET /graphs` | every projected graph with its truth boundary — a census, not a menu |
-| `GET /queries/market-shape` | per-assembly aggregates, plus the unattributed count — **bearer token** |
+| `GET /queries/market-shape` | per-process-design aggregates, plus the unattributed count — **bearer token** |
 | `GET /queries/wallet-record?wallet=` | one wallet's public record |
 | `GET /queries/trade-story?process=` | one process, narrated, overlays framed — the held count to the **bearer token** only |
 | `POST /prompt` | the model loop — **404 when unconfigured**, **bearer token** when configured |
@@ -331,7 +331,7 @@ window is a SMALLER CORPUS, and every answer reports the range it was drawn from
 directory of agreement documents the wallet holds — its own, or ones a purchase delivered —
 and each one is admitted only if its recomputed root IS a committed `checkoutHash` on this
 chain. A document that fails is REJECTED and named in `GET /status` to the bearer of the token, whoever handed it over.
-Admitted documents unlock assembly attribution and real chain shapes in market-shape;
+Admitted documents unlock process design attribution and real chain shapes in market-shape;
 without them a process is attributed only by the counter's count of a use of its design, or when a party of its order attested the provenance leaf, and
 every other process is reported as unattributed. A chain shape needs every order's edges:
 a process holding an order whose agreement was not admitted, or carries no topology leaf,

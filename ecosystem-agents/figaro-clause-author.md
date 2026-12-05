@@ -23,7 +23,7 @@ no validator contract, no Solidity.** Well-formedness is validated off-chain at
 design time; consumers load the clause from the list of keys under the clause kind → IPFS at runtime.
 Designers compose clauses into **registered agreements** — one order's clauses with the
 designer's fills, registered on the list of keys under the agreement kind under their `agreementHash` — and compose
-assemblies from those (`figaro-assembly-designer`); a clause is reused through every
+process designs from those (`figaro-assembly-designer`); a clause is reused through every
 agreement that composes it. The designer rewards go to process designs only: a clause's designer
 is rewarded only as the designer of record of a process design that composes it.
 
