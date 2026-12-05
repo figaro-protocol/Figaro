@@ -8,7 +8,7 @@
 //
 // Runs in the npm `postbuild` lifecycle after the prettify pass (whose newline sits inside the
 // closing tag, never in a script's body), and again over the site's export after the docs-site
-// is copied under /docs (work/deploy/site-build.sh). Idempotent: a page's policy is replaced,
+// is copied under /docs (the site's build script). Idempotent: a page's policy is replaced,
 // never stacked.
 //
 // Usage: node scripts/csp-inline-hashes.mjs [dir]   (default: the export root `next build`
