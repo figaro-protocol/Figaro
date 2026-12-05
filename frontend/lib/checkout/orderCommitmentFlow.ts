@@ -67,6 +67,8 @@ import {
 } from "@/lib/checkout/orderPreview";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
+import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
+import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
 import { buildCounterDraft, validateDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
@@ -518,11 +520,18 @@ export function useOrderCommitmentFlow() {
      * race-formed order passes the winner's countersignature via
      * `opts.sellerSig` — the relayed payload then carries BOTH signatures and
      * arrives commit-ready on the winner's surface.
+     *
+     * A share that fails keeps the signed payload for the tab
+     * (`rememberSignedUnsent`), so `/orders` lists it under "Signed, not yet
+     * sent". The links-only floor's refusal (`NoPushChannelError`: no push
+     * channel is open for this wallet) is no failure of the checkout: the
+     * payload is kept, `opts.onNotSent` is told, and the walk goes on. Any
+     * other failure propagates after the payload is kept.
      */
     const signAndShare = useCallback(async (
         preview: OrderPreview,
         funding?: BuyerFundingRequest,
-        opts?: { sellerSig?: Hex },
+        opts?: { sellerSig?: Hex; onNotSent?: (payload: CommitmentPayload) => void },
     ): Promise<CommitmentPayload> => {
         if (!address) throw new Error("Connect a wallet first.");
         const signed = await signCommitment(preview, funding);
@@ -532,15 +541,21 @@ export function useOrderCommitmentFlow() {
         const payload = opts?.sellerSig ? { ...withFollowed, sellerSig: opts.sellerSig } : withFollowed;
         return runStep("Order failed", async () => {
             setStep("sharing");
-            await shareSignedOrder({
-                payload,
-                recipientAddress: preview.commitment.seller,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                evidenceTransport: services.evidenceTransport,
-            });
+            try {
+                await shareSignedOrder({
+                    payload,
+                    recipientAddress: preview.commitment.seller,
+                    senderAddress: address,
+                    walletClient: walletClient ?? null,
+                    chainId,
+                    handoffMessaging: services.handoffMessaging,
+                    evidenceTransport: services.evidenceTransport,
+                });
+            } catch (cause: unknown) {
+                rememberSignedUnsent({ address, chainId, payload });
+                if (!(cause instanceof NoPushChannelError)) throw cause;
+                opts?.onNotSent?.(payload);
+            }
 
             setStep("awaiting-seller");
             return payload;

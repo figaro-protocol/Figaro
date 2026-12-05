@@ -69,6 +69,7 @@ import { redrawNodeBlinding } from "@/lib/checkout/checkoutBlinding";
 import { chainDeadline } from "@/lib/checkout/orderPreview";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { createRelayCoordinationChannel, type RelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
+import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
 import { specSource } from "@/lib/shared/clauseSpecSource";
@@ -314,6 +315,20 @@ interface RaceCandidateState {
 
 const DEFAULT_RACE_WINDOW_MS = 30_000;
 
+/**
+ * What a race that ends with no winner says. A draft the relay adapter could
+ * not send because no push channel is open for this wallet
+ * (`RelayCoordinationChannel.noPushChannel`) never reached its seller, so the
+ * race says that, never that the seller did not answer. `anyEndpoint`: some
+ * candidate was raced at its agent endpoint, which needs no push channel.
+ */
+export function raceNoWinnerMessage(args: { noPushChannel: boolean; anyEndpoint: boolean }): string {
+    if (!args.noPushChannel) return "No candidate countersigned within the race window — try again, or pick a seller directly.";
+    return args.anyEndpoint
+        ? `No candidate countersigned. The sellers with no agent endpoint could not be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.`
+        : `No seller could be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.`;
+}
+
 export function useDispatchRace() {
     const chainId = useChainId();
     const { data: walletClient } = useWalletClient();
@@ -354,11 +369,14 @@ export function useDispatchRace() {
     const applyOutcome = useCallback((outcome: RaceOutcome) => {
         if (finishedRef.current) return;
         finishedRef.current = true;
+        // Read before cleanup releases the adapter: whether a draft was never
+        // sent because no push channel is open for this wallet.
+        const noPushChannel = relayRef.current?.noPushChannel() ?? false;
         cleanup();
         const ctx = ctxRef.current;
         const winner = outcome.winner;
         if (!ctx || !winner || !winner.reply.sellerSig) {
-            setError("No candidate countersigned within the race window — try again, or pick a seller directly.");
+            setError(raceNoWinnerMessage({ noPushChannel, anyEndpoint: draftsRef.current.some((d) => d.endpoint) }));
             setStep("error");
             return;
         }

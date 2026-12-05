@@ -5,8 +5,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { Listing } from "@/lib/registries/memberListing";
 import type { SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
 
@@ -73,6 +73,15 @@ describe("SignedUnsentRow", () => {
         expect(screen.getByTestId("btn-send-unsent").textContent).toBe("Sending…");
         expect(screen.getByTestId("btn-discard-unsent")).toBeDisabled();
         expect(screen.getByTestId("order-unsent-row").textContent).not.toContain("has not received it");
+    });
+
+    it("Copy puts the signed order, as the /sign page reads it, on the clipboard", async () => {
+        const writeText = vi.fn(async (_t: string) => {});
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+        renderRow({ orderId: "o5", payload: PAYLOAD }, PAYLOAD.commitment.buyer);
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-copy-unsent")); });
+        expect(writeText).toHaveBeenCalledWith(serializeCommitmentPayload(PAYLOAD));
+        expect(screen.getByTestId("btn-copy-unsent").textContent).toBe("Copied!");
     });
 
     it("at rest, offers Send with no sending line", () => {

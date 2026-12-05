@@ -21,6 +21,14 @@ vi.mock("@/lib/data/handoff/xmtpChannel", () => ({
 }));
 
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
+import * as nullChannel from "@/lib/data/handoff/nullChannel";
+
+// Read off the namespace, so the suite loads before the error exists and the
+// test fails on it rather than the whole file.
+const { NoPushChannelError, NO_PUSH_CHANNEL_LINE } = nullChannel as unknown as {
+    NoPushChannelError: new () => Error;
+    NO_PUSH_CHANNEL_LINE: string;
+};
 
 const signMessage = async () => "0xsig" as `0x${string}`;
 
@@ -81,6 +89,22 @@ describe("getHandoffChannel single-flight", () => {
         const addr = "0xDdDd000000000000000000000000000000000004";
         await getHandoffChannel(addr, signMessage);
         expect(createXmtpChannelMock).not.toHaveBeenCalled();
+    });
+
+    // A caller reads a resolved send as "the counterparty has it": the floor
+    // sends nothing, so its commitment send refuses, by name, for both of the
+    // wallets the floor serves.
+    it.each([
+        ["no signer", "0xD1D1000000000000000000000000000000000041", undefined],
+        ["no XMTP inbox", "0xD2D2000000000000000000000000000000000042", signMessage],
+    ] as const)("the floor's commitment send refuses with NoPushChannelError (%s)", async (_case, addr, signer) => {
+        // The probe runs only for a caller with a signer.
+        if (signer) walletHasXmtpInboxMock.mockResolvedValueOnce(false);
+        const floor = await getHandoffChannel(addr, signer);
+        const send = floor.sendCommitmentPayload({ recipientAddress: "0xabc", orderId: "o1", payload: "{}" });
+        await expect(send).rejects.toBeInstanceOf(NoPushChannelError);
+        await expect(send).rejects.toThrow(NO_PUSH_CHANNEL_LINE);
+        expect(NO_PUSH_CHANNEL_LINE).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
     });
 
     it("the signer-less floor is not cached: a caller that comes back WITH the signer reaches the wallet's inbox", async () => {

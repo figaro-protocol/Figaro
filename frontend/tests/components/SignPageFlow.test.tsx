@@ -467,6 +467,21 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         expect(screen.getByTestId("btn-counter-sign")).toBeTruthy();
     });
 
+    it("a countersigned offer the channel refused: the refusal, that nothing was returned and why, and never 'Offer returned to the buyer.'", async () => {
+        const refusal = "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.";
+        m.flow = { ...m.flow, step: "error", error: refusal };
+        const { buyerSig: _b, ...draft } = payload();
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(draft as CommitmentPayload))}`;
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-error").textContent).toBe(refusal);
+        expect(screen.getByTestId("sign-offer-not-returned").textContent).toBe(
+            "Nothing was returned to the buyer. A countersigned offer reaches the buyer only over a push channel, so it cannot be handed over by copying.",
+        );
+        expect(screen.queryByTestId("sign-offer-returned")).toBeNull();
+        expect(document.body.textContent).not.toContain("Offer returned to the buyer.");
+    });
+
     it("awaiting-buyer shows the returned offer in place of the review", async () => {
         await reviewing("awaiting-buyer");
         expect(screen.getByTestId("sign-offer-returned").textContent).toBe("Offer returned to the buyer.");

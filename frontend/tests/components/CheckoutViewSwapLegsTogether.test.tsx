@@ -23,6 +23,8 @@ const H = vi.hoisted(() => ({
     quoted: [] as Array<{ request: Record<string, unknown>; orders: number }>,
     /** The bonds the funding panel was asked about, per render. */
     marginAsked: [] as unknown[],
+    /** Whether no push channel is open for the buyer's wallet. */
+    floor: false,
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
@@ -59,7 +61,13 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     planSubOrderSellers: () => [{ node: { nodeId: "agreement-1", clauses: {} }, seller: undefined, itemId: undefined }],
 }));
 const signRoot = vi.fn(async (_p: unknown, funding: unknown) => { H.attempts[H.attempts.length - 1].push(funding); return {}; });
-const signAndShare = vi.fn(async (_p: unknown, funding: unknown) => { H.attempts[H.attempts.length - 1].push(funding); return {}; });
+// With `H.floor` set, each sub-order's share meets the links-only floor: the
+// flow keeps it for the tab and tells `onNotSent` (`signAndShare`).
+const signAndShare = vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotSent?: (p: unknown) => void }) => {
+    H.attempts[H.attempts.length - 1].push(funding);
+    if (H.floor) opts?.onNotSent?.({});
+    return {};
+});
 vi.mock("@/lib/checkout", () => ({
     useCommerce: () => ({ address: "0x00000000000000000000000000000000000000b1" }),
     useCheckout: () => ({
@@ -176,5 +184,31 @@ describe("CheckoutView — the swap legs of one checkout", () => {
         for (const funding of H.attempts[1]) expect(funding).toBe(H.quoted[1].request);
         expect(H.quoted[1].request).not.toBe(H.quoted[0].request);
         view.unmount();
+    });
+});
+
+describe("CheckoutView — sub-orders signed with no push channel open", () => {
+    it("says the sub-orders were signed and not sent, and where they wait; says nothing of the kind when they were sent", async () => {
+        H.attempts = [];
+        const sent = render(<CheckoutView sellerAddress={SELLER} />);
+        fireEvent.click(await screen.findByTestId("btn-place-order"));
+        await waitFor(() => expect(H.attempts[0]).toHaveLength(3));
+        await waitFor(() => expect(screen.getByText(/the relay refused/)).toBeTruthy());
+        expect(screen.queryByTestId("checkout-sub-orders-not-sent")).toBeNull();
+        sent.unmount();
+
+        H.floor = true;
+        try {
+            const view = render(<CheckoutView sellerAddress={SELLER} />);
+            fireEvent.click(await screen.findByTestId("btn-place-order"));
+            // The walk went on past both sub-orders to the root.
+            await waitFor(() => expect(H.attempts[1]).toHaveLength(3));
+            expect((await screen.findByTestId("checkout-sub-orders-not-sent")).textContent).toBe(
+                "2 sub-orders were signed and not sent: no push channel is open for this wallet. Your Orders page lists them under “Signed, not yet sent”; copy each one there and hand it to its seller.",
+            );
+            view.unmount();
+        } finally {
+            H.floor = false;
+        }
     });
 });

@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const ADDRESS = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
 // One client object across renders, as wagmi returns: the readers key their effects on it.
@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
     /** The address `?wallet=` names, when the page is read with no wallet. */
     walletParam: undefined as string | undefined,
 }));
+// The tab's signed, not-yet-sent orders, and its forget.
+const unsent = vi.hoisted(() => ({ entries: [] as unknown[], forget: vi.fn() }));
 
 vi.mock("wagmi", () => ({
     useAccount: () => (mocks.connected ? { address: ADDRESS, isConnected: true } : { address: undefined, isConnected: false }),
@@ -48,8 +50,29 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
 }));
-vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ useSignedUnsentOrders: () => [], forgetSignedUnsent: () => undefined }));
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
+vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
+    useSignedUnsentOrders: () => unsent.entries,
+    forgetSignedUnsent: (...a: unknown[]) => unsent.forget(...a),
+}));
+// The channel behind a Send is the links-only floor; the agreement's public
+// pin is not this test's subject.
+vi.mock("@/lib/shared/runtimeServicesContext", async () => {
+    const { createNullChannel } = await import("@/lib/data/handoff/nullChannel");
+    const floor = createNullChannel();
+    return {
+        useRuntimeServices: () => ({
+            handoffMessaging: { sendCommitmentPayload: ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => floor.sendCommitmentPayload({ recipientAddress, orderId, payload }) },
+            evidenceTransport: {},
+        }),
+    };
+});
+// The order hash a Send keys the order by needs a core domain.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+vi.mock("@/lib/core/agreementFetch", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/agreementFetch")>()),
+    publishAgreement: async () => undefined,
+}));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
@@ -114,6 +137,37 @@ describe("/orders?wallet= — no wallet, read present", () => {
         } finally {
             mocks.connected = true;
             mocks.walletParam = undefined;
+        }
+    });
+});
+
+describe("/orders — Send of a signed order the channel refuses", () => {
+    it("keeps the tab's copy and shows the refusal, never as sent", async () => {
+        const orderId = `0x${"0e".repeat(32)}`;
+        unsent.entries = [{
+            orderId,
+            payload: {
+                commitment: {
+                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: "0x00000000000000000000000000000000000000a1",
+                    token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
+                    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
+                },
+                agreement: { clauses: [] },
+                buyerSig: "0xabcdef",
+            },
+        }];
+        unsent.forget.mockClear();
+        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        try {
+            render(<OrdersList />);
+            fireEvent.click(await screen.findByTestId("btn-send-unsent"));
+            expect((await screen.findByTestId("order-unsent-error")).textContent).toBe(
+                "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.",
+            );
+            expect(unsent.forget).not.toHaveBeenCalled();
+            expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();
+        } finally {
+            unsent.entries = [];
         }
     });
 });

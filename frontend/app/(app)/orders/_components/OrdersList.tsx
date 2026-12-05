@@ -43,7 +43,8 @@ import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { forgetSignedUnsent, useSignedUnsentOrders, type SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
-import { type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { copyToClipboard } from "@/lib/shared/clipboard";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CONTRACTS } from "@/lib/core/contracts";
@@ -222,6 +223,14 @@ export function SignedUnsentRow({
     const { commitment } = entry.payload;
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
     const counterpartyName = displayNameForAddress(listings, outboundCounterparty(commitment, address));
+    // The signed order as the counterparty's /sign page reads it: the way to
+    // hand it over when no push channel carries it.
+    const [copied, setCopied] = useState(false);
+    const handleCopy = useCallback(async () => {
+        if (!(await copyToClipboard(serializeCommitmentPayload(entry.payload)))) return;
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    }, [entry.payload]);
     return (
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
@@ -252,6 +261,9 @@ export function SignedUnsentRow({
                     <div className="flex gap-2 justify-end">
                         <Button variant="secondary" size="sm" onClick={onDiscard} disabled={sending} data-testid="btn-discard-unsent">
                             Discard
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={() => void handleCopy()} data-testid="btn-copy-unsent">
+                            {copied ? "Copied!" : "Copy"}
                         </Button>
                         <Button size="sm" onClick={onSend} disabled={sending} data-testid="btn-send-unsent">
                             {sending ? "Sending…" : "Send"}
