@@ -23,8 +23,8 @@
 // at the count, never at the claim, and the registrant of the same key under
 // another kind is no designer of record.
 //
-// NOT RUN. The mock took the kind with the list's one deployment, and this
-// rule has not been run against the prover since; no result stands for it.
+// The rule held at `a438456ce`: "No errors found by Prover!"
+// (docs/VERIFICATION_MAP.md § 14 names the job).
 
 using ProcessDesignRegistryMock as processReg;
 
