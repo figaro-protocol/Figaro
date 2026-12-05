@@ -4,8 +4,10 @@ Status: the open work before the stack goes public, on Sepolia first and then on
 mainnet and the other chains, which run the same code. TODO tasks only:
 closed work is deleted in the session that closes it, and `git log` is the history.
 Results are recorded in `docs/VERIFICATION_MAP.md` § 14, and accepted risks in
-`docs/DESIGN_DECISIONS.md`. `docs/AUDITOR_HANDOVER.md` is left as it stands and
-is not updated; a new handover is written when an audit is engaged.
+`docs/DESIGN_DECISIONS.md`. In `docs/AUDITOR_HANDOVER.md` what it says of the code
+follows the code, and each figure and result stays as it was at the commit it
+names; a new handover, with figures taken again, is written when an audit is
+engaged.
 
 ## Deployment Targets
 
