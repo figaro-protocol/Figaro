@@ -71,7 +71,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { createRelayCoordinationChannel, type RelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
 import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONTRACTS } from "@/lib/core/contracts";
-import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { formatToken } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";

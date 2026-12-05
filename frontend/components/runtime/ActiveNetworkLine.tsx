@@ -16,7 +16,7 @@
 import { useConnection } from "wagmi";
 import type { Chain } from "viem";
 import { activeChain, chainById, pageDeployment } from "@/lib/shared/chains";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 
 /**
  * The chain the connected wallet is on, from wagmi's connection; with no

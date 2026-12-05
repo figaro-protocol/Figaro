@@ -34,7 +34,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => m.client }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: (h: string) => m.replace(h) }) }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => m.orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => m.agreementReads }));

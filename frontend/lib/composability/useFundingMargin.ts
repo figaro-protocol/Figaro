@@ -20,8 +20,8 @@
  */
 import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
-import useTokenBalance from "@/hooks/useTokenBalance";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenBalance from "@/lib/core/useTokenBalance";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { capWithSlippage, formatSlippagePercent, parseSlippagePercent, type SwapVenueKind } from "@/lib/composability/swapVenue";
 import { quoteFundingInput, resolveSwapFundingContracts } from "@/lib/composability/swapFunding";
 

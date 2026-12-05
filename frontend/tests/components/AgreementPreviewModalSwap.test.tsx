@@ -20,7 +20,7 @@ vi.mock("@/components/ui/ModalChrome", () => ({
     ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 const balance = vi.hoisted(() => ({ read: { status: "pending" } as NetworkRead<bigint>, args: [] as unknown[] }));
-vi.mock("@/hooks/useTokenBalance", () => ({
+vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (...args: unknown[]) => { balance.args = args; return { read: balance.read, refetch: () => {} }; },
 }));
 // The chain's answers per token: the funding token has 6 decimals, the process
@@ -31,7 +31,7 @@ const token = vi.hoisted(() => ({
     decimalsArgs: [] as unknown[],
     symbolArgs: [] as unknown[],
 }));
-vi.mock("@/hooks/useTokenDecimals", () => ({
+vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: (address?: string) => {
         token.decimalsArgs.push(address);
         const decimals = address ? token.decimals[address] : undefined;

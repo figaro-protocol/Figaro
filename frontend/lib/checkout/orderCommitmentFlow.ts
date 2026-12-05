@@ -55,7 +55,7 @@ import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-pro
 import { specSource, getClauseSpec, loadClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
-import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";

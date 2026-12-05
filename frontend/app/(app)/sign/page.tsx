@@ -37,13 +37,13 @@ import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesN
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
 import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
-import useTokenBalance from "@/hooks/useTokenBalance";
+import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseToken, tokenFigure } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";

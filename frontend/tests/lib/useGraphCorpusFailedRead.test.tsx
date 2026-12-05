@@ -59,7 +59,7 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
     useSearchParams: () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" }),
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";

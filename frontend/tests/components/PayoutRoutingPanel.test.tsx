@@ -11,7 +11,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 const decimalsState: { decimals: number | undefined; ready: boolean } = { decimals: undefined, ready: false };
 const routeTokenPayout = vi.fn(async () => `0x${"ab".repeat(32)}` as `0x${string}`);
 
-vi.mock("@/hooks/useTokenDecimals", () => ({ default: () => ({ ...decimalsState, loading: !decimalsState.ready }) }));
+vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => ({ ...decimalsState, loading: !decimalsState.ready }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "USDC" }) }));
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
     usePayoutRoutingActions: () => ({ routeTokenPayout, isRouting: false, isAvailable: true }),

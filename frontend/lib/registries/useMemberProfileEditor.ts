@@ -31,7 +31,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import {
     useOnboardingState,

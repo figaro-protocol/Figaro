@@ -6,7 +6,7 @@ import { useCommerce } from "./CommerceProvider";
 import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import useBondToken from "@/hooks/useBondToken";
+import useBondToken from "@/lib/core/useBondToken";
 import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
 import type { CheckoutHandle } from "./types";
 

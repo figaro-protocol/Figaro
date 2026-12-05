@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import {
     DEFAULT_RUNTIME_SERVICES,
     type RuntimeServices,
-} from "@/lib/shared/runtimeServices";
+} from "@/lib/data/runtimeServices";
 
 const RuntimeServicesContext = createContext<RuntimeServices>(DEFAULT_RUNTIME_SERVICES);
 

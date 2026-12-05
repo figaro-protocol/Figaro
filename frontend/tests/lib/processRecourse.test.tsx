@@ -23,7 +23,7 @@ import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeCla
 
 const agreementsState = vi.hoisted(() => ({ map: new Map<string, unknown>() }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }));
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({
+vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({ evidenceTransport: { pinBlob: async () => "cid", unpin: async () => undefined } }),
 }));
 vi.mock("@/lib/data/audit/auditBundlePdf", () => ({ buildAuditBundlePdfBlob: async () => new Blob(["pdf"]) }));

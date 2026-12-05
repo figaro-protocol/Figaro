@@ -23,7 +23,7 @@ import Link from "@/components/shared/Link";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Textarea } from "@/components/ui/Textarea";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import {
     askAnalyst,
     getAnalystUrl,

@@ -2,7 +2,7 @@
 
 import { useAccount } from "wagmi";
 import { tokenFigure } from "@/lib/shared/utils";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { truncateHex } from "@/lib/shared/formatHex";
 

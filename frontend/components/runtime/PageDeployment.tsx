@@ -41,7 +41,7 @@ import {
     showDeployment,
 } from "@/lib/shared/chains";
 import { hexEqual, isValidAddress } from "@/lib/shared/evm";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 
 /** The route whose link names everything it reads (`docs/FRONTEND.md` § "Deliberate orphan"). */
 const readsWhatItsLinkNames = (pathname: string) => pathname.startsWith("/evidence-display");

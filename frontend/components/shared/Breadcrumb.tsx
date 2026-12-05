@@ -1,13 +1,7 @@
 import Link from "@/components/shared/Link";
 import { cn } from "@/lib/shared/utils";
+import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 
-export interface BreadcrumbItem {
-    /** Crumb text. */
-    label: string;
-    /** Omit on the current (usually last) crumb — it renders as plain text,
-     *  never a link to itself. */
-    href?: string;
-}
 
 interface BreadcrumbProps {
     /** Ordered trail, root first. An item with no `href` renders as the

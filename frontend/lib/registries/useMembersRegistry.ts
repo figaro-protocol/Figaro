@@ -21,7 +21,7 @@ import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource";
-import { useRefetchGeneration } from "@/hooks/useRefetchGeneration";
+import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { PENDING, present, queryRead, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import {

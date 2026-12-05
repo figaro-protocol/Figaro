@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/shared/Link";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { NO_PUBLISH_TARGET_LINE, activePublishTarget } from "@/lib/shared/ipfsService";
 
 /** Where this browser's IPFS node and pinning service are set. */

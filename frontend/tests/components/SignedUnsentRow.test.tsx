@@ -10,7 +10,7 @@ import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-prot
 import type { Listing } from "@/lib/registries/memberListing";
 import type { SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
 
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { SignedUnsentRow } from "@/app/(app)/orders/_components/OrdersList";
 

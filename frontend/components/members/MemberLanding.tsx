@@ -20,7 +20,7 @@ import { useAccount, usePublicClient } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import {
     useMemberProfile,
     useRegistrationDeposit,

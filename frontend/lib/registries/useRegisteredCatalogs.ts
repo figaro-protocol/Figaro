@@ -21,7 +21,7 @@ import {
     type DiscoveryService,
 } from "@/lib/registries/discoveryService";
 import { usePublishedCheckedRead } from "@/lib/registries/usePublishedCheckedRead";
-import { useRefetchGeneration } from "@/hooks/useRefetchGeneration";
+import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
 export interface UseRegisteredCatalogsOptions {

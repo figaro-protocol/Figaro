@@ -23,7 +23,7 @@ const CATALOG: MemberCatalog = {
 };
 
 const m = vi.hoisted(() => ({ decimals: undefined as number | undefined, decimalsAsked: [] as unknown[] }));
-vi.mock("@/hooks/useTokenDecimals", () => ({
+vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: (token: unknown) => {
         m.decimalsAsked.push(token);
         return { decimals: m.decimals, ready: m.decimals !== undefined, loading: false };

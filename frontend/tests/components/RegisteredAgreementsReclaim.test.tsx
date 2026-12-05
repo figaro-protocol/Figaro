@@ -45,7 +45,7 @@ vi.mock("next/link", async () => {
     };
 });
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: (registeredBy: `0x${string}` | undefined) => {
         mocks.scopedTo.push(registeredBy);

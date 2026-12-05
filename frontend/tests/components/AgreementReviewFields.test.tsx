@@ -19,7 +19,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { calculateBonds, ZERO_BYTES32, type Commitment } from "@figaro-protocol/sdk";
 
 const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefined, ready: false, loading: true }));
-vi.mock("@/hooks/useTokenDecimals", () => ({
+vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: () => decimalsState,
 }));
 
