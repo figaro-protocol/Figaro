@@ -94,12 +94,12 @@ One list of content-addressed keys, in one deployment, under one stake and one r
 ```solidity
 function register(bytes32 kind, bytes32 key, string calldata contentURI)
     external payable;                                                 // src/registries/KeyRegistry.sol
-function withdrawDeposit(bytes32 kind, bytes32 key) external;         // :167
-function bindings(bytes32 kind, bytes32 key) external view            // :84
+function withdrawDeposit(bytes32 kind, bytes32 key) external;
+function bindings(bytes32 kind, bytes32 key) external view
     returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string memory contentURI);
-function standing(bytes32 kind, bytes32 key) external view            // :94
+function standing(bytes32 kind, bytes32 key) external view
     returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn);
-function registrationDeposit() external view returns (uint256);       // :71
+function registrationDeposit() external view returns (uint256);
 ```
 
 What the key hashes is the kind's own format, and a reader checks it, never the list:
@@ -112,7 +112,7 @@ What the key hashes is the kind's own format, and a reader checks it, never the 
 
 **The designer rewards read one kind.** `UsageCounter` reads `standing(PROCESS_DESIGN_KIND, key)` at each count — the registrant, `registeredAt` for seasoning, and whether the stake is live — and `RpgfMinter` reads the same entry at each claim, so the length of the content address a registrant lists does not change the gas of a count or a claim (`src/rewards/ProcessDesignKind.sol`; `UsageCounter.processDesignKind()` publishes the constant). A key listed only under the clause or the agreement kind is, to them, an unlisted key: a clause or an agreement earns nothing from the designers' reserve, and its stake is its listing price.
 
-**Errors** (`:121-129`): `WrongDeposit(provided, required)`, `ZeroKind`, `ZeroKey`, `EmptyContentURI`, `AlreadyRegistered(kind, key)`, `NotRegistered(kind, key)`, `NotRegisteredBy(caller, registeredBy)`, `AlreadyWithdrawn`, `TransferFailed`. **Events** (`:110`, `:117`): `Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)`, `DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount)`.
+**Errors**: `WrongDeposit(provided, required)`, `ZeroKind`, `ZeroKey`, `EmptyContentURI`, `AlreadyRegistered(kind, key)`, `NotRegistered(kind, key)`, `NotRegisteredBy(caller, registeredBy)`, `AlreadyWithdrawn`, `TransferFailed`. **Events**: `Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)`, `DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount)`.
 
 ```bash
 # KIND = cast keccak figaro:clause (or figaro:agreement, figaro:process-design, or a kind of your own)
@@ -131,18 +131,18 @@ cast send $KEY_REGISTRY \
 Permissionless self-registration under a reclaimable stake — one declaration document per wallet, whichever side of a trade it takes (`src/registries/MembersRegistry.sol`).
 
 ```solidity
-function register(string calldata metadataURI) external payable;   // :161
-function updateProfile(string calldata metadataURI) external;      // :181
-function requestWithdrawal() external;                             // :198
-function withdraw() external;                                      // :213
-function liveSince(address member) external view returns (uint64); // :90
-function registered(address member) external view returns (bool);  // :139
-function withdrawable(address member) external view returns (bool);// :150
+function register(string calldata metadataURI) external payable;
+function updateProfile(string calldata metadataURI) external;
+function requestWithdrawal() external;
+function withdraw() external;
+function liveSince(address member) external view returns (uint64);
+function registered(address member) external view returns (bool);
+function withdrawable(address member) external view returns (bool);
 ```
 
 Withdrawal is two steps: `requestWithdrawal()` de-lists you at once and schedules the stake, `withdraw()` releases it after `withdrawalCooldown` elapses — so one stake cannot serve identity after identity. `liveSince(address)` is the block time the present stake began, zero when there is none: `register` sets it and `requestWithdrawal` clears it, so a new stake starts again. `UsageCounter` reads it for each seller at the count, for designer rewards; `registered(address)` is `liveSince != 0`, which `RpgfMinter` reads for the claimant. Availability is signaled off-chain, never as registry state — there is no active flag, no role field.
 
-**Errors** (`:111-116`): `AlreadyRegistered`, `NotRegistered`, `WrongStake` (the exact-match stake check: any other amount, more or less), `NothingPending`, `CooldownActive(releaseAt)`, `TransferFailed`. **Events:** `MemberRegistered`, `MemberProfileUpdated`, `MemberWithdrawalRequested`, `MemberWithdrawn`.
+**Errors**: `AlreadyRegistered`, `NotRegistered`, `WrongStake` (the exact-match stake check: any other amount, more or less), `NothingPending`, `CooldownActive(releaseAt)`, `TransferFailed`. **Events:** `MemberRegistered`, `MemberProfileUpdated`, `MemberWithdrawalRequested`, `MemberWithdrawn`.
 
 The two registries, the list of keys and the members registry, carry no edges between them — parallel anchors, never nested. Process design→agreement, agreement→clause and seller→process design relationships are off-chain: process designs use agreements, agreements use clauses, and neither knows what uses it.
 
@@ -154,18 +154,18 @@ Zero-storage, merkle-only attestation bound to the signed `checkoutHash` (`src/c
 function attestAsSeller(
     CommitmentTypes.Commitment calldata target,
     bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] calldata proof, bytes32 contentRef
-) external;                                    // :106
+) external;
 function attestAsBuyer(
     CommitmentTypes.Commitment calldata target,
     bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] calldata proof, bytes32 contentRef
-) external;                                    // :128
+) external;
 ```
 
 `attestAsSeller`'s caller must equal `target.seller`: a seller attests about a clause of its own order. `attestAsBuyer`'s caller must equal `target.buyer`. A party attests for itself. Every call carries fingerprints, never preimages: `clauseDataHash = keccak256(clauseData)`, `contentRef = keccak256(content)`. The coordinator verifies a merkle inclusion proof of `leaf = keccak256(keccak256(clauseId || clauseDataHash))` against `target.checkoutHash`, then emits `Attestation(orderHash, processId, attester, clauseId, stage, contentRef)`. A clause not committed at signing cannot be attested; a never-seen clause is attestable with zero per-clause code.
 
 The coordinator checks that the caller is the named order's seller or buyer, that the clause sits under the agreement both parties signed, and that the order is committed and not yet resolved. It emits `contentRef` as given and never reads the content behind it. An attestation is the attester's representation: the chain proves who made it, against which order, and when, never that it is true. What stands behind a seller's attestation is the buyer's decision: a buyer who finds it false before resolving can withhold resolution, which keeps the seller's bond locked, and its own, and pays nobody, until it is put right; co-sellers whose own payment waits on the same resolution have their own reason to press. A buyer's own attestation meets no such pressure. After resolution, which no one can reverse, the attestation stays in the public data and in its signer's resolution history. Parties acting together are outside that reach.
 
-**Errors** (`:88-91`): `NotAuthorized`, `UnknownOrder`, `OrderAlreadyResolved`, `InvalidInclusionProof(checkoutHash, clauseId)`. Build the proof with `buildSignedClauseInclusionProof` from the SDK, over the agreement that was actually signed.
+**Errors**: `NotAuthorized`, `UnknownOrder`, `OrderAlreadyResolved`, `InvalidInclusionProof(checkoutHash, clauseId)`. Build the proof with `buildSignedClauseInclusionProof` from the SDK, over the agreement that was actually signed.
 
 ## WitnessSwapAndCommitCoordinator — bond in a token you do not hold
 
@@ -175,16 +175,16 @@ Direct-path only. Lets a buyer and/or seller fund a bond from a token other than
 function swapAndCommit(
     CommitmentTypes.Commitment calldata c, bytes calldata buyerSig, bytes calldata sellerSig,
     SwapFunding calldata buyerFunding, SwapFunding calldata sellerFunding
-) external returns (bytes32 processId, bytes32 orderHash);   // :210
+) external returns (bytes32 processId, bytes32 orderHash);
 function swapWitness(address inputToken, uint256 maxInput, bytes calldata swapData,
-    bytes32 commitmentHash, uint8 role) public view returns (bytes32);   // :192
+    bytes32 commitmentHash, uint8 role) public view returns (bytes32);
 ```
 
 For each enabled leg it pulls the input token through a Permit2 witness signature, forwards the swap calldata to an immutable Uniswap `SwapRouter02`, sends the swapped denomination to the party's own address, then calls `FigaroCore.commit`. Bond amounts derive from `c` (`2·payment`, `2·runningTotal`), never from calldata; the witness binds `{router, inputToken, maxInput, keccak256(swapData), commitmentHash, role}` so no relayer can reroute the swap, and no caller can spend a leg on another commitment naming the party or in the other party's place (`commitmentHash` is the commitment's EIP-712 struct hash, `role` 0 for the buyer and 1 for the seller). `FigaroCore` still sees a single-currency, bilaterally-signed commitment. On the batch path there is no funding leg — swap in your own wallet before submitting.
 
 **The venue is SwapRouter02, and the distinction is load-bearing for the calldata you sign.** The coordinator approves the router for your input token and forwards your `swapData` verbatim (`_fund` `src/composability/WitnessSwapAndCommitCoordinator.sol:234`), so the venue must pull by ERC-20 allowance: the calldata is SwapRouter02's `exactOutputSingle` — an exact output, the bond, for at most `maxInput` of input (`maxInput` `src/composability/WitnessSwapAndCommitCoordinator.sol:166`) — not the Universal Router, which pulls through Permit2 or spends pre-sent balances and would leave the swap unfunded. Build it with the SDK's `SWAP_ROUTER_02_ABI`, which carries exactly the venue shapes the protocol composes.
 
-**Errors** (`:173-175`): `NothingToFund`, `SwapCallFailed`, `OutputBelowBond(received, required)`. Per-party prerequisites: an `approve(FigaroCore, …)` for the denomination covering the bonds `FigaroCore` pulls; an `approve(Permit2, …)` for the input token, one approval covering together the `maxInput`s of every swap made under it, since each swap pulls its own whole `maxInput`; and a per-commit Permit2 witness signature.
+**Errors**: `NothingToFund`, `SwapCallFailed`, `OutputBelowBond(received, required)`. Per-party prerequisites: an `approve(FigaroCore, …)` for the denomination covering the bonds `FigaroCore` pulls; an `approve(Permit2, …)` for the input token, one approval covering together the `maxInput`s of every swap made under it, since each swap pulls its own whole `maxInput`; and a per-commit Permit2 witness signature.
 
 ## FigaroBatchVerifier — the batch path
 
@@ -195,16 +195,16 @@ function settleBatch(
     bytes calldata proof, bytes calldata publicValues,
     NetPosition[] calldata positions, BatchEventData calldata events, BatchUsageData calldata usage,
     bytes calldata operations
-) external;                                    // :387  (nonReentrant, external, no caller gate)
+) external;                                    // (nonReentrant, external, no caller gate)
 ```
 
-The constructor takes `(verifier, programVKey, usageCounter)` (`:320`); the verifier reads no registry. `settleBatch` verifies the proof against the immutable `programVKey`, checks state-root continuity and chain binding, hash-verifies the calldata byte-for-byte (`events` holds the batch's attestations alone), then moves each net token position with at most one transfer (pulls `deposit − payout` from a position that owes, pushes `payout − deposit` to one that is owed, nothing when the two are equal), re-emits proven `Attestation` events, and hands the batch's uses to `UsageCounter.applyBatchAccrual` (`_applyAccrual`, `:509-511`). A batched attestation is checked as `AttestationCoordinator` checks one: the proof program confirms the attester, that the order is open and that the clause's leaf is in the signed `checkoutHash`, from the `clauseDataHash` and inclusion proof the attestation carries; it reads no spec and no content, so a new clause, registered or not, never touches the prover (`apply_attestation` `prover/lib/src/kernel.rs:472`). Public state is `stateRoot() → bytes32` and `batchCount() → uint64`, advanced per `BatchSettled`.
+The constructor takes `(verifier, programVKey, usageCounter)`; the verifier reads no registry. `settleBatch` verifies the proof against the immutable `programVKey`, checks state-root continuity and chain binding, hash-verifies the calldata byte-for-byte (`events` holds the batch's attestations alone), then moves each net token position with at most one transfer (pulls `deposit − payout` from a position that owes, pushes `payout − deposit` to one that is owed, nothing when the two are equal), re-emits proven `Attestation` events, and hands the batch's uses to `UsageCounter.applyBatchAccrual` (`_applyAccrual`). A batched attestation is checked as `AttestationCoordinator` checks one: the proof program confirms the attester, that the order is open and that the clause's leaf is in the signed `checkoutHash`, from the `clauseDataHash` and inclusion proof the attestation carries; it reads no spec and no content, so a new clause, registered or not, never touches the prover (`apply_attestation` `prover/lib/src/kernel.rs:472`). Public state is `stateRoot() → bytes32` and `batchCount() → uint64`, advanced per `BatchSettled`.
 
-**The public values are nine 32-byte words, 288 bytes** (`DecodedPV` `src/core/verifier/FigaroBatchVerifier.sol:353`, `PUBLIC_VALUES_LENGTH` at `:151`): `prevStateRoot`, `newStateRoot`, `chainId`, `verifyingContract`, `tokenOpsHash`, `attestationEventsHash`, `usageAccrualHash`, word 7 **`blockTimestamp`** (uint64), and word 8 **`operationsHash`**, the keccak of the batch's operation stream — every commit and resolve the batch applied, whole, every attestation authorized by a party's wallet code, and every usage claim — which `settleBatch` takes as its last calldata argument and refuses to land without (`OperationsHashMismatch`), so the state behind any root can be rebuilt from the chain alone. Word 7 is bounded on one side: `settleBatch` reverts unless `blockTimestamp <= block.timestamp` (`:420`). Its age is not bounded, so a proof that took long to make still lands, a buyer's own proof of a resolve included. An old clock bonds no expired commitment: `settleBatch` reads each commit's deadline in the stream and reverts with `DeadlineExpired` when it is before this block's timestamp, as `FigaroCore.commit` does.
+**The public values are nine 32-byte words, 288 bytes** (`DecodedPV` `src/core/verifier/FigaroBatchVerifier.sol:353`, `PUBLIC_VALUES_LENGTH`): `prevStateRoot`, `newStateRoot`, `chainId`, `verifyingContract`, `tokenOpsHash`, `attestationEventsHash`, `usageAccrualHash`, word 7 **`blockTimestamp`** (uint64), and word 8 **`operationsHash`**, the keccak of the batch's operation stream — every commit and resolve the batch applied, whole, every attestation authorized by a party's wallet code, and every usage claim — which `settleBatch` takes as its last calldata argument and refuses to land without (`OperationsHashMismatch`), so the state behind any root can be rebuilt from the chain alone. Word 7 is bounded on one side: `settleBatch` reverts unless `blockTimestamp <= block.timestamp`. Its age is not bounded, so a proof that took long to make still lands, a buyer's own proof of a resolve included. An old clock bonds no expired commitment: `settleBatch` reads each commit's deadline in the stream and reverts with `DeadlineExpired` when it is before this block's timestamp, as `FigaroCore.commit` does.
 
 **What a batch publishes beside its proof.** The operation stream (every commit and resolve the batch applied, whole, every attestation authorized by wallet code, and every usage claim) is the last calldata argument, hash-bound to word 8; the verifier reads it and emits, for every commit, `OrderCommitted` and `OrderSeller`, in the order `FigaroCore.commit` emits them, and for every resolution `OrderResolved` per order and `ProcessResolved` — the Core's own events, with the order and process ids derived under the verifier's EIP-712 domain (`FigaroCore` version 3 at the verifier's address, the domain the batch's signatures were made under). It also logs the stream itself with the clock, usage period and provenance leaf its replay needs (`BatchOperations`), so the state behind any root is rebuilt from the verifier's own logs, however the call reached it; a relay started with `REBUILD_FROM_CHAIN=1` does it. The state root starts at `genesisRoot()`, the empty state's, computed by the contract and never supplied.
 
-**Errors** (`:270-309`): `PublicValuesLengthMismatch(expected, actual)` — the public values are not the 288 bytes of nine words, refused before the proof is read; `OperationsHashMismatch` — the operation stream sent is not the one the proof committed; `MalformedOperationStream` — the stream's bytes do not parse as whole operations; `StateRootMismatch(expected, actual)`, `ChainIdMismatch(expected, actual)`, `VerifyingContractMismatch(expected, actual)`, `PositionHashMismatch`, `AttestationHashMismatch`, `UsageAccrualHashMismatch`, `BatchTimestampOutOfRange(committed, current)`, `DeadlineExpired` — a commit in the stream names a deadline before this block's timestamp, `FigaroCore.commit`'s refusal by its name; `AccrualStarvedOfGas` — the call to `UsageCounter.applyBatchAccrual` failed after it used up the gas it was handed, so the submitter's gas limit, never a gate of the counter, stopped it, and the batch reverts rather than land with its uses uncounted; `FeeOnTransferDetected`; for a resolve or an attestation authorized by wallet code (ERC-1271), `BuyerHasNoCode(processId, buyer)`, `WalletCodeAuthorizationRefused(processId, buyer)`, `AttesterHasNoCode(orderHash, attester)` and `WalletCodeAttestationRefused(orderHash, attester)`; at construction, `ZeroVerifier`, `VerifierNotContract`, `VerifierNotPinned` (a verifier with no `VERIFIER_HASH()`, such as a gateway), `ZeroUsageCounter` and `UsageCounterNotBoundToThis` (a usage counter that names another verifier, so the pair would count no use). The ABI also carries the errors the contract inherits from OpenZeppelin: `ReentrancyGuardReentrantCall`, `SafeERC20FailedOperation(token)`, `InvalidShortString` and `StringTooLong(str)`. **Events:** `BatchSettled(batchId, prevStateRoot, newStateRoot, positionCount)`, `BatchAccrualSkipped(batchId, reason)`, and `Attestation` — which **shares its topic hash with the coordinator's, so filter by contract address, not by topic** (`:259`).
+**Errors**: `PublicValuesLengthMismatch(expected, actual)` — the public values are not the 288 bytes of nine words, refused before the proof is read; `OperationsHashMismatch` — the operation stream sent is not the one the proof committed; `MalformedOperationStream` — the stream's bytes do not parse as whole operations; `StateRootMismatch(expected, actual)`, `ChainIdMismatch(expected, actual)`, `VerifyingContractMismatch(expected, actual)`, `PositionHashMismatch`, `AttestationHashMismatch`, `UsageAccrualHashMismatch`, `BatchTimestampOutOfRange(committed, current)`, `DeadlineExpired` — a commit in the stream names a deadline before this block's timestamp, `FigaroCore.commit`'s refusal by its name; `AccrualStarvedOfGas` — the call to `UsageCounter.applyBatchAccrual` failed after it used up the gas it was handed, so the submitter's gas limit, never a gate of the counter, stopped it, and the batch reverts rather than land with its uses uncounted; `FeeOnTransferDetected`; for a resolve or an attestation authorized by wallet code (ERC-1271), `BuyerHasNoCode(processId, buyer)`, `WalletCodeAuthorizationRefused(processId, buyer)`, `AttesterHasNoCode(orderHash, attester)` and `WalletCodeAttestationRefused(orderHash, attester)`; at construction, `ZeroVerifier`, `VerifierNotContract`, `VerifierNotPinned` (a verifier with no `VERIFIER_HASH()`, such as a gateway), `ZeroUsageCounter` and `UsageCounterNotBoundToThis` (a usage counter that names another verifier, so the pair would count no use). The ABI also carries the errors the contract inherits from OpenZeppelin: `ReentrancyGuardReentrantCall`, `SafeERC20FailedOperation(token)`, `InvalidShortString` and `StringTooLong(str)`. **Events:** `BatchSettled(batchId, prevStateRoot, newStateRoot, positionCount)`, `BatchAccrualSkipped(batchId, reason)`, and `Attestation` — which **shares its topic hash with the coordinator's, so filter by contract address, not by topic**.
 
 ### The two paths share no state
 
@@ -229,73 +229,73 @@ Counts the sellers each process design served, on chain, one count for each sell
 
 ```solidity
 function recordUse(CommitmentTypes.Commitment calldata order, bytes32 agreementHash,
-    bytes32 processDesignHash, bytes32[] calldata proof) external;               // :340
+    bytes32 processDesignHash, bytes32[] calldata proof) external;
 function applyBatchAccrual(uint8 period, bytes32 claimedProvenanceLeaf,
-    BatchUse[] calldata uses) external;                                          // :436  (batchVerifier only)
-// struct BatchUse { bytes32 processDesignHash; bytes32 processId; address seller; }  // :400
-function provenanceLeaf() external view returns (bytes32);                       // :134  (constant)
-function members() external view returns (address);                              // :103  (MembersRegistry: liveSince)
-function processDesigns() external view returns (address);                       // :109  (KeyRegistry: standing under processDesignKind)
-function seasoning() external view returns (uint64);                             // :142  (set at deploy, seconds)
-function genesis() external view returns (uint64);                               // :145  (set at deploy)
-function periodLength() external view returns (uint64);                          // :148  (set at deploy, seconds)
+    BatchUse[] calldata uses) external;                                          // (batchVerifier only)
+// struct BatchUse { bytes32 processDesignHash; bytes32 processId; address seller; }
+function provenanceLeaf() external view returns (bytes32);                       // (constant)
+function members() external view returns (address);                              // (MembersRegistry: liveSince)
+function processDesigns() external view returns (address);                       // (KeyRegistry: standing under processDesignKind)
+function seasoning() external view returns (uint64);                             // (set at deploy, seconds)
+function genesis() external view returns (uint64);                               // (set at deploy)
+function periodLength() external view returns (uint64);                          // (set at deploy, seconds)
 function processUse(bytes32 processId)
-    external view returns (bytes32 processDesignHash, bool counted, uint8 period); // :183
-function sellerCounted(bytes32 processId, address seller) external view returns (bool);  // :193
+    external view returns (bytes32 processDesignHash, bool counted, uint8 period);
+function sellerCounted(bytes32 processId, address seller) external view returns (bool);
 function tallyOf(bytes32 processDesignHash, uint8 period)
-    external view returns (uint256);                                             // :158  (the one tally, both routes)
-function totalTallyIn(uint8 period) external view returns (uint256);             // :162
-function currentPeriod() external view returns (uint8);                          // :295
-function periodEnd(uint8 period) external view returns (uint256);                // :303
-function periodClosed(uint8 period) external view returns (bool);                // :309
-function periodCount() external pure returns (uint256);                          // :289  (256)
+    external view returns (uint256);                                             // (the one tally, both routes)
+function totalTallyIn(uint8 period) external view returns (uint256);
+function currentPeriod() external view returns (uint8);
+function periodEnd(uint8 period) external view returns (uint256);
+function periodClosed(uint8 period) external view returns (bool);
+function periodCount() external pure returns (uint256);                          // (256)
 ```
 
 **Attribution.** A resolved process is attributed to exactly one process design: the one named by the provenance leaf of its first order, the order whose signed `processId` is zero. For that order the caller passes the registered agreement and the process design the leaf names and the leaf's proof under `checkoutHash`; the counter rebuilds the leaf — key `provenanceLeaf()` = `keccak256("figaro-agreement-provenance")`, bytes `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}` — and proves it, then writes `processUse[processId]` once and emits `ProcessAttributed(processId, processDesignHash)`. It never changes after. A non-zero `processDesignHash` on any other order reverts `NotRootOrder`; a first order naming a second process design reverts `AttributedElsewhere`. Every other order passes `processDesignHash = 0` and an empty proof and counts under the stored attribution (`ProcessNotAttributed` before there is one). No membership of the agreement in the process design's tree is proved: every process design's tree is public.
 
-**The gates**, read from live chain state at the count, the same on both paths (`_refusal`, `:489-517`): the process design is registered, its stake not withdrawn, and registered at least `seasoning` seconds ago; the seller's member stake is live and began at least `seasoning` seconds ago (`MembersRegistry.liveSince`); the process does not belong to an earlier period; this seller of this process is not already counted. When the call that attributes a process meets a refused gate, the attribution stands and the call does not revert; otherwise a direct call reverts with the gate's reason. `applyBatchAccrual` takes the uses a proved batch carries — each a `(processDesignHash, processId, seller)` the guest proved, `processDesignHash` non-zero only on the use proved through the first order — and counts each exactly as a direct call does, through the same internal path, skipping (never reverting on) a use a gate refuses, so the batch's resolution still lands; a skipped use may be presented again while a period is open.
+**The gates**, read from live chain state at the count, the same on both paths (`_refusal`): the process design is registered, its stake not withdrawn, and registered at least `seasoning` seconds ago; the seller's member stake is live and began at least `seasoning` seconds ago (`MembersRegistry.liveSince`); the process does not belong to an earlier period; this seller of this process is not already counted. When the call that attributes a process meets a refused gate, the attribution stands and the call does not revert; otherwise a direct call reverts with the gate's reason. `applyBatchAccrual` takes the uses a proved batch carries — each a `(processDesignHash, processId, seller)` the guest proved, `processDesignHash` non-zero only on the use proved through the first order — and counts each exactly as a direct call does, through the same internal path, skipping (never reverting on) a use a gate refuses, so the batch's resolution still lands; a skipped use may be presented again while a period is open.
 
 **The tally.** Each seller of a resolved process is one count of its process design, in the period open when the count is submitted. A process belongs whole to the period its first seller is counted in; a seller of it first presented in a later period adds nothing. A seller of a process counts once ever (`sellerCounted`). Per process design per period the counter keeps ONE tally, route-blind: `tallyOf`, the number of (process, seller) pairs counted; `totalTallyIn` is the period's sum. The same pairs give the same total however they are split among process designs. Periods follow by arithmetic from `genesis` and `periodLength`, which the deployment sets; the counter computes the open period and holds 256 of them. Uniform — no tag, category, weight, floor, payment or token term.
 
-**Runtime errors** (`:218-246`): `AccrualNotOpen` (before `genesis`), `AccrualClosed` (`currentPeriod()` reverts once the last period ends — the revert is the answer), `UnknownOrder`, `OrderNotResolved`, `AlreadyCounted`, `InvalidInclusionProof`, `NotRootOrder`, `ProcessNotAttributed(processId)`, `AttributedElsewhere(processId, attributedTo)`, `ProcessDesignNotLive(processDesignHash)`, `ProcessDesignNotSeasoned(processDesignHash)`, `SellerNotStaked(seller)`, `SellerNotSeasoned(seller)`, `NotBatchVerifier`, `PeriodMismatch(open, claimed)`, `ProvenanceLeafMismatch(expected, claimed)` (the batch's claimed provenance leaf key is not `provenanceLeaf()`). **Events:** `ProcessAttributed(processId, processDesignHash)`, once per process; `UsageRecorded(processDesignHash, period, processId, seller, tally)`, one per seller counted, on either route — an indexer folds one stream.
+**Runtime errors**: `AccrualNotOpen` (before `genesis`), `AccrualClosed` (`currentPeriod()` reverts once the last period ends — the revert is the answer), `UnknownOrder`, `OrderNotResolved`, `AlreadyCounted`, `InvalidInclusionProof`, `NotRootOrder`, `ProcessNotAttributed(processId)`, `AttributedElsewhere(processId, attributedTo)`, `ProcessDesignNotLive(processDesignHash)`, `ProcessDesignNotSeasoned(processDesignHash)`, `SellerNotStaked(seller)`, `SellerNotSeasoned(seller)`, `NotBatchVerifier`, `PeriodMismatch(open, claimed)`, `ProvenanceLeafMismatch(expected, claimed)` (the batch's claimed provenance leaf key is not `provenanceLeaf()`). **Events:** `ProcessAttributed(processId, processDesignHash)`, once per process; `UsageRecorded(processDesignHash, period, processId, seller, tally)`, one per seller counted, on either route — an indexer folds one stream.
 
 ## FlorinToken — the unit
 
 ERC-20 with EIP-2612 permit (`src/rewards/FlorinToken.sol`). `MAX_SUPPLY` of one billion, enforced on every mint. It is not a call surface for a stranger: `mint` is gated to registered minters, and the minter registry is closed by `renounceDeployerMint` at genesis.
 
 ```solidity
-function registerMinter(address minter, uint256 cap) external;    // :50  (deployer, pre-renounce)
-function mint(address to, uint256 amount) external;               // :65  (registered minter only)
-function renounceDeployerMint() external;                         // :80
+function registerMinter(address minter, uint256 cap) external;    // (deployer, pre-renounce)
+function mint(address to, uint256 amount) external;               // (registered minter only)
+function renounceDeployerMint() external;
 ```
 
-**Errors** (`:17-23`): `NotDeployer`, `DeployerMintRenounced`, `ZeroAddress`, `SupplyCapExceeded`, `MinterAlreadySet`, `MinterNotRegistered`, `MinterCapExceeded`. A florin carries no rights of any kind; nothing is minted on resolution. Allocation and the token argument are on the [florin page](/token/florin/).
+**Errors**: `NotDeployer`, `DeployerMintRenounced`, `ZeroAddress`, `SupplyCapExceeded`, `MinterAlreadySet`, `MinterNotRegistered`, `MinterCapExceeded`. A florin carries no rights of any kind; nothing is minted on resolution. Allocation and the token argument are on the [florin page](/token/florin/).
 
 ## RpgfMinter — claiming designer rewards
 
 Mints florins from a 600M-florin reserve to the designer of record of each process design that claims, by its counts, once per process design per closed period (`src/rewards/RpgfMinter.sol`). No clause and no registered agreement has a claim here.
 
 ```solidity
-function claim(uint8 periodId, bytes32[] calldata designs) external;            // :230
-function finalize(uint8 upTo) external;                                          // :216  (anyone, in period order)
+function claim(uint8 periodId, bytes32[] calldata designs) external;
+function finalize(uint8 upTo) external;                                          // (anyone, in period order)
 function claimable(uint8 periodId, address account, bytes32[] calldata designs)
-    external view returns (uint256);                                             // :199
-function allocation(uint8 p) external view returns (uint256 allocated, uint256 totalTally);  // :185
-function reserve() external view returns (uint256);                              // :97   (set at deploy)
-function divisor() external view returns (uint256);                              // :99   (set at deploy)
-function released() external view returns (uint256);                             // :104
-function finalizedThrough() external view returns (uint256);                     // :107
-function alloc(uint8 p) external view returns (uint256);                         // :109
-function total(uint8 p) external view returns (uint256);                         // :111
-function minted(uint8 p) external view returns (uint256);                        // :113
-function claimed(uint8 p, bytes32 processDesignHash) external view returns (bool); // :117
+    external view returns (uint256);
+function allocation(uint8 p) external view returns (uint256 allocated, uint256 totalTally);
+function reserve() external view returns (uint256);                              // (set at deploy)
+function divisor() external view returns (uint256);                              // (set at deploy)
+function released() external view returns (uint256);
+function finalizedThrough() external view returns (uint256);
+function alloc(uint8 p) external view returns (uint256);
+function total(uint8 p) external view returns (uint256);
+function minted(uint8 p) external view returns (uint256);
+function claimed(uint8 p, bytes32 processDesignHash) external view returns (bool);
 ```
 
-**Allocation.** Each closed period is finalized once, in period order, by `finalize` or by a `claim` of it. A period whose total tally (`UsageCounter.totalTallyIn`) is not zero releases `(reserve − released) / divisor`, a fixed fraction of the florins still in the reserve; a period with no counted use releases nothing and leaves the reserve as it was (`_finalizeThrough`, `:258`; `_allocate`, `:280`). The release reads no amount of use. `reserve()` and `divisor()` are deploy parameters: the repository's deploy passes the 600M and 32. Each finalization emits `PeriodFinalized(periodId, alloc, totalTally, released)`.
+**Allocation.** Each closed period is finalized once, in period order, by `finalize` or by a `claim` of it. A period whose total tally (`UsageCounter.totalTallyIn`) is not zero releases `(reserve − released) / divisor`, a fixed fraction of the florins still in the reserve; a period with no counted use releases nothing and leaves the reserve as it was (`_finalizeThrough`; `_allocate`). The release reads no amount of use. `reserve()` and `divisor()` are deploy parameters: the repository's deploy passes the 600M and 32. Each finalization emits `PeriodFinalized(periodId, alloc, totalTally, released)`.
 
-**Claim.** `claim` requires the period closed (`PeriodStillAccruing`) and the caller to hold a live `MembersRegistry` stake (`NotLiveMember`, read before any process design; `claimable` quotes a non-member zero). It mints `alloc(p) · callerTally / total(p)`, where `callerTally` sums the listed process designs not yet claimed in the period. Each listed process design must have the caller as `KeyRegistry.standing(PROCESS_DESIGN_KIND, ..).registeredBy`, its stake not withdrawn (`NotDesignerOfRecord` otherwise; `_isDesigner`, `:321`); a list may name a claimed one again, which counts zero, and a duplicate within one list reverts. The SDK's `computeRpgfAllocations` returns each designer's list as `allocation.processDesigns`. The backstop is `minted[p] ≤ alloc[p]`, beside the florin's own cap on the minter.
+**Claim.** `claim` requires the period closed (`PeriodStillAccruing`) and the caller to hold a live `MembersRegistry` stake (`NotLiveMember`, read before any process design; `claimable` quotes a non-member zero). It mints `alloc(p) · callerTally / total(p)`, where `callerTally` sums the listed process designs not yet claimed in the period. Each listed process design must have the caller as `KeyRegistry.standing(PROCESS_DESIGN_KIND, ..).registeredBy`, its stake not withdrawn (`NotDesignerOfRecord` otherwise; `_isDesigner`); a list may name a claimed one again, which counts zero, and a duplicate within one list reverts. The SDK's `computeRpgfAllocations` returns each designer's list as `allocation.processDesigns`. The backstop is `minted[p] ≤ alloc[p]`, beside the florin's own cap on the minter.
 
-**Errors** (`:128-141`): `NotLiveMember(account)`, `UnknownPeriod(periodId)`, `PeriodStillAccruing(periodId)`, `NoProcessDesigns`, `DuplicateProcessDesign(processDesignHash)`, `NotDesignerOfRecord(processDesignHash, caller)`, `NothingToClaim` (also when every listed process design is already claimed), `MintAboveAllocation(periodId)`; at construction `ZeroAddress`, `ZeroReserve`, `ZeroDivisor`. **Events:** `Claimed(periodId, account, amount, tally)`, `PeriodFinalized`. The schedule and the rule are on [Designer rewards](/token/designer-rewards/); this page states the surface.
+**Errors**: `NotLiveMember(account)`, `UnknownPeriod(periodId)`, `PeriodStillAccruing(periodId)`, `NoProcessDesigns`, `DuplicateProcessDesign(processDesignHash)`, `NotDesignerOfRecord(processDesignHash, caller)`, `NothingToClaim` (also when every listed process design is already claimed), `MintAboveAllocation(periodId)`; at construction `ZeroAddress`, `ZeroReserve`, `ZeroDivisor`. **Events:** `Claimed(periodId, account, amount, tally)`, `PeriodFinalized`. The schedule and the rule are on [Designer rewards](/token/designer-rewards/); this page states the surface.
 
 ## Composed, not owned
 
