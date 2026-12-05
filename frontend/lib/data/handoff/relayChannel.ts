@@ -25,6 +25,7 @@ import {
 } from "@figaro-protocol/sdk/agent";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { HandoffMessagingService, WalletMessageSigner } from "./handoffMessagingService";
+import { NoPushChannelError } from "./nullChannel";
 
 /** The two relay capabilities the pre-commit cell uses — structural, so the
  *  adapter names no concrete transport. */
@@ -78,15 +79,20 @@ export interface RelayChannelDeps {
 }
 
 /** A `CoordinationChannel` whose lifetime the caller owns: `close()` releases
- *  every relay subscription and resolves still-waiting `sendOffer`s null. */
+ *  every relay subscription and resolves still-waiting `sendOffer`s null.
+ *  `noPushChannel()` says whether a send was refused because no push channel
+ *  is open for the sender (`NoPushChannelError`): that draft was never sent,
+ *  which a race reports apart from a seller that did not answer. */
 export interface RelayCoordinationChannel extends CoordinationChannel {
     close(): void;
+    noPushChannel(): boolean;
 }
 
 export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoordinationChannel {
     const unsubs: Array<() => void> = [];
     const settles: Array<(p: CommitmentPayload | null) => void> = [];
     let closed = false;
+    let refusedNoPush = false;
 
     return {
         async sendOffer(seller, draft) {
@@ -131,12 +137,14 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                             chainId: deps.chainId,
                             handoffMessaging: deps.handoffMessaging,
                         });
-                    } catch {
+                    } catch (cause: unknown) {
+                        if (cause instanceof NoPushChannelError) refusedNoPush = true;
                         settle(null);
                     }
                 })();
             });
         },
+        noPushChannel() { return refusedNoPush; },
         close() {
             closed = true;
             for (const unsub of unsubs.splice(0)) unsub();

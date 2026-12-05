@@ -35,6 +35,8 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ forgetSignedUnsent: vi.fn() }));
 
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
+import { forgetSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 
 const PAYLOAD = {
     commitment: {
@@ -106,5 +108,22 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
         expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("channel unreachable");
         expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
+    });
+
+    it("a send the links-only floor refuses shows the refusal, never 'sent over XMTP', and keeps the tab's copy", async () => {
+        vi.mocked(forgetSignedUnsent).mockClear();
+        // The share's last step is the channel's send; here it is the floor's.
+        shareImpl = async () => {
+            await createNullChannel().sendCommitmentPayload({ recipientAddress: SELLER, orderId: "o", payload: "{}" });
+            return `0x${"33".repeat(32)}`;
+        };
+        renderPanel();
+        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-xmtp")); });
+        const status = screen.getByTestId("commitment-xmtp-status").textContent ?? "";
+        expect(status).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
+        expect(status).not.toMatch(/sent over XMTP/);
+        expect(forgetSignedUnsent).not.toHaveBeenCalled();
+        // The payload stays offered for copying.
+        expect(screen.getByTestId("copy-commitment-link")).toBeEnabled();
     });
 });

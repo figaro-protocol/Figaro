@@ -747,6 +747,16 @@ function SignPageContent() {
                     {commitError && (
                         <p className="text-error-fg text-xs" data-testid="sign-error">{commitError}</p>
                     )}
+                    {/* A countersigned reply to a draft or a quote request
+                        reaches the buyer only over a push channel: the
+                        buyer's race reads replies from the channel or an
+                        agent endpoint, and takes no pasted reply. */}
+                    {step === "error" && (isDraft || isQuoteRequest) && (
+                        <p className="text-xs text-ink-body" data-testid="sign-offer-not-returned">
+                            Nothing was returned to the buyer. A countersigned offer reaches the buyer only over a
+                            push channel, so it cannot be handed over by copying.
+                        </p>
+                    )}
 
                     <Button
                         variant="ghost"

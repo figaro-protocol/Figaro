@@ -66,9 +66,11 @@ export interface CheckoutHandle {
     // leg to the payload (the buyer swaps into their bond from another accepted
     // token; broadcast routes through the swap-and-commit coordinator).
     // signAndShare's opts carry a race winner's countersignature — the relayed
-    // payload then holds BOTH signatures and arrives commit-ready.
+    // payload then holds BOTH signatures and arrives commit-ready; their
+    // `onNotSent` is told of a sub-order signed and kept, not sent, because no
+    // push channel is open for this wallet.
     signRoot: (preview: OrderPreview, funding?: BuyerFundingRequest) => Promise<CommitmentPayload>;
-    signAndShare: (preview: OrderPreview, funding?: BuyerFundingRequest, opts?: { sellerSig?: `0x${string}` }) => Promise<CommitmentPayload>;
+    signAndShare: (preview: OrderPreview, funding?: BuyerFundingRequest, opts?: { sellerSig?: `0x${string}`; onNotSent?: (payload: CommitmentPayload) => void }) => Promise<CommitmentPayload>;
     // Quotes the swap leg of every order of one checkout before its first
     // signature and refuses a sum of caps above the allowance; the returned
     // request carries each order's quote to its sign.

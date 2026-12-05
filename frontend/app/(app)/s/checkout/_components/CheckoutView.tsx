@@ -351,6 +351,9 @@ export function CheckoutView({ sellerAddress }: Props) {
     const isApproving = isApprovePending || isApproveConfirming;
     const { runWithApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
     const [checkoutError, setCheckoutError] = useState<string | null>(null);
+    // Sub-orders this attempt signed and kept for the tab, not sent: no push
+    // channel is open for this wallet (`signAndShare`'s `onNotSent`).
+    const [notSentSubOrders, setNotSentSubOrders] = useState(0);
     // The dispatch race — the OTHER way to fill the same unbound sub-order:
     // candidates countersign unsigned drafts, cheapest valid reply wins, the
     // winner's countersignature rides the commit walk. `race.result` holds
@@ -910,6 +913,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
         try {
             setCheckoutError(null);
+            setNotSentSubOrders(0);
             // No declared denomination ⇒ no order (resolved-empty = absence).
             // orderReady already gates the button; this guards the path + narrows the type.
             if (!currency) { setCheckoutError("This seller hasn't set a denomination."); return; }
@@ -960,7 +964,10 @@ export function CheckoutView({ sellerAddress }: Props) {
                     // The channel relay still goes out; dual delivery is
                     // harmless and the endpoint failing never blocks checkout.
                     signAndShare: async (p, opts) => {
-                        const payload = await signAndShare(p, attemptFunding, opts);
+                        const payload = await signAndShare(p, attemptFunding, {
+                            ...opts,
+                            onNotSent: () => setNotSentSubOrders((n) => n + 1),
+                        });
                         if (opts?.sellerSig && raceOutcome?.endpoint && hexEqual(p.commitment.seller, raceOutcome.selection.seller)) {
                             await postToAgentEndpoint(raceOutcome.endpoint, payload).catch(() => undefined);
                         }
@@ -1599,6 +1606,15 @@ export function CheckoutView({ sellerAddress }: Props) {
                         {(checkoutError || commitError) && (
                             <p className="text-sm text-error-fg" data-testid="seller-checkout-error">
                                 {checkoutError ?? commitError}
+                            </p>
+                        )}
+
+                        {notSentSubOrders > 0 && (
+                            <p className="text-sm text-warning-fg" data-testid="checkout-sub-orders-not-sent">
+                                {notSentSubOrders === 1 ? "One sub-order was" : `${notSentSubOrders} sub-orders were`} signed
+                                and not sent: no push channel is open for this wallet. Your Orders page lists{" "}
+                                {notSentSubOrders === 1 ? "it" : "them"} under &ldquo;Signed, not yet sent&rdquo;; copy each
+                                one there and hand it to its seller.
                             </p>
                         )}
 

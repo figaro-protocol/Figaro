@@ -30,8 +30,10 @@ import {
     type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { createNullChannel } from "@/lib/data/handoff/nullChannel";
+import { SIGNED_UNSENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 
@@ -75,6 +77,11 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     verifyCommitmentSignature: async () => true,
     checkSellerBindsProcess: async () => ({ ok: true }),
+}));
+// The draft gate is pinned by its own tests; here a draft passes it.
+vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk/agent")>()),
+    validateDraft: async () => ({ ok: true }),
 }));
 const confirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm"); return true; });
 const commitConfirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm-commit"); return true; });
@@ -309,6 +316,63 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         expect((caught as Error).message).toBe("relay unreachable");
         expect(result.current.step).toBe("error");
         expect(result.current.error).toBe("relay unreachable");
+    });
+
+    /** The tab's signed, not-yet-sent orders for the buyer on this chain. */
+    const keptOrders = (): Record<string, string> =>
+        (JSON.parse(sessionStorage.getItem(SIGNED_UNSENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`31337:${BUYER.toLowerCase()}`] ?? {};
+
+    it("any share failure keeps the signed sub-order for the tab before the error propagates", async () => {
+        sessionStorage.clear();
+        shareSignedOrder.mockRejectedValueOnce(new Error("relay unreachable"));
+        const p = preview();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => result.current.signAndShare(p));
+        expect((caught as Error).message).toBe("relay unreachable");
+        const kept = Object.values(keptOrders());
+        expect(kept).toHaveLength(1);
+        expect(deserializeCommitmentPayload(kept[0])).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
+    });
+
+    it("a share the links-only floor refuses keeps the signed sub-order, tells onNotSent, and lets the walk go on", async () => {
+        sessionStorage.clear();
+        // The floor's own send, behind the real share's last step.
+        shareSignedOrder.mockImplementationOnce(async () => {
+            await createNullChannel().sendCommitmentPayload({ recipientAddress: SELLER, orderId: "o", payload: "{}" });
+            return "ipfs://shared";
+        });
+        const p = preview();
+        const onNotSent = vi.fn();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { value, caught } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
+        expect(caught).toBeUndefined();
+        expect(value).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
+        expect(onNotSent).toHaveBeenCalledWith(value);
+        expect(Object.keys(keptOrders())).toHaveLength(1);
+        expect(result.current.error).toBeNull();
+    });
+});
+
+describe("counterSignAndReturn — a countersigned offer the channel refuses", () => {
+    it("stands at error with the refusal and never at awaiting-buyer", async () => {
+        s.address = SELLER;
+        const handoff = services.handoffMessaging as Record<string, unknown>;
+        handoff.sendCommitmentPayload = ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) =>
+            createNullChannel().sendCommitmentPayload({ recipientAddress, orderId, payload });
+        try {
+            const p = preview();
+            const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
+            const steps: string[] = [];
+            const { result } = renderHook(() => { const f = useOrderCommitmentFlow(); steps.push(f.step); return f; });
+            const { caught } = await run(() => result.current.counterSignAndReturn(draft));
+            expect(caught).toBeInstanceOf(Error);
+            expect(s.acts).toEqual(["confirm", "sign:Commitment"]);
+            expect(result.current.step).toBe("error");
+            expect(result.current.error).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
+            expect(steps).not.toContain("awaiting-buyer");
+        } finally {
+            delete handoff.sendCommitmentPayload;
+        }
     });
 });
 

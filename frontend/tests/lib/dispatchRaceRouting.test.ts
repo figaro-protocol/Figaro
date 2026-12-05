@@ -6,8 +6,17 @@
  * vouch for.
  */
 
-import { describe, it, expect } from "vitest";
-import { resolveAgentEndpoint } from "@/lib/checkout/dispatchRace";
+import { describe, it, expect, vi } from "vitest";
+import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import * as race from "@/lib/checkout/dispatchRace";
+import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
+import { createNullChannel } from "@/lib/data/handoff/nullChannel";
+
+// The order hash the adapter keys a draft by needs a core domain.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+
+const { resolveAgentEndpoint } = race;
 
 const CANDIDATE = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
 const OTHER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
@@ -88,5 +97,48 @@ describe("resolveAgentEndpoint — the profile-keyed rule", () => {
             { did: DID, rest: "https://raw.example/offers" },
             CANDIDATE, CHAIN_ID, fetchServing(didDocument({ services: false })),
         )).toBeUndefined();
+    });
+});
+
+/**
+ * A wallet with no push channel: the relay adapter's send meets the
+ * links-only floor, which refuses (`NoPushChannelError`). The draft never
+ * reached its seller, so the race must not end saying no seller answered.
+ */
+describe("the race with no push channel open for the buyer's wallet", () => {
+    const DRAFT = {
+        commitment: {
+            processId: `0x${"00".repeat(32)}`, buyer: OTHER, seller: CANDIDATE,
+            token: `0x${"ab".repeat(20)}`, payment: 1n, runningTotal: 1n,
+            checkoutHash: `0x${"22".repeat(32)}`, salt: 1n, commitDeadline: 9_999_999_999n,
+        },
+        agreement: { clauses: [] },
+    } as unknown as CommitmentPayload;
+
+    it("the relay adapter settles the offer null at once and records that the floor refused it", async () => {
+        const floor = createNullChannel();
+        const relay = createRelayCoordinationChannel({
+            handoffMessaging: {
+                sendCommitmentPayload: ({ recipientAddress, orderId, payload }) => floor.sendCommitmentPayload({ recipientAddress, orderId, payload }),
+                subscribeCommitmentPayload: async ({ orderId, callback }) => floor.onCommitmentPayload(orderId, callback),
+            },
+            senderAddress: OTHER,
+            chainId: CHAIN_ID,
+        }) as ReturnType<typeof createRelayCoordinationChannel> & { noPushChannel?: () => boolean };
+        expect(relay.noPushChannel?.()).toBe(false);
+        // No window closes the race here: the refusal itself settles the offer.
+        await expect(relay.sendOffer(CANDIDATE, DRAFT)).resolves.toBeNull();
+        expect(relay.noPushChannel?.()).toBe(true);
+        relay.close();
+    });
+
+    it("a race with no winner after such a refusal says no seller could be reached, never that none answered", () => {
+        const message = (race as { raceNoWinnerMessage?: (a: { noPushChannel: boolean; anyEndpoint: boolean }) => string }).raceNoWinnerMessage;
+        expect(message).toBeTypeOf("function");
+        expect(message!({ noPushChannel: true, anyEndpoint: false })).toBe(
+            "No seller could be reached: No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent. Pick a seller directly.",
+        );
+        expect(message!({ noPushChannel: true, anyEndpoint: true })).toMatch(/^No candidate countersigned\. The sellers with no agent endpoint could not be reached: No push channel is open for this wallet/);
+        expect(message!({ noPushChannel: false, anyEndpoint: false })).toBe("No candidate countersigned within the race window — try again, or pick a seller directly.");
     });
 });
