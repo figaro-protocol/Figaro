@@ -13,7 +13,7 @@ Each is a checked fact of `FigaroCore`. The stable IDs (`K-1`…`K-9`) match the
 
 | ID | Invariant | What enforces it |
 |---|---|---|
-| K-1 | **Asymmetric bonding** — the buyer locks `2 × payment`, each seller locks `2 × runningTotal` at its own link. | `_pullExact(IERC20(c.token), c.buyer, c.payment * 2)` and `_pullExact(IERC20(c.token), c.seller, c.runningTotal * 2)` in `commit` (`FigaroCore.sol:201-202`). |
+| K-1 | **Asymmetric bonding** — the buyer locks `2 × payment`, each seller locks `2 × runningTotal` at its own link. | `_pullExact(IERC20(c.token), c.buyer, c.payment * 2)` and `_pullExact(IERC20(c.token), c.seller, c.runningTotal * 2)` in `commit` (`_pullExact` `src/core/kernel/FigaroCore.sol:201`, `_pullExact` `src/core/kernel/FigaroCore.sol:202`). |
 | K-2 | **Buyer dominance** — only the process's root buyer can resolve, and only its buyer can extend it. | `if (msg.sender != ps.rootBuyer) revert NotProcessBuyer()` in `resolveProcess` (`:255`); `if (c.buyer != ps.rootBuyer) revert NotProcessBuyer()` on a sub-order in `commit` (`:184`). |
 | K-3 | **Atomic resolution** — the resolve call must carry every active order, so no order is cherry-picked. | `if (commitments.length != ps.activeOrderCount) revert IncompleteOrderList(...)` in `resolveProcess` (`:257-259`). |
 | K-4 | **No escape hatches** — no timeout, no admin exit, no unilateral withdrawal from an active process. | No timeout action and no admin function exist; only `resolveProcess` moves a process out of active, and it zeroes `activeOrderCount` (`:289`); `commit` refuses to reopen a resolved process (`ProcessAlreadyResolved`, `:183`) or to open one twice (`ProcessAlreadyExists`, `:169-171`). Status only ever moves forward. |

@@ -261,7 +261,7 @@ pass that failed.
 | `HalmosRpgfMinter.t.sol` | 2 | `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`: the release rule for every reserve, divisor, sum released and total tally; `check_reach_aPeriodWithUseReleasesTheRule` |
 | `HalmosKeyRegistry.t.sol` | 8 | `HalmosKeyRegistry` — the stake machine of the one list of keys every kind is registered in, whose process design entries `RpgfMinter._isDesigner` reads: solvency under arbitrary interleavings by two registering wallets, full withdrawal, first-write-wins permanence, one-shot withdrawal, eligibility ends permanently at withdraw, cross-key isolation, cross-kind isolation over symbolic kinds, and `check_reach_aRegistrationAndItsWithdrawalSucceed`. Its mutation check is owed: `VERIFICATION_MAP.md` § 9 gives the one made on the harnesses that came before it. |
 
-Run with `scripts/test-halmos.sh` (six passes, `scripts/test-halmos.sh:132-208`). **Halmos does not model
+Run with `scripts/test-halmos.sh` (six passes, in `scripts/test-halmos.sh`). **Halmos does not model
 `expectRevert`** — assert on a low-level call's own success flag instead. It
 also needs the compiler AST, so a build made without it silently yields "no
 tests found"; the runner's `forge build --ast` handles that, but a manual
@@ -420,7 +420,7 @@ and `figaro-sequencer`) need the SP1 toolchain (`cargo prove`) to build; without
 it, `cargo test -p figaro-kernel` runs the host-only crate,
 the subset `prover-ci`'s `test` job runs; its `sp1` job runs the other three on
 every pull request and every push to main, path-filtered, and on dispatch (it carries
-no condition, `.github/workflows/prover-ci.yml:266`; pull request run 47110270067 ran
+no condition: the `sp1` job in `.github/workflows/prover-ci.yml`; pull request run 47110270067 ran
 it). The crates: `figaro-kernel` (frozen Foundry parity vectors for commit/resolve;
 the transition replay — `prover/lib/tests/transition_vectors.rs` replays
 `test/fixtures/kernel-transition-vectors.json`, harvested from the live `FigaroCore`
@@ -1490,7 +1490,7 @@ across a matrix with `--shard k/n` (40 shards by default, dealt round-robin),
 one `mutants.out` per shard; a shard fails on a missed mutant. `mewt-dispatch.yml`
 is the Solidity mutation run: `mewt` at the revision its `MEWT_REV` pins, with
 `--comprehensive`, over every contract under `src/` that holds code, one job per
-contract and per group of mutation types (ten contracts, three groups, 30 jobs; `.github/workflows/mewt-dispatch.yml:82-93`, run 47121909414). Each job
+contract and per group of mutation types (ten contracts, three groups, 30 jobs; the `matrix` in `.github/workflows/mewt-dispatch.yml`, run 47121909414). Each job
 passes its whole configuration on the command line, so no `mewt.toml` is read
 or needed, and tests each mutant against the Foundry suite as `TEST_CMD` states
 it: the fuzz seed fixed, the gas-ceiling tests and the fork suite left out. A job

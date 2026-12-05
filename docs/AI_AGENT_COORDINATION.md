@@ -93,8 +93,8 @@ never silently declines — on a tampered one:
   pin contradiction is treated as TAMPER — it throws, exactly like a forged signature.**
   `validateOffer` called without a `SpecSource` skips this half: the check is only as
   present as the specs the checker loaded. `counterSignOffer` takes the `SpecSource` as a
-  required argument and throws without one (`requireSpecs`, `sdk/src/agent/originate.ts:504`,
-  reached through `gateSellerLeg` at `:467`), so no offer is counter-signed unchecked.
+  required argument and throws without one (`requireSpecs` `sdk/src/agent/originate.ts:504`,
+  reached through `gateSellerLeg` `sdk/src/agent/originate.ts:467`), so no offer is counter-signed unchecked.
 
 A clean offer a *decision floor* rejects returns "declined" (no signature); only a
 malformed, forged, or term-contradicting one throws. This gate is the whole reason the
@@ -441,7 +441,7 @@ sits anywhere a shell can read it.
 close its own block and speak as instructions, and a fixed untrusted-data notice rides
 inside the frame. `figaro-fetch` has six modes — clause spec, registered agreement,
 process design (`assembly`), member profile, raw CID, attestation witness
-(`ecosystem-agents/runtime/figaro-fetch.mjs:68-140`) — the registry-addressed modes resolving
+(`main` in `ecosystem-agents/runtime/figaro-fetch.mjs`) — the registry-addressed modes resolving
 through the live registries and the rest by content address, each emitted as ONE
 framed block. A forged closing delimiter cannot escape the frame. F4 is structural at
 the fetch boundary when the host wires ALL network arrivals through `frame()`,

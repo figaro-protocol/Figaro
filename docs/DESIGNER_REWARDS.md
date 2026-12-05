@@ -31,8 +31,8 @@ design and one who registered fifty.
 of keys holds them under a stake, and the stake is each entry's listing price.
 The designer rewards read the list of keys under the process design kind only,
 so to them a clause or an agreement is an unlisted key
-(`UsageCounter._refusal`, `src/rewards/UsageCounter.sol:496`;
-`RpgfMinter._isDesigner`, `src/rewards/RpgfMinter.sol:322`). The reason is
+(`_refusal` `src/rewards/UsageCounter.sol:489`;
+`_isDesigner` `src/rewards/RpgfMinter.sol:321`). The reason is
 what one count is: a buyer buys one process, a process is one run of one
 process design, and each of its sellers is one count of that design. A count
 per clause or per agreement would turn one fabricated process into many counts, and the cheapest way to earn would be one more
@@ -289,8 +289,8 @@ The format's other constant is the process design's terms leaf key,
 registration: it takes any key under any kind, since a registry lists and never
 admits. The SDK refuses both as a reserved format key, where a process design
 names an agreement and where an agreement composes a clause
-(`assertNotReservedKey`, `sdk/src/assembly.ts:307`, called at `:58` and
-`:318`). The line they draw is **terms versus
+(`assertNotReservedKey` `sdk/src/assembly.ts:307`, called at `assertNotReservedKey` `sdk/src/assembly.ts:58` and
+`assertNotReservedKey` `sdk/src/assembly.ts:318`). The line they draw is **terms versus
 meter**.
 
 A clause is a contract *term* the parties agree to, and a designer composes it
