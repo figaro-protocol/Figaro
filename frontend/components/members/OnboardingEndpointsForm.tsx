@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome";
 import { HintedFieldList, type HintedFieldDef } from "@/components/ui/HintedFieldList";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import {
     readUserEndpoints,
     writeUserEndpoints,

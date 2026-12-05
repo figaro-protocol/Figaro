@@ -4,7 +4,7 @@
  * registries and IPFS, and no list is bundled.
  *
  * The repository's seed sets of the two registries' objects
- * (`clauses/`, `agreements/`, `assemblies/`, `members/` at the repository
+ * (`clauses/`, `agreements/`, `process-designs/`, `members/` at the repository
  * root) are the seeding's source, registered on the network like any
  * stranger's. No module of the app imports one of them, and the site's
  * public folder serves none, so the only way a page meets a clause, an
@@ -20,7 +20,7 @@ import { treeSourceFiles } from "./__fixtures__/sourceTree";
 const FRONTEND = process.cwd();
 const REPO = path.resolve(FRONTEND, "..");
 /** The repository's seed sets, one per registry. */
-const SEED_SETS = ["clauses", "agreements", "assemblies", "members"].map((d) => path.join(REPO, d));
+const SEED_SETS = ["clauses", "agreements", "process-designs", "members"].map((d) => path.join(REPO, d));
 /** The app's own modules: what the build bundles. */
 const APP_DIRS = ["app", "components", "lib", "hooks", "types"].filter((d) => existsSync(path.join(FRONTEND, d)));
 
@@ -78,7 +78,7 @@ describe("no list is bundled: a page meets the registries' objects only through 
 
     it("the scan finds an import into a seed set when one is written", () => {
         const file = path.join(FRONTEND, "lib", "shared", "example.ts");
-        const planted = specifiers(`import spec from "../../../clauses/figaro-commerce.json";\nconst m = await import("../../../assemblies/pos.json");`);
+        const planted = specifiers(`import spec from "../../../clauses/figaro-commerce.json";\nconst m = await import("../../../process-designs/pos.json");`);
         expect(planted.map((s) => resolveSpecifier(file, s)).every((t) => t !== null && insideSeedSet(t))).toBe(true);
     });
 });

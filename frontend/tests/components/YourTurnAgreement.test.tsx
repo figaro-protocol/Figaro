@@ -45,9 +45,9 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     verifyCommitmentSignature: vi.fn().mockResolvedValue(true),
 }));
-vi.mock("@/lib/core/agreementFetch", () => ({ publishAgreement: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
@@ -56,11 +56,11 @@ vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => [],
     forgetSignedUnsent: vi.fn(),
 }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/hooks/useTokenApproval", () => ({
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("@/lib/core/useTokenApproval", () => ({
     default: () => ({ needsApproval: () => false, approve: vi.fn(), isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false }),
 }));
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({
+vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => SERVICES,
 }));
 

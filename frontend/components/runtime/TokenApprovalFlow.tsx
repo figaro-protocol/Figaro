@@ -6,7 +6,7 @@ import { useState, useEffect, useEffectEvent } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useAccount } from "wagmi";
 import { handleOrderSurfaceFailure } from "@/lib/shared/orderSurfaceActions";
-import useBondToken from "@/hooks/useBondToken";
+import useBondToken from "@/lib/core/useBondToken";
 import { tokenFigure } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
 

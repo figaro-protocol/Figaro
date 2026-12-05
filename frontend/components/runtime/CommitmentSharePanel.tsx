@@ -29,7 +29,7 @@ import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { copyToClipboard } from "@/lib/shared/clipboard";
-import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 /** Send state machine for the outbound share: idle → sending → sent | error. */

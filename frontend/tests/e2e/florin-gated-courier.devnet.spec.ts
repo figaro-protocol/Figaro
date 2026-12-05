@@ -1,6 +1,6 @@
 /**
  * florin-gated-courier.devnet.spec.ts — A FLORIN-GATED TWIN
- * (`assemblies/courier-delivery-florin.json`), end to end.
+ * (`process-designs/courier-delivery-florin.json`), end to end.
  *
  * The scenario: one courier delivery over the courier-delivery agreement,
  * unchanged, plus `figaro-utility-token` composed at assembly scope and
@@ -116,7 +116,7 @@ async function findTwin(mockToken: Hex): Promise<string> {
     // deployment's token, which this file's pin does NOT take.
     const slug = referenceAssemblySlugWithLiveCurrency(TWIN, mockToken);
     const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
-    expect(anchored, `the florin-gated twin (assemblies/${TWIN}) is anchored with the florin in its pin — run the devnet deploy`).toBe(true);
+    expect(anchored, `the florin-gated twin (process-designs/${TWIN}) is anchored with the florin in its pin — run the devnet deploy`).toBe(true);
     return slug;
 }
 

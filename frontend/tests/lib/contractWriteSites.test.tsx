@@ -493,7 +493,7 @@ type Census = Record<string, { tokens: Partial<Record<(typeof WRITE_TOKENS)[numb
 
 const THIS_FILE = "tests/lib/contractWriteSites.test.tsx";
 const CENSUS: Census = {
-    "hooks/useTokenApproval.ts": { tokens: { useWriteContract: 1, simulateWrite: 1 }, sites: ["useTokenApproval"], pinnedBy: "tests/lib/useTokenApproval.test.tsx" },
+    "lib/core/useTokenApproval.ts": { tokens: { useWriteContract: 1, simulateWrite: 1 }, sites: ["useTokenApproval"], pinnedBy: "tests/lib/useTokenApproval.test.tsx" },
     "lib/checkout/orderCommitmentFlow.ts": { tokens: { useSignTypedData: 1, signTypedDataAsync: 2 }, sites: ["signCommitment", "signAndShare", "acceptOrder"], pinnedBy: "tests/lib/orderCommitmentFlowSign.test.tsx" },
     "lib/composability/swapFunding.ts": { tokens: { signTypedData: 1 }, sites: ["signFundingLeg"], pinnedBy: "tests/lib/swapFundingQuoteSign.test.ts" },
     "lib/core/useRelayActions.ts": { tokens: { useSignTypedData: 1, signTypedDataAsync: 2 }, sites: ["useRelayActions"], pinnedBy: "tests/components/OrderTimelineBatchPathActs.test.tsx" },

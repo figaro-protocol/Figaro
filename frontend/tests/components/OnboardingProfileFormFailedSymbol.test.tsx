@@ -17,7 +17,7 @@ const read = vi.hoisted(() => ({ error: new Error("unset") }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }, {
     useReadContract: () => ({ data: undefined, isLoading: false, isError: true, error: read.error }),
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/components/members/commonTokens", () => ({ getCommonTokens: () => [] }));

@@ -380,7 +380,7 @@ export function specHasPrivateField(spec: ProjectionSpecView): boolean {
  *  spec through a disposition-aware input), and an offline-delivered payload fires
  *  the re-pin at app boot when the background spec loader has not completed. So the
  *  CALLER must WARM the specs for the agreement's clauses before projecting (see
- *  `warmAgreementSpecs` in `agreementFetch.publishAgreement`); with the cache warm
+ *  `warmAgreementSpecs` in `agreementPublish.publishAgreement`); with the cache warm
  *  this fail-closed form is EXACT — private clauses withheld, public clauses
  *  kept — and the over-redaction that fail-closed would otherwise cause for cold
  *  public clauses (commerce) does not occur. If warming fails, the
@@ -1703,7 +1703,7 @@ export function composeAuthoredAgreements(
 }
 
 /**
- * Build an AUTHORED assembly (`assemblies/*.json`) over authored agreements:
+ * Build an AUTHORED assembly (`process-designs/*.json`) over authored agreements:
  * each agreement names the agreement it binds (`agreements[].agreement`,
  * the authored agreement's name) and carries its own topology as
  * `follows` (`agreement-<j>` labels); `assemblyClauses` are written by

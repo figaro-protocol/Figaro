@@ -7,7 +7,7 @@
 // never have produced.
 //
 // Positive corpus: every reference agreement (`agreements/*.json`) and every
-// reference assembly (`assemblies/*.json`) passes the schema in its WRITTEN
+// reference assembly (`process-designs/*.json`) passes the schema in its WRITTEN
 // form, composes, and passes it again in its REGISTERED / PINNED form.
 // Negative corpus: a malformed document fails BOTH the schema and the composer.
 import { describe, expect, it } from "vitest";
@@ -29,7 +29,7 @@ const clauseNames = readdirSync(join(ROOT, "clauses")).filter((f) => f.endsWith(
 const specs = specSourceFromFixtures(clauseNames);
 
 const agreementFiles = readdirSync(join(ROOT, "agreements")).filter((f) => f.endsWith(".json")).sort();
-const assemblyFiles = readdirSync(join(ROOT, "assemblies")).filter((f) => f.endsWith(".json")).sort();
+const assemblyFiles = readdirSync(join(ROOT, "process-designs")).filter((f) => f.endsWith(".json")).sort();
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8")) as object;
 
 const agreementsByName: Record<string, RegisteredAgreement> = {};
@@ -71,7 +71,7 @@ describe("assembly.schema.json <-> composeAuthoredProcessDesign conformance", ()
     });
 
     it.each(assemblyFiles)("%s passes the schema written, builds, and passes it pinned", (file) => {
-        const written = readJson(join(ROOT, "assemblies", file));
+        const written = readJson(join(ROOT, "process-designs", file));
         expect(validAssembly(written), `schema rejected the written ${file}: ${errorsOf(validAssembly)}`).toBe(true);
         const built = composeAuthoredProcessDesign(written, agreementsByName, specs);
         expect(validAssembly(built.assembly), `schema rejected the pinned ${file}: ${errorsOf(validAssembly)}`).toBe(true);

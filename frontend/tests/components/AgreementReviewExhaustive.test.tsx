@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ZERO_BYTES32, type Agreement, type Commitment } from "@figaro-protocol/sdk";
 
-vi.mock("@/hooks/useTokenDecimals", () => ({ default: () => ({ decimals: undefined, ready: false, loading: true }) }));
+vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => ({ decimals: undefined, ready: false, loading: true }) }));
 
 import { AgreementReview, fullDumpClauses, pricedLineItems, withheldLeafNotice } from "@/components/runtime/AgreementReview";
 import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";

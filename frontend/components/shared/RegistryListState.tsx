@@ -32,7 +32,7 @@
 import type { ReactNode } from "react";
 import { useAccount } from "wagmi";
 import Link from "@/components/shared/Link";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { hexEqual } from "@/lib/shared/evm";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";

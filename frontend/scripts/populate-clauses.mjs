@@ -12,7 +12,7 @@
  *      top-level `block` (`computeClauseKey`) — so any reader fetches the
  *      document from chain state alone and checks its spec against the key.
  *
- * The reference assemblies (`assemblies/*.json`) and the SEED_CLAUSES list are
+ * The reference assemblies (`process-designs/*.json`) and the SEED_CLAUSES list are
  * AUTHORED by clause name (`name` or `name@version`); every name is resolved
  * to the key of the loaded spec it names (`resolveAuthoredClauseKeys`) here,
  * at seed time, before anything is pinned — everything pinned carries keys.
@@ -104,7 +104,7 @@
  *
  * INCREMENTAL RELEASE controls (the nudge-per-session Sepolia rollout):
  *   SEED_ASSEMBLIES       — comma-separated reference-assembly names (the
- *                           `assemblies/<name>.json` basenames): anchor ONLY
+ *                           `process-designs/<name>.json` basenames): anchor ONLY
  *                           these, and register ONLY the clauses they compose
  *                           (`processDesignComposedClauseKeys`) — a nudge is a
  *                           usable assembly plus its prerequisites, not an
@@ -163,8 +163,8 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
 /** The reference assemblies — the user-onboarding set, `clauses/`' sibling:
  *  authored assemblies whose agreements' agreements register on
  *  the list of keys (agreement kind) and whose assemblies anchor on the list of keys under the process design kind at
- *  populate time (affixed documents in `assemblies/documents/`). */
-export const ASSEMBLIES_DIR = path.resolve(__dirname, '../../assemblies');
+ *  populate time (affixed documents in `process-designs/documents/`). */
+export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
@@ -697,7 +697,7 @@ export function loadAuthoredAgreements(authored = loadAuthoredSpecs()) {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authoredByName, authored)).map(([name, { document }]) => [name, document]));
 }
 
-/** An authored reference assembly (`assemblies/<file>`) built over the
+/** An authored reference assembly (`process-designs/<file>`) built over the
  *  authored agreements its agreements name: `{ assembly, agreements }` —
  *  the assembly seeding anchors and the agreements its agreements bind,
  *  keyed (`composeAuthoredProcessDesign`). Seed time only. */
@@ -849,7 +849,7 @@ export async function populateClauses({ publicClient, walletClient, account, reg
     return registered;
 }
 
-// ── Reference assemblies (`assemblies/*.json`, `clauses/`' sibling) ─────────
+// ── Reference assemblies (`process-designs/*.json`, `clauses/`' sibling) ─────────
 
 /** Register one agreement on the list of keys under the agreement kind (idempotent — the
  *  key is content-derived, first-write-wins: a key the registry already
@@ -972,13 +972,13 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
 }
 
 /** Pin the affixed documents, then anchor every reference assembly
- *  (`assemblies/*.json`) with the live denomination filled into the pin the
+ *  (`process-designs/*.json`) with the live denomination filled into the pin the
  *  written file leaves unfilled: `tokenAddress`, or the `record`'s entry the
  *  file names (`readDeployedAssembly`). The ONE reference-assembly population
  *  path — devnet (EOA, mock token) and testnet/mainnet (vault, ruled token)
  *  differ only in the arguments. */
 export async function populateReferenceAssemblies({ publicClient, walletClient, account, registry, agreementRegistry, ipfsApiUrl, tokenAddress, record = {}, vault, ownerClients, limit, only, log = console.log }) {
-    const documentsDir = path.join(ASSEMBLIES_DIR, 'documents');
+    const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {
             const cid = await pinFile(ipfsApiUrl, path.join(documentsDir, file));
@@ -989,14 +989,14 @@ export async function populateReferenceAssemblies({ publicClient, walletClient, 
     let anchored = 0;
     const authored = loadAuthoredSpecs();
     const agreementsByName = loadAuthoredAgreements(authored);
-    const files = fs.readdirSync(ASSEMBLIES_DIR).filter((f) => f.endsWith('.json')).sort()
+    const files = fs.readdirSync(PROCESS_DESIGNS_DIR).filter((f) => f.endsWith('.json')).sort()
         .filter((f) => !only || only.has(path.basename(f, '.json')));
     for (const file of files) {
         if (limit != null && anchored >= limit) {
             log(`  · SEED_LIMIT ${limit} reached — remaining reference assemblies deferred to a later run`);
             break;
         }
-        const { assembly, agreements } = readDeployedAssembly(path.join(ASSEMBLIES_DIR, file), { record, deploymentToken: tokenAddress }, authored, agreementsByName);
+        const { assembly, agreements } = readDeployedAssembly(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, authored, agreementsByName);
         const result = await anchorBuiltAssembly({
             built: { assembly, agreements }, agreementRegistry,
             publicClient, walletClient, account, registry, ipfsApiUrl, vault, ownerClients, log,
@@ -1055,7 +1055,7 @@ async function main() {
         const authoredSpecs = loadAuthoredSpecs();
         const agreementsByName = loadAuthoredAgreements(authoredSpecs);
         for (const name of onlyAssemblies) {
-            const file = path.join(ASSEMBLIES_DIR, `${name}.json`);
+            const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
             if (!fs.existsSync(file)) throw new Error(`SEED_ASSEMBLIES names "${name}" but ${file} does not exist`);
             const built = readBuiltAssembly(file, authoredSpecs, agreementsByName);
             for (const key of processDesignComposedClauseKeys(built.assembly, built.agreements)) onlyClauses.add(key);

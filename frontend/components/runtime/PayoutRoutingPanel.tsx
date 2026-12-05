@@ -5,7 +5,7 @@ import { parseUnits, type Hex } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import useTokenDecimals from "@/hooks/useTokenDecimals";
+import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";

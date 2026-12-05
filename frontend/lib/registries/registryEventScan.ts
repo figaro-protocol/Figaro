@@ -25,7 +25,7 @@ import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
 import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
-import { useRefetchGeneration } from "@/hooks/useRefetchGeneration";
+import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { hexEqual } from "@/lib/shared/evm";
 
 export interface RegistryEventScanConfig<Row> {

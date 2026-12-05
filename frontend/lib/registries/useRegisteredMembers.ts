@@ -25,7 +25,7 @@ import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { getActiveMembers, getAllMemberRegistered } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
-import { useRefetchGeneration } from "@/hooks/useRefetchGeneration";
+import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { ABSENT, PENDING, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 

@@ -1,7 +1,7 @@
 /**
  * fillDeployTimeCurrency — the deployment's token filled into the denomination
  * pin a written reference assembly leaves unfilled, against the REAL specs
- * (`clauses/`), agreements and assemblies (`agreements/`, `assemblies/`).
+ * (`clauses/`), agreements and assemblies (`agreements/`, `process-designs/`).
  *
  * The written file names no token: a live ERC-20 address exists only on a
  * deployed chain, so `figaro-utility-token` is composed as `{}` and the seeding
@@ -38,7 +38,7 @@ const AGREEMENTS: Record<string, RegisteredAgreement> = Object.fromEntries(
         SPECS,
     )).map(([name, { document }]) => [name, document]),
 );
-const built = (file: string): BuiltProcessDesign => composeAuthoredProcessDesign(readJson(path.join(ROOT, "assemblies", file)), AGREEMENTS, SPECS);
+const built = (file: string): BuiltProcessDesign => composeAuthoredProcessDesign(readJson(path.join(ROOT, "process-designs", file)), AGREEMENTS, SPECS);
 
 const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 const OTHER = "0x0000000000000000000000000000000000000002" as const;
@@ -55,7 +55,7 @@ function denominationPins(assembly: BuiltProcessDesign["assembly"]): { clauseKey
 }
 
 describe("the written reference leaves its denomination pin unfilled", () => {
-    const written = readJson(path.join(ROOT, "assemblies", "equipment-hire.json")) as { assemblyClauses: Record<string, Record<string, unknown>> };
+    const written = readJson(path.join(ROOT, "process-designs", "equipment-hire.json")) as { assemblyClauses: Record<string, Record<string, unknown>> };
 
     it("composes figaro-utility-token with no value — no sentinel address of any kind", () => {
         expect(written.assemblyClauses["figaro-utility-token"]).toEqual({});
@@ -106,7 +106,7 @@ describe("fillDeployTimeCurrency — the deployment's token, read by the spec's 
     it("an assembly with no denomination pin is returned as it was", () => {
         // Every reference that composes no pin: the pinned ones (equipment
         // hire and the florin-gated twins) are found by the spec's shape.
-        const unpinned = names("assemblies").filter((f) => denominationPins(built(f).assembly).length === 0);
+        const unpinned = names("process-designs").filter((f) => denominationPins(built(f).assembly).length === 0);
         expect(unpinned.length).toBeGreaterThan(0);
         for (const file of unpinned) {
             const { assembly } = built(file);

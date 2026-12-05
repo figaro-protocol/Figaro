@@ -3,7 +3,7 @@
 import { useAccount, useDisconnect } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { useConnectInjected } from "@/hooks/useConnectInjected";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 /**

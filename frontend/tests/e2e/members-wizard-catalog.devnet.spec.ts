@@ -56,7 +56,7 @@ async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: s
     const slug = referenceAssemblySlug('pos.json');
     expect(
         (await discoverAnchoredAssemblies()).some((a) => a.slug === slug),
-        'the pos reference (assemblies/pos.json) is anchored — run populate-test-data',
+        'the pos reference (process-designs/pos.json) is anchored — run populate-test-data',
     ).toBe(true);
     const itemName = `Baseline loaf ${runTag}`;
     const { uri: catalogURI } = await pinJSONToIPFS({

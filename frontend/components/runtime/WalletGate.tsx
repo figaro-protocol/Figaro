@@ -36,7 +36,7 @@
 import type { ReactNode } from "react";
 import { useAccount } from "wagmi";
 import { ConnectWallet } from "@/components/shared/ConnectWallet";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 
 /**
  * The shared stranger-facing explanation for wallet-scoped pages reached

@@ -27,7 +27,7 @@ import type { TruthBoundary, MarketShape, ChainShape, OverlayGraph, ProcessGraph
 import { TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
 import { OrderState, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
-import type { BreadcrumbItem } from "@/components/shared/Breadcrumb";
+import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
 import { truncateHex } from "@/lib/shared/formatHex";
 

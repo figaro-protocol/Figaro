@@ -1,7 +1,7 @@
 # Reference member profiles — the genesis identities
 
 Each file here is a `MemberProfileMetadata` document — committed seed data for
-the wallets the maintainer registers at genesis, `clauses/`' and `assemblies/`'
+the wallets the maintainer registers at genesis, `clauses/`' and `process-designs/`'
 sibling (clauses are the vocabulary, assemblies the worked sentences, these the
 speakers of record). `populate-members.mjs` validates each with the strict SDK
 parser (`parseMemberProfileDocument`), pins it through the pin service or the

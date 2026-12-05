@@ -26,7 +26,7 @@ const held = vi.hoisted(() => ({ byRef: new Map<string, { content: `0x${string}`
 const chain = vi.hoisted(() => ({ attestations: [] as unknown[], agreements: new Map<string, unknown>() }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({}) }));
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({
+vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({
         evidenceTransport: {
             pinBlob: async (blob: Blob) => { pinned.blobs.push(blob); return "cid"; },

@@ -16,7 +16,7 @@
  * built at sign / accept (`lib/checkout/orderCommitmentFlow`).
  */
 import { useMemo, useState } from "react";
-import useTokenApproval from "@/hooks/useTokenApproval";
+import useTokenApproval from "@/lib/core/useTokenApproval";
 import { hexEqual, ZERO_ADDRESS } from "@/lib/shared/evm";
 import { resolveSwapFundingContracts } from "@/lib/composability/swapFunding";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";

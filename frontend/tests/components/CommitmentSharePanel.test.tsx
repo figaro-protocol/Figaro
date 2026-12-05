@@ -16,7 +16,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWalletClient: () => ({ data: null }),
 }));
 
-vi.mock("@/lib/shared/runtimeServicesContext", () => ({
+vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }),
 }));
 

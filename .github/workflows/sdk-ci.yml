@@ -22,7 +22,7 @@ on:
             # re-runs the tests that read it.
             - "clauses/**"
             - "agreements/**"
-            - "assemblies/**"
+            - "process-designs/**"
             - "test/fixtures/**"
             - "deployments/**"
             - ".github/workflows/sdk-ci.yml"
@@ -36,7 +36,7 @@ on:
             - "docs/DATA_LAYER.md"
             - "clauses/**"
             - "agreements/**"
-            - "assemblies/**"
+            - "process-designs/**"
             - "test/fixtures/**"
             - "deployments/**"
 

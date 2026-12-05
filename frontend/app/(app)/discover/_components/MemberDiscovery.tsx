@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { MemberCard } from "./MemberCard";
 import { useDeviceLocation } from "./useDeviceLocation";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import {

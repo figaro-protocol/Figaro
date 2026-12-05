@@ -8,7 +8,8 @@
  * refused unpin keeps the pointer, so a retry reaches the same CID.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fetchAgreement, publishAgreement, unpinAgreement } from "@/lib/core/agreementFetch";
+import { fetchAgreement, unpinAgreement } from "@/lib/core/agreementFetch";
+import { publishAgreement } from "@/lib/data/agreementPublish";
 import type { Agreement } from "@figaro-protocol/sdk";
 
 const AGREEMENT: Agreement = {

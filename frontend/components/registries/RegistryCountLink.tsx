@@ -47,8 +47,8 @@ const SCAFFOLDING: Record<
     clauses: { registry: "the list of keys (clause kind)", event: "Registered", dir: "clauses" },
     // The reference agreements are derived from the reference assemblies'
     // files, one per distinct agreement composition.
-    agreements: { registry: "the list of keys (agreement kind)", event: "Registered", dir: "assemblies" },
-    assemblies: { registry: "the list of keys (process design kind)", event: "Registered", dir: "assemblies" },
+    agreements: { registry: "the list of keys (agreement kind)", event: "Registered", dir: "process-designs" },
+    assemblies: { registry: "the list of keys (process design kind)", event: "Registered", dir: "process-designs" },
     members: null,
 };
 

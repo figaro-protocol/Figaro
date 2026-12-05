@@ -1,6 +1,6 @@
 /**
  * referenceAssemblies.test.ts — conformance for the user-onboarding set
- * (`agreements/*.json` and `assemblies/*.json`, the siblings of `clauses/`).
+ * (`agreements/*.json` and `process-designs/*.json`, the siblings of `clauses/`).
  * Each authored agreement is written by clause name and composed at seed
  * time (`composeAuthoredAgreement` over `clauses/`: names resolved to keys,
  * keyed); each reference assembly names the
@@ -21,11 +21,11 @@ import { canonicalize, planProcessOrders, agreementClauses, processDesignHashOf,
 import { parseAssemblyJson } from "@/lib/designer/assemblyToDraft";
 import { authoredAgreements, authoredSpecSet, primeClauseSpecs, referenceAssembly, resolveAuthored } from "./primeClauseSpecs";
 
-const ASSEMBLIES_DIR = path.resolve(process.cwd(), "../assemblies");
+const PROCESS_DESIGNS_DIR = path.resolve(process.cwd(), "../process-designs");
 const AGREEMENTS_DIR = path.resolve(process.cwd(), "../agreements");
-const DOCUMENTS_DIR = path.join(ASSEMBLIES_DIR, "documents");
+const DOCUMENTS_DIR = path.join(PROCESS_DESIGNS_DIR, "documents");
 
-const referenceFiles = readdirSync(ASSEMBLIES_DIR).filter((f) => f.endsWith(".json")).sort();
+const referenceFiles = readdirSync(PROCESS_DESIGNS_DIR).filter((f) => f.endsWith(".json")).sort();
 const agreementFiles = readdirSync(AGREEMENTS_DIR).filter((f) => f.endsWith(".json")).sort();
 const authored = authoredSpecSet().list();
 const registeredClauseKeys = new Set<string>(authored.map((a) => a.clauseKey));
@@ -44,7 +44,7 @@ describe("reference assemblies — the onboarding set", () => {
     it("every authored agreement carries its own words and is bound by at least one reference assembly", () => {
         const bound = new Set<string>();
         for (const file of referenceFiles) {
-            const authored = JSON.parse(readFileSync(path.join(ASSEMBLIES_DIR, file), "utf8")) as { agreements: { agreement: string }[] };
+            const authored = JSON.parse(readFileSync(path.join(PROCESS_DESIGNS_DIR, file), "utf8")) as { agreements: { agreement: string }[] };
             for (const entry of authored.agreements) bound.add(entry.agreement);
         }
         expect(agreementFiles.length).toBeGreaterThan(0);
@@ -80,7 +80,7 @@ describe("reference assemblies — the onboarding set", () => {
             it("composes only clauses that exist, each order exactly the clauses its authored agreement names", () => {
                 const hydratedAssembly = hydrated();
                 const assembly = hydratedAssembly.assembly;
-                const written = JSON.parse(readFileSync(path.join(ASSEMBLIES_DIR, file), "utf8")) as { agreements: { agreement: string }[] };
+                const written = JSON.parse(readFileSync(path.join(PROCESS_DESIGNS_DIR, file), "utf8")) as { agreements: { agreement: string }[] };
                 assembly.agreements.forEach((entry, i) => {
                     const order = { id: entry.id, clauses: agreementClauses(hydratedAssembly, entry) };
                     for (const clauseKey of Object.keys(order.clauses)) {
@@ -108,7 +108,7 @@ describe("reference assemblies — the onboarding set", () => {
                         // The affixed bytes ship beside the set so the pin —
                         // and therefore the composition — reproduces on any
                         // network.
-                        expect(existsSync(DOCUMENTS_DIR), "assemblies/documents/ ships the affixed bytes").toBe(true);
+                        expect(existsSync(DOCUMENTS_DIR), "process-designs/documents/ ships the affixed bytes").toBe(true);
                         const match = readdirSync(DOCUMENTS_DIR).some((f) =>
                             keccak256(new Uint8Array(readFileSync(path.join(DOCUMENTS_DIR, f)))) === doc.documentHash,
                         );

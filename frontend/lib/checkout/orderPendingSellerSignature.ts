@@ -26,7 +26,7 @@ import { create } from "zustand";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { hexEqual } from "@/lib/shared/evm";
 import { isE2EMockSession } from "@/lib/shared/e2e";
-import { useRuntimeServices } from "@/lib/shared/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import {
     deserializeCommitmentPayload,
     type CommitmentPayload,
@@ -37,11 +37,11 @@ import { CONTRACTS } from "@/lib/core/contracts";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { commitmentOrderHashes } from "@/lib/core/signedCommitment";
-import { publishAgreement } from "@/lib/core/agreementFetch";
+import { publishAgreement } from "@/lib/data/agreementPublish";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
-import type { RuntimeServices } from "@/lib/shared/runtimeServices";
+import type { RuntimeServices } from "@/lib/data/runtimeServices";
 import type { WalletMessageSigner } from "@/lib/data/handoff/handoffMessagingService";
 import { MAX_COMMITMENT_PAYLOAD_BYTES } from "@figaro-protocol/sdk/agent";
 import type { Hex } from "viem";

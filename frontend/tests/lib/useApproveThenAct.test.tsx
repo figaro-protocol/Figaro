@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
-import useTokenApproval from "@/hooks/useTokenApproval";
+import useTokenApproval from "@/lib/core/useTokenApproval";
 
 // The wagmi surface `useTokenApproval` reads, driven per test: the allowance
 // read, the approve mutation, and the approve's receipt query.

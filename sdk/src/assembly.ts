@@ -380,7 +380,7 @@ export interface AuthoredSpecSet {
 /**
  * Resolve the clause NAMES in an authored source document to clause KEYS.
  *
- * A human authors `agreements/*.json` agreements, `assemblies/*.json`
+ * A human authors `agreements/*.json` agreements, `process-designs/*.json`
  * assemblies and `members/*.json` documents by clause name; a published
  * document carries keys. Each name is
  * matched against the loaded specs' own `clauseId` — written `name@version`,

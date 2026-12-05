@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/members/catalog",
     useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({

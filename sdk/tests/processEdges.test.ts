@@ -124,7 +124,7 @@ function referenceDesign(file: string): HydratedProcessDesign {
     }
     const byName: Record<string, RegisteredAgreement> = {};
     for (const [name, { document }] of Object.entries(composeAuthoredAgreements(written, specs))) byName[name] = document;
-    const authored = JSON.parse(readFileSync(path.join(ROOT, "assemblies", file), "utf8"));
+    const authored = JSON.parse(readFileSync(path.join(ROOT, "process-designs", file), "utf8"));
     return composeAuthoredProcessDesign(authored, byName, specs);
 }
 
@@ -164,10 +164,10 @@ describe("processEdges — the reference process design's realized agreements", 
         expect(orders.length).toBeGreaterThan(2);
         const byOrder = new Map(orders.map((o) => [o.orderHash, o.agreement]));
         const got = processEdges(projectProcessGraph(committedEvents(orders)), (order) => byOrder.get(order.orderHash)).get(orders[0].processId)!;
-        // The edges the written design declares (assemblies/tradelens.json:
+        // The edges the written design declares (process-designs/tradelens.json:
         // each agreement's `follows`, by agreement id), carried to the order
         // each agreement became — never the realized agreements' own leaves.
-        const authored = JSON.parse(readFileSync(path.join(ROOT, "assemblies", "tradelens.json"), "utf8")) as {
+        const authored = JSON.parse(readFileSync(path.join(ROOT, "process-designs", "tradelens.json"), "utf8")) as {
             agreements: { id: string; follows?: string[] }[];
         };
         const orderOf = new Map(orders.map((o) => [o.nodeId, o.orderHash]));

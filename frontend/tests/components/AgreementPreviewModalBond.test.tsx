@@ -13,7 +13,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock())
 vi.mock("@/components/ui/ModalChrome", () => ({
     ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
 

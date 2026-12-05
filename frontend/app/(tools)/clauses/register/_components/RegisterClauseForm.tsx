@@ -23,7 +23,7 @@ import { WalletGate } from "@/components/runtime/WalletGate";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
-import { useMounted } from "@/hooks/useMounted";
+import { useMounted } from "@/lib/shared/useMounted";
 import { noteRegistryWrite } from "@/lib/registries/registryWrites";
 import {
     useRegisterClause,

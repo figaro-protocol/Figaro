@@ -6,8 +6,8 @@ import {
     useCommitmentPayloadInbox,
     awaitsMyCounterSign,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { RuntimeServicesProvider } from "@/lib/shared/runtimeServicesContext";
-import type { RuntimeServices } from "@/lib/shared/runtimeServices";
+import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
+import type { RuntimeServices } from "@/lib/data/runtimeServices";
 
 const SELLER = "0x1111111111111111111111111111111111111111";
 const BUYER = "0x2222222222222222222222222222222222222222";
@@ -44,7 +44,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
 // The payload fetch: return the serialized payload JSON so the REAL
 // deserializeCommitmentPayload runs (never mock the parse itself).
 // Agreement pinning is a side effect of witnessing — a no-op for this test.
-vi.mock("@/lib/core/agreementFetch", () => ({
+vi.mock("@/lib/data/agreementPublish", () => ({
     publishAgreement: vi.fn().mockResolvedValue(undefined),
 }));
 

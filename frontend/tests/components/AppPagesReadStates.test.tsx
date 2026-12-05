@@ -57,7 +57,7 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     usePathname: () => "/",
 }));
-vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
@@ -83,8 +83,8 @@ vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => 
 vi.mock("@/lib/rewards/useRpgfRewards", () => ({
     useRpgfRewards: () => ({ available: true, account: WALLET, read: m.rewardsRead, claim: async () => undefined, refresh: () => undefined }),
 }));
-vi.mock("@/hooks/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
-vi.mock("@/hooks/useTokenBalance", () => ({ default: () => ({ read: m.balanceRead, refetch: () => undefined }) }));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
+vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: m.balanceRead, refetch: () => undefined }) }));
 
 // /audit and /audit/view
 vi.mock("@/hooks/useProcessOrders", () => ({

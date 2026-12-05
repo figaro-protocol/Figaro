@@ -60,7 +60,7 @@ on:
             - "frontend/**"
             - "clauses/**"
             - "agreements/**"
-            - "assemblies/**"
+            - "process-designs/**"
             # The deploy, and what must hold after it (it runs the check).
             - "scripts/deploy-local.sh"
             - "scripts/check-deployment.mjs"
@@ -130,7 +130,7 @@ jobs:
                                       ;;
                                   # The rest of the stack the push trigger
                                   # watches: the spine.
-                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|assemblies/*|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/gamma-point.mjs|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
+                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/gamma-point.mjs|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
                                       scope=spine
                                       ;;
                               esac

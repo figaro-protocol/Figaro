@@ -7,7 +7,7 @@
 //
 // The expectations file names them under "registrations":
 //   "agreements":    { "<file in agreements/, no .json>": "<wallet>" }
-//   "assemblies":    { "<file in assemblies/, no .json>": "<wallet>" }
+//   "assemblies":    { "<file in process-designs/, no .json>": "<wallet>" }
 //   "assemblyToken": the token the seeding filled into the assemblies'
 //                    denomination pin (ASSEMBLY_TOKEN_ADDRESS); the
 //                    assembly's key depends on it. A written assembly that
@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { agreementHashOf, processDesignHashOf } from "../sdk/dist/index.js";
 import {
-    ASSEMBLIES_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedAssembly,
+    PROCESS_DESIGNS_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedAssembly,
 } from "../frontend/scripts/populate-clauses.mjs";
 
 /** The keys the plan names: `{ agreements: [{ name, key, wallet }], assemblies: [{ name, key, wallet, token }], errors: [...] }`.
@@ -39,13 +39,13 @@ export function plannedRegistrations(plan, record = {}) {
     }
     const assemblies = [];
     for (const [name, wallet] of Object.entries(plan.assemblies ?? {})) {
-        const file = path.join(ASSEMBLIES_DIR, `${name}.json`);
-        if (!fs.existsSync(file)) { errors.push(`assemblies/${name}.json does not exist`); continue; }
+        const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
+        if (!fs.existsSync(file)) { errors.push(`process-designs/${name}.json does not exist`); continue; }
         let deployed;
         try {
             deployed = readDeployedAssembly(file, { record, deploymentToken: plan.assemblyToken ?? undefined }, authored, agreementsByName);
         } catch (e) {
-            errors.push(`assemblies/${name}: not decided — ${/^not decided/.test(e.message) ? "registrations.assemblyToken is not named, and the key depends on it" : e.message}`);
+            errors.push(`process-designs/${name}: not decided — ${/^not decided/.test(e.message) ? "registrations.assemblyToken is not named, and the key depends on it" : e.message}`);
             continue;
         }
         assemblies.push({ name, key: processDesignHashOf(deployed.assembly), wallet, token: deployed.token });
