@@ -6,8 +6,7 @@ name: Estate Snapshot
 # downloads trend for @figaro-protocol/sdk rides along (public API, no auth).
 #
 # The snapshot is a workflow ARTIFACT (JSON, 90-day retention) — observability
-# data is NEVER committed into the public repo; the local snapshot dir
-# (work/estate-activity/) is deliberately gitignored for the same posture.
+# data is NEVER committed into the public repo.
 # Artifacts are visible only to people who can already see the repo's Actions.
 #
 # TOKEN — the maintainer's decision, not this file's: the traffic endpoints
