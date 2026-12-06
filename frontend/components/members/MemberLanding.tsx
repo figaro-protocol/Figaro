@@ -245,7 +245,7 @@ function ManageList({
         { label: "Buy through", description: "Process designs you buy through; the data you sell from those trades.", href: "/members/edit/buyer" },
         { label: "Catalog", description: "Items.", href: "/members/edit/catalog" },
         { label: "Agents", description: "Service endpoints.", href: "/members/edit/agents" },
-        { label: "Endpoints", description: "Your own IPFS node, RPC, verifier relay — this browser only.", href: "/members/edit/endpoints" },
+        { label: "Endpoints", description: "Your own IPFS node or pinning service, RPC, gateway, analyst — this browser only.", href: "/endpoints" },
     ];
     return (
         <ul className="border-t border-default text-sm">

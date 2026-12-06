@@ -26,7 +26,9 @@ import {
  * is where this browser pins, and with neither set it publishes nothing.
  *
  * Used by the onboarding wizard step (`/members/endpoints`, save & continue)
- * and the manage-tier edit page (`/members/edit/endpoints`, save in place).
+ * and by `/endpoints` (save in place), the route any visitor reaches with no
+ * wallet and no registration, linked from the footer of every page that loads
+ * a wallet.
  */
 const FIELDS: HintedFieldDef<
     "ipfsApiUrl" | "pinServiceUrl" | "ipfsGatewayUrl" | "rpcUrl" | "analystUrl"

@@ -999,7 +999,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             //    endpoints form — the honest path; never a storage preseed.
             //    Then the prompt box exists, names its analyst, and states
             //    the host's no-model posture in the host's own words. ──
-            await page.goto('/members/edit/endpoints');
+            await page.goto('/endpoints');
             await page.getByTestId('endpoints-analystUrl').fill(ANALYST_URL);
             await page.getByTestId('endpoints-analystToken').fill(bearerToken);
             await page.getByTestId('endpoints-save').click();

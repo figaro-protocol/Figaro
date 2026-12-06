@@ -5,7 +5,7 @@ import { useMounted } from "@/lib/shared/useMounted";
 import { NO_PUBLISH_TARGET_LINE, activePublishTarget } from "@/lib/shared/ipfsService";
 
 /** Where this browser's IPFS node and pinning service are set. */
-const ENDPOINTS_SETTING_HREF = "/members/edit/endpoints";
+const ENDPOINTS_SETTING_HREF = "/endpoints";
 
 /**
  * The one line a publishing page shows when this browser has no IPFS node and

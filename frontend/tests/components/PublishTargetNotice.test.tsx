@@ -22,7 +22,7 @@ describe("PublishTargetNotice", () => {
         render(<PublishTargetNotice />);
         const notice = screen.getByTestId("publish-target-notice");
         expect(notice.textContent).toBe(`${NO_PUBLISH_TARGET_LINE} Set one.`);
-        expect(screen.getByRole("link", { name: "Set one" }).getAttribute("href")).toBe("/members/edit/endpoints");
+        expect(screen.getByRole("link", { name: "Set one" }).getAttribute("href")).toBe("/endpoints");
     });
 
     it("with the user's own node set, renders nothing", () => {

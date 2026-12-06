@@ -249,7 +249,7 @@ measurement at one block's gas price, repeated before each broadcast.
   model. (The same on every chain, testnet included: no build carries a pinning
   account. A browser publishes through the wallet's own IPFS node, or a pinning
   service the user chose with its own token, both set in this browser at
-  `/members/edit/endpoints` (`readUserEndpoints`, `activePublishTarget` in
+  `/endpoints` (`readUserEndpoints`, `activePublishTarget` in
   `frontend/lib/shared/ipfsService.ts`); with neither set, a publishing page
   says so in one line, offers the setting, and pins nothing.)
 - **Retrieval-availability floor: 6 years, user-extensible.** An agreement must stay

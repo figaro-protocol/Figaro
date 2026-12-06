@@ -40,7 +40,7 @@ export default function BuildLayout({ children }: { children: React.ReactNode })
             <div className="min-h-screen flex flex-col">
                 <ToolsHeader />
                 <main id="main-content" className="flex-1 min-h-0 flex flex-col">{children}</main>
-                <Footer />
+                <Footer ownEndpoints />
             </div>
         </Providers>
     );
