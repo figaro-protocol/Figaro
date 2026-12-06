@@ -45,4 +45,24 @@ describe("useProcessAgreements — a failed read is read again", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
         expect(fetchAgreement).toHaveBeenCalledTimes(1);
     });
+
+    it("reads again for a consumer still mounted when the one whose read failed has gone", async () => {
+        // The first consumer's read is in flight when a second consumer mounts,
+        // so the second asks for nothing; the first then unmounts, and its read
+        // fails. The second must still see the agreement once it lands.
+        let answer!: (value: unknown) => void;
+        fetchAgreement
+            .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+            .mockResolvedValueOnce(present(AGREEMENT));
+        const first = renderHook(() => useProcessAgreements([CHECKOUT]));
+        await act(async () => { await Promise.resolve(); });
+        const second = renderHook(() => useProcessAgreements([CHECKOUT]));
+        await act(async () => { await Promise.resolve(); });
+        expect(fetchAgreement).toHaveBeenCalledTimes(1);
+        first.unmount();
+        await act(async () => { answer(ABSENT); await Promise.resolve(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+        expect(fetchAgreement).toHaveBeenCalledTimes(2);
+        expect(second.result.current.get(CHECKOUT)).toEqual(AGREEMENT);
+    });
 });

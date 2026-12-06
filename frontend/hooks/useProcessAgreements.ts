@@ -38,15 +38,57 @@ type CacheStore = {
     inflight: Set<string>;
     failed: Set<string>;
     subscribers: Set<() => void>;
+    /** For each hash, how many mounted consumers ask for it. A failed read is
+     *  read again while the count is above zero, whichever consumer asked. */
+    wanted: Map<string, number>;
+    /** The pending re-read of each failed hash. */
+    retries: Map<string, ReturnType<typeof setTimeout>>;
 };
 function newStore(): CacheStore {
-    return { cache: new Map(), inflight: new Set(), failed: new Set(), subscribers: new Set() };
+    return {
+        cache: new Map(), inflight: new Set(), failed: new Set(), subscribers: new Set(),
+        wanted: new Map(), retries: new Map(),
+    };
 }
 function getStore(): CacheStore {
     if (typeof window === "undefined") return newStore();
     const w = window as unknown as { __FIGARO_AGREEMENT_STORE__?: CacheStore };
     if (!w.__FIGARO_AGREEMENT_STORE__) w.__FIGARO_AGREEMENT_STORE__ = newStore();
     return w.__FIGARO_AGREEMENT_STORE__;
+}
+
+/** Tell every consumer the store changed. */
+function notify(store: CacheStore): void {
+    for (const sub of store.subscribers) sub();
+}
+
+/** Read `hash` into the store. A failed read is not final: the pin may not
+ *  have reached the node yet, or the URI pointer is written a moment after the
+ *  page asked. It is read again on the content-retry schedule while any
+ *  mounted consumer still asks for the hash, as the clause-spec loader does,
+ *  so a surface that waits on the agreement mounts once it lands without a
+ *  reload. The re-read belongs to the store, never to the consumer whose read
+ *  failed: a consumer that mounts while a read is in flight asks for nothing,
+ *  so if the re-read died with the first consumer, the second would wait on a
+ *  failed hash for the life of the page. */
+function readAgreement(store: CacheStore, hash: string, attempt: number): void {
+    store.inflight.add(hash);
+    store.failed.delete(hash);
+    notify(store);
+    void fetchAgreement(hash).then((result) => {
+        store.inflight.delete(hash);
+        if (result.status === "present") store.cache.set(hash, result.value);
+        else store.failed.add(hash);
+        notify(store);
+        if (result.status === "present" || !(store.wanted.get(hash) ?? 0)) return;
+        const pending = new Set<ReturnType<typeof setTimeout>>();
+        scheduleContentRetry(pending, attempt, () => {
+            store.retries.delete(hash);
+            if (!(store.wanted.get(hash) ?? 0) || store.cache.has(hash) || store.inflight.has(hash)) return;
+            readAgreement(store, hash, attempt + 1);
+        });
+        for (const timer of pending) store.retries.set(hash, timer);
+    });
 }
 
 /** A checkoutHash that names an agreement: neither empty nor zero. */
@@ -84,48 +126,35 @@ function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; v
         setAskedKey(stableKey);
         if (!stableKey) return;
         const hashes = stableKey.split(",");
-        const missing = hashes.filter((h) => !store.cache.has(h) && !store.inflight.has(h));
-        if (missing.length === 0) return;
-
-        // A hash fetched again is in flight, not failed; every consumer is
-        // told, so none reads it as failed while its retry runs.
-        for (const h of missing) {
-            store.inflight.add(h);
-            store.failed.delete(h);
-        }
-        for (const sub of store.subscribers) sub();
+        for (const h of hashes) store.wanted.set(h, (store.wanted.get(h) ?? 0) + 1);
 
         // Each answer lands on its own, so one slow fetch holds back no other.
         // The store is shared by every consumer, so an answer lands in it
         // whether or not the component that asked is still mounted: a hash
-        // left in flight would read as pending to every other consumer.
-        // A failed read is not final: the pin may not have reached the node
-        // yet, or the URI pointer is written a moment after this page asked.
-        // It is read again on the content-retry schedule while this consumer
-        // stays mounted, as the clause-spec loader does, so a surface that
-        // waits on the agreement mounts once it lands without a reload.
-        let canceled = false;
-        const timers = new Set<ReturnType<typeof setTimeout>>();
-        const read = (hash: string, attempt: number) => {
-            void fetchAgreement(hash).then((result) => {
-                store.inflight.delete(hash);
-                if (result.status === "present") store.cache.set(hash, result.value);
-                else store.failed.add(hash);
-                for (const sub of store.subscribers) sub();
-                if (result.status === "present" || canceled) return;
-                scheduleContentRetry(timers, attempt, () => {
-                    if (store.cache.has(hash) || store.inflight.has(hash)) return;
-                    store.inflight.add(hash);
-                    store.failed.delete(hash);
-                    for (const sub of store.subscribers) sub();
-                    read(hash, attempt + 1);
-                });
-            });
-        };
-        for (const hash of missing) read(hash, 0);
+        // left in flight would read as pending to every other consumer. A
+        // hash with a re-read scheduled is read now, since a consumer that
+        // mounts wants it at once.
+        for (const h of hashes) {
+            if (store.cache.has(h) || store.inflight.has(h)) continue;
+            const retry = store.retries.get(h);
+            if (retry !== undefined) {
+                clearTimeout(retry);
+                store.retries.delete(h);
+            }
+            readAgreement(store, h, 0);
+        }
         return () => {
-            canceled = true;
-            for (const t of timers) clearTimeout(t);
+            for (const h of hashes) {
+                const left = (store.wanted.get(h) ?? 0) - 1;
+                if (left > 0) {
+                    store.wanted.set(h, left);
+                    continue;
+                }
+                store.wanted.delete(h);
+                const retry = store.retries.get(h);
+                if (retry !== undefined) clearTimeout(retry);
+                store.retries.delete(h);
+            }
         };
     }, [stableKey, store]);
 

@@ -58,7 +58,7 @@ describe("useProcessAgreementReads", () => {
     it("a hash that failed before reads pending, never absent, while its retry is in flight, then present", async () => {
         // The shared store holds the hash as failed, from an earlier consumer's fetch.
         (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(),
+            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
         };
         const retry = deferred();
         m.fetch.mockImplementation(() => retry.promise);
@@ -100,7 +100,7 @@ describe("useProcessAgreementReads", () => {
     it("a changed list of hashes: the hash it adds is fetched once and reads pending until its answer, never absent from an earlier failure; the hash it keeps is not fetched again", async () => {
         // The shared store holds FAILS as failed, from an earlier consumer's fetch.
         (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(),
+            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
         };
         const retry = deferred();
         m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? present(AGREEMENT) : retry.promise));
