@@ -243,8 +243,8 @@ export async function runPrompt(question, tools, config, { maxTurns = 8, fetchIm
  *  from SPENDING (a text/plain POST needs no preflight). */
 function corsHeaders(req, corsOrigins) {
     const origin = req.headers.origin;
-    if (typeof origin !== "string" || !corsOrigins.includes(origin)) return { vary: "origin" };
-    return { "access-control-allow-origin": origin, vary: "origin" };
+    if (typeof origin !== "string" || !corsOrigins.includes(origin)) return { vary: "Origin" };
+    return { "access-control-allow-origin": origin, vary: "Origin" };
 }
 
 function sendWith(cors) {
