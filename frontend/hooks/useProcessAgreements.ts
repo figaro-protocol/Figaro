@@ -19,7 +19,7 @@
  * never hold different views of the same agreements.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
@@ -43,22 +43,28 @@ type CacheStore = {
     wanted: Map<string, number>;
     /** The pending re-read of each failed hash. */
     retries: Map<string, ReturnType<typeof setTimeout>>;
+    /** Bumped on every change, so a consumer compares the store it rendered
+     *  against the store it subscribes to (`useSyncExternalStore`). */
+    revision: number;
 };
 function newStore(): CacheStore {
     return {
         cache: new Map(), inflight: new Set(), failed: new Set(), subscribers: new Set(),
-        wanted: new Map(), retries: new Map(),
+        wanted: new Map(), retries: new Map(), revision: 0,
     };
 }
 function getStore(): CacheStore {
     if (typeof window === "undefined") return newStore();
     const w = window as unknown as { __FIGARO_AGREEMENT_STORE__?: CacheStore };
     if (!w.__FIGARO_AGREEMENT_STORE__) w.__FIGARO_AGREEMENT_STORE__ = newStore();
+    // A store kept across a dev-mode reload from before `revision` existed.
+    w.__FIGARO_AGREEMENT_STORE__.revision ??= 0;
     return w.__FIGARO_AGREEMENT_STORE__;
 }
 
 /** Tell every consumer the store changed. */
 function notify(store: CacheStore): void {
+    store.revision += 1;
     for (const sub of store.subscribers) sub();
 }
 
@@ -101,19 +107,22 @@ function namesAnAgreement(hash: string): boolean {
  *  whether this consumer has asked for its current hashes yet: until it has,
  *  a hash that failed before is about to be fetched again. */
 function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; version: number; asked: boolean } {
-    const [version, setVersion] = useState(0);
     const [askedKey, setAskedKey] = useState<string | null>(null);
     const store = getStore();
 
     // Subscribe to cache mutations — any consumer's hydration completing
-    // triggers a re-render here too.
-    useEffect(() => {
-        const sub = () => setVersion((v) => v + 1);
-        store.subscribers.add(sub);
+    // triggers a re-render here too. The store's revision is the snapshot:
+    // a read that lands after this consumer rendered and before it subscribed
+    // notifies no one here, and React re-renders on the revision it then
+    // finds moved; with a subscription made in a plain effect that landing
+    // was lost for the life of the page.
+    const subscribe = useCallback((onChange: () => void) => {
+        store.subscribers.add(onChange);
         return () => {
-            store.subscribers.delete(sub);
+            store.subscribers.delete(onChange);
         };
     }, [store]);
+    const version = useSyncExternalStore(subscribe, () => store.revision, () => 0);
 
     // Stabilize the hydration dep: drive the effect by the set of distinct
     // named hashes, not by the parent's array identity.
