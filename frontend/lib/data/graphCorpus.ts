@@ -46,12 +46,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Hex, PublicClient } from "viem";
 import {
-    agreementClauses,
     USAGE_COUNTER_ABI,
-    readUtilityTokenPin,
     type Address,
     type OrderCommittedEvent,
-    type SpecSource,
 } from "@figaro-protocol/sdk";
 import {
     attributeProcessDesigns,
@@ -87,6 +84,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
+import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
 import { ABSENT, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { DesignedEdges } from "@/lib/data/explorer";
@@ -159,20 +157,6 @@ interface CorpusAssembly {
     clauseSets: readonly {
         clauses: Record<string, Record<string, unknown>>;
     }[];
-}
-
-/** The designer's utility-token pins across the loaded assemblies, each
- *  distinct address once — a designer's registered fact, never a bundled
- *  token list. Every clause is read from the spec its key names. */
-export function readAssemblyUtilityTokenPins(assemblies: readonly CorpusAssembly[], specs: SpecSource): Address[] {
-    const pins: Address[] = [];
-    for (const assembly of assemblies) {
-        for (const { clauses } of assembly.clauseSets) {
-            const pin = readUtilityTokenPin(clauses, specs);
-            if (pin && !pins.includes(pin)) pins.push(pin);
-        }
-    }
-    return pins;
 }
 
 /** How many commit receipts one pass reads at a time. */
@@ -476,17 +460,7 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
                     agreementHashes: hydrated.assembly.agreements.map((entry) => entry.agreementHash),
                     name: a.name,
                     entries: hydrated.assembly.agreements.map((entry) => ({ id: entry.id, follows: [...(entry.follows ?? [])] })),
-                    clauseSets: [
-                        // Assembly-scoped clauses compose ONCE for the whole
-                        // design — a denomination pin lives here, not in an
-                        // agreement — so both sets are read.
-                        ...(hydrated.assembly.assemblyClauses
-                            ? [{ clauses: hydrated.assembly.assemblyClauses }]
-                            : []),
-                        ...hydrated.assembly.agreements.map((entry) => ({
-                            clauses: agreementClauses(hydrated, entry),
-                        })),
-                    ],
+                    clauseSets: designClauseSets(hydrated),
                 })),
         [choices],
     );
