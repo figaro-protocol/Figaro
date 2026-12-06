@@ -330,6 +330,19 @@ and `resolveProcess`; `FigaroBatchVerifierTest` the no-return and blocklist
 shapes on `settleBatch`, where a blocked payee reverts the whole batch and
 the state root does not move.
 
+**Why payments are pushed in the one closing and never pulled.** A design in
+which the closing credits each party in a ledger and each party withdraws later
+would let a blocked payee leave the others paid. It would also add a third
+operation, the withdrawal, and a balance the Core holds for a party after its
+process has closed. The Core has two operations and holds no withdrawable
+balance (§ 3; `docs/THEORY.md`), and each absent operation is a surface the
+equilibrium does not need. Paying a share pro rata when a token shrinks
+balances would break the exact refund the equilibrium rests on. So the closing
+pays every party in one transaction or reverts whole, and the token's issuer
+stays a term the parties accepted. A party's guard is to read what the token's
+contract can do, a blocklist, a pause, an upgrade or a fee-on-transfer, before
+it signs.
+
 ---
 
 ## 10. Single currency per process — multi-token is a composition concern
@@ -2383,8 +2396,54 @@ period is among it.
 `test_aClaimOfAnEarlierPeriodAfterALaterOneChangesNothing`,
 `test_Gas_finalizingAll256Periods`;
 `check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse`
-(`test/rewards/HalmosRpgfMinter.t.sol`); `certora/RpgfMinter.spec` (rewritten,
-not run).
+(`test/rewards/HalmosRpgfMinter.t.sol`); `certora/RpgfMinter.spec`, whose
+result stands in `docs/VERIFICATION_MAP.md` § 14.
+
+---
+
+## 49. The Core keeps four storage words for each process and one for each order, none packed or folded
+
+**Pattern**: `FigaroCore` stores a `ProcessState` of four fields for each
+process (`rootBuyer`, `token`, `runningTotal`, `activeOrderCount`) and one
+`orderStatus` byte for each order, in a mapping of its own. Two addresses take
+40 bytes, so they cannot share one 32-byte word, and the two counters are full
+`uint256`s. A first commit writes four fresh words for its process and one for
+its order; each later commit writes one fresh word for its order.
+
+**Why it looks wrong**: a gas review proposes four savings.
+
+1. Pack `runningTotal` and `activeOrderCount` into one word.
+2. Replace `orderStatus` with one hash of a process's orders.
+3. Skip the status write in `resolveProcess`, since the process closes whole.
+4. Move the commitment's copy in `OrderCommitted` to content storage.
+
+**Why it is correct**: each saving takes away something a reader or a check
+relies on.
+
+1. Packing saves one fresh word per process. It also bounds the token amounts
+   a process may hold, which the Core states nowhere else. It changes the
+   `processes` getter, which every reader decodes, `AttestationCoordinator` and
+   `UsageCounter` among them.
+2. `AttestationCoordinator` and `UsageCounter` each learn an order's state in
+   one read of `orderStatus(orderHash)`. A hash of the process's orders would
+   make each of them hold, and send, the whole list to check one order.
+3. The status write is what refuses a list that names one order twice. The
+   length check holds the list to the count of open orders, so without the
+   write a list that repeats one order and leaves out another would pay the
+   repeated order twice. With it, the second listing reads status 2 and the
+   whole call reverts (`OrderNotCommitted`).
+4. A buyer closes by handing the Core every commitment of its process, and it
+   rebuilds them from `OrderCommitted` when it has lost them. With the copy in
+   content storage, a buyer whose commitments nobody pinned could never close,
+   and every bond of the process would stay locked. The batch path must also
+   emit the same event, so the two paths' events stay equal.
+
+**Tests**: `test/core/kernel/FigaroCoreTest.t.sol` —
+`test_resolve_listRepeatingAnOrder_twoOrders_reverts`,
+`test_resolve_listRepeatingAnOrder_threeOrders_reverts`;
+`test/ResolutionWindowReadersTest.t.sol` —
+`test_eachReaderInsideAResolutionsTransfers_readsWhatTheEntrySays`;
+`test/core/verifier/CoreBatchEquivalenceTest.t.sol` (`CoreBatchEquivalenceTest`).
 
 ---
 
@@ -2440,3 +2499,4 @@ not run).
 | 46 | Seasoning: a seller and a process design count only once their stakes have stood 90 days | reward-path/registry | A real, staked seller is refused for months, and a time rule beside a registry reads as the clock the Core refuses | A stake read only at the count can be placed just before it; seasoning makes a fabricator commit its wallets and its process design publicly first; a refused count is deferred, never lost; the registries state the times and hold no rule, and no bond is involved |
 | 47 | Attribution by the first order's provenance leaf, once, with no membership proof | reward-path | Reading one order's leaf looks arbitrary, and no membership proof looks like accepting any process design | The first order fixes one process design that its buyer and seller signed, whoever calls; every tree is public, so a membership proof checks nothing; only the first order needs the parties' witness, and its attribution stands when its count is refused |
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
+| 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the getter every reader decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
