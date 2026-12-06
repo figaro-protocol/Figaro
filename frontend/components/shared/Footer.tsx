@@ -9,8 +9,13 @@ import { currentSection, sectionFaqRoute } from "@/lib/shared/sections";
  * the site-map columns died with the per-page "More on…" closers — the nav
  * tree (`NavTreeRow`, fed by `MARKETING_MAP`) is the ONE wayfinding surface
  * on desktop, the drawer on mobile. Do not regrow link columns here.
+ *
+ * The pages that load a wallet, the `(app)` and `(tools)` layouts, pass
+ * `ownEndpoints`: their footer also links `/endpoints`, where any visitor sets
+ * the chain endpoint this browser reads through. A marketing page loads no
+ * wallet and carries no such link.
  */
-export function Footer() {
+export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}) {
     // The FAQ link is the section's own FAQ (the users', the builders', or the core's).
     const faqHref = sectionFaqRoute(currentSection(usePathname() ?? "/"));
     return (
@@ -51,6 +56,15 @@ export function Footer() {
                     >
                         FAQ
                     </Link>
+                    {ownEndpoints && (
+                        <Link
+                            href="/endpoints"
+                            data-testid="footer-own-endpoints"
+                            className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        >
+                            Your own endpoints
+                        </Link>
+                    )}
                 </div>
                 <div className="space-y-1 sm:text-right">
                     <p>Figaro is a registered trademark. &copy; {new Date().getFullYear()} Figaro Protocol. All rights reserved.</p>

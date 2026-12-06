@@ -227,7 +227,7 @@ describe("AnalystPrompt — the box exists only where a reader does", () => {
         const notice = await screen.findByTestId("analyst-needs-token");
         expect(notice.textContent).toMatch(/This endpoint asks for its token/);
         expect(notice.textContent).toMatch(/No token is stored for it/);
-        expect(notice.querySelector("a")?.getAttribute("href")).toBe("/members/edit/endpoints");
+        expect(notice.querySelector("a")?.getAttribute("href")).toBe("/endpoints");
         expect(screen.queryByTestId("analyst-error")).toBeNull();
     });
 

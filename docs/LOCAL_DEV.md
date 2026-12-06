@@ -244,7 +244,7 @@ NEXT_PUBLIC_DEPLOYMENT_BLOCK=
 # service of its own (`activePublishTarget`); the devnet names its local Kubo
 # (scripts/deploy-local.sh). A public build names none: each publishing wallet
 # pins through its own node or a pinning service it chose, set in the browser
-# at /members/edit/endpoints. Unset or empty, a browser with neither publishes nothing.
+# at /endpoints. Unset or empty, a browser with neither publishes nothing.
 # `next build` refuses it for a public chain (NEXT_PUBLIC_CHAIN set to a chain whose
 # RPC is not the loopback) unless FIGARO_ALLOW_TEST_HELPERS=1, the e2e harness's opt-in
 # (`assertNoIpfsNodeInPublicChainBuild` in frontend/next.config.mjs).

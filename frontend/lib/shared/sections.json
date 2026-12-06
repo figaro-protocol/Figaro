@@ -31,6 +31,14 @@
             ]
         ],
         [
+            "/endpoints",
+            [
+                "participate",
+                "build",
+                "research"
+            ]
+        ],
+        [
             "/agents",
             [
                 "participate",
