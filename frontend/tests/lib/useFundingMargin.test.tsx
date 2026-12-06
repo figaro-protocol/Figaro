@@ -16,8 +16,10 @@ const h = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => h.client }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: h.balance, refetch: () => {} }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("@/lib/composability/useSwapComposition", () => ({
+    useSwapComposition: () => ({ status: "present", value: { coordinator: "0xc0", permit2: "0xa2", router: "0xd0" } }),
+}));
 vi.mock("@/lib/composability/swapFunding", () => ({
-    resolveSwapFundingContracts: () => ({ coordinator: "0xc0", permit2: "0xa2", router: "0xd0" }),
     quoteFundingInput: async (...args: unknown[]) => {
         h.quotes.push(args);
         return { venue: "uniswap-v3", slippageBps: 100, quotedInput: 1_000n };

@@ -48,6 +48,8 @@ export {
     SWAP_WITNESS_PERMIT_TYPES,
     SWAP_WITNESS_ROLE,
     buildSwapWitnessTypedData,
+    readSwapCoordinatorContracts,
+    type SwapCoordinatorContracts,
     type SwapFundingLeg,
     type SwapWitnessTypedDataArgs,
 } from "./swapFunding.js";

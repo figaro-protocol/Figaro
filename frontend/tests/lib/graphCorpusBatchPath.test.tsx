@@ -50,7 +50,6 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS 
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 vi.mock("@/lib/composability/contracts", () => ({
-    getSwapRouter: () => null,
     getWitnessSwapAndCommitCoordinator: () => null,
 }));
 

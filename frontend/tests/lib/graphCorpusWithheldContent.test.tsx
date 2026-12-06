@@ -37,7 +37,6 @@ vi.mock("@/lib/core/eventCache", () => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/composability/contracts", () => ({
-    getSwapRouter: () => null,
     getWitnessSwapAndCommitCoordinator: () => null,
 }));
 // The gateway holds every read open until the test releases it, then answers

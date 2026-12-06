@@ -1,7 +1,9 @@
 /**
  * lib/composability/contracts.ts — addresses for the contracts the frontend
- * COMPOSES with: the swap-and-commit coordinator, Permit2, the swap venue and
- * its quoter, and the multisender.
+ * COMPOSES with: the swap-and-commit coordinator, the swap venue's quoter,
+ * and the multisender. Permit2 and the swap router are not here: the
+ * coordinator states both, and `readSwapFundingContracts`
+ * (`lib/composability/swapFunding.ts`) reads them from it.
  *
  * Not core. `lib/composability/` may import from `lib/core/` (e.g. event-cache
  * primitives); `lib/core/` must NEVER import from here.
@@ -20,8 +22,6 @@ const addressOf = (value: string | undefined) => (value || "") as `0x${string}`;
 
 const COMPOSITION_CONTRACTS = {
     witnessSwapAndCommitCoordinator: addressOf(record?.witnessSwapAndCommitCoordinator),
-    permit2: addressOf(record?.permit2),
-    swapRouter: addressOf(record?.swapRouter),
     swapQuoter: addressOf(record?.swapQuoter),
     multisender: addressOf(record?.multisender),
 };
@@ -35,17 +35,6 @@ function resolveAddress(addr: `0x${string}`): `0x${string}` | null {
  *  unavailable, never a bad address handed to a call. */
 export function getWitnessSwapAndCommitCoordinator(): `0x${string}` | null {
     return resolveAddress(COMPOSITION_CONTRACTS.witnessSwapAndCommitCoordinator);
-}
-
-/** The Permit2 deployment the coordinator pulls through — canonical on public
- *  chains, the witness-verifying mock on devnet. */
-export function getPermit2(): `0x${string}` | null {
-    return resolveAddress(COMPOSITION_CONTRACTS.permit2);
-}
-
-/** The coordinator's immutable swap venue (devnet: the mock venue). */
-export function getSwapRouter(): `0x${string}` | null {
-    return resolveAddress(COMPOSITION_CONTRACTS.swapRouter);
 }
 
 /** The venue's quoter (Uniswap QuoterV2) — needed only by the Uniswap v3

@@ -55,7 +55,6 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
     getUsageCounter: () => COUNTER,
 }));
 vi.mock("@/lib/composability/contracts", () => ({
-    getSwapRouter: () => null,
     getWitnessSwapAndCommitCoordinator: () => null,
 }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));

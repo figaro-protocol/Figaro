@@ -25,10 +25,14 @@ const m = vi.hoisted(() => ({
     logs: {} as Record<string, unknown[]>,
     attestations: [] as unknown[],
     view: "market",
-    // The token answers: an empty symbol, and its decimals.
+    // The token answers: an empty symbol, and its decimals. The coordinator
+    // answers with the venue it states.
     CLIENT: {
         chain: { id: 31337 },
-        readContract: async ({ functionName }: { functionName: string }) => (functionName === "symbol" ? "" : 18),
+        readContract: async ({ functionName }: { functionName: string }) =>
+            functionName === "router" ? "0x3333333333333333333333333333333333333333"
+                : functionName === "permit2" ? "0x5555555555555555555555555555555555555555"
+                    : functionName === "symbol" ? "" : 18,
     },
 }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}, {
@@ -51,7 +55,6 @@ vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: asyn
 // No attestation's content is recovered.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/composability/contracts", () => ({
-    getSwapRouter: () => m.VENUE,
     getWitnessSwapAndCommitCoordinator: () => m.COORDINATOR,
 }));
 vi.mock("next/navigation", () => ({

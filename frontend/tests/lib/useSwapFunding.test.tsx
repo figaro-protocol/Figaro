@@ -32,9 +32,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({ writeContract: wagmiState.writeContract, ...wagmiState.write }),
     useWaitForTransactionReceipt: () => wagmiState.receipt,
 }));
-vi.mock("@/lib/composability/swapFunding", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/composability/swapFunding")>()),
-    resolveSwapFundingContracts: () => wagmiState.contracts,
+vi.mock("@/lib/composability/useSwapComposition", () => ({
+    useSwapComposition: () => (wagmiState.contracts ? { status: "present", value: wagmiState.contracts } : { status: "absent" }),
 }));
 
 import { useSwapFunding } from "@/lib/composability/useSwapFunding";

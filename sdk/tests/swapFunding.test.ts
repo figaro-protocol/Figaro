@@ -24,6 +24,7 @@ import {
     DISABLED_SWAP_FUNDING_LEG,
     SWAP_WITNESS_PERMIT_TYPES,
     buildSwapWitnessTypedData,
+    readSwapCoordinatorContracts,
     type SwapFundingLeg,
 } from "../src/swapFunding.js";
 import {
@@ -238,5 +239,36 @@ describe("CommitmentPayload — buyerFunding wire format", () => {
             serializeCommitmentPayload({ ...payload, buyerFunding: DISABLED_SWAP_FUNDING_LEG }),
         );
         expect(revived.buyerFunding!.enabled).toBe(false);
+    });
+});
+
+describe("readSwapCoordinatorContracts — the coordinator states its Permit2 and router", () => {
+    const COORDINATOR = "0x00000000000000000000000000000000000000c0";
+    const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+    const ROUTER = "0x3bfa4769fb09eefc5a80d6e87c3b9c650f7ae48e";
+
+    it("asks the coordinator for each, and returns what it answers", async () => {
+        const asked: { address: string; functionName: string }[] = [];
+        const client = {
+            readContract: async ({ address, functionName }: { address: string; functionName: string }) => {
+                asked.push({ address, functionName });
+                return functionName === "permit2" ? PERMIT2 : ROUTER;
+            },
+        } as unknown as Parameters<typeof readSwapCoordinatorContracts>[0];
+        const read = await readSwapCoordinatorContracts(client, COORDINATOR);
+        expect(read.permit2.toLowerCase()).toBe(PERMIT2);
+        expect(read.router.toLowerCase()).toBe(ROUTER);
+        expect(asked.map((a) => a.functionName).sort()).toEqual(["permit2", "router"]);
+        expect(asked.every((a) => a.address === COORDINATOR)).toBe(true);
+    });
+
+    it("throws when the coordinator does not answer, standing no address in", async () => {
+        const client = {
+            readContract: async ({ functionName }: { functionName: string }) => {
+                if (functionName === "router") throw new Error("execution reverted");
+                return PERMIT2;
+            },
+        } as unknown as Parameters<typeof readSwapCoordinatorContracts>[0];
+        await expect(readSwapCoordinatorContracts(client, COORDINATOR)).rejects.toThrow();
     });
 });

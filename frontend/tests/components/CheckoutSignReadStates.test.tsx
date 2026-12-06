@@ -70,10 +70,10 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 // The swap composition is configured, so the funding candidates are the
 // party's accepted tokens: what the page shows of them comes from the read.
-vi.mock("@/lib/composability/swapFunding", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/composability/swapFunding")>()),
-    resolveSwapFundingContracts: () => ({
-        coordinator: `0x${"c0".repeat(20)}`, permit2: `0x${"22".repeat(20)}`, router: `0x${"77".repeat(20)}`,
+vi.mock("@/lib/composability/useSwapComposition", () => ({
+    useSwapComposition: () => ({
+        status: "present",
+        value: { coordinator: `0x${"c0".repeat(20)}`, permit2: `0x${"22".repeat(20)}`, router: `0x${"77".repeat(20)}` },
     }),
 }));
 vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({

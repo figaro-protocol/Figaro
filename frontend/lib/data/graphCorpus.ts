@@ -78,7 +78,8 @@ import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { fetchWitnessContent } from "@/lib/core/witnessContent";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { getUsageCounter } from "@/lib/rewards/contracts";
-import { getSwapRouter, getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { readSwapFundingContracts } from "@/lib/composability/swapFunding";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
 import { publicClient } from "@/lib/shared/publicClient";
@@ -123,7 +124,8 @@ export interface GraphCorpus {
     substance: { attempted: number; recovered: number; total: number; recovering: boolean };
     /** Lowercased token address → metadata, absent when unreadable. */
     tokenMeta: Map<string, TokenMeta>;
-    /** The composed swap venue this deployment records, or null. */
+    /** The swap venue the deployment's coordinator states (its `router()`),
+     *  or null where no coordinator is recorded or it did not answer. */
     venue: string | null;
     /** processDesignHash (lowercased) → registered assembly name. */
     assemblyNames: Map<string, string>;
@@ -343,8 +345,13 @@ async function corpusProjector(input: {
     const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
-    const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, contentByRef, recovering });
+    const [tokenMeta, venue] = await Promise.all([
+        readTokenMeta(client, valueFlow.nodes.map((n) => n.token)),
+        // The venue is the router the coordinator states; a coordinator that is
+        // not recorded or does not answer names none.
+        readSwapFundingContracts(client).then((c) => c.router as string, () => null),
+    ]);
+    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, venue, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
@@ -358,10 +365,11 @@ function projectCorpus(input: {
     resolution: ResolutionGraph;
     valueFlow: ValueFlowGraph;
     tokenMeta: Map<string, TokenMeta>;
+    venue: string | null;
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, contentByRef, recovering } = input;
+    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, venue, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -398,7 +406,7 @@ function projectCorpus(input: {
         market,
         substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
-        venue: getSwapRouter(),
+        venue,
         assemblyNames,
         attributionByProcess: byProcess,
         contestedProcesses: attribution.contested,

@@ -23,7 +23,9 @@ import { usePublicClient } from "wagmi";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { capWithSlippage, formatSlippagePercent, parseSlippagePercent, type SwapVenueKind } from "@/lib/composability/swapVenue";
-import { quoteFundingInput, resolveSwapFundingContracts } from "@/lib/composability/swapFunding";
+import { quoteFundingInput } from "@/lib/composability/swapFunding";
+import { useSwapComposition } from "@/lib/composability/useSwapComposition";
+import { presentValue } from "@/lib/shared/networkRead";
 
 export interface FundingMarginState {
     /** What the margin field shows: the party's text, else the venue's margin. */
@@ -115,7 +117,9 @@ export function useFundingMargin({
     fundingSymbol: string;
 }): { marginFor: (bonds: AskedBonds) => FundingMarginField } {
     const publicClient = usePublicClient();
-    const router = resolveSwapFundingContracts()?.router;
+    // The router the coordinator states; while it is read, or where it did
+    // not answer, nothing is quoted and the field shows no cap.
+    const router = presentValue(useSwapComposition())?.router;
     const [text, setText] = useState<string | null>(null);
     // The legs' bonds the last render asked about, as a key — the exact
     // outputs the venue quotes for.
