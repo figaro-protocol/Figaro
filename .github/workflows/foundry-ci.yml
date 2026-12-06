@@ -13,6 +13,10 @@ on:
             - "foundry.toml"
             - "abi/**"
             - "scripts/emit-abi-bundle.sh"
+            - "formal/FigaroCore.tla"
+            - "formal/MC.tla"
+            - "formal/MC.cfg"
+            - "scripts/export-tlc-traces.sh"
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -25,11 +29,41 @@ on:
             - "foundry.toml"
             - "abi/**"
             - "scripts/emit-abi-bundle.sh"
+            - "formal/FigaroCore.tla"
+            - "formal/MC.tla"
+            - "formal/MC.cfg"
+            - "scripts/export-tlc-traces.sh"
 
 permissions:
     contents: read
 
 jobs:
+    # The traces `CoreBatchEquivalenceTest` replays are TLC's own behaviors of
+    # the FigaroCore model. TLC runs them with a fixed seed on one worker, so
+    # the script writes the same file every time; this job writes it again and
+    # fails when the committed fixture is not the model's output.
+    tlc-traces:
+        name: TLC traces are the model's output
+        runs-on: ubuntu-24.04
+        env:
+            TLC_VERSION: v1.7.4
+            TLC_SHA256: 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+            - name: Fetch the pinned TLC jar
+              run: |
+                  set -euo pipefail
+                  curl -sSfL -o formal/tla2tools.jar "https://github.com/tlaplus/tlaplus/releases/download/${TLC_VERSION}/tla2tools.jar"
+                  echo "${TLC_SHA256}  formal/tla2tools.jar" | sha256sum -c -
+                  java -version
+
+            - name: Write the fixture again and compare
+              run: |
+                  bash scripts/export-tlc-traces.sh
+                  git diff --exit-code -- test/fixtures/tlc-traces.json
+
     test:
         name: Forge Test
         runs-on: ubuntu-24.04
