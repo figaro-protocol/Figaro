@@ -37,6 +37,8 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
+import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
+import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 
 interface Props {
     sellerAddress: string;
@@ -65,6 +67,10 @@ export function MemberDetailView({ sellerAddress }: Props) {
     const tokenSymbol = resolvedSymbol
         ?? (currency ? memberCatalog?.acceptedTokens?.find((t) => hexEqual(t.address, currency))?.symbol : undefined)
         ?? "";
+
+    // The full accepted set: the profile's declared tokens and each bound
+    // process design's pin, derived here and stored nowhere.
+    const acceptedTokens = useSellerAcceptedTokens(sellerAddressTyped, memberCatalog?.acceptedTokens);
 
     const { items, addItem, removeItem, clearCart } = useCartStore();
     const { resolutionHistory, isLoading: resolutionHistoryLoading } = useMemberResolutionHistory(sellerAddressLower);
@@ -185,9 +191,9 @@ export function MemberDetailView({ sellerAddress }: Props) {
                                 <p className="mt-2 text-sm text-ink-muted">{memberCatalog.addressText}</p>
                             )}
                             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-                                {memberCatalog.acceptedTokens && memberCatalog.acceptedTokens.length > 0 && (
+                                {acceptedTokens.length > 0 && (
                                     <span data-testid="seller-accepted-tokens">
-                                        Accepts: {memberCatalog.acceptedTokens.map((t) => t.symbol).join(", ")}
+                                        Accepts: <AcceptedTokenList tokens={acceptedTokens} />
                                     </span>
                                 )}
                                 {tokenSymbol && (
