@@ -225,8 +225,8 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
   none of its `block.checkout.compositionFields`, and places the order with one
   line that says so (`CheckoutView`). A composition with a `forumUrl` is linked
   from the dispute panel after the commit. The composed contracts' addresses
-  (the swap-and-commit coordinator, Permit2, the swap venue and its quoter, the
-  multisender) are `contracts.ts`.
+  (the swap-and-commit coordinator, Permit2, the swap venue and its quoter) are
+  `contracts.ts`. The payout-routing contract is not: the seller names it.
   - *Held values:* `heldValues.ts` — the open registry of readers that a spec's
     `block.checkout.heldValues` names (`registerHeldValuesReader`), and
     `useHeldValues`, which checkout uses to offer only the enum values the named
@@ -243,9 +243,12 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
     `useSwapAndCommitActions.ts` carries the `swapAndCommit` broadcast either
     funded form routes through.
   - *Post-resolution payout routing:* `payoutRouting.ts` +
-    `usePayoutRoutingActions.ts` — a resolved seller splits its own receipts through
-    the composed public multisender in one atomic batch; devnet rehearses
-    MockDisperse, mainnet composes canonical Disperse. Surfaced by
+    `usePayoutRoutingActions.ts` — a resolved seller splits its own receipts in one
+    atomic batch through the payout-routing contract it names itself, kept in its
+    browser one per chain (`payoutRoutingSetting.ts`); neither the app nor its
+    deployment record names one. The app speaks one interface, Disperse's; it refuses an
+    address that holds no code before any approval, and the panel shows the
+    address in full first. Surfaced by
     `components/runtime/PayoutRoutingPanel.tsx` beside what resolution paid out.
 - **`data/`** — the data layer. `agreementPublish.ts` pins a committed agreement's public form, after warming the specs it names from the list of keys; `runtimeServices.ts` and `runtimeServicesContext.tsx` are the composition seam that hands the app its catalog, discovery, IPFS and handoff services.
   - *The data explorer's read model (`/data/explore`):* `explorer.ts` (PURE — the query↔permalink parse/serialize, the layer descriptors with their truth boundaries, and the row projections with their absence postures: an unresolved clause family is a fingerprint-only row, an unattributed process is counted and said to be, a composed venue no commit was funded through is said to be, and never "empty"), `graphCorpus.ts` (the I/O — the existing event caches folded through `@figaro-protocol/sdk/derive`'s projections; every commit's receipt, read once per transaction hash through the receipt cache beside the event logs (`lib/core/eventCache.ts`), run through `readFundingLegs` so the swap legs reach the value-flow graph as edges between denominations; substance recovered at the edge from each attestation's own fingerprint, process design attribution read through the SDK's `attributeProcessDesigns`: the counter's `ProcessAttributed` first, else a party's attestation, the buyer's or a seller's, of the agreement format's reserved provenance leaf, which names the `processDesignHash`, never a clause name), `analystEndpoint.ts` (the analyst wire — same configuration-not-doctrine posture as the batch relay: no shipped fallback, user override wins, unset means no prompt box at all)

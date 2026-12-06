@@ -199,9 +199,9 @@ export function OrderTimelineView({ processId }: Props) {
             )}
 
             {/* Post-resolution payout routing — the resolved seller splits its
-                own receipts onward through the composed public multisender.
-                Sibling of the proceeds panel (no clause to key
-                on); renders only when a multisender is configured. */}
+                own receipts onward through a payout-routing contract it names
+                in its own browser. Sibling of the proceeds panel (no clause to
+                key on); with none named, the panel offers the setting. */}
             {isResolved && isSeller && myOrder && (
                 <PayoutRoutingPanel currency={(myOrder.currency ?? ZERO_ADDRESS) as `0x${string}`} />
             )}

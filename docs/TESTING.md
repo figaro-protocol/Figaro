@@ -620,8 +620,8 @@ clause, stage and fingerprint), `OrderResolved` and `ProcessResolved`, then
 opens `/audit/view` with no relay endpoint anywhere and asserts the order
 renders from chain events, its signatures "Proved in a batch", bound to the
 batch the chain names. After the batched resolution the seller splits part of
-its payout to two recipients through the public multisender on its order
-page, and the spec reads both recipients' balances and the seller's from the
+its payout to two recipients on its order page, through a payout-routing
+stand-in the spec deploys and the seller names in the panel, and the spec reads both recipients' balances and the seller's from the
 token. Every batch act is signed in Node, beside the page, by wallets derived
 from the spec's name, so no other spec moves the balances it reads. It is in
 the `devnet-relay` Playwright project, and with no relay binary
@@ -1114,10 +1114,11 @@ select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
   `payout-routing.sepolia.spec.ts` — a resolved seller splits WHAT IT WAS PAID
   to its OWN earmarked accounts (a tax earmark and a savings earmark — sub-accounts
   derived from the seller's key; the amounts a share of the payment, never the returned
-  bond) through the composed public multisender (the canonical public Disperse
-  deployment — `CONTRACTS.md` owns the address; devnet: `MockDisperse`): one atomic
+  bond) through the payout-routing contract the seller names in the panel (on Sepolia
+  Disperse, or `E2E_PAYOUT_ROUTING_CONTRACT`; on the devnet a `MockDisperse` the spec
+  deploys): one atomic
   `disperseToken`; chain facts: each earmark received its leg exactly, the seller paid
-  exactly the total, the multisender retains nothing (its bytecode carries the selector
+  exactly the total, the payout-routing contract retains nothing (its bytecode carries the selector
   the panel calls — behavior on the public chain, never the mirror alone).
   Live-run facts — tx hashes, blocks, addresses, times — live in `git log` (the
   commits that landed each run), never duplicated here.

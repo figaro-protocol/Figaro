@@ -57,6 +57,7 @@ cd sdk && npm run lint                   # tsc --noEmit
 # --- Deploy to local Anvil ---
 ./scripts/devup.sh                       # ⭐ one-shot, idempotent: clean-rebuilds sdk/dist, ensures Anvil + IPFS, deploys the protocol; on an already-deployed chain it re-runs the deploy's genesis population (clauses, agreements, reference assemblies — a key already bound is skipped). "Already deployed" is the devnet preflight passing (frontend/scripts/verify-devnet-deployment.mjs), which also requires an OPEN accrual: the devnet runs the 256 half-year reward periods of every public network, and each run of the rewards spec advances the chain's clock by the seasoning and past the open period's end, so once the clock passes the end of the last period every usage recording reverts AccrualClosed and the usage specs fail — the preflight refuses that chain and devup redeploys it
 ./scripts/devdown.sh                     # the inverse: stops Anvil + Kubo (and ONLY those). KEEP_IPFS=1 leaves Kubo pinning
+./scripts/devnet-payout-routing.sh       # a separate step: deploys a payout-routing stand-in with Disperse's interface (src/mocks/MockDisperse.sol) on the devnet and prints its address, for a person to name in the payout panel of a resolved order it sold. The app names no payout-routing contract: the seller sets it in its own browser, one per chain (frontend/lib/composability/payoutRoutingSetting.ts). Writes no deployment record or env file; refuses any chain but a local 31337
 # …or the individual steps it wraps:
 ./scripts/deploy-local.sh                # deploys the stack AND pins+anchors clauses, then each reference assembly's distinct agreements (one stake each; a key already registered is skipped), then the assemblies, the MockERC20 standing for their ZERO_ADDRESS currency — the Sepolia genesis on a devnet, registered by anvil[0]; no member. Self-sufficient
 node scripts/check-release-revision.mjs <full sha>   # the release-revision check (or RELEASE_COMMIT=<sha>): prints the release sha, HEAD's sha and the paths compared; exits 1 unless the tree is clean in those paths and `git diff --stat <sha> HEAD` prints nothing over src prover certora formal test script lib foundry.toml remappings.txt scripts/prover-box (`COMPARED` in `scripts/check-release-revision.mjs`). A missing sha refuses. The deploy wrappers, fork-rehearsal.sh and prover-box/build-guest.sh run it first
@@ -177,11 +178,11 @@ NEXT_PUBLIC_PERMIT2=0x...
 NEXT_PUBLIC_SWAP_ROUTER=0x...
 NEXT_PUBLIC_SWAP_QUOTER=
 
-# Multisender — batch dispersal for post-resolution fiscal routing. Devnet:
-# MockDisperse (mirrors Disperse.app's verified interface); Sepolia + mainnet:
-# the canonical Disperse deployment (0xD152f5…2150, same address across chains),
-# the deployment record's `multisender` — one of the checkout fingerprint's fields,
-# so a public build without it shows no fingerprint
+# The deployment record's `multisender` — one of the checkout fingerprint's
+# fields, so a build without it shows no fingerprint. The app does not read it
+# to route a payout: the seller names its payout-routing contract in its own
+# browser (frontend/lib/composability/payoutRoutingSetting.ts). The key leaves
+# the deployment record in a later change
 NEXT_PUBLIC_MULTISENDER=0x...
 
 # The florin + the RPGF distribution. UsageCounter counts each seller of a

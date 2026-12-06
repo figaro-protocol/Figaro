@@ -2,12 +2,16 @@
  * payoutRouting — the fiscal limb of post-resolution composition: one
  * payment in, many earmarked recipients out, one transaction.
  *
- * The resolved seller splits its OWN receipts onward through a public
- * multisender (fifth-noun composition — mainnet composes the canonical
- * Disperse deployment; devnet rehearses against MockDisperse,
- * which mirrors its verified interface). Wallet-side and post-resolution by
- * design: FigaroCore has already paid out, so this is a wallet spending its
- * own balance — no batch-path work, no process state, no new contract..
+ * The resolved seller splits its OWN receipts onward through a
+ * payout-routing contract it names itself, kept in its browser
+ * (`payoutRoutingSetting.ts`); the app supplies none. Wallet-side and
+ * post-resolution by design: FigaroCore has already paid out, so this is a
+ * wallet spending its own balance — no batch-path work, no process state, no
+ * new contract.
+ *
+ * The app speaks one interface, Disperse's: any contract that takes a split
+ * the way Disperse does is used with no change here. A contract with another
+ * interface would need a reader of its own beside this one.
  *
  * This module is the PURE half: the composed contract's ABI and the leg
  * vocabulary + validation. The broadcast lives in
@@ -61,7 +65,7 @@ export interface PayoutLeg {
     amount: bigint;
 }
 
-/** Sum of the legs — what the multisender pulls (and the approve target). */
+/** Sum of the legs — what the payout-routing contract pulls (and the approve target). */
 export function payoutTotal(legs: readonly PayoutLeg[]): bigint {
     return legs.reduce((sum, leg) => sum + leg.amount, 0n);
 }

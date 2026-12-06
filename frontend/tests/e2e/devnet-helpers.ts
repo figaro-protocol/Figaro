@@ -131,20 +131,51 @@ export const VENUE_ABI = parseAbi([
  *  deployment's swap router. */
 export async function setVenueRate(num: bigint, den: bigint, venue?: `0x${string}`): Promise<void> {
     const address = (venue ?? readLocalDeploymentConfig().swapRouter) as `0x${string}`;
-    const account = privateKeyToAccount(ANVIL_KEYS[4] as `0x${string}`);
-    const wallet = createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    await sendFromGasWallet((wallet, nonce) => wallet.writeContract({ address, abi: VENUE_ABI, functionName: 'setRate', args: [num, den], nonce }));
+}
+
+/** Send one transaction from the gas-only wallet (anvil[4]) and wait its
+ *  receipt: the nonce read from the chain at `pending`, the send repeated
+ *  once on "nonce too low" (see `setVenueRate`). */
+async function sendFromGasWallet(send: (wallet: ReturnType<typeof gasWallet>, nonce: number) => Promise<Hex>) {
+    const wallet = gasWallet();
     const publicClient = localPublicClient();
     for (let attempt = 0; ; attempt++) {
-        const nonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' });
+        const nonce = await publicClient.getTransactionCount({ address: wallet.account.address, blockTag: 'pending' });
         try {
-            const hash = await wallet.writeContract({ address, abi: VENUE_ABI, functionName: 'setRate', args: [num, den], nonce });
-            await publicClient.waitForTransactionReceipt({ hash });
-            return;
+            const receipt = await publicClient.waitForTransactionReceipt({ hash: await send(wallet, nonce) });
+            if (receipt.status !== 'success') throw new Error(`the gas wallet's transaction ${receipt.transactionHash} reverted`);
+            return receipt;
         } catch (e) {
             if (attempt === 0 && /nonce too low/i.test(e instanceof Error ? e.message : String(e))) continue;
             throw e;
         }
     }
+}
+
+function gasWallet() {
+    return createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[4] as `0x${string}`), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+}
+
+/** Scenario pre-population (never the action under test): deploy a fresh
+ *  payout-routing stand-in, `MockDisperse` (Disperse's interface), from
+ *  Foundry's build output, and return its address. The app names no
+ *  payout-routing contract: a spec that splits a payout deploys its own and
+ *  the seller names it in the panel's setting, as a person would. */
+export async function deployPayoutRoutingStandIn(): Promise<Hex> {
+    const artifactPath = path.resolve(process.env.FOUNDRY_OUT ?? path.resolve(__dirname, '../../../out'), 'MockDisperse.sol/MockDisperse.json');
+    const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf8')) as { abi: Abi; bytecode: { object: Hex } };
+    const receipt = await sendFromGasWallet((wallet, nonce) => wallet.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object, nonce }));
+    if (!receipt.contractAddress) throw new Error('the payout-routing stand-in deployed at no address');
+    return receipt.contractAddress;
+}
+
+/** Name `contract` as the payout-routing contract in the panel's own setting,
+ *  through the panel (the seller's act), and wait until the panel shows it. */
+export async function namePayoutRoutingContract(page: Page, contract: Hex): Promise<void> {
+    await page.getByTestId('payout-routing-contract-input').fill(contract);
+    await page.getByTestId('payout-routing-contract-save').click();
+    await expect(page.getByTestId('payout-routing-contract-address'), 'the panel shows the named contract in full').toHaveText(contract);
 }
 
 /** A read-only viem client on the local Anvil chain. */
@@ -298,7 +329,6 @@ type DeploymentConfig = {
     permit2?: `0x${string}`;
     swapRouter?: `0x${string}`;
     swapQuoter?: `0x${string}`;
-    multisender?: `0x${string}`;
     keyRegistry?: `0x${string}`;
     clauseRegistrationHelper?: `0x${string}`;
     membersRegistry?: `0x${string}`;
@@ -341,7 +371,6 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
             if (key === 'NEXT_PUBLIC_PERMIT2') config.permit2 = value;
             if (key === 'NEXT_PUBLIC_SWAP_ROUTER') config.swapRouter = value;
             if (key === 'NEXT_PUBLIC_SWAP_QUOTER') config.swapQuoter = value;
-            if (key === 'NEXT_PUBLIC_MULTISENDER') config.multisender = value;
             if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
             if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
             if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;

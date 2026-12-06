@@ -1,7 +1,8 @@
 /**
  * lib/composability/contracts.ts — addresses for the contracts the frontend
- * COMPOSES with: the swap-and-commit coordinator, the swap venue's quoter,
- * and the multisender. Permit2 and the swap router are not here: the
+ * COMPOSES with: the swap-and-commit coordinator and the swap venue's
+ * quoter. The payout-routing contract is not here: the seller names it in
+ * its own browser (`payoutRoutingSetting.ts`). Permit2 and the swap router are not here: the
  * coordinator states both, and `readSwapFundingContracts`
  * (`lib/composability/swapFunding.ts`) reads them from it.
  *
@@ -23,7 +24,6 @@ const addressOf = (value: string | undefined) => (value || "") as `0x${string}`;
 const COMPOSITION_CONTRACTS = {
     witnessSwapAndCommitCoordinator: addressOf(record?.witnessSwapAndCommitCoordinator),
     swapQuoter: addressOf(record?.swapQuoter),
-    multisender: addressOf(record?.multisender),
 };
 
 function resolveAddress(addr: `0x${string}`): `0x${string}` | null {
@@ -41,13 +41,4 @@ export function getWitnessSwapAndCommitCoordinator(): `0x${string}` | null {
  *  venue; the devnet mock quotes from its own rate. Resolved-empty = unset. */
 export function getSwapQuoter(): `0x${string}` | null {
     return resolveAddress(COMPOSITION_CONTRACTS.swapQuoter);
-}
-
-/** The public multisender the payout-routing surface composes with —
- *  provider-agnostic (mainnet: the canonical Disperse deployment;
- *  devnet: MockDisperse, which mirrors its verified interface). Fifth-noun
- *  composition over a wallet's OWN resolved receipts, never a Figaro-owned
- *  silo. Resolved-empty: null = the routing surface simply doesn't render. */
-export function getMultisender(): `0x${string}` | null {
-    return resolveAddress(COMPOSITION_CONTRACTS.multisender);
 }
