@@ -2484,6 +2484,47 @@ the site's).
 
 ---
 
+## 51. A broken proof verifier is replaced by a new deployment, never swapped in place
+
+**Pattern**: `FigaroBatchVerifier` binds one SP1 verifier for good, pinned by
+the circuit it names (`VERIFIER_HASH()`, `src/core/verifier/FigaroBatchVerifier.sol`
+constructor), and refuses a gateway. No address can point it at another
+verifier, and the rewards counter names that one batch verifier for good
+(`UsageCounter.batchVerifier`). The SP1 verifiers Ethereum can run, Groth16 and
+PLONK, both check their proof over the BN254 curve. The Ethereum Foundation
+now advises that BN254 be treated as insecure, against classical attackers as
+well (https://blog.ethereum.org/2026/12/06/bn254-security-warning).
+
+**Why it looks wrong**: a verifier whose curve is broken cannot be replaced, so
+a party's bonds on the batch path stand behind it. The verifier recovers no
+party's signature itself: the proof alone binds the net positions
+(`settleBatch`, `_executePositions`). So one forged proof could pull every
+allowance a wallet gave the verifier and pay out every bond it holds. A key
+that could swap the verifier looks like the obvious remedy.
+
+**Why it is correct**: a key that can swap the verifier is a key over every
+bond on the batch path, which is the admin the Core refuses (§ 3); a gateway's
+owner is the same key (`docs/VERIFICATION_MAP.md` § 15, the row on the pinned
+proof verifier). The remedy is the one
+every change takes: a new deployment of the batch verifier, the counter and
+the minter, which parties move to one trade at a time. The direct path is not
+touched: `FigaroCore`, the attestation coordinator, the registries and the
+rewards check ECDSA signatures over secp256k1 and Keccak-256 hashes, and none
+uses BN254.
+
+**What is held, and what is open**: no release key is built and no batch
+verifier is deployed on any chain until a proof form that does not rest on
+BN254 can be verified on Ethereum, or Succinct publishes a remedy that the
+project's own review accepts. The batch verifier deployed on Sepolia holds
+only test tokens. The open work is on the punch-list.
+
+**Tests**: `test/core/verifier/OperationStreamVectorsTest.t.sol`
+(`test_aVerifierWithoutACircuitHashIsRefused`,
+`test_aVerifierWhoseCircuitHashIsZeroIsRefused`: a contract that names no
+circuit, a gateway among them, is refused at deploy).
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2538,3 +2579,4 @@ the site's).
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
 | 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the getter every reader decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
 | 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated |
+| 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
