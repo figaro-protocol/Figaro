@@ -49,7 +49,7 @@ export function useSwapComposition(): NetworkRead<SwapFundingContracts> {
     return read && read.key === key ? read.read : PENDING;
 }
 
-/** Forget every kept answer — between tests only. */
+/** Forget every kept answer — between tests only. @internal */
 export function _resetSwapComposition_TESTING_ONLY(): void {
     answers.clear();
 }
