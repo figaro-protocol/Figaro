@@ -2506,8 +2506,11 @@ that could swap the verifier looks like the obvious remedy.
 bond on the batch path, which is the admin the Core refuses (§ 3); a gateway's
 owner is the same key (`docs/VERIFICATION_MAP.md` § 15, the row on the pinned
 proof verifier). The remedy is the one
-every change takes: a new deployment of the batch verifier, the counter and
-the minter, which parties move to one trade at a time. The direct path is not
+every change takes: a new deployment, which parties move to one trade at a
+time. Before the florin's deployer renounces, that is a new batch verifier
+with a new counter and minter. After it, no minter can be registered
+(`FlorinToken.registerMinter`), so a new batch verifier comes with a counter
+whose counts no minter pays, unless a new florin is issued. The direct path is not
 touched: `FigaroCore`, the attestation coordinator, the registries and the
 rewards check ECDSA signatures over secp256k1 and Keccak-256 hashes, and none
 uses BN254.
@@ -2522,6 +2525,38 @@ only test tokens. The open work is on the punch-list.
 (`test_aVerifierWithoutACircuitHashIsRefused`,
 `test_aVerifierWhoseCircuitHashIsZeroIsRefused`: a contract that names no
 circuit, a gateway among them, is refused at deploy).
+
+---
+
+## 52. Two checks no call can reach are kept: `DuplicateCommitment` and `UnknownPeriod`
+
+**Pattern**: `FigaroCore.commit` refuses an order whose status is already set
+(`DuplicateCommitment`), and `RpgfMinter.claim` and `claimable` refuse a period
+past the counter's count (`UnknownPeriod`). No call reaches either today. A
+repeated root order is refused first by `ProcessAlreadyExists`. A repeated
+sub-order is refused first by `RunningTotalMismatch`, since its own landing
+moved the running total and the Core refuses a zero payment (`ZeroPayment`). A
+period id is a `uint8`, and the counter's count is 256 (`PERIOD_COUNT`).
+
+**Why it looks wrong**: a check that cannot fire reads as dead code, and an
+audit asks for it to be removed.
+
+**Why it is correct**: each states, at the place it guards, a bound that holds
+only because of a rule elsewhere. `resolveProcess` pays an order only at
+status 1, so a status written twice would pay one order twice; the check keeps
+that true if the zero-payment rule or the running-total rule ever changed in a
+new deployment. The minter reads the count from the counter it names, so the
+check keeps a claim inside the counter's periods whatever counter a new
+deployment names: past a counter's last period every count reads as closed
+with use, so without it a quote and a claim would pay a period that does not
+exist. Each costs one read, and no outcome changes. § 28 and § 38
+keep two backstops of the same kind.
+
+**Tests**: `test/rewards/RpgfMinterPeriodBoundTest.t.sol` reaches
+`UnknownPeriod` under a counter of two periods, in the quote and in the claim.
+No test reaches `DuplicateCommitment`, since that needs a Core without the
+zero-payment or the running-total rule; the rules that refuse first are tested
+in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 
 ---
 
@@ -2579,4 +2614,5 @@ circuit, a gateway among them, is refused at deploy).
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
 | 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the getter every reader decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
 | 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated |
-| 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
+| 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to, whose counter no minter pays once the florin's deployer has renounced; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
+| 52 | Two checks no call can reach are kept: `DuplicateCommitment` and `UnknownPeriod` | Core-critical/reward-path | A check that cannot fire reads as dead code | Each states a bound at the place it guards that holds only by a rule elsewhere; a status written twice would pay an order twice, and a period past the counter's would pay a period that does not exist; one read each, no outcome changes |
