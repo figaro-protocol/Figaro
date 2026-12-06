@@ -6,7 +6,8 @@
  * The test for every line: would it still work for a stranger who registered
  * a clause no one has seen, with field names of its own?
  *
- * This test holds the frontend's app and library and the SDK to that, outside
+ * This test holds the frontend's app, library and hooks, the SDK, and the
+ * software agents' runtime (`ecosystem-agents/runtime/`) to that, outside
  * the two parsers of the spec format, which read the format's own keys: the
  * SDK's clause engine (`sdk/src/clauses/`) and the frontend's `block` parser
  * (`lib/shared/clauseBlockBinding.ts`). It fails where a module names a field that a reference spec
@@ -30,10 +31,12 @@ import { treeSourceFiles } from "./__fixtures__/sourceTree";
 const FRONTEND = process.cwd();
 const REPO = path.resolve(FRONTEND, "..");
 
-/** The modules held: the frontend's app and library, and the SDK outside its clause engine. */
-const FRONTEND_DIRS = ["lib", "components", path.join("app", "(app)"), path.join("app", "(tools)")];
+/** The modules held: the frontend's app, library and hooks, the SDK outside
+ *  its clause engine, and the agents' runtime outside its tests. */
+const FRONTEND_DIRS = ["lib", "components", "hooks", path.join("app", "(app)"), path.join("app", "(tools)")];
 const SDK_SRC = path.join(REPO, "sdk", "src");
 const SDK_CLAUSE_ENGINE = path.join(SDK_SRC, "clauses");
+const AGENT_RUNTIME = path.join(REPO, "ecosystem-agents", "runtime");
 
 /** Everyday words a reference spec also uses as a field name, left out of the scan. */
 const EVERYDAY_WORDS: Readonly<Record<string, string>> = {
@@ -80,11 +83,18 @@ function referenceFieldNames(): Set<string> {
  *  format, as `sdk/src/clauses/` is the SDK's. */
 const BLOCK_PARSER = path.join(FRONTEND, "lib", "shared", "clauseBlockBinding.ts");
 
-/** The scanned source files, frontend and SDK. */
+/** The agents' runtime modules: its `.mjs` files, its tests and its installed packages left out. */
+function agentRuntimeFiles(): string[] {
+    return readdirSync(AGENT_RUNTIME, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
+        .map((entry) => path.join(AGENT_RUNTIME, entry.name));
+}
+
+/** The scanned source files: frontend, SDK and the agents' runtime. */
 function scannedFiles(): string[] {
     const frontend = treeSourceFiles(FRONTEND, FRONTEND_DIRS).filter((f) => f !== BLOCK_PARSER);
     const sdk = treeSourceFiles(SDK_SRC, ["."]).filter((f) => !f.startsWith(SDK_CLAUSE_ENGINE + path.sep));
-    return [...frontend, ...sdk];
+    return [...frontend, ...sdk, ...agentRuntimeFiles()];
 }
 
 /** The lines of `source` that read a field by one of `names`. Comments are left out. */
@@ -103,11 +113,13 @@ function fieldNameReads(source: string, names: ReadonlySet<string>): string[] {
 describe("no module reads a clause's field by its name", () => {
     const names = referenceFieldNames();
 
-    it("the scan reads the reference specs' field names and the app's, the library's and the SDK's modules", () => {
+    it("the scan reads the reference specs' field names and the app's, the library's, the hooks', the SDK's and the agents' modules", () => {
         expect(names.size).toBeGreaterThan(40);
         const files = scannedFiles();
         expect(files.some((f) => f.includes(path.join("lib", "data", "audit")))).toBe(true);
+        expect(files.some((f) => f.startsWith(path.join(FRONTEND, "hooks") + path.sep))).toBe(true);
         expect(files.some((f) => f.startsWith(SDK_SRC))).toBe(true);
+        expect(files.some((f) => f === path.join(AGENT_RUNTIME, "figaro-analyst.mjs"))).toBe(true);
         expect(files.some((f) => f.startsWith(SDK_CLAUSE_ENGINE + path.sep))).toBe(false);
     });
 
