@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Point the composition-address resolvers at fixed devnet-shaped addresses.
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => "0x" + "c0".repeat(20),
-    getPermit2: () => "0x" + "a2".repeat(20),
-    getSwapRouter: () => "0x" + "d0".repeat(20),
+}));
+// The coordinator states its Permit2 and router.
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
+    readSwapCoordinatorContracts: async () => ({ permit2: "0x" + "a2".repeat(20), router: "0x" + "d0".repeat(20) }),
 }));
 
 import { decodeFunctionData } from "viem";

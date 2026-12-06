@@ -27,10 +27,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/composability/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/contracts")>()),
     getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000000c0",
-    getPermit2: () => "0x00000000000000000000000000000000000000a2",
-    getSwapRouter: () => "0x00000000000000000000000000000000000000d0",
 }));
-// A venue whose input for an exact output is 3/7 of it, rounded up, with a
+// The coordinator states its Permit2 and router.
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
+    readSwapCoordinatorContracts: async () => ({ permit2: "0x00000000000000000000000000000000000000a2", router: "0x00000000000000000000000000000000000000d0" }),
+}));// A venue whose input for an exact output is 3/7 of it, rounded up, with a
 // margin of 1%: one venue for the panel's quotes and the legs' quotes alike.
 vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/swapVenue")>()),

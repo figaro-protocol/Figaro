@@ -263,8 +263,9 @@ export function CheckoutView({ sellerAddress }: Props) {
     // another of the seller's accepted tokens, and the coordinator swaps it
     // at commit time. Funding is never the order's denomination; the
     // candidate set IS the seller's acceptedTokens minus the process
-    // denomination; available only where the swap composition (coordinator +
-    // Permit2 + venue) is configured. Resolved-empty = the path is absent.
+    // denomination; available only once the coordinator has been read and has
+    // stated its Permit2 and venue. While that read is in flight or failed,
+    // the path is absent.
     const swapFunding = useSwapFunding({
         party: buyer ?? undefined,
         currency: currency ?? undefined,
@@ -1145,7 +1146,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                     <span>{tokenSymbol}{l.quantity > 1 ? " each" : ""}</span>
                                                 </label>
                                             </div>
-                                            {!swapFundingContracts ? (
+                                            {swapFunding.contractsRead.status === "pending" ? null : !swapFundingContracts ? (
                                                 <p className="text-ink-muted" data-testid={`payment-translation-source-${l.key}`}>
                                                     No venue is configured to quote it; state the amount yourself.
                                                 </p>

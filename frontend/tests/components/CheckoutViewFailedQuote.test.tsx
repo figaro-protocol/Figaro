@@ -68,8 +68,10 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     readUtilityTokenPin: () => DENOM,
     agreementClauses: () => ({}),
 }));
+vi.mock("@/lib/composability/useSwapComposition", () => ({
+    useSwapComposition: () => (m.contracts ? { status: "present", value: m.contracts } : { status: "absent" }),
+}));
 vi.mock("@/lib/composability/swapFunding", () => ({
-    resolveSwapFundingContracts: () => m.contracts,
     translateListedPrice: async () => {
         m.quoteAsked++;
         return m.quote();

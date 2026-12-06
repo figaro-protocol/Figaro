@@ -18,7 +18,8 @@
  * on-chain; the mainnet-fork Foundry suite proves the convention against the
  * canonical Permit2 deployment).
  */
-import { keccak256, type TypedDataDomain } from "viem";
+import { getAddress, keccak256, type PublicClient, type TypedDataDomain } from "viem";
+import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "./abis.js";
 import { hashCommitmentStruct } from "./commitments.js";
 import type { Commitment, Hex } from "./types.js";
 
@@ -132,4 +133,30 @@ export function buildSwapWitnessTypedData(args: SwapWitnessTypedDataArgs) {
             },
         },
     } as const;
+}
+
+/** The Permit2 and the swap router a swap-and-commit coordinator states. */
+export interface SwapCoordinatorContracts {
+    /** The Permit2 the coordinator pulls a party's input token through: the
+     *  witness signature's `verifyingContract`, and the spender a party
+     *  approves. */
+    permit2: Hex;
+    /** The venue the coordinator hands the input token to: the witness's
+     *  `router`. */
+    router: Hex;
+}
+
+/** Read from the coordinator itself the Permit2 and the router it was created
+ *  with. Both are immutable in `WitnessSwapAndCommitCoordinator`, so a tool
+ *  that knows the coordinator's address knows the two others by asking it,
+ *  and needs no record of them. Throws when either read fails; a caller
+ *  offers no swap then, and never stands an address of its own in. */
+export async function readSwapCoordinatorContracts(
+    client: Pick<PublicClient, "readContract">,
+    coordinator: Hex,
+): Promise<SwapCoordinatorContracts> {
+    const stated = async (functionName: "permit2" | "router") =>
+        getAddress(await client.readContract({ address: coordinator, abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, functionName })) as Hex;
+    const [permit2, router] = await Promise.all([stated("permit2"), stated("router")]);
+    return { permit2, router };
 }

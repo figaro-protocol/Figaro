@@ -23,27 +23,37 @@ import { parseAbi, parseUnits, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
     generateSalt,
+    readSwapCoordinatorContracts,
     type Commitment,
     type Hex,
     type SwapFundingLeg,
     type SwapWitnessTypedDataArgs,
 } from "@figaro-protocol/sdk";
-import { getPermit2, getSwapRouter, getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
 
 const ERC20_DECIMALS_ABI = parseAbi(["function decimals() view returns (uint8)"]);
 
-/** All three composition addresses, or null if any is unconfigured —
- *  resolved-empty means the swap-funded path is unavailable. */
-export function resolveSwapFundingContracts(): {
+/** The swap composition of the page: its coordinator, named by the
+ *  deployment record, and the Permit2 and router that coordinator states. */
+export interface SwapFundingContracts {
     coordinator: `0x${string}`;
     permit2: `0x${string}`;
     router: `0x${string}`;
-} | null {
+}
+
+/** Read the swap composition: the coordinator the page's deployment record names, and
+ *  the Permit2 and router read from the coordinator itself
+ *  (`readSwapCoordinatorContracts`; both are immutable in
+ *  `WitnessSwapAndCommitCoordinator`). Throws when no coordinator is recorded
+ *  or it does not answer: no swap is offered then, and no stored address
+ *  stands in for the read. */
+export async function readSwapFundingContracts(
+    publicClient: Pick<PublicClient, "readContract">,
+): Promise<SwapFundingContracts> {
     const coordinator = getWitnessSwapAndCommitCoordinator();
-    const permit2 = getPermit2();
-    const router = getSwapRouter();
-    if (!coordinator || !permit2 || !router) return null;
+    if (!coordinator) throw new Error("Swap funding is not available: no swap coordinator is deployed on this chain.");
+    const { permit2, router } = await readSwapCoordinatorContracts(publicClient, coordinator);
     return { coordinator, permit2, router };
 }
 
@@ -133,16 +143,13 @@ export interface FundingQuote {
 /** Quote the venue and build the exact route — NO signature yet. This is the
  *  half whose `maxInput` the confirm gate surfaces; `signFundingLeg` binds the
  *  SAME quote, so what the party reviews is exactly what they witness-sign.
- *  Throws when the composition addresses are unconfigured. */
+ *  Throws when no coordinator is recorded or it does not answer. */
 export async function quoteFundingLeg(
     args: QuoteFundingLegArgs,
 ): Promise<FundingQuote> {
-    const contracts = resolveSwapFundingContracts();
-    if (!contracts) {
-        throw new Error(
-            "Swap funding is not available: coordinator, Permit2, or venue address is unconfigured.",
-        );
-    }
+    // The Permit2 and the router the witness binds are the coordinator's own,
+    // read from it, never from the deployment record.
+    const contracts = await readSwapFundingContracts(args.publicClient);
     // The venue quotes the exact bond as output; the cap the party signs is
     // that quote plus the party's chosen margin, else the venue's own (0 on
     // the fixed-rate mock), refused outside [0, MAX_SLIPPAGE_BPS]. The

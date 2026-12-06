@@ -6,8 +6,9 @@
  * tokens) and the seller at /sign (candidates = its own accepted tokens).
  *
  * It holds the funding-token choice, the candidate set (the party's
- * `acceptedTokens` minus the process denomination, empty where the swap
- * composition — coordinator + Permit2 + venue — is unconfigured or no party
+ * `acceptedTokens` minus the process denomination, empty while the swap
+ * composition — the coordinator, and the Permit2 and venue read from it — is
+ * being read, where it is unconfigured or did not answer, or where no party
  * is known), the Permit2 authorization of the chosen token for exactly the
  * swap's signed maximum input (the cap, in the funding token's units, never
  * the bond, which is in the process's token), and where that authorization
@@ -17,8 +18,9 @@
  */
 import { useMemo, useState } from "react";
 import useTokenApproval from "@/lib/core/useTokenApproval";
-import { hexEqual, ZERO_ADDRESS } from "@/lib/shared/evm";
-import { resolveSwapFundingContracts } from "@/lib/composability/swapFunding";
+import { hexEqual } from "@/lib/shared/evm";
+import { presentValue } from "@/lib/shared/networkRead";
+import { useSwapComposition } from "@/lib/composability/useSwapComposition";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 
 /**
@@ -75,7 +77,9 @@ export function useSwapFunding({
     /** The accepted tokens the candidates are drawn from. */
     acceptedTokens: readonly AcceptedTokenMetadata[] | undefined;
 }) {
-    const contracts = resolveSwapFundingContracts();
+    // Read from the coordinator: while in flight or failed, no swap is offered.
+    const contractsRead = useSwapComposition();
+    const contracts = presentValue(contractsRead);
     const configured = !!contracts;
     const candidates = useMemo(
         () => (configured && currency && party
@@ -87,7 +91,7 @@ export function useSwapFunding({
     const permit2 = useTokenApproval({
         tokenAddress: fundingToken ?? undefined,
         owner: party,
-        spender: (contracts?.permit2 ?? ZERO_ADDRESS) as `0x${string}`,
+        spender: contracts?.permit2,
     });
     /** Where the chosen token stands with Permit2 against `cap` (the swap's
      *  maximum input, in the funding token's units); a cap not yet known is
@@ -101,8 +105,11 @@ export function useSwapFunding({
         isAuthorizing: permit2.isApprovePending || permit2.isApproveConfirming,
     });
     return {
-        /** The swap composition's addresses, or null where it is unconfigured. */
+        /** The swap composition's addresses, or null while they are read,
+         *  or where none is configured or the coordinator did not answer. */
         contracts,
+        /** The same, as the read: pending, absent or present. */
+        contractsRead,
         candidates,
         fundingToken,
         setFundingToken,
