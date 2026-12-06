@@ -10,7 +10,7 @@ name: Prover CI
 # prover/lib/Cargo.toml), so `cargo test` on it exercises the mirror of
 # FigaroCore without the guest-program toolchain tax.
 #
-# `test` also runs the static analysis: clippy with its correctness and
+# `test` also runs rustfmt's check over every crate, and the static analysis: clippy with its correctness and
 # suspicious groups denied, and Semgrep's Rust ruleset failing on any WARNING
 # or ERROR. The `sp1` job runs clippy over the two crates it builds.
 #
@@ -166,6 +166,14 @@ jobs:
               run: >-
                   cargo clippy --locked -p figaro-kernel --all-targets --features cross-impl-fuzz
                   -- -D clippy::correctness -D clippy::suspicious
+
+            # Every crate of the workspace stands as rustfmt writes it.
+            - name: Install rustfmt
+              run: rustup component add rustfmt --toolchain "$RUST_TOOLCHAIN"
+
+            - name: cargo fmt --check (every crate)
+              working-directory: ./prover
+              run: cargo fmt --all --check
 
             - name: Install Semgrep
               run: pipx install semgrep==1.176.1
