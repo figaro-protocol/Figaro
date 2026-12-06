@@ -36,7 +36,7 @@
  *              /evidence-display lists the commit, the attestation and the
  *              resolution, each tagged batch
  *   payout   → the seller, paid by the batch, splits part of its receipts to
- *              two recipients through the composed public multisender on its
+ *              two recipients through a payout-routing contract it names on its
  *              order page; both recipients' balances and its own are read
  *              from the token, out of band
  *
@@ -60,7 +60,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createWalletClient, http, keccak256, maxUint256, parseAbi, parseEther, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, fundDevnetWallets, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import {
@@ -326,24 +326,25 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             await expect(page.getByText('Order Resolved').first()).toBeVisible();
 
             // ── PAYOUT ROUTING: the seller, paid by the batch, splits part of its receipts
-            //    onward through the composed public multisender (devnet: MockDisperse), one
-            //    atomic disperse, as local-commerce does on the direct path. The panel keys
-            //    on a resolved order and the seller's role, read from either emitter. VALUE
-            //    LEGS from the token, out of band, never from the screen. ──
+            //    onward through a payout-routing contract it names itself (the spec deploys
+            //    its own stand-in, MockDisperse; the app names none), one atomic disperse,
+            //    as local-commerce does on the direct path. The panel keys on a resolved
+            //    order and the seller's role, read from either emitter. VALUE LEGS from the
+            //    token, out of band, never from the screen. ──
             const PAYOUT_FIRST = '0x00000000000000000000000000000000000000c3' as Hex;
             const PAYOUT_SECOND = '0x00000000000000000000000000000000000000d4' as Hex;
-            const multisender = config.multisender as Hex;
-            expect(multisender, 'the devnet names its multisender').toMatch(/^0x[0-9a-fA-F]{40}$/);
-            const allowanceToMultisender = () =>
-                publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER.address, multisender] }) as Promise<bigint>;
+            const payoutRouter = await deployPayoutRoutingStandIn();
+            const allowanceToRouter = () =>
+                publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER.address, payoutRouter] }) as Promise<bigint>;
             const [first0, second0, sellerPaid, allowance0] = await Promise.all([
-                balanceOf(PAYOUT_FIRST), balanceOf(PAYOUT_SECOND), balanceOf(SELLER.address), allowanceToMultisender(),
+                balanceOf(PAYOUT_FIRST), balanceOf(PAYOUT_SECOND), balanceOf(SELLER.address), allowanceToRouter(),
             ]);
             await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
             await waitForConnected(page);
             await expect(page.getByTestId('payout-routing'), 'the routing surface derives for the seller of a batch-resolved order')
                 .toBeVisible({ timeout: 60000 });
+            await namePayoutRoutingContract(page, payoutRouter);
             await page.getByTestId('payout-routing-recipient-0').fill(PAYOUT_FIRST);
             await page.getByTestId('payout-routing-amount-0').fill('0.3');
             await page.getByTestId('payout-routing-add-leg').click();
@@ -356,7 +357,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             expect(await balanceOf(PAYOUT_SECOND) - second0, 'the second leg arrived exactly').toBe(parseEther('0.25'));
             const splitTotal = parseEther('0.55');
             expect(sellerPaid - await balanceOf(SELLER.address), 'the seller paid exactly the split total').toBe(splitTotal);
-            expect(await allowanceToMultisender(), 'the seller authorized the multisender for exactly the split total')
+            expect(await allowanceToRouter(), 'the seller authorized the payout-routing contract for exactly the split total')
                 .toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= splitTotal ? allowance0 - splitTotal : 0n);
         } finally {
             await relay.stop();

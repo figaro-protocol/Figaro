@@ -89,9 +89,9 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
-// The payout contract is configured; the hook's writes are held elsewhere.
+// The seller has named a payout-routing contract; the hook's writes are held elsewhere.
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ routeTokenPayout: routeTokenPayoutMock, isRouting: false, isAvailable: true }),
+    usePayoutRoutingActions: () => ({ contract: "0x00000000000000000000000000000000000d1501", setContract: () => true, routeTokenPayout: routeTokenPayoutMock, isRouting: false, isAvailable: true }),
 }));
 vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({ createCapabilityExecutors: () => ({ executorCallbacks: {} }) }));
 

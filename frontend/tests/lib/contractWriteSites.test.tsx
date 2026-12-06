@@ -81,8 +81,12 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
 vi.mock("@/lib/composability/contracts", () => ({
-    getMultisender: () => "0x00000000000000000000000000000000000d1501",
     getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000c0a01",
+}));
+// The payout-routing contract the seller named in its browser.
+vi.mock("@/lib/composability/payoutRoutingSetting", () => ({
+    readPayoutRoutingContract: () => "0x00000000000000000000000000000000000d1501",
+    writePayoutRoutingContract: () => true,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
@@ -155,7 +159,7 @@ const CORE = "0x00000000000000000000000000000000000c0e01";
 const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const USAGE_COUNTER = "0x00000000000000000000000000000000000c0c01";
-const MULTISENDER = "0x00000000000000000000000000000000000d1501";
+const PAYOUT_ROUTER = "0x00000000000000000000000000000000000d1501";
 const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const ATTESTATION_COORDINATOR = "0x00000000000000000000000000000000000a7701";
 const RPGF_MINTER = "0x00000000000000000000000000000000000f1001";
@@ -178,11 +182,11 @@ const ABI_OF: Record<string, readonly unknown[]> = {
 };
 
 /** A decoded custom-error revert of `contract`, from its own ABI. The
- *  multisender is an outside contract (Disperse) the SDK carries no ABI for
+ *  payout-routing contract is an outside contract (Disperse's interface) the SDK carries no ABI for
  *  and that declares no custom error: its revert is stated here, to hold the
  *  page to the error's own name for an error no text names. */
 function revert(contract: string, errorName: string, args: readonly unknown[] = []): ContractFunctionRevertedError {
-    if (contract === MULTISENDER) {
+    if (contract === PAYOUT_ROUTER) {
         const abi = [{ type: "error", name: errorName, inputs: [] }] as const satisfies Abi;
         const data = encodeErrorResult({ abi, errorName } as never);
         return new ContractFunctionRevertedError({ abi, data, functionName: "f" });
@@ -228,6 +232,8 @@ beforeEach(() => {
         }),
         // The chain's clock: inside period 0, the one period the page shows.
         getBlock: vi.fn(async () => ({ timestamp: 50n })),
+        // Every contract a write site names holds code.
+        getCode: vi.fn(async () => "0x6080"),
         simulateContract: vi.fn(async () => ({ request: {} })),
         waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     };
@@ -332,11 +338,11 @@ const SITES: Array<{
             const h = rendered(() => usePayoutRoutingActions());
             return () => h.current.routeTokenPayout(COMMITMENT.token, [{ recipient: COMMITMENT.seller, amount: 5n }]);
         },
-        // The allowance reads 0n, so the multisender is approved for the
+        // The allowance reads 0n, so the payout-routing contract is approved for the
         // batch total first, then the batch is dispersed.
         writes: () => [
-            { address: COMMITMENT.token.toLowerCase(), functionName: "approve", args: [MULTISENDER, 5n] },
-            { address: MULTISENDER, functionName: "disperseToken", args: [COMMITMENT.token, [COMMITMENT.seller], [5n]] },
+            { address: COMMITMENT.token.toLowerCase(), functionName: "approve", args: [PAYOUT_ROUTER, 5n] },
+            { address: PAYOUT_ROUTER, functionName: "disperseToken", args: [COMMITMENT.token, [COMMITMENT.seller], [5n]] },
         ],
         errorName: "BatchTooLarge",
         message: "BatchTooLarge",

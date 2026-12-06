@@ -10,6 +10,7 @@ import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { useMounted } from "@/lib/shared/useMounted";
 
 interface LegDraft {
     recipient: string;
@@ -24,18 +25,22 @@ interface Props {
 
 /**
  * PayoutRoutingPanel — the resolved seller splits its own receipts onward:
- * earmarked (recipient, amount) legs through the composed public multisender,
- * one atomic transaction (`lib/composability/payoutRouting`).
+ * earmarked (recipient, amount) legs through a payout-routing contract the
+ * seller names itself, one atomic transaction (`lib/composability/payoutRouting`).
  *
  * Wallet-side, post-resolution: FigaroCore has already paid; this is the
  * wallet spending its own balance, so the panel mounts beside the resolution
  * proceeds (Core surface, no clause to key on — the same reasoning as
- * ResolutionProceedsPanel) and renders only when a multisender is configured.
+ * ResolutionProceedsPanel). The contract is the seller's own setting, kept in
+ * this browser for the page's chain (`payoutRoutingSetting`): the panel shows
+ * it in full before any approval, and with none named it says what the panel
+ * is for and offers the setting, with no default address.
  * Amounts are typed in token units; the wallet and the token contract stay
  * the enforcement — an over-balance batch reverts atomically.
  */
 export function PayoutRoutingPanel({ currency }: Props) {
-    const { routeTokenPayout, isRouting, isAvailable } = usePayoutRoutingActions();
+    const { contract, setContract, routeTokenPayout, isRouting, isAvailable } = usePayoutRoutingActions();
+    const mounted = useMounted();
     // No amount is parsed until the token's own decimals are read: the
     // hook's 18 fallback would turn "1.5" of a 6-decimal token into 10^12×
     // the intended amount, and the exact-total approve mines before the
@@ -46,8 +51,24 @@ export function PayoutRoutingPanel({ currency }: Props) {
     const [legs, setLegs] = useState<LegDraft[]>([{ recipient: "", amount: "" }]);
     const [error, setError] = useState<string | null>(null);
     const [routedTx, setRoutedTx] = useState<Hex | null>(null);
+    const [draftContract, setDraftContract] = useState("");
+    const [editingContract, setEditingContract] = useState(false);
+    const [contractError, setContractError] = useState<string | null>(null);
 
-    if (!isAvailable) return null;
+    // The setting lives in this browser's storage: nothing renders before mount.
+    if (!mounted || !isAvailable) return null;
+
+    const showSetting = !contract || editingContract;
+
+    const saveContract = () => {
+        if (setContract(draftContract)) {
+            setContractError(null);
+            setEditingContract(false);
+            setDraftContract("");
+        } else {
+            setContractError(`Not a valid address: ${draftContract.trim() || "(empty)"}`);
+        }
+    };
 
     const parsedLegs = (): PayoutLeg[] => legs.map((leg) => ({
         recipient: leg.recipient.trim() as `0x${string}`,
@@ -80,69 +101,115 @@ export function PayoutRoutingPanel({ currency }: Props) {
             <p className="text-xs font-semibold text-ink-muted mb-1">Route your receipts</p>
             <p className="text-sm text-ink-body mb-3">
                 Split what you were paid to earmarked addresses in one transaction,
-                through the public multisender this deployment composes with. Your
-                wallet, your receipts — the batch is atomic and the split becomes
-                part of your own on-chain data.{" "}
+                through a payout-routing contract you choose. Your wallet, your
+                receipts — the batch is atomic and the split becomes part of your
+                own on-chain data. Nothing on the chain says whether such a
+                contract is honest: name only one you trust, with the interface
+                of Disperse.{" "}
                 <a href="/docs/protocol/composition/#what-is-wired-today" className="underline">What is this for?</a>
             </p>
-            <div className="space-y-2">
-                {legs.map((leg, i) => (
-                    <div key={i} className="flex items-center gap-2">
+            {showSetting ? (
+                <div className="space-y-1" data-testid="payout-routing-contract-setting">
+                    <p className="text-xs text-ink-muted">
+                        {contract
+                            ? "Enter the address of the payout-routing contract you trust on this chain."
+                            : "No payout-routing contract is named in this browser for this chain. Enter the address of the one you trust."}{" "}
+                        It is kept in this browser only.
+                    </p>
+                    <div className="flex items-center gap-2">
                         <Input
                             type="text"
-                            value={leg.recipient}
-                            onChange={(e) => setLeg(i, { recipient: e.target.value })}
-                            placeholder="0x recipient"
-                            data-testid={`payout-routing-recipient-${i}`}
+                            value={draftContract}
+                            onChange={(e) => setDraftContract(e.target.value)}
+                            placeholder="0x payout-routing contract"
+                            data-testid="payout-routing-contract-input"
                             className="flex-1 rounded px-2 py-1 text-xs font-mono"
                         />
-                        <Input
-                            type="text"
-                            inputMode="decimal"
-                            value={leg.amount}
-                            onChange={(e) => setLeg(i, { amount: e.target.value })}
-                            placeholder={`amount${symbol ? ` (${symbol})` : ""}`}
-                            data-testid={`payout-routing-amount-${i}`}
-                            className="w-36 rounded px-2 py-1 text-xs font-mono"
-                        />
-                        {legs.length > 1 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setLegs((prev) => prev.filter((_, j) => j !== i))}
-                                data-testid={`payout-routing-remove-${i}`}
-                                className="text-xs text-ink-muted hover:text-ink-body"
-                                title="Remove this leg"
-                            >
-                                ✕
-                            </Button>
-                        )}
+                        <Button type="button" size="sm" variant="outline" onClick={saveContract} data-testid="payout-routing-contract-save">
+                            Save
+                        </Button>
                     </div>
-                ))}
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-3">
-                <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    onClick={() => setLegs((prev) => [...prev, { recipient: "", amount: "" }])}
-                    data-testid="payout-routing-add-leg"
-                    className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
-                >
-                    Add a recipient
-                </Button>
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    data-testid="payout-routing-execute"
-                    disabled={isRouting || incomplete}
-                    onClick={() => void route()}
-                >
-                    {isRouting ? "Routing…" : "Route payout"}
-                </Button>
-            </div>
+                    {contractError && (
+                        <p className="text-xs text-error-fg" data-testid="payout-routing-contract-error">{contractError}</p>
+                    )}
+                </div>
+            ) : (
+                <>
+                    <p className="text-xs text-ink-body mb-3" data-testid="payout-routing-contract">
+                        Routes through{" "}
+                        <span className="font-mono break-all" data-testid="payout-routing-contract-address">{contract}</span>
+                        , the contract you named in this browser.{" "}
+                        <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            onClick={() => { setDraftContract(contract ?? ""); setEditingContract(true); }}
+                            data-testid="payout-routing-contract-change"
+                            className="px-0 text-xs underline"
+                        >
+                            Change
+                        </Button>
+                    </p>
+                    <div className="space-y-2">
+                        {legs.map((leg, i) => (
+                            <div key={i} className="flex items-center gap-2">
+                                <Input
+                                    type="text"
+                                    value={leg.recipient}
+                                    onChange={(e) => setLeg(i, { recipient: e.target.value })}
+                                    placeholder="0x recipient"
+                                    data-testid={`payout-routing-recipient-${i}`}
+                                    className="flex-1 rounded px-2 py-1 text-xs font-mono"
+                                />
+                                <Input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={leg.amount}
+                                    onChange={(e) => setLeg(i, { amount: e.target.value })}
+                                    placeholder={`amount${symbol ? ` (${symbol})` : ""}`}
+                                    data-testid={`payout-routing-amount-${i}`}
+                                    className="w-36 rounded px-2 py-1 text-xs font-mono"
+                                />
+                                {legs.length > 1 && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => setLegs((prev) => prev.filter((_, j) => j !== i))}
+                                        data-testid={`payout-routing-remove-${i}`}
+                                        className="text-xs text-ink-muted hover:text-ink-body"
+                                        title="Remove this leg"
+                                    >
+                                        ✕
+                                    </Button>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                        <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            onClick={() => setLegs((prev) => [...prev, { recipient: "", amount: "" }])}
+                            data-testid="payout-routing-add-leg"
+                            className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
+                        >
+                            Add a recipient
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            data-testid="payout-routing-execute"
+                            disabled={isRouting || incomplete}
+                            onClick={() => void route()}
+                        >
+                            {isRouting ? "Routing…" : "Route payout"}
+                        </Button>
+                    </div>
+                </>
+            )}
             {error && (
                 <p className="mt-2 text-sm text-error-fg" data-testid="payout-routing-error">{error}</p>
             )}

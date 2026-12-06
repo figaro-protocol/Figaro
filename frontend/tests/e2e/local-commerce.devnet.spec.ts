@@ -101,6 +101,8 @@ import {
     acceptOrderAs,
     RPC_URL,
     LOCAL_ANVIL,
+    deployPayoutRoutingStandIn,
+    namePayoutRoutingContract,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -904,25 +906,27 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
         await spectator.close();
 
         // ── PAYOUT ROUTING: the resolved merchant splits its receipts onward —
-        //    two earmarked legs through the composed public multisender
-        //    (devnet: MockDisperse, mirroring canonical Disperse), one atomic
+        //    two earmarked legs through a payout-routing contract the merchant
+        //    names itself (the spec deploys its own stand-in, MockDisperse,
+        //    with Disperse's interface; the app names none), one atomic
         //    batch. Wallet-side, post-resolution: FigaroCore already paid;
         //    this is the merchant spending its own balance. VALUE LEGS from
         //    chain: both recipients' deltas and the merchant's own, asserted
         //    out-of-band via balanceOf, never from the screen. ──
         const MERCHANT_SUPPLIER = '0x00000000000000000000000000000000000000a1' as Hex;
         const MERCHANT_LANDLORD = '0x00000000000000000000000000000000000000b2' as Hex;
-        const multisender = config.multisender as Hex;
-        const allowanceToMultisender = () =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [MERCHANT, multisender] }) as Promise<bigint>;
+        const payoutRouter = await deployPayoutRoutingStandIn();
+        const allowanceToRouter = () =>
+            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [MERCHANT, payoutRouter] }) as Promise<bigint>;
         const [supplier0, landlord0, merchantSettled, allowance0] = await Promise.all([
-            balanceOf(MERCHANT_SUPPLIER), balanceOf(MERCHANT_LANDLORD), balanceOf(MERCHANT), allowanceToMultisender(),
+            balanceOf(MERCHANT_SUPPLIER), balanceOf(MERCHANT_LANDLORD), balanceOf(MERCHANT), allowanceToRouter(),
         ]);
         await gotoAsWallet(page, MERCHANT, `/orders/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const routing = page.getByTestId('payout-routing');
         await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 30000 });
+        await namePayoutRoutingContract(page, payoutRouter);
         await page.getByTestId('payout-routing-recipient-0').fill(MERCHANT_SUPPLIER);
         await page.getByTestId('payout-routing-amount-0').fill('0.3');
         await page.getByTestId('payout-routing-add-leg').click();
@@ -941,8 +945,8 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
         // the disperse consumes it; a covering allowance only loses the total.
         const batchTotal = parseEther('0.55');
         expect(
-            await allowanceToMultisender(),
-            'the merchant authorized the multisender for exactly the batch total',
+            await allowanceToRouter(),
+            'the merchant authorized the payout-routing contract for exactly the batch total',
         ).toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= batchTotal ? allowance0 - batchTotal : 0n);
     });
 });
