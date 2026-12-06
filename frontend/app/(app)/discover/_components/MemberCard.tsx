@@ -10,6 +10,8 @@ import {
     listingClickThroughHref,
 } from "@/lib/registries/memberListing";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
+import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
+import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 
 function distinctAssemblySlugs(listing: Listing): string[] {
     return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
@@ -32,6 +34,9 @@ export function MemberCard({
     const href = listingClickThroughHref(listing);
     const assemblies = distinctAssemblySlugs(listing);
     const { resolutionHistory } = useMemberResolutionHistory(listing.address);
+    // The full accepted set: the declared tokens and each bound process
+    // design's pin, derived here and stored nowhere.
+    const acceptedTokens = useSellerAcceptedTokens(listing.address as `0x${string}`, listing.acceptedTokens);
 
     return (
         <article
@@ -136,9 +141,9 @@ export function MemberCard({
             </div>
 
             {/* Accepted tokens — plain text, not pills. Descriptive, not filterable. */}
-            {listing.acceptedTokens.length > 0 && (
-                <p className="pt-2 border-t border-default text-xs text-ink-muted">
-                    Accepts {listing.acceptedTokens.map((t) => t.symbol).join(", ")}
+            {acceptedTokens.length > 0 && (
+                <p className="pt-2 border-t border-default text-xs text-ink-muted" data-testid="card-accepted-tokens">
+                    Accepts <AcceptedTokenList tokens={acceptedTokens} />
                 </p>
             )}
         </article>

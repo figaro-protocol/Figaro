@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { corpusInputsLoaded, readAssemblyUtilityTokenPins } from "@/lib/data/graphCorpus";
+import { corpusInputsLoaded } from "@/lib/data/graphCorpus";
+import { readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
     loadClauseSpec,
@@ -26,10 +27,6 @@ const V2 = pinSpec({ ...canonical, version: 2 });
 
 type Assemblies = Parameters<typeof readAssemblyUtilityTokenPins>[0];
 const assembly = (clauseKey: string): Assemblies[number] => ({
-    processDesignHash: `0x${"ab".repeat(32)}`,
-    agreementHashes: [],
-    name: "pinned",
-    entries: [],
     clauseSets: [{ clauses: { [clauseKey]: { currency: TOKEN } } }],
 });
 
