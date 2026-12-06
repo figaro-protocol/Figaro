@@ -2447,6 +2447,43 @@ relies on.
 
 ---
 
+## 50. History is rebuilt from events; each party brings its own access to them, and the project hosts no indexer
+
+**Pattern**: no contract stores a history a reader needs. The Core, the
+verifier, the registries and the counter emit every field a reader needs, and
+each reader rebuilds state from those events: the SDK's readers, the reference
+frontend (`frontend/lib/core/indexer.ts`, a cache in the visitor's own browser
+over `getLogs`), the software agents, and the relay, which rebuilds the state
+behind the verifier's root from the chain alone (`REBUILD_FROM_CHAIN=1`;
+`docs/VERIFICATION_MAP.md` § 5, E-13). The project runs no indexer and rents
+none. A visitor reads through an endpoint it chooses, and the app lets it set
+its own (`frontend/lib/shared/publicClient.ts`).
+
+**Why it looks wrong**: someone must still serve the old logs. Ethereum's
+history expiry lets a node drop old receipts, and events are part of receipts,
+so no reader can count on every ordinary endpoint serving old events. A free
+endpoint may also limit how many blocks one request covers or answer that old
+history is pruned. An indexer the project hosts looks like the obvious answer.
+
+**Why it is correct**: an indexer the project hosts or rents is one more party
+between a reader and the chain, which a reader must trust and which can stop.
+It would also have the project run and pay for a service on others' behalf.
+Rebuilding from events keeps the chain the one source, and anyone can rebuild
+with any endpoint that serves the logs. Each party brings and pays for its own
+access: its own node, an archive service it chooses, or any indexer whose user
+pays for its own queries. The limit is accepted and stated: a reader whose
+endpoint does not serve a contract's old events reads them through an endpoint
+that does (`docs/AUDITOR_HANDOVER.md`, "Accepted risks and
+known limitations", row 6). A page that cannot read the network says so and
+shows nothing in its place (`docs/OPEN_WORLD.md` § 1).
+
+**Tests**: `sdk/tests/batch-e2e.test.ts` ("the pass test": a relay rebuilt from
+the chain alone, the buyer's resolve paying out); `sdk/tests/direct-readers-e2e.test.ts`;
+`frontend/tests/lib/userEndpoints.test.ts` (the visitor's own endpoint wins over
+the site's).
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2500,3 +2537,4 @@ relies on.
 | 47 | Attribution by the first order's provenance leaf, once, with no membership proof | reward-path | Reading one order's leaf looks arbitrary, and no membership proof looks like accepting any process design | The first order fixes one process design that its buyer and seller signed, whoever calls; every tree is public, so a membership proof checks nothing; only the first order needs the parties' witness, and its attribution stands when its count is refused |
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
 | 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the getter every reader decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
+| 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated |

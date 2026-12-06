@@ -8,13 +8,11 @@
  * (chainId, contract, eventName) in IndexedDB. Subsequent calls only
  * fetch incremental blocks.
  *
- * Transition path:
- *   Level 0A (now)  — IndexedDB + in-memory cache over getLogs
- *   Level 0B         — Self-hosted indexer: swap implementations below
- *   Level 1          — Hosted indexer (Sequence, Envio): swap again
- *
- * The hooks never touch getLogs directly, so a backend migration is a
- * single-file change. The order consumers read the parsed history through
+ * The cache is the visitor's own, in its browser, over the endpoint it
+ * reads through. The project hosts no indexer: each reader brings its own
+ * access to the events (`docs/DESIGN_DECISIONS.md` § 50). The hooks never
+ * touch getLogs directly, so a reader that prefers another source changes
+ * this one file. The order consumers read the parsed history through
  * `getCoreEvents` and live updates through `useWatchOrderEvents`
  * (`@/lib/core/useWatchOrderEvents`), both over every order emitter. This
  * file imports nothing from `wagmi`, so a page with no wallet provider reads
