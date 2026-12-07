@@ -70,10 +70,11 @@ certora_check() {
     for conf in "$dir"/*.conf; do
         [ -f "$conf" ] || continue
         spec="$(basename "$conf" .conf)"
-        if ! printf '%s\n' $specs | grep -qxF "$spec"; then
-            note "$conf exists, but $runner's default SPECS does not name '$spec' (add it to the list, or delete the conf)"
-            rc=1
-        fi
+        # No pipe here: under `pipefail` a `grep -q` that exits at its match can
+        # leave the writer a broken pipe, and the pipeline then reads as no match.
+        case " $(printf '%s ' $specs)" in *" $spec "*) continue ;; esac
+        note "$conf exists, but $runner's default SPECS does not name '$spec' (add it to the list, or delete the conf)"
+        rc=1
     done
     return $rc
 }
