@@ -815,6 +815,19 @@ pub async fn read_usage_context(rpc_url: &str, usage_counter: Address) -> Option
     contract.currentPeriod().call().await.ok()
 }
 
+/// Whether a failed `eth_call` is the node's answer that the call reverted,
+/// as against one the node never answered: a refused connection, a timeout,
+/// a reply that is no JSON-RPC answer, or an error that is not a revert. The
+/// revert is read as the send path reads it (`is_deterministic_send_error`).
+fn is_call_revert(e: &alloy::contract::Error) -> bool {
+    match e {
+        alloy::contract::Error::TransportError(t) => t
+            .as_error_resp()
+            .is_some_and(|resp| is_deterministic_send_error(&resp.message)),
+        _ => false,
+    }
+}
+
 /// Drop usage claims the `UsageCounter` would not count at resolution, BEFORE
 /// they enter a proof.
 ///
@@ -868,13 +881,18 @@ pub async fn filter_usage_claims(
     };
 
     // The counter's period, seasoning and process design kind, once for the
-    // batch. With no open period the counter counts nothing.
+    // batch. With no open period the counter counts nothing: `currentPeriod`
+    // reverts. A read the node never answered says nothing of the period, and
+    // its claims are dropped as for any failed read, under their own reason.
     let context = async {
-        let open = counter
-            .currentPeriod()
-            .call()
-            .await
-            .map_err(|e| format!("no open period: {}", without_urls(&e.to_string())))?;
+        let open = counter.currentPeriod().call().await.map_err(|e| {
+            let text = without_urls(&e.to_string());
+            if is_call_revert(&e) {
+                format!("no open period: {text}")
+            } else {
+                format!("counter period read failed (the node did not answer; the period may be open): {text}")
+            }
+        })?;
         let seasoning = counter
             .seasoning()
             .call()
@@ -2097,6 +2115,32 @@ mod tests {
             1,
             "one read, the period's, and nothing after it"
         );
+    }
+
+    // A node that does not answer is not a closed period: the claims are
+    // dropped as for any failed read (they can be submitted again), with a
+    // reason that says the period could not be read, never that none is open.
+    #[tokio::test]
+    async fn a_period_read_the_node_never_answered_is_not_reported_as_no_open_period() {
+        // A port nothing listens on: the connection is refused.
+        let closed = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            listener.local_addr().unwrap()
+        };
+        let (valid, dropped) = filter_usage_claims(
+            &live_config(format!("http://{closed}")),
+            vec![seller_claim(order_of(S1, PROCESS, 1))],
+            NOW,
+        )
+        .await;
+        assert!(valid.is_empty());
+        let why = why_of(&dropped, S1);
+        assert!(
+            why.starts_with("counter period read failed (the node did not answer;"),
+            "{why}"
+        );
+        assert!(!why.contains("no open period"), "{why}");
+        assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
     }
 
     // A process design whose stake was withdrawn, or that the list of keys
