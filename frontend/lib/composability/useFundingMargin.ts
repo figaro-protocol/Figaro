@@ -136,7 +136,12 @@ export function useFundingMargin({
         let canceled = false;
         Promise.all(legs.map((bondAmount) => quoteFundingInput(publicClient, router, { inputToken: fundingToken, currency, bondAmount })))
             .then((qs) => {
-                if (!canceled) setQuote({ key, venue: qs[0].venue, slippageBps: qs[0].slippageBps, quotedInputs: qs.map((q) => q.quotedInput) });
+                if (canceled) return;
+                // A leg the venue gives no price for leaves the field with no cap.
+                const priced = qs.filter((q) => q !== null);
+                setQuote(priced.length === qs.length && priced.length > 0
+                    ? { key, venue: priced[0].venue, slippageBps: priced[0].slippageBps, quotedInputs: priced.map((q) => q.quotedInput) }
+                    : null);
             })
             // A venue that cannot quote shows no cap; the sign step quotes
             // again and names its own failure.

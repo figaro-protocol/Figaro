@@ -73,32 +73,37 @@ export interface ListedPriceTranslation {
 /** Quote one listed price in the denomination: `listedPrice` is the catalog's
  *  human decimal in `listedToken` (the seller's default), parsed at that
  *  token's own decimals; the venue quotes the `denomination` input that
- *  yields exactly that amount. Throws when the venue cannot quote the pair. */
+ *  yields exactly that amount. Null when the router is no venue or the venue
+ *  gives no price for the pair. */
 export async function translateListedPrice(
     publicClient: PublicClient,
     router: Hex,
     args: { denomination: Hex; listedToken: Hex; listedPrice: string },
-): Promise<ListedPriceTranslation> {
+): Promise<ListedPriceTranslation | null> {
     const venue = await detectSwapVenue(publicClient, router);
+    if (!venue) return null;
     const listedDecimals = Number(await publicClient.readContract({ address: args.listedToken, abi: ERC20_DECIMALS_ABI, functionName: "decimals" }));
     const listedAmount = parseUnits(args.listedPrice || "0", listedDecimals);
     if (listedAmount === 0n) return { listedAmount, amount: 0n, source: { venue: venue.kind, router } };
-    const { amountIn } = await venue.quote(args.denomination, args.listedToken, listedAmount);
-    return { listedAmount, amount: amountIn, source: { venue: venue.kind, router } };
+    const quote = await venue.quote(args.denomination, args.listedToken, listedAmount);
+    if (!quote) return null;
+    return { listedAmount, amount: quote.amountIn, source: { venue: venue.kind, router } };
 }
 
 /** What the funding-token chooser shows before the sign: the venue, its own
  *  margin, and the input it quotes now for exactly `bondAmount` of the
  *  denomination. The sign quotes again (`quoteFundingLeg`); this figure lets
- *  the party see the cap its margin yields and whether its balance covers it. */
+ *  the party see the cap its margin yields and whether its balance covers it.
+ *  Null when the router is no venue or the venue gives no price. */
 export async function quoteFundingInput(
     publicClient: PublicClient,
     router: Hex,
     args: { inputToken: Hex; currency: Hex; bondAmount: bigint },
-): Promise<{ venue: SwapVenue["kind"]; slippageBps: number; quotedInput: bigint }> {
+): Promise<{ venue: SwapVenue["kind"]; slippageBps: number; quotedInput: bigint } | null> {
     const venue = await detectSwapVenue(publicClient, router);
-    const { amountIn } = await venue.quote(args.inputToken, args.currency, args.bondAmount);
-    return { venue: venue.kind, slippageBps: venue.slippageBps, quotedInput: amountIn };
+    const quote = venue && await venue.quote(args.inputToken, args.currency, args.bondAmount);
+    if (!venue || !quote) return null;
+    return { venue: venue.kind, slippageBps: venue.slippageBps, quotedInput: quote.amountIn };
 }
 
 export interface QuoteFundingLegArgs {
@@ -143,7 +148,8 @@ export interface FundingQuote {
 /** Quote the venue and build the exact route — NO signature yet. This is the
  *  half whose `maxInput` the confirm gate surfaces; `signFundingLeg` binds the
  *  SAME quote, so what the party reviews is exactly what they witness-sign.
- *  Throws when no coordinator is recorded or it does not answer. */
+ *  Throws when no coordinator is recorded or it does not answer, or when the
+ *  venue gives no price: the sign step names why it cannot sign. */
 export async function quoteFundingLeg(
     args: QuoteFundingLegArgs,
 ): Promise<FundingQuote> {
@@ -157,7 +163,8 @@ export async function quoteFundingLeg(
     // proceeds to the coordinator (it forwards them to the funded party
     // before FigaroCore pull, and refunds any input the swap did not spend).
     const venue = await detectSwapVenue(args.publicClient, contracts.router);
-    const quote = await venue.quote(args.inputToken, args.currency, args.bondAmount);
+    const quote = venue && await venue.quote(args.inputToken, args.currency, args.bondAmount);
+    if (!venue || !quote) throw new Error("The swap venue gives no price for this token now, so the bond cannot be funded through a swap.");
     const slippageBps = args.slippageBps ?? venue.slippageBps;
     const maxInput = capWithSlippage(quote.amountIn, slippageBps);
     const swapData = quote.route(maxInput, contracts.coordinator);

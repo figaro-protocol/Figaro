@@ -40,6 +40,11 @@
             "import": "./dist/relay/index.js",
             "types": "./dist/relay/index.d.ts",
             "default": "./dist/relay/index.js"
+        },
+        "./uniswap-v3": {
+            "import": "./dist/uniswap-v3/index.js",
+            "types": "./dist/uniswap-v3/index.d.ts",
+            "default": "./dist/uniswap-v3/index.js"
         }
     },
     "files": [

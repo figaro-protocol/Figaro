@@ -11,19 +11,23 @@
  *
  * - the DEVNET mock (`MockSwapVenue`: `swap(tokenIn, tokenOut, amountIn,
  *   recipient)` at one settable global rate) — Anvil only;
- * - Uniswap v3 through SwapRouter02 (`exactOutputSingle`, pulls by allowance;
- *   quotes from QuoterV2) — Sepolia and mainnet, encoded against the SDK's
- *   canonical `SWAP_ROUTER_02_ABI` / `QUOTER_V2_ABI` so this seam and an
- *   integrator building `swapData` by hand share one ABI source.
+ * - Uniswap v3 through SwapRouter02 (`exactOutputSingle`, pulls by allowance)
+ *   — Sepolia and mainnet. The amount in is computed from the pools the
+ *   router's factory names (`quoteExactOutputFromPools`,
+ *   `@figaro-protocol/sdk/uniswap-v3`), and the route is encoded against that
+ *   module's `SWAP_ROUTER_02_ABI`, so this seam and an integrator building
+ *   `swapData` by hand share one source.
  *
  * Which venue a router IS is DERIVED by probing the router (the mock answers
  * `rateNumerator()`, SwapRouter02 answers `factory()`), never configured —
  * the same router address could not be both. Growth is another sibling here,
- * never a clause.
+ * never a clause. A router that is neither, a pair no venue can price and a
+ * read that fails give no price and no swap, never an error and never a
+ * figure in place of one.
  */
-import { encodeFunctionData, decodeFunctionResult, parseAbi, type PublicClient } from "viem";
-import { SWAP_ROUTER_02_ABI, QUOTER_V2_ABI, UNISWAP_V3_FEE_TIERS, type Hex } from "@figaro-protocol/sdk";
-import { getSwapQuoter } from "@/lib/composability/contracts";
+import { encodeFunctionData, parseAbi, type PublicClient } from "viem";
+import type { Hex } from "@figaro-protocol/sdk";
+import { quoteExactOutputFromPools, SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 
 export type SwapVenueKind = "devnet-mock" | "uniswap-v3";
 
@@ -54,8 +58,9 @@ export interface SwapVenue {
      *  reverts inside the coordinator (`SwapCallFailed`) — the party keeps
      *  every token, the commit simply does not happen. */
     slippageBps: number;
-    /** Quote exactly `amountOut` of `tokenOut`: the input the venue needs now. */
-    quote(tokenIn: Hex, tokenOut: Hex, amountOut: bigint): Promise<SwapQuote>;
+    /** Quote exactly `amountOut` of `tokenOut`: the input the venue needs now,
+     *  or null when it gives no price for the pair. */
+    quote(tokenIn: Hex, tokenOut: Hex, amountOut: bigint): Promise<SwapQuote | null>;
 }
 
 /** The hard ceiling on the headroom the signed input cap may carry. The party
@@ -120,7 +125,7 @@ function mockVenue(publicClient: PublicClient, router: Hex): SwapVenue {
                 publicClient.readContract({ address: router, abi: MOCK_VENUE_ABI, functionName: "rateNumerator" }),
                 publicClient.readContract({ address: router, abi: MOCK_VENUE_ABI, functionName: "rateDenominator" }),
             ]);
-            if (num === 0n) throw new Error("Swap venue rate is zero — cannot fund or quote through it.");
+            if (num === 0n) return null; // a rate of zero prices nothing
             // amountOut = amountIn·num/den ⇒ amountIn = ceil(amountOut·den/num)
             const amountIn = (amountOut * den + num - 1n) / num;
             return {
@@ -135,43 +140,24 @@ function mockVenue(publicClient: PublicClient, router: Hex): SwapVenue {
     };
 }
 
-// ── Uniswap v3 venue: SwapRouter02 + QuoterV2 (SDK canonical ABIs) ──────────
+// ── Uniswap v3 venue: SwapRouter02, priced from its factory's pools ───────
 
-// The venue quotes every tier in the SDK's shared `UNISWAP_V3_FEE_TIERS`
-// ladder for the exact amount and takes the cheapest input — the pool set is
-// a fact of the chain, read per quote.
+// The venue prices every tier of the SDK's list for the exact amount, from
+// the pools' own state at one block, and takes the cheapest input.
 /** Live-pool headroom between quote and execution. */
 const UNISWAP_SLIPPAGE_BPS = 100;
+/** The most reads of one pool's tick bitmap and ticks for one tier of one
+ *  price. A price that needs more is not shown for that tier. */
+const UNISWAP_READ_CAP = 256;
 
-function uniswapV3Venue(publicClient: PublicClient, router: Hex, quoter: Hex): SwapVenue {
+function uniswapV3Venue(publicClient: PublicClient, router: Hex): SwapVenue {
     return {
         kind: "uniswap-v3",
         router,
         slippageBps: UNISWAP_SLIPPAGE_BPS,
         async quote(tokenIn, tokenOut, amountOut) {
-            // QuoterV2's quote functions are not `view` (they revert-and-decode
-            // internally), so they are read through eth_call, not readContract.
-            const quotes = await Promise.all(UNISWAP_V3_FEE_TIERS.map(async (fee) => {
-                try {
-                    const { data } = await publicClient.call({
-                        to: quoter,
-                        data: encodeFunctionData({
-                            abi: QUOTER_V2_ABI,
-                            functionName: "quoteExactOutputSingle",
-                            args: [{ tokenIn, tokenOut, amount: amountOut, fee, sqrtPriceLimitX96: 0n }],
-                        }),
-                    });
-                    if (!data) return null;
-                    const [amountIn] = decodeFunctionResult({ abi: QUOTER_V2_ABI, functionName: "quoteExactOutputSingle", data });
-                    return { fee, amountIn };
-                } catch {
-                    return null; // no pool at this tier, or not enough liquidity
-                }
-            }));
-            const priced: Array<{ fee: number; amountIn: bigint }> = [];
-            for (const q of quotes) if (q) priced.push(q);
-            const best = priced.sort((a, b) => (a.amountIn < b.amountIn ? -1 : a.amountIn > b.amountIn ? 1 : 0))[0];
-            if (!best) throw new Error("Swap venue has no pool for this pair — cannot fund or quote through it.");
+            const best = await quoteExactOutputFromPools(publicClient, { router, tokenIn, tokenOut, amountOut, readCap: UNISWAP_READ_CAP });
+            if (!best) return null;
             return {
                 amountIn: best.amountIn,
                 route: (maxInput, recipient) => encodeFunctionData({
@@ -186,15 +172,14 @@ function uniswapV3Venue(publicClient: PublicClient, router: Hex, quoter: Hex): S
 
 // ── Detection ───────────────────────────────────────────────────────────────
 
-const VENUE_CACHE = new Map<string, Promise<SwapVenue>>();
+const VENUE_CACHE = new Map<string, Promise<SwapVenue | null>>();
 
-/** Which venue the configured router IS — probed once per router: the devnet
- *  mock answers `rateNumerator()`, SwapRouter02 answers `factory()`. A router
- *  that answers neither is refused (the coordinator would forward calldata a
- *  stranger contract cannot execute). The Uniswap venue also needs QuoterV2
- *  (`NEXT_PUBLIC_SWAP_QUOTER`) — its absence is a configuration error named
- *  at first use, never a silent fallback. */
-export function detectSwapVenue(publicClient: PublicClient, router: Hex): Promise<SwapVenue> {
+/** Which venue the coordinator's router IS — probed once per router: the
+ *  devnet mock answers `rateNumerator()`, SwapRouter02 answers `factory()`.
+ *  A router that answers neither gives no venue (null): no price is shown and
+ *  no swap offered, since the coordinator would forward calldata a stranger
+ *  contract cannot execute. */
+export function detectSwapVenue(publicClient: PublicClient, router: Hex): Promise<SwapVenue | null> {
     const key = router.toLowerCase();
     let pending = VENUE_CACHE.get(key);
     if (!pending) {
@@ -208,14 +193,12 @@ export function detectSwapVenue(publicClient: PublicClient, router: Hex): Promis
                 }
             };
             if (await answers(MOCK_VENUE_ABI, "rateNumerator")) return mockVenue(publicClient, router);
-            if (await answers(SWAP_ROUTER_02_ABI, "factory")) {
-                const quoter = getSwapQuoter();
-                if (!quoter) throw new Error("Swap venue is Uniswap v3 but NEXT_PUBLIC_SWAP_QUOTER (QuoterV2) is unconfigured.");
-                return uniswapV3Venue(publicClient, router, quoter);
-            }
-            throw new Error(`Swap router ${router} answers neither as the devnet venue nor as SwapRouter02.`);
+            if (await answers(SWAP_ROUTER_02_ABI, "factory")) return uniswapV3Venue(publicClient, router);
+            return null;
         })();
-        pending.catch(() => VENUE_CACHE.delete(key)); // a failed probe is retried next time
+        // A probe that found no venue may have met a read that failed: it is
+        // asked again next time.
+        void pending.then((venue) => { if (!venue) VENUE_CACHE.delete(key); });
         VENUE_CACHE.set(key, pending);
     }
     return pending;

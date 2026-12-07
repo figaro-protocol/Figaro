@@ -14,6 +14,14 @@ release lives under **Unreleased**.
 
 ### Changed
 
+- **The SDK reads the swap's composition from the chain, and prices a swap from the pool.**
+  `readSwapCoordinatorContracts(client, coordinator)` reads Permit2 and the router from the
+  swap-and-commit coordinator. A new entry point, `@figaro-protocol/sdk/uniswap-v3`, holds
+  `quoteExactOutputFromPools`, which computes the amount in for an exact amount out from the
+  pools the router's factory names, every read at one block and under a read cap, and gives no
+  answer where there is no pool, no price, too little liquidity, or a failed read; its arithmetic is
+  a port of Uniswap's MIT `v3-sdk`. Breaking: `SWAP_ROUTER_02_ABI` and `UNISWAP_V3_FEE_TIERS`
+  move from the root to that entry point, and `QUOTER_V2_ABI` is removed.
 - **One list of keys, one deployment: clauses, agreements and process designs are entries found by
   their kind and their key.** `ClauseRegistry`, `AgreementRegistry` and `ProcessRegistry` are gone;
   `KeyRegistry.register(kind, key, contentURI)`, `withdrawDeposit(kind, key)` and
