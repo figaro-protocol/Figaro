@@ -1,7 +1,8 @@
 /**
  * Shape assertions for the external-canonical-contract ABIs the swap-funded
- * bond path composes with: the Uniswap SwapRouter02 / QuoterV2 pair the venue seam
- * (`frontend/lib/composability/swapVenue.ts`) encodes against. These are curated
+ * bond path composes with: the Uniswap SwapRouter02 the venue seam
+ * (`frontend/lib/composability/swapVenue.ts`) encodes against, published under
+ * `@figaro-protocol/sdk/uniswap-v3`. These are curated
  * constants for EXTERNAL contracts (not Figaro's), same rationale as
  * `ERC20_ABI` — so no FigaroCore/registry-style behavioral test applies. This file
  * pins the function surfaces with their expected arity, so a future edit can't
@@ -14,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 import type { Abi, AbiFunction, AbiParameter } from "viem";
 import { encodeFunctionData, getAddress } from "viem";
-import { QUOTER_V2_ABI, SWAP_ROUTER_02_ABI } from "../src/abis.js";
+import { SWAP_ROUTER_02_ABI } from "../src/uniswap-v3/index.js";
 
 function findFunctions(abi: Abi, name: string): AbiFunction[] {
     return abi.filter((item): item is AbiFunction => item.type === "function" && item.name === name);
@@ -86,34 +87,5 @@ describe("SWAP_ROUTER_02_ABI", () => {
             "00000000000000000000000000000000000000000000000000000000000004e7" +
             "0000000000000000000000000000000000000000000000000000000000000000",
         );
-    });
-});
-
-describe("QUOTER_V2_ABI", () => {
-    it("carries exactly the two single-hop quote functions the venue seam quotes through", () => {
-        const functions = (QUOTER_V2_ABI as Abi).filter((item): item is AbiFunction => item.type === "function");
-        expect(functions.map((f) => f.name)).toEqual(["quoteExactOutputSingle", "quoteExactInputSingle"]);
-    });
-
-    it("quoteExactOutputSingle takes QuoterV2's 5-field params tuple and returns four values; nonpayable (read via eth_call)", () => {
-        const [fn] = findFunctions(QUOTER_V2_ABI, "quoteExactOutputSingle");
-        expect(fn).toBeDefined();
-        expect(fn!.inputs).toHaveLength(1);
-        const params = fn!.inputs[0]!;
-        expect(params.type).toBe("tuple");
-        expect(components(params).map((c) => [c.name, c.type])).toEqual([
-            ["tokenIn", "address"],
-            ["tokenOut", "address"],
-            ["amount", "uint256"],
-            ["fee", "uint24"],
-            ["sqrtPriceLimitX96", "uint160"],
-        ]);
-        expect(fn!.stateMutability).toBe("nonpayable");
-        expect(fn!.outputs.map((o) => [o.name, o.type])).toEqual([
-            ["amountIn", "uint256"],
-            ["sqrtPriceX96After", "uint160"],
-            ["initializedTicksCrossed", "uint32"],
-            ["gasEstimate", "uint256"],
-        ]);
     });
 });

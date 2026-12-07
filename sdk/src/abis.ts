@@ -168,43 +168,6 @@ export const WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI = parseAbi([
     "error SafeERC20FailedOperation(address token)",
 ]);
 
-// ── Uniswap SwapRouter02 + QuoterV2 ABIs (canonical, external contracts) ────
-//
-// Also not Figaro contracts — the production venue
-// `WitnessSwapAndCommitCoordinator`'s immutable `router` points at is
-// Uniswap's SwapRouter02 (the deploy scripts probe `factory()` + `WETH9()`
-// before wiring one; devnet substitutes `MockSwapVenue`, an ABI-INCOMPATIBLE
-// settable-rate stand-in). The coordinator never decodes this ABI on-chain —
-// it forceApproves the router for the input token and forwards the party's
-// witness-signed `swapData` verbatim via `router.call(...)` — so the venue
-// must PULL the input by ERC-20 allowance and deliver the output to a
-// recipient. SwapRouter02's `exactOutputSingle` does exactly that: an exact
-// output (the bond) for at most `amountInMaximum` of input, pulled by
-// allowance. This is the ABI whoever builds `swapData` encodes against (the
-// venue seam: `frontend/lib/composability/swapVenue.ts`); `factory()` doubles
-// as the probe that tells SwapRouter02 apart from the devnet stand-in.
-// Curated here so integrators import ONE canonical ABI instead of re-fetching
-// Uniswap's own.
-
-export const SWAP_ROUTER_02_ABI = parseAbi([
-    "function factory() view returns (address)",
-    "function exactOutputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountOut,uint256 amountInMaximum,uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountIn)",
-]);
-
-// QuoterV2 — the read-side sibling: how much input yields an exact output, at
-// one fee tier. Its quote functions are deliberately not `view` (they
-// revert-and-decode internally), so read them through eth_call
-// (`publicClient.call` + `decodeFunctionResult`), never as a transaction.
-
-export const QUOTER_V2_ABI = parseAbi([
-    "function quoteExactOutputSingle((address tokenIn,address tokenOut,uint256 amount,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountIn,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)",
-    "function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)",
-]);
-
-/** The Uniswap v3 fee tiers (hundredths of a bip) — 0.01%, 0.05%, 0.3%, 1%.
- *  The venue's quote probe walks them for the amount a party asks of it. */
-export const UNISWAP_V3_FEE_TIERS = [100, 500, 3000, 10000] as const;
-
 // ── KeyRegistry ABI ─────────────────────────────────────────────────────────
 
 // One list, one deployment (`FigaroAddresses.keyRegistry`), one stake and one

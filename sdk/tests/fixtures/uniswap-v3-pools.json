@@ -1,0 +1,485 @@
+{
+  "about": "Every read quoteExactOutputFromPools made for each case, at one block per chain, through a public endpoint, beside QuoterV2 answers (quoteExactOutputSingle, eth_call) at the same block for each tier. A bigint is written {\"bigint\": \"...\"}.",
+  "sepolia": {
+    "chain": "sepolia",
+    "blockNumber": {
+      "bigint": "12286083"
+    },
+    "router": "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E",
+    "quoterAt": "0xEd1f6473345F45b75F8179591dd5bA1888cf2FB3",
+    "cases": [
+      {
+        "id": "weth-in-usdc-out",
+        "tokenIn": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "tokenOut": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "amountOut": {
+          "bigint": "100000000000"
+        },
+        "readCap": 256,
+        "perTier": {
+          "100": {
+            "quoter": {
+              "bigint": "2783558826986627957"
+            },
+            "quoterTicksCrossed": 23
+          },
+          "500": {
+            "quoter": {
+              "bigint": "2191574134518851688"
+            },
+            "quoterTicksCrossed": 14
+          },
+          "3000": {
+            "quoter": {
+              "bigint": "2245600960373183869"
+            },
+            "quoterTicksCrossed": 4
+          },
+          "10000": {
+            "quoter": {
+              "bigint": "2130659776668550395"
+            },
+            "quoterTicksCrossed": 0
+          }
+        }
+      },
+      {
+        "id": "usdc-in-weth-out",
+        "tokenIn": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "tokenOut": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "amountOut": {
+          "bigint": "1000000000000000000"
+        },
+        "readCap": 256,
+        "perTier": {
+          "100": {
+            "quoter": {
+              "bigint": "67136302889"
+            },
+            "quoterTicksCrossed": 14
+          },
+          "500": {
+            "quoter": {
+              "bigint": "47885384212"
+            },
+            "quoterTicksCrossed": 9
+          },
+          "3000": {
+            "quoter": {
+              "bigint": "48470098433"
+            },
+            "quoterTicksCrossed": 4
+          },
+          "10000": {
+            "quoter": {
+              "bigint": "47960774283"
+            },
+            "quoterTicksCrossed": 0
+          }
+        }
+      },
+      {
+        "id": "no-pool",
+        "tokenIn": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "tokenOut": "0x000000000000000000000000000000000000dEaD",
+        "amountOut": {
+          "bigint": "1000000"
+        },
+        "readCap": 256,
+        "perTier": {
+          "100": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "500": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "3000": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "10000": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          }
+        }
+      },
+      {
+        "id": "never-priced",
+        "tokenIn": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "tokenOut": "0x49D84B86cADAdEEa443195F0003f38D08C0ad73a",
+        "amountOut": {
+          "bigint": "1000000"
+        },
+        "readCap": 256,
+        "perTier": {
+          "100": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "500": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "3000": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          },
+          "10000": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          }
+        }
+      },
+      {
+        "id": "liquidity-exhausted",
+        "tokenIn": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "tokenOut": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "amountOut": {
+          "bigint": "1000000000000000000000"
+        },
+        "readCap": 256,
+        "feeTiers": [
+          10000
+        ],
+        "perTier": {
+          "10000": {
+            "quoter": null,
+            "quoterTicksCrossed": null
+          }
+        }
+      }
+    ],
+    "reads": [
+      {"address":"0x3bfa4769fb09eefc5a80d6e87c3b9c650f7ae48e","functionName":"factory","args":[],"result":"0x0227628f3F023bb0B980b67D528571c95c6DaC1c"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"feeAmountTickSpacing","args":[100],"result":1},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",100],"result":"0xFeEd501c2B21D315F04946F85fC6416B640240b5"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",10000],"result":"0x6418EEC70f50913ff0d756B48d32Ce7C02b47C47"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"feeAmountTickSpacing","args":[500],"result":10},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",3000],"result":"0x6Ce0896eAE6D4BD668fDe41BB784548fb8F59b50"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"feeAmountTickSpacing","args":[3000],"result":60},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",500],"result":"0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"feeAmountTickSpacing","args":[10000],"result":200},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"liquidity","args":[],"result":{"bigint":"1552705650700534"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"slot0","args":[],"result":[{"bigint":"365416879304270692880039231463447"},168737,351,720,720,0,true]},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"liquidity","args":[],"result":{"bigint":"8807907583091658"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"slot0","args":[],"result":[{"bigint":"364939987701852462076498321318419"},168711,18,128,128,0,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"liquidity","args":[],"result":{"bigint":"438501240155333006"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"liquidity","args":[],"result":{"bigint":"13063216778001810"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"slot0","args":[],"result":[{"bigint":"365081452147993607202567698645484"},168719,558,900,900,0,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"slot0","args":[],"result":[{"bigint":"363686180787265568117574794310580"},168642,297,720,720,0,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[659],"result":{"bigint":"4398050705408"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"tickBitmap","args":[10],"result":{"bigint":"34631093119614819700520764863667536771137739707961617245477035246676403552256"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"tickBitmap","args":[65],"result":{"bigint":"75085098614602770674122931346591570597661235560237865485847770679605576860055"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168746],"result":[{"bigint":"673087421957044"},{"bigint":"-673087421957044"},{"bigint":"965054410729988805160658170090957"},{"bigint":"107488736461708236989894323471484406038955"},{"bigint":"10386135946020"},{"bigint":"22039811535487967290308783293411"},57130428,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[3],"result":{"bigint":"48340974730572650546299877150672973422645791390095960287586646074728721549056"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168840],"result":[{"bigint":"37535940883"},{"bigint":"-37535940883"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168750],"result":[{"bigint":"129371746527585"},{"bigint":"129371746527585"},{"bigint":"6458298225789001997995263086966230"},{"bigint":"862868737873290640009799415169041971332444"},{"bigint":"9450822971004"},{"bigint":"1238816729444768423795531269630"},51877068,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[660],"result":{"bigint":"0"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"tickBitmap","args":[11],"result":{"bigint":"115772542627252209292387587883759823373207328606050672765860275655504476307465"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168770],"result":[{"bigint":"198109518382104"},{"bigint":"198109518382104"},{"bigint":"6696510296956404551191231231192956"},{"bigint":"869132550236013440123718509634453673068488"},{"bigint":"9697093710120"},{"bigint":"1273034893473999749094031954851"},53320320,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[661],"result":{"bigint":"1496579103874537299392751185522282437382769393795072"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168960],"result":[{"bigint":"10356274122498"},{"bigint":"-10356274122498"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168790],"result":[{"bigint":"129371746527585"},{"bigint":"-129371746527585"},{"bigint":"6455017987995448351191113192846530"},{"bigint":"862799457312709589081974553351438717129506"},{"bigint":"9423214611816"},{"bigint":"1234626893069222048232926734527"},51713484,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169250],"result":[{"bigint":"9093293457313690"},{"bigint":"9093293457313690"},{"bigint":"907956003372800985859650967919875"},{"bigint":"102402576804573679038210884523499626529624"},{"bigint":"10130184017292"},{"bigint":"20858154934015156916332486471887"},55685148,true]},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[169140],"result":[{"bigint":"68375303448"},{"bigint":"68375303448"},{"bigint":"2656205087393014511250471481233393"},{"bigint":"98488104118612954490620419187630439352726"},{"bigint":"1459838314824"},{"bigint":"269742935800250112444658987975"},8392296,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168890],"result":[{"bigint":"132514037843293"},{"bigint":"132514037843293"},{"bigint":"6452981482338415209801460110823655"},{"bigint":"862759668648472811826015375006460329549758"},{"bigint":"9404065242084"},{"bigint":"1231515354879702432098030187095"},51599976,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169270],"result":[{"bigint":"9093293457313690"},{"bigint":"-9093293457313690"},{"bigint":"907283594645509013889360629834851"},{"bigint":"102387591758614425407865561710429991062803"},{"bigint":"10091765122116"},{"bigint":"20850293467224298917539800658495"},55458168,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168900],"result":[{"bigint":"57667920"},{"bigint":"-57667920"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168930],"result":[{"bigint":"146156859103462"},{"bigint":"-146156859103462"},{"bigint":"6450438978993937780132210833274802"},{"bigint":"862705390485312581075436629066022333840666"},{"bigint":"9401119949472"},{"bigint":"1231074885402526712196221375647"},51582540,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169277],"result":[{"bigint":"94774825981934"},{"bigint":"94774825981934"},{"bigint":"907047316769187554543355008377811"},{"bigint":"102382289451388186620220773257717681338545"},{"bigint":"10086410623788"},{"bigint":"20836646048917255554150366025566"},55426536,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168950],"result":[{"bigint":"4258380306875665"},{"bigint":"4258380306875665"},{"bigint":"6692350395995020830678764789090778"},{"bigint":"869118880261212204390703571509105065624764"},{"bigint":"9655934067480"},{"bigint":"1270175595225084795882272686601"},53075520,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169279],"result":[{"bigint":"94774825981934"},{"bigint":"-94774825981934"},{"bigint":"906981032023344634160075251606677"},{"bigint":"102380801655575756171622670936011661747972"},{"bigint":"10085331986028"},{"bigint":"20833863618805468220050668828500"},55420164,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"tickBitmap","args":[66],"result":{"bigint":"884235175873023558901115631988349010180950023112099547755754247801801024"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169328],"result":[{"bigint":"258296828605819"},{"bigint":"-258296828605819"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169366],"result":[{"bigint":"503598766639307"},{"bigint":"503598766639307"},{"bigint":"940797918871551066528015081841675"},{"bigint":"106943705828777366969251889574410339225320"},{"bigint":"10183299366180"},{"bigint":"21587682537882888588801063295581"},55930668,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169020],"result":[{"bigint":"663566926793445"},{"bigint":"663566926793445"},{"bigint":"458341360650057886374603234346"},{"bigint":"10157154425110725333909837710156635005"},{"bigint":"225471636"},{"bigint":"24189459313314724503096495"},1332,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[169386],"result":[{"bigint":"503598766639307"},{"bigint":"-503598766639307"},{"bigint":"940162783994473161869393464150526"},{"bigint":"106929390076220874942162821716550314251871"},{"bigint":"10169589995052"},{"bigint":"21562420226901559725017246725992"},55849728,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169040],"result":[{"bigint":"62406188813091"},{"bigint":"62406188813091"},{"bigint":"6444465591405708381657634682805374"},{"bigint":"862576771001171140860912113332761081276669"},{"bigint":"9387713945988"},{"bigint":"1229479565549499118212261440456"},51503196,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[662],"result":{"bigint":"0"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169070],"result":[{"bigint":"62406188813091"},{"bigint":"-62406188813091"},{"bigint":"6441582679274353888034751303417296"},{"bigint":"862514014285986753559426063525921961300552"},{"bigint":"9377686587156"},{"bigint":"1228370415692429329522507419747"},51443880,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[663],"result":{"bigint":"0"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169140],"result":[{"bigint":"42875851269"},{"bigint":"42875851269"},{"bigint":"406239416065129376293341456460279"},{"bigint":"14622974688249669296507537075979053029515"},{"bigint":"1462237227900"},{"bigint":"171754156092566473455350822117"},8406588,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[664],"result":{"bigint":"205688069665150755269371147819668813122841983204197482918576128"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169180],"result":[{"bigint":"4115385111594"},{"bigint":"4115385111594"},{"bigint":"6529993076602857189444576322736933"},{"bigint":"864969696582255155014558889125251631791447"},{"bigint":"9489863521800"},{"bigint":"1241898320879943286519814726780"},52098168,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170191],"result":[{"bigint":"6217833876607"},{"bigint":"-6217833876607"},{"bigint":"779321727020992612800046002847458"},{"bigint":"97072485250284118899785461922499778112792"},{"bigint":"9210156894492"},{"bigint":"18283456338048357811351748584178"},50438604,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[169270],"result":[{"bigint":"583145329082204"},{"bigint":"583145329082204"},{"bigint":"6314284252493170480688922811"},{"bigint":"141688685490423176084741225788529565"},{"bigint":"225471636"},{"bigint":"24189459313314724503096495"},1332,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[665],"result":{"bigint":"5192296858534827628530496329220096"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170352],"result":[{"bigint":"2597944934556936"},{"bigint":"2597944934556936"},{"bigint":"826356017301344156544681257745642"},{"bigint":"98530816954588337649067813054985294732241"},{"bigint":"9427134530220"},{"bigint":"18704250449150009833472711124303"},51701952,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[666],"result":{"bigint":"411376531649159972206290375658868016216956862907000832628097024"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170604],"result":[{"bigint":"1499321245117098"},{"bigint":"1499321245117098"},{"bigint":"860116477260814996667415539465167"},{"bigint":"101252444429933331762267572653365149437735"},{"bigint":"9750143124636"},{"bigint":"19957480232122349693622064764445"},53448432,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170624],"result":[{"bigint":"1499321245117098"},{"bigint":"-1499321245117098"},{"bigint":"859407625355749045194183709737865"},{"bigint":"101234345137736275004582706724104799020185"},{"bigint":"9743769655668"},{"bigint":"19952973756898814365976845599835"},53411076,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170684],"result":[{"bigint":"362535638666380"},{"bigint":"362535638666380"},{"bigint":"857293910672036822313117573258293"},{"bigint":"101179790850877355553863694130052669957059"},{"bigint":"9725263841964"},{"bigint":"19919388294607714001458781347343"},53302632,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[170704],"result":[{"bigint":"362535638666380"},{"bigint":"-362535638666380"},{"bigint":"856571563338192166105936107272680"},{"bigint":"101161198945229942217370699703421179917445"},{"bigint":"9707146539696"},{"bigint":"19905947378181935050404953550327"},53196492,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[667],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[668],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[669],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[670],"result":{"bigint":"68719476736"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[171556],"result":[{"bigint":"3799620962613"},{"bigint":"3799620962613"},{"bigint":"14966083353421510123331272444841"},{"bigint":"513047589355593579137519200082782576426"},{"bigint":"563940391380"},{"bigint":"333110135681329258541138344691"},3251568,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[671],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[672],"result":{"bigint":"11150372599265311570767859136324180752990208"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172175],"result":[{"bigint":"60192655862"},{"bigint":"-60192655862"},{"bigint":"756520666901348659350933970015157"},{"bigint":"96576581952261720696103605007166996246391"},{"bigint":"9009071654988"},{"bigint":"17914103929566658790730386024640"},49260228,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[673],"result":{"bigint":"462429390340965985081106475626323676020909015040"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172420],"result":[{"bigint":"33080333624254953"},{"bigint":"33080333624254953"},{"bigint":"787576202330373484053584442964617"},{"bigint":"99207884614869318183122752304107198979136"},{"bigint":"9347304099696"},{"bigint":"19079178583698968106913207332093"},51099900,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172424],"result":[{"bigint":"3490098401781338"},{"bigint":"3490098401781338"},{"bigint":"787270028549720183717641832840418"},{"bigint":"99198400631379239796484872502954309628094"},{"bigint":"9326768625984"},{"bigint":"19077550777540830544823670204845"},50980800,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172426],"result":[{"bigint":"3799620962613"},{"bigint":"-3799620962613"},{"bigint":"12167205884929384079402515347554"},{"bigint":"438380036708941576783569947637383691474"},{"bigint":"521715254700"},{"bigint":"309511821497273572456630083681"},3006012,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172427],"result":[{"bigint":"374269674936036"},{"bigint":"374269674936036"},{"bigint":"782473289765325188289265398779832"},{"bigint":"98955131949087761673369270937556522681833"},{"bigint":"9305610305148"},{"bigint":"19002717214025187784587589777116"},50859636,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172440],"result":[{"bigint":"33080333624254953"},{"bigint":"-33080333624254953"},{"bigint":"786548280501212966472730668501662"},{"bigint":"99176354931254844986221074155546929891348"},{"bigint":"9291087639252"},{"bigint":"19076177434219278176252893265401"},50773872,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172444],"result":[{"bigint":"3490098401781338"},{"bigint":"-3490098401781338"},{"bigint":"786237221000027991166217039138436"},{"bigint":"99166704704873435711150788952281201082299"},{"bigint":"9274853829192"},{"bigint":"19070857649709856125727288859610"},50679732,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[172446],"result":[{"bigint":"374269674936036"},{"bigint":"-374269674936036"},{"bigint":"781496763686951673093869411607076"},{"bigint":"98925154457628711568013398845731097253864"},{"bigint":"9262867444596"},{"bigint":"18993256953229296888453790963623"},50611764,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[674],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[675],"result":{"bigint":"0"}},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",3000],"result":"0x6Ce0896eAE6D4BD668fDe41BB784548fb8F59b50"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",10000],"result":"0x6418EEC70f50913ff0d756B48d32Ce7C02b47C47"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",100],"result":"0xFeEd501c2B21D315F04946F85fC6416B640240b5"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",500],"result":"0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1"},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168660],"result":[{"bigint":"6446241498238"},{"bigint":"6446241498238"},{"bigint":"624056641343856324872762568386252753"},{"bigint":"23636437569647030090568666587893643898324324"},{"bigint":"16388693937936"},{"bigint":"67621967498034646019792866084810485"},1793541972,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168710],"result":[{"bigint":"259233190"},{"bigint":"-259233190"},{"bigint":"8552300004997615666815879409346939"},{"bigint":"1370082981105584238179488128836088566228416"},{"bigint":"7008059932212"},{"bigint":"2212474836220969748205333074356760"},1744543980,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168726],"result":[{"bigint":"673087421957044"},{"bigint":"673087421957044"},{"bigint":"600238283993194072084968127068785"},{"bigint":"60709340509519353974052827132892717050675"},{"bigint":"1730705597880"},{"bigint":"301971758159252332222918500076902"},1739396376,true]},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168600],"result":[{"bigint":"10681963826494"},{"bigint":"10105656300268"},{"bigint":"594342671157818088097700936764181414"},{"bigint":"20113501003238551940170061400089170859887987"},{"bigint":"9115484284536"},{"bigint":"67618818486951274877707285272653852"},1753733976,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168700],"result":[{"bigint":"97929626802"},{"bigint":"-97929626802"},{"bigint":"15018868986524282582392774530528648"},{"bigint":"2233134477466927601835088568394046809307605"},{"bigint":"16489668147624"},{"bigint":"2213718181945574536103770748606664"},1796603412,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[658],"result":{"bigint":"14134789998200408211986277339450891636435207993577162935259090162146279424"}},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168420],"result":[{"bigint":"7086223"},{"bigint":"-7086223"},{"bigint":"623730607585303359834423074551832996"},{"bigint":"23628798985966150795944134594091285318205042"},{"bigint":"16121306554992"},{"bigint":"67621909048713902051719825110295166"},1791962940,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168691],"result":[{"bigint":"170515085250809"},{"bigint":"-170515085250809"},{"bigint":"600895732973613768337749453590867"},{"bigint":"60735958816185135819332074948431728340761"},{"bigint":"1717601463276"},{"bigint":"301940702486574261573069875589360"},1739318700,true]},
+      {"address":"0x6ce0896eae6d4bd668fde41bb784548fb8f59b50","functionName":"ticks","args":[168240],"result":[{"bigint":"1619353577484"},{"bigint":"1619353577484"},{"bigint":"583914330898806192231206152901037248"},{"bigint":"18710480336369333415076457002935504487341502"},{"bigint":"7198412296572"},{"bigint":"67615677248570304046260214158825990"},1743147696,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168690],"result":[{"bigint":"4614308787874123"},{"bigint":"-4614308787874123"},{"bigint":"8201795372112465024158918747033518"},{"bigint":"1360896672630216572961820560032205086803804"},{"bigint":"6632301997236"},{"bigint":"2212403106776778569590383733879329"},1742341068,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168670],"result":[{"bigint":"4614309047107313"},{"bigint":"4614309047107313"},{"bigint":"8198256649193455868925193575225141"},{"bigint":"1360821414291965795000529002995929098182217"},{"bigint":"6616106764512"},{"bigint":"2212400660691449714303950364073620"},1742245056,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168671],"result":[{"bigint":"170515085250809"},{"bigint":"170515085250809"},{"bigint":"600194418159080196173036325673819"},{"bigint":"60721048404985343422523535618316719653015"},{"bigint":"1703519272764"},{"bigint":"301910832299631122281554255181653"},1739235216,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168465],"result":[{"bigint":"4400869768444720"},{"bigint":"-4400869768444720"},{"bigint":"1564837106071850047318797439029662"},{"bigint":"168186645543912118774894509511809553248046"},{"bigint":"12051534289896"},{"bigint":"323843528293451995852130416238388"},1796139612,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168600],"result":[{"bigint":"1879390378493"},{"bigint":"1879390378493"},{"bigint":"8185613737226198733415767314968568"},{"bigint":"1360552579027020953559323648625411162655054"},{"bigint":"6601927998168"},{"bigint":"2212396976900971346233440974142917"},1742160972,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168464],"result":[{"bigint":"4400869768444720"},{"bigint":"4400869768444720"},{"bigint":"1564836358048287282868002663209532"},{"bigint":"168186630061507814195261403328766275818142"},{"bigint":"12051534289896"},{"bigint":"323843528293451995852130416238388"},1796139612,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168500],"result":[{"bigint":"3222647868617"},{"bigint":"3222647868617"},{"bigint":"8465353974841377102573534112037711"},{"bigint":"1367919065504947242204103700060974146121835"},{"bigint":"6809821994244"},{"bigint":"2212449481001823662877260153337699"},1743377916,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[657],"result":{"bigint":"38685626227703317962686464"}},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168430],"result":[{"bigint":"750048919826"},{"bigint":"750048919826"},{"bigint":"9749861568486967253242120774846504"},{"bigint":"1568290489880934233468347217018837080553819"},{"bigint":"8663915734008"},{"bigint":"2212701855335058285482291682976219"},1753589076,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168277],"result":[{"bigint":"999453270995"},{"bigint":"-999453270995"},{"bigint":"959481118285883238110768794561798"},{"bigint":"103257883403167880344527951224685657704085"},{"bigint":"4113236718468"},{"bigint":"307566180409314039520204566070441"},1752503844,true]},
+      {"address":"0x3289680dd4d6c10bb19b899729cda5eef58aeff1","functionName":"ticks","args":[168420],"result":[{"bigint":"3658628"},{"bigint":"-3658628"},{"bigint":"14821004923567664521820084575878901"},{"bigint":"2227191100333693805326169589659594424970537"},{"bigint":"15701451665124"},{"bigint":"2213619903020745682481526144056365"},1792006008,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[168237],"result":[{"bigint":"999453270995"},{"bigint":"999453270995"},{"bigint":"959242926772612174941904323887527"},{"bigint":"103253054488997021494294170415591876541731"},{"bigint":"4062217145124"},{"bigint":"307400381221774736794283353883585"},1752200628,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[656],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[655],"result":{"bigint":"56539106072908298546665520023773392506500253907260986598971604825066700800"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[167925],"result":[{"bigint":"258296828605819"},{"bigint":"258296828605819"},{"bigint":"1565720040603670707822250601806915"},{"bigint":"168206150195987867654978306916665495433147"},{"bigint":"12068685337332"},{"bigint":"323899170249772034201532439078009"},1796241384,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[167794],"result":[{"bigint":"9221712155320351"},{"bigint":"-9221712155320351"},{"bigint":"610101561118360219354330430217221"},{"bigint":"64956242390304036051739558458794420651128"},{"bigint":"1530150298908"},{"bigint":"301971417637345485368518981978335"},1738129488,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[167774],"result":[{"bigint":"9221712155320351"},{"bigint":"9221712155320351"},{"bigint":"609302569936978584588781215649312"},{"bigint":"64940720733912668306815742988925864369843"},{"bigint":"1505455832880"},{"bigint":"301966365935759322032228340431214"},1737982308,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[654],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[653],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[652],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[651],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[650],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[649],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[648],"result":{"bigint":"25711008708143844408671393477458601640355247900524685364822016"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[166092],"result":[{"bigint":"105538096375"},{"bigint":"105538096375"},{"bigint":"1534865017561498880671868558990981"},{"bigint":"167356148581024219170114576843246734923631"},{"bigint":"10968246974844"},{"bigint":"322225727114823746075353404925980"},1789818708,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[647],"result":{"bigint":"12554203470773361527671578846415332832204710888928069025792"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[165825],"result":[{"bigint":"64824839474"},{"bigint":"-64824839474"},{"bigint":"972902552017466221444107661311201"},{"bigint":"103924577041569978606357191059641747890720"},{"bigint":"4065916047480"},{"bigint":"307551394297067202538371365746578"},1752183456,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[646],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[645],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[644],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[643],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[642],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[641],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[640],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[639],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[638],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[637],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[636],"result":{"bigint":"268435456"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[162844],"result":[{"bigint":"6217833876607"},{"bigint":"6217833876607"},{"bigint":"718466555343134931035439100903511"},{"bigint":"69925314704345554530497733281277686765789"},{"bigint":"2193190802520"},{"bigint":"303398697754435392932834369677613"},1741832580,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[635],"result":{"bigint":"14134776518227074636666380005943348126619871175004951664972849610340958208"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"ticks","args":[162803],"result":[{"bigint":"64824839474"},{"bigint":"64824839474"},{"bigint":"950077456155590555339663750415107"},{"bigint":"103597968845715424917577023279129478489028"},{"bigint":"3933779169564"},{"bigint":"306941164370026262550724442896983"},1751380308,true]},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[634],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[633],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[632],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[631],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[630],"result":{"bigint":"0"}},
+      {"address":"0xfeed501c2b21d315f04946f85fc6416b640240b5","functionName":"tickBitmap","args":[629],"result":{"bigint":"0"}},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x000000000000000000000000000000000000dEaD",500],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x000000000000000000000000000000000000dEaD",100],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x000000000000000000000000000000000000dEaD",3000],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x000000000000000000000000000000000000dEaD",10000],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x49D84B86cADAdEEa443195F0003f38D08C0ad73a",500],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x49D84B86cADAdEEa443195F0003f38D08C0ad73a",3000],"result":"0xF6A2108Bd617b3196f8f0b8c8Bf95ad679525643"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x49D84B86cADAdEEa443195F0003f38D08C0ad73a",100],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0x0227628f3f023bb0b980b67d528571c95c6dac1c","functionName":"getPool","args":["0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","0x49D84B86cADAdEEa443195F0003f38D08C0ad73a",10000],"result":"0x0000000000000000000000000000000000000000"},
+      {"address":"0xf6a2108bd617b3196f8f0b8c8bf95ad679525643","functionName":"liquidity","args":[],"result":{"bigint":"0"}},
+      {"address":"0xf6a2108bd617b3196f8f0b8c8bf95ad679525643","functionName":"slot0","args":[],"result":[{"bigint":"0"},0,0,0,0,0,false]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[168400],"result":[{"bigint":"1258989972516"},{"bigint":"1258989972516"},{"bigint":"3369003097550874543343040934834305544"},{"bigint":"51102642229283846522369135952396643243492645"},{"bigint":"15893845189908"},{"bigint":"15565774845951033182252383991118618"},1791036384,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[168200],"result":[{"bigint":"380308041946"},{"bigint":"380308041946"},{"bigint":"3356393651773253592465549568143193205"},{"bigint":"50624666243915420199501991994962715946570739"},{"bigint":"14796962423496"},{"bigint":"15565761459072822451010626775017633"},1784779104,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[168000],"result":[{"bigint":"86605362785796154"},{"bigint":"20764016507650070"},{"bigint":"3283286612488695716883956177140822655"},{"bigint":"41381081085618974220675455089786681646654120"},{"bigint":"8989939768068"},{"bigint":"15565685402897536068633770100084264"},1753353984,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[167400],"result":[{"bigint":"187418376596176074"},{"bigint":"187418376596176074"},{"bigint":"3371375437353633372973966921338436772"},{"bigint":"51166693354431806343802045225854558109912307"},{"bigint":"16752371275908"},{"bigint":"15565781788338328046657260856036624"},1796026440,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[167000],"result":[{"bigint":"15501240221754"},{"bigint":"-14489185877814"},{"bigint":"3241771458509598821125623167659313710"},{"bigint":"33977720281604677551652153371572042901562985"},{"bigint":"7136450181804"},{"bigint":"15557894499150299761603857176563174"},1743151368,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[166600],"result":[{"bigint":"144309887408816648"},{"bigint":"144309887408816648"},{"bigint":"3371378458865688318912663466454958220"},{"bigint":"51167166002700880329259014808462120524665403"},{"bigint":"16752862352940"},{"bigint":"15565781792391511298072690241938884"},1796029368,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[166000],"result":[{"bigint":"211526665605"},{"bigint":"211526665605"},{"bigint":"3367721118243604398124944735661609801"},{"bigint":"51072262468016487711017400677229039269499788"},{"bigint":"15683561454408"},{"bigint":"15565771142499778117077348179365557"},1789791480,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[164800],"result":[{"bigint":"171962628365524"},{"bigint":"171962628365524"},{"bigint":"3214904506192548066742054128645025799"},{"bigint":"28434759148102564052826433714665554766222987"},{"bigint":"6006315511812"},{"bigint":"15553865486705340467005722908354589"},1736461152,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[164200],"result":[{"bigint":"570853182516"},{"bigint":"570853182516"},{"bigint":"3356608322423081128892798623615354055"},{"bigint":"50683639521427338439359957271025355210083640"},{"bigint":"14712458371932"},{"bigint":"15565759693006636099600532016918264"},1784259312,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[163600],"result":[{"bigint":"14995213049784"},{"bigint":"14995213049784"},{"bigint":"3236053853168064908429136929383459719"},{"bigint":"33890721253548304402027642527121845557460510"},{"bigint":"6942345558576"},{"bigint":"15557812611182560337362093857741004"},1741977516,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[162400],"result":[{"bigint":"2983337515905"},{"bigint":"2983337515905"},{"bigint":"3370996735492806242768316589008306646"},{"bigint":"51162609981733638913857722655871023661672406"},{"bigint":"16719649424880"},{"bigint":"15565781342705642705817883579413101"},1795830936,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[162200],"result":[{"bigint":"808004802887"},{"bigint":"808004802887"},{"bigint":"3350709468507990644524786140179344204"},{"bigint":"50356165132477670883362004132468405598448963"},{"bigint":"14435728903812"},{"bigint":"15565755633241581449105824182545324"},1782718248,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[161200],"result":[{"bigint":"13386099868"},{"bigint":"13386099868"},{"bigint":"3319270994786303431648837665118839533"},{"bigint":"47608101251016212166584614369497909565847830"},{"bigint":"10921719630312"},{"bigint":"15565720403986032854760878293719986"},1763766000,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[161000],"result":[{"bigint":"23357950511549714"},{"bigint":"-23357950511549714"},{"bigint":"3265349994395485338325331027498961486"},{"bigint":"40053013934363115094001797272117513595906069"},{"bigint":"8635035956364"},{"bigint":"15565629790693620016726929175231378"},1751232420,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[160400],"result":[{"bigint":"40966083588267"},{"bigint":"40966083588267"},{"bigint":"3355971785253699625211997895973587364"},{"bigint":"50676421418323952659912754531102006950933240"},{"bigint":"14714975552100"},{"bigint":"15565759859897755428280503093649335"},1784272224,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[160200],"result":[{"bigint":"58845638807"},{"bigint":"58845638807"},{"bigint":"3217638753287199413571701266150920362"},{"bigint":"32905419138424129115884334728010873501828054"},{"bigint":"6105930536748"},{"bigint":"15554914569538815862749099064095253"},1736943588,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[159000],"result":[{"bigint":"29786737624"},{"bigint":"29786737624"},{"bigint":"3264419231208778619647930696053584483"},{"bigint":"40043632852609344316994197386496973668902609"},{"bigint":"8596505018616"},{"bigint":"15565623378095466961789148935088310"},1750991700,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[157600],"result":[{"bigint":"23488133435559"},{"bigint":"23437872963305"},{"bigint":"3193042129917035733146732728561213167"},{"bigint":"28201171016384923273462005140913257727337078"},{"bigint":"5583761109624"},{"bigint":"15552826177723199975469401446792858"},1733857920,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[157200],"result":[{"bigint":"4273344400403"},{"bigint":"-4273344400403"},{"bigint":"3263156177064457394386030882996886822"},{"bigint":"40032932467399907994969428282707091933364847"},{"bigint":"8545714542696"},{"bigint":"15565618438232562773174802195317440"},1750670160,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[157000],"result":[{"bigint":"395497367205617"},{"bigint":"395497367205617"},{"bigint":"3199062360448440995722345297535838936"},{"bigint":"28317772406229823658063359902708588792964826"},{"bigint":"5720983182912"},{"bigint":"15553765143642857159191650817442448"},1734634464,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[155600],"result":[{"bigint":"25130236127"},{"bigint":"25130236127"},{"bigint":"3263569667924373948190123851229531255"},{"bigint":"40036221176093853650854526178940697536231699"},{"bigint":"8577563069436"},{"bigint":"15565619591226247557428126981683032"},1750870836,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[155400],"result":[{"bigint":"10084767694554413"},{"bigint":"10084767694554413"},{"bigint":"3357656158789630785910471010774577812"},{"bigint":"50747942255349116174310245191824533118289154"},{"bigint":"14739198189720"},{"bigint":"15565760558748583198362556811282153"},1784409624,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[155200],"result":[{"bigint":"24632648742"},{"bigint":"24632648742"},{"bigint":"3263554610206209892265592413234853061"},{"bigint":"40035973211504037920405276860402356629577179"},{"bigint":"8577561204744"},{"bigint":"15565619591179379453251822632086823"},1750870824,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[2],"result":{"bigint":"4070815637262561531818870213934140486141571289198075543733154011465530736640"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[152600],"result":[{"bigint":"4248711751661"},{"bigint":"4248711751661"},{"bigint":"3261961194232494756684311536902128194"},{"bigint":"40025442728846501040916561494714635579523607"},{"bigint":"8475150906876"},{"bigint":"15565612271640273136256271506240549"},1750215168,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[152000],"result":[{"bigint":"99452581877935797"},{"bigint":"-99452581877935797"},{"bigint":"3286213706890480647829618787384422360"},{"bigint":"43142012670292583881283473554952990371527552"},{"bigint":"8954383684104"},{"bigint":"15565688946152137412048737715079954"},1753078692,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[145000],"result":[{"bigint":"32920673139073042"},{"bigint":"32920673139073042"},{"bigint":"3279061638693146050290708334229354680"},{"bigint":"41323368147130879216798041261131096010552670"},{"bigint":"8877580122060"},{"bigint":"15565683158319592017785051906508218"},1752682236,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[138000],"result":[{"bigint":"234858958271681456"},{"bigint":"10762046933814318"},{"bigint":"3281209730720259623399985467368014258"},{"bigint":"41969036328226694856640044339606663019747577"},{"bigint":"8887465840560"},{"bigint":"15565684674327350936696716972702135"},1752732528,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[1],"result":{"bigint":"25811442335910031300892766108229924303012885587636109950582784"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[92000],"result":[{"bigint":"112048455668933569"},{"bigint":"112048455668933569"},{"bigint":"3281209730720259623399985467368014258"},{"bigint":"41969036328226694856640044339606663019747577"},{"bigint":"8887465840560"},{"bigint":"15565684674327350936696716972702135"},1752732528,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[90400],"result":[{"bigint":"153188336756"},{"bigint":"153188336756"},{"bigint":"3370996735492806242768316589008306646"},{"bigint":"51162609981733638913857722655871023661672406"},{"bigint":"16719639200520"},{"bigint":"15565781342617219359237354651611098"},1795830876,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[56200],"result":[{"bigint":"535773735291830"},{"bigint":"-535773735291830"},{"bigint":"3316346828516806423935901579504938455"},{"bigint":"47408620835642310215190875765879463575134042"},{"bigint":"10386358102068"},{"bigint":"15565713574328838401807778035507030"},1760810292,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[0],"result":{"bigint":"91343852333306047512335137907852420640397066410"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[31200],"result":[{"bigint":"535773735291830"},{"bigint":"535773735291830"},{"bigint":"3316346828516806423935901579504938455"},{"bigint":"47408620835642310215190875765879463575134042"},{"bigint":"10386358102068"},{"bigint":"15565713574328838401807778035507030"},1760810292,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[23200],"result":[{"bigint":"315090171566506675"},{"bigint":"-315090171566506675"},{"bigint":"3362490417951669791021093183099621814"},{"bigint":"50907738230665914945837255899353407928688946"},{"bigint":"15179030178384"},{"bigint":"15565766489047539437683039277999474"},1786925352,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[23000],"result":[{"bigint":"315090171566506675"},{"bigint":"315090171566506675"},{"bigint":"3362490417951669791021093183099621814"},{"bigint":"50907738230665914945837255899353407928688946"},{"bigint":"15179030178384"},{"bigint":"15565766489047539437683039277999474"},1786925352,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[1400],"result":[{"bigint":"1554037670959"},{"bigint":"1554037670959"},{"bigint":"223047029673002560881556281994965721"},{"bigint":"35976263084203774699539535550628775433681977"},{"bigint":"7136690845536"},{"bigint":"15560073867083498969798028012860616"},1742834916,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[1000],"result":[{"bigint":"1433917469850"},{"bigint":"1433917469850"},{"bigint":"228318393475390187448262513521819268"},{"bigint":"38805795611187992641748062428254331012441057"},{"bigint":"7236345310560"},{"bigint":"15560575639921999410129052945046444"},1743335172,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[600],"result":[{"bigint":"1332334299302"},{"bigint":"1332334299302"},{"bigint":"227697804313466971214312541711901739"},{"bigint":"38683836262933165849042205896458562644662561"},{"bigint":"7216436763132"},{"bigint":"15560473624966855613784691001365420"},1743231240,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[200],"result":[{"bigint":"1438199505891"},{"bigint":"1438199505891"},{"bigint":"226244703656731618892795139576279046"},{"bigint":"37935526956730085841070948146177020710904895"},{"bigint":"7199170694532"},{"bigint":"15560400728882754895034028489559869"},1743144984,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-1],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-2],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-3],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-4],"result":{"bigint":"842498333348457493583344221469363458551160763204392890034487820288"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[-161000],"result":[{"bigint":"188019964445"},{"bigint":"188019964445"},{"bigint":"3318857651833680228542104730890416568"},{"bigint":"47604665972411149965452007439278652459085494"},{"bigint":"10920989307288"},{"bigint":"15565720397011865034885716679965378"},1763761860,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-5],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-6],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-7],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-8],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-9],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-10],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-11],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-12],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-13],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-14],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-15],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-16],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-17],"result":{"bigint":"0"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"tickBitmap","args":[-18],"result":{"bigint":"57896044618658097711785498490654660434013345295113356825624040514656260849664"}},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[-870600],"result":[{"bigint":"171733529615098"},{"bigint":"171733529615098"},{"bigint":"3367457717972602888858576453217773341"},{"bigint":"51077631353851852824205387749910564332962776"},{"bigint":"15721657868988"},{"bigint":"15565771438946294166349534327934956"},1790008584,true]},
+      {"address":"0x6418eec70f50913ff0d756b48d32ce7c02b47c47","functionName":"ticks","args":[-887200],"result":[{"bigint":"42187005220749598"},{"bigint":"42187005220749598"},{"bigint":"42392876236881607466310452705502"},{"bigint":"1117025655346298109637938833093428447644569"},{"bigint":"563384142096"},{"bigint":"14980571804180049064349047540726284"},1708899264,true]}
+    ]
+  },
+  "mainnet": {
+    "chain": "mainnet",
+    "blockNumber": {
+      "bigint": "26575416"
+    },
+    "router": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+    "quoterAt": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+    "cases": [
+      {
+        "id": "mainnet-weth-in-usdc-out",
+        "tokenIn": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+        "tokenOut": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "amountOut": {
+          "bigint": "1000000000000"
+        },
+        "readCap": 256,
+        "feeTiers": [
+          500
+        ],
+        "perTier": {
+          "500": {
+            "quoter": {
+              "bigint": "722344356477817322985"
+            },
+            "quoterTicksCrossed": 82
+          }
+        }
+      }
+    ],
+    "reads": [
+      {"address":"0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45","functionName":"factory","args":[],"result":"0x1F98431c8aD98523631AE4a59f267346ea31F984"},
+      {"address":"0x1f98431c8ad98523631ae4a59f267346ea31f984","functionName":"getPool","args":["0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2","0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",500],"result":"0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640"},
+      {"address":"0x1f98431c8ad98523631ae4a59f267346ea31f984","functionName":"feeAmountTickSpacing","args":[500],"result":10},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"liquidity","args":[],"result":{"bigint":"722485818731173405"}},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"slot0","args":[],"result":[{"bigint":"2076899935186417242341498138771865"},203491,630,723,723,68,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"tickBitmap","args":[79],"result":{"bigint":"65076455627918332144481229346943620057282913828189988018060329652799431245823"}},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203500],"result":[{"bigint":"14462639235248895"},{"bigint":"14462639235248895"},{"bigint":"3082039301920058614098888155907"},{"bigint":"2087386157888235406409700333953793580087"},{"bigint":"10081831524"},{"bigint":"24674047529781133053970025"},49512,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203520],"result":[{"bigint":"48819770146524"},{"bigint":"-48819770146524"},{"bigint":"240279042047322646628170500955672"},{"bigint":"187587030488210807122910193681260331199559"},{"bigint":"1920538329106"},{"bigint":"252503716413849806687233867"},9375898,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203530],"result":[{"bigint":"25097222215283807"},{"bigint":"-21813287953722895"},{"bigint":"447382711649551547265445368431547"},{"bigint":"369158459090463888119783965933564949795292"},{"bigint":"2568866109820"},{"bigint":"365312602468151055253253538"},12525801,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203540],"result":[{"bigint":"883815906941397"},{"bigint":"-883815906941397"},{"bigint":"52681736652949233033560081184671"},{"bigint":"38588826319245624553434272217279609624377"},{"bigint":"59942898792"},{"bigint":"90309946277614549068006154"},293976,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203560],"result":[{"bigint":"42618509656642"},{"bigint":"-42618509656642"},{"bigint":"38809242625677300797980084480305"},{"bigint":"28787460632315221142277353530413053357372"},{"bigint":"35608435848"},{"bigint":"81655820025155115909143333"},174540,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203580],"result":[{"bigint":"178977739403450"},{"bigint":"-178977739403450"},{"bigint":"38440491710409846978952589792888"},{"bigint":"28532046658495030667694904169159360247308"},{"bigint":"34286860512"},{"bigint":"78311188597482675988078436"},168048,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203590],"result":[{"bigint":"2784873453872516"},{"bigint":"-2784873453872516"},{"bigint":"38242238239279757658226832743449"},{"bigint":"28394527549444153139501745538979066090031"},{"bigint":"33759172248"},{"bigint":"76973295410748529014553853"},165456,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203600],"result":[{"bigint":"15134455188515"},{"bigint":"-15052158698039"},{"bigint":"238902602143986914493128501010123"},{"bigint":"186720339135799785887540125218547945704684"},{"bigint":"1922477218115"},{"bigint":"243274861104547649052367458"},9385291,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203620],"result":[{"bigint":"15340286911960225"},{"bigint":"-15340286911960225"},{"bigint":"223017750573766295596935681170"},{"bigint":"148148337352480820796332640942165706461"},{"bigint":"931141176"},{"bigint":"2155771316457385420406028"},4572,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203630],"result":[{"bigint":"235480864914656"},{"bigint":"-235480864914656"},{"bigint":"37505017105518046277000146305211"},{"bigint":"27881866959508039174406917522747231691560"},{"bigint":"31696990332"},{"bigint":"71615347876114756421437981"},155328,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203640],"result":[{"bigint":"598080051491778"},{"bigint":"-598080051491778"},{"bigint":"239267784813665754931356550185423"},{"bigint":"186985730860297478274718182989539747081726"},{"bigint":"1926613533088"},{"bigint":"236895065778205330635892946"},9405389,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203660],"result":[{"bigint":"90091608352360285"},{"bigint":"90091608352360285"},{"bigint":"6908871338302067748894097147737"},{"bigint":"4999684770854036995014530271944508151384"},{"bigint":"18526043088"},{"bigint":"36454521584114030019056352"},90756,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203670],"result":[{"bigint":"7513719529558113"},{"bigint":"-7513719529558113"},{"bigint":"36827570072582017827497564332525"},{"bigint":"27408912359015234750409994081987902154893"},{"bigint":"29470697832"},{"bigint":"66237257100499998316998120"},144396,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203680],"result":[{"bigint":"1704308950706098"},{"bigint":"1704308950706098"},{"bigint":"16539613808431887375080765309011"},{"bigint":"12521740371251226494788906826031476147127"},{"bigint":"22058664732"},{"bigint":"44850653792477047612589078"},108048,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203690],"result":[{"bigint":"275824980983349853"},{"bigint":"-275824980983349853"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203700],"result":[{"bigint":"4688162868404"},{"bigint":"-4688162868404"},{"bigint":"38695586777747813974283163116130"},{"bigint":"28761687763673540897196821052725979701412"},{"bigint":"29911144572"},{"bigint":"66395746661109881803557545"},146556,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203720],"result":[{"bigint":"23848089411762"},{"bigint":"-23848089411762"},{"bigint":"36149925837574817548686350411244"},{"bigint":"26933702818227036679916248832889607480122"},{"bigint":"28272996480"},{"bigint":"63478805404676280512916787"},138516,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203740],"result":[{"bigint":"25808506038260"},{"bigint":"-25808506038260"},{"bigint":"159868006834237698652666213510229"},{"bigint":"127432333247231933834816201808486463250300"},{"bigint":"1206645541668"},{"bigint":"154062771181441920147539322"},5883444,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203770],"result":[{"bigint":"4407342397449203"},{"bigint":"-4407342397449203"},{"bigint":"35313002960164908205257058010793"},{"bigint":"26343612436138420109453776586312972401603"},{"bigint":"27471044688"},{"bigint":"61463798962054044498921886"},134580,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203780],"result":[{"bigint":"37593079364642"},{"bigint":"37593079364642"},{"bigint":"56683691124443821196829960453401"},{"bigint":"42786178409204657825032875480170146266066"},{"bigint":"531812625732"},{"bigint":"88068683703216143699629338"},2593440,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203790],"result":[{"bigint":"37593079364642"},{"bigint":"-37593079364642"},{"bigint":"118061361042960844921338547704090"},{"bigint":"93438586388480039559713060324610550817594"},{"bigint":"1146872827884"},{"bigint":"142269263231424086314129368"},5591664,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203810],"result":[{"bigint":"3477973185094492"},{"bigint":"-3477973185094492"},{"bigint":"33869083579354894781304334752934"},{"bigint":"25321105175659551529853198599458701271358"},{"bigint":"25531754784"},{"bigint":"56555062248113053134149964"},125064,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203820],"result":[{"bigint":"102829715674813853"},{"bigint":"-102648733697782323"},{"bigint":"35768494584799270627176106953296"},{"bigint":"26704325587832982882628299477615277199426"},{"bigint":"24842105208"},{"bigint":"54699175087306751883369495"},121680,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203830],"result":[{"bigint":"1505744783901"},{"bigint":"-1505744783901"},{"bigint":"32969552465270641563420680942435"},{"bigint":"24682309293649347855624585535230322342418"},{"bigint":"23790319608"},{"bigint":"52114408011832397566771847"},116520,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203840],"result":[{"bigint":"190075317894"},{"bigint":"-190075317894"},{"bigint":"34619019215946386517330753277643"},{"bigint":"25887207178193226998549500053768920859070"},{"bigint":"23054113452"},{"bigint":"50314967556000476751604295"},112908,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203860],"result":[{"bigint":"606980627530612"},{"bigint":"-606980627530612"},{"bigint":"33461550187748160971556708980656"},{"bigint":"25062767987767447659181167685856907514616"},{"bigint":"21574168296"},{"bigint":"46675389761692214240775850"},105648,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203870],"result":[{"bigint":"9393296944244272"},{"bigint":"-9364309941019772"},{"bigint":"415102014375552239250854799249952"},{"bigint":"346504023562947680910579723744055595448631"},{"bigint":"2457143246241"},{"bigint":"310674982334437894115290851"},11977343,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203880],"result":[{"bigint":"2930526559348973"},{"bigint":"-2694957992178679"},{"bigint":"414275655459082018734741233548411"},{"bigint":"345913953552860855388795099104315923342498"},{"bigint":"2454101636089"},{"bigint":"309332165958775357158454928"},11962424,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203890],"result":[{"bigint":"328276958792166"},{"bigint":"-299808795064126"},{"bigint":"211728369804375434702156088731230"},{"bigint":"167533372866972848720398201579125115219858"},{"bigint":"1820484960624"},{"bigint":"196373526838266553206561171"},8884740,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203900],"result":[{"bigint":"217940937517752"},{"bigint":"-217940937517752"},{"bigint":"30003617676806729275414139518339"},{"bigint":"22566888433547780639855917669488754923423"},{"bigint":"18997913376"},{"bigint":"40813819221880205515089011"},93012,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203940],"result":[{"bigint":"90039737852498045"},{"bigint":"90039171260290735"},{"bigint":"28520939539320488243326887040973"},{"bigint":"21503302654865395221133824717455676235507"},{"bigint":"16166702124"},{"bigint":"34661267322130320862720503"},79128,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203950],"result":[{"bigint":"4168934922687239"},{"bigint":"-4168867109464529"},{"bigint":"149904785333177357192325553629932"},{"bigint":"120395029344654155896965198301493203118808"},{"bigint":"1252009681764"},{"bigint":"125612489265345162599891501"},6104496,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203960],"result":[{"bigint":"233217587548858"},{"bigint":"-230849437782436"},{"bigint":"206586333920151744087147931698789"},{"bigint":"163842742923118802034026944228069377350928"},{"bigint":"1806734966208"},{"bigint":"184870104763771578393171990"},8817312,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203980],"result":[{"bigint":"263298476007050"},{"bigint":"-263298476007050"},{"bigint":"26818801495894940299348687270932"},{"bigint":"20277635750942859408021932961331109249394"},{"bigint":"13520959176"},{"bigint":"29298894298012875795605626"},66156,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[203990],"result":[{"bigint":"15213000014794"},{"bigint":"15213000014794"},{"bigint":"208571178691309241265624212823002"},{"bigint":"165261469348164169137305757203777921352119"},{"bigint":"1821378083124"},{"bigint":"183463305160403618265589270"},8888989,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204000],"result":[{"bigint":"58198974751739"},{"bigint":"-58198974751739"},{"bigint":"26207289543892219002908874460436"},{"bigint":"19835938558805475244312463870897999335380"},{"bigint":"12977534004"},{"bigint":"28094408315683621609861716"},63492,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204020],"result":[{"bigint":"2721055168095"},{"bigint":"-2721055168095"},{"bigint":"401810895492815635067067239669363"},{"bigint":"336944195778883023509028075561997621968206"},{"bigint":"2419496080373"},{"bigint":"289988270202790571416638055"},11792749,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204050],"result":[{"bigint":"1738655663839654"},{"bigint":"-1738655663839654"},{"bigint":"24888130643685489080805218676431"},{"bigint":"18879728428355365754348615819660157338195"},{"bigint":"12487881108"},{"bigint":"26752059781032694794630608"},61092,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204060],"result":[{"bigint":"3764425676944407"},{"bigint":"-3764425676944407"},{"bigint":"25173385110273188014203749054494"},{"bigint":"19100178851238698783623287021379740968820"},{"bigint":"12370349556"},{"bigint":"26447507938295463050529182"},60516,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204070],"result":[{"bigint":"412052526944787"},{"bigint":"-412052526944787"},{"bigint":"25016292232054962898330144057928"},{"bigint":"18987373926166696906157977771130435773140"},{"bigint":"12203832960"},{"bigint":"26037638047397963992854011"},59700,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204080],"result":[{"bigint":"44749132440304"},{"bigint":"44749132440304"},{"bigint":"195885187872077693160356009184536"},{"bigint":"155907144138616446455130050459701736584476"},{"bigint":"1775250456924"},{"bigint":"174152747855220188735356058"},8663052,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204090],"result":[{"bigint":"2205511583820508"},{"bigint":"-1275001288020030"},{"bigint":"201454955603413123534091685894424"},{"bigint":"160128019598909751695625449364676579145383"},{"bigint":"1803868570624"},{"bigint":"178114015625927228350250164"},8803147,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204100],"result":[{"bigint":"15580378389654"},{"bigint":"-15580378389654"},{"bigint":"23770948162401867551256999317977"},{"bigint":"18078014006235990695299196971642279780254"},{"bigint":"11777703576"},{"bigint":"25000586516754576973298314"},57612,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204110],"result":[{"bigint":"944098934880018"},{"bigint":"-944098934880018"},{"bigint":"22892991429537980558537421639611"},{"bigint":"17425526713394502983450471054321772723814"},{"bigint":"11635643964"},{"bigint":"24706956976883923454184373"},56916,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204130],"result":[{"bigint":"21173915535375"},{"bigint":"-21173915535375"},{"bigint":"22829990143446159841348193296811"},{"bigint":"17390729565057724381277888303825817180190"},{"bigint":"11361309024"},{"bigint":"24127926974735986950558570"},55572,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204150],"result":[{"bigint":"246608002595223"},{"bigint":"-246608002595223"},{"bigint":"21546555674111352036947249796715"},{"bigint":"16439267740795570887163116409237350452626"},{"bigint":"11064896184"},{"bigint":"23510422950690778413819533"},54120,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204160],"result":[{"bigint":"527279115156"},{"bigint":"527279115156"},{"bigint":"194355832919540943594157777090439"},{"bigint":"154975846606629559271960048309549386633941"},{"bigint":"1774432655633"},{"bigint":"172888642504122251768220364"},8658967,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204170],"result":[{"bigint":"86994420096056"},{"bigint":"75274589263800"},{"bigint":"139549879716827252939305742474219"},{"bigint":"112903966587552925203618426874508629764980"},{"bigint":"1243683083328"},{"bigint":"115093753603263900600433204"},6063612,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204180],"result":[{"bigint":"1004655231506"},{"bigint":"1004655231506"},{"bigint":"167044347882491885968331386048829"},{"bigint":"134062052625843280894484361722017829874929"},{"bigint":"1619525586816"},{"bigint":"148422386932068787196987555"},7901292,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204190],"result":[{"bigint":"7656637467008"},{"bigint":"-7656637467008"},{"bigint":"20148897475774813145457984844048"},{"bigint":"15411325692521727332518513465217264813377"},{"bigint":"10464636096"},{"bigint":"22235569122886820907020898"},51180,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204200],"result":[{"bigint":"25573742805836410"},{"bigint":"-24179157882474024"},{"bigint":"190024847317587267797681395204887"},{"bigint":"151768204239470994954519987437040878603911"},{"bigint":"1747919358449"},{"bigint":"169233706350249127843094357"},8529119,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204220],"result":[{"bigint":"493958532972354"},{"bigint":"-493958532972354"},{"bigint":"19066874323308778090236754299983"},{"bigint":"14612764533881193552718049948348028619309"},{"bigint":"10146077544"},{"bigint":"21543778839426715245210783"},49620,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204230],"result":[{"bigint":"1055021221795697"},{"bigint":"-1055021221795697"},{"bigint":"18683361793037961024034958259047"},{"bigint":"14329158071569040495502809437778942341158"},{"bigint":"10028444400"},{"bigint":"21281013913058182490416200"},49044,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204240],"result":[{"bigint":"181655164520260093"},{"bigint":"1292192363970933"},{"bigint":"377686494461662373197645349357423"},{"bigint":"319254466800352149722225435541663499827234"},{"bigint":"2321571848025"},{"bigint":"273262321497532305078053386"},11313112,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204260],"result":[{"bigint":"2298794399960774"},{"bigint":"2298779606060458"},{"bigint":"39055268817253502291204513148662"},{"bigint":"30625696965124408913887020377187687584269"},{"bigint":"607408672920"},{"bigint":"52514969968076136348755055"},2961540,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204270],"result":[{"bigint":"186512325341046"},{"bigint":"-186512325341046"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204280],"result":[{"bigint":"56818936494621"},{"bigint":"-56818936494621"},{"bigint":"148373659331715084943148451169404"},{"bigint":"120043544192204202420558582907558558444738"},{"bigint":"1455135356196"},{"bigint":"129386996437103285574051034"},7097052,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204290],"result":[{"bigint":"578732604492"},{"bigint":"-578732604492"},{"bigint":"16523400935032733373866984887854"},{"bigint":"12726491763847135550090475023006339856092"},{"bigint":"9104371524"},{"bigint":"19315315802814975443174236"},44520,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204300],"result":[{"bigint":"112408258373932"},{"bigint":"-112408258373932"},{"bigint":"16241725322143539163251573816964"},{"bigint":"12516731491376284601212365864503490638950"},{"bigint":"8979343272"},{"bigint":"19066141554471322174687049"},43908,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204340],"result":[{"bigint":"1189417270755793"},{"bigint":"-205167652606593"},{"bigint":"171876692159515488534494486824144"},{"bigint":"138297001019490966232489763087507931171762"},{"bigint":"1627312087573"},{"bigint":"153097382903789768450423901"},7938701,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204360],"result":[{"bigint":"313765492902443"},{"bigint":"-219921232091797"},{"bigint":"22363699535438847580764831825974"},{"bigint":"17325065044449072276720465516310842983467"},{"bigint":"356065600536"},{"bigint":"32087109873588314553777709"},1735680,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204380],"result":[{"bigint":"519981051129559"},{"bigint":"-497297810940347"},{"bigint":"164659161184035553411406628911243"},{"bigint":"132886475725558551286097882674503395560925"},{"bigint":"1566897838620"},{"bigint":"145807668451540220529620319"},7643076,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204390],"result":[{"bigint":"86249643007776"},{"bigint":"86249643007776"},{"bigint":"162899784749154717141513371910143"},{"bigint":"131564444117031592821362380878620096135538"},{"bigint":"1551900075828"},{"bigint":"144205413361302359176231384"},7569696,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204420],"result":[{"bigint":"5091221814775"},{"bigint":"-5091221814775"},{"bigint":"157173812746575544483596554874943"},{"bigint":"127253097649069910069435661474496060180741"},{"bigint":"1491984097200"},{"bigint":"137281927765638507129833973"},7276572,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204430],"result":[{"bigint":"90092145702891807"},{"bigint":"-90092145702891807"},{"bigint":"11811821057281965154414827542560"},{"bigint":"9193541253473510456064404021318260749577"},{"bigint":"5474866356"},{"bigint":"12215419367615672452309456"},26760,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204460],"result":[{"bigint":"50962673743200311"},{"bigint":"50961239518004247"},{"bigint":"10872082627909193957320784070125"},{"bigint":"8483216645470977836365942211431965206668"},{"bigint":"4890971244"},{"bigint":"10992633279078471776939184"},23904,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204470],"result":[{"bigint":"1517261439791609"},{"bigint":"-1517261439791609"},{"bigint":"148488462851323280977912540029816"},{"bigint":"120690400151433764943923299107749385264172"},{"bigint":"1407828185328"},{"bigint":"128046632607549303889415484"},6864936,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204490],"result":[{"bigint":"50970980794720701"},{"bigint":"-50952932466483857"},{"bigint":"130086296401527998417414919673722"},{"bigint":"106373349547934574013317600904284033334601"},{"bigint":"1319662413012"},{"bigint":"113345031068142538567484051"},6434076,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204500],"result":[{"bigint":"2626717350703997"},{"bigint":"-2626717350703997"},{"bigint":"331625405442706119410513343441098"},{"bigint":"284686530502734192089323702307240888802821"},{"bigint":"1968743894588"},{"bigint":"229889422623201552468361373"},9586793,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204520],"result":[{"bigint":"6598037578581436"},{"bigint":"-6598037578581436"},{"bigint":"9170607424889798791078064465733"},{"bigint":"7191158991046589398949372298046678429321"},{"bigint":"3190419672"},{"bigint":"7648427769392623228076532"},15588,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204530],"result":[{"bigint":"21821905"},{"bigint":"21821905"},{"bigint":"261353669204347751720827299630513"},{"bigint":"224258557468491673358947395998400070919392"},{"bigint":"1876472697474"},{"bigint":"208435322969778093182563056"},9137118,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204540],"result":[{"bigint":"91587696614003602"},{"bigint":"-91587696614003602"},{"bigint":"8685675881339427552654750437849"},{"bigint":"6821457585195876107878667693566600633530"},{"bigint":"2888537340"},{"bigint":"7018915661457966140778439"},14112,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204550],"result":[{"bigint":"671005042251490"},{"bigint":"-671005042251490"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204560],"result":[{"bigint":"9521929554869430"},{"bigint":"-9521929554869430"},{"bigint":"8245626175236004913782642418647"},{"bigint":"6485294436679698966317490595651140949630"},{"bigint":"2652895788"},{"bigint":"6495840054762648393214898"},12960,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204570],"result":[{"bigint":"17618420282610"},{"bigint":"17618420282610"},{"bigint":"51754721349739821092547152932006"},{"bigint":"42255771132643146857642300183107487165885"},{"bigint":"840262170624"},{"bigint":"62279061120757020536527731"},4094508,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204580],"result":[{"bigint":"739693526767743"},{"bigint":"-739693526767743"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},{"bigint":"0"},0,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204600],"result":[{"bigint":"102411895494"},{"bigint":"-102411895494"},{"bigint":"7441427696376217611069680948288"},{"bigint":"5869125733400991183012186162738457296925"},{"bigint":"2137360260"},{"bigint":"5301818461536450722283484"},10440,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204610],"result":[{"bigint":"1903186868463550"},{"bigint":"779180288770516"},{"bigint":"130206874485276900278758485311116"},{"bigint":"106741044488139340201472122561685067230346"},{"bigint":"1253394726744"},{"bigint":"109387784898778275119252441"},6109896,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204620],"result":[{"bigint":"9099372196690557"},{"bigint":"-8891078539102697"},{"bigint":"315656317485367866173652649726834"},{"bigint":"272476049626049331523634847957231987976488"},{"bigint":"1836816788994"},{"bigint":"214527660873820246606680841"},8941850,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204630],"result":[{"bigint":"46622349031269"},{"bigint":"31772017782485"},{"bigint":"127667570204788019026017014712922"},{"bigint":"104787543855669900788947126615082987820803"},{"bigint":"1229920688628"},{"bigint":"106933526894538296906694275"},5995176,true]},
+      {"address":"0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640","functionName":"ticks","args":[204640],"result":[{"bigint":"1310929710588406"},{"bigint":"-1310140935173444"},{"bigint":"126306943181418788325782755391999"},{"bigint":"103739158539984400201936873734916395333487"},{"bigint":"1214332440612"},{"bigint":"105421712791240449274269849"},5919000,true]}
+    ]
+  }
+}

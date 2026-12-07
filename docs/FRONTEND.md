@@ -225,9 +225,10 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
   runs a clause's declared composition: the checkout performs none, collects
   none of its `block.checkout.compositionFields`, and places the order with one
   line that says so (`CheckoutView`). A composition with a `forumUrl` is linked
-  from the dispute panel after the commit. The composed contracts' addresses
-  (the swap-and-commit coordinator, Permit2, the swap venue and its quoter) are
-  `contracts.ts`. The payout-routing contract is not: the seller names it.
+  from the dispute panel after the commit. The swap-and-commit coordinator's
+  address is `contracts.ts`; Permit2 and the swap router are read from the
+  coordinator, and the swap's price from the pools the router's factory names.
+  The payout-routing contract is not: the seller names it.
   - *Held values:* `heldValues.ts` — the open registry of readers that a spec's
     `block.checkout.heldValues` names (`registerHeldValuesReader`), and
     `useHeldValues`, which checkout uses to offer only the enum values the named
@@ -243,6 +244,12 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
     buyer signs and the seller countersigns at `/sign` beside its listed price.
     `useSwapAndCommitActions.ts` carries the `swapAndCommit` broadcast either
     funded form routes through.
+    `swapVenue.ts` finds the venue from the router the coordinator states. On
+    Uniswap v3 the price is computed from the pools the router's factory names
+    (`quoteExactOutputFromPools`, `@figaro-protocol/sdk/uniswap-v3`), every read
+    at one block and under a read cap per tier; no quoter is read. A router that
+    is no venue, a pair with no pool, a pool with too little liquidity and a read
+    that fails each give no price and no swap.
   - *Post-resolution payout routing:* `payoutRouting.ts` +
     `usePayoutRoutingActions.ts` — a resolved seller splits its own receipts in one
     atomic batch through the payout-routing contract it names itself, kept in its

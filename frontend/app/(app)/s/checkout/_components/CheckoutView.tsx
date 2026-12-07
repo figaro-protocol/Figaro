@@ -528,9 +528,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                     listedToken: l.listedToken!,
                     listedPrice: l.listedPrice,
                 });
-                // A venue that quotes nothing for a price above zero has
-                // resolved empty: no price, the same as a failed quote.
-                if (result.amount === 0n && result.listedAmount > 0n) return [l.key, { result: null, failed: true }] as const;
+                // No venue, no price from it, or nothing quoted for a price
+                // above zero: no price, the same as a failed quote.
+                if (!result || (result.amount === 0n && result.listedAmount > 0n)) return [l.key, { result: null, failed: true }] as const;
                 return [l.key, { result, failed: false }] as const;
             } catch (e) {
                 // A failed quote shows nothing; the buyer may state the amount.

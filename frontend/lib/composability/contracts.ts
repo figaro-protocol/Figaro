@@ -1,10 +1,12 @@
 /**
  * lib/composability/contracts.ts — addresses for the contracts the frontend
- * COMPOSES with: the swap-and-commit coordinator and the swap venue's
- * quoter. The payout-routing contract is not here: the seller names it in
- * its own browser (`payoutRoutingSetting.ts`). Permit2 and the swap router are not here: the
+ * COMPOSES with: the swap-and-commit coordinator. The payout-routing
+ * contract is not here: the seller names it in its own browser
+ * (`payoutRoutingSetting.ts`). Permit2 and the swap router are not here: the
  * coordinator states both, and `readSwapFundingContracts`
- * (`lib/composability/swapFunding.ts`) reads them from it.
+ * (`lib/composability/swapFunding.ts`) reads them from it. The swap's price
+ * is read from the pools the router's factory names
+ * (`lib/composability/swapVenue.ts`).
  *
  * Not core. `lib/composability/` may import from `lib/core/` (e.g. event-cache
  * primitives); `lib/core/` must NEVER import from here.
@@ -23,7 +25,6 @@ const addressOf = (value: string | undefined) => (value || "") as `0x${string}`;
 
 const COMPOSITION_CONTRACTS = {
     witnessSwapAndCommitCoordinator: addressOf(record?.witnessSwapAndCommitCoordinator),
-    swapQuoter: addressOf(record?.swapQuoter),
 };
 
 function resolveAddress(addr: `0x${string}`): `0x${string}` | null {
@@ -37,8 +38,3 @@ export function getWitnessSwapAndCommitCoordinator(): `0x${string}` | null {
     return resolveAddress(COMPOSITION_CONTRACTS.witnessSwapAndCommitCoordinator);
 }
 
-/** The venue's quoter (Uniswap QuoterV2) — needed only by the Uniswap v3
- *  venue; the devnet mock quotes from its own rate. Resolved-empty = unset. */
-export function getSwapQuoter(): `0x${string}` | null {
-    return resolveAddress(COMPOSITION_CONTRACTS.swapQuoter);
-}

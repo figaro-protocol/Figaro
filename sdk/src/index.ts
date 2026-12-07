@@ -33,9 +33,6 @@ export {
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE,
     USAGE_COUNTER_ABI, RPGF_MINTER_ABI,
     BATCH_VERIFIER_ABI,
-    // External canonical contracts (not Figaro's) the swap-funded bond path
-    // composes with — curated so integrators don't hand-roll or re-fetch them.
-    SWAP_ROUTER_02_ABI, QUOTER_V2_ABI, UNISWAP_V3_FEE_TIERS,
     // Commitment struct tuple — a core primitive, used by composition-layer
     // contract ABIs that take a Commitment as a calldata arg.
     COMMITMENT_TUPLE,

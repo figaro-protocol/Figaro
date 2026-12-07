@@ -278,13 +278,13 @@ while the earlier bonds stay locked until the buyer resolves. Size it with
 `calculateSubOrderApproval` and check it with `assertApprovalCoversBond` (both
 below).
 
-## Seven Entry Points
+## Eight Entry Points
 
 **The generated API reference — every export, every signature.** TypeDoc over
 this same source is served at
 [figaroprotocol.com/sdk-api](https://www.figaroprotocol.com/sdk-api/index.html),
-one page per entry point — all seven: the root package plus `/agent`, `/derive`,
-`/clauses`, `/handoff`, `/signer`, and `/relay`. `npm run docs` from `sdk/` regenerates
+one page per entry point — all eight: the root package plus `/agent`, `/derive`,
+`/clauses`, `/handoff`, `/signer`, `/relay`, and `/uniswap-v3`. `npm run docs` from `sdk/` regenerates
 the whole reference from a checkout. This README stays the
 manual — recipes, traps, and the order to do things in; the reference is where
 you look a signature up.
@@ -303,6 +303,7 @@ matters is the last one: what the entry point actually needs from its host.
 | `/handoff` | yes | yes | The WebCrypto global (`crypto.subtle`) for AES-GCM: present in Node, and in a browser only in a **secure context** (https, or localhost) — over plain http the wrap/unwrap calls throw. |
 | `/signer` | **no** | yes | `node:net`, `node:fs`, `node:crypto`, `node:path` — a UNIX socket and a keystore file. It is a **daemon plus a client**: run the daemon with the `figaro-signer` bin, then `socketSignerAccount` connects to its socket from your Node process. Never bundle this into a browser build. |
 | `/relay` | **no** | yes | `node:child_process`, `node:fs`, `node:net`, `node:os`, `node:path` — it starts the relay program (`prover/sequencer`) on your machine, gives it a free local port and a temporary state file, and talks to it over HTTP. Never bundle this into a browser build. |
+| `/uniswap-v3` | yes | yes | A chain client (`viem`) whose endpoint serves the chain's state at a named block. Uniswap v3, one venue a funding leg can route through and no part of the protocol: the router's, factory's and pool's interfaces, and the input an exact-output swap takes, computed from the pool. |
 
 Verified by importing each built entry point under bare Node (`sdk/dist/*`),
 and by the module graph: `/signer` and `/relay` are the only ones that reach a `node:`
@@ -315,7 +316,7 @@ so this table answers the question you hit while reading a recipe ("was
 `attestAsSeller` root or `/agent`?") without scrolling back to an `import`
 line. It is a SYNOPSIS, not a reference — one line per export, no signatures.
 Scope: **every export a recipe on this page calls.** For the full surface —
-every export of all seven entry points, with signatures, parameters and types —
+every export of all eight entry points, with signatures, parameters and types —
 [figaroprotocol.com/sdk-api](https://www.figaroprotocol.com/sdk-api/index.html).
 
 Constants follow a rule instead of a row: every `*_ABI`, `EV_*` (event
@@ -459,6 +460,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `projectResolutionGraph` | `/derive` | Per-order bonds locked and payouts at resolve, grouped into `FigaroCore`'s LINEAR per-process chains. |
 | `projectValueFlow` | `/derive` | Denomination nodes and flow edges: resolutions per denomination, swap legs between denominations; no venue list is bundled. |
 | `proveAndSettle` | `/relay` | Prove and land the buyer's resolve on the batch path with a relay of your own, started on the state it rebuilds from the chain. |
+| `quoteExactOutputFromPools` | `/uniswap-v3` | The input that buys an exact output through a Uniswap v3 router, at the cheapest tier, computed from the pools its factory names, every read at one block; `null` when no tier answers (no pool, a pool never priced, liquidity runs out, the read cap is reached, a read fails). |
 | `proposeActions` | `/agent` | Every action a wallet may take on a process it is already in, each carrying the process's `path`. |
 | `proposeInitiations` | `/agent` | Every process a wallet could START — one per live-staked process design. |
 | `readChainTimestamp` | root | The chain's `block.timestamp`: the only clock a protocol deadline may be computed from. |
@@ -515,7 +517,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `Topology` | root | The mutable shadow state an agent keeps, updated incrementally as events arrive. |
 | `TRUTH_BOUNDARY_GLOSS` | `/derive` | The one-line meaning of each truth boundary — render-ready gloss text, one home. |
 | `tryParseMemberProfileDocument` | root | Lenient profile parse — returns `null` instead of throwing, for discovery lists. |
-| `UNISWAP_V3_FEE_TIERS` | root | The Uniswap v3 fee tiers a quote probe walks: 100, 500, 3000, 10000. |
+| `SWAP_ROUTER_02_ABI` | `/uniswap-v3` | Uniswap SwapRouter02's `factory` and `exactOutputSingle`: the shape a funding leg's `swapData` is encoded against. |
+| `UNISWAP_V3_FEE_TIERS` | `/uniswap-v3` | The Uniswap v3 fee tiers tried: 100, 500, 3000, 10000; each is confirmed on the factory (`feeAmountTickSpacing`) before use. |
 | `unwrapWithSharedSecret` | `/handoff` | Decrypt what `wrapWithSharedSecret` produced. |
 | `usageClaimsOfOperationStream` | root | Every usage claim a batch's operation stream (the `operations` of `BatchOperations`) carries, whole and in order, in the wire form `SequencerClient.submitUsageClaim` sends. Walks every other entry by its own length and throws on a malformed stream, as the guest's `decode_operation_stream` refuses it. |
 | `validateCommitmentAgreement` | root | The non-throwing form of `assertAgreementSignable` — returns the findings instead. |
@@ -804,8 +807,8 @@ digest Permit2 verifies:
 
 ```ts
 import { buildSwapWitnessTypedData, DISABLED_SWAP_FUNDING_LEG,
-         SWAP_ROUTER_02_ABI,
          WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
+import { quoteExactOutputFromPools, SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { encodeFunctionData } from "viem";
 
 // `swapData` IS THE VENUE'S OWN CALLDATA, forwarded verbatim after the
@@ -814,7 +817,7 @@ import { encodeFunctionData } from "viem";
 // probes factory() + WETH9() before wiring one), and its exactOutputSingle
 // pulls exactly that way: deliver an EXACT output — the bond — for at most
 // `amountInMaximum` of input. Build the bytes with this package's
-// SWAP_ROUTER_02_ABI, which carries that shape:
+// SWAP_ROUTER_02_ABI (`/uniswap-v3`), which carries that shape:
 //
 //   recipient       — the COORDINATOR: it measures the output-balance delta,
 //                     then forwards everything to the party, so FigaroCore's
@@ -823,13 +826,23 @@ import { encodeFunctionData } from "viem";
 //                     2 × payment (buyer leg) or
 //                     2 × runningTotal (seller leg).
 //   amountInMaximum — maxInput, the SAME cap the witness signs below.
+//
+// The amount in and the tier come from the pools themselves: the router names
+// its factory, the factory each tier's pool, and the pool its price, liquidity
+// and ticks, all read at one block. `null` means no swap is offered.
+const priced = await quoteExactOutputFromPools(publicClient, {
+  router, tokenIn: inputToken, tokenOut: resolutionCurrency,
+  amountOut: bondAmount, readCap: 256,
+});
+if (!priced) throw new Error("no pool prices this swap now");
+const maxInput = priced.amountIn + (priced.amountIn + 99n) / 100n; // the margin you sign: 1% here
 const swapData = encodeFunctionData({
   abi: SWAP_ROUTER_02_ABI,
   functionName: "exactOutputSingle",
   args: [{
     tokenIn: inputToken,
     tokenOut: resolutionCurrency,
-    fee: 500,                  // the funding leg's own pool: probe the tiers for the bond amount
+    fee: priced.fee,           // the cheapest tier for the bond amount
     recipient: coordinator,
     amountOut: bondAmount,
     amountInMaximum: maxInput,

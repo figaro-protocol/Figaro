@@ -351,7 +351,7 @@ export interface FigaroAddresses {
      *  router for your input token and forwards your signed `swapData` verbatim, so the
      *  venue must PULL by ERC-20 allowance (`exactOutputSingle` does; the Universal
      *  Router pulls through Permit2 or spends pre-sent balances). Encode against the
-     *  `SWAP_ROUTER_02_ABI` export. */
+     *  `SWAP_ROUTER_02_ABI` export of `@figaro-protocol/sdk/uniswap-v3`. */
     swapRouter?: Address;
     /** WitnessSwapAndCommitCoordinator — off-protocol multi-token bond funding via Permit2 witness + swap + commit. */
     witnessSwapAndCommitCoordinator?: Address;
