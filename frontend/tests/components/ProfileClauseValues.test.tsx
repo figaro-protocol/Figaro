@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { ProfileClauseValues } from "@/components/members/ProfileClauseValues";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
@@ -39,5 +39,42 @@ describe("ProfileClauseValues", () => {
     it("marks no field required — the checkout obligation is not the seller's", () => {
         const { container } = render(<ProfileClauseValues values={{}} onChange={vi.fn()} />);
         expect(container.querySelector('[data-testid$="-required"]')).toBeNull();
+    });
+});
+
+// What the section hands up is the whole map the profile publishes: the edited
+// clause's values beside every other clause's, keyed by clause key.
+describe("ProfileClauseValues — what an edit hands up", () => {
+    // Read once the specs are loaded (`beforeAll` above runs after this body).
+    let DIM: string;
+    let CRED: string;
+    let STANDING: Record<string, Record<string, unknown>>;
+    beforeAll(() => {
+        DIM = keyOf("figaro-dimweight");
+        CRED = keyOf("figaro-credential");
+        STANDING = { [DIM]: { divisor: 5000 } };
+    });
+
+    it("a value typed under one clause is handed up beside the other clause's standing values", () => {
+        const onChange = vi.fn();
+        render(<ProfileClauseValues values={STANDING} onChange={onChange} />);
+        fireEvent.change(screen.getByTestId(`profile-clause-${CRED}-credentialId`), { target: { value: "LIC-42" } });
+        expect(onChange.mock.calls).toEqual([[{ [DIM]: { divisor: 5000 }, [CRED]: { credentialId: "LIC-42" } }]]);
+        // The map handed in is not changed in place.
+        expect(STANDING).toEqual({ [DIM]: { divisor: 5000 } });
+    });
+
+    it("a second field of the same clause joins the first under that clause's key", () => {
+        const onChange = vi.fn();
+        render(<ProfileClauseValues values={{ [CRED]: { credentialId: "LIC-42" } }} onChange={onChange} />);
+        fireEvent.change(screen.getByTestId(`profile-clause-${CRED}-credentialTitle`), { target: { value: "Food handler" } });
+        expect(onChange.mock.calls).toEqual([[{ [CRED]: { credentialId: "LIC-42", credentialTitle: "Food handler" } }]]);
+    });
+
+    it("clearing a clause's only value removes the clause's key, and leaves the other clause", () => {
+        const onChange = vi.fn();
+        render(<ProfileClauseValues values={{ ...STANDING, [CRED]: { credentialId: "LIC-42" } }} onChange={onChange} />);
+        fireEvent.change(screen.getByTestId(`profile-clause-${CRED}-credentialId`), { target: { value: "" } });
+        expect(onChange.mock.calls).toEqual([[{ [DIM]: { divisor: 5000 } }]]);
     });
 });

@@ -9,7 +9,8 @@
  * `usePublishAssembly` refuses, before anything is pinned or simulated, an
  * assembly with more orders than the SDK plans to fit in one atomic
  * resolveProcess (the message names that figure as the SDK's own estimate,
- * not a limit the chain enforces) and a build that is not the composition
+ * not a limit the chain enforces; the figure is the SDK's own, computed from
+ * the gas limit of the block the client answers with) and a build that is not the composition
  * reviewed; otherwise it pins the assembly and simulates its registration,
  * pins and simulates each newly composed agreement no registry binds yet —
  * every check before any write — then sends each agreement's registration
@@ -19,7 +20,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, agreementHashOf, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, agreementHashOf, maxOrdersResolvableForGasLimit, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
@@ -32,7 +33,8 @@ const s = vi.hoisted(() => ({
     calls: [] as string[],
     pins: [] as unknown[],
     bound: new Set<string>(),
-    cap: 10,
+    /** The latest block's gas limit: the SDK's cap is computed from it. */
+    gasLimit: 30_000_000n,
     client: {} as Record<string, ReturnType<typeof import("vitest").vi.fn>>,
     write: undefined as unknown as ReturnType<typeof import("vitest").vi.fn>,
 }));
@@ -60,7 +62,6 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/lib/shared/chainGasCeilings", () => ({ maxOrdersResolvablePerProcess: async () => s.cap }));
 
 import { useRegisterDesignedAgreement, usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { activeChain } from "@/lib/shared/chains";
@@ -82,8 +83,9 @@ beforeEach(() => {
     s.calls = [];
     s.pins = [];
     s.bound = new Set();
-    s.cap = 10;
+    s.gasLimit = 30_000_000n;
     s.client = {
+        getBlock: vi.fn(async () => ({ gasLimit: s.gasLimit })),
         readContract: vi.fn(async ({ functionName, args }: { address: string; functionName: string; args?: [string, string] }) => {
             if (functionName === "registrationDeposit") return STAKE;
             if (functionName === "bindings") {
@@ -222,8 +224,12 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
         expect(s.write).not.toHaveBeenCalled();
     });
 
-    it("refuses an assembly past the resolve cap, naming the cap as the SDK's own estimate and not a chain limit, before anything is pinned", async () => {
-        s.cap = 1;
+    // The cap is the SDK's own figure for the block the client answers with:
+    // 109,000 gas fits one order and 141,000 fits two, so the same two-order
+    // design is refused on the first block and published on the second.
+    it("refuses an assembly past the resolve cap the SDK computes from the block's gas limit, naming it as the SDK's own estimate and not a chain limit, before anything is pinned", async () => {
+        s.gasLimit = 109_000n;
+        expect(maxOrdersResolvableForGasLimit(s.gasLimit)).toBe(1);
         const { result } = renderHook(() => usePublishAssembly());
         const e = await caught(() => result.current.publish(snapshot()));
         expect((e as Error).message).toBe(
@@ -231,6 +237,15 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
             + "(its own estimate from the block's gas limit, not a limit the chain enforces). Compose multiple processes instead.",
         );
         expect((e as Error).message).not.toMatch(/this chain resolves at most/);
+        expect(s.client.getBlock).toHaveBeenCalledWith({ blockTag: "latest" });
         expect(s.calls).toEqual([]);
+    });
+
+    it("publishes the same assembly on a block whose gas limit fits exactly its two orders", async () => {
+        s.gasLimit = 141_000n;
+        expect(maxOrdersResolvableForGasLimit(s.gasLimit)).toBe(2);
+        const { result } = renderHook(() => usePublishAssembly());
+        expect(await caught(() => result.current.publish(snapshot()))).toBeUndefined();
+        expect(s.calls.at(-2)).toBe("write:register@processDesigns");
     });
 });

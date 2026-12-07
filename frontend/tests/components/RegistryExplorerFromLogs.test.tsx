@@ -47,6 +47,7 @@ vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine:
 
 import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
+import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 
 /** One log as viem's `getContractEvents` returns it: the topics and data
  *  ABI-encoded, and the `args` decoded back from them. */
@@ -65,20 +66,24 @@ const spec = (clauseId: string, title: string) => pinSpec({
 });
 const STANDING = spec("test-standing", "Standing clause");
 const WITHDRAWN = spec("test-withdrawn", "Withdrawn clause");
+// A second standing clause, so a count of standing clauses differs from a count of withdrawn ones.
+const ALSO_STANDING = spec("test-also-standing", "Also standing clause");
 
 describe("RegistryExplorer over the list of keys' own logs", () => {
     beforeEach(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
         setClauseSpecFetcher(async (uri) => {
-            const hit = [STANDING, WITHDRAWN].find((s) => uri === `ipfs://${s.clauseKey}`);
+            const hit = [STANDING, WITHDRAWN, ALSO_STANDING].find((s) => uri === `ipfs://${s.clauseKey}`);
             if (!hit) throw new Error("504");
             return hit.bytes;
         });
         await loadClauseSpec(STANDING.clauseKey, `ipfs://${STANDING.clauseKey}`);
         await loadClauseSpec(WITHDRAWN.clauseKey, `ipfs://${WITHDRAWN.clauseKey}`);
+        await loadClauseSpec(ALSO_STANDING.clauseKey, `ipfs://${ALSO_STANDING.clauseKey}`);
         const registered = [
             rawLog("Registered", { kind: CLAUSE_KIND, key: STANDING.clauseKey, registeredBy: REGISTRANT, contentURI: `ipfs://${STANDING.clauseKey}` }, 4n),
             rawLog("Registered", { kind: CLAUSE_KIND, key: WITHDRAWN.clauseKey, registeredBy: REGISTRANT, contentURI: `ipfs://${WITHDRAWN.clauseKey}` }, 5n),
+            rawLog("Registered", { kind: CLAUSE_KIND, key: ALSO_STANDING.clauseKey, registeredBy: REGISTRANT, contentURI: `ipfs://${ALSO_STANDING.clauseKey}` }, 8n),
         ];
         const withdrawn = [
             rawLog("DepositWithdrawn", { kind: CLAUSE_KIND, key: WITHDRAWN.clauseKey, registeredBy: REGISTRANT, amount: 1n }, 6n),
@@ -106,5 +111,12 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
         render(<RegistryExplorer />);
         await waitFor(() => expect(screen.getByText(WITHDRAWN.clauseKey)).toBeInTheDocument());
         expect(screen.queryByText(STANDING.clauseKey)).toBeNull();
+        expect(screen.queryByText(ALSO_STANDING.clauseKey)).toBeNull();
+    });
+
+    it("the count a concept page shows is the number of rows the explorer lands on: the withdrawn clause is not counted", async () => {
+        render(<RegistryCountLink family="clauses" />);
+        // Three clauses were registered and one stake was withdrawn.
+        await waitFor(() => expect(screen.getByTestId("registry-count-clauses").textContent).toContain("2 clauses are registered"));
     });
 });

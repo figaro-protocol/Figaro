@@ -56,5 +56,7 @@ describe("OnboardingAssembliesForm — a failed registry read takes no action", 
                 && (patch as { assemblies: unknown[] }).assemblies.length === 0,
         );
         expect(wiped).toBe(false);
+        // The autosave waits for the read: nothing is written to the draft at all.
+        expect(mocks.update).not.toHaveBeenCalled();
     });
 });

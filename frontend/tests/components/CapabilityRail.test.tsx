@@ -98,3 +98,33 @@ describe("CapabilityRail — a choice card opens a chooser", () => {
         expect(screen.queryByTestId("capability-chooser-reassert-committed-clauses")).not.toBeInTheDocument();
     });
 });
+
+// Who may act is derived outside the rail (`executableCapabilityIds`); the
+// rail's buttons obey it. Two cards with two ids, so one card's permission is
+// never read as the other's.
+describe("CapabilityRail — only a capability the wallet may execute has a live button", () => {
+    const allowed = cap({ id: "p:o1:allowed", label: "Allowed act", eventCode: "allowed-act" });
+    const refused = cap({ id: "p:o2:refused", label: "Refused act", eventCode: "refused-act" });
+    const buttonOf = (code: string) => screen.getAllByTestId("capability-execute-submit-clause-attestation")
+        .find((b) => b.getAttribute("data-event-code") === code)! as HTMLButtonElement;
+
+    it("the capability in the set executes; the one outside it is disabled and executes nothing", () => {
+        const executed: string[] = [];
+        render(<CapabilityRail capabilities={[allowed, refused]} executableCapabilityIds={new Set([allowed.id])} onExecute={(c) => { executed.push(c.id); }} />);
+        expect(buttonOf("allowed-act").disabled).toBe(false);
+        expect(buttonOf("refused-act").disabled).toBe(true);
+        fireEvent.click(buttonOf("refused-act"));
+        expect(executed).toEqual([]);
+        fireEvent.click(buttonOf("allowed-act"));
+        expect(executed).toEqual([allowed.id]);
+    });
+
+    it("with no set handed in, no capability executes", () => {
+        const executed: string[] = [];
+        render(<CapabilityRail capabilities={[allowed, refused]} onExecute={(c) => { executed.push(c.id); }} />);
+        expect(buttonOf("allowed-act").disabled).toBe(true);
+        expect(buttonOf("refused-act").disabled).toBe(true);
+        fireEvent.click(buttonOf("allowed-act"));
+        expect(executed).toEqual([]);
+    });
+});
