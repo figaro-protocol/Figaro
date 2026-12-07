@@ -9,6 +9,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { checkoutMeasureRefusals, planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
+import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -72,5 +74,29 @@ describe("the checkout walk over a clause's declared catalog measures", () => {
             expect.stringMatching(/needs "[^"]+", which it reads from each catalog item's "massGrams"/),
         ]);
         expect(checkoutMeasureRefusals(inputs({ massGrams: 500, volumeMl: 1000 }))).toEqual([]);
+    });
+
+    // The join from the seller's published catalog to the walk: the document
+    // the publisher pins, read back as bytes and parsed as a reader parses it,
+    // gives the item the checkout puts on the line. The two measures differ,
+    // and so do their sums, so a measure dropped or crossed by the parser
+    // shows on the committed leaf.
+    it("reads the measures from an item of the seller's published catalog, parsed as a reader parses it", async () => {
+        let pinned = "";
+        await publishMemberCatalog(
+            {
+                subjectAddress: LEAD,
+                version: "1",
+                items: [{ id: "crate", name: "Crate", price: "5", available: true, massGrams: 700, volumeMl: 1300 }],
+            } as never,
+            { pinJSON: async (doc: unknown) => { pinned = JSON.stringify(doc); return "cid"; }, buildURI: (cid: string) => `ipfs://${cid}` } as never,
+        );
+        const published = parseMemberCatalogDocument(JSON.parse(pinned), "a reader");
+        const item = published.items.find((i) => i.id === "crate");
+        expect(item).toBeDefined();
+        const [root] = await plan(item as unknown as Record<string, unknown>);
+        const cargo = root!.agreement.clauses.find((c) => c.clause.toLowerCase() === keyOf("figaro-cargo").toLowerCase());
+        expect(cargo?.data).toMatchObject({ massGrams: 1400, volumeMl: 2600 });
+        expect(checkoutMeasureRefusals(inputs(item as unknown as Record<string, unknown>))).toEqual([]);
     });
 });
