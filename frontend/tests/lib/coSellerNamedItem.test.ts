@@ -11,6 +11,7 @@ import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { deriveKitBreakdown } from "@/lib/checkout/checkoutDerivations";
 import { requiredCoSellerClauses } from "@/lib/registries/assemblyChoices";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -142,5 +143,37 @@ describe("the checkout walk for a co-seller's named item", () => {
         const orders = await plan(bound(), ITEMS);
         const sub = orders.find((o) => o.commitment.seller.toLowerCase() === COURIER)!;
         expect(sub.commitment.payment).toBe(2n);
+    });
+});
+
+// The join from a co-seller's published catalog to the breakdown and the walk:
+// the catalog is a document read as bytes and parsed as a reader parses it.
+// The first item is marked unavailable and the two prices differ, so a parser
+// that dropped an item's availability or its price shows in the row and in
+// the committed payment.
+describe("a co-seller's catalog read from its published document", () => {
+    beforeAll(async () => { await primeClauseSpecs(); });
+
+    const published = () => parseMemberCatalogDocument(JSON.parse(JSON.stringify({
+        subjectAddress: COURIER,
+        version: "1",
+        items: [
+            { id: "ride-short", name: "Short ride", price: "2", available: false },
+            { id: "ride-long", name: "Long ride", price: "5", available: true },
+        ],
+    })), "a reader").items as unknown as typeof ITEMS;
+
+    it("unnamed: the breakdown and the walk price the first item the document offers as available", async () => {
+        const row = breakdown(bound(), published())!.rows[1]!;
+        expect(row.pricing?.item?.id).toBe("ride-long");
+        expect(row.payment).toBe(5n);
+        const orders = await plan(bound(), published());
+        const sub = orders.find((o) => o.commitment.seller.toLowerCase() === COURIER)!;
+        expect(sub.commitment.payment).toBe(row.payment);
+    });
+
+    it("named and marked unavailable in the document: the row carries the refusal", () => {
+        const row = breakdown(bound({ [COURIER]: "ride-short" }), published())!.rows[1]!;
+        expect(row.pricing?.issue).toBe("named-item-not-offered");
     });
 });
