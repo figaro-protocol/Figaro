@@ -1,29 +1,26 @@
 /**
- * SDK-promotion golden vectors — Phase 0 of the promotion plan.
+ * The frozen bytes of four hash and serialization surfaces, reproduced
+ * through the SDK build this frontend imports and the frontend's own spec
+ * source (`specSource()` over the repository's clause specs):
  *
- * Freezes the exact bytes the LIVE frontend implementations produce for every
- * hash/serialization surface the promotion moves into `@figaro-protocol/sdk`:
+ *   1. the key-exchange shared secrets and the sealed blob (direction
+ *      matters; the blob is frozen once and proven through its opening,
+ *      since sealing draws a random IV),
+ *   2. the `CommitmentPayload` envelope (bigint to hex, and the keys a
+ *      deserialize strips),
+ *   3. an agreement's projection to its `checkoutHash` (a spec's default
+ *      written in, the empty process log, the clause order),
+ *   4. a process design's composition to its `processDesignHash`.
  *
- *   1. ECDH shared secrets + AES-GCM wrap (lib/data/handoff/ecdh.ts — direction-
- *      sensitive; the wrap blob is frozen once and proven through unwrap,
- *      since encryption draws a random IV),
- *   2. CommitmentPayload serialization (lib/core/signedCommitment.ts —
- *      bigint→hex replacer + prototype-pollution stripping on deserialize),
- *   3. agreement projection → checkoutHash (since Phase 3: @figaro-protocol/sdk
- *      projection — spec-default injection, process-log skip, clause sort),
- *   4. assembly composition → processDesignHash (since Phase 3: @figaro-protocol/sdk
- *      projection — the designer's composed clauses, sparse-version
- *      normalization, editorial exclusion).
+ * The fixture is `sdk/tests/fixtures/promotion-golden-vectors.json`, and
+ * the SDK's own tests read the same file (`sdk/tests/commitmentPayload.test.ts`,
+ * `handoff.test.ts`, `projection.test.ts`). This file is its one producer:
+ * `HARVEST_GOLDEN_VECTORS=1` records it. A run without that flag asserts
+ * the fixture and never rewrites it; recording over a mismatch hides it.
  *
- * The fixture lives in `sdk/tests/fixtures/promotion-golden-vectors.json` so
- * the SDK-side tests consume the SAME frozen bytes after each move phase.
- * Default mode ASSERTS the live code still reproduces the fixture; run with
- * `HARVEST_GOLDEN_VECTORS=1` to (re)record it — only legitimate before any
- * code has moved, never to paper over a post-move mismatch.
- *
- * This spec exists only for as long as the frontend still holds these
- * implementations directly; once the promotion retires the frontend's own
- * copies, the SDK tests own the fixture alone.
+ * Proves: the frontend's SDK build and its spec source give the bytes the
+ * SDK's source gives. Does not prove anything the SDK's tests do not, for
+ * the surfaces that read no spec.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
