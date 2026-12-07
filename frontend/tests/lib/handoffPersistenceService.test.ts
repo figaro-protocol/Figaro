@@ -14,6 +14,10 @@ import {
     HANDOFF_PURGE_QUEUE_KEY,
 } from "@/lib/data/handoff/handoffPersistenceService";
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
+import { decryptCeremonyBlob } from "@/lib/data/handoff/ceremony";
+import { contentCeremonyId } from "@/lib/data/handoff/contentDelivery";
+import { filingsCeremonyId } from "@/lib/data/handoff/privateFilings";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
 const ADDR = "0xAbC0000000000000000000000000000000000001";
 
@@ -32,6 +36,39 @@ describe("the resolution-path purge", () => {
 
         expect(getOrderEcdhKeypair(ADDR, "order-1")).toBeNull();
         expect(getOrderEcdhKeypair(ADDR, "order-2")).not.toBeNull();
+    });
+
+    it("the purge removes the key of every ceremony of the order, and no other order's", async () => {
+        // Three ceremonies run on one order, each under its own key: the address
+        // exchange on the bare order hash, the content delivery and the private
+        // filings on a suffixed id. Resolution names the order hash alone.
+        const content = contentCeremonyId("order-1");
+        const filings = filingsCeremonyId("order-1");
+        expect(content).not.toBe(filings);
+        for (const id of ["order-1", content, filings, "order-10", contentCeremonyId("order-10")]) {
+            getOrCreateOrderEcdhKeypair(ADDR, id);
+        }
+
+        DEFAULT_HANDOFF_PERSISTENCE_SERVICE.purgeHandoffArtifacts(ADDR, "process-1", "order-1");
+
+        expect(getOrderEcdhKeypair(ADDR, "order-1")).toBeNull();
+        expect(getOrderEcdhKeypair(ADDR, content)).toBeNull();
+        expect(getOrderEcdhKeypair(ADDR, filings)).toBeNull();
+        expect(getOrderEcdhKeypair(ADDR, "order-10")).not.toBeNull();
+        expect(getOrderEcdhKeypair(ADDR, contentCeremonyId("order-10"))).not.toBeNull();
+    });
+
+    it("opening a blob after the purge writes no new key", async () => {
+        const peer = generateOrderKeypair();
+        getOrCreateOrderEcdhKeypair(ADDR, "order-1");
+        DEFAULT_HANDOFF_PERSISTENCE_SERVICE.purgeHandoffArtifacts(ADDR, "process-1", "order-1");
+
+        const plain = await decryptCeremonyBlob({
+            myAddress: ADDR, ceremonyId: "order-1", senderPubKeyHex: peer.publicKeyHex, blobB64: "AAAA",
+        });
+
+        expect(plain).toBeNull();
+        expect(getOrderEcdhKeypair(ADDR, "order-1")).toBeNull();
     });
 
     it("schedulePurge with no grace purges immediately and queues nothing", () => {
