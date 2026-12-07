@@ -18,6 +18,9 @@
  *   `fetchDiscoveryEvents`;
  * - `UsageRecorded` and `ProcessAttributed` into `fetchUsageRecords`,
  *   `fetchProcessAttributions` and `computeUsageAccruals`;
+ * - `OrderCommitted` into the commitment `Topology`, `orderToCommitment` and
+ *   `restoreSignedProcessId` rebuild, every field asserted, and the rebuilt
+ *   structs into `attestAsSeller` and `resolveProcess`;
  * - `PeriodFinalized` and `Claimed` into `fetchPeriodFinalizations`, and the
  *   minter's allocation and claim against the SDK's mirror of its rule.
  *
@@ -41,8 +44,8 @@ import {
     computeDeadline, computeOrderHash, fetchAttestationRecords, fetchCoreEvents, fetchDiscoveryEvents,
     fetchProcessesResolved, fetchRunningTotal, hashClauseData, readChainTimestamp,
     buildUsageClaim, computeUsageAccruals, fetchPeriodFinalizations, fetchProcessAttributions, fetchUsageClaimContext,
-    fetchUsageRecords, finalizeRpgfPeriods, recordUseArgs,
-    type Agreement,
+    fetchUsageRecords, finalizeRpgfPeriods, recordUseArgs, computeRpgfAllocations, orderToCommitment, restoreSignedProcessId,
+    Topology, type Agreement, type Commitment,
 } from "../src/index.js";
 import { commit } from "../src/agent/autonomous.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
@@ -67,6 +70,11 @@ const PERIOD_LENGTH = 3600n;
 const CLAUSE_KEY = keccak256(stringToHex("direct-readers clause"));
 const AGREEMENT_KEY = keccak256(stringToHex("direct-readers agreement"));
 const DESIGN = keccak256(stringToHex("direct-readers process design"));
+/** A second process design, registered by another designer, so the period's
+ *  total tally (3) differs from each designer's (2 and 1) and a claim is a
+ *  true share, never the whole allocation. */
+const DESIGN_TWO = keccak256(stringToHex("direct-readers second process design"));
+const PAY_THREE = 100n;
 
 type Wallet = WalletClient<Transport, Chain, Account>;
 
@@ -151,9 +159,11 @@ describe("the direct path's events, read by the SDK's readers", () => {
             payment: PAY_ONE, runningTotal: PAY_ONE, checkoutHash: computeCheckoutHash(first), salt: 11n, commitDeadline: deadline,
         }, domain);
         const processId = computeCommitmentProcessId(c1.commitment, CHAIN_ID, core);
+        // The second order's deadline differs from the first's, so a reader
+        // that swapped or dropped one is seen.
         const c2 = buildCommitment({
             processId, buyer: buyer.address, seller: sellerTwo.address, token,
-            payment: PAY_TWO, runningTotal: RT_TWO, checkoutHash: computeCheckoutHash(second), salt: 12n, commitDeadline: deadline,
+            payment: PAY_TWO, runningTotal: RT_TWO, checkoutHash: computeCheckoutHash(second), salt: 12n, commitDeadline: deadline + 60n,
         }, domain);
 
         const sign = async (c: typeof c1, seller: typeof sellerOne) =>
@@ -190,14 +200,43 @@ describe("the direct path's events, read by the SDK's readers", () => {
 
         expect(await fetchRunningTotal(publicClient, core, processId)).toBe(RT_TWO);
 
-        // ── An attestation, then the closing ──
+        // ── The commitments rebuilt from `OrderCommitted` alone ──
+        // The SDK's reader, its topology and `orderToCommitment` rebuild each
+        // signed commitment from the Core's logs, and `restoreSignedProcessId`
+        // gives the root order back its zero process id. Every field is
+        // asserted, `salt` and `commitDeadline` among them; then the rebuilt
+        // structs, never the ones the parties signed, are what the
+        // coordinator and the closing receive, so a field the reader lost
+        // would also miss the Core's recomputed order hash.
+        const addresses = { core, attestationCoordinator: coordinator, keyRegistry: keys, membersRegistry: members };
+        const topology = new Topology();
+        topology.applyEvents(await fetchCoreEvents(publicClient, addresses, fromBlock));
+        const rebuild = (signed: Commitment): Commitment => {
+            const order = topology.getOrder(computeOrderHash(signed, CHAIN_ID, core));
+            expect(order, "the order is in the rebuilt topology").toBeDefined();
+            return restoreSignedProcessId(orderToCommitment(order!), CHAIN_ID, core);
+        };
+        const [r1, r2] = [rebuild(c1.commitment), rebuild(c2.commitment)];
+        const fields = (c: Commitment) => [
+            c.processId, c.buyer.toLowerCase(), c.seller.toLowerCase(), c.token.toLowerCase(),
+            c.payment, c.runningTotal, c.checkoutHash, c.salt, c.commitDeadline,
+        ];
+        expect(fields(r1)).toEqual([
+            `0x${"00".repeat(32)}`, buyer.address.toLowerCase(), sellerOne.address.toLowerCase(), token.toLowerCase(),
+            PAY_ONE, PAY_ONE, computeCheckoutHash(first), 11n, deadline,
+        ]);
+        expect(fields(r2)).toEqual([
+            processId, buyer.address.toLowerCase(), sellerTwo.address.toLowerCase(), token.toLowerCase(),
+            PAY_TWO, RT_TWO, computeCheckoutHash(second), 12n, deadline + 60n,
+        ]);
+
+        // ── An attestation, then the closing, on the rebuilt commitments ──
         const { proof } = buildSignedClauseInclusionProof(first, CLAUSE_KEY);
         const contentRef = keccak256(stringToHex("first order's report"));
         await send(sellerOne, coordinator, ATTESTATION_COORDINATOR_ABI, "attestAsSeller",
-            [c1.commitment, CLAUSE_KEY, 1, hashClauseData(first.clauses[0]), proof, contentRef]);
-        await send(buyer, core, CORE_ABI, "resolveProcess", [processId, [c1.commitment, c2.commitment]]);
+            [r1, CLAUSE_KEY, 1, hashClauseData(first.clauses[0]), proof, contentRef]);
+        await send(buyer, core, CORE_ABI, "resolveProcess", [processId, [r1, r2]]);
 
-        const addresses = { core, attestationCoordinator: coordinator, keyRegistry: keys, membersRegistry: members };
         const events = await fetchCoreEvents(publicClient, addresses, fromBlock);
         const order1 = computeOrderHash(c1.commitment, CHAIN_ID, core);
         const order2 = computeOrderHash(c2.commitment, CHAIN_ID, core);
@@ -233,16 +272,39 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const context = await fetchUsageClaimContext(publicClient, counter);
         await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c1.commitment, buildUsageClaim(c1.commitment, first, context))]);
         await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c2.commitment, buildUsageClaim(c2.commitment, second, context))]);
+
+        // A second process, of one order, under a second process design that
+        // sellerOne registered: one more count in the same period, for
+        // another designer.
+        await send(sellerOne, keys, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, DESIGN_TWO, "ipfs://design-two"]);
+        const third: Agreement = {
+            version: "a1", buyer: buyer.address, seller: sellerOne.address,
+            clauses: [{ clause: CLAUSE_KEY, data: { note: "second process" } }],
+            provenance: { agreementHash: AGREEMENT_KEY, processDesignHash: DESIGN_TWO },
+        };
+        const c3 = buildCommitment({
+            processId: `0x${"00".repeat(32)}`, buyer: buyer.address, seller: sellerOne.address, token,
+            payment: PAY_THREE, runningTotal: PAY_THREE, checkoutHash: computeCheckoutHash(third), salt: 13n, commitDeadline: deadline,
+        }, domain);
+        const processTwo = computeCommitmentProcessId(c3.commitment, CHAIN_ID, core);
+        const [b3, s3] = await sign(c3, sellerOne);
+        await commit(wallet(buyer), publicClient, core, c3.commitment, b3, s3).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
+        await send(buyer, core, CORE_ABI, "resolveProcess", [processTwo, [c3.commitment]]);
+        await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c3.commitment, buildUsageClaim(c3.commitment, third, context))]);
+
         const tip = await publicClient.getBlockNumber();
-        const usage = (await fetchUsageRecords(publicClient, counter, tip)).filter((r) => r.processId === processId);
+        const allUsage = await fetchUsageRecords(publicClient, counter, tip);
+        const usage = allUsage.filter((r) => r.processId === processId);
         expect(usage.map((r) => [r.processDesignHash, r.period, r.seller, r.tally])).toEqual([
             [DESIGN, 0, sellerOne.address, 1n],
             [DESIGN, 0, sellerTwo.address, 2n],
         ]);
         expect((await fetchProcessAttributions(publicClient, counter, tip)).map((a) => [a.processId, a.processDesignHash]))
-            .toEqual([[processId, DESIGN]]);
-        const accruals = computeUsageAccruals(usage);
+            .toEqual([[processId, DESIGN], [processTwo, DESIGN_TWO]]);
+        const accruals = computeUsageAccruals(allUsage);
         expect(accruals.get(0)!.byProcessDesign.get(DESIGN.toLowerCase())!.tally).toBe(2n);
+        expect(accruals.get(0)!.byProcessDesign.get(DESIGN_TWO.toLowerCase())!.tally).toBe(1n);
+        expect(accruals.get(0)!.totalTally).toBe(3n);
         expect(accruals.get(0)!.totalTally).toBe(await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "totalTallyIn", args: [0] }));
 
         // ── The period closes; the minter finalizes it and the designer claims ──
@@ -252,14 +314,33 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const finalized = await fetchPeriodFinalizations(publicClient, minter, { fromBlock, toBlock: "latest" });
         // The SDK's mirror of the release rule, from the counted tally alone:
         // a thirty-second of the untouched reserve.
-        const mirrored = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, { reserve: RESERVE, divisor: DIVISOR }, [{ totalTally: 2n }]);
+        const mirrored = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, { reserve: RESERVE, divisor: DIVISOR }, [{ totalTally: accruals.get(0)!.totalTally }]);
         expect(finalized).toEqual(mirrored);
         expect(finalized[0].alloc).toBe(RESERVE / 32n);
+        expect(finalized[0].totalTally).toBe(3n);
 
-        const claim = await send(deployer, minter, RPGF_MINTER_ABI, "claim", [0, [DESIGN]]);
-        const claimed = await publicClient.getContractEvents({ address: minter, abi: RPGF_MINTER_ABI, eventName: "Claimed", fromBlock: claim.blockNumber, toBlock: claim.blockNumber });
-        // The only design counted in the period takes its whole allocation.
-        expect(claimed.map((e) => [e.args.periodId, e.args.account, e.args.amount, e.args.tally]))
-            .toEqual([[0, deployer.address, RESERVE / 32n, 2n]]);
+        // ── Each designer claims; `Claimed` against the SDK's mirror ──
+        // The designer of record is read from the list of keys, the tallies
+        // from the counter's logs, the allocation from `PeriodFinalized`:
+        // `computeRpgfAllocations` must name the same accounts, tallies and
+        // amounts the minter pays, two thirds and one third of the release.
+        const claimBlock = await publicClient.getBlockNumber();
+        await send(deployer, minter, RPGF_MINTER_ABI, "claim", [0, [DESIGN]]);
+        await send(sellerOne, minter, RPGF_MINTER_ABI, "claim", [0, [DESIGN_TWO]]);
+        const claimed = await publicClient.getContractEvents({ address: minter, abi: RPGF_MINTER_ABI, eventName: "Claimed", fromBlock: claimBlock + 1n, toBlock: "latest" });
+        const designerOf = new Map<string, Address>();
+        for (const design of [DESIGN, DESIGN_TWO]) {
+            const [registeredBy] = await publicClient.readContract({ address: keys, abi: KEY_REGISTRY_ABI, functionName: "standing", args: [PROCESS_DESIGN_KIND, design] }) as readonly [Address, bigint, boolean];
+            designerOf.set(design.toLowerCase(), registeredBy);
+        }
+        const allocations = computeRpgfAllocations(accruals.get(0)!, designerOf, finalized[0].alloc);
+        const asClaimed = claimed.map((e) => [e.args.periodId, e.args.account!.toLowerCase(), e.args.amount, e.args.tally])
+            .sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1));
+        expect(asClaimed).toEqual(allocations.map((a) => [0, a.account.toLowerCase(), a.amount, a.tally]));
+        // Worked by hand, so the mirror and the minter cannot agree on a wrong figure.
+        expect(new Map(asClaimed.map((c) => [c[1], [c[2], c[3]]]))).toEqual(new Map([
+            [deployer.address.toLowerCase(), [(RESERVE / 32n) * 2n / 3n, 2n]],
+            [sellerOne.address.toLowerCase(), [(RESERVE / 32n) * 1n / 3n, 1n]],
+        ]));
     }, 120_000);
 });

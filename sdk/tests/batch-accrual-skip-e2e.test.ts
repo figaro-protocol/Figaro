@@ -27,6 +27,7 @@ import {
     createPublicClient,
     createTestClient,
     createWalletClient,
+    decodeErrorResult,
     hashTypedData,
     http,
     keccak256,
@@ -296,6 +297,15 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         expect(skipped).toHaveLength(1);
         expect(skipped[0].batchId).toBe(2n);
         expect(skipped[0].carried.period).toBe(0);
+        // The reason is the counter's own revert data, carried through the
+        // verifier's `BatchAccrualSkipped` and the SDK's reader byte for
+        // byte: `PeriodMismatch(open, claimed)`, with period 1 open and the
+        // batch's claims made for period 0. A caller decides from it whether
+        // sending again can work.
+        expect(decodeErrorResult({ abi: USAGE_COUNTER_ABI, data: skipped[0].reason })).toMatchObject({
+            errorName: "PeriodMismatch",
+            args: [1, 0],
+        });
         expect(skipped[0].carried.claims).toHaveLength(1);
         expect(skipped[0].carried.claims[0].provenance?.process_design_hash).toBe(PROCESS_DESIGN);
         expect(skipped[0].carried.uses.map((u) => [u.processDesignHash, u.processId.toLowerCase()])).toEqual([[PROCESS_DESIGN, processId.toLowerCase()]]);
