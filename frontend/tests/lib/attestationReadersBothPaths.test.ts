@@ -29,6 +29,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegister
 
 import { getAttestationsByOrder, getAttestationsByProcess } from "@/lib/core/attestationIndexer";
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
+import { privateFilingAnchors, type ReceivedPrivateFilings } from "@/lib/data/handoff/privateFilings";
 
 const CLIENT = {} as never;
 const ORDER = word(0x0d);
@@ -79,5 +80,26 @@ describe("the attestation readers fold both paths", () => {
         const rows = await getAttestationsByOrder(CLIENT, 31337, ORDER);
         expect(rows.map((r) => r.universe)).toEqual(["direct"]);
         expect(await attestationAnchorMatches(CLIENT, 31337, ORDER, BATCH_PLACE)).toBe(false);
+    });
+
+    // The join from the chain to what a receiver of private filings keeps:
+    // the places `privateFilingAnchors` asks for are checked against encoded
+    // `Attestation` logs through the real reader. The two filings differ in
+    // stage and reference, and the chain holds the sender's attestation of the
+    // first alone, beside one at the second's place filed by another wallet.
+    it("a received private filing is anchored by the sender's Attestation log at its place, and by no other wallet's", async () => {
+        const SENDER = "0x00000000000000000000000000000000000000b2" as const;
+        const first = { orderHash: ORDER, clauseId: CLAUSE, stage: 1, contentRef: word(0xf1), content: "0x01" as const };
+        const second = { orderHash: ORDER, clauseId: CLAUSE, stage: 2, contentRef: word(0xf2), content: "0x02" as const };
+        const received: ReceivedPrivateFilings = { filings: [first, second], dropped: 0, refusal: null };
+        const bySender = attestationLog({ address: COORD, blockNumber: 8n, orderHash: ORDER, processId: PROCESS, attester: SENDER, clauseId: first.clauseId, stage: first.stage, contentRef: first.contentRef });
+        const byAnother = attestationLog({ address: COORD, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, attester: ATTESTER, clauseId: second.clauseId, stage: second.stage, contentRef: second.contentRef });
+        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string }) =>
+            opts.address === COORD ? [bySender, byAnother] : [],
+        );
+        const anchoredEach = await Promise.all(
+            privateFilingAnchors(received, SENDER).map((place) => attestationAnchorMatches(CLIENT, 31337, ORDER, place)),
+        );
+        expect(anchoredEach).toEqual([true, false]);
     });
 });
