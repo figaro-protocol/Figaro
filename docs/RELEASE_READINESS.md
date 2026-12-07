@@ -20,8 +20,10 @@ Kleros courts are live on Ethereum mainnet.
 ## Current Verdict
 
 There is one line of work, and it ends before the first public deploy. A test network
-and mainnet run the same code, on the same kind of chain, under the same rules; they
-differ only in what their tokens are worth. A deployed contract and the guest cannot be
+and mainnet run the same code, on the same kind of chain, under the same rules. Mainnet
+is the production network, where tokens have value; the devnet and a test network are for
+tests. So work is sorted by network where what is put on it differs: a test member or
+test data goes on the devnet or a test network and never on mainnet. A deployed contract and the guest cannot be
 changed, so every task below is done before the stack goes public on any chain, and none
 waits for a later network. **Going public** is the opening of the site: the site leaves
 noindex, and strangers read it and trade on Sepolia; it is blocked on the seven items
