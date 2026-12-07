@@ -7,8 +7,8 @@
  * block: the revoker's operation alone is dead-lettered, the others re-queue,
  * and the next batch lands without the revoker.
  *
- * The arm is `batch_loop`'s `Err(e) if e.deterministic` branch
- * (prover/sequencer/src/main.rs, after `submitter::submit_batch`); the
+ * The arm is `batch_loop::tick`'s `Err(e) if e.deterministic` branch
+ * (prover/sequencer/src/batch_loop.rs, after `submitter::submit_batch`); the
  * classification is `is_deterministic_send_error` (a send-path "execution
  * reverted") in prover/sequencer/src/submitter.rs; the counter and the reason
  * are `FailureLog` on GET /status (prover/sequencer/src/api.rs).

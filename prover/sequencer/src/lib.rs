@@ -1,5 +1,6 @@
 pub mod api;
 pub mod assembler;
+pub mod batch_loop;
 pub mod gas;
 pub mod mempool;
 pub mod prover;
