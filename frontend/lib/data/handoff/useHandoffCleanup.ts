@@ -4,12 +4,13 @@
  * Watches for the terminal order event — OrderResolved, at FigaroCore and at
  * FigaroBatchVerifier (FigaroCore has NO
  * cancel, and `resolveProcess` emits OrderResolved for EVERY order before the
- * one ProcessResolved) — and purges the order's ECDH ephemeral keypair
- * (sessionStorage ecdh store) via handoffPersistenceService: the
+ * one ProcessResolved) — and purges the ECDH ephemeral keypair of every
+ * ceremony of the order (sessionStorage ecdh store) via handoffPersistenceService: the
  * crypto-shredding leg of the layered-evidence pattern.
  *
- * The key material is sessionStorage-backed, so it auto-clears on tab close
- * even for an order that is abandoned rather than resolved; this hook is the
+ * The key material is sessionStorage-backed, so it goes when the tab closes
+ * for good, even for an order that is abandoned rather than resolved (a
+ * restored or duplicated tab carries it over); this hook is the
  * same-session purge on the resolution path, and the mount-time sweeps bound
  * abandoned-ceremony residue by age. A grace period (default 0 — immediate)
  * can be configured per-instance: during it the purge sits queued under
@@ -27,10 +28,10 @@ import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 
 /** Age bound for ABANDONED-ceremony ephemeral key material. An order that never
  *  resolves has no terminal event to trigger the resolution-path purge; this
- *  bounds its key residue within a long-lived tab. Chosen generously so it
+ *  bounds its key residue as of each mount of this hook. Chosen generously so it
  *  never races a slow-but-live ceremony (a counterparty taking hours to answer
  *  a delivery-address exchange): 24h is far beyond any real handoff, and
- *  sessionStorage already clears everything on tab close. The precise per-order
+ *  sessionStorage goes when the tab closes for good. The precise per-order
  *  signature deadline is not surfaced in the client order model, so the sweep
  *  (`sweepStaleEcdhKeypairs`) uses the keypair's own creation stamp. */
 const EPHEMERAL_HANDOFF_KEY_MAX_AGE_MS = 24 * 60 * 60 * 1000;

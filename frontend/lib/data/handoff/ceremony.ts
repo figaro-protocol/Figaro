@@ -28,7 +28,7 @@ import {
     wrapWithSharedSecret,
 } from "@figaro-protocol/sdk/handoff";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { getOrCreateOrderEcdhKeypair } from "./ecdh";
+import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "./ecdh";
 
 /** Wallet capability that signs the EIP-191 auth text for a channel message
  *  — the sender's identity on an untrusted transport. */
@@ -110,7 +110,10 @@ export async function decryptCeremonyBlob(params: {
     senderPubKeyHex: string;
     blobB64: string;
 }): Promise<string | null> {
-    const keypair = getOrCreateOrderEcdhKeypair(params.myAddress, params.ceremonyId);
+    // Read, never create: a blob was sealed to a key this wallet already sent.
+    // With that key purged or swept, nothing can open it.
+    const keypair = getOrderEcdhKeypair(params.myAddress, params.ceremonyId);
+    if (!keypair) return null;
     try {
         // Receiver-side derivation against the sender's pubkey.
         const secret = deriveSharedSecretAsReceiver(params.senderPubKeyHex, keypair.privateKeyHex);

@@ -9,10 +9,12 @@ import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
  * construction — the only key store is the ecdh sessionStorage store
  * (`lib/data/handoff/ecdh.ts`: per-order keypairs, tab-close clearing, its own
  * abandoned-ceremony age sweep). This service adds the resolution-path purge:
- * when an order resolves (`useHandoffCleanup` watching OrderResolved), its
- * keypair is removed immediately or after a configured grace period. Deleting
- * a key is crypto-shredding — the encrypted channel blobs become permanently
- * unreadable, which is the deletability the layered-evidence pattern promises.
+ * when an order resolves (`useHandoffCleanup` watching OrderResolved), the
+ * keypair of each of its ceremonies is removed immediately or after a
+ * configured grace period. Deleting a key is crypto-shredding — the encrypted
+ * channel blobs become permanently unreadable, which is the deletability the
+ * layered-evidence pattern promises. It reaches the sealed blobs only: a copy
+ * the receiver opened and kept is the receiver's own (`lib/core/witnessContent.ts`).
  *
  * Nothing durable holds a key: durable key persistence runs against the
  * crypto-shredding posture. The only thing in localStorage is the purge QUEUE —
