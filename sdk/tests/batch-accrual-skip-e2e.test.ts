@@ -10,6 +10,12 @@
  * verifier's logs, and the claim sent again rides a later batch that the
  * counter counts in period 1. Every fact is read from the chain.
  *
+ * A second case withdraws a process design's stake from the real list of
+ * keys before the claim of a process that names it. The relay keeps the claim
+ * that attributes the process, and the counter writes the attribution and
+ * counts nothing; the same claim sent again attributes nothing, and the relay
+ * drops it on the list's own answer.
+ *
  * The test moves the chain's clock and holds a transaction in the mempool, so
  * it runs on an Anvil of its own, started here, never on a shared chain.
  *
@@ -45,6 +51,8 @@ import * as path from "node:path";
 
 import {
     BATCH_VERIFIER_ABI,
+    KEY_REGISTRY_ABI,
+    PROCESS_DESIGN_KIND,
     USAGE_COUNTER_ABI,
     buildCommitment,
     buildDomain,
@@ -136,6 +144,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
     let tokenAddress: Address;
     let batchVerifierAddress: Address;
     let usageCounterAddress: Address;
+    let keyRegistryAddress: Address;
 
     const specJson = loadSpecJson("figaro-modalities");
     const clauseKey = keccak256(stringToHex(specJson));
@@ -159,6 +168,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         tokenAddress = stack.tokenAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
         usageCounterAddress = stack.usageCounterAddress;
+        keyRegistryAddress = stack.registries.processDesigns;
 
         // The counter counts a seller only while it holds a live member stake.
         await sellerWallet
@@ -325,5 +335,104 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         expect(await publicClient.readContract({
             address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount",
         })).toBe(3n);
+    }, 20 * 60_000);
+
+    it("a claim under a process design whose stake was withdrawn attributes its process and counts nothing; sent again, the relay drops it", async () => {
+        // A process design of the buyer's own, so its withdrawal is the
+        // buyer's transaction and never the relay's.
+        const design = keccak256(stringToHex("accrual-skip-withdrawn-design"));
+        await buyerWallet
+            .writeContract({ address: keyRegistryAddress, abi: KEY_REGISTRY_ABI, functionName: "register", args: [PROCESS_DESIGN_KIND, design, "ipfs://withdrawn-design"] })
+            .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+        const named: Agreement = { ...agreement, provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: design } };
+
+        // What the first case left each party is topped up to its bond.
+        for (const [account, wallet, amount] of [
+            [buyerAccount, buyerWallet, bonds.buyerBond],
+            [sellerAccount, sellerWallet, bonds.sellerBond],
+        ] as const) {
+            await deployerWallet
+                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [account.address, amount] })
+                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+            await wallet
+                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [batchVerifierAddress, amount] })
+                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+        }
+        const landed = Number(await publicClient.readContract({ address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" }));
+
+        // ── The commit, then the resolve with no claim ─────────────────────
+        const domain = buildDomain(31337, batchVerifierAddress);
+        const { commitment, typedData } = buildCommitment(
+            {
+                processId: `0x${"00".repeat(32)}` as Hex,
+                buyer: buyerAccount.address,
+                seller: sellerAccount.address,
+                token: tokenAddress,
+                payment: PAYMENT,
+                runningTotal: PAYMENT,
+                checkoutHash: computeCheckoutHash(named),
+                salt: 8n,
+                commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
+            },
+            domain,
+        );
+        await relayClient.submitCommit(commitment, await buyerWallet.signTypedData(typedData), await sellerWallet.signTypedData(typedData));
+        await waitForBatchCount(relayClient, landed + 1, 5 * 60_000);
+        const processId = hashTypedData(typedData) as Hex;
+        await relayClient.submitResolve(
+            processId,
+            commitment.runningTotal,
+            [commitment],
+            await buyerWallet.signTypedData({
+                domain,
+                types: RESOLVE_PROCESS_TYPES,
+                primaryType: "ResolveProcess",
+                message: { processId, runningTotal: commitment.runningTotal },
+            }),
+        );
+        await waitForBatchCount(relayClient, landed + 2, 5 * 60_000);
+
+        // ── The stake is withdrawn: the list of keys itself now says so ────
+        await buyerWallet
+            .writeContract({ address: keyRegistryAddress, abi: KEY_REGISTRY_ABI, functionName: "withdrawDeposit", args: [PROCESS_DESIGN_KIND, design] })
+            .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+        const standing = await publicClient.readContract({ address: keyRegistryAddress, abi: KEY_REGISTRY_ABI, functionName: "standing", args: [PROCESS_DESIGN_KIND, design] });
+        expect(standing[0].toLowerCase()).toBe(buyerAccount.address.toLowerCase());
+        expect(standing[2], "the stake is withdrawn").toBe(true);
+
+        // ── The claim that attributes the process rides a batch ────────────
+        const claim = buildUsageClaim(commitment, named, await fetchUsageClaimContext(publicClient, usageCounterAddress));
+        expect(claim.provenance?.process_design_hash).toBe(design);
+        expect((await relayClient.submitUsageClaim(claim)).pending).toBe(1);
+        await waitForBatchCount(relayClient, landed + 3, 5 * 60_000);
+
+        // The counter wrote the attribution and counted nothing: no seller,
+        // no tally in any period, and no skip of the batch's uses as a whole.
+        const use = await publicClient.readContract({ address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "processUse", args: [processId] });
+        expect(use[0]).toBe(design);
+        expect(use[1], "the process is not counted").toBe(false);
+        const counted = () => publicClient.readContract({ address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "sellerCounted", args: [processId, sellerAccount.address] });
+        const tally = async () => (await Promise.all([0, 1].map((period) => publicClient.readContract({
+            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "tallyOf", args: [design, period],
+        })))) as bigint[];
+        expect(await counted()).toBe(false);
+        expect(await tally()).toEqual([0n, 0n]);
+        expect(await fetchSkippedBatchUses(publicClient, batchVerifierAddress, { fromBlock: 0n, toBlock: "latest" })).toHaveLength(1);
+
+        // ── The same claim again attributes nothing: the relay drops it ────
+        const before = await relayClient.status();
+        await relayClient.submitUsageClaim(claim).catch(() => undefined);
+        const droppedBy = Date.now() + 5 * 60_000;
+        let after = await relayClient.status();
+        while ((after.dropped_usage_claims ?? 0) <= (before.dropped_usage_claims ?? 0)) {
+            if (Date.now() > droppedBy) throw new Error("the relay dropped no usage claim within five minutes");
+            await new Promise((r) => setTimeout(r, 500));
+            after = await relayClient.status();
+        }
+        expect(after.last_dropped_claim_error).toContain("the process design is not live in the list of keys");
+        expect(after.pending_usage_claims).toBe(0);
+        expect(await publicClient.readContract({ address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" })).toBe(BigInt(landed + 3));
+        expect(await counted()).toBe(false);
+        expect(await tally()).toEqual([0n, 0n]);
     }, 20 * 60_000);
 });

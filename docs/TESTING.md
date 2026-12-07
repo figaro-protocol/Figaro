@@ -621,7 +621,12 @@ test holds the batch's transaction in the mempool and mines it after period 0 en
 counter refuses the call whole and the verifier lands the batch with
 `BatchAccrualSkipped`; `fetchSkippedBatchUses` reads the claim back from the
 verifier's logs, the claim is sent again, and a later batch's use stands in
-`UsageCounter.tallyOf` for period 1, with nothing in period 0. It moves the
+`UsageCounter.tallyOf` for period 1, with nothing in period 0. Its second
+case withdraws a process design's stake from the list of keys before the
+claim of a process that names it: the relay keeps the claim that attributes
+the process, the counter writes the attribution and counts nothing, and the
+same claim sent again is dropped by the relay on the list's own answer, the
+drop and its reason read from `/status`. It moves the
 chain's clock, so it starts an Anvil of its own on port 18555 and never runs
 on a shared chain. A chain file, like the batch test; `prover-ci` runs it
 beside the other chain files.
