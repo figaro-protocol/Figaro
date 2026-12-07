@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
-import { deriveKitBreakdown } from "@/lib/checkout/checkoutDerivations";
+import { buyerBondLegs, deriveKitBreakdown } from "@/lib/checkout/checkoutDerivations";
 import { requiredCoSellerClauses } from "@/lib/registries/assemblyChoices";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
@@ -175,5 +175,27 @@ describe("a co-seller's catalog read from its published document", () => {
     it("named and marked unavailable in the document: the row carries the refusal", () => {
         const row = breakdown(bound({ [COURIER]: "ride-short" }), published())!.rows[1]!;
         expect(row.pricing?.issue).toBe("named-item-not-offered");
+    });
+});
+
+describe("the swap legs the funding panel quotes, from the breakdown the page shows", () => {
+    beforeAll(async () => { await primeClauseSpecs(); });
+
+    it("one leg for each planned order, each the bond that order's commitment locks", async () => {
+        const assembly = bound({ [COURIER]: "ride-long" });
+        const legs = buyerBondLegs(breakdown(assembly, ITEMS), null);
+        const orders = await plan(assembly, ITEMS);
+        // The lead's order pays 10 and the courier's 5: two different bonds.
+        expect(orders.map((o) => o.commitment.payment)).toEqual([10n, 5n]);
+        expect(legs).toEqual(orders.map((o) => 2n * o.commitment.payment));
+    });
+
+    it("a refused row: no leg is quoted", () => {
+        expect(buyerBondLegs(breakdown(bound({ [COURIER]: "ride-long" }), [ITEMS[0]!]), 30n)).toBeNull();
+    });
+
+    it("a process of one order has no breakdown: one leg, its whole lock, or none while the lock is unknown", () => {
+        expect(buyerBondLegs(null, 20n)).toEqual([20n]);
+        expect(buyerBondLegs(null, null)).toBeNull();
     });
 });

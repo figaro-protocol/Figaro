@@ -26,6 +26,7 @@ import {
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { parseToken } from "@/lib/shared/utils";
+import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
 type PlanAssembly = Parameters<typeof planSubOrderSellers>[0];
@@ -410,4 +411,20 @@ export function unfilledRequiredFills(
         }
     }
     return missing;
+}
+
+/**
+ * Each order's buyer bond, one swap leg each, in the breakdown's row order:
+ * the amounts the funding panel quotes (`useFundingMargin.marginFor`) and the
+ * legs the checkout signs (`quoteBuyerFunding`). A process of one order has no
+ * breakdown and one leg, its whole lock. Null while any amount is unknown or
+ * any row is refused: nothing is quoted on it.
+ */
+export function buyerBondLegs(kitBreakdown: KitBreakdown | null, lockedTotal: bigint | null): bigint[] | null {
+    if (kitBreakdown) {
+        return kitBreakdown.total === null
+            ? null
+            : kitBreakdown.rows.map((row) => calculateBonds(row.payment, row.payment).buyerBond);
+    }
+    return lockedTotal === null ? null : [lockedTotal];
 }

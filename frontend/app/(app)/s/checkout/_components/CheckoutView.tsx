@@ -43,6 +43,7 @@ import { ABSENT, PENDING, mapRead, present, type NetworkRead } from "@/lib/share
 import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import {
     deriveAgreementGroups,
+    buyerBondLegs,
     deriveKitBreakdown,
     unfilledRequiredFills,
     mergeAssemblyTermFills,
@@ -713,9 +714,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // funding token and pulls its own cap from the one Permit2 allowance, so
     // the cap the panel asks the buyer to authorize is the sum of each leg's
     // own cap, quoted the way the legs are (`quoteBuyerFunding`).
-    const buyerBonds: bigint[] | null = kitBreakdown
-        ? (kitBreakdown.total === null ? null : kitBreakdown.rows.map((row) => calculateBonds(row.payment, row.payment).buyerBond))
-        : (lockedTotal === null ? null : [lockedTotal]);
+    const buyerBonds = buyerBondLegs(kitBreakdown, lockedTotal);
     const buyerMargin = fundingMargins.marginFor(buyerBonds);
     // Where the chosen funding token stands with Permit2 against the swap's
     // maximum input (the funding token's units, not the bond's) — the one
