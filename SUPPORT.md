@@ -19,6 +19,21 @@ look and how to ask.
   issue if discussions are not enabled.
 - **A security vulnerability** — do not open an issue. Follow `SECURITY.md`.
 
+## What each release receives
+
+- **A deployed contract** is never patched, and receives no update at any
+  time. It has no admin, no pause and no upgrade. A fix is a new contract at a
+  new address in `deployments/<chainId>.json`, and each party moves to it one
+  trade at a time (`SECURITY.md` § "Incident response"). A process open on the
+  earlier contract stays there and closes there.
+- **The SDK** (`@figaro-protocol/sdk`): only the latest published release
+  receives fixes, security fixes included. An earlier release stops receiving
+  them on the day the next one is published.
+- **The relay** (`figaro-sequencer`): only the latest release receives fixes,
+  on the same rule. A release serves the verifiers that pin its proof
+  program's key; its release notes name them.
+- **The site**: one version is live at a time, and it is the only one served.
+
 ## What this is not
 
 There is no paid support, no SLA, and no guaranteed response time. Questions
