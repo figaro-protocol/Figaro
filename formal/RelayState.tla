@@ -1,6 +1,7 @@
 ---------------------------- MODULE RelayState ----------------------------
 (***************************************************************************)
-(* The relay's state lifecycle (prover/sequencer/src/state.rs, main.rs).   *)
+(* The relay's state lifecycle (prover/sequencer/src/state.rs, main.rs,   *)
+(* batch_loop.rs).                                                         *)
 (*                                                                         *)
 (* FigaroBatchVerifier holds a root; the state behind it is off chain, and *)
 (* a bond committed on the batch path is refunded only by a batch built on *)
@@ -579,8 +580,9 @@ Next ==
        /\ UNCHANGED chainOps
 
 (***************************************************************************)
-(* THE DEFERRAL of an operation dropped at batch formation (main.rs's      *)
-(* formation, mempool.rs's `defer`, `drain_up_to`, `expire_deferred`).     *)
+(* THE DEFERRAL of an operation dropped at batch formation                 *)
+(* (batch_loop.rs's formation, mempool.rs's `defer`, `drain_up_to`,        *)
+(* `expire_deferred`).                                                     *)
 (***************************************************************************)
 DOps == {"a", "b", "f", "g", "r"}
 \* a is the one commit; b is built on a's order; f, g and r never apply —
@@ -1136,7 +1138,7 @@ RNext == RResolveNext /\ UNCHANGED avars
 (***************************************************************************)
 (* THE ISOLATION of a batch the chain refused naming nobody (submitter.rs's *)
 (* `classify_deterministic_revert`, mempool.rs's `isolate` and             *)
-(* `drain_up_to`, main.rs's deterministic arm).                            *)
+(* `drain_up_to`, batch_loop.rs's deterministic arm).                      *)
 (***************************************************************************)
 IOps == {"o1", "o2", "o3", "o4"}
 \* `ISlack`, the constant the split budget adds to the batch's log2: 1 is

@@ -66,7 +66,7 @@ export interface Settled {
 
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 /** The relay's own words when the verifier's root moved to a state it does not hold
- *  (`prover/sequencer/src/main.rs`, the batch loop's out-of-step branch): another
+ *  (`prover/sequencer/src/batch_loop.rs`, the batch loop's out-of-step branch): another
  *  submitter's batch landed after this relay rebuilt, and it builds nothing more. */
 const OUT_OF_STEP = "is not a state this relay holds";
 const POLL_MS = 1_000;

@@ -389,7 +389,7 @@ The off-chain relay's state lifecycle. The verifier holds a root and the state
 behind it is off chain; a bond committed on the batch path is refunded only by
 a batch built on that state, and `settleBatch` takes any caller, so a submitter that
 is no relay can land a batch on a copy of the state and publish nothing. The
-model (`prover/sequencer/src/state.rs`, `main.rs`) has 2 relays and 3
+model (`prover/sequencer/src/state.rs`, `main.rs`, `batch_loop.rs`) has 2 relays and 3
 batches, a crash at any step, a kept-file write that fails, a batch the chain
 refuses, anyone resending a public proof, a start on the state rebuilt from
 the chain, and such a foreign submitter. 8 invariants and 2 action properties;
@@ -400,7 +400,7 @@ beside those in the table, `HistoryHasNoRepeat` and `TypeOK`:
 | Whenever the verifier's root is past genesis, some relay has the state behind it on disk — through a crash at any step, a refused batch, a resend by anyone — or the chain carries every batch that landed, so a stranger rebuilds it | `StateStore::hold_next` before the send; `StateStore::keep` writes the kept file, then retains the journal entries built on the new root; a refused batch's entry stays held. The chain half is the accepted batch design (`OpsOnChain`): the verifier admits a batch only with its signed operations in its own transaction, and a relay starting with nothing replays them (`StartFromChain`; `prover/sequencer/src/rebuild.rs`, `REBUILD_FROM_CHAIN=1`) | `Recoverable` |
 | Under the design no landing path escapes the rule: every batch that moved the root, a relay's or a foreign submitter's, has its operations in its own transaction | the verifier's hash check of the operation stream against public value 8 (`OperationsHashMismatch`) | `ChainCarriesEveryLandedBatch` |
 | A relay builds only on a root the verifier has held, and its mirror never goes back | `step_to` / `held_state_for` at start and before every batch; the start refusal | `BuiltOnVerifierRoot`, `MirrorOnVerifierRoot`, `KeptOnVerifierRoot`, `JournalBuiltOnVerifierRoot`, `MirrorNeverGoesBack` |
-| A relay never re-sends a batch a revocation refusal already showed it cannot pull — it drops the revoker and rebuilds with everyone else | the deterministic-revert arm re-reads funding, dead-letters only the named revoker's operations and re-queues the rest (`main.rs`, `submitter.rs`); a revoker who re-approves before the re-read is not named, and the batch's operations are isolated by splitting (`IsolateSpec` below; the handover's limitation 3) | `SendsExcludeKnownRevoked` — the model assumes the refusal names the revoker and checks the relay's discipline given that knowledge, never the funding read itself; `sdk/tests/batch-revoke-e2e.test.ts` checks the funding read and the arm end to end on Anvil (the revoker named, its op dead-lettered alone, the rest landing next batch) |
+| A relay never re-sends a batch a revocation refusal already showed it cannot pull — it drops the revoker and rebuilds with everyone else | the deterministic-revert arm re-reads funding, dead-letters only the named revoker's operations and re-queues the rest (`batch_loop.rs`, `submitter.rs`); a revoker who re-approves before the re-read is not named, and the batch's operations are isolated by splitting (`IsolateSpec` below; the handover's limitation 3) | `SendsExcludeKnownRevoked` — the model assumes the refusal names the revoker and checks the relay's discipline given that knowledge, never the funding read itself; `sdk/tests/batch-revoke-e2e.test.ts` checks the funding read and the arm end to end on Anvil (the revoker named, its op dead-lettered alone, the rest landing next batch) |
 
 Mutation-checked: `OpsOnChain` FALSE (a verifier that does not check the
 operation stream, with `ForeignSubmitters` TRUE) fails `Recoverable` in 2
@@ -414,7 +414,7 @@ states long.
 
 The same module's second spec, `DeferSpec` (`formal/RelayStateDeferral.cfg`),
 models the deferral of an operation dropped at batch formation
-(`prover/sequencer/src/main.rs`, `mempool.rs`) — 10 invariants, 445,431
+(`prover/sequencer/src/batch_loop.rs`, `mempool.rs`) — 10 invariants, 445,431
 states / 116,190 distinct, depth 19. The model has five operations: a commit
 and one built on its order, honest, of one process; two operations that never
 apply, which anyone may submit free, each once at any tick, one naming that

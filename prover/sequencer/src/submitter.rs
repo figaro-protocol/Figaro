@@ -1536,7 +1536,7 @@ mod tests {
     }
 
     /// The batch loop keeps a wallet whose balance could not be read out of the
-    /// revocation log (`is_unverifiable_drop`, read by `main.rs`). Held here
+    /// revocation log (`is_unverifiable_drop`, read by `batch_loop.rs`). Held here
     /// against the reasons `allocate_funding` itself writes: the drop of a
     /// wallet missing from the balance read is unverifiable, and the drop of a
     /// wallet read short, or of a bond past U256, is not.
@@ -2732,26 +2732,92 @@ mod tests {
         }
     }
 
-    /// A chain double whose verifier refuses, at the estimate and naming
-    /// nobody, every `settleBatch` call whose operation stream carries a commit of one of
-    /// the `offenders`' salts: an operation that reverts the `settleBatch` call wherever
-    /// it rides, for a reason no re-read names. Every other `settleBatch` call lands.
-    async fn refusing_double(offenders: Vec<u64>) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{reverted, serve, unserved};
-        use alloy::sol_types::SolCall;
+    /// What the tick double's chain holds: the verifier's root, which a
+    /// landed `settleBatch` call moves to its new root; the latest block's
+    /// clock; the salts whose commit reverts any `settleBatch` call it rides
+    /// in; and how many more `settleBatch` calls the verifier refuses whatever they carry.
+    struct TickChain {
+        root: B256,
+        timestamp: u64,
+        offenders: Vec<u64>,
+        refuse_next: usize,
+    }
+
+    /// A chain double for `batch_loop::tick`, the relay's batch loop: the
+    /// verifier's root, the latest block, the counter's period (none open,
+    /// so no claim is drained here), and the `settleBatch` send. A refused
+    /// `settleBatch` call is refused at the estimate, naming nobody: a
+    /// reason no re-read names. Every other lands, and moves the root to the
+    /// new root its public values carry.
+    async fn tick_double(
+        chain: std::sync::Arc<std::sync::Mutex<TickChain>>,
+    ) -> crate::rpc_double::RpcDouble {
+        use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
+        use alloy::sol_types::{SolCall, SolValue};
         serve(move |method, params| match method {
+            "eth_call" => {
+                let (_, input) = call_of(params);
+                let selector: [u8; 4] = input[..4].try_into().unwrap();
+                if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
+                    Ok(hex_value(&chain.lock().unwrap().root.abi_encode()))
+                } else if selector == IUsageCounter::currentPeriodCall::SELECTOR {
+                    reverted()
+                } else {
+                    panic!("unexpected eth_call {selector:?}")
+                }
+            }
+            "eth_getBlockByNumber" => {
+                let timestamp = chain.lock().unwrap().timestamp;
+                Ok(serde_json::json!({
+                    "hash": B256::repeat_byte(0x0b),
+                    "parentHash": B256::ZERO,
+                    "sha3Uncles": B256::ZERO,
+                    "miner": Address::ZERO,
+                    "stateRoot": B256::ZERO,
+                    "transactionsRoot": B256::ZERO,
+                    "receiptsRoot": B256::ZERO,
+                    "logsBloom": format!("0x{}", "00".repeat(256)),
+                    "difficulty": "0x0",
+                    "number": "0x2",
+                    "gasLimit": format!("0x{:x}", 30_000_000u64),
+                    "gasUsed": "0x0",
+                    "timestamp": format!("0x{timestamp:x}"),
+                    "extraData": "0x",
+                    "mixHash": B256::ZERO,
+                    "nonce": "0x0000000000000000",
+                    "baseFeePerGas": "0x3b9aca00",
+                    "uncles": [],
+                    "transactions": [],
+                }))
+            }
             "eth_estimateGas" => {
-                let (_, input) = crate::rpc_double::call_of(params);
+                let (_, input) = call_of(params);
                 let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(&input)
                     .expect("a settleBatch call");
                 let (ops, _, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
                         .unwrap();
-                if ops.iter().any(|op| offenders.contains(&salt_of(op))) {
+                let mut chain = chain.lock().unwrap();
+                if chain.refuse_next > 0 {
+                    chain.refuse_next -= 1;
+                    reverted()
+                } else if ops.iter().any(|op| chain.offenders.contains(&salt_of(op))) {
                     reverted()
                 } else {
                     Ok(serde_json::json!("0x100000"))
                 }
+            }
+            "eth_sendRawTransaction" => {
+                use alloy::consensus::{Transaction, TxEnvelope};
+                use alloy::eips::eip2718::Decodable2718;
+                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
+                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input())
+                    .expect("a settleBatch call");
+                let pv = figaro_kernel::types::PublicValues::abi_decode(&call.publicValues)
+                    .expect("public values");
+                chain.lock().unwrap().root = pv.new_state_root;
+                Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
             }
             "eth_getTransactionReceipt" => Ok(landed_receipt(&params[0], true)),
             other => send_answers(other, params).unwrap_or_else(|| unserved(other)),
@@ -2759,74 +2825,112 @@ mod tests {
         .await
     }
 
-    /// What the relay's batch loop does with the mempool, the submit and a
-    /// refusal, against the double: drain, execute, send; on a deterministic
-    /// refusal naming nobody, `classify_deterministic_revert` and
-    /// `Mempool::isolate`, as `main.rs` does. Returns the salts landed, the
-    /// salts dead-lettered with their reasons, and the number of `settleBatch` calls sent.
-    async fn run_until_empty(
-        mempool: &crate::mempool::Mempool,
-        rpc_url: String,
-    ) -> (Vec<u64>, Vec<(u64, String)>, usize) {
-        use figaro_kernel::types::BatchInput;
-        use figaro_prove_test::{CHAIN_ID, CORE};
-        let config = submit_config(rpc_url);
-        let mut state = figaro_kernel::state::KernelState::new().to_snapshot();
-        let (mut landed, mut dead, mut tries) = (Vec::new(), Vec::new(), 0);
-        loop {
-            let ops = mempool.drain_up_to(100).await;
-            if ops.is_empty() {
-                break;
-            }
-            tries += 1;
-            assert!(tries <= 200, "the isolation ends");
-            let input = BatchInput {
-                chain_id: CHAIN_ID,
-                verifying_contract: CORE,
-                block_timestamp: 1000,
-                operations: ops.iter().map(|p| p.op.clone()).collect(),
-                prev_state: state.clone(),
-                usage_claims: vec![],
-                usage_period: 0,
-            };
-            let (pv, positions, events, post) =
-                figaro_kernel::kernel::apply_batch_with_state(&input)
-                    .expect("the drained commits apply");
-            let result = ProveResult {
+    /// The prover a test's tick runs: the batch executed, as the mirror runs
+    /// it, with a proof the double's verifier takes as it is.
+    fn executed(
+        batch: &figaro_kernel::types::BatchInput,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ProveResult, String>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let (pv, positions, events, post_state) =
+                figaro_kernel::kernel::apply_batch_with_state(batch)
+                    .map_err(|e| format!("kernel execution failed: {e}"))?;
+            Ok(ProveResult {
                 public_values_bytes: pv.abi_encode(),
                 public_values: pv,
                 positions,
                 events,
                 proof_bytes: vec![0xAB; 7],
                 operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                    &input.operations,
-                    &[],
+                    &batch.operations,
+                    &batch.usage_claims,
                 ),
-                post_state: post,
-            };
-            match submit_batch(&config, &result, u64::MAX).await {
-                Ok(_) => {
-                    landed.extend(ops.iter().map(|p| salt_of(&p.op)));
-                    state = result.post_state.to_snapshot();
-                }
-                Err(e) if e.deterministic => {
-                    let order: Vec<B256> = ops.iter().map(|p| p.key).collect();
-                    let verdict =
-                        classify_deterministic_revert(&order, ops, vec![], vec![], vec![]);
-                    assert!(
-                        verdict.dead.is_empty() && verdict.requeue.is_empty(),
-                        "nobody is named"
-                    );
-                    for (op, why) in mempool.isolate(verdict.isolate).await {
-                        dead.push((salt_of(&op.op), why));
-                    }
-                }
-                Err(e) => panic!("transient: {}", e.message),
-            }
+                post_state,
+            })
+        })
+    }
+
+    /// The relay over `mempool`, against the double at `rpc_url`, on the
+    /// genesis state, with the test prover.
+    async fn relay_on(
+        mempool: &crate::mempool::Mempool,
+        rpc_url: String,
+    ) -> crate::batch_loop::Relay {
+        let config = crate::assembler::AssemblerConfig {
+            max_ops: 100,
+            settle_gas_cap: 16_000_000,
+            settle_gas_cap_checked: false,
+            interval_secs: 1,
+        };
+        let (state_store, _) = crate::state::StateStore::open(None).await.unwrap();
+        crate::batch_loop::Relay {
+            mempool: mempool.clone(),
+            state_mirror: crate::state::StateMirror::genesis(),
+            state_store,
+            batch_count: Default::default(),
+            failures: crate::api::FailureLog::default(),
+            config,
+            submitter_config: submit_config(rpc_url),
+            funding: None,
+            chain_id: figaro_prove_test::CHAIN_ID,
+            verifying_contract: figaro_prove_test::CORE,
+            prove: executed,
         }
+    }
+
+    /// The chain double's state, starting at the genesis root.
+    fn tick_chain(
+        timestamp: u64,
+        offenders: Vec<u64>,
+        refuse_next: usize,
+    ) -> std::sync::Arc<std::sync::Mutex<TickChain>> {
+        std::sync::Arc::new(std::sync::Mutex::new(TickChain {
+            root: figaro_kernel::state::KernelState::default().compute_root(),
+            timestamp,
+            offenders,
+            refuse_next,
+        }))
+    }
+
+    /// The salts of every commit the double's verifier took, sorted.
+    fn landed_salts(double: &crate::rpc_double::RpcDouble) -> Vec<u64> {
+        use alloy::consensus::{Transaction, TxEnvelope};
+        use alloy::eips::eip2718::Decodable2718;
+        use alloy::sol_types::SolCall;
+        let mut landed: Vec<u64> = double
+            .calls_to("eth_sendRawTransaction")
+            .iter()
+            .flat_map(|p| {
+                let raw = alloy::primitives::hex::decode(p[0].as_str().unwrap()).unwrap();
+                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input()).unwrap();
+                let (ops, _, _) =
+                    figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
+                        .unwrap();
+                ops.iter().map(salt_of).collect::<Vec<_>>()
+            })
+            .collect();
         landed.sort_unstable();
-        dead.sort_unstable_by_key(|(salt, _)| *salt);
-        (landed, dead, tries)
+        landed
+    }
+
+    /// The relay's batch loop, `batch_loop::tick`, run until its mempool is
+    /// empty. Returns the number of `settleBatch` calls tried (each is
+    /// estimated once).
+    async fn tick_until_empty(
+        relay: &crate::batch_loop::Relay,
+        double: &crate::rpc_double::RpcDouble,
+    ) -> usize {
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        let mut ticks = 0;
+        while relay.mempool.len().await > 0 {
+            ticks += 1;
+            assert!(ticks <= 200, "the isolation ends");
+            crate::batch_loop::tick(relay, &mut memory)
+                .await
+                .expect("the relay runs");
+        }
+        double.calls_to("eth_estimateGas").len()
     }
 
     async fn queued(salts: impl IntoIterator<Item = u64>) -> crate::mempool::Mempool {
@@ -2847,20 +2951,19 @@ mod tests {
     // offender alone is dead-lettered, with the reason.
     #[tokio::test]
     async fn an_unnamed_revert_dead_letters_the_offender_alone_and_every_honest_operation_lands() {
-        let double = refusing_double(vec![105]).await;
+        let double = tick_double(tick_chain(1000, vec![105], 0)).await;
         let mempool = queued(100..110).await;
-        let (landed, dead, tries) = run_until_empty(&mempool, double.url.clone()).await;
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        let tries = tick_until_empty(&relay, &double).await;
         assert_eq!(
-            landed,
+            landed_salts(&double),
             (100..110).filter(|s| *s != 105).collect::<Vec<_>>(),
             "every honest operation lands"
         );
-        assert_eq!(
-            dead.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
-            vec![105],
-            "the offender alone is dead-lettered"
-        );
-        assert!(dead[0].1.contains("alone"), "{}", dead[0].1);
+        let (dead, why) = relay.failures.snapshot().await;
+        assert_eq!(dead, 1, "the offender alone is dead-lettered");
+        let why = why.unwrap();
+        assert!(why.contains("alone"), "{why}");
         // One offender among ten: the batch, then two halves at each of the
         // ⌈log2 10⌉ = 4 levels at most — never more than 9 `settleBatch` calls.
         assert!(tries <= 9, "{tries} settles");
@@ -2872,21 +2975,85 @@ mod tests {
     // of four never exhausts.
     #[tokio::test]
     async fn a_batch_whose_every_operation_reverts_dead_letters_each_alone_under_the_cap() {
-        let double = refusing_double(vec![1, 2, 3, 4]).await;
+        let double = tick_double(tick_chain(1000, vec![1, 2, 3, 4], 0)).await;
         let mempool = queued(1..=4).await;
-        let (landed, dead, tries) = run_until_empty(&mempool, double.url.clone()).await;
-        assert!(landed.is_empty());
-        assert_eq!(
-            dead.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
-            vec![1, 2, 3, 4]
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        let tries = tick_until_empty(&relay, &double).await;
+        assert!(landed_salts(&double).is_empty());
+        let (dead, why) = relay.failures.snapshot().await;
+        assert_eq!(dead, 4, "each dead-lettered once");
+        let why = why.unwrap();
+        assert!(
+            why.contains("alone") && !why.contains("split budget"),
+            "{why}"
         );
-        for (_, why) in &dead {
-            assert!(
-                why.contains("alone") && !why.contains("split budget"),
-                "{why}"
-            );
-        }
         assert_eq!(tries, 7, "the batch, two halves, four singles");
+    }
+
+    // The chain refuses a batch of four root commits naming nobody, at a
+    // clock every deadline still admits. By the time each half is drained
+    // alone, the chain's clock has passed one commit's deadline. Batch
+    // formation refuses that commit for good against the landed state
+    // (`DeadlineExpired`), so it is dead-lettered alone, and the three
+    // others land.
+    #[tokio::test]
+    async fn a_commit_whose_deadline_passes_during_the_isolation_is_dropped_alone_and_the_rest_land(
+    ) {
+        let KernelOp::Commit { commitment, .. } =
+            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
+        else {
+            panic!("the canonical batch opens with a commit")
+        };
+        // Four root commits, each opening a process of its own. Commit 3's
+        // deadline is 1200; the others' is 5000.
+        let mempool =
+            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+        for (salt, deadline) in [(1u64, 5000u64), (2, 5000), (3, 1200), (4, 5000)] {
+            mempool
+                .submit(figaro_prove_test::signed_commit_of(&Commitment {
+                    salt: U256::from(salt),
+                    commit_deadline: U256::from(deadline),
+                    ..commitment.clone()
+                }))
+                .await
+                .expect("admitted");
+        }
+        let chain = tick_chain(1000, vec![], 1);
+        let double = tick_double(chain.clone()).await;
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+
+        // At 1000 every commit applies; the chain refuses the batch naming
+        // nobody, and the relay isolates it rather than re-sending it.
+        crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
+        assert_eq!(double.calls_to("eth_estimateGas").len(), 1);
+        assert!(landed_salts(&double).is_empty());
+        assert_eq!(
+            relay.failures.snapshot().await.0,
+            0,
+            "split, none dead-lettered"
+        );
+        assert_eq!(mempool.len().await, 4);
+
+        // At 1500 each set is drained alone, formed against what has landed,
+        // and landed.
+        chain.lock().unwrap().timestamp = 1500;
+        tick_until_empty(&relay, &double).await;
+        assert_eq!(
+            landed_salts(&double),
+            vec![1, 2, 4],
+            "every other commit lands"
+        );
+        let (dead, why) = relay.failures.snapshot().await;
+        assert_eq!(dead, 1, "{why:?}");
+        let why = why.unwrap();
+        assert!(why.contains("DeadlineExpired"), "{why}");
+        assert_eq!(mempool.len().await, 0, "nothing waits");
+        assert_eq!(
+            relay.state_mirror.snapshot().await.processes.len(),
+            3,
+            "three processes opened"
+        );
     }
 
     // ── The `settleBatch` call's gas headroom ─────────────────────────────────────
