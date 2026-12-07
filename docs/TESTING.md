@@ -30,6 +30,23 @@ with each workflow run's own arguments. The `test-selection` job of
 `develop`, with no paths filter. Foundry and cargo compile every test in the
 tree, so no file there falls out of a run.
 
+**Nine guards a stranger can run.** Each holds one property of the protocol,
+states it in its header, proves itself with `--self-test` and then reads the
+tree: `scripts/lint-equilibrium-owner.sh` (one owner of the equilibrium's
+figures), `scripts/lint-chain-gas.sh` (the gas constants of the SDK and the
+relay against their Foundry anchors), `scripts/lint-contract-surface-read.sh`
+(every public piece of a contract has a reader or a line in
+`scripts/contract-surface-read.allowlist`; it reads `out/`, so `forge build`
+runs first), `scripts/lint-formal-targets.sh` (each formal runner names a file
+that exists), `scripts/lint-token-ops.sh` (every token move in `src/` stands in
+`certora/token-ops.inventory`), `scripts/lint-solidity-import-direction.sh`
+(`src/` imports point down the layers), `scripts/lint-signer-policy-lockstep.sh`
+(a signer policy names the addresses of its deployment record),
+`scripts/lint-sp1-release-literal.sh` (`prover/Cargo.lock` alone names the SP1
+release) and `scripts/lint-no-debug-sequencer.sh` (no test or workflow runs a
+debug relay binary). The `protocol-guards` job of `guards-ci` runs all nine on
+every pull request and every push to `main` and `develop`.
+
 **No test that cannot fail.** ESLint reads every Vitest file of `sdk/` and
 `frontend/` and every Playwright file under `frontend/tests/e2e/`
 (`npm run eslint:tests` in each package; the configs are `sdk/eslint.config.mjs`
@@ -1379,7 +1396,9 @@ Per workflow, what it runs and when:
   `prover/Cargo.lock` (fails on any vulnerability advisory; unmaintained and
   yanked notices are warnings; an advisory no release of the crate's dependents
   can take the fix for is set aside by id in `prover/.cargo/audit.toml`, each
-  with its path and the reason). The
+  with its path and the reason). Its
+  `protocol-guards` job runs the nine guards that hold a protocol property
+  (the paragraph "Nine guards a stranger can run" above names them). The rest of the
   whole-tree guard battery and the Claude semantic open-world gate run
   maintainer-side, in pre-commit — they are private tooling and not part of
   the public CI tree.
