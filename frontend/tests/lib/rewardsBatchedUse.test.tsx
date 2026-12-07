@@ -35,7 +35,7 @@ import {
     type AbiEvent,
     type Hex,
 } from "viem";
-import { word } from "./__fixtures__/coreLogs";
+import { orderCommittedLog, orderResolvedLog, word } from "./__fixtures__/coreLogs";
 
 const A = vi.hoisted(() => ({
     designer: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
@@ -167,6 +167,24 @@ const CHAIN: RawLog[] = [
 ];
 const LATEST = 30n;
 
+/** A seller of four processes resolved on the Core, each with one order. The
+ *  counter holds a different fact of each: counted already; attributed to no
+ *  process design; attributed and used in period 0, which has closed; and
+ *  attributed with no count yet. */
+const SELLER_STATE = "0x15d34aaf54267db7d7c367839aaf71a00a2c6a65" as `0x${string}`;
+const SOLD = { counted: word(0x5001), unattributed: word(0x5002), tooLate: word(0x5003), waiting: word(0x5004) };
+Object.values(SOLD).forEach((processId, i) => {
+    const at = { address: A.core, orderHash: word(0x6001 + i), processId, blockNumber: 12n + BigInt(i) };
+    CHAIN.push(
+        orderCommittedLog({ ...at, buyer: A.designer, seller: SELLER_STATE }) as unknown as RawLog,
+        orderResolvedLog({ ...at, blockNumber: 16n + BigInt(i) }) as unknown as RawLog,
+    );
+});
+/** The seller's member stake went live at 120 and seasons for 50: its sales
+ *  count from 170, after the chain's clock (150). */
+const SELLER_LIVE_SINCE = 120n;
+const SEASONING = 50n;
+
 /** `eth_getLogs` over CHAIN, decoded the way viem's `getLogs` decodes:
  *  filtered by address, by the event's topic and by block range. The event
  *  comes as viem takes it, `event` or a one-item `events`. */
@@ -234,8 +252,15 @@ beforeEach(() => {
                 case "claimed": return false;
                 case "members": return A.membersRegistry;
                 case "processDesigns": return A.keyRegistry;
-                case "seasoning": return 0n;
-                case "liveSince": return 1n;
+                case "seasoning": return SEASONING;
+                case "liveSince": return (args?.[0] as string).toLowerCase() === SELLER_STATE ? SELLER_LIVE_SINCE : 1n;
+                case "sellerCounted": return args?.[0] === SOLD.counted;
+                case "processUse":
+                    if (args?.[0] === SOLD.tooLate) return [DESIGN_BOTH, true, 0];
+                    if (args?.[0] === SOLD.waiting) return [DESIGN_BATCH_ONLY, false, 0];
+                    return [word(0), false, 0];
+                // The process design's entry: registered at 2, its stake standing.
+                case "standing": return [A.designer, 2n, false];
                 case "tallyOf": return tallyOf(args?.[0] as Hex, Number(args?.[1]));
                 default: throw new Error(`unexpected read ${functionName}`);
             }
@@ -268,5 +293,28 @@ describe("the rewards page counts a use of a process design from a batched trade
         expect(both.textContent).toMatch(/2 counts: one for each seller of each process/);
         const batchOnly = screen.getByTestId(`period-accrual-0-${DESIGN_BATCH_ONLY}`);
         expect(batchOnly.textContent).toMatch(/1 count: one for each seller of each process/);
+    });
+});
+
+// The join from the chain to a seller's uncounted sales: the seller's orders
+// come from encoded OrderCommitted and OrderResolved logs, and the counter,
+// the members registry and the list of keys each answer their own read. The
+// stake's start, the seasoning time and the clock are three different numbers.
+describe("the rewards reader states a seller's standing and each sale the counter has not counted", () => {
+    it("reads when the seller's sales count from, and why each uncounted sale waits", async () => {
+        const { result } = renderHook(() => useRpgfRewards(SELLER_STATE));
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const read = result.current.read;
+        if (read.status !== "present") throw new Error("unreachable");
+        const seller = read.value.seller;
+        if (seller?.status !== "present") throw new Error("the seller's state was not read");
+        expect(seller.value).toMatchObject({ liveSince: 120n, seasoning: 50n, countableAt: 170n, seasoned: false });
+        const byProcess = new Map(seller.value.uncounted.map((u) => [u.processId.toLowerCase(), u]));
+        expect([...byProcess.keys()].sort()).toEqual([SOLD.unattributed, SOLD.tooLate, SOLD.waiting].sort());
+        expect(byProcess.get(SOLD.unattributed)).toMatchObject({ state: "unattributed", processDesignHash: null });
+        expect(byProcess.get(SOLD.tooLate)).toMatchObject({ state: "too-late", processDesignHash: DESIGN_BOTH });
+        expect(byProcess.get(SOLD.waiting)).toMatchObject({
+            state: "deferred", processDesignHash: DESIGN_BATCH_ONLY, deferral: { reason: "seller-not-seasoned" },
+        });
     });
 });

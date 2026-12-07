@@ -35,7 +35,7 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
@@ -301,6 +301,72 @@ describe("the sign gate refuses what it cannot read — and reads a registered s
         const agreement = { ...full.agreement, clauses: full.agreement.clauses.map((c) => c.clause === keyOf("figaro-consent") ? withholdClauseContent(c) : c) };
         const p = { ...full, agreement, commitment: { ...full.commitment, checkoutHash: computeCheckoutHash(agreement) } };
         await expect(result.current.acceptOrder(p)).rejects.toThrow(/content is withheld/);
+        expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+});
+
+// The join from the checkout walk to the sign gate: the order the buyer's
+// walk plans from a reference process design, as the seeding registers it, is
+// the payload the seller's sign step judges. Nothing between the two is
+// written by hand: the commitment, the agreement and its provenance are the
+// walk's own, and the gate reads the design and its agreements from the list
+// of keys and from storage.
+describe("the sign gate judges the order the checkout walk planned", () => {
+    beforeAll(async () => { await primeClauseSpecs(); });
+    beforeEach(() => { commitSignedOrder.mockClear(); });
+
+    async function planned() {
+        const { planProcessOrders } = await import("@/lib/checkout/assemblyCheckout");
+        const hydratedAssembly = referenceAssembly("pos.json");
+        const processDesignHash = processDesignHashOf(hydratedAssembly.assembly);
+        designed.push(processDesignHash);
+        bindings.set(`${PROCESS_DESIGN_KIND}:${processDesignHash}`.toLowerCase(), "ipfs://design-pos");
+        pinned.set("ipfs://design-pos", JSON.stringify(hydratedAssembly.assembly));
+        for (const [agreementHash, document] of Object.entries(hydratedAssembly.agreements)) {
+            bindings.set(`${AGREEMENT_KIND}:${agreementHash}`.toLowerCase(), `ipfs://agreement-${agreementHash}`);
+            pinned.set(`ipfs://agreement-${agreementHash}`, JSON.stringify(document));
+        }
+        const [root] = await planProcessOrders(
+            {
+                buyer: BUYER,
+                leadSellerAddress: SELLER,
+                currency: CURRENCY,
+                payment: 1_000_000n,
+                lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
+                assembly: { slug: "asm-pos", name: "Point of sale", hydratedAssembly, coSellerBindings: [] },
+                sellerCatalogs: [],
+                tokenDecimals: 6,
+                salt: () => 1n,
+                deadline: 4_000_000_000n,
+                // What the buyer fills at checkout: the fields no other party fills.
+                clauseFills: {
+                    [hydratedAssembly.assembly.agreements[0].id]: {
+                        [keyOf("figaro-modalities")]: { modality: "pickup" },
+                        [keyOf("figaro-geolocation")]: { origin: "u4pruy", destination: "u4prvz" },
+                    },
+                },
+            },
+            { chainId: 31337 },
+        );
+        return { commitment: root!.commitment, agreement: root!.agreement, buyerSig: `0x${"22".repeat(65)}` as Hex } satisfies CommitmentPayload;
+    }
+
+    it("signs the planned root order", async () => {
+        const payload = await planned();
+        expect(payload.commitment.checkoutHash).toBe(computeCheckoutHash(payload.agreement));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        await expect(result.current.acceptOrder(payload)).resolves.toMatch(/^0x/);
+        expect(commitSignedOrder).toHaveBeenCalledTimes(1);
+    });
+
+    // The planned agreement with one priced line changed after the walk no
+    // longer hashes to the checkoutHash the commitment carries.
+    it("refuses the planned order once a line of its agreement is changed", async () => {
+        const payload = await planned();
+        const changed = JSON.parse(JSON.stringify(payload.agreement).replace('"Coffee"', '"Tea"')) as typeof payload.agreement;
+        expect(JSON.stringify(changed)).not.toBe(JSON.stringify(payload.agreement));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        await expect(result.current.acceptOrder({ ...payload, agreement: changed })).rejects.toThrow();
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 });

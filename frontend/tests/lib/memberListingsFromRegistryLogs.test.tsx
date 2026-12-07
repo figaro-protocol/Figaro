@@ -1,0 +1,107 @@
+import { createHash } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import { encodeAbiParameters, encodeEventTopics } from "viem";
+import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+
+// The join under test: the members registry's logs → the real roster
+// (`getActiveMembers`) → the real profile read and parse (`fetchMemberProfile`)
+// → the real projection (`profileToListing`) → the cross-check of each claimed
+// binding against the list of keys. The stand-ins are the node's log read, the
+// IPFS transport (documents served under the CID of their own bytes) and the
+// list of keys' read of the process design kind.
+
+const client = {};
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
+
+const cachedGetLogsMock = vi.fn();
+vi.mock("@/lib/core/eventCache", () => ({
+    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
+}));
+
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+    REGISTRY_CONTRACTS: { membersRegistry: `0x${"11".repeat(20)}` },
+}));
+
+const assembliesMock = vi.fn();
+vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => assembliesMock() }));
+
+const served = new Map<string, string>();
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
+    return {
+        ...actual,
+        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
+            actual.fetchCappedBinary(url, {
+                ...options,
+                fetch: async (u: string) => {
+                    for (const [cid, body] of served) {
+                        if (u.includes(cid)) return new Response(body, { status: 200 });
+                    }
+                    return new Response("not found", { status: 404 });
+                },
+            }),
+    };
+});
+
+import { useMemberListings } from "@/lib/registries/useMemberListings";
+
+function pin(body: unknown): string {
+    const bytes = JSON.stringify(body);
+    const cid = `f01551220${createHash("sha256").update(bytes).digest("hex")}`;
+    served.set(cid, bytes);
+    return `ipfs://${cid}`;
+}
+
+function registeredLog(member: string, blockNumber: bigint, metadataURI: string) {
+    const topics = encodeEventTopics({
+        abi: MEMBERS_REGISTRY_ABI,
+        eventName: "MemberRegistered",
+        args: { member: member as `0x${string}` },
+    } as Parameters<typeof encodeEventTopics>[0]);
+    return { blockNumber, logIndex: 0, data: encodeAbiParameters([{ type: "string" }], [metadataURI]), topics };
+}
+
+const BOTH = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const NEITHER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+
+const HELD = `0x${"a1".repeat(32)}`;
+const NOT_HELD = `0x${"b2".repeat(32)}`;
+const ALSO_NOT_HELD = `0x${"c3".repeat(32)}`;
+
+function binding(bindingId: string, subjectAddress: string, processDesignHash: string) {
+    return { bindingId, subjectAddress, processDesignHash, coSellerBindings: [] };
+}
+
+describe("the member listings read from the registry's logs and each member's own profile", () => {
+    beforeEach(() => {
+        cachedGetLogsMock.mockReset();
+        served.clear();
+        assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
+    });
+
+    it("keeps only the bindings the list of keys holds, and lists no member left with none", async () => {
+        const both = pin({
+            name: "Binds Two",
+            processBindings: [binding("held", BOTH, HELD), binding("claimed", BOTH, NOT_HELD)],
+        });
+        const neither = pin({
+            name: "Binds None Held",
+            processBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
+        });
+        cachedGetLogsMock.mockImplementation((_c: unknown, _id: unknown, opts: { eventName: string }) =>
+            Promise.resolve(opts.eventName === "MemberRegistered"
+                ? [registeredLog(BOTH, 100n, both), registeredLog(NEITHER, 110n, neither)]
+                : []));
+
+        const { result } = renderHook(() => useMemberListings());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+
+        const read = result.current.read;
+        const listings = read.status === "present" ? read.value : [];
+        expect(listings.map((l) => l.name)).toEqual(["Binds Two"]);
+        expect(listings[0].address.toLowerCase()).toBe(BOTH.toLowerCase());
+        expect(listings[0].bindings.map((b) => b.assemblyHash)).toEqual([HELD]);
+    });
+});
