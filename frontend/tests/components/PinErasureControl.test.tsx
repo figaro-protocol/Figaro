@@ -28,7 +28,8 @@ describe("PinErasureControl", () => {
         renderControl(unpinOne);
         fireEvent.click(screen.getByTestId("erase-button"));
         expect(await screen.findByTestId("erase-done")).toHaveTextContent("Copies unpinned.");
-        expect(unpinOne).toHaveBeenCalledTimes(2);
+        // Each hash the control was handed, once, and no other.
+        expect(unpinOne.mock.calls.map(([hash]) => hash)).toEqual(["QmA", "QmB"]);
         expect(screen.queryByTestId("erase-refused")).toBeNull();
     });
 

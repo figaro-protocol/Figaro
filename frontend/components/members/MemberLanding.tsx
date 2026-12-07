@@ -369,7 +369,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                 {canClaim
                     ? "The cooldown has passed — you can take it back now."
                     : releaseAt.status === "present"
-                        ? `Released ${new Date(Number(releaseAt.value) * 1000).toLocaleString()}. You are already de-listed; only the ETH is still waiting.`
+                        ? `Released ${new Date(Number(releaseAt.value) * 1000).toLocaleString()}. You are already de-listed; only the stake is still waiting.`
                         : null}
             </p>
             <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy}>

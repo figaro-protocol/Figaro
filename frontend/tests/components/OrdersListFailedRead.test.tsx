@@ -19,7 +19,12 @@ const mocks = vi.hoisted(() => ({
     walletParam: undefined as string | undefined,
 }));
 // The tab's signed, not-yet-sent orders, and its forget.
-const unsent = vi.hoisted(() => ({ entries: [] as unknown[], forget: vi.fn() }));
+const unsent = vi.hoisted(() => ({
+    entries: [] as unknown[],
+    forget: vi.fn(),
+    /** A channel that accepts a Send, when a case sets one; the links-only floor otherwise. */
+    accepting: null as null | ((message: { recipientAddress: string; orderId: string; payload: string }) => Promise<void>),
+}));
 
 vi.mock("wagmi", () => ({
     useAccount: () => (mocks.connected ? { address: ADDRESS, isConnected: true } : { address: undefined, isConnected: false }),
@@ -61,7 +66,7 @@ vi.mock("@/lib/data/runtimeServicesContext", async () => {
     const floor = createNullChannel();
     return {
         useRuntimeServices: () => ({
-            handoffMessaging: { sendCommitmentPayload: ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => floor.sendCommitmentPayload({ recipientAddress, orderId, payload }) },
+            handoffMessaging: { sendCommitmentPayload: ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => (unsent.accepting ? unsent.accepting({ recipientAddress, orderId, payload }) : floor.sendCommitmentPayload({ recipientAddress, orderId, payload })) },
             evidenceTransport: {},
         }),
     };
@@ -188,6 +193,38 @@ describe("/orders — no wallet and no ?wallet=", () => {
             expect(screen.queryByTestId("orders-empty")).toBeNull();
         } finally {
             mocks.connected = true;
+        }
+    });
+});
+
+describe("/orders — Send of a signed order the channel accepts", () => {
+    it("hands the channel the order for its seller, then forgets the tab's copy of that same order", async () => {
+        const SELLER = "0x00000000000000000000000000000000000000a1";
+        const commitment = {
+            processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
+            token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
+            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
+        };
+        unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { commitment, agreement: { clauses: [] }, buyerSig: "0xabcdef" } }];
+        unsent.forget.mockClear();
+        const sent: Array<{ recipientAddress: string; orderId: string; payload: string }> = [];
+        unsent.accepting = async (message) => { sent.push(message); };
+        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        try {
+            render(<OrdersList />);
+            fireEvent.click(await screen.findByTestId("btn-send-unsent"));
+            await waitFor(() => expect(unsent.forget).toHaveBeenCalledTimes(1));
+            expect(sent).toHaveLength(1);
+            expect(sent[0]!.recipientAddress).toBe(SELLER);
+            // The channel carries the commitment the buyer signed, with its signature.
+            expect(sent[0]!.payload).toContain(commitment.checkoutHash);
+            expect(sent[0]!.payload).toContain("0xabcdef");
+            // The copy the tab forgets is the order the channel was handed, for this wallet on this chain.
+            expect(unsent.forget.mock.calls[0]).toEqual([{ address: ADDRESS, chainId: 31337, orderId: sent[0]!.orderId }]);
+            expect(screen.queryByTestId("order-unsent-error")).toBeNull();
+        } finally {
+            unsent.entries = [];
+            unsent.accepting = null;
         }
     });
 });

@@ -66,7 +66,7 @@ function renderPanel() {
 }
 
 describe("CommitmentSharePanel — Send while the channel holds it", () => {
-    beforeEach(() => { shareCalls.length = 0; });
+    beforeEach(() => { shareCalls.length = 0; vi.mocked(forgetSignedUnsent).mockClear(); });
 
     it("at rest, offers Send with no pending line", () => {
         renderPanel();
@@ -91,7 +91,14 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         expect(shareCalls).toHaveLength(1);
         expect(shareCalls[0]).toMatchObject({ recipientAddress: SELLER, senderAddress: BUYER });
 
+        // The tab's copy stands while the channel holds the send.
+        expect(forgetSignedUnsent).not.toHaveBeenCalled();
         await act(async () => { relay.resolve(`0x${"33".repeat(32)}`); });
+        // Relayed: the tab forgets the order the channel named, for this wallet on this chain.
+        expect(vi.mocked(forgetSignedUnsent).mock.calls).toEqual([
+            [{ address: BUYER, chainId: shareCalls[0]!.chainId, orderId: `0x${"33".repeat(32)}` }],
+        ]);
+        expect(typeof shareCalls[0]!.chainId).toBe("number");
         expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
         expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("sent over XMTP to 0x0000…00a1");
         expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
@@ -107,6 +114,8 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         await act(async () => { relay.reject(new Error("channel unreachable")); });
         expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
         expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("channel unreachable");
+        // Not relayed: the tab keeps its copy, so the order can be sent again.
+        expect(forgetSignedUnsent).not.toHaveBeenCalled();
         expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
     });
 

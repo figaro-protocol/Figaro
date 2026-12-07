@@ -6,14 +6,15 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { keccak256, stringToBytes } from "viem";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 const AUTHOR = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
 const HASH = `0x${"ab".repeat(32)}` as const;
 const SLUG = deriveProcessDesignSlug(HASH);
 
-const mocks = vi.hoisted(() => ({ readContract: vi.fn(), connected: true }));
+const mocks = vi.hoisted(() => ({ readContract: vi.fn(), connected: true, withdraw: vi.fn() }));
 const CLIENT = { chain: { id: 31337 }, readContract: (...a: unknown[]) => mocks.readContract(...a) };
 
 vi.mock("next/navigation", () => ({
@@ -32,7 +33,7 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     usePublishedAssemblies: () => PUBLISHED.value,
     fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [] }, agreements: {} }),
 }));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: vi.fn() }) }));
+vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: mocks.withdraw }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/withdrawGate")>();
     const gate = { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } };
@@ -84,4 +85,53 @@ describe("ViewAssemblyClient — a failed binding read surfaces nothing", () => 
             mocks.connected = true;
         }
     }, 30_000);
+});
+
+// The stake's state and its owner come from the list of keys' own answer for
+// this process design, never from the registration event's row. The row here
+// says AUTHOR registered it with the stake standing; each case lets the
+// binding say something else.
+describe("ViewAssemblyClient — the reclaim follows the binding the list of keys answers with", () => {
+    const OTHER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
+
+    it("asks the list of keys for this process design under the process design kind", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        render(<ViewAssemblyClient slug={SLUG} />);
+        await screen.findByTestId("view-withdraw-button");
+        expect(mocks.readContract.mock.calls.map(([call]) => ({ address: call.address, functionName: call.functionName, args: call.args }))).toEqual([{
+            address: "0x3333333333333333333333333333333333333333",
+            functionName: "bindings",
+            args: [keccak256(stringToBytes("figaro:process-design")), HASH],
+        }]);
+    });
+
+    it("a stake the binding says is withdrawn: the reclaim is closed and sends nothing", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, true, "ipfs://a"]);
+        mocks.withdraw.mockReset();
+        render(<ViewAssemblyClient slug={SLUG} />);
+        const button = await screen.findByTestId("view-withdraw-button");
+        expect(button.textContent).toBe("Stake reclaimed");
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+        expect(mocks.withdraw).not.toHaveBeenCalled();
+    });
+
+    it("a binding whose designer of record is another wallet: no reclaim for the wallet the event names", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([OTHER, 1n, false, "ipfs://a"]);
+        render(<ViewAssemblyClient slug={SLUG} />);
+        await screen.findByTestId("view-fork-button");
+        expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
+    });
+
+    it("a standing stake: the click withdraws this process design's hash, and the reclaim then reads as done", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.withdraw.mockReset().mockResolvedValue(undefined);
+        render(<ViewAssemblyClient slug={SLUG} />);
+        const button = await screen.findByTestId("view-withdraw-button");
+        expect(button.textContent).toBe("Reclaim stake");
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByTestId("view-withdraw-button").textContent).toBe("Stake reclaimed"));
+        expect(mocks.withdraw.mock.calls).toEqual([[HASH]]);
+        expect(screen.getByTestId("view-withdraw-button")).toBeDisabled();
+    });
 });

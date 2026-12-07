@@ -12,6 +12,7 @@ const TX = `0x${"ab".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
     unpin: vi.fn(),
+    withdraw: vi.fn(),
     // Stable references: the component's effects key on these reads' identity.
     profile: {
         read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } },
@@ -48,7 +49,7 @@ vi.mock("@/lib/registries/useMembersRegistry", async () => {
         useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
         useWithdrawalStatus: () => mocks.withdrawal,
         useWithdrawalCooldown: () => ({ data: 60n }),
-        useWithdrawDeposit: () => ({ withdraw: async () => TX, isPending: false, isConfirming: false, error: null }),
+        useWithdrawDeposit: () => ({ withdraw: () => mocks.withdraw(), isPending: false, isConfirming: false, error: null }),
         // The request confirms when `requestWithdrawal` resolves.
         useRequestWithdrawal: () => {
             const [hash, setHash] = React.useState<`0x${string}` | undefined>(undefined);
@@ -97,6 +98,8 @@ beforeEach(() => {
         refetch: () => {},
     };
     mocks.router.replace.mockReset();
+    mocks.withdraw.mockReset();
+    mocks.withdraw.mockResolvedValue(TX);
     mocks.fetchProfile.mockReset();
     mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: ADDRESS });
 });
@@ -185,5 +188,56 @@ describe("MemberLanding — leaving the registry", () => {
         expect(alert.textContent).toMatch(/you have left the registry/i);
         // Still the receipt view: the dismissal is there.
         expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    });
+});
+
+// The stake a departed member is owed. Whether it can be taken back is the
+// chain's answer (`withdrawable`), read apart from the amount owed.
+describe("MemberLanding — the owed stake is reclaimed only when the chain says it can be", () => {
+    const OWED = 50_000_000_000_000_000n;
+    const reclaim = () => screen.findByRole("button", { name: "Reclaim stake" });
+
+    it("owed and not yet withdrawable: the reclaim is closed and sends nothing", async () => {
+        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: false }, refetch: () => {} };
+        render(<MemberLanding />);
+        const button = await reclaim();
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+        expect(mocks.withdraw).not.toHaveBeenCalled();
+    });
+
+    it("owed with a release time read: the wait is told as the stake's, in no chain's currency by name", async () => {
+        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "present", value: 1_900_000_000n }, withdrawable: { status: "present", value: false }, refetch: () => {} };
+        const { container } = render(<MemberLanding />);
+        await reclaim();
+        expect(container.textContent).toContain("0.05 tokens held for you.");
+        expect(container.textContent).toContain("You are already de-listed; only the stake is still waiting.");
+        expect(container.textContent).not.toMatch(/\bETH\b/);
+    });
+
+    it("owed and withdrawable: one click sends one withdrawal, and the receipt carries its transaction", async () => {
+        const refetch = vi.fn();
+        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: true }, refetch };
+        render(<MemberLanding />);
+        const button = await reclaim();
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+        const receipt = await screen.findByTestId("stake-reclaim-receipt");
+        expect(mocks.withdraw).toHaveBeenCalledTimes(1);
+        expect(receipt.textContent).toContain("Your stake is back in your wallet: 0.05 tokens.");
+        expect(receipt.textContent).toContain(TX.slice(0, 6));
+        // The reads are asked again only when the member continues.
+        expect(refetch).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("a refused withdrawal: the wallet's refusal is shown and no receipt", async () => {
+        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: true }, refetch: () => {} };
+        mocks.withdraw.mockRejectedValue(new Error("User rejected the request."));
+        render(<MemberLanding />);
+        fireEvent.click(await reclaim());
+        expect((await screen.findByRole("alert")).textContent).toContain("User rejected the request.");
+        expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
     });
 });
