@@ -16,6 +16,10 @@
  * counts nothing; the same claim sent again attributes nothing, and the relay
  * drops it on the list's own answer.
  *
+ * A third case lands a batch after the last period closed: the counter
+ * refuses with `AccrualClosed`, and the SDK reads that reason from the
+ * verifier's log.
+ *
  * The test moves the chain's clock and holds a transaction in the mempool, so
  * it runs on an Anvil of its own, started here, never on a shared chain.
  *
@@ -207,6 +211,72 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
     }, 20 * 60_000);
 
+    /** Wait until the relay's batch transaction sits in the mempool. */
+    async function waitForQueuedBatch(): Promise<void> {
+        const relayAddress = deployerAccount.address.toLowerCase();
+        const batchQueued = async () => {
+            const pool = await testClient.getTxpoolContent();
+            const fromRelay = Object.entries(pool.pending).find(([from]) => from.toLowerCase() === relayAddress)?.[1] ?? {};
+            return Object.values(fromRelay).some((tx) => tx.to?.toLowerCase() === batchVerifierAddress.toLowerCase());
+        };
+        const queuedBy = Date.now() + 5 * 60_000;
+        while (!(await batchQueued())) {
+            if (Date.now() > queuedBy) throw new Error("the relay sent no batch transaction within five minutes");
+            await new Promise((r) => setTimeout(r, 500));
+        }
+    }
+
+    /** Give the buyer and the seller the bonds of one more process of one order. */
+    async function fundOneMoreProcess(): Promise<void> {
+        for (const [account, wallet, amount] of [
+            [buyerAccount, buyerWallet, bonds.buyerBond],
+            [sellerAccount, sellerWallet, bonds.sellerBond],
+        ] as const) {
+            await deployerWallet
+                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [account.address, amount] })
+                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+            await wallet
+                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [batchVerifierAddress, amount] })
+                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
+        }
+    }
+
+    /** Commit one process of one order through the relay and wait for its
+     *  batch; `signResolve` signs its closing. */
+    async function commitOneProcess(terms: Agreement, salt: bigint, batch: number) {
+        const domain = buildDomain(31337, batchVerifierAddress);
+        const { commitment, typedData } = buildCommitment(
+            {
+                processId: `0x${"00".repeat(32)}` as Hex,
+                buyer: buyerAccount.address,
+                seller: sellerAccount.address,
+                token: tokenAddress,
+                payment: PAYMENT,
+                runningTotal: PAYMENT,
+                checkoutHash: computeCheckoutHash(terms),
+                salt,
+                commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
+            },
+            domain,
+        );
+        await relayClient.submitCommit(commitment, await buyerWallet.signTypedData(typedData), await sellerWallet.signTypedData(typedData));
+        await waitForBatchCount(relayClient, batch, 5 * 60_000);
+        const processId = hashTypedData(typedData) as Hex;
+        const submitResolve = async () => relayClient.submitResolve(
+            processId,
+            commitment.runningTotal,
+            [commitment],
+            await buyerWallet.signTypedData({
+                domain,
+                types: RESOLVE_PROCESS_TYPES,
+                primaryType: "ResolveProcess",
+                message: { processId, runningTotal: commitment.runningTotal },
+            }),
+        );
+        return { commitment, processId, submitResolve };
+    }
+    const batchCount = async () => Number(await publicClient.readContract({ address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" }));
+
     afterAll(async () => {
         if (relayProcess) await stopSequencer(relayProcess);
         if (anvil && anvil.exitCode === null) anvil.kill("SIGTERM");
@@ -218,28 +288,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
     it("a use left uncounted by a batch that crossed a period's end is counted by a later batch", async () => {
 
         // ── Batch 1: the commit ────────────────────────────────────────────
-        const domain = buildDomain(31337, batchVerifierAddress);
-        const { commitment, typedData } = buildCommitment(
-            {
-                processId: `0x${"00".repeat(32)}` as Hex,
-                buyer: buyerAccount.address,
-                seller: sellerAccount.address,
-                token: tokenAddress,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash,
-                salt: 7n,
-                commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
-            },
-            domain,
-        );
-        await relayClient.submitCommit(
-            commitment,
-            await buyerWallet.signTypedData(typedData),
-            await sellerWallet.signTypedData(typedData),
-        );
-        await waitForBatchCount(relayClient, 1, 5 * 60_000);
-        const processId = hashTypedData(typedData) as Hex;
+        const { commitment, processId, submitResolve } = await commitOneProcess(agreement, 7n, 1);
 
         // ── Batch 2: the resolve and its usage claim, assembled in period 0 ──
         // The chain's clock is moved to ten minutes before period 0 ends, and
@@ -259,32 +308,12 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         // The process's first order names its process design.
         const claim = buildUsageClaim(commitment, agreement, await fetchUsageClaimContext(publicClient, usageCounterAddress));
         expect(claim.provenance?.process_design_hash).toBe(PROCESS_DESIGN);
-        await relayClient.submitResolve(
-            processId,
-            commitment.runningTotal,
-            [commitment],
-            await buyerWallet.signTypedData({
-                domain,
-                types: RESOLVE_PROCESS_TYPES,
-                primaryType: "ResolveProcess",
-                message: { processId, runningTotal: commitment.runningTotal },
-            }),
-        );
+        await submitResolve();
         expect((await relayClient.submitUsageClaim(claim)).pending).toBe(1);
 
         // The batch transaction reaches the mempool; it is mined one second after period
         // 0 ends, so the counter, asked for period 0, refuses the call whole.
-        const relayAddress = deployerAccount.address.toLowerCase();
-        const batchQueued = async () => {
-            const pool = await testClient.getTxpoolContent();
-            const fromRelay = Object.entries(pool.pending).find(([from]) => from.toLowerCase() === relayAddress)?.[1] ?? {};
-            return Object.values(fromRelay).some((tx) => tx.to?.toLowerCase() === batchVerifierAddress.toLowerCase());
-        };
-        const queuedBy = Date.now() + 5 * 60_000;
-        while (!(await batchQueued())) {
-            if (Date.now() > queuedBy) throw new Error("the relay sent no batch transaction within five minutes");
-            await new Promise((r) => setTimeout(r, 500));
-        }
+        await waitForQueuedBatch();
         await testClient.setNextBlockTimestamp({ timestamp: period0End + 1n });
         await testClient.mine({ blocks: 1 });
         await testClient.setAutomine(true);
@@ -346,50 +375,12 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
             .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
         const named: Agreement = { ...agreement, provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: design } };
 
-        // What the first case left each party is topped up to its bond.
-        for (const [account, wallet, amount] of [
-            [buyerAccount, buyerWallet, bonds.buyerBond],
-            [sellerAccount, sellerWallet, bonds.sellerBond],
-        ] as const) {
-            await deployerWallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [account.address, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-            await wallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [batchVerifierAddress, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-        }
-        const landed = Number(await publicClient.readContract({ address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" }));
+        await fundOneMoreProcess();
+        const landed = await batchCount();
 
         // ── The commit, then the resolve with no claim ─────────────────────
-        const domain = buildDomain(31337, batchVerifierAddress);
-        const { commitment, typedData } = buildCommitment(
-            {
-                processId: `0x${"00".repeat(32)}` as Hex,
-                buyer: buyerAccount.address,
-                seller: sellerAccount.address,
-                token: tokenAddress,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash: computeCheckoutHash(named),
-                salt: 8n,
-                commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
-            },
-            domain,
-        );
-        await relayClient.submitCommit(commitment, await buyerWallet.signTypedData(typedData), await sellerWallet.signTypedData(typedData));
-        await waitForBatchCount(relayClient, landed + 1, 5 * 60_000);
-        const processId = hashTypedData(typedData) as Hex;
-        await relayClient.submitResolve(
-            processId,
-            commitment.runningTotal,
-            [commitment],
-            await buyerWallet.signTypedData({
-                domain,
-                types: RESOLVE_PROCESS_TYPES,
-                primaryType: "ResolveProcess",
-                message: { processId, runningTotal: commitment.runningTotal },
-            }),
-        );
+        const { commitment, processId, submitResolve } = await commitOneProcess(named, 8n, landed + 1);
+        await submitResolve();
         await waitForBatchCount(relayClient, landed + 2, 5 * 60_000);
 
         // ── The stake is withdrawn: the list of keys itself now says so ────
@@ -431,8 +422,45 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         }
         expect(after.last_dropped_claim_error).toContain("the process design is not live in the list of keys");
         expect(after.pending_usage_claims).toBe(0);
-        expect(await publicClient.readContract({ address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" })).toBe(BigInt(landed + 3));
+        expect(await batchCount()).toBe(landed + 3);
         expect(await counted()).toBe(false);
         expect(await tally()).toEqual([0n, 0n]);
+    }, 20 * 60_000);
+
+    // Last in the file: it moves the chain's clock past the last period.
+    it("a batch that lands after the last period closed is skipped for good, and the SDK reads the counter's own reason", async () => {
+        await fundOneMoreProcess();
+        const landed = await batchCount();
+        const { commitment, processId, submitResolve } = await commitOneProcess(agreement, 9n, landed + 1);
+
+        // The clock goes to ten minutes before the last period ends, and the
+        // chain stops mining, so the relay assembles in the last open period.
+        const last = Number(await publicClient.readContract({ address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "PERIOD_COUNT" })) - 1;
+        const lastEnd = (await publicClient.readContract({
+            address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "periodEnd", args: [last],
+        })) as bigint;
+        await testClient.setNextBlockTimestamp({ timestamp: lastEnd - 600n });
+        await testClient.mine({ blocks: 1 });
+        expect(await publicClient.readContract({ address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "currentPeriod" })).toBe(last);
+        await testClient.setAutomine(false);
+
+        const claim = buildUsageClaim(commitment, agreement, await fetchUsageClaimContext(publicClient, usageCounterAddress));
+        await submitResolve();
+        expect((await relayClient.submitUsageClaim(claim)).pending).toBe(1);
+        await waitForQueuedBatch();
+        await testClient.setNextBlockTimestamp({ timestamp: lastEnd + 1n });
+        await testClient.mine({ blocks: 1 });
+        await testClient.setAutomine(true);
+        await waitForBatchCount(relayClient, landed + 2, 5 * 60_000);
+
+        // The tokens moved and nothing was counted.
+        expect(await publicClient.readContract({ address: usageCounterAddress, abi: USAGE_COUNTER_ABI, functionName: "sellerCounted", args: [processId, sellerAccount.address] })).toBe(false);
+        const skipped = await fetchSkippedBatchUses(publicClient, batchVerifierAddress, { fromBlock: 0n, toBlock: "latest" });
+        expect(skipped).toHaveLength(2);
+        expect(skipped[1].batchId).toBe(BigInt(landed + 2));
+        expect(skipped[1].carried.period).toBe(last);
+        expect(skipped[1].carried.uses.map((u) => u.processId.toLowerCase())).toEqual([processId.toLowerCase()]);
+        // The counter's own revert data: no period will open again.
+        expect(decodeErrorResult({ abi: USAGE_COUNTER_ABI, data: skipped[1].reason }).errorName).toBe("AccrualClosed");
     }, 20 * 60_000);
 });

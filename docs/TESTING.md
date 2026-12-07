@@ -626,7 +626,9 @@ case withdraws a process design's stake from the list of keys before the
 claim of a process that names it: the relay keeps the claim that attributes
 the process, the counter writes the attribution and counts nothing, and the
 same claim sent again is dropped by the relay on the list's own answer, the
-drop and its reason read from `/status`. It moves the
+drop and its reason read from `/status`. Its third case lands a batch after
+the last period closed: the counter refuses with `AccrualClosed`, and
+`fetchSkippedBatchUses` hands that reason on as the counter gave it. It moves the
 chain's clock, so it starts an Anvil of its own on port 18555 and never runs
 on a shared chain. A chain file, like the batch test; `prover-ci` runs it
 beside the other chain files.
