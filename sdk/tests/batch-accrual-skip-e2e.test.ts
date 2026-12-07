@@ -161,7 +161,6 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
         clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
         provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: PROCESS_DESIGN },
     };
-    const checkoutHash = computeCheckoutHash(agreement);
     const bonds = calculateBonds(PAYMENT, PAYMENT);
 
     beforeAll(async () => {
