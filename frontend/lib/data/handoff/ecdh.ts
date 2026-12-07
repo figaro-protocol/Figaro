@@ -6,8 +6,8 @@
  *
  * Stored in sessionStorage so the shared secret can be re-derived across
  * reloads within the same tab (until the handoff completes). Session storage
- * is cleared when the tab closes, limiting exposure of ephemeral private
- * keys.
+ * goes when the tab closes for good; a browser that restores or duplicates a
+ * tab carries it over, so the purge and the age sweep are what remove a key.
  */
 
 import { generateOrderKeypair, type EphemeralKeypair } from "@figaro-protocol/sdk/handoff";
@@ -29,7 +29,9 @@ interface EcdhKeyStore {
 }
 
 function ecdhStoreKey(address: string, orderId: string): string {
-    return `${address.toLowerCase()}:${orderId}`;
+    // Lowercased whole: an order hash arrives from an event in one case and
+    // from an order model in another, and the purge must find what was stored.
+    return `${address}:${orderId}`.toLowerCase();
 }
 
 /**
@@ -64,7 +66,8 @@ export function getOrCreateOrderEcdhKeypair(
  * Purge ephemeral keypairs older than `maxAgeMs` — the abandoned-ceremony
  * sweep. An order that never reaches OrderResolved/ProcessResolved never
  * triggers the resolution-path purge, so without this its keypair lingers for
- * the life of the tab; this bounds that to `maxAgeMs`. Entries without a
+ * the life of the tab; this bounds that to `maxAgeMs` as of each run. The
+ * caller runs it when the app mounts, so a tab left open runs it once. Entries without a
  * `createdAt` (pre-upgrade) are NOT swept — only definitely-stale keys go.
  */
 export function sweepStaleEcdhKeypairs(now: number, maxAgeMs: number): void {
@@ -88,12 +91,18 @@ export function getOrderEcdhKeypair(
     return store[ecdhStoreKey(address, orderId)] ?? null;
 }
 
-/** Remove an ECDH keypair (after handoff is complete). */
+/** Remove every ECDH keypair this wallet holds for an order: the one stored
+ *  under the order hash itself and each one stored under a ceremony id of that
+ *  order (`<orderHash>#<ceremony>`, `./ceremony`). The resolution event names
+ *  the order alone, so the purge covers all of its ceremonies. */
 export function removeOrderEcdhKeypair(
     address: string,
     orderId: string,
 ): void {
     const store = readJsonStorage<EcdhKeyStore>(ECDH_KEYS_STORAGE_KEY, {}, "session");
-    delete store[ecdhStoreKey(address, orderId)];
+    const own = ecdhStoreKey(address, orderId);
+    for (const key of Object.keys(store)) {
+        if (key === own || key.startsWith(`${own}#`)) delete store[key];
+    }
     writeJsonStorage(ECDH_KEYS_STORAGE_KEY, store, "session");
 }
