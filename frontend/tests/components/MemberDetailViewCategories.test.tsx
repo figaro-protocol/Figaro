@@ -38,9 +38,6 @@ vi.mock("@/lib/checkout/cartStore", () => ({
 vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
     useMemberResolutionHistory: () => ({ resolutionHistory: null, isLoading: false }),
 }));
-vi.mock("@/components/members/TokenAddressInput", () => ({
-    useTokenSymbol: () => ({ data: "" }),
-}));
 vi.mock("@/components/modules/MemberBrandingModule", () => ({
     MemberLogo: () => React.createElement("div", { "data-testid": "seller-logo" }),
 }));

@@ -334,7 +334,9 @@ describe("Anchored — a document is anchored only when an anchor function retur
         const unverified: Anchored<typeof fetched> = fetched;
         const bytes = canonicalize(fetched);
         const verified: Anchored<unknown> | null = anchorClauseSpec(bytes, pinSpec(fetched).clauseKey);
-        expect(unverified).toBe(fetched);
+        // The refused assignment above is the assertion on `unverified`: the
+        // type check fails this file if it ever compiles.
+        void unverified;
         expect(verified).toEqual(fetched);
     });
 });
