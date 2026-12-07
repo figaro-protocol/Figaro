@@ -6,11 +6,12 @@
  * sdk/tests/recordProcessUsage.test.ts for the frontend path.
  */
 import { describe, expect, it, vi } from "vitest";
-import { encodePacked, keccak256, type Address, type Hex } from "viem";
+import { concat, decodeFunctionData, encodeFunctionData, encodePacked, keccak256, stringToBytes, type Address, type Hex } from "viem";
 import {
     PROVENANCE_LEAF_KEY,
     agreementHashOf,
     buildProvenanceInclusionProof,
+    computeCheckoutHash,
     provenanceContentRef,
     provenanceLeafBytes,
     type Agreement,
@@ -107,6 +108,44 @@ describe("planUsageRecords", () => {
 
     it("plans nothing from no entries", () => {
         expect(planUsageRecords([])).toEqual({ writes: [], problems: [] });
+    });
+
+    // The join from the plan to the counter: the first order's planned write,
+    // over a commitment whose checkoutHash is the agreement's own merkle root,
+    // passes the check `UsageCounter._requireProvenance` makes. The check is
+    // written out here as the contract writes it: the leaf's bytes rebuilt
+    // from the two hashes, the double-hashed leaf under the provenance key,
+    // and a sorted-pair walk up to the checkoutHash. The write then encodes
+    // as `recordUse`'s arguments and decodes to the same values.
+    it("plans a first-order write the counter's own provenance check accepts, encoded as recordUse takes it", () => {
+        const signed = agreement(SELLER_A);
+        const first: UsagePlanEntry = {
+            ...entry(1n, SELLER_A, signed),
+            commitment: { ...commitment(1n, SELLER_A), checkoutHash: computeCheckoutHash(signed) },
+        };
+        const { writes, problems } = planUsageRecords([first]);
+        expect(problems).toEqual([]);
+        const write = writes[0];
+        expect(write.agreementHash).not.toBe(write.processDesignHash);
+
+        const expected = `{"agreementHash":"${write.agreementHash.toLowerCase()}","processDesignHash":"${write.processDesignHash.toLowerCase()}"}`;
+        const leaf = keccak256(keccak256(concat([PROVENANCE_LEAF_KEY, keccak256(stringToBytes(expected))])));
+        const root = write.proof.reduce<Hex>(
+            (node, sibling) => keccak256(node.toLowerCase() < sibling.toLowerCase() ? concat([node, sibling]) : concat([sibling, node])),
+            leaf,
+        );
+        expect(write.proof.length).toBeGreaterThan(0);
+        expect(root).toBe(write.order.checkoutHash);
+
+        const args = [write.order, write.agreementHash, write.processDesignHash, [...write.proof]] as const;
+        const decoded = decodeFunctionData({
+            abi: USAGE_COUNTER_ABI,
+            data: encodeFunctionData({ abi: USAGE_COUNTER_ABI, functionName: "recordUse", args }),
+        });
+        expect(decoded.functionName).toBe("recordUse");
+        // The decoder returns checksummed addresses; the values are compared, not their case.
+        const plain = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x)).toLowerCase();
+        expect(plain(decoded.args)).toBe(plain(args));
     });
 });
 
