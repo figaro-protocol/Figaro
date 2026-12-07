@@ -473,7 +473,9 @@ pub fn router(state: AppState, config: ApiConfig) -> Router {
                     .expect("an origin parse_browser_submit_origins admitted is a header value")
             })
             .collect::<Vec<axum::http::HeaderValue>>();
-        submissions.layer(
+        // A route layer: the header and the preflight are the mounted
+        // routes' alone, never a path the relay answers not found.
+        submissions.route_layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origins))
                 .allow_methods([Method::POST, Method::OPTIONS])
@@ -483,13 +485,15 @@ pub fn router(state: AppState, config: ApiConfig) -> Router {
     // The read routes answer a page on any origin: GET and its preflight.
     // The read routes change nothing, and serve what the relay already serves to any client
     // on `LISTEN_ADDR`. The cross-origin header is outermost, so an answer
-    // the timeout gives (`408`) reaches the page too.
+    // the timeout gives (`408`) reaches the page too. It is a route layer:
+    // a path the relay does not mount answers not found with no
+    // cross-origin header, and its preflight is not answered.
     let reads = Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
         .layer(TimeoutLayer::new(config.request_timeout))
         .layer(in_flight)
-        .layer(
+        .route_layer(
             CorsLayer::new()
                 .allow_origin(Any)
                 .allow_methods([Method::GET, Method::OPTIONS]),

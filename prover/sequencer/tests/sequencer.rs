@@ -3737,6 +3737,56 @@ async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not
     }
 }
 
+// A path the relay does not mount answers not found to a page on another
+// origin, with no cross-origin header, and its preflight is not answered:
+// the cross-origin layers wrap the mounted routes alone. Held with an
+// origin listed for the submissions too, so neither layer reaches past its
+// routes.
+#[tokio::test]
+async fn an_unmounted_path_carries_no_cross_origin_header_and_its_preflight_fails() {
+    for origins in [&[][..], &[PAGE][..]] {
+        for uri in ["/batches", "/"] {
+            let app = app_allowing(origins);
+            let get = Request::builder()
+                .uri(uri)
+                .header("origin", PAGE)
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(get).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "GET {uri}");
+            assert!(
+                response
+                    .headers()
+                    .get("access-control-allow-origin")
+                    .is_none(),
+                "GET {uri} ({origins:?}) answers no origin"
+            );
+            for method in ["GET", "POST"] {
+                let preflight = Request::builder()
+                    .method("OPTIONS")
+                    .uri(uri)
+                    .header("origin", PAGE)
+                    .header("access-control-request-method", method)
+                    .body(Body::empty())
+                    .unwrap();
+                let response = app.clone().oneshot(preflight).await.unwrap();
+                assert!(
+                    !response.status().is_success(),
+                    "OPTIONS {uri} for {method} ({origins:?}): {}",
+                    response.status()
+                );
+                assert!(
+                    response
+                        .headers()
+                        .get("access-control-allow-origin")
+                        .is_none(),
+                    "OPTIONS {uri} for {method} ({origins:?}) answers no origin"
+                );
+            }
+        }
+    }
+}
+
 // ── A cross-origin page cannot submit ──────────────────────────────────
 //
 // A `text/plain` POST is a CORS simple request: a browser sends it with no
