@@ -119,7 +119,9 @@ cite_resolves() {
 # The cited names of a map: a backticked name immediately followed by a colon.
 # The colon closes the cite and is never part of the name. A commit hash (7 to 40 lowercase
 # hex characters) before a colon is a commit named in prose, never a cited suite.
-vmap_names() { grep -oE '\`[A-Za-z0-9_.]+\`:' "$1" | sed -E 's/\`([^\`]+)\`:/\1/' | grep -vE '^[0-9a-f]{7,40}$' | sort -u; }
+# A backtick is written as a bracket expression: GNU grep and sed read a backslash before
+# one as the start of the text, and the pattern then matches nothing.
+vmap_names() { grep -oE '[`][A-Za-z0-9_.]+[`]:' "$1" | sed -E 's/[`]([^`]+)[`]:/\1/' | grep -vE '^[0-9a-f]{7,40}$' | sort -u; }
 
 self_test() {
     local t rc=0 out
