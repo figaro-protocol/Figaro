@@ -1,0 +1,20 @@
+# Public pieces of the Core, the registries, the designer rewards and the
+# composability contracts that no code of ours reads, each with why it stays.
+# One line each: `Contract.piece <reason>`. The reason cites a
+# docs/DESIGN_DECISIONS.md entry (`DESIGN_DECISIONS.md § <n>`), or reads
+# `removed by the key change` (the next change of the verification key removes
+# the piece and this line), or `awaiting the maintainer's ruling` (found by
+# this guard, not yet ruled; the guard counts these lines on every run).
+# Checked by scripts/lint-contract-surface-read.sh.
+
+FlorinToken.MinterRegistered DESIGN_DECISIONS.md § 29
+MembersRegistry.MemberWithdrawn DESIGN_DECISIONS.md § 29
+UsageCounter.PERIOD_COUNT DESIGN_DECISIONS.md § 29
+RpgfMinter.finalize DESIGN_DECISIONS.md § 29
+
+
+FigaroBatchVerifier.PUBLIC_VALUES_LENGTH awaiting the maintainer's ruling
+FigaroBatchVerifier.genesisRoot awaiting the maintainer's ruling
+FlorinToken.MAX_SUPPLY awaiting the maintainer's ruling
+FlorinToken.totalRegisteredCap awaiting the maintainer's ruling
+WitnessSwapAndCommitCoordinator.swapWitness awaiting the maintainer's ruling

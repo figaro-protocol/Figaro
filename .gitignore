@@ -36,6 +36,17 @@ frontend/.figaro/
 .claude/memory/
 /CLAUDE.md
 scripts/lint-*.sh
+# Nine guards hold a property of the protocol, so a stranger can run them: each
+# carries a self-test (`--self-test`), and guards-ci.yml runs them.
+!scripts/lint-equilibrium-owner.sh
+!scripts/lint-chain-gas.sh
+!scripts/lint-contract-surface-read.sh
+!scripts/lint-formal-targets.sh
+!scripts/lint-token-ops.sh
+!scripts/lint-solidity-import-direction.sh
+!scripts/lint-signer-policy-lockstep.sh
+!scripts/lint-sp1-release-literal.sh
+!scripts/lint-no-debug-sequencer.sh
 scripts/prose-scope.sh
 scripts/frozen-scope.sh
 scripts/audit-*.sh
