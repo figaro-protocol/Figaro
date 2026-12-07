@@ -7,8 +7,10 @@
  * order structs.
  */
 import { describe, expect, it } from "vitest";
-import { calculateBonds, calculateResolution } from "@figaro-protocol/sdk";
+import { Topology, calculateBonds, calculateResolution, parseOrderCommittedLogs, type Hex } from "@figaro-protocol/sdk";
 import { resolvePayoutLines } from "@/hooks/useSemanticProcessWorkspace";
+import { orderFromSdk } from "@/lib/core/store";
+import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 
 const S1 = "0x00000000000000000000000000000000000000a1";
 const S2 = "0x00000000000000000000000000000000000000a2";
@@ -44,5 +46,33 @@ describe("resolvePayoutLines", () => {
 
     it("states nothing for a process whose orders have not loaded", () => {
         expect(resolvePayoutLines([], figure)).toEqual([]);
+    });
+
+    // The join from the chain to the confirm: two encoded OrderCommitted logs,
+    // decoded by the SDK's parser, folded by its topology and projected into
+    // the page's orders, give the lines the buyer reads. The event carries a
+    // payment and a running total and no bond, so a bond derived from the
+    // wrong one of the two shows here, where the two differ.
+    it("states the payouts of orders read from the chain's OrderCommitted logs", () => {
+        const CORE = "0x00000000000000000000000000000000000000c0";
+        const BUYER = "0x00000000000000000000000000000000000000b1";
+        const PROCESS = word(0x51) as Hex;
+        const logs = [
+            orderCommittedLog({ address: CORE, blockNumber: 1n, orderHash: word(0x01), processId: PROCESS, buyer: BUYER, seller: S1, payment: 100n, runningTotal: 100n }),
+            orderCommittedLog({ address: CORE, blockNumber: 2n, orderHash: word(0x02), processId: PROCESS, buyer: BUYER, seller: S2, payment: 60n, runningTotal: 160n }),
+        ];
+        const topology = new Topology();
+        topology.applyEvents({
+            orderCommitted: parseOrderCommittedLogs(logs as unknown as Parameters<typeof parseOrderCommittedLogs>[0]),
+            orderResolved: [],
+            processResolved: [],
+        }, "direct");
+        const orders = [...topology.getProcess(PROCESS)!.orders.values()].map(orderFromSdk);
+        expect(orders.map((o) => o.seller.toLowerCase())).toEqual([S1, S2]);
+        expect(resolvePayoutLines(orders, figure).map((l) => l.toLowerCase())).toEqual([
+            `seller ${S1} receives 300 t: the payment 100 t and its bond 200 t back.`,
+            `seller ${S2} receives 380 t: the payment 60 t and its bond 320 t back.`,
+            `you receive 160 t: the rest of your bonds 320 t after the payments 160 t.`,
+        ]);
     });
 });

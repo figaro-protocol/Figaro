@@ -50,6 +50,7 @@ import CheckoutPage from "@/app/(app)/s/checkout/page";
 import AuditPage from "@/app/(app)/audit/view/page";
 import ViewAssemblyPage from "@/app/(tools)/processes/designer/view/page";
 import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
+import { processAuditHref } from "@/lib/data/explorer";
 
 const PAGES = [
     { name: "orders/view", Page: OrderPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
@@ -93,6 +94,19 @@ describe("query-parameter pages through QueryParamPage", () => {
         mocks.params = new URLSearchParams({ [param]: valid });
         render(<Page />);
         expect(screen.getByTestId("record").textContent).toBe(valid);
+        expect(screen.queryByTestId("query-param-none")).toBeNull();
+    });
+
+    // The join from the explorer's link to the page it opens: the href the
+    // explorer builds for a process is parsed as a browser parses it, and the
+    // audit page must find that process in it. A parameter renamed on either
+    // side alone leaves the page saying its address names none.
+    it("audit/view mounts the process the explorer's own link names", () => {
+        const href = new URL(processAuditHref(PROCESS), "https://site.example");
+        expect(href.pathname).toBe("/audit/view");
+        mocks.params = href.searchParams;
+        render(<AuditPage />);
+        expect(screen.getByTestId("record").textContent).toBe(PROCESS);
         expect(screen.queryByTestId("query-param-none")).toBeNull();
     });
 });

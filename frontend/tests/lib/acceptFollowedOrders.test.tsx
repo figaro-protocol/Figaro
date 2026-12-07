@@ -29,6 +29,7 @@ import {
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
@@ -97,13 +98,22 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
     };
 });
 
-// The chain's OrderCommitted rows, across every order emitter.
-const committed: { orderHash: Hex; processId: Hex; checkoutHash: Hex }[] = [];
+// The chain's OrderCommitted logs, as a node returns them: encoded, at the
+// Core's address. The indexer's own parser decodes them, so the gate reads
+// what the SDK's decoder gives and never a row written beside it.
+const CORE = "0x00000000000000000000000000000000000000c0";
+const committed: FixtureLog[] = [];
+const commitOnChain = (row: { orderHash: Hex; processId: Hex; checkoutHash: Hex }) =>
+    committed.push(orderCommittedLog({ address: CORE, blockNumber: BigInt(committed.length + 1), buyer: BUYER, seller: LEAD, ...row }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/indexer")>();
     return {
         ...actual,
-        getCoreEvents: async () => ({ events: { orderCommitted: committed, orderResolved: [], processResolved: [] }, committedLogs: [] }),
+        getCoreEvents: async () => {
+            const byPath = actual.parseCoreLogsByPath({ committed, resolved: [], processResolved: [] });
+            const events = byPath[0]?.events ?? { orderCommitted: [], orderResolved: [], processResolved: [] };
+            return { events, committedLogs: committed, byPath };
+        },
     };
 });
 
@@ -179,7 +189,7 @@ describe("acceptOrder checks the orders a sub-order follows against its design",
 
     it("accepts a sub-order whose edge names the root entry's committed order", async () => {
         const root = orderAgreement(LEAD, ROOT_HASH, "Root terms", []);
-        committed.push({ orderHash: ROOT_ORDER, processId: PROCESS, checkoutHash: computeCheckoutHash(root) });
+        commitOnChain({ orderHash: ROOT_ORDER, processId: PROCESS, checkoutHash: computeCheckoutHash(root) });
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(childPayload([ROOT_ORDER], [root]))).resolves.toMatch(/^0x/);
         expect(commitSignedOrder).toHaveBeenCalledTimes(1);
@@ -189,7 +199,7 @@ describe("acceptOrder checks the orders a sub-order follows against its design",
         // The followed order instantiates the child entry, not the root entry
         // the design's child follows.
         const sibling = orderAgreement(LEAD, CHILD_HASH, "Child terms", [ROOT_ORDER]);
-        committed.push({ orderHash: STRAY_ORDER, processId: PROCESS, checkoutHash: computeCheckoutHash(sibling) });
+        commitOnChain({ orderHash: STRAY_ORDER, processId: PROCESS, checkoutHash: computeCheckoutHash(sibling) });
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(childPayload([STRAY_ORDER], [sibling])))
             .rejects.toThrow(/do not match its design: follows\.0: .*the design's entry follows agreement-0/);
@@ -201,7 +211,7 @@ describe("acceptOrder checks the orders a sub-order follows against its design",
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(childPayload([ROOT_ORDER], [root])))
             .rejects.toThrow(/records as no committed order/);
-        committed.push({ orderHash: ROOT_ORDER, processId: PROCESS, checkoutHash: `0x${"ee".repeat(32)}` as Hex });
+        commitOnChain({ orderHash: ROOT_ORDER, processId: PROCESS, checkoutHash: `0x${"ee".repeat(32)}` as Hex });
         await expect(result.current.acceptOrder(childPayload([ROOT_ORDER], [root])))
             .rejects.toThrow(/agreement was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
@@ -209,7 +219,7 @@ describe("acceptOrder checks the orders a sub-order follows against its design",
 
     it("refuses an edge naming an order of another process", async () => {
         const root = orderAgreement(LEAD, ROOT_HASH, "Root terms", []);
-        committed.push({ orderHash: ROOT_ORDER, processId: `0x${"77".repeat(32)}` as Hex, checkoutHash: computeCheckoutHash(root) });
+        commitOnChain({ orderHash: ROOT_ORDER, processId: `0x${"77".repeat(32)}` as Hex, checkoutHash: computeCheckoutHash(root) });
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(childPayload([ROOT_ORDER], [root])))
             .rejects.toThrow(/committed in process 0x7777.*joins process/);
