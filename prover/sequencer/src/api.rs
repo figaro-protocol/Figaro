@@ -170,7 +170,13 @@ impl FailureLog {
     /// The operations dropped, each by its id with its own reason, oldest
     /// first: the latest [`DROPPED_OPS_KEPT`].
     pub async fn dropped_ops(&self) -> Vec<(u64, String)> {
-        self.inner.read().await.dropped_ops.iter().cloned().collect()
+        self.inner
+            .read()
+            .await
+            .dropped_ops
+            .iter()
+            .cloned()
+            .collect()
     }
 
     pub async fn snapshot(&self) -> (u64, Option<String>) {
@@ -867,8 +873,13 @@ mod failure_tests {
     async fn failure_log_accumulates_and_keeps_last_reason() {
         let log = FailureLog::default();
         assert_eq!(log.snapshot().await, (0, None));
-        log.record(&[11, 12], "execution reverted: 0x7fcdd1f4".into()).await;
-        log.record(&[], "the verifier's root is not a state this relay holds".into()).await;
+        log.record(&[11, 12], "execution reverted: 0x7fcdd1f4".into())
+            .await;
+        log.record(
+            &[],
+            "the verifier's root is not a state this relay holds".into(),
+        )
+        .await;
         log.record(&[13], "prove failed: divergence".into()).await;
         let (ops, last) = log.snapshot().await;
         assert_eq!(ops, 3);
@@ -889,11 +900,15 @@ mod failure_tests {
     async fn the_failure_log_keeps_the_latest_dropped_operations_by_id() {
         let log = FailureLog::default();
         let ids: Vec<u64> = (0..DROPPED_OPS_KEPT as u64 + 2).collect();
-        log.record(&ids, "dropped at the deferral: a reason".into()).await;
+        log.record(&ids, "dropped at the deferral: a reason".into())
+            .await;
         let kept = log.dropped_ops().await;
         assert_eq!(kept.len(), DROPPED_OPS_KEPT);
         assert_eq!(kept.first().map(|(id, _)| *id), Some(2));
-        assert_eq!(kept.last().map(|(id, _)| *id), Some(DROPPED_OPS_KEPT as u64 + 1));
+        assert_eq!(
+            kept.last().map(|(id, _)| *id),
+            Some(DROPPED_OPS_KEPT as u64 + 1)
+        );
         assert_eq!(log.snapshot().await.0, DROPPED_OPS_KEPT as u64 + 2);
     }
 }

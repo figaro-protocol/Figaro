@@ -818,7 +818,10 @@ pub enum UsagePeriod {
 /// answers: trade goes on, it simply stops being credited, and the batch
 /// resolves with an empty accrual. A read the node never answered is `Err`,
 /// and says nothing of the period.
-pub async fn read_usage_context(rpc_url: &str, usage_counter: Address) -> Result<UsagePeriod, String> {
+pub async fn read_usage_context(
+    rpc_url: &str,
+    usage_counter: Address,
+) -> Result<UsagePeriod, String> {
     if usage_counter == Address::ZERO {
         return Ok(UsagePeriod::NoCounter);
     }
@@ -1862,10 +1865,8 @@ mod tests {
                 .iter()
                 .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
             {
-                Some((d, at)) => {
-                    (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
-                        .abi_encode_params()
-                }
+                Some((d, at)) => (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
+                    .abi_encode_params(),
                 None => (Address::ZERO, 0u64, false).abi_encode_params(),
             }
         } else {
@@ -2219,13 +2220,19 @@ mod tests {
     #[tokio::test]
     async fn the_usage_context_is_the_counter_s_open_period_or_none() {
         let open = chain_double(attributed_chain()).await;
-        assert_eq!(read_usage_context(&open.url, COUNTER).await, Ok(UsagePeriod::Open(3)));
+        assert_eq!(
+            read_usage_context(&open.url, COUNTER).await,
+            Ok(UsagePeriod::Open(3))
+        );
         assert_eq!(open.calls_to("eth_call").len(), 1);
 
         let mut closed_chain = attributed_chain();
         closed_chain.open = None;
         let closed = chain_double(closed_chain).await;
-        assert_eq!(read_usage_context(&closed.url, COUNTER).await, Ok(UsagePeriod::Closed));
+        assert_eq!(
+            read_usage_context(&closed.url, COUNTER).await,
+            Ok(UsagePeriod::Closed)
+        );
         assert_eq!(
             closed.calls_to("eth_call").len(),
             1,
@@ -2234,13 +2241,17 @@ mod tests {
 
         let unasked = chain_double(attributed_chain()).await;
         let calls = unasked.calls.clone();
-        assert_eq!(read_usage_context(&unasked.url, Address::ZERO).await, Ok(UsagePeriod::NoCounter));
+        assert_eq!(
+            read_usage_context(&unasked.url, Address::ZERO).await,
+            Ok(UsagePeriod::NoCounter)
+        );
         assert!(
             calls.lock().unwrap().is_empty(),
             "no counter configured, no request"
         );
 
-        let silent = crate::rpc_double::serve(|_, _| Err((-32000, "header not found".to_string()))).await;
+        let silent =
+            crate::rpc_double::serve(|_, _| Err((-32000, "header not found".to_string()))).await;
         let why = read_usage_context(&silent.url, COUNTER).await.unwrap_err();
         assert!(
             why.starts_with("counter period read failed: ") && why.contains("header not found"),
@@ -3256,12 +3267,27 @@ mod tests {
         let refusing = serve(|_, _| Err((-32000, "header not found".to_string()))).await;
         let url = refusing.url.clone();
         for (why, read) in [
-            (read_chain_timestamp(&url).await.unwrap_err(), "latest block read failed: "),
-            (read_block_gas_limit(&url).await.unwrap_err(), "latest block read failed: "),
-            (read_state_root(&url, VERIFIER).await.unwrap_err(), "stateRoot() call failed: "),
-            (read_program_vkey(&url, VERIFIER).await.unwrap_err(), "programVKey() call failed: "),
+            (
+                read_chain_timestamp(&url).await.unwrap_err(),
+                "latest block read failed: ",
+            ),
+            (
+                read_block_gas_limit(&url).await.unwrap_err(),
+                "latest block read failed: ",
+            ),
+            (
+                read_state_root(&url, VERIFIER).await.unwrap_err(),
+                "stateRoot() call failed: ",
+            ),
+            (
+                read_program_vkey(&url, VERIFIER).await.unwrap_err(),
+                "programVKey() call failed: ",
+            ),
         ] {
-            assert!(why.starts_with(read) && why.contains("header not found"), "{why}");
+            assert!(
+                why.starts_with(read) && why.contains("header not found"),
+                "{why}"
+            );
             assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
         }
 

@@ -3938,8 +3938,11 @@ async fn a_recorded_failure_carries_no_url() {
         "the client's error names its URL: {text}"
     );
     let log = FailureLog::default();
-    log.record(&[1], format!("on-chain submission failed (transient): {text}"))
-        .await;
+    log.record(
+        &[1],
+        format!("on-chain submission failed (transient): {text}"),
+    )
+    .await;
     log.record_claims(
         1,
         format!("prove failed: {text}; see HTTPS://rpc.example/key/ABC"),
