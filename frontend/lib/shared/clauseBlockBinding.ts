@@ -50,6 +50,8 @@ import {
     type EndpointsMark,
     type PricedLinesMark,
     type TimeWindowMark,
+    parseHeldValuesHint,
+    type HeldValuesHint,
 } from "@figaro-protocol/sdk";
 
 /** Drawer article a clause composes into on the designer canvas. A free-form
@@ -178,18 +180,6 @@ interface ClauseBlockCheckout {
     compositionFields: readonly FieldSpec[];
 }
 
-/** One `checkout.heldValues` entry. `reader` names a STANDARD (an open
- *  registry of readers, `frontend/lib/composability/heldValues.ts`), never a
- *  clause. `contracts` gives, for each chain by its decimal id, the
- *  contracts that reader reads, by the reader's own role names; the
- *  addresses are fixed in the spec's registered bytes, so a chain added
- *  later needs a new spec version. `values` names, for each enum value, what
- *  the reader looks for on the chain, in the reader's own terms. */
-export interface HeldValuesHint {
-    reader: string;
-    contracts: Readonly<Record<string, Readonly<Record<string, `0x${string}`>>>>;
-    values: Readonly<Record<string, readonly string[]>>;
-}
 
 /** The `runtime` section — read by the capability rail while the process runs. */
 interface ClauseBlockRuntime {
@@ -311,8 +301,6 @@ function parseCatalogueMeasures(
     return out;
 }
 
-const CHAIN_ID = /^[1-9][0-9]*$/;
-
 /** A `checkout.heldValues` map: absent is `{}`; present, every entry names
  *  its reader, its contracts per decimal chain id (each an address by role
  *  name) and, per enum value, a non-empty list of non-empty strings — the
@@ -329,38 +317,12 @@ function parseHeldValues(
     }
     const out: Record<string, HeldValuesHint> = {};
     for (const [field, entry] of Object.entries(raw)) {
-        const where = `${path}.${field}`;
-        if (!isObject(entry) || typeof entry.reader !== "string" || entry.reader.length === 0) {
-            errors.push({ path: `${where}.reader`, message: "must name its reader standard (a non-empty reader)" });
+        const parsed = parseHeldValuesHint(entry);
+        if (!("hint" in parsed)) {
+            errors.push({ path: `${path}.${field}${parsed.at}`, message: parsed.message });
             return null;
         }
-        const contracts: Record<string, Record<string, `0x${string}`>> = {};
-        if (!isObject(entry.contracts)) {
-            errors.push({ path: `${where}.contracts`, message: "must map decimal chain ids to { role: address }" });
-            return null;
-        }
-        for (const [chainId, roles] of Object.entries(entry.contracts)) {
-            if (!CHAIN_ID.test(chainId) || !isObject(roles)
-                || Object.values(roles).some((a) => typeof a !== "string" || !isAddressHex(a))) {
-                errors.push({ path: `${where}.contracts.${chainId}`, message: "must be a decimal chain id mapping role names to 0x-prefixed 20-byte addresses" });
-                return null;
-            }
-            contracts[chainId] = roles as Record<string, `0x${string}`>;
-        }
-        const values: Record<string, readonly string[]> = {};
-        if (!isObject(entry.values)) {
-            errors.push({ path: `${where}.values`, message: "must map each enum value to a non-empty list of non-empty strings" });
-            return null;
-        }
-        for (const [value, names] of Object.entries(entry.values)) {
-            if (!Array.isArray(names) || names.length === 0
-                || names.some((n) => typeof n !== "string" || n.length === 0)) {
-                errors.push({ path: `${where}.values.${value}`, message: "must be a non-empty list of non-empty strings" });
-                return null;
-            }
-            values[value] = names as string[];
-        }
-        out[field] = { reader: entry.reader, contracts, values };
+        out[field] = parsed.hint;
     }
     return out;
 }

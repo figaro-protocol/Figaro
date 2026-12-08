@@ -1016,6 +1016,26 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <td>The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator.</td>
 </tr>
 <tr>
+<td><code>readHeldValues</code></td>
+<td>root</td>
+<td>The values of an enum field a chain holds, read from the contracts a spec's <code>block.checkout.heldValues</code> hint names for that chain, by the reader its standard registers: <code>&quot;all&quot;</code> when the hint names no contracts for the chain, none when the read fails or no reader is registered. Never throws.</td>
+</tr>
+<tr>
+<td><code>readHeldValuesOutcome</code></td>
+<td>root</td>
+<td>The same read with the failure kept apart: <code>unhinted</code>, <code>unread</code> with its reason, or <code>held</code> with the values. A deploy check reads this one, so a read that fails is never taken for a value absent.</td>
+</tr>
+<tr>
+<td><code>registerHeldValuesReader</code></td>
+<td>root</td>
+<td>Register a reader under the standard name a hint gives it; the one registered by default is <code>kleros-liquid-policy-courts</code>. Keyed by standard, never by clause.</td>
+</tr>
+<tr>
+<td><code>specHeldValues</code></td>
+<td>root</td>
+<td>A raw spec's <code>block.checkout.heldValues</code> entries: the well-formed ones as hints, the rest by field name as malformed.</td>
+</tr>
+<tr>
 <td><code>readPricedLines</code></td>
 <td>root</td>
 <td>The priced lines an agreement commits, read through each clause spec's <code>block.checkout.pricedLines</code> mark; <code>pricedLinesSum</code> sums quantity × unit price, which nothing holds equal to the payment.</td>

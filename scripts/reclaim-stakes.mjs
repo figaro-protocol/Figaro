@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+// reclaim-stakes.mjs — what one wallet staked in the registries of a
+// deployment record, read from the chain, and the withdrawals that return it.
+//
+//   node scripts/reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]
+//
+// Every address of the record whose key ends in "Registry" is read. Which
+// registry it is, and so which getters and which withdrawal it has, is read
+// from its code on the chain, never assumed from today's contracts: a getter,
+// a withdrawal and an event are each recognised by its selector or its topic
+// among the constants the runtime code pushes. The shapes known here:
+//
+//   the list of keys      bindings(bytes32 kind, bytes32 key) → (registeredBy,
+//                         registeredAt, depositWithdrawn, contentURI); the
+//                         entries from Registered(kind, key, registeredBy, …);
+//                         withdrawDeposit(kind, key), one call
+//   a registry of one     bindings(bytes32 key) → (registeredBy, registeredAt,
+//   family                depositWithdrawn, contentURI); the entries from its
+//                         <Family>Registered(key, registeredBy, …) event;
+//                         withdrawDeposit(key), one call
+//   an earlier clause     depositOf(bytes32 key) → (registeredBy, withdrawn);
+//   registry              the entries from ClauseRegistered(key, contentURI,
+//                         registeredBy); withdrawDeposit(key), one call
+//   the members registry  registered(address), pendingDeposit(address),
+//                         releaseAt(address); requestWithdrawal() and then,
+//                         once the chain's clock passes releaseAt, withdraw():
+//                         two calls, the wait between them
+//
+// A registry that matches none of these is reported as not read, with its
+// address; nothing is sent to it.
+//
+// By default the plan is printed and nothing is sent. With --send, each step
+// the contracts allow now is sent, one transaction at a time, each awaited:
+// a stake withdrawal, a members withdrawal request, and a members withdrawal
+// whose wait has passed. A members withdrawal still waiting is printed with
+// the time it opens; run the script again after it.
+//
+// A withdrawal ends what the stake stood for: the list of keys stops
+// surfacing an entry whose stake is withdrawn and counts no use of it, and a
+// member's standing ends at the request. It is meant for a deployment this
+// project no longer reads.
+//
+//   RPC_URL                   the node (default: the record's rpcUrl, else http://127.0.0.1:8545)
+//   RECLAIM_LEDGER_HD_PATH    the signer: a Ledger account, through `cast send --ledger`
+//   RECLAIM_PRIVATE_KEY       or the signer: a key held in the caller's environment
+// The key is read from the environment only, never from a file, and never
+// printed. With neither set, --wallet names the wallet whose plan is printed;
+// --send then refuses.
+
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+    createPublicClient, createWalletClient, decodeEventLog, getAddress, http, isAddress, parseAbiItem, toEventSelector, toFunctionSelector,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { withUrlHosts } from "./url-host.mjs";
+
+/** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
+ *  the PUSHn opcode of its length without leading zero bytes, then its bytes. */
+export function codePushes(code, hex) {
+    let value = hex.toLowerCase().replace(/^0x/, "");
+    while (value.startsWith("00") && value.length > 2) value = value.slice(2);
+    const opcode = (0x5f + value.length / 2).toString(16);
+    return code.toLowerCase().includes(`${opcode}${value}`);
+}
+
+const fn = (sig) => parseAbiItem(`function ${sig}`);
+const ev = (sig) => parseAbiItem(`event ${sig}`);
+
+/** The registry shapes, each by the members of its code that identify it. */
+export const SHAPES = [
+    {
+        name: "the list of keys",
+        kind: "keys",
+        read: fn("bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)"),
+        withdraw: fn("withdrawDeposit(bytes32 kind, bytes32 key)"),
+        event: ev("Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)"),
+    },
+    ...["Process", "Assembly", "Agreement"].map((family) => ({
+        name: `a registry of one family (${family}Registered)`,
+        kind: "family",
+        read: fn("bindings(bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)"),
+        withdraw: fn("withdrawDeposit(bytes32 key)"),
+        event: ev(`${family}Registered(bytes32 indexed key, address indexed registeredBy, string contentURI)`),
+    })),
+    {
+        name: "an earlier clause registry (ClauseRegistered, depositOf)",
+        kind: "clause",
+        read: fn("depositOf(bytes32 key) view returns (address registeredBy, bool withdrawn)"),
+        withdraw: fn("withdrawDeposit(bytes32 key)"),
+        event: ev("ClauseRegistered(bytes32 indexed key, string contentURI, address indexed registeredBy)"),
+    },
+    {
+        name: "the members registry",
+        kind: "members",
+        reads: [
+            fn("registered(address member) view returns (bool)"),
+            fn("pendingDeposit(address member) view returns (uint256)"),
+            fn("releaseAt(address member) view returns (uint256)"),
+        ],
+        request: fn("requestWithdrawal()"),
+        withdraw: fn("withdraw()"),
+    },
+];
+
+/** The shape whose every identifying member the code holds, or null. */
+export function shapeOf(code) {
+    if (!code || code === "0x") return null;
+    for (const shape of SHAPES) {
+        const fns = shape.kind === "members" ? [...shape.reads, shape.request, shape.withdraw] : [shape.read, shape.withdraw];
+        if (!fns.every((f) => codePushes(code, toFunctionSelector(f)))) continue;
+        if (shape.event && !codePushes(code, toEventSelector(shape.event))) continue;
+        return shape;
+    }
+    return null;
+}
+
+const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
+ * The plan for `wallet` over the record's registries.
+ * `getCode(address)`, `getLogs(address, event)` (the decoded-able raw logs of
+ * one event since the deployment block), `readContract({ address, abi,
+ * functionName, args })` and `now` (the chain's latest timestamp, seconds as
+ * a bigint) are the chain.
+ * Returns `[{ registry, address, shape, steps: [{ label, abi, functionName, args, value?, now: bool, why? }], unread? }]`.
+ */
+export async function planReclaim({ record, wallet, getCode, getLogs, readContract, now }) {
+    const out = [];
+    for (const [registry, address] of Object.entries(record)) {
+        if (!/Registry$/.test(registry) || !isAddress(String(address))) continue;
+        const shape = shapeOf(await getCode(address));
+        if (!shape) {
+            out.push({ registry, address, shape: null, steps: [], unread: "its code matches no registry shape this script knows: nothing is read or sent" });
+            continue;
+        }
+        const steps = [];
+        if (shape.kind === "members") {
+            const [registered, pending, releaseAt] = await Promise.all(shape.reads.map((f) =>
+                readContract({ address, abi: [f], functionName: f.name, args: [wallet] })));
+            if (pending > 0n) {
+                const open = releaseAt <= now;
+                steps.push({
+                    label: `withdraw() — ${pending} wei pending`,
+                    abi: [shape.withdraw], functionName: "withdraw", args: [], now: open,
+                    ...(open ? {} : { why: `the wait ends at ${new Date(Number(releaseAt) * 1000).toISOString()} (chain time ${releaseAt})` }),
+                });
+            }
+            if (registered) {
+                steps.push({
+                    label: "requestWithdrawal() — the member's stake, then withdraw() after the wait",
+                    abi: [shape.request], functionName: "requestWithdrawal", args: [],
+                    now: pending === 0n,
+                    ...(pending === 0n ? {} : { why: "a pending withdrawal is claimed first; a request now would restart its wait" }),
+                });
+            }
+            out.push({ registry, address, shape: shape.name, steps });
+            continue;
+        }
+        const logs = await getLogs(address, shape.event);
+        const seen = new Set();
+        for (const log of logs) {
+            const { args } = decodeEventLog({ abi: [shape.event], data: log.data, topics: log.topics });
+            if (!same(args.registeredBy, wallet)) continue;
+            const keyArgs = shape.kind === "keys" ? [args.kind, args.key] : [args.key];
+            const id = keyArgs.join("/");
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const state = await readContract({ address, abi: [shape.read], functionName: shape.read.name, args: keyArgs });
+            const registeredBy = state[0];
+            const withdrawn = shape.kind === "clause" ? state[1] : state[2];
+            if (!same(registeredBy, wallet) || withdrawn) continue;
+            steps.push({
+                label: `withdrawDeposit(${keyArgs.join(", ")})`,
+                abi: [shape.withdraw], functionName: "withdrawDeposit", args: keyArgs, now: true,
+            });
+        }
+        out.push({ registry, address, shape: shape.name, steps });
+    }
+    return out;
+}
+
+/** The plan as lines of text. */
+export function describePlan(plan, wallet) {
+    const lines = [`What ${wallet} staked, by registry:`];
+    for (const r of plan) {
+        lines.push(`\n${r.registry} ${r.address}${r.shape ? ` — ${r.shape}` : ""}`);
+        if (r.unread) { lines.push(`  ✗ not read: ${r.unread}`); continue; }
+        if (r.steps.length === 0) lines.push("  · nothing staked by this wallet is left to withdraw");
+        for (const s of r.steps) lines.push(`  ${s.now ? "→" : "…"} ${s.label}${s.why ? ` (not now: ${s.why})` : ""}`);
+    }
+    return lines.join("\n");
+}
+
+// ── The command ────────────────────────────────────────────────────────────
+
+/** The signer from the caller's environment, or null. Never prints the key. */
+async function signerFromEnv({ chain, rpcUrl }) {
+    if (process.env.RECLAIM_LEDGER_HD_PATH && process.env.RECLAIM_PRIVATE_KEY) {
+        throw new Error("RECLAIM_LEDGER_HD_PATH and RECLAIM_PRIVATE_KEY are two signers — set one");
+    }
+    if (process.env.RECLAIM_LEDGER_HD_PATH) {
+        const { ledgerWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
+        return ledgerWalletClient({ hdPath: process.env.RECLAIM_LEDGER_HD_PATH, rpcUrl, log: (l) => console.error(l) });
+    }
+    if (process.env.RECLAIM_PRIVATE_KEY) {
+        return createWalletClient({ account: privateKeyToAccount(process.env.RECLAIM_PRIVATE_KEY), chain, transport: http(rpcUrl) });
+    }
+    return null;
+}
+
+async function main() {
+    const args = process.argv.slice(2);
+    const send = args.includes("--send");
+    const walletAt = args.indexOf("--wallet");
+    const walletArg = walletAt >= 0 ? args[walletAt + 1] : undefined;
+    const recordPath = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--wallet");
+    if (!recordPath) {
+        console.error("usage: reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]");
+        process.exit(2);
+    }
+    const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const rpcUrl = process.env.RPC_URL ?? record.rpcUrl ?? "http://127.0.0.1:8545";
+    const publicClient = createPublicClient({ transport: http(rpcUrl) });
+    const chainId = await publicClient.getChainId();
+    if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);
+    const chain = { id: chainId, name: `chain ${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
+
+    const signer = await signerFromEnv({ chain, rpcUrl });
+    if (signer && walletArg && !same(signer.account.address, walletArg)) {
+        throw new Error(`--wallet ${walletArg} is not the signer's address ${signer.account.address}`);
+    }
+    const wallet = signer?.account.address ?? walletArg;
+    if (!wallet || !isAddress(wallet)) throw new Error("no wallet: set RECLAIM_LEDGER_HD_PATH or RECLAIM_PRIVATE_KEY, or pass --wallet <address> for the plan alone");
+    if (send && !signer) throw new Error("--send needs a signer: RECLAIM_LEDGER_HD_PATH or RECLAIM_PRIVATE_KEY");
+
+    const { fetchLogsChunked } = await import("../sdk/dist/index.js");
+    const fromBlock = BigInt(record.deploymentBlock ?? 0);
+    const latest = await publicClient.getBlock({ blockTag: "latest" });
+    const plan = await planReclaim({
+        record,
+        wallet: getAddress(wallet),
+        getCode: (address) => publicClient.getCode({ address }),
+        getLogs: (address, event) => fetchLogsChunked(publicClient, { address, fromBlock, toBlock: latest.number, events: [event] }),
+        readContract: (a) => publicClient.readContract(a),
+        now: latest.timestamp,
+    });
+    console.log(describePlan(plan, getAddress(wallet)));
+
+    const due = plan.flatMap((r) => r.steps.filter((s) => s.now).map((s) => ({ ...s, address: r.address, registry: r.registry })));
+    if (!send) {
+        console.log(`\nDry run: ${due.length} transaction(s) the contracts allow now; nothing sent. Pass --send to send them.`);
+        return;
+    }
+    for (const step of due) {
+        console.log(`\nsending ${step.registry}.${step.label}`);
+        const hash = await signer.writeContract({ address: step.address, abi: step.abi, functionName: step.functionName, args: step.args });
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status !== "success") throw new Error(`${hash} reverted; the steps after it were not sent`);
+        console.log(`  ✓ ${hash}`);
+    }
+    console.log(`\n${due.length} sent. Run again for a members withdrawal whose wait has not ended.`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+    main().catch((err) => {
+        // An RPC error quotes the endpoint, whose path or query can carry a key.
+        console.error(`reclaim-stakes: ${withUrlHosts(err instanceof Error ? err.message : String(err))}`);
+        process.exit(1);
+    });
+}
+

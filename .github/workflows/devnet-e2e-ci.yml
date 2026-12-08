@@ -412,6 +412,7 @@ jobs:
               run: |
                   node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs \
                       scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs \
+                      scripts/test-check-deployment-held-values.mjs scripts/test-reclaim-stakes.mjs \
                       scripts/test-propose-gas-constants.mjs \
                       scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs \
                       scripts/test-gamma-point.mjs scripts/test-broadcast-addresses.mjs

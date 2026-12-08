@@ -210,6 +210,26 @@ export {
 } from "./gasCeilings.js";
 export type { ProcessResolveCapacity, ResolveCapReader } from "./gasCeilings.js";
 
+// Held values — which values of an enum field a chain holds, read from the
+// contracts a spec's `block.checkout.heldValues` hint names, by the reader
+// its standard registers (an open registry keyed by standard, never by clause).
+export {
+    parseHeldValuesHint,
+    readHeldValues,
+    readHeldValuesOutcome,
+    registerHeldValuesReader,
+    specHeldValues,
+} from "./heldValues.js";
+export type {
+    HeldValues,
+    HeldValuesContractRead,
+    HeldValuesHint,
+    HeldValuesHintParse,
+    HeldValuesOutcome,
+    HeldValuesReadContext,
+    HeldValuesReader,
+} from "./heldValues.js";
+
 // Agreement + merkle root + inclusion proofs + the canonical-JSON convention
 export {
     canonicalize,
