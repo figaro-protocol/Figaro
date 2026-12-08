@@ -3938,7 +3938,7 @@ async fn a_recorded_failure_carries_no_url() {
         "the client's error names its URL: {text}"
     );
     let log = FailureLog::default();
-    log.record(1, format!("on-chain submission failed (transient): {text}"))
+    log.record(&[1], format!("on-chain submission failed (transient): {text}"))
         .await;
     log.record_claims(
         1,
@@ -3947,7 +3947,8 @@ async fn a_recorded_failure_carries_no_url() {
     .await;
     let (_, last) = log.snapshot().await;
     let (_, claim) = log.claims_snapshot().await;
-    for recorded in [last.unwrap(), claim.unwrap()] {
+    let (_, op) = log.dropped_ops().await.remove(0);
+    for recorded in [last.unwrap(), claim.unwrap(), op] {
         for forbidden in [
             "SECRETKEY",
             "127.0.0.1",

@@ -90,7 +90,8 @@ pub const MAX_WALLET_AUTHORIZATION_BYTES: usize = 2_048;
 pub const fn stream_exec_gas(words: u64) -> u64 {
     words * SETTLE_GAS_PER_STREAM_WORD + words * words / SETTLE_STREAM_QUADRATIC_DIVISOR
 }
-/// The proof's verification by the SP1 gateway, read from live receipts.
+/// The proof's verification by the SP1 verifier the batch verifier is bound
+/// to (never a gateway), read from live receipts.
 pub const SETTLE_PROOF_VERIFY_GAS: u64 = 300_000;
 
 /// The share of the block's gas limit a batch may plan on, in percent: the
@@ -169,7 +170,7 @@ pub fn settle_ceiling(planned: u64, positions: usize, budget: u64) -> u64 {
 }
 
 /// The most gas one transaction may take, by default: EIP-7825's cap of
-/// 2^24, which mainnet enforces. A chain without it (Sepolia carries larger
+/// 2^24, on a chain that enforces EIP-7825. A chain without it (Sepolia carries larger
 /// transactions) is told so by the operator (`SETTLE_GAS_CAP`).
 pub const DEFAULT_SETTLE_GAS_CAP: u64 = 16_777_216;
 

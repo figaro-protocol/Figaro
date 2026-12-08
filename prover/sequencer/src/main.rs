@@ -1,11 +1,13 @@
-/// Figaro Batch Sequencer — devnet single-seller sequencer.
+/// Figaro Batch Sequencer — the relay of the batch path.
 ///
 /// Collects signed protocol operations via HTTP, assembles batches on a
-/// timer, runs the SP1 mock prover, and submits resolution transactions
-/// to FigaroBatchVerifier on Anvil.
+/// timer, proves them with the prover `SP1_PROVER` names, and submits
+/// resolution transactions to FigaroBatchVerifier at `RPC_URL`.
 ///
-/// This is Phase 1 (devnet). For testnet and mainnet, swap MockSP1Verifier
-/// for the real SP1 verifier gateway and set SP1_PROVER=cpu/cuda so the
+/// Against a FigaroBatchVerifier bound to `MockSP1Verifier`, the mock prover
+/// suffices. Against one bound to a real SP1 verifier (the one routed verifier
+/// that names its circuit, `VERIFIER_HASH()`; the batch verifier refuses a
+/// gateway), set SP1_PROVER=cpu/cuda so the
 /// sequencer self-proves with the local SP1 prover, or SP1_PROVER=network to
 /// buy the proof from the Succinct Prover Network (the relay operator pays;
 /// liveness only — the proof still verifies against the vkey).

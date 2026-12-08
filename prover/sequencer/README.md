@@ -108,12 +108,12 @@ decentralized proof marketplace: submit program + inputs, receive a proof —
 covered in `docs/SCALING_STRATEGY.md` § "Proving Infrastructure — Succinct
 (SP1)".
 
-## Running locally against devnet
+## Running locally against the local chain
 
 The sequencer is started explicitly — `devup` does not launch it.
 
 ```sh
-# 1. Devnet up (anvil + deployed contracts) via the usual devup flow.
+# 1. The local chain up (anvil + deployed contracts) via the usual devup flow.
 # 2. Start the sequencer with the deployed addresses:
 cd prover
 RPC_URL=http://127.0.0.1:8545 \
@@ -125,8 +125,8 @@ MEMBERS_REGISTRY_ADDRESS=0x... \
 cargo run -p figaro-sequencer --bin sequencer
 ```
 
-The devnet build uses the SP1 mock prover against `MockSP1Verifier`. For a
-real verifier, set `SP1_PROVER=cpu` (or `cuda`) so the sequencer self-proves
+Against a `FigaroBatchVerifier` bound to `MockSP1Verifier`, the SP1 mock prover
+suffices. For a real verifier, set `SP1_PROVER=cpu` (or `cuda`) so the sequencer self-proves
 locally — or `SP1_PROVER=network` with `NETWORK_PRIVATE_KEY` to have the
 Succinct Prover Network prove it (a relay operator without hardware; paid per
 proof in PROVE by that operator; liveness only — the proof still verifies
@@ -155,13 +155,13 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `USAGE_COUNTER_ADDRESS` | zero | The designer-reward `UsageCounter`; zero = credit no usage |
 | `KEY_REGISTRY_ADDRESS` | zero | `KeyRegistry`, the list of keys, read by the usage-claim pre-filter for a process design's registration and its time under the counter's `processDesignKind`, as the counter reads it |
 | `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter for a seller's stake and its time (`liveSince`); with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
-| `SP1_PROVER` | `mock` | `mock` (devnet), `cpu`, `cuda` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users') — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
+| `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu`, `cuda` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users') — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to |
 | `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
 | `LISTEN_ADDR` | `0.0.0.0:3001` | HTTP listen address |
 | `BATCH_INTERVAL_SECS` | `10` | Batch assembly tick |
 | `MAX_BATCH_OPS` | `100` | Most operations one batch takes, oldest first — the operator's bound on what the prover finishes in one sitting; the rest wait for the next tick. The chain's bound is derived, never set (see The batch's bound) |
-| `SETTLE_GAS_CAP` | `16777216` | The chain's cap on one transaction's gas (EIP-7825's 2^24, which mainnet enforces); a chain without it is told so here (Sepolia carries larger transactions), set below 95 percent of its block limit. It is the bound a batch-path process is admitted under, stable across ticks, and the tick's budget never plans past it; a value below what this relay plans for a `settleBatch` call resolving a one-order process (`gas::MIN_SETTLE_GAS_CAP`), or at or past 95 percent of the block limit read at startup, is a refusal to start |
+| `SETTLE_GAS_CAP` | `16777216` | The chain's cap on one transaction's gas (EIP-7825's 2^24, on a chain that enforces EIP-7825); a chain without it is told so here (Sepolia carries larger transactions), set below 95 percent of its block limit. It is the bound a batch-path process is admitted under, stable across ticks, and the tick's budget never plans past it; a value below what this relay plans for a `settleBatch` call resolving a one-order process (`gas::MIN_SETTLE_GAS_CAP`), or at or past 95 percent of the block limit read at startup, is a refusal to start |
 | `MEMPOOL_MAX_OPS` | `10000` | Pending-op queue cap |
 | `MEMPOOL_MAX_USAGE_CLAIMS` | `10000` | Pending usage-claim queue cap |
 | `DEFER_WINDOW_SECS` | `600` | How long an operation deferred at batch formation waits, from its own first deferral, before it is dead-lettered with what was filtered behind it (see Mempool bounds) |

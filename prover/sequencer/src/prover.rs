@@ -28,7 +28,7 @@ pub struct ProveResult {
 /// Prove a batch.
 ///
 /// The prover backend is selected by the `SP1_PROVER` environment variable:
-/// unset or `mock` runs the mock prover (devnet — emits no proof, accepted by
+/// unset or `mock` runs the mock prover (emits no proof, accepted by
 /// the on-chain `MockSP1Verifier`); `cpu` / `cuda` run the real local SP1
 /// prover; `network` submits the same program + inputs to the Succinct Prover
 /// Network (`NETWORK_PRIVATE_KEY` = the requester key that pays, in PROVE) and
@@ -39,9 +39,10 @@ pub struct ProveResult {
 /// usage claims and the witness of the state entries it touches (never the
 /// whole state); an attestation carries its fingerprints alone, so no
 /// party's content reaches the network's provers. The proof FORM is `SP1_PROOF_MODE`:
-/// `groth16` (default) or `plonk` — it must match the SP1 verifier gateway
-/// `FigaroBatchVerifier` was deployed against (Succinct runs one gateway per
-/// form; a proof of the other form is `RouteNotFound` on-chain).
+/// `groth16` (default) or `plonk` — it must match the form of the SP1 verifier
+/// `FigaroBatchVerifier` is bound to: one routed verifier that names its
+/// circuit (`VERIFIER_HASH()`), never a gateway, so a proof of the other form
+/// is refused on-chain.
 pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
     // First: execute the mirror locally to get positions and events.
     // The SP1 guest program only commits PublicValues; positions and events
@@ -95,7 +96,7 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
 }
 
 /// Whether to generate a real proof, per the `SP1_PROVER` env var. Unset or
-/// `mock` → mock prover (devnet); any other value → a real, wrapped proof.
+/// `mock` → mock prover (for a batch verifier bound to `MockSP1Verifier`); any other value → a real, wrapped proof.
 fn real_prover_selected() -> bool {
     match std::env::var("SP1_PROVER") {
         Ok(v) => !v.is_empty() && !v.eq_ignore_ascii_case("mock"),
@@ -176,7 +177,7 @@ pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
     Ok(vkey)
 }
 
-/// Mock prover (devnet). Executes the guest program to validate it and to
+/// Mock prover, for a batch verifier bound to `MockSP1Verifier`. Executes the guest program to validate it and to
 /// cross-check state roots, but emits no proof — the on-chain
 /// `MockSP1Verifier` accepts the resulting empty proof.
 async fn prove_mock(elf: Elf, stdin: SP1Stdin, pv: &PublicValues) -> Result<Vec<u8>, String> {
@@ -193,8 +194,9 @@ async fn prove_mock(elf: Elf, stdin: SP1Stdin, pv: &PublicValues) -> Result<Vec<
     Ok(Vec::new())
 }
 
-/// Real prover (testnet / mainnet). Generates a WRAPPED proof — Groth16 or
-/// PLONK per `mode`, the two forms an SP1 verifier gateway verifies on-chain —
+/// Real prover, for a batch verifier bound to a real SP1 verifier. Generates a
+/// WRAPPED proof — Groth16 or PLONK per `mode`, the two forms an SP1 verifier
+/// verifies on-chain —
 /// with the prover backend named by `SP1_PROVER` (`cpu`, `cuda`, `network`).
 async fn prove_wrapped(
     elf: Elf,
