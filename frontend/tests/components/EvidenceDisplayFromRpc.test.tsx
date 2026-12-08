@@ -97,7 +97,7 @@ describe("/evidence-display reads the chain id and the logs from the RPC its lin
         expect(screen.queryByText("Figaro Process Timeline")).toBeNull();
         expect(screen.queryByTestId("evidence-event-backing")).toBeNull();
         expect(asked.some((r) => r.method === "eth_chainId")).toBe(true);
-        expect(asked.every((r) => r.url.startsWith(LINK_RPC))).toBe(true);
+        expect(asked.every((r) => new URL(r.url).origin === LINK_RPC)).toBe(true);
     });
 
     it("a link naming the chain the node answers for: the timeline shows the order the link's core logged, and the outside warning", async () => {
