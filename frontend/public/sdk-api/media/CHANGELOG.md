@@ -86,6 +86,12 @@ give the detail of each change.
   deployment record (`checkPolicyCalls`, `policyCallsFromRecord`).
 - In `/clauses`, the grain cap over geohash, H3, S2 and Open Location Code (`grainCapOf`,
   `capGeohashGrain`), the field-set rules (`fieldSetRuleErrors`) and `validateSignedContent`.
+- At the root, the held values of a clause's `block.checkout.heldValues` hint, read from the
+  contracts it names through the reader its standard registers: `readHeldValues`,
+  `readHeldValuesOutcome`, `registerHeldValuesReader`, `specHeldValues` and `parseHeldValuesHint`
+  (the one parser of an entry, which the frontend's spec parser calls), with the types
+  `HeldValuesHint`, `HeldValuesHintParse`, `HeldValues`, `HeldValuesOutcome`, `HeldValuesReader`, `HeldValuesReadContext`
+  and `HeldValuesContractRead`. The reader moved from the frontend, which now imports it.
 
 ### Changed
 
@@ -379,6 +385,16 @@ give the detail of each change.
 
 ### Added
 
+- `scripts/check-deployment.mjs` checks that the chain holds every value a registered clause's
+  `block.checkout.heldValues` hint names for it. It reads every clause the list of keys holds
+  under the clause kind, fetches each spec through `IPFS_GATEWAY_URL`, and reads each hint
+  through the SDK's reader. A spec it cannot fetch, a malformed entry or a failed read fails as
+  not read. A value the chain lacks fails, unless the expectations file states it under
+  `heldValuesAbsent` (`scripts/check-deployment-held-values.mjs`, with its test).
+- `scripts/reclaim-stakes.mjs` lists what one wallet staked in the registries of a deployment
+  record, reads each registry's shape from its code on the chain, and prints the withdrawals
+  that return the stakes. It sends them only with `--send`, signed by a Ledger account or a key
+  from the caller's environment; a members withdrawal is sent once its wait has passed.
 - `/data/explore` — the graph-query surface over the public record: market shape
   per assembly, one attestation overlay per attestable clause family in use,
   value flow per denomination, and any wallet's public trading record; each

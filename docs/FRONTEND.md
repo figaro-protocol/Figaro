@@ -235,9 +235,9 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
   address is `contracts.ts`; Permit2 and the swap router are read from the
   coordinator, and the swap's price from the pools the router's factory names.
   The payout-routing contract is not: the seller names it.
-  - *Held values:* `heldValues.ts` — the open registry of readers that a spec's
-    `block.checkout.heldValues` names (`registerHeldValuesReader`), and
-    `useHeldValues`, which checkout uses to offer only the enum values the named
+  - *Held values:* `heldValues.ts` — `useHeldValues`, over the SDK's open
+    registry of readers that a spec's `block.checkout.heldValues` names
+    (`readHeldValues`, `registerHeldValuesReader`, `sdk/src/heldValues.ts`), which checkout uses to offer only the enum values the named
     contracts on the connected chain hold. A chain the hint gives no address for
     is not filtered; an unknown reader, a failed read or an empty read offers no
     value.

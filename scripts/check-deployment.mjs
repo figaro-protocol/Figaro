@@ -52,7 +52,16 @@
 //   IPFS_GATEWAY_URL  a gateway the member profiles are read through, to
 //                     compare each pinned profile with its file in members/;
 //                     unset, a member's stake and registration are checked and
-//                     its content is not (the output says so)
+//                     its content is not (the output says so). The registered
+//                     clause specs, and the documents their held-values readers
+//                     fetch, are read through it too; unset, the held values
+//                     are not read, which fails
+//
+// "heldValuesAbsent" lists, as "<clauseKey>/<field>/<value>", the values a
+// registered clause's `block.checkout.heldValues` hint names that this chain
+// does not hold: a stated divergence, never a skip
+// (scripts/check-deployment-held-values.mjs). Every other value such a hint
+// names for this chain must be held.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -64,9 +73,11 @@ import { createPublicClient, getAbiItem, http, parseAbi } from "viem";
 // `npm run build` in sdk/ when dist/ is stale.
 import { computeClauseKey } from "../sdk/dist/discovery.js";
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/abis.js";
+import { readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck } from "./check-deployment-fingerprint.mjs";
+import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { withUrlHosts } from "./url-host.mjs";
@@ -463,6 +474,52 @@ async function main() {
             bad,
             note: (n) => console.log(`  · ${n}`),
         });
+    }
+
+    console.log("\nThe values each registered clause's held-values hint names");
+    {
+        // Every clause registered under the clause kind, from the list of keys'
+        // own events: the set is what the chain lists, never the clauses/ folder.
+        const gateway = process.env.IPFS_GATEWAY_URL?.replace(/\/$/, "");
+        if (!gateway) {
+            bad("held values", "not read: IPFS_GATEWAY_URL is unset, so no registered spec can be fetched");
+        } else {
+            const registered = await client.getLogs({
+                address: record.keyRegistry,
+                event: getAbiItem({ abi: ABI_OF.keyRegistry, name: "Registered" }),
+                args: { kind: CLAUSE_KIND },
+                fromBlock: BigInt(record.deploymentBlock ?? 0),
+            });
+            const byKey = new Map();
+            for (const log of registered) if (!byKey.has(log.args.key)) byKey.set(log.args.key, log.args.contentURI);
+            const clauses = [];
+            for (const [key, uri] of byKey) {
+                const [, , withdrawn] = await read("keyRegistry", "bindings", [CLAUSE_KIND, key]);
+                clauses.push({ key, uri, withdrawn });
+            }
+            console.log(`  · ${clauses.length} clause key(s) registered under the clause kind`);
+            const fetchJson = async (uri) => {
+                const url = contentUrl(uri, gateway);
+                if (!url) return null;
+                const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+                return res.ok ? res.json() : null;
+            };
+            await checkHeldValues({
+                clauses,
+                fetchSpec: fetchJson,
+                clauseKeyOf: clauseKey,
+                specHeldValues,
+                readOutcome: (hint) => readHeldValuesOutcome(hint, chainId, {
+                    readContract: (args) => client.readContract(args),
+                    fetchJson: async (uri) => { try { return await fetchJson(uri); } catch { return null; } },
+                }),
+                chainId,
+                absent: e.heldValuesAbsent ?? [],
+                ok,
+                bad,
+                note: (n) => console.log(`  · ${n}`),
+            });
+        }
     }
 
     console.log(`\n${passed} held, ${failures.length} did not.`);

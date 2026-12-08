@@ -798,7 +798,8 @@ registry's seed data; the published definition of the format is
   strings in the reader's own terms). The checkout reads, for the chain in
   use, which values the chain holds, and offers only those
   (`useHeldValues`, `frontend/lib/composability/heldValues.ts`). The readers
-  are an open registry keyed by the standard's name
+  are the SDK's (`readHeldValues`, `readHeldValuesOutcome`,
+  `sdk/src/heldValues.ts`), an open registry keyed by the standard's name
   (`registerHeldValuesReader`), never by a clause, so a stranger's clause
   that names a registered standard with its own contracts and values is
   filtered the same way. On a chain the hint gives no contracts for, every

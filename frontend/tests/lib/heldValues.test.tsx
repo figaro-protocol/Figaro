@@ -15,7 +15,7 @@ import { BaseError, ContractFunctionRevertedError, type Abi } from "viem";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 import type { Hex } from "@figaro-protocol/sdk";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import type { HeldValuesHint } from "@/lib/shared/clauseBlockBinding";
+import type { HeldValuesHint } from "@figaro-protocol/sdk";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 
 const chain = vi.hoisted(() => ({ id: 11155111, readContract: undefined as unknown }));
@@ -24,7 +24,8 @@ vi.mock("wagmi", () => ({
     usePublicClient: () => ({ readContract: chain.readContract }),
 }));
 
-import { offeredValues, readHeldValues, useHeldValues } from "@/lib/composability/heldValues";
+import { readHeldValues } from "@figaro-protocol/sdk";
+import { offeredValues, useHeldValues } from "@/lib/composability/heldValues";
 import { FieldControl } from "@/components/runtime/FieldControl";
 
 interface Court { id: number; parent: number; name: string; policy: string }
@@ -94,7 +95,7 @@ describe("readHeldValues — kleros-liquid-policy-courts", () => {
         expect(held).toEqual([]);
     });
 
-    it("a failed court read, or a reader this frontend does not know, holds no value", async () => {
+    it("a failed court read, or a reader nobody registered, holds no value", async () => {
         const failing = { readContract: async () => { throw new Error("rpc down"); }, fetchJson: async () => null };
         expect(await readHeldValues(hint, 11155111, failing)).toEqual([]);
         expect(await readHeldValues({ ...hint, reader: "no-such-standard" }, 11155111, chainHolding(SEPOLIA.courts))).toEqual([]);
