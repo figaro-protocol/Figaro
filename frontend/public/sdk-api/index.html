@@ -1690,7 +1690,7 @@ relay's answers against its <code>$defs</code> the same way.</p>
 <tr>
 <td><code>GET /status</code></td>
 <td>—</td>
-<td>what the relay proves for — <code>wire_format_version</code>, <code>chain_id</code>, <code>batch_verifier</code>, <code>program_vkey</code> — the page origins it lets submit from a browser (<code>browser_submit_origins</code>, empty by default), then the <code>/health</code> counts plus <code>state_root</code>, <code>dead_lettered_ops</code>, <code>last_settle_error</code>, <code>isolating_ops</code>, <code>dropped_usage_claims</code>, <code>last_dropped_claim_error</code> (usage claims dropped without landing, counted apart from the operations)</td>
+<td>what the relay proves for — <code>wire_format_version</code>, <code>chain_id</code>, <code>batch_verifier</code>, <code>program_vkey</code> — the page origins it lets submit from a browser (<code>browser_submit_origins</code>, empty by default), then the <code>/health</code> counts plus <code>state_root</code>, <code>dead_lettered_ops</code>, <code>last_settle_error</code>, <code>isolating_ops</code>, <code>dropped_usage_claims</code>, <code>last_dropped_claim_error</code> (usage claims dropped without landing, counted apart from the operations), and <code>dropped_ops</code>: each operation dropped without resolving, by the id <code>/submit</code> answered, with its own reason, the latest the relay keeps</td>
 <td><code>status()</code></td>
 </tr>
 </tbody>

@@ -132,7 +132,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                             "the verifier's root {root:?} is not a state this relay holds — no batch is built until it is"
                         );
                         error!("{why}");
-                        failures.record(0, why).await;
+                        failures.record(&[], why).await;
                     }
                     return Ok(());
                 }
@@ -244,7 +244,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         .partition(|(_, why, _)| submitter::is_unverifiable_drop(why));
     for (p, reason, _) in &unfunded {
         warn!(id = p.id, %reason, "Dropped commit at batch formation");
-        failures.record(1, reason.clone()).await;
+        failures.record(&[p.id], reason.clone()).await;
     }
     let unread: Vec<PendingOp> = unread
         .into_iter()
@@ -259,7 +259,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let (mut valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
     for (p, reason) in &unvalidated {
         warn!(id = p.id, %reason, "Dropped wallet-code operation at batch formation");
-        failures.record(1, reason.clone()).await;
+        failures.record(&[p.id], reason.clone()).await;
     }
     // What was filtered into an order behind a dropped commit or
     // attestation is filtered again without it, as after a capacity
@@ -283,7 +283,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         for (p, reason) in &built_on_them {
             let why = format!("built on an operation dropped at batch formation: {reason}");
             error!(id = p.id, %why, "Dead-lettered");
-            failures.record(1, why).await;
+            failures.record(&[p.id], why).await;
         }
         for p in &follow {
             info!(
@@ -404,7 +404,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     );
     for (p, reason) in &outgrown {
         warn!(id = p.id, %reason, "Dropped commit at batch formation");
-        failures.record(1, reason.clone()).await;
+        failures.record(&[p.id], reason.clone()).await;
     }
     if !outgrown.is_empty() {
         let (again, built_on_them) = assembler::filter_applicable_ops(
@@ -417,7 +417,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         for (p, reason) in &built_on_them {
             let why = format!("built on a commit that would grow its process past what one settle can resolve: {reason}");
             error!(id = p.id, %why, "Dead-lettered");
-            failures.record(1, why).await;
+            failures.record(&[p.id], why).await;
         }
         valid = again;
     }
@@ -481,7 +481,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 let n = valid.len();
                 error!(%e, ops = n, "Batch failed to execute while being planned — dead-lettered");
                 failures
-                    .record(n as u64, format!("planning failed: {e}"))
+                    .record(&ids_of(&valid), format!("planning failed: {e}"))
                     .await;
                 valid.clear();
                 break None;
@@ -493,7 +493,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 "fits no settle under this relay's SETTLE_GAS_CAP on its own (this relay's own limit, not one the chain enforces): planned at {planned_gas} gas against the cap's {cap_budget}; a resolve this large means the process outgrew what one settle of this relay carries"
             );
             error!(id = unfit.id, %why, "Dead-lettered");
-            failures.record(1, why).await;
+            failures.record(&[unfit.id], why).await;
             let (again, built_on_it) = assembler::filter_applicable_ops(
                 chain_id,
                 verifying_contract,
@@ -504,7 +504,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             for (p, reason) in &built_on_it {
                 let why = format!("built on an operation that fits no batch: {reason}");
                 error!(id = p.id, %why, "Dead-lettered");
-                failures.record(1, why).await;
+                failures.record(&[p.id], why).await;
             }
             valid = again;
             if valid.is_empty() {
@@ -564,7 +564,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             let n = valid.len();
             error!(%e, ops = n, "Batch failed to execute while its claims were planned — dead-lettered");
             failures
-                .record(n as u64, format!("planning failed: {e}"))
+                .record(&ids_of(&valid), format!("planning failed: {e}"))
                 .await;
             failures
                 .record_claims(claims_planned, format!("planning failed: {e}"))
@@ -592,7 +592,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             // dead-letter the batch instead.
             error!(%e, ops = op_count, "Batch failed to prove after filtering — dead-lettered");
             failures
-                .record(op_count as u64, format!("prove failed: {e}"))
+                .record(&ids_of(&valid), format!("prove failed: {e}"))
                 .await;
             failures
                 .record_claims(
@@ -742,7 +742,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                         warn!(error = %e, ops = verdict.isolate.len(), "Deterministic resolve revert naming nobody — isolating the operations by splitting, NOT re-sending the batch");
                         for (op, why) in mempool.isolate(verdict.isolate).await {
                             error!(id = op.id, %why, "Dead-lettered by the isolation");
-                            failures.record(1, why).await;
+                            failures.record(&[op.id], why).await;
                         }
                     }
                     failures
@@ -752,7 +752,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     let mut signaled: Vec<Address> = Vec::new();
                     for (op, why, who) in &verdict.dead {
                         error!(id = op.id, who = ?who, %why, "Named by the refused batch — dead-lettered, re-submittable");
-                        failures.record(1, why.clone()).await;
+                        failures.record(&[op.id], why.clone()).await;
                         if let Some(who) = who {
                             if !signaled.contains(who) {
                                 signaled.push(*who);
@@ -810,8 +810,13 @@ async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: V
     let dropped = mempool.requeue(ops).await;
     for (op, why) in dropped {
         error!(id = op.id, %why, "Dead-lettered after repeated transient failures");
-        failures.record(1, why).await;
+        failures.record(&[op.id], why).await;
     }
+}
+
+/// The ids `/submit` answered for `ops`, in their order.
+fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
+    ops.iter().map(|p| p.id).collect()
 }
 
 /// Bring the mirror to the held state whose root is `root`, the verifier's.

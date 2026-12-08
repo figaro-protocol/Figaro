@@ -22,7 +22,9 @@ Refused: a body that is not an object; a <code>wire_format_version</code> other 
 integer; a <code>batch_verifier</code> that is not a 20-byte hex address; a
 <code>program_vkey</code> that is not 32 bytes of hex; a <code>browser_submit_origins</code>
 that is not a list of strings; a <code>state_root</code> that is not a
-string; a queue count that is not a non-negative integer.</p>
+string; a queue count that is not a non-negative integer; a <code>dropped_ops</code>
+that is not a list of entries, each a non-negative integer <code>id</code> and a
+string <code>reason</code>.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -31,7 +33,7 @@ string; a queue count that is not a non-negative integer.</p>
 <li><span><span class="tsd-kind-parameter">statusCode</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = 200</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/agent.SequencerStatus.html" class="tsd-signature-type tsd-kind-interface">SequencerStatus</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/sequencer.ts#L298">agent/sequencer.ts:298</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/sequencer.ts#L315">agent/sequencer.ts:315</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

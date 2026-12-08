@@ -39,9 +39,9 @@ pub struct ProveResult {
 /// usage claims and the witness of the state entries it touches (never the
 /// whole state); an attestation carries its fingerprints alone, so no
 /// party's content reaches the network's provers. The proof FORM is `SP1_PROOF_MODE`:
-/// `groth16` (default) or `plonk` — it must match the SP1 verifier gateway
-/// `FigaroBatchVerifier` was deployed against (Succinct runs one gateway per
-/// form; a proof of the other form is `RouteNotFound` on-chain).
+/// `groth16` (default) or `plonk` — it must match the form of the one SP1
+/// verifier `FigaroBatchVerifier` is bound to, which names its circuit
+/// (`VERIFIER_HASH()`); that verifier refuses a proof of the other form.
 pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
     // First: execute the mirror locally to get positions and events.
     // The SP1 guest program only commits PublicValues; positions and events
@@ -193,8 +193,9 @@ async fn prove_mock(elf: Elf, stdin: SP1Stdin, pv: &PublicValues) -> Result<Vec<
     Ok(Vec::new())
 }
 
-/// Real prover (testnet / mainnet). Generates a WRAPPED proof — Groth16 or
-/// PLONK per `mode`, the two forms an SP1 verifier gateway verifies on-chain —
+/// Real prover, for a batch verifier bound to a real SP1 verifier. Generates a
+/// WRAPPED proof — Groth16 or PLONK per `mode`, each the form one SP1 verifier
+/// contract verifies on-chain —
 /// with the prover backend named by `SP1_PROVER` (`cpu`, `cuda`, `network`).
 async fn prove_wrapped(
     elf: Elf,

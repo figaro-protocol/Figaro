@@ -424,6 +424,25 @@ describe("SequencerClient", () => {
         expect(status.browser_submit_origins).toEqual(["http://localhost:3100"]);
     });
 
+    it("status gives each dropped operation by its id with its own reason", async () => {
+        const status = await statusClient({
+            ...IDENTITY,
+            state_root: "0xabc",
+            pending_ops: 0,
+            pending_usage_claims: 0,
+            batches_settled: 0,
+            dead_lettered_ops: 2,
+            last_settle_error: "prove failed: divergence",
+            dropped_ops: [
+                { id: 4, reason: "dropped at batch formation: a shortfall" },
+                { id: 9, reason: "prove failed: divergence" },
+            ],
+        }).status();
+        // A party finds its own operation by the id /submit answered.
+        expect(status.dropped_ops?.find((d) => d.id === 4)?.reason).toBe("dropped at batch formation: a shortfall");
+        expect(status.dropped_ops?.map((d) => d.id)).toEqual([4, 9]);
+    });
+
     it.each([
         ["no wire format version", { ...IDENTITY, wire_format_version: undefined }],
         ["another wire format version", { ...IDENTITY, wire_format_version: RELAY_WIRE_FORMAT_VERSION + 1 }],
@@ -434,6 +453,10 @@ describe("SequencerClient", () => {
         ["a program key that is not 32 bytes", { ...IDENTITY, program_vkey: "0x5a" }],
         ["no list of browser origins", { ...IDENTITY, browser_submit_origins: undefined }],
         ["a browser origin that is not a string", { ...IDENTITY, browser_submit_origins: [7] }],
+        ["a dropped_ops that is not a list", { ...IDENTITY, dropped_ops: { id: 4, reason: "r" } }],
+        ["a dropped operation with no id", { ...IDENTITY, dropped_ops: [{ reason: "r" }] }],
+        ["a dropped operation whose id is negative", { ...IDENTITY, dropped_ops: [{ id: -1, reason: "r" }] }],
+        ["a dropped operation with no reason", { ...IDENTITY, dropped_ops: [{ id: 4 }] }],
     ])("status refuses an answer with %s", async (_name, identity) => {
         const body = { ...identity, state_root: "0xabc", pending_ops: 0, pending_usage_claims: 0, batches_settled: 0 };
         await expect(statusClient(body).status()).rejects.toThrow(SequencerError);

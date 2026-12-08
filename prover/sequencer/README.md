@@ -267,7 +267,7 @@ page learns before any signature whether this relay takes its POST.
   `{ "wire_format_version", "chain_id", "batch_verifier", "program_vkey",
   "browser_submit_origins", "state_root", "pending_ops", "pending_usage_claims", "batches_settled",
   "dead_lettered_ops", "last_settle_error", "isolating_ops",
-  "dropped_usage_claims", "last_dropped_claim_error" }`.
+  "dropped_usage_claims", "last_dropped_claim_error", "dropped_ops" }`.
   `chain_id` is the RPC's answer, `batch_verifier` is
   `BATCH_VERIFIER_ADDRESS` (zero in the prove-only dry run), and
   `program_vkey` is the fingerprint of the guest this binary embeds, derived
@@ -294,11 +294,17 @@ page learns before any signature whether this relay takes its POST.
   seller, a seller of a process already counted), at formation (one that would abort the
   proof, or a second claim of a use the batch carries), with no
   counter or accrual closed, or with a batch that did not land — apart from
-  the operations, and `last_dropped_claim_error` carries the latest reason. Neither says whose
+  the operations, and `last_dropped_claim_error` carries the latest reason. Neither count says whose
   operation died: anyone may submit an operation that fails at formation, so
-  the counter grows without the reader's own having moved. A client follows
-  its own order on chain, in the verifier's `OrderCommitted` and
-  `OrderResolved`, and the relay's root on `/status`.
+  the counter grows without the reader's own having moved. `dropped_ops`
+  says it: each operation dropped without resolving, oldest first, by the id
+  `/submit` answered, with its own reason (its URLs replaced the same way);
+  the relay keeps the latest `DROPPED_OPS_KEPT` (256) of them, while
+  `dead_lettered_ops` counts every one. A party finds its own operation there
+  by its id, within one run of the relay: the ids count from 1 at each start,
+  and the list is in memory. Each kept reason is cut to
+  `DROPPED_REASON_MAX_BYTES` (512). A client follows its own order on chain, in the verifier's
+  `OrderCommitted` and `OrderResolved`, and the relay's root on `/status`.
 
 ## The guest fingerprint
 
