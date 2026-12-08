@@ -19,7 +19,7 @@ import type { Order } from "@/lib/core/store";
 import { publicForm, type Agreement } from "@figaro-protocol/sdk";
 import { getAllMemberRegistered, getActiveMembers } from "@/lib/registries/membersRegistryIndexer";
 import { getAttestationsByOrder } from "@/lib/core/attestationIndexer";
-import { heldWitnessReader, type WitnessHolder } from "@/lib/core/witnessContent";
+import { heldWitnessReader, readHeldAgreement, type WitnessHolder } from "@/lib/core/witnessContent";
 import { WITHHELD_FROM_PUBLIC_FILE } from "@/lib/data/audit/processLogsExtract";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { buildAuditBundle, type AuditBundle } from "@/lib/data/audit/auditBundle";
@@ -65,10 +65,12 @@ export interface BuildAuditBundlePdfOptions {
      */
     forPublicPin?: boolean;
     /**
-     * Whose kept private witness content a file for the party itself reads
+     * Whose kept private content a file for the party itself reads
      * (`WitnessHolder`): the wallet connected, on the chain the page shows.
-     * Absent or null, none is read, and each private attestation is named
-     * missing. A file pinned in public reads none whatever this holds.
+     * Its private witness content and its private committed clauses are
+     * read. Absent or null, none is read, and each private attestation and
+     * each withheld clause is named missing. A file pinned in public reads
+     * none whatever this holds.
      */
     holder?: WitnessHolder | null;
 }
@@ -90,9 +92,14 @@ export async function buildAuditBundleData(
 ): Promise<AuditBundlePdfData> {
     const perOrderBundles: AuditBundle[] = [];
     const missing: MissingPart[] = [];
-    const agreements = options.forPublicPin
-        ? new Map([...loadedAgreements].map(([checkoutHash, agreement]) => [checkoutHash, publicForm(agreement, specSource())]))
-        : loadedAgreements;
+    // A file pinned in public takes each agreement in its public form. A
+    // file for the party itself takes each with the private clauses the
+    // party keeps in this browser put back (`readHeldAgreement`), each
+    // checked against the data hash the agreement carries.
+    const agreements = new Map([...loadedAgreements].map(([checkoutHash, agreement]) => [
+        checkoutHash,
+        options.forPublicPin ? publicForm(agreement, specSource()) : readHeldAgreement(options.holder, agreement),
+    ]));
 
     let memberRegisteredAll: MemberRegistrationRow[] = [];
     if (publicClient) {

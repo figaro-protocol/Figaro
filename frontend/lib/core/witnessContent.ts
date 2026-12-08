@@ -46,6 +46,18 @@
  * inspects the profile's storage reads them, so on a shared device the
  * holder exports and removes them (`docs/DATA_LAYER.md`).
  *
+ * The same store keeps a party's own private committed terms: each clause
+ * the agreement's public pin withholds (`publicForm`), with its values and
+ * its blinding value, kept when the party signs (`keepCommittedPrivateClauses`,
+ * called by the one signing step every party goes through,
+ * `useOrderCommitmentFlow`). One entry per clause, under the same holder
+ * prefix and a place of its own (`committed`, the agreement's checkoutHash,
+ * the clause key and the data hash the public pin carries). It is read back
+ * only for that holder, and only where the entry hashes to that data hash
+ * (`readHeldAgreement`, which the evidence file built for the party reads).
+ * The export, the import and the removal above take these entries with the
+ * witnesses.
+ *
  * Erasure mirrors `profileErasure`/`unpinAgreement` (wallet pins → wallet
  * erases): best-effort unpin of the derived CID, idempotent, never throwing —
  * content addressing means only THIS node's copy is erased, and a resolved-
@@ -53,7 +65,18 @@
  * payload.
  */
 import { bytesToHex, hexToBytes, keccak256, type Hex } from "viem";
-import { PROVENANCE_LEAF_KEY, anchorAttestationContent, decodeProvenanceContent, isAddressHex, type Anchored } from "@figaro-protocol/sdk";
+import {
+    PROVENANCE_LEAF_KEY,
+    anchorAttestationContent,
+    computeCheckoutHash,
+    decodeProvenanceContent,
+    hashClauseData,
+    isAddressHex,
+    publicForm,
+    type Agreement,
+    type AgreementClause,
+    type Anchored,
+} from "@figaro-protocol/sdk";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
@@ -63,7 +86,7 @@ import {
     type CappedFetchOptions,
     type IpfsService,
 } from "@/lib/shared/ipfsService";
-import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationContentFields, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual, isBytes32Hex, isEmptyHex } from "@/lib/shared/evm";
 import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 
@@ -360,6 +383,103 @@ export async function resolveHeldWitnessContent(holder: WitnessHolder | null | u
     return readKeptWitnessContent(holder, place) ?? fetchWitnessContent(place.contentRef, options);
 }
 
+// ── The private half of the committed terms: each party keeps its own ──
+
+/** The first part of a committed clause's place in its storage key, after
+ *  the holder: a witness's place starts with an order hash, never with it. */
+const COMMITTED_PLACE = "committed";
+
+/** Where a kept committed clause sits: the agreement's checkoutHash, the
+ *  clause key, and the data hash the agreement's public pin carries for it. */
+interface CommittedPlace {
+    checkoutHash: Hex | string;
+    clauseKey: Hex | string;
+    dataHash: Hex | string;
+}
+
+function committedKey(holder: WitnessHolder, place: CommittedPlace): string {
+    return holderPrefix(holder) + [COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash].map((p) => String(p).toLowerCase()).join(":");
+}
+
+/** One kept committed clause's stored value, checked: a clause entry under
+ *  the place's clause key that carries its values (never a data hash of its
+ *  own) and hashes to the place's data hash (`hashClauseData`). Null
+ *  otherwise. */
+function checkedClause(stored: unknown, place: CommittedPlace): AgreementClause | null {
+    if (!isBytes32Hex(place.clauseKey) || !isBytes32Hex(place.dataHash) || !stored || typeof stored !== "object") return null;
+    const entry = (stored as { clauseEntry?: unknown }).clauseEntry;
+    if (!entry || typeof entry !== "object") return null;
+    const clauseEntry = entry as AgreementClause;
+    const data: unknown = clauseEntry.data;
+    if (typeof clauseEntry.clause !== "string" || !hexEqual(clauseEntry.clause, place.clauseKey)) return null;
+    if (clauseEntry.dataHash !== undefined || !data || typeof data !== "object" || Array.isArray(data)) return null;
+    try {
+        return hexEqual(hashClauseData(clauseEntry), place.dataHash) ? clauseEntry : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Keep the party's own private committed terms, before it signs: every
+ * clause the agreement's public pin withholds (`publicForm`, which also
+ * withholds a clause whose spec is not loaded), with its values and its
+ * blinding value. The pin carries only each one's data hash, so without
+ * this copy the party could not show its own terms once the tab is gone.
+ * Returns `"public"` when the pin withholds no clause (nothing is kept),
+ * `"kept"` once every such clause is stored under the holder, and
+ * `"refused"` when no wallet is connected, the agreement does not hash, or
+ * the browser refuses a write: the caller then signs nothing.
+ */
+export function keepCommittedPrivateClauses(holder: WitnessHolder | null | undefined, agreement: Agreement): "public" | "kept" | "refused" {
+    const pinned = publicForm(agreement, specSource()).clauses;
+    const withheld = agreement.clauses
+        .map((clauseEntry, i) => ({ clauseEntry, dataHash: pinned[i]?.dataHash }))
+        .filter((c): c is { clauseEntry: AgreementClause; dataHash: Hex } => c.clauseEntry.data !== undefined && c.dataHash !== undefined);
+    if (withheld.length === 0) return "public";
+    const owner = usableHolder(holder);
+    if (!owner) return "refused";
+    let checkoutHash: Hex;
+    try {
+        checkoutHash = computeCheckoutHash(agreement);
+    } catch {
+        return "refused";
+    }
+    for (const { clauseEntry, dataHash } of withheld) {
+        if (!writeJsonStorage(committedKey(owner, { checkoutHash, clauseKey: clauseEntry.clause, dataHash }), { clauseEntry })) return "refused";
+    }
+    return "kept";
+}
+
+/**
+ * `agreement` with each withheld clause the holder keeps put back: its
+ * values and its blinding value, read from the holder's own entry and
+ * checked against the data hash the agreement carries, so the agreement
+ * still hashes to the same checkoutHash. A clause the holder does not keep,
+ * or whose entry does not check, stays withheld. The agreement as given
+ * where no wallet is connected or nothing is put back.
+ */
+export function readHeldAgreement<T extends Agreement>(holder: WitnessHolder | null | undefined, agreement: T): T {
+    const owner = usableHolder(holder);
+    if (!owner || !agreement.clauses.some((c) => c.dataHash !== undefined)) return agreement;
+    let checkoutHash: Hex;
+    try {
+        checkoutHash = computeCheckoutHash(agreement);
+    } catch {
+        return agreement;
+    }
+    let restored = false;
+    const clauses = agreement.clauses.map((clauseEntry) => {
+        if (clauseEntry.dataHash === undefined) return clauseEntry;
+        const place = { checkoutHash, clauseKey: clauseEntry.clause, dataHash: clauseEntry.dataHash };
+        const held = checkedClause(readJsonStorage<unknown>(committedKey(owner, place), null), place);
+        if (!held) return clauseEntry;
+        restored = true;
+        return held;
+    });
+    return restored ? { ...agreement, clauses } : agreement;
+}
+
 // ── The holder's export, import and removal ──
 
 /** The format an export names, so an import reads only its own files. */
@@ -384,24 +504,45 @@ function heldEntries(holder: WitnessHolder): ExportedWitness[] {
     return out;
 }
 
-/** How many private witnesses the holder keeps in this browser. */
+/** One exported committed clause: its place and its clause entry. */
+interface ExportedCommittedClause extends CommittedPlace {
+    clauseEntry: AgreementClause;
+}
+
+/** Every committed clause the holder keeps whose entry checks. */
+function heldCommittedClauses(holder: WitnessHolder): ExportedCommittedClause[] {
+    const prefix = holderPrefix(holder) + COMMITTED_PLACE + ":";
+    const out: ExportedCommittedClause[] = [];
+    for (const key of listStorageKeys(prefix)) {
+        const [checkoutHash, clauseKey, dataHash] = key.slice(prefix.length).split(":");
+        const place = { checkoutHash, clauseKey, dataHash };
+        const clauseEntry = isBytes32Hex(checkoutHash) ? checkedClause(readJsonStorage<unknown>(key, null), place) : null;
+        if (clauseEntry) out.push({ ...place, clauseEntry });
+    }
+    return out;
+}
+
+/** How many private entries the holder keeps in this browser: its private
+ *  witnesses and its private committed clauses. */
 export function countHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
     const owner = usableHolder(holder);
-    return owner ? heldEntries(owner).length : 0;
+    return owner ? heldEntries(owner).length + heldCommittedClauses(owner).length : 0;
 }
 
 /**
- * The holder's own export of every private witness it keeps in this
- * browser, as JSON text: the chain, the wallet, and each entry's place,
- * bytes and `received` mark. Null where no wallet is connected or it keeps
- * none. The file holds the content and its blinding values in plaintext:
- * it is the holder's to keep.
+ * The holder's own export of every private entry it keeps in this browser,
+ * as JSON text: the chain, the wallet, each witness's place, bytes and
+ * `received` mark (`entries`), and each committed clause's place and clause
+ * entry (`committed`). Null where no wallet is connected or it keeps none.
+ * The file holds the content and its blinding values in plaintext: it is
+ * the holder's to keep.
  */
 export function exportKeptWitnessContent(holder: WitnessHolder | null | undefined): string | null {
     const owner = usableHolder(holder);
     const entries = owner ? heldEntries(owner) : [];
-    if (!owner || entries.length === 0) return null;
-    return JSON.stringify({ format: KEPT_WITNESS_EXPORT_FORMAT, chainId: owner.chainId, address: owner.address.toLowerCase(), entries }, null, 2);
+    const committed = owner ? heldCommittedClauses(owner) : [];
+    if (!owner || entries.length + committed.length === 0) return null;
+    return JSON.stringify({ format: KEPT_WITNESS_EXPORT_FORMAT, chainId: owner.chainId, address: owner.address.toLowerCase(), entries, committed }, null, 2);
 }
 
 /**
@@ -425,7 +566,7 @@ export function importKeptWitnessContent(
     } catch {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
-    const file = (parsed && typeof parsed === "object" ? parsed : {}) as { format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown };
+    const file = (parsed && typeof parsed === "object" ? parsed : {}) as { format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown };
     if (file.format !== KEPT_WITNESS_EXPORT_FORMAT || !Array.isArray(file.entries)) {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
@@ -444,11 +585,21 @@ export function importKeptWitnessContent(
         const value = checked.received ? { content: checked.content, received: true } : { content: checked.content };
         if (writeJsonStorage(keptKey(owner, place), value)) kept += 1;
     }
-    return { kept, dropped: file.entries.length - kept, refusal: null };
+    const committed = Array.isArray(file.committed) ? file.committed : [];
+    for (const raw of committed) {
+        const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        if (!isBytes32Hex(e.checkoutHash)) continue;
+        const place = { checkoutHash: e.checkoutHash as Hex, clauseKey: String(e.clauseKey), dataHash: String(e.dataHash) };
+        const clauseEntry = checkedClause({ clauseEntry: e.clauseEntry }, place);
+        if (!clauseEntry) continue;
+        if (checkedClause(readJsonStorage<unknown>(committedKey(owner, place), null), place)) { kept += 1; continue; }
+        if (writeJsonStorage(committedKey(owner, place), { clauseEntry })) kept += 1;
+    }
+    return { kept, dropped: file.entries.length + committed.length - kept, refusal: null };
 }
 
-/** Remove from this browser every private witness the holder keeps. Returns
- *  how many entries it deletes. The content is then gone from this
+/** Remove from this browser every private entry the holder keeps, its
+ *  witnesses and its committed clauses. Returns how many entries it deletes. The content is then gone from this
  *  browser: its export, where the holder made one, is the copy left. */
 export function forgetHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
     const owner = usableHolder(holder);
