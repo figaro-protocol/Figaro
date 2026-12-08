@@ -201,7 +201,15 @@
                 "last_settle_error": { "type": ["string", "null"] },
                 "isolating_ops": { "$ref": "#/$defs/Count" },
                 "dropped_usage_claims": { "$ref": "#/$defs/Count" },
-                "last_dropped_claim_error": { "type": ["string", "null"] }
+                "last_dropped_claim_error": { "type": ["string", "null"] },
+                "dropped_ops": {
+                    "description": "The operations the relay dropped without resolving, oldest first: each by the id POST /submit answered, with its own reason. An id names one operation within one run of the relay. A relay keeps the latest of them, up to a bound of its own; dead_lettered_ops counts every one.",
+                    "type": "array",
+                    "items": {
+                        "type": "object", "required": ["id", "reason"],
+                        "properties": { "id": { "$ref": "#/$defs/Count" }, "reason": { "type": "string" } }
+                    }
+                }
             }
         },
         "HealthResponse": {

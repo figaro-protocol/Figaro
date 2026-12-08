@@ -964,6 +964,40 @@ async fn status_reports_the_verifier_and_the_key_the_relay_was_started_with() {
     );
 }
 
+// ── The reason the relay dropped one operation, by its id ─────────────────────
+
+/// A party reads the reason the relay dropped its own operation: `/status` serves each
+/// dropped operation by the id `/submit` answered, with its own reason.
+#[tokio::test]
+async fn status_serves_each_dropped_operation_by_its_id_with_its_reason() {
+    let state = test_app_state();
+    let failures = state.failures.clone();
+    let app = api::router(state, ApiConfig::default());
+    failures
+        .record(&[4], "dropped at batch formation: a shortfall".into())
+        .await;
+    failures
+        .record(&[9], "prove failed: divergence".into())
+        .await;
+    let (status, json) = answer(
+        &app,
+        Request::builder()
+            .uri("/status")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["dead_lettered_ops"], 2);
+    assert_eq!(
+        json["dropped_ops"],
+        serde_json::json!([
+            { "id": 4, "reason": "dropped at batch formation: a shortfall" },
+            { "id": 9, "reason": "prove failed: divergence" },
+        ])
+    );
+}
+
 // ── The published wire format, from the relay's own answers ──────
 //
 // The SDK publishes the relay's HTTP interface as a JSON Schema
@@ -3938,8 +3972,11 @@ async fn a_recorded_failure_carries_no_url() {
         "the client's error names its URL: {text}"
     );
     let log = FailureLog::default();
-    log.record(1, format!("on-chain submission failed (transient): {text}"))
-        .await;
+    log.record(
+        &[1],
+        format!("on-chain submission failed (transient): {text}"),
+    )
+    .await;
     log.record_claims(
         1,
         format!("prove failed: {text}; see HTTPS://rpc.example/key/ABC"),
@@ -3947,7 +3984,8 @@ async fn a_recorded_failure_carries_no_url() {
     .await;
     let (_, last) = log.snapshot().await;
     let (_, claim) = log.claims_snapshot().await;
-    for recorded in [last.unwrap(), claim.unwrap()] {
+    let (_, op) = log.dropped_ops().await.remove(0);
+    for recorded in [last.unwrap(), claim.unwrap(), op] {
         for forbidden in [
             "SECRETKEY",
             "127.0.0.1",

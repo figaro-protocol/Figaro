@@ -4,6 +4,7 @@
   "browser_submit_origins": [],
   "chain_id": 31337,
   "dead_lettered_ops": 0,
+  "dropped_ops": [],
   "dropped_usage_claims": 0,
   "isolating_ops": 0,
   "last_dropped_claim_error": null,

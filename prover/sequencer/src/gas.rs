@@ -90,7 +90,8 @@ pub const MAX_WALLET_AUTHORIZATION_BYTES: usize = 2_048;
 pub const fn stream_exec_gas(words: u64) -> u64 {
     words * SETTLE_GAS_PER_STREAM_WORD + words * words / SETTLE_STREAM_QUADRATIC_DIVISOR
 }
-/// The proof's verification by the SP1 gateway, read from live receipts.
+/// The proof's verification by the one SP1 verifier the batch verifier is
+/// bound to, read from live receipts.
 pub const SETTLE_PROOF_VERIFY_GAS: u64 = 300_000;
 
 /// The share of the block's gas limit a batch may plan on, in percent: the

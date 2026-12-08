@@ -200,6 +200,7 @@ export type {
     SequencerSignature,
     SequencerAttestationWitness,
     SequencerStatus,
+    SequencerDroppedOp,
     SubmitResult,
     BatchAttestation,
     BatchAttestationRole,

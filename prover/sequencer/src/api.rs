@@ -124,7 +124,13 @@ pub fn parse_browser_submit_origins(value: Option<&str>) -> Result<Vec<String>, 
 /// gap it closes: ops were dead-lettered and every observer kept polling a surface that
 /// could not say so). Counts OPS dead-lettered — dropped without resolving —
 /// whatever the path (deterministic resolve revert, prove failure); the last
-/// error is kept for the reader, every URL in it taken out. Usage claims dropped without
+/// error is kept for the reader, every URL in it taken out. Each operation
+/// dropped is also kept by the id `/submit` answered, with its own reason
+/// (the latest [`DROPPED_OPS_KEPT`]), and `/status` serves that list
+/// (`dropped_ops`), so a party reads the reason the relay dropped its own operation.
+/// An id names one operation within one run of the relay: the ids count from
+/// 1 at each start, and the log is in memory.
+/// Usage claims dropped without
 /// landing are counted apart, with their own last reason: a claim is not an
 /// operation, and one figure for both would tell neither reader the truth.
 #[derive(Clone, Default)]
@@ -132,24 +138,71 @@ pub struct FailureLog {
     inner: std::sync::Arc<tokio::sync::RwLock<FailureLogInner>>,
 }
 
+/// How many dropped operations the failure log keeps by id, the latest; the
+/// count of every drop is kept apart (`dead_lettered_ops`).
+pub const DROPPED_OPS_KEPT: usize = 256;
+
+/// The most bytes of a reason kept beside a dropped operation's id. A reason
+/// can carry a node's whole error text, and `/status` serves every kept
+/// reason in one answer, which a reader bounds in size.
+pub const DROPPED_REASON_MAX_BYTES: usize = 512;
+
+/// `text` cut to at most `max` bytes, on a character boundary.
+fn cut_to_bytes(text: &str, max: usize) -> &str {
+    if text.len() <= max {
+        return text;
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
 #[derive(Default)]
 struct FailureLogInner {
     dead_lettered_ops: u64,
     last_error: Option<String>,
+    dropped_ops: std::collections::VecDeque<(u64, String)>,
     dropped_usage_claims: u64,
     last_claim_error: Option<String>,
 }
 
 impl FailureLog {
-    /// Count `ops` operations dropped without resolving, with the reason,
-    /// every URL in it taken out ([`without_urls`]). The reason is an error's
-    /// Display text: an error recorded with `{:?}` can carry a URL as a
-    /// parsed structure, its scheme and host apart with no `://`, which
-    /// `without_urls` does not find.
-    pub async fn record(&self, ops: u64, error: String) {
+    /// Count the operations `ids` dropped without resolving, each kept by
+    /// its id with the reason, every URL in it taken out ([`without_urls`])
+    /// and cut to [`DROPPED_REASON_MAX_BYTES`].
+    /// A failure that drops no operation passes no id, and keeps its
+    /// reason alone. The reason is an error's Display text: an error
+    /// recorded with `{:?}` can carry a URL as a parsed structure, its
+    /// scheme and host apart with no `://`, which `without_urls` does not
+    /// find.
+    pub async fn record(&self, ids: &[u64], error: String) {
+        let error = without_urls(&error);
         let mut inner = self.inner.write().await;
-        inner.dead_lettered_ops += ops;
-        inner.last_error = Some(without_urls(&error));
+        inner.dead_lettered_ops += ids.len() as u64;
+        for id in ids {
+            if inner.dropped_ops.len() == DROPPED_OPS_KEPT {
+                inner.dropped_ops.pop_front();
+            }
+            inner.dropped_ops.push_back((
+                *id,
+                cut_to_bytes(&error, DROPPED_REASON_MAX_BYTES).to_string(),
+            ));
+        }
+        inner.last_error = Some(error);
+    }
+
+    /// The operations dropped, each by its id with its own reason, oldest
+    /// first: the latest [`DROPPED_OPS_KEPT`].
+    pub async fn dropped_ops(&self) -> Vec<(u64, String)> {
+        self.inner
+            .read()
+            .await
+            .dropped_ops
+            .iter()
+            .cloned()
+            .collect()
     }
 
     pub async fn snapshot(&self) -> (u64, Option<String>) {
@@ -235,7 +288,7 @@ pub async fn record_dropped(
     for (op, reason) in dropped {
         tracing::warn!(id = op.id, %reason, "Dropped at {stage}");
         failures
-            .record(1, format!("dropped at {stage}: {reason}"))
+            .record(&[op.id], format!("dropped at {stage}: {reason}"))
             .await;
     }
     dropped.len() as u64
@@ -422,6 +475,19 @@ pub struct StatusResponse {
     pub dropped_usage_claims: u64,
     /// The most recent claim drop's reason, its URLs taken out; null while clean.
     pub last_dropped_claim_error: Option<String>,
+    /// The operations dropped without resolving, each by the id `/submit`
+    /// answered with its own reason, its URLs taken out; oldest first, the
+    /// latest [`DROPPED_OPS_KEPT`].
+    pub dropped_ops: Vec<DroppedOp>,
+}
+
+/// One operation dropped without resolving, as `/status` serves it.
+#[derive(Serialize)]
+pub struct DroppedOp {
+    /// The id `/submit` answered for the operation.
+    pub id: u64,
+    /// Why the relay dropped it, its URLs taken out.
+    pub reason: String,
 }
 
 #[derive(Serialize)]
@@ -815,6 +881,13 @@ async fn status(State(state): State<AppState>) -> impl IntoResponse {
     let batches = *state.batch_count.read().await;
     let (dead_lettered_ops, last_settle_error) = state.failures.snapshot().await;
     let (dropped_usage_claims, last_dropped_claim_error) = state.failures.claims_snapshot().await;
+    let dropped_ops = state
+        .failures
+        .dropped_ops()
+        .await
+        .into_iter()
+        .map(|(id, reason)| DroppedOp { id, reason })
+        .collect();
 
     Json(StatusResponse {
         wire_format_version: WIRE_FORMAT_VERSION,
@@ -831,6 +904,7 @@ async fn status(State(state): State<AppState>) -> impl IntoResponse {
         isolating_ops,
         dropped_usage_claims,
         last_dropped_claim_error,
+        dropped_ops,
     })
 }
 
@@ -840,15 +914,69 @@ mod failure_tests {
 
     /// The failure surface a polling driver reads: ops accumulate across
     /// dead-letter events and the latest reason replaces the previous one.
+    /// Each operation is kept by its id with its own reason; a failure that
+    /// drops none counts none and names none.
+    #[tokio::test]
+    async fn a_kept_reason_is_cut_to_its_bound_on_a_character_boundary() {
+        let log = FailureLog::default();
+        // 600 two-byte characters: 1,200 bytes, and no boundary at an odd byte.
+        let long = "é".repeat(600);
+        log.record(&[3], format!("x{long}")).await;
+        let kept = log.dropped_ops().await;
+        let (id, reason) = &kept[0];
+        assert_eq!(*id, 3);
+        assert_eq!(reason.len(), DROPPED_REASON_MAX_BYTES - 1);
+        assert!(reason.starts_with("xé"));
+        // The last reason, served apart, is whole.
+        assert_eq!(log.snapshot().await.1.map(|r| r.len()), Some(1201));
+    }
+
     #[tokio::test]
     async fn failure_log_accumulates_and_keeps_last_reason() {
         let log = FailureLog::default();
         assert_eq!(log.snapshot().await, (0, None));
-        log.record(2, "execution reverted: 0x7fcdd1f4".into()).await;
-        log.record(1, "prove failed: divergence".into()).await;
+        log.record(&[11, 12], "execution reverted: 0x7fcdd1f4".into())
+            .await;
+        log.record(
+            &[],
+            "the verifier's root is not a state this relay holds".into(),
+        )
+        .await;
+        log.record(&[13], "prove failed: divergence".into()).await;
         let (ops, last) = log.snapshot().await;
         assert_eq!(ops, 3);
         assert_eq!(last.as_deref(), Some("prove failed: divergence"));
+        assert_eq!(
+            log.dropped_ops().await,
+            vec![
+                (11, "execution reverted: 0x7fcdd1f4".to_string()),
+                (12, "execution reverted: 0x7fcdd1f4".to_string()),
+                (13, "prove failed: divergence".to_string()),
+            ]
+        );
+    }
+
+    /// The log keeps the latest `DROPPED_OPS_KEPT` operations by id, the
+    /// oldest let go first, while the count keeps every one; a reason's URL
+    /// is taken out of the kept entry too.
+    #[tokio::test]
+    async fn the_failure_log_keeps_the_latest_dropped_operations_by_id() {
+        let log = FailureLog::default();
+        let ids: Vec<u64> = (0..DROPPED_OPS_KEPT as u64 + 2).collect();
+        log.record(
+            &ids,
+            "dropped at the deferral: https://rpc.example/key".into(),
+        )
+        .await;
+        let kept = log.dropped_ops().await;
+        assert_eq!(kept.len(), DROPPED_OPS_KEPT);
+        assert_eq!(kept.first().map(|(id, _)| *id), Some(2));
+        assert_eq!(
+            kept.last().map(|(id, _)| *id),
+            Some(DROPPED_OPS_KEPT as u64 + 1)
+        );
+        assert_eq!(kept[0].1, "dropped at the deferral: <url>");
+        assert_eq!(log.snapshot().await.0, DROPPED_OPS_KEPT as u64 + 2);
     }
 }
 

@@ -246,6 +246,14 @@ export interface SubmitResult {
  */
 export const RELAY_WIRE_FORMAT_VERSION = 1;
 
+/** One operation a relay dropped without resolving, as `/status` serves it. */
+export interface SequencerDroppedOp {
+    /** The id `/submit` answered for the operation ({@link SubmitResult}). */
+    id: number;
+    /** Why the relay dropped it. */
+    reason: string;
+}
+
 export interface SequencerStatus {
     /** The version of the relay's HTTP interface ({@link RELAY_WIRE_FORMAT_VERSION}). */
     wire_format_version: number;
@@ -273,6 +281,13 @@ export interface SequencerStatus {
     dead_lettered_ops?: number;
     /** The most recent dead-letter reason, verbatim; null while clean. */
     last_settle_error?: string | null;
+    /** The operations the relay dropped without resolving, oldest first, each
+     *  by the id `/submit` answered with its own reason: a party finds its own
+     *  operation by its id, within one run of the relay: the ids count from 1
+     *  at each start. The relay keeps the latest of them;
+     *  `dead_lettered_ops` counts every one. Absent on a relay that does not
+     *  serve the list. */
+    dropped_ops?: SequencerDroppedOp[];
     /** Cumulative usage claims the relay dropped without landing, counted
      *  apart from the operations. Absent on a relay predating the count. */
     dropped_usage_claims?: number;
@@ -293,7 +308,9 @@ export interface SequencerStatus {
  * integer; a `batch_verifier` that is not a 20-byte hex address; a
  * `program_vkey` that is not 32 bytes of hex; a `browser_submit_origins`
  * that is not a list of strings; a `state_root` that is not a
- * string; a queue count that is not a non-negative integer.
+ * string; a queue count that is not a non-negative integer; a `dropped_ops`
+ * that is not a list of entries, each a non-negative integer `id` and a
+ * string `reason`.
  */
 export function parseSequencerStatus(body: unknown, statusCode = 200): SequencerStatus {
     const refuse = (what: string): never => {
@@ -314,6 +331,15 @@ export function parseSequencerStatus(body: unknown, statusCode = 200): Sequencer
     for (const count of ["pending_ops", "pending_usage_claims", "batches_settled"] as const) {
         const n = s[count];
         if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) refuse(`carries no ${count} count`);
+    }
+    if (s.dropped_ops !== undefined) {
+        const entries = s.dropped_ops;
+        const isEntry = (e: unknown): boolean => {
+            if (e === null || typeof e !== "object" || Array.isArray(e)) return false;
+            const { id, reason } = e as Record<string, unknown>;
+            return typeof id === "number" && Number.isSafeInteger(id) && id >= 0 && typeof reason === "string";
+        };
+        if (!Array.isArray(entries) || !entries.every(isEntry)) refuse("carries a dropped_ops that is not a list of ids with reasons");
     }
     return s as unknown as SequencerStatus;
 }
