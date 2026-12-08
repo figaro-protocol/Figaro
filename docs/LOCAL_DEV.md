@@ -22,6 +22,7 @@ forge test --via-ir
 ./scripts/test-tla.sh         # TLA+ (70 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
 (cd formal/lean && lake build) # Lean 4 equilibrium proof (see TESTING.md § Lean 4). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned
 ./scripts/test-certora.sh     # Certora (paid cloud). Prereq: pip install certora-cli ; export CERTORAKEY=...
+./scripts/test-certora-mutants.sh # Certora, the mutation check of the two batch specs (seven cloud jobs; same prereqs)
                               #   Prelude: the maintainers' pre-commit guard battery gates
                               #   certora/token-ops.inventory against every ERC20 token-moving
                               #   call site in production src/.
