@@ -36,7 +36,7 @@ vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async 
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
     verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
 }));
-vi.mock("@/lib/core/witnessContent", () => ({ resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null }));
+vi.mock("@/lib/core/witnessContent", () => ({ resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
 vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));

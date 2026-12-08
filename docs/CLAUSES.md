@@ -651,7 +651,7 @@ registry's seed data; the published definition of the format is
   that type. **One verb — `fills` — says who fills which content fields**
   (designer / catalog / profile); the buyer owns every field named in no fills
   list, no `catalogueMeasures` entry, no `derives` entry and no `pricedLines`
-  mark, derived as the complement, never stored. **A field's name carries no
+  mark, derived as the complement, never stored. **A private field is named in no fills list**: not in `design.fills`, `checkout.catalogueFills` or `checkout.profileFills`. The process design, the catalog and the member profile are public documents that pin a filled value in plain text, so a private field named there would not stay private. The sign gate refuses such a spec (`namedPrivateFieldIssues`, `sdk/src/projection.ts`), and the reference frontend offers no editor for the field (`publicFillNames`, `frontend/lib/shared/clauseSpecSource.ts`). **A field's name carries no
   meaning to any code**: a role a field plays (the order's priced lines, a
   derived value, a time window, a route's endpoints, a link to an outside
   register, the processes whose data a clause grants, the modality, the

@@ -134,6 +134,10 @@ content the agreement withholds keeps its title, and the place of its values
 stays empty; a clause signed with no field says so in its place, and the two
 are told apart by whether the agreement carries the clause's content or only
 its data hash (`frontend/tests/components/ProcessClauseEvidenceHeld.test.tsx`).
+The connected wallet that kept its own copy of such a clause sees its values,
+read from its own browser and checked against that data hash; any other
+visitor sees the place empty
+(`frontend/tests/components/AuditViewKeptPrivateTerms.test.tsx`).
 
 The sign gate refuses what it cannot read: an agreement naming a design the gate
 could not read is refused, and `/sign` shows that verdict before any signature,

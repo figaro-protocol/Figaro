@@ -10,8 +10,10 @@
  *   • Mode A — Agreement: paste a full Agreement JSON, recompute its
  *     merkle root, optionally compare to an expected `checkoutHash`.
  *
- *   • Mode B — Clause: paste a single `AgreementClause` JSON, recompute
- *     its leaf hash, optionally compare to an expected leaf.
+ *   • Mode B — Clause: paste a single `AgreementClause` JSON, with its
+ *     data or only its dataHash, recompute its leaf hash, optionally
+ *     compare to an expected leaf, and check it against an order's
+ *     checkoutHash by a pasted inclusion proof.
  *
  *   • Mode C — Search: paste any hex hash (e.g. from the audit-bundle
  *     PDF's hash appendix); the component searches a set of orders and their
@@ -32,15 +34,17 @@ import {
     computeProvenanceLeaf,
     computeTopologyLeaf,
     computeClauseLeaf,
+    verifyInclusionProof,
     type Agreement,
     type AgreementClause,
+    type Hex,
 } from "@figaro-protocol/sdk";
 import { useWalletOrders } from "@/hooks/useProcessOrders";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
 import type { Order } from "@/lib/core/store";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import { hexEqual } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex } from "@/lib/shared/evm";
 import { orderHashSourceLocation, processIdSourceLocation } from "@/lib/data/audit/hashAppendix";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -202,33 +206,81 @@ function AgreementMode() {
 
 // ── Mode B — Clause leaf ──────────────────────────────────────────────────
 
+/** The clause mode's reading of the pasted JSON: idle, an error, or the
+ *  recomputed leaf. A clause carries its `data`, or only its `dataHash`, the
+ *  rule the agreement mode keeps (`readAgreementJson`): both give the same
+ *  leaf, so a party that holds only a clause's data hash checks it as one
+ *  that holds the values. `computeClauseLeaf` refuses an entry that carries
+ *  both, or a data hash beside a data-hash format, and its message is shown. */
+function readClauseJson(json: string) {
+    if (!json.trim()) return { kind: "idle" as const };
+    try {
+        const parsed = JSON.parse(json) as AgreementClause;
+        if (!parsed || typeof parsed !== "object" || typeof parsed.clause !== "string") {
+            return { kind: "error" as const, message: "Parsed JSON is not a single AgreementClause (missing a string `clause` field)." };
+        }
+        if ((parsed.data === null || typeof parsed.data !== "object") && typeof parsed.dataHash !== "string") {
+            return { kind: "error" as const, message: `Clause "${parsed.clause}" has neither a data field nor a dataHash.` };
+        }
+        return { kind: "ok" as const, hash: computeClauseLeaf(parsed) };
+    } catch (e) {
+        return { kind: "error" as const, message: extractErrorMessage(e, "JSON parse failed.") };
+    }
+}
+
+/** The pasted inclusion proof: a JSON array of 32-byte hex siblings, or the
+ *  same hashes one per line or separated by commas. Empty is the proof of a
+ *  one-leaf tree, whose root is its leaf. Null when an entry is not 32 bytes
+ *  of hex. */
+function readProof(text: string): Hex[] | null {
+    const trimmed = text.trim();
+    if (!trimmed) return [];
+    let entries: unknown[];
+    try {
+        const parsed: unknown = trimmed.startsWith("[") ? JSON.parse(trimmed) : trimmed.split(/[\s,]+/);
+        if (!Array.isArray(parsed)) return null;
+        entries = parsed;
+    } catch {
+        return null;
+    }
+    return entries.every(isBytes32Hex) ? (entries as Hex[]) : null;
+}
+
+/** Whether the leaf is a leaf of the tree under `checkoutHash`, by the proof
+ *  given: idle until a checkoutHash is entered. */
+function readInclusion(leaf: string | undefined, checkoutHash: string, proofText: string) {
+    if (!leaf || !checkoutHash.trim()) return { kind: "idle" as const };
+    if (!isBytes32Hex(checkoutHash.trim())) {
+        return { kind: "error" as const, message: "The checkoutHash is not 32 bytes of hex." };
+    }
+    const proof = readProof(proofText);
+    if (!proof) {
+        return { kind: "error" as const, message: "The proof is not a list of 32-byte hex hashes." };
+    }
+    return { kind: "ok" as const, included: verifyInclusionProof(checkoutHash.trim() as Hex, leaf as Hex, proof) };
+}
+
 function ClauseMode() {
     const [json, setJson] = useState("");
     const [expected, setExpected] = useState("");
+    const [checkoutHash, setCheckoutHash] = useState("");
+    const [proof, setProof] = useState("");
 
-    const result = useMemo(() => {
-        if (!json.trim()) return { kind: "idle" as const };
-        try {
-            const parsed = JSON.parse(json) as AgreementClause;
-            if (!parsed || typeof parsed !== "object" || typeof parsed.clause !== "string" || typeof parsed.data !== "object") {
-                return {
-                    kind: "error" as const,
-                    message: "Parsed JSON is not a single AgreementClause ({ clause: string, data: object }).",
-                };
-            }
-            return { kind: "ok" as const, hash: computeClauseLeaf(parsed) };
-        } catch (e) {
-            return { kind: "error" as const, message: extractErrorMessage(e, "JSON parse failed.") };
-        }
-    }, [json]);
+    const result = useMemo(() => readClauseJson(json), [json]);
+    const inclusion = useMemo(
+        () => readInclusion(result.kind === "ok" ? result.hash : undefined, checkoutHash, proof),
+        [result, checkoutHash, proof],
+    );
 
     return (
         <div className="space-y-4" data-testid="verify-clause-mode">
             <p className="text-xs text-ink-body">
                 Paste a single `AgreementClause` JSON (one clause from an
-                agreement, e.g. a commerce clauseEntry). The recomputed
+                agreement), with its `data`, or with only its `dataHash` where
+                that is what you hold: both give the same leaf. The recomputed
                 leaf hash is shown below — compare to the clause&apos;s leaf in
-                the audit-bundle hash appendix.
+                the audit-bundle hash appendix, or check it against the
+                order&apos;s `checkoutHash` with the leaf&apos;s inclusion proof.
             </p>
             <label className="block text-xs font-semibold text-ink-body">
                 Clause JSON
@@ -236,7 +288,7 @@ function ClauseMode() {
                     value={json}
                     onChange={(e) => setJson(e.target.value)}
                     rows={8}
-                    placeholder='{"clause":"0x<clause key>","data":{"<field>":"<value>"}}'
+                    placeholder='{"clause":"0x<clause key>","data":{"<field>":"<value>"}} or {"clause":"0x<clause key>","dataHash":"0x…"}'
                     data-testid="verify-clause-input"
                     className="mt-1 font-mono text-xs"
                 />
@@ -254,6 +306,38 @@ function ClauseMode() {
             {result.kind === "error" && <ErrorBox message={result.message} />}
             {result.kind === "ok" && (
                 <HashResult computed={result.hash} expected={expected.trim()} label="Recomputed clause leaf hash" />
+            )}
+            <label className="block text-xs font-semibold text-ink-body">
+                The order&apos;s checkoutHash (optional)
+                <Input
+                    value={checkoutHash}
+                    onChange={(e) => setCheckoutHash(e.target.value)}
+                    placeholder="0x…"
+                    data-testid="verify-clause-checkout-hash"
+                    className="mt-1 font-mono text-xs"
+                />
+            </label>
+            <label className="block text-xs font-semibold text-ink-body">
+                The leaf&apos;s inclusion proof: its sibling hashes, as a JSON array or one per line
+                <Textarea
+                    value={proof}
+                    onChange={(e) => setProof(e.target.value)}
+                    rows={4}
+                    placeholder='["0x…","0x…"]'
+                    data-testid="verify-clause-proof"
+                    className="mt-1 font-mono text-xs"
+                />
+            </label>
+            {inclusion.kind === "error" && <ErrorBox message={inclusion.message} />}
+            {inclusion.kind === "ok" && (
+                <div
+                    className={`rounded border border-default bg-subtle p-4 text-xs font-semibold ${inclusion.included ? "text-success-fg" : "text-error-fg"}`}
+                    data-testid="verify-clause-inclusion"
+                >
+                    {inclusion.included
+                        ? "✓ This leaf is in the agreement under this checkoutHash, by the proof given"
+                        : "✗ This leaf and proof do not rebuild this checkoutHash"}
+                </div>
             )}
         </div>
     );

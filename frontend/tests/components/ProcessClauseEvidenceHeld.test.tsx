@@ -25,6 +25,7 @@ vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async 
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/lib/core/witnessContent", () => ({
     resolveHeldWitnessContent: async () => null,
+    readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement,
     // This device holds the content of one attestation only.
     heldWitnessReader: () => (place: { contentRef: string }) =>
         place.contentRef === HELD_REF ? { content: "0x00", values: { reading: "7" } } : null,

@@ -89,7 +89,7 @@ describe("/audit/view — the signature read of an order fails", () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const checkoutHash = `0x${"c0".repeat(32)}`;
         m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present({})]]);
+        m.agreementReads = new Map([[checkoutHash, present({ clauses: [] })]]);
         m.attestations = async () => [];
         m.verdicts = async () => { throw new Error("fetch failed: RPC unreachable"); };
         render(<ProcessClauseEvidence processId={ORDER} />);
@@ -110,7 +110,7 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
         // a failure.
         const checkoutHash = `0x${"c0".repeat(32)}`;
         m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present({})]]);
+        m.agreementReads = new Map([[checkoutHash, present({ clauses: [] })]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
         render(<ProcessClauseEvidence processId={ORDER} />);
@@ -163,7 +163,7 @@ describe("/audit/view — the agreement read of an order", () => {
             { orderHash: ORDER, checkoutHash, processId: ORDER },
             { orderHash: OTHER, checkoutHash: otherHash, processId: ORDER },
         ]);
-        m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present({})]]);
+        m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present({ clauses: [] })]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
         render(<ProcessClauseEvidence processId={ORDER} />);
