@@ -728,11 +728,16 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial-statements document per seller',
         ).toHaveCount(2, { timeout: 30000 });
-        // … plus the assembly consolidation, carrying a balance sheet + income statement.
+        // … plus the consolidation of the process. It carries a balance sheet and no income
+        // statement: the Core earns nothing, so what it holds is the parties' claims. Each
+        // seller's own statement carries the income statement.
         const consolidated = page.getByTestId('document-financial-statements-process');
         await expect(consolidated, 'the consolidated statement renders').toBeVisible({ timeout: 30000 });
         await expect(consolidated.getByText(/^Balance sheet ·/).first()).toBeVisible();
-        await expect(consolidated.getByText(/^Income statement ·/).first()).toBeVisible();
+        await expect(consolidated.getByText(/^Income statement ·/)).toHaveCount(0);
+        await expect(
+            page.locator('[data-testid="document-financial-statements-seller"]').first().getByText(/^Income statement ·/).first(),
+        ).toBeVisible();
 
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
