@@ -4,11 +4,13 @@
  * ProcessFinancialsView — the financial statements for one process.
  *
  * Reads the process's orders from `useProcessOrders`, projects them via
- * `projectAllFinancialStatements` — one statement document PER SELLER
- * (individual register) plus one CONSOLIDATED across the assembly — and draws
- * each through the ONE generic `DocumentView`. Balance sheet, income statement,
- * and cash flow are documents like any other (same `RenderedDocument` shape the
- * invoice and bill of lading use), derived purely from commit + resolve. There
+ * `projectAllFinancialStatements` — one statement document per seller, holding
+ * that seller's own position, plus one consolidated statement that is the
+ * process's own ledger (the balance held against the buyer's and the sellers'
+ * claims, with no equity and no income) — and draws each through the one generic
+ * `DocumentView`. The statements are documents like any other (the same
+ * `RenderedDocument` shape the invoice and bill of lading use), derived from
+ * commit and resolve alone. There
  * is no bespoke financials layout and no per-order "line item" breakdown — the
  * per-seller line detail is the invoice document, carried in the audit bundle.
  *
@@ -74,8 +76,8 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     )}
                 </dl>
                 <p className="text-[11px] text-ink-muted max-w-2xl mt-3">
-                    One statement per seller (individual register) plus the process design
-                    consolidation. Cash-basis projection of on-chain commit + resolve
+                    One statement per seller, holding that seller&apos;s own position, plus
+                    one consolidated statement for the process. Cash-basis projection of on-chain commit + resolve
                     events. Each line traces to one or more on-chain events. Not an
                     audited statement under any accounting standard — interpretation
                     under GAAP/IFRS requires accountant judgment. Amounts displayed in

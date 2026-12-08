@@ -238,7 +238,7 @@ const PAGES: PageRow[] = [
         present: {
             set: () => { m.ordersRead = present([ORDER]); },
             // The process's statements: the seller's bond, twice the running total, held for the open order.
-            shows: [/Financial statements/, /Seller bonds \(Σ2G\)14/, new RegExp(ORDER.seller)],
+            shows: [/Financial statements/, /Sellers' claims \(Σ2G\)14/, new RegExp(ORDER.seller)],
         },
     },
     {

@@ -14,11 +14,12 @@
  *     its leaf hash, optionally compare to an expected leaf.
  *
  *   • Mode C — Search: paste any hex hash (e.g. from the audit-bundle
- *     PDF's hash appendix); the component searches the locally-loaded
- *     orders + agreements and reports which event field / clause / leaf
- *     matches it. Used both standalone (auditor with a hash but no
- *     process) and inside `/audit/view?process=<processId>` (search scoped to the
- *     wallet's visible orders, including the current process).
+ *     PDF's hash appendix); the component searches a set of orders and their
+ *     agreements and reports which event field / clause / leaf matches it.
+ *     On `/audit/view?process=<processId>` the page hands it the orders of
+ *     the process it read from the chain (`processOrders`), and the search
+ *     needs no wallet. On `/audit`, with no process, it searches the orders
+ *     the connected wallet is a party to.
  *
  * No server round-trip; all computation is client-side via the same
  * `computeCheckoutHash` / `computeClauseLeaf` SDK functions the protocol
@@ -36,8 +37,11 @@ import {
 } from "@figaro-protocol/sdk";
 import { useWalletOrders } from "@/hooks/useProcessOrders";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
+import type { Order } from "@/lib/core/store";
+import type { NetworkRead } from "@/lib/shared/networkRead";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual } from "@/lib/shared/evm";
+import { orderHashSourceLocation, processIdSourceLocation } from "@/lib/data/audit/hashAppendix";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Tabs } from "@/components/ui/Tabs";
@@ -50,7 +54,9 @@ const MODE_TABS = [
     { value: "search", label: "C. Search", testId: "verify-mode-search" },
 ] as const;
 
-export function HashVerifier() {
+/** `processOrders`: the read of one process's orders the page already made;
+ *  given, the search covers that process, and no wallet is read. */
+export function HashVerifier({ processOrders }: { processOrders?: NetworkRead<Order[]> } = {}) {
     const [mode, setMode] = useState<Mode>("agreement");
 
     return (
@@ -77,7 +83,9 @@ export function HashVerifier() {
             >
                 {mode === "agreement" && <AgreementMode />}
                 {mode === "clause" && <ClauseMode />}
-                {mode === "search" && <SearchMode />}
+                {mode === "search" && (processOrders
+                    ? <SearchMode ordersRead={processOrders} scope="process" />
+                    : <WalletSearchMode />)}
             </Tabs>
         </div>
     );
@@ -132,15 +140,15 @@ function readAgreementJson(json: string) {
         if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.clauses)) {
             return { kind: "error" as const, message: "Parsed JSON is not an Agreement (missing clauses array)." };
         }
-        // Every clause is cleartext ({ clause, data }) — the IPFS body
-        // carries them all. Selective disclosure is a merkle inclusion proof,
-        // not a redacted agreement form.
+        // A clause carries its `data`, or, in the public form that withholds
+        // every private clause, its `dataHash`. Both give the same leaf, so
+        // the root rebuilds from the public form as from the signed one.
         for (const s of parsed.clauses as AgreementClause[]) {
             if (!s || typeof s !== "object" || typeof s.clause !== "string") {
                 return { kind: "error" as const, message: "Each clause must have a string `clause` field." };
             }
-            if (typeof s.data !== "object") {
-                return { kind: "error" as const, message: `Clause "${s.clause}" missing data field.` };
+            if ((s.data === null || typeof s.data !== "object") && typeof s.dataHash !== "string") {
+                return { kind: "error" as const, message: `Clause "${s.clause}" has neither a data field nor a dataHash.` };
             }
         }
         const hash = computeCheckoutHash(parsed);
@@ -259,11 +267,15 @@ interface HashHit {
     location: string;
 }
 
-function SearchMode() {
+/** The search over every order the connected wallet is a party to. */
+function WalletSearchMode() {
+    return <SearchMode ordersRead={useWalletOrders()} scope="wallet" />;
+}
+
+/** The search over `ordersRead`. A read that failed or is in flight searches
+ *  nothing and says no "no match" (see below). */
+function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; scope: "process" | "wallet" }) {
     const [hash, setHash] = useState("");
-    // Every order the connected wallet is a party to. A failed read searches
-    // nothing and says no "no match" (see below).
-    const ordersRead = useWalletOrders();
     const orders = useMemo(() => (ordersRead.status === "present" ? ordersRead.value : []), [ordersRead]);
     const agreements = useAgreementsOfOrders(orders);
 
@@ -277,14 +289,14 @@ function SearchMode() {
                 found.push({
                     kind: "orderHash",
                     label: `Order hash for buyer ${order.buyer} ↔ seller ${order.seller}`,
-                    location: `OrderCommitted.orderHash on FigaroCore or its batch verifier (state ${order.state})`,
+                    location: `${orderHashSourceLocation(order.path)} (state ${order.state})`,
                 });
             }
             if (hexEqual(order.processId, target)) {
                 found.push({
                     kind: "processId",
                     label: `Process id (root buyer: ${order.buyer})`,
-                    location: `OrderCommitted.processId / FigaroCore.processes[${order.processId}]`,
+                    location: processIdSourceLocation(order.path),
                 });
             }
             if (hexEqual(order.checkoutHash, target)) {
@@ -335,10 +347,11 @@ function SearchMode() {
     return (
         <div className="space-y-4" data-testid="verify-search-mode">
             <p className="text-xs text-ink-body">
-                Paste any hex hash from an audit bundle. The search walks orders
-                + agreements available to the connected wallet and reports what
-                each match anchors to. Use this to chase a hash from the bundle
-                PDF&apos;s hash appendix to its on-chain source.
+                Paste any hex hash from an audit bundle. The search walks the
+                orders {scope === "process" ? "of this process" : "the connected wallet is a party to"} and
+                their agreements, and reports what each match anchors to. Use this
+                to chase a hash from the bundle PDF&apos;s hash appendix to its
+                on-chain source.
             </p>
             <label className="block text-xs font-semibold text-ink-body">
                 Hash to look up
@@ -353,8 +366,9 @@ function SearchMode() {
             {hash.trim() && ordersRead.status === "present" && hits.length === 0 && (
                 <div className="rounded border border-default bg-subtle p-4 text-xs text-ink-body" data-testid="verify-search-no-hits">
                     No match in locally-loaded orders + agreements. Try modes A or B
-                    with the hash&apos;s source content, or open the relevant process
-                    audit first with the process-ID field above.
+                    with the hash&apos;s source content{scope === "wallet"
+                        ? ", or open the relevant process audit first with the process-ID field above"
+                        : ""}.
                 </div>
             )}
             {hits.length > 0 && (

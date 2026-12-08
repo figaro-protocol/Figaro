@@ -74,14 +74,15 @@ function shownLine(statement: HTMLElement, kind: string, orderHash: string): str
 }
 
 describe("/audit/view — the financial statements show the SDK's bonds and payouts", () => {
-    it("open orders: each bond, summed, and what resolution will refund, as the SDK computes them", () => {
+    it("open orders: each bond, summed, as the SDK computes them, and the balance held equal to the claims", () => {
         m.orders = orders(OrderState.Active);
         const { getByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
         const consolidated = getByTestId("document-financial-statements-process");
-        expect(shownEntry(consolidated, "Seller bonds (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
-        expect(shownEntry(consolidated, "Buyer bonds (Σ2P)")).toBe((ROOT.buyerBond + SUB.buyerBond).toString());
-        expect(shownEntry(consolidated, "Refund owed to buyer (ΣP)")).toBe((ROOT_RESOLUTION.buyerPayout + SUB_RESOLUTION.buyerPayout).toString());
-        expect(shownEntry(consolidated, "Refund owed to seller (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
+        expect(shownEntry(consolidated, "Sellers' claims (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
+        expect(shownEntry(consolidated, "Buyer's claim (Σ2P)")).toBe((ROOT.buyerBond + SUB.buyerBond).toString());
+        expect(shownEntry(consolidated, "Balance held (Σ2P + Σ2G)"))
+            .toBe((ROOT.buyerBond + SUB.buyerBond + ROOT.sellerBond + SUB.sellerBond).toString());
+        expect(shownEntry(consolidated, "Payment payable to sellers")).toBe("0");
         const subOrder = m.orders[1] as Order;
         expect(shownLine(consolidated, "commit-seller-deposit", subOrder.orderHash)).toBe(SUB.sellerBond.toString());
         expect(shownLine(consolidated, "commit-buyer-deposit", subOrder.orderHash)).toBe(SUB.buyerBond.toString());
@@ -111,10 +112,12 @@ describe("the evidence file — its financial statements carry the SDK's bonds a
     const consolidated = (d: RenderedDocument) => d.genre === "financial-statements-process";
 
     it("open orders: the sub-order's seller statement and the consolidated one", async () => {
-        expect(shownEntry(await statement(OrderState.Active, consolidated), "Seller bonds (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
+        expect(shownEntry(await statement(OrderState.Active, consolidated), "Sellers' claims (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
         const subSeller = await statement(OrderState.Active, (d) => d.genre === "financial-statements-seller" && d.header.some((h) => h.value === SUB_SELLER));
-        expect(shownEntry(subSeller, "Seller bonds (Σ2G)")).toBe(SUB.sellerBond.toString());
-        expect(shownEntry(subSeller, "Buyer bonds (Σ2P)")).toBe(SUB.buyerBond.toString());
+        expect(shownEntry(subSeller, "Own bonds held by the Core (Σ2G)")).toBe(SUB.sellerBond.toString());
+        // The buyer's bond is the buyer's: no seller's statement shows it.
+        expect(within(subSeller).queryByText("Buyer's claim (Σ2P)")).toBeNull();
+        expect(within(subSeller).queryByText("commit-buyer-deposit")).toBeNull();
     });
 
     it("resolved orders: the payout and the refund of each order", async () => {

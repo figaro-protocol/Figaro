@@ -12,7 +12,7 @@
  * which the coordinator never receives.
  */
 import { describe, expect, it } from "vitest";
-import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, discloseClauseField, verifyClauseFieldInAgreement, type Agreement } from "@figaro-protocol/sdk";
+import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, discloseClauseField, verifyClauseFieldInAgreement, withholdClauseContent, type Agreement } from "@figaro-protocol/sdk";
 import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -90,7 +90,7 @@ describe("buildHashAppendix — every leaf under the root", () => {
 
 describe("buildHashAppendix — an attestation's contentRef", () => {
     it("says the coordinator holds only the hash and the parties hold the content, never that calldata carries it", () => {
-        const order = orderFor(base);
+        const order: Order = { ...orderFor(base), path: "direct" };
         const attestation: AttestationRecord = {
             orderHash: order.orderHash, processId: order.processId, attester: SELLER,
             clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
@@ -103,5 +103,59 @@ describe("buildHashAppendix — an attestation's contentRef", () => {
             + "and a copy is verified by recomputing keccak256(content) against it (anchorAttestationContent).",
         );
         expect(anchor?.sourceLocation).not.toMatch(/calldata/i);
+    });
+});
+
+describe("buildHashAppendix — each path's own contract as the source", () => {
+    const attestationOn = (order: Order): AttestationRecord => ({
+        orderHash: order.orderHash, processId: order.processId, attester: SELLER,
+        clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
+        transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
+    });
+    const sourceOf = (order: Order, kind: string) =>
+        buildHashAppendix(order, base, [attestationOn(order)]).anchors.find((a) => a.kind === kind)!.sourceLocation;
+
+    it("a batched order: the verifier emits its events and keeps no per-process mapping", () => {
+        const order: Order = { ...orderFor(base), path: "batch" };
+        const appendix = buildHashAppendix(order, base, [attestationOn(order)]);
+        const text = appendix.anchors.map((a) => a.sourceLocation).join("\n");
+        expect(text).not.toContain("FigaroCore.processes");
+        expect(text).not.toContain("FigaroCore.orderStatus");
+        expect(sourceOf(order, "process-id")).toContain("OrderCommitted.processId, emitted by FigaroBatchVerifier");
+        expect(sourceOf(order, "process-id")).toContain("stateRoot");
+        expect(sourceOf(order, "order-hash")).toContain("emitted by FigaroBatchVerifier");
+        expect(sourceOf(order, "agreement-root")).toContain("emitted by FigaroBatchVerifier");
+        const attestation = sourceOf(order, "attestation-content-ref");
+        expect(attestation).toContain("emitted by FigaroBatchVerifier");
+        expect(attestation).not.toMatch(/AttestationCoordinator|The coordinator/);
+    });
+
+    it("a direct order: FigaroCore emits its order events and stores the process and the order's status; the coordinator emits its attestation", () => {
+        const order: Order = { ...orderFor(base), path: "direct" };
+        expect(sourceOf(order, "process-id")).toContain("FigaroCore.processes[processId]");
+        expect(sourceOf(order, "process-id")).toContain("OrderCommitted.processId, emitted by FigaroCore");
+        expect(sourceOf(order, "order-hash")).toContain("FigaroCore.orderStatus[orderHash]");
+        expect(sourceOf(order, "agreement-root")).toContain("emitted by FigaroCore");
+        expect(sourceOf(order, "attestation-content-ref")).toContain("emitted by AttestationCoordinator");
+        expect(sourceOf(order, "process-id")).not.toContain("FigaroBatchVerifier");
+    });
+
+    it("an order whose path was not read names both contracts and picks neither", () => {
+        const order = orderFor(base);
+        const source = sourceOf(order, "process-id");
+        expect(source).toContain("FigaroCore");
+        expect(source).toContain("FigaroBatchVerifier");
+    });
+});
+
+describe("buildHashAppendix — a clause withheld from the public form", () => {
+    it("lists the withheld clause's leaf from its dataHash, and names dataHash, not data, as what the reader recomputes from", () => {
+        const withheld: Agreement = { ...base, clauses: [base.clauses[0], withholdClauseContent(base.clauses[1])] };
+        const leaves = leavesOf(withheld);
+        expect(leaves.map((a) => a.hash.toLowerCase()).sort()).toEqual(agreementLeaves(base).map((l) => l.toLowerCase()).sort());
+        const anchor = leaves.find((a) => a.label.includes("0b0b"))!;
+        expect(anchor.sourceLocation).toContain(`dataHash: "${withheld.clauses[1].dataHash}"`);
+        expect(anchor.sourceLocation).not.toContain(", data})");
+        expect(leaves.find((a) => a.label.includes("0a0a"))!.sourceLocation).toContain(", data})");
     });
 });

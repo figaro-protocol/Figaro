@@ -305,33 +305,92 @@ const withBonds = (o: Partial<Order> & Pick<Order, "orderHash" | "seller">): Ord
     return { ...base, buyerBond, sellerBond };
 };
 
-describe("projectFinancialStatements — the 3 statements AS a document (no duplicate invoice)", () => {
-    it("emits balance sheet + income statement clauses and a cash-flow table; identity holds", () => {
-        const doc = projectFinancialStatements(
-            [withBonds({ orderHash: "0xA", seller: "0xS", payment: 100n, runningTotal: 100n })],
-            "process", "0xPROC",
+/** The Core's arithmetic at commit: the buyer bonds twice the payment, the
+ *  seller twice the running total (`FigaroCore.commit`). */
+const coreBonds = (payment: bigint, runningTotal: bigint) => ({ buyer: 2n * payment, seller: 2n * runningTotal });
+
+/** The two orders of one process: the root order's running total is its
+ *  payment; the second order's running total is the sum of both payments. */
+const twoOrders = (state: OrderState): Order[] => [
+    withBonds({ orderHash: "0xA", seller: "0xS1", payment: 100n, runningTotal: 100n, state }),
+    withBonds({ orderHash: "0xB", seller: "0xS2", payment: 40n, runningTotal: 140n, state }),
+];
+const ROOT = coreBonds(100n, 100n);
+const SECOND = coreBonds(40n, 140n);
+
+/** The part of a statement whose label starts with `prefix`. */
+const part = (doc: ReturnType<typeof projectFinancialStatements>, prefix: string) =>
+    doc.leafParts!.find((s) => s.label.startsWith(prefix));
+const entry = (entries: { key: string; value: string }[], key: string) => {
+    const e = entries.find((x) => x.key === key);
+    expect(e, key).toBeDefined();
+    return BigInt(e!.value);
+};
+const NO_RESULT_ROW = /equity|earnings|income|sales|cost|profit/i;
+
+describe("projectFinancialStatements — the consolidated statement is the process's ledger", () => {
+    it("open process: the balance held equals the buyer's and the sellers' claims, with no equity and no income row", () => {
+        const doc = projectFinancialStatements(twoOrders(OrderState.Active), "process", "0xPROC");
+        expect(doc.leafParts!.map((s) => s.label)).toEqual(["Balance sheet · 0xtoken"]);
+        for (const s of doc.leafParts!) for (const e of s.entries) expect(e.key).not.toMatch(NO_RESULT_ROW);
+        const bs = part(doc, "Balance sheet")!.entries;
+        expect(entry(bs, "Balance held (Σ2P + Σ2G)")).toBe(ROOT.buyer + ROOT.seller + SECOND.buyer + SECOND.seller);
+        expect(entry(bs, "Buyer's claim (Σ2P)")).toBe(ROOT.buyer + SECOND.buyer);
+        expect(entry(bs, "Sellers' claims (Σ2G)")).toBe(ROOT.seller + SECOND.seller);
+        expect(entry(bs, "Payment payable to sellers")).toBe(0n);
+        expect(entry(bs, "Balance held (Σ2P + Σ2G)")).toBe(
+            entry(bs, "Buyer's claim (Σ2P)") + entry(bs, "Sellers' claims (Σ2G)") + entry(bs, "Payment payable to sellers"),
         );
-        const c = "0xtoken";
-        const bs = doc.leafParts!.find((s) => s.label === `Balance sheet · ${c}`)!;
-        const val = (k: string) => BigInt(bs.entries.find((e) => e.key.startsWith(k))!.value);
-        // assets (bonds) = liabilities (refunds) + retained earnings
-        expect(val("Buyer bonds") + val("Seller bonds"))
-            .toBe(val("Refund owed to buyer") + val("Refund owed to seller") + val("Retained earnings"));
-        // cash flow: 2 commit events for one active order
-        expect(doc.lines!.rows).toHaveLength(2);
+        // Two commit legs per open order, no resolve leg.
+        expect(doc.lines!.rows).toHaveLength(4);
         expect(doc.lines!.columns).toEqual(["kind", "order", "party", "amount"]);
-        // NO invoice/line-item concept in the financial statements
         expect((doc as unknown as { lineItems?: unknown }).lineItems).toBeUndefined();
     });
 
+    it("resolved process: every balance stands at zero", () => {
+        const doc = projectFinancialStatements(twoOrders(OrderState.Resolved), "process", "0xPROC");
+        const bs = part(doc, "Balance sheet")!.entries;
+        expect(bs.length).toBeGreaterThan(0);
+        for (const e of bs) expect(e.value, e.key).toBe("0");
+        for (const s of doc.leafParts!) for (const e of s.entries) expect(e.key).not.toMatch(NO_RESULT_ROW);
+        // What resolution paid: 2G + P to each seller, 2P − P to the buyer.
+        const paid = doc.lines!.rows.filter((r) => r[0] === "resolve-seller-payout").map((r) => BigInt(r[3]));
+        expect(paid).toEqual([ROOT.seller + 100n, SECOND.seller + 40n]);
+        const refunded = doc.lines!.rows.filter((r) => r[0] === "resolve-buyer-refund").map((r) => BigInt(r[3]));
+        expect(refunded).toEqual([ROOT.buyer - 100n, SECOND.buyer - 40n]);
+    });
+
     it("projectAllFinancialStatements: one per seller + one consolidated", () => {
-        const orders = [
-            withBonds({ orderHash: "0xA", seller: "0xS1", payment: 100n, runningTotal: 100n }),
-            withBonds({ orderHash: "0xB", seller: "0xS2", payment: 40n, runningTotal: 140n }),
-        ];
-        const docs = projectAllFinancialStatements(orders, "0xPROC");
+        const docs = projectAllFinancialStatements(twoOrders(OrderState.Active), "0xPROC");
         expect(docs.filter((d) => d.genre === "financial-statements-seller")).toHaveLength(2);
         expect(docs.filter((d) => d.genre === "financial-statements-process")).toHaveLength(1);
+    });
+});
+
+describe("projectFinancialStatements — a seller's statement holds only that seller's position", () => {
+    const sellerOf = (state: OrderState) =>
+        projectAllFinancialStatements(twoOrders(state), "0xPROC")
+            .find((d) => d.genre === "financial-statements-seller" && d.header.some((h) => h.value === "0xS2"))!;
+
+    it("open order: its own bond held by the Core, no buyer's bond, no payment yet", () => {
+        const doc = sellerOf(OrderState.Active);
+        const keys = doc.leafParts!.flatMap((s) => s.entries.map((e) => e.key));
+        expect(keys.some((k) => /buyer/i.test(k))).toBe(false);
+        expect(entry(part(doc, "Balance sheet")!.entries, "Own bonds held by the Core (Σ2G)")).toBe(SECOND.seller);
+        expect(entry(part(doc, "Income statement")!.entries, "Payments received (ΣP resolved)")).toBe(0n);
+        // Only the seller's own leg moves in its cash flow.
+        expect(doc.lines!.rows.map((r) => [r[0], r[2]])).toEqual([["commit-seller-deposit", "0xS2"]]);
+        expect(BigInt(doc.lines!.rows[0][3])).toBe(SECOND.seller);
+    });
+
+    it("resolved order: the bond refunded, the payment received", () => {
+        const doc = sellerOf(OrderState.Resolved);
+        expect(entry(part(doc, "Balance sheet")!.entries, "Own bonds held by the Core (Σ2G)")).toBe(0n);
+        expect(entry(part(doc, "Income statement")!.entries, "Payments received (ΣP resolved)")).toBe(40n);
+        expect(doc.lines!.rows.map((r) => [r[0], r[2], BigInt(r[3])])).toEqual([
+            ["commit-seller-deposit", "0xS2", SECOND.seller],
+            ["resolve-seller-payout", "0xS2", SECOND.seller + 40n],
+        ]);
     });
 });
 
@@ -363,15 +422,15 @@ describe("financial statements legend — derived from the projection's own labe
         }
     });
 
-    it("the consolidated statement explains every label in the map", () => {
-        const consolidated = docs.find((d) => d.genre === "financial-statements-process")!;
-        expect(consolidated.legend!.map((l) => l.key)).toEqual(Object.keys(FINANCIAL_STATEMENT_LEGEND));
-        expect(consolidated.legend!.every((l) => l.description.length > 0)).toBe(true);
+    it("the statements together explain every label in the map, and nothing else", () => {
+        const explained = new Set(docs.flatMap((d) => d.legend!.map((l) => l.key)));
+        expect([...explained].sort()).toEqual(Object.keys(FINANCIAL_STATEMENT_LEGEND).sort());
+        expect(docs.every((d) => d.legend!.every((l) => l.description.length > 0))).toBe(true);
     });
 
-    it("Σ2P and Σ2G are the bonds: the buyer's twice the payment, the sellers' twice the cumulative value", () => {
-        expect(FINANCIAL_STATEMENT_LEGEND["Buyer bonds (Σ2P)"]).toMatch(/buyer's bonds.*twice each payment/);
-        expect(FINANCIAL_STATEMENT_LEGEND["Seller bonds (Σ2G)"]).toMatch(/sellers' bonds.*twice each order's cumulative value/);
+    it("Σ2P and Σ2G are the bonds: the buyer's twice the payment, the sellers' twice the running total", () => {
+        expect(FINANCIAL_STATEMENT_LEGEND["Buyer's claim (Σ2P)"]).toMatch(/buyer's bonds.*twice each payment/);
+        expect(FINANCIAL_STATEMENT_LEGEND["Sellers' claims (Σ2G)"]).toMatch(/sellers' bonds.*twice each order's running total/);
     });
 
     it("no orders: no rows, no legend", () => {

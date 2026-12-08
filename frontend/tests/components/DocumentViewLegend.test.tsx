@@ -1,6 +1,6 @@
 /**
  * DocumentView's legend — the financial statements' labels (Σ2P, Σ2G, the
- * refunds, the cash-flow kinds) explained on screen, from the legend the
+ * claims, the cash-flow kinds) explained on screen, from the legend the
  * projection carries. The renderer knows no genre: a document without a
  * legend draws none.
  */
@@ -29,8 +29,8 @@ describe("DocumentView legend", () => {
             expect(within(legend).getByText(key).tagName).toBe("DT");
             expect(within(legend).getByText(description).tagName).toBe("DD");
         }
-        expect(within(legend).getByText("Buyer bonds (Σ2P)")).toBeTruthy();
-        expect(within(legend).getByText(FINANCIAL_STATEMENT_LEGEND["Seller bonds (Σ2G)"])).toBeTruthy();
+        expect(within(legend).getByText("Buyer's claim (Σ2P)")).toBeTruthy();
+        expect(within(legend).getByText(FINANCIAL_STATEMENT_LEGEND["Sellers' claims (Σ2G)"])).toBeTruthy();
         // An open order emits no resolve-side cash flow, so the legend omits it.
         expect(within(legend).queryByText("resolve-seller-payout")).toBeNull();
     });

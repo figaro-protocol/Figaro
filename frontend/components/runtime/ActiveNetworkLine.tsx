@@ -6,11 +6,9 @@
  *
  * Every write (`simulateWriteVerify` in `lib/shared/contractWrite.ts`) runs
  * inside `<Providers>`, which mounts this line beside `ConfigurationBanner`.
- * The name and whether it is a test network come from viem's definition of
- * the chain, by id (`chainById`): "a test network" is said only when that
- * definition carries `testnet: true`. A missing flag is not read as mainnet,
- * since Ethereum mainnet, Polygon, Anvil and the devnet all carry none. A
- * chain viem does not know renders nothing.
+ * The name comes from viem's definition of the chain, by id (`chainById`),
+ * and the line carries the name alone: it never says which kind of network
+ * the chain is. A chain viem does not know renders nothing.
  */
 
 import { useConnection } from "wagmi";
@@ -24,7 +22,7 @@ import { useMounted } from "@/lib/shared/useMounted";
  * wallet's chain: the wagmi config lists one chain (`lib/shared/wagmi.ts`),
  * so it always returns the page's chain whatever network the wallet is on.
  */
-export function useWalletChain(): Chain | undefined {
+function useWalletChain(): Chain | undefined {
     const { chainId } = useConnection();
     if (chainId !== undefined) return chainById(chainId);
     // An address naming an unlisted deployment shows no deployment: with no
@@ -46,7 +44,7 @@ export function ActiveNetworkLine() {
             data-testid="active-network-line"
             className="border-b border-default bg-subtle px-4 py-1 text-center text-xs text-ink-muted"
         >
-            {chain.testnet ? `${chain.name}, a test network` : chain.name}
+            {chain.name}
         </p>
     );
 }

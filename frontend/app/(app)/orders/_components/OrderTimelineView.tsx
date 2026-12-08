@@ -50,7 +50,7 @@ import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { hexEqual, ZERO_ADDRESS } from "@/lib/shared/evm";
+import { hexEqual } from "@/lib/shared/evm";
 
 type Tone = "neutral" | "blue" | "green";
 
@@ -186,12 +186,13 @@ export function OrderTimelineView({ processId }: Props) {
             </header>
 
             {/* Resolution — once resolved, what moved: payment + bond, returned.
-                Rendered only when the derived breakdown is present — absence is
-                absence, never a locally re-implemented 2x fallback. */}
-            {isResolved && (isBuyer || isSeller) && myOrder?.resolutionBreakdown?.settledAvailable && (
+                Rendered only when the derived breakdown and the order's token are
+                present — absence is absence, never a locally re-implemented 2x
+                fallback and never an address standing in for the token. */}
+            {isResolved && (isBuyer || isSeller) && myOrder?.currency && myOrder.resolutionBreakdown?.settledAvailable && (
                 <ResolutionProceedsPanel
                     sourceOrderId={myOrder.orderId}
-                    currency={(myOrder.currency ?? ZERO_ADDRESS) as `0x${string}`}
+                    currency={myOrder.currency}
                     isSeller={isSeller}
                     payment={myOrder.payment}
                     bondReturned={myOrder.resolutionBreakdown.settledAvailable.amount}
@@ -201,9 +202,10 @@ export function OrderTimelineView({ processId }: Props) {
             {/* Post-resolution payout routing — the resolved seller splits its
                 own receipts onward through a payout-routing contract it names
                 in its own browser. Sibling of the proceeds panel (no clause to
-                key on); with none named, the panel offers the setting. */}
-            {isResolved && isSeller && myOrder && (
-                <PayoutRoutingPanel currency={(myOrder.currency ?? ZERO_ADDRESS) as `0x${string}`} />
+                key on); with none named, the panel offers the setting. An order
+                with no token shows no panel. */}
+            {isResolved && isSeller && myOrder?.currency && (
+                <PayoutRoutingPanel currency={myOrder.currency} />
             )}
 
             {/* Declared interaction surfaces — for every clause, on every order
