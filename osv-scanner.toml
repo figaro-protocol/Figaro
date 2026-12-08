@@ -1,0 +1,85 @@
+# OSV-Scanner's exceptions for the root package-lock.json (the SDK is a
+# workspace of it). OSV-Scanner reads the osv-scanner.toml in the directory of
+# each lockfile it scans, so this file governs the root lockfile only; each
+# other lockfile has its own beside it (prover/, formal/kani/, fuzz/prover/,
+# test/fixtures/sp1-advisories/). The osv-scanner job of
+# .github/workflows/supply-chain.yml runs the scan.
+#
+# Set aside here: development dependencies whose fix needs a major version of
+# a tool the SDK's package.json names, so no lockfile bump reaches it. None is
+# in the published package (`files` in sdk/package.json: dist, src, the SBOM),
+# and `npm audit --omit=dev` over this lockfile reports nothing. An advisory a
+# lockfile bump fixes is not set aside.
+
+# vitest 2.x (sdk/package.json "vitest": "^2.0.0"), with the vite 5, esbuild
+# 0.21, @vitest/mocker 2 and tinypool 1 it brings. `vitest run` over the
+# SDK's own test files starts no UI server and no dev server; the fixes are in
+# vitest 4.1.12 or later.
+
+[[IgnoredVulns]]
+id = "GHSA-5xrq-8626-4rwp"
+reason = "vitest 2.1.9, file read and execution through the Vitest UI server; the SDK runs `vitest run`, and @vitest/ui is not installed. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-82fw-gwwq-j7x9"
+reason = "vitest and @vitest/mocker 2.1.9, path traversal through a mock registered on the dev server's WebSocket; `vitest run` in Node starts no dev server. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-qxg6-89mg-rqv8"
+reason = "@vitest/mocker 2.1.9, code injection through a mock registered on the dev server's WebSocket; `vitest run` in Node starts no dev server. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-5gmw-xhrv-c9v3"
+reason = "tinypool 1.1.1 under vitest 2, a prototype-pollution gadget; it needs a pollution primitive inside the SDK's own test process. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-85c8-ppgw-ccpr"
+reason = "tinypool 1.1.1 under vitest 2, a prototype-pollution gadget; it needs a pollution primitive inside the SDK's own test process. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+reason = "esbuild 0.21.5 under vitest 2, requests to its development server; `vitest run` serves nothing. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-4w7w-66w2-5vf9"
+reason = "vite 5.4.21 under vitest 2, a development-server path traversal; `vitest run` serves nothing. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-587h-7wmj-h5pm"
+reason = "vite 5.4.21 under vitest 2, launch-editor on Windows; `vitest run` opens no editor. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-698v-4r3x-3vcv"
+reason = "vite 5.4.21 under vitest 2, launch-editor on Windows; `vitest run` opens no editor. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-r825-w8mm-5pxw"
+reason = "vite 5.4.21 under vitest 2, launch-editor flag handling; `vitest run` opens no editor. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-v6wh-96g9-6wx3"
+reason = "vite 5.4.21 under vitest 2, launch-editor on Windows; `vitest run` opens no editor. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-9jrq-w75r-8gcw"
+reason = "vite 5.4.21 under vitest 2, custom development-server middleware; `vitest run` serves nothing. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-fx2h-pf6j-xcff"
+reason = "vite 5.4.21 under vitest 2, server.fs.deny on Windows; `vitest run` serves nothing. Fixed only in a later vitest major."
+
+[[IgnoredVulns]]
+id = "GHSA-rq7h-c2jc-7f22"
+reason = "vite 5.4.21 under vitest 2, server.fs.allow; `vitest run` serves nothing. Fixed only in a later vitest major."
+
+# minimatch 10.2.6 under typedoc 0.28 (sdk/package.json "typedoc": "^0.28.20"),
+# which globs the SDK's own source paths when it writes the API reference.
+# The fixes are in minimatch 11, which no typedoc 0.28 release takes.
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+reason = "minimatch 10.2.6 under typedoc, escape() output; typedoc matches the SDK's own source paths. No typedoc 0.28 release takes minimatch 11."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+reason = "minimatch 10.2.6 under typedoc, a denial of service by pattern amplification; the patterns are the SDK's own typedoc.json. No typedoc 0.28 release takes minimatch 11."

@@ -1,0 +1,11 @@
+# The Cargo.lock beside this file is a fixture, not a lockfile of anything
+# built: scripts/test-check-sp1-advisories.mjs feeds it to
+# scripts/check-sp1-advisories.mjs and asserts that the check fails on its sp1
+# pins, which sit one patch below the fix of GHSA-p7v2-jjv3-8p8f on purpose.
+# OSV-Scanner reads the osv-scanner.toml beside each lockfile, so every crate
+# of this one is set aside here and nowhere else.
+
+[[PackageOverrides]]
+ecosystem = "crates.io"
+ignore = true
+reason = "Test fixture: a cut-down Cargo.lock pinned to vulnerable sp1 versions on purpose, read only by scripts/test-check-sp1-advisories.mjs."
