@@ -69,6 +69,7 @@ import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { buildCounterDraft, validateDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
@@ -423,6 +424,13 @@ export function useOrderCommitmentFlow() {
         // shows every leg already signed that the caller's send carries.
         const approved = await requestSignConfirmation(commitment, agreement, swap, carriedSwaps);
         if (!approved) throw new Error("Signing canceled by user.");
+        // The party keeps its own private terms in this browser before it
+        // signs: the public pin carries only their data hashes, and its
+        // evidence file reads them back from here (`readHeldAgreement`).
+        // Where they cannot be kept, nothing is signed.
+        if (keepCommittedPrivateClauses(address ? { address, chainId } : null, agreement) === "refused") {
+            throw new Error("This browser could not keep your private terms for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
+        }
         const sig = await signTypedDataAsync({
             domain: buildDomain(chainId, verifyingContract),
             types: COMMITMENT_TYPES,
@@ -440,7 +448,7 @@ export function useOrderCommitmentFlow() {
             },
         });
         return sig as Hex;
-    }, [chainId, signTypedDataAsync, publicClient]);
+    }, [address, chainId, signTypedDataAsync, publicClient]);
 
     /**
      * BUYER side: sign the previewed order WITHOUT relaying it. Returns the

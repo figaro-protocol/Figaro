@@ -2,9 +2,9 @@
 
 /**
  * KeptPrivateContentPanel — the connected wallet's own copies of private
- * witness content, as this browser keeps them for it on this chain
- * (`lib/core/witnessContent.ts`): the content of its private filings,
- * and the copies it received from a counterparty. Three controls, each the
+ * content, as this browser keeps them for it on this chain
+ * (`lib/core/witnessContent.ts`): the private terms it signed, the content
+ * of its private filings, and the copies it received from a counterparty. Three controls, each the
  * holder's own act: export them to a file it keeps, import such a file back
  * (each entry checked again against its fingerprint), and remove them from
  * this browser. No page shows these copies to another wallet; the bytes
@@ -74,8 +74,9 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
     return (
         <CeremonyPanelFrame testId="kept-private-content-panel" title="Your private content in this browser">
             <p className="text-xs text-ink-body" data-testid="kept-private-content-count">
-                This browser keeps {plural(count, "private filing", "private filings")} for your wallet on this chain:
-                the content behind the fingerprints on the chain, which you need to show a forum what you attested.
+                This browser keeps {plural(count, "private entry", "private entries")} for your wallet on this chain:
+                the private terms you signed and the content of your private filings, behind the fingerprints on the chain,
+                which you need to show a forum what you agreed and what you attested.
                 No page shows it to another wallet. Export it to keep it; remove it from a browser others use.
             </p>
             <div className="flex flex-wrap gap-2">
