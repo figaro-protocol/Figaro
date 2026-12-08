@@ -24,6 +24,7 @@ import {
     specCatalogueMeasures,
     specCheckoutDerivations,
     specDenominationPinField,
+    specDesignFills,
     markedArrays,
     specEndpoints,
     specMarkedFields,
@@ -236,6 +237,119 @@ export function mechanicallyFilledFieldNames(spec: ProjectionSpecView | undefine
         ...(priced ? [priced.field] : []),
         ...Object.keys(specCheckoutDerivations(spec)),
     ]);
+}
+
+/**
+ * The content fields of one clause the BUYER fills at checkout, in the spec's
+ * own order, derived from the fetched spec and never stored: every field
+ * named in no fills list (`block.design.fills`, `block.checkout.catalogueFills`,
+ * `block.checkout.profileFills`), in no catalog measure
+ * (`block.checkout.catalogueMeasures`), in no mark the checkout walk fills
+ * (`mechanicallyFilledFieldNames`), and not a blinding field, whose value
+ * tooling draws. A clause that signs the empty anchor (`emptyAnchor`) has
+ * none: its fields are the shape of what is attested while the process is
+ * open.
+ */
+export function buyerFieldNames(spec: ProjectionSpecView): readonly string[] {
+    if (spec.emptyAnchor === true) return [];
+    const sourced = new Set([
+        ...specDesignFills(spec),
+        ...specCatalogFills(spec),
+        ...specProfileFills(spec),
+        ...Object.keys(specCatalogueMeasures(spec)),
+        ...mechanicallyFilledFieldNames(spec),
+    ]);
+    return spec.fields.filter((f) => !sourced.has(f.name) && f.blinding !== true).map((f) => f.name);
+}
+
+/** The buyer's values for `fillBuyerFields`, keyed by the field name each
+ *  spec declares: `all` for every order of the process, `byOrder` for one
+ *  order (by its node id), which wins over `all` for that order. */
+export interface BuyerFieldValues {
+    all?: Readonly<Record<string, unknown>>;
+    byOrder?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+/** Why `fillBuyerFields` refused: each required buyer field left without a
+ *  value, each value for a field no composed clause makes the buyer's (with
+ *  its order when it was given for one order), and each composed clause whose
+ *  spec was not fetched. */
+export class BuyerFieldsError extends Error {
+    constructor(
+        readonly missing: readonly { nodeId: string; clauseKey: string; clauseId: string; field: string }[],
+        readonly refused: readonly { nodeId?: string; field: string }[],
+        readonly unread: readonly { nodeId: string; clauseKey: string }[],
+    ) {
+        super([
+            ...unread.map((u) => `${u.nodeId}: no spec fetched for clause ${u.clauseKey}`),
+            ...missing.map((m) => `${m.nodeId}: ${m.clauseId} (${m.clauseKey}) field "${m.field}" is the buyer's and has no value`),
+            ...refused.map((r) => `${r.nodeId ? `${r.nodeId}: ` : ""}a value for "${r.field}", which no composed clause makes the buyer's`),
+        ].join("; "));
+        this.name = "BuyerFieldsError";
+    }
+}
+
+/**
+ * Fill the buyer's checkout fields of every order by the field names each
+ * fetched spec declares (`buyerFieldNames`), never by a clause's id or name.
+ * `orders` are the orders as planned (`planProcessOrders`: each node id and
+ * its clause map); a value goes to every composed clause that makes its field
+ * the buyer's. Returns, per node id, clause key → the buyer's values only,
+ * ready to merge into that order's overrides.
+ *
+ * Throws `BuyerFieldsError`, naming each failure: a required buyer field with
+ * no value (one the order already carries, or a spec `default`, counts as
+ * filled), a value for a field no composed clause makes the buyer's (another
+ * actor's, the walk's, or no clause's at all), a per-order value for an order
+ * not given, and a composed clause whose spec was not fetched.
+ */
+export function fillBuyerFields(
+    orders: readonly { nodeId: string; clauses: ClauseFields }[],
+    specs: SpecSource,
+    values: BuyerFieldValues,
+): Record<string, ClauseFields> {
+    const missing: { nodeId: string; clauseKey: string; clauseId: string; field: string }[] = [];
+    const refused: { nodeId?: string; field: string }[] = [];
+    const unread: { nodeId: string; clauseKey: string }[] = [];
+    // The field names some composed clause makes the buyer's: a value under
+    // any other name is refused.
+    const buyerAnywhere = new Set<string>();
+    const filled: Record<string, ClauseFields> = {};
+    for (const { nodeId, clauses } of orders) {
+        const own = values.byOrder?.[nodeId] ?? {};
+        // The field names this order's clauses make the buyer's.
+        const buyerInOrder = new Set<string>();
+        const out: ClauseFields = {};
+        for (const [clauseKey, existing] of Object.entries(clauses)) {
+            const spec = specs.get(clauseKey as Hex);
+            if (!spec) {
+                unread.push({ nodeId, clauseKey });
+                continue;
+            }
+            const buyer = new Set(buyerFieldNames(spec));
+            const fill: Record<string, unknown> = {};
+            for (const field of spec.fields) {
+                if (!buyer.has(field.name)) continue;
+                buyerInOrder.add(field.name);
+                buyerAnywhere.add(field.name);
+                const value = ownValue(own, field.name) ?? ownValue(values.all, field.name);
+                if (value !== undefined) fill[field.name] = value;
+                else if (field.required && field.default === undefined && ownValue(existing, field.name) === undefined) {
+                    missing.push({ nodeId, clauseKey, clauseId: spec.clauseId, field: field.name });
+                }
+            }
+            if (Object.keys(fill).length > 0) out[clauseKey] = fill;
+        }
+        for (const field of Object.keys(own)) if (!buyerInOrder.has(field)) refused.push({ nodeId, field });
+        filled[nodeId] = out;
+    }
+    const known = new Set(orders.map((o) => o.nodeId));
+    for (const [nodeId, own] of Object.entries(values.byOrder ?? {})) {
+        if (!known.has(nodeId)) for (const field of Object.keys(own)) refused.push({ nodeId, field });
+    }
+    for (const field of Object.keys(values.all ?? {})) if (!buyerAnywhere.has(field)) refused.push({ field });
+    if (missing.length > 0 || refused.length > 0 || unread.length > 0) throw new BuyerFieldsError(missing, refused, unread);
+    return filled;
 }
 
 /** One catalog measure as a number: the line's catalog-item field, when it

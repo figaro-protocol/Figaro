@@ -92,6 +92,13 @@ give the detail of each change.
   (the one parser of an entry, which the frontend's spec parser calls), with the types
   `HeldValuesHint`, `HeldValuesHintParse`, `HeldValues`, `HeldValuesOutcome`, `HeldValuesReader`, `HeldValuesReadContext`
   and `HeldValuesContractRead`. The reader moved from the frontend, which now imports it.
+- The buyer's checkout fields, derived from each fetched spec: `buyerFieldNames` (every content
+  field named in no fills list, no catalog measure, no mark the checkout walk fills, and not a
+  blinding field) and `fillBuyerFields`, which writes the buyer's values into every order of a
+  process by the field each spec declares. It throws `BuyerFieldsError` for a required buyer field
+  with no value, a value for a field that is not the buyer's, and a clause whose spec was not
+  fetched. `BuyerFieldValues` is its input type. The operator agent's guide calls it in place
+  of a fill of its own.
 
 ### Changed
 
