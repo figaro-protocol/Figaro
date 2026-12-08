@@ -105,6 +105,30 @@ export type {
     A2aPart,
 } from "./a2aChannel.js";
 
+// Bitchat transport — the same seam over Bitchat's binary packet format: the
+// builder supplies the link to a Bitchat client and the address-to-peer map.
+export {
+    BitchatChannel,
+    serveBitchatOffers,
+    encodeBitchatPacket,
+    decodeBitchatPacket,
+    fragmentBitchatPacket,
+    BitchatReassembler,
+    BitchatFrameError,
+    BITCHAT_FRAGMENT_TYPE,
+    BITCHAT_ASSIGNED_TYPES,
+    BITCHAT_MAX_FRAGMENTS,
+    MAX_BITCHAT_OFFER_PACKET_BYTES,
+} from "./bitchatChannel.js";
+export type {
+    BitchatChannelOptions,
+    BitchatEndOptions,
+    BitchatPacket,
+    BitchatPeerDirectory,
+    BitchatRefusal,
+    BitchatTransport,
+} from "./bitchatChannel.js";
+
 // Assembly instantiation + origination handshake + the two loops
 export {
     instantiateRootAgreement,

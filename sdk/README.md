@@ -297,7 +297,7 @@ matters is the last one: what the entry point actually needs from its host.
 | Entry point | Browser | Node | What it needs from the host |
 |---|---|---|---|
 | root | yes | yes | `fetch` + `AbortSignal` (chain reads through `viem`, IPFS reads); no filesystem, no sockets. Bundles into a UI as-is. |
-| `/agent` | yes | yes | Same as root, plus an outbound HTTP request per coordination hop (`HttpChannel`, `A2aChannel`, `SequencerClient`, `did:web` resolution). In a browser those are cross-origin — the counterparty's endpoint must send CORS headers, which is why most agent loops run server-side. |
+| `/agent` | yes | yes | Same as root, plus an outbound HTTP request per coordination hop (`HttpChannel`, `A2aChannel`, `SequencerClient`, `did:web` resolution); `BitchatChannel` makes none, since its frames go through the transport you pass it. In a browser those are cross-origin — the counterparty's endpoint must send CORS headers, which is why most agent loops run server-side. |
 | `/derive` | yes | yes | Nothing. Pure functions over values you already hold — no chain client, no network. |
 | `/clauses` | yes | yes | Nothing but `viem`'s encoders. Parse, validate and encode clause content with no chain and no network at all. |
 | `/handoff` | yes | yes | The WebCrypto global (`crypto.subtle`) for AES-GCM: present in Node, and in a browser only in a **secure context** (https, or localhost) — over plain http the wrap/unwrap calls throw. |
@@ -340,6 +340,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `assertApprovalCoversBond` | root | Throws when an approval is short of the full per-order bond `FigaroCore` will pull. |
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
 | `attestAsSeller` | `/agent` | Submit a seller attestation for one clause of a committed order. |
+| `BitchatChannel` | `/agent` | Coordination channel over Bitchat's binary packet format, through a transport you back with a Bitchat client; fragments above the link's frame limit. |
+| `serveBitchatOffers` | `/agent` | The seller's end of `BitchatChannel`: answers each offer that arrives on the transport through your handler; returns the function that stops it. |
 | `batchAttestationTypedData` | `/agent` | The typed data of a batch-path attestation, `AttestSeller` or `AttestBuyer`, under the batch verifier's domain; the wallet signs it and `SequencerClient.submitSignedAttestation` sends it. |
 | `buildChainOffers` | `/agent` | Buyer-sign a whole chain's offers, in commit order, through the one process design walk. |
 | `buildCommitment` | root | Build the `Commitment` struct and the EIP-712 typed data to sign. |
@@ -1025,8 +1027,9 @@ salt, commitDeadline` — everything except the two signatures).
 
 Context sync, network discovery, action proposer, human-in-the-loop queue,
 autonomous execution, did:web identity, and the coordination transports that
-carry an offer between two agents — `InProcessChannel`, `HttpChannel`, and
-`A2aChannel` (the Agent2Agent wire), all one interface.
+carry an offer between two agents — `InProcessChannel`, `HttpChannel`,
+`A2aChannel` (the Agent2Agent wire), and `BitchatChannel` (Bitchat's packet
+format over a mesh), all one interface.
 
 ```ts
 import { FigaroContext, proposeActions, proposeInitiations, ActionQueue } from "@figaro-protocol/sdk/agent";
@@ -1182,9 +1185,10 @@ const tx = await originateProcess(buyerWallet, publicClient, addresses, {
 });
 
 // TRANSPORTS — `CoordinationChannel` is ONE method (`sendOffer`), and the SDK
-// ships three implementations of it: `InProcessChannel` (both agents in one
+// ships four implementations of it: `InProcessChannel` (both agents in one
 // process — tests), `HttpChannel` (a bare POST to the endpoint the seller
-// publishes), and `A2aChannel` (the Agent2Agent wire). Only the channel
+// publishes), `A2aChannel` (the Agent2Agent wire), and `BitchatChannel`
+// (Bitchat's packet format over a mesh, below the A2A example). Only the channel
 // changes: the handshake, the anti-tamper gate, and the refuse-all floor are
 // the same object underneath, and the SDK never fabricates the counterparty
 // signature on any of them.
@@ -1226,6 +1230,32 @@ const { status, body } = await respond(rawRequestBody); // status is always 200 
 // `offerFromA2aMessage(message)` — null when the message carries no data part,
 // THROWS on a malformed one (malformed is not absence). `messageId` is
 // correlation metadata only; the envelope's own signatures authenticate.
+
+// Bitchat — reach for it when the two agents meet over a Bitchat mesh
+// (Bluetooth Low Energy, with no internet). The SDK has no Bluetooth: you pass
+// a `BitchatTransport` backed by a Bitchat client (`maxFrameBytes`, `send`,
+// `onFrame`) and a `BitchatPeerDirectory` that maps a wallet address to a
+// Bitchat peer ID and back. The channel encodes each message as a Bitchat
+// packet, fragments it above `maxFrameBytes`, reassembles what comes back, and
+// refuses a malformed, compressed or oversized frame and a sender the
+// directory does not map. Both ends name the same packet type, one Bitchat
+// does not assign. The SDK adds no encryption: seal each frame inside the
+// peer's Noise session in your transport, as Bitchat does for private traffic.
+import { BitchatChannel, serveBitchatOffers } from "@figaro-protocol/sdk/agent";
+const bitchat = new BitchatChannel({
+    transport, localPeerId: myPeerId, messageType: 0x7f, peers, replyTimeoutMs: 60_000,
+});
+const bitchatTx = await originateProcess(buyerWallet, publicClient, addresses,
+    { channel: bitchat, assembly, buyer, seller, currency, payment, chainId, core, overrides,
+      deadline, specs });
+// SELLER: serve the same handler on its own transport; returns a stop function.
+const stopServing = serveBitchatOffers({
+    transport: sellerTransport, localPeerId: sellerPeerId, messageType: 0x7f, peers,
+    handler: makeSellerOfferHandler(sellerWallet, publicClient, addresses, { accept, policy, specs, readDesign, readProfile }),
+});
+// Outcomes mirror HttpChannel: counter-signed → the envelope; declined → null;
+// rejected by the anti-tamper gate → sendOffer THROWS; no peer for the address
+// or no reply within replyTimeoutMs → null (absence).
 
 // The dispatch race — market formation with zero contracts, the seller-signs-
 // first INVERSE of the handshake above: a buyer relays the SAME unsigned draft
