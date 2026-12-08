@@ -349,6 +349,32 @@ Four limits, stated plainly:
    browser, or attests from a browser profile of its own that no one else
    opens.
 
+   A party also keeps a copy of its own order's agreement with its private
+   committed clauses. The agreement's public pin withholds each such clause
+   and carries only its data hash, so without the copy the party could not
+   show its own terms after the tab closes. The copy lives in the same
+   browser storage as the witness copies, one entry per withheld clause,
+   under the holder's prefix (the chain and the wallet) and a place of its own:
+   `committed`, the agreement's `checkoutHash`, the clause key and the data
+   hash the pin carries. The signing step every party goes through writes it
+   before the wallet signs (`keepCommittedPrivateClauses`, called in
+   `frontend/lib/checkout/orderCommitmentFlow.ts`), and it signs nothing
+   where the browser refuses the write or no wallet is connected. It has
+   two readers, both for that wallet alone (`readHeldAgreement`): the
+   evidence file (`frontend/lib/data/audit/auditBundlePdf.ts`) and the
+   audit view of the process
+   (`frontend/app/(app)/audit/_components/ProcessClauseEvidence.tsx`),
+   which shows the party its own terms beside a line that says this wallet
+   holds them in this browser
+   (`frontend/tests/components/AuditViewKeptPrivateTerms.test.tsx`). Each
+   puts a clause back only where the entry hashes to the data hash the
+   agreement carries. No public place reads it: a file pinned in public takes the
+   agreement in its public form, and a file built for another wallet still
+   names the clause as withheld
+   (`frontend/tests/lib/privateTermsSurviveReload.test.tsx`). The copy has
+   no expiry, and the export, the import and the removal of point 4 take
+   these entries with the witness copies.
+
 What the blinding value does not hide: that a clause, a private stage and a
 field set were used; the spec's structure, since the spec is public; who
 traded, when, and the clause key and stage of every attestation.

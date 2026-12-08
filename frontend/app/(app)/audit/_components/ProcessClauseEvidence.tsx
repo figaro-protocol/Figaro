@@ -9,7 +9,7 @@ import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import { extractClauseData } from "@/lib/data/audit/clauseDataExtract";
-import { heldWitnessReader, resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent, type WitnessHolder } from "@/lib/core/witnessContent";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { WitnessPinErasure } from "@/components/runtime/WitnessPinErasure";
@@ -123,6 +123,27 @@ function OrderSignatureRows({
             )}
         </dl>
     );
+}
+
+/**
+ * The committed clauses of one order as this page shows them: the agreement
+ * read from the network, with each private clause the connected wallet keeps
+ * in this browser put back from its own copy (`readHeldAgreement`, checked
+ * against the data hash the agreement carries). `keptHere` marks such a
+ * clause: its values are this wallet's, held in this browser, and published
+ * nowhere. With no wallet, or no kept copy, every private clause stays
+ * withheld, as the public agreement carries it.
+ */
+function keptClauseData(order: Order, agreement: Agreement, holder: WitnessHolder | null) {
+    const held = readHeldAgreement(holder, agreement);
+    const document = extractClauseData(order, held);
+    return {
+        ...document,
+        clauses: document.clauses.map((clause, i) => ({
+            ...clause,
+            keptHere: agreement.clauses[i]?.dataHash !== undefined && held.clauses[i]?.dataHash === undefined,
+        })),
+    };
 }
 
 export function ProcessClauseEvidence({ processId }: { processId: string }) {
@@ -282,7 +303,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     const perOrder = useMemo(() => {
         return orders.map((order) => {
             const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
-            const clauseData = agreement ? extractClauseData(order, agreement) : null;
+            const clauseData = agreement ? keptClauseData(order, agreement, holder) : null;
             const processLogs = extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder));
             // An agreement still in flight holds its order's block open, with
             // the loading line in the clauses' place.
@@ -315,7 +336,9 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                     reason: `the agreement under checkoutHash ${order.checkoutHash} was not loaded`,
                 });
             }
-            if (agreement) parts.push(...extractClauseData(order, agreement).missing);
+            // A private clause this wallet keeps is shown in its place, so it
+            // is not named missing; one it does not keep still is.
+            if (agreement) parts.push(...extractClauseData(order, readHeldAgreement(holder, agreement)).missing);
             const signatures = signaturesByOrder.get(order.orderHash);
             if (signatures?.status === "failed") {
                 parts.push({
@@ -383,6 +406,13 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                     {clauseData.clauses.map((clause) => (
                                         <div key={`data-${clause.clauseKey}`} className="space-y-2" data-testid={`audit-clause-${clause.clauseKey}`}>
                                             <h3 className="text-sm font-semibold text-ink-heading">{clause.title}</h3>
+                                            {clause.keptHere && (
+                                                <p className="text-xs text-ink-muted" data-testid={`audit-clause-kept-${clause.clauseKey}`}>
+                                                    Private terms held by this wallet in this browser, published
+                                                    nowhere. The agreement on the network carries only their data
+                                                    hash, and these values hash to it.
+                                                </p>
+                                            )}
                                             {/* A withheld clause's values exist and are not in this
                                                 agreement: their place stays empty, and the list of what
                                                 the evidence lacks names them. */}
@@ -397,7 +427,9 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                                                 {field.values.join(", ")}
                                                                 <RowBoundary
                                                                     boundary="institution-declared"
-                                                                    source="read from the agreement the parties signed"
+                                                                    source={clause.keptHere
+                                                                        ? "read from this wallet's own copy in this browser, checked against the data hash the signed agreement carries"
+                                                                        : "read from the agreement the parties signed"}
                                                                 />
                                                             </dd>
                                                         </div>
@@ -405,11 +437,15 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                                 </dl>
                                             )}
                                             {/* The reader's verification affordance — renders only for a
-                                                leaf whose spec marks a link to an outside register. */}
-                                            <CredentialVerifyButton
-                                                clauseKey={clause.clauseKey}
-                                                data={Object.fromEntries(clause.fields.map((f) => [f.name, f.values[0]]))}
-                                            />
+                                                leaf whose spec marks a link to an outside register. A kept
+                                                private clause gets none: its link would carry a private
+                                                value to an outside site. */}
+                                            {!clause.keptHere && (
+                                                <CredentialVerifyButton
+                                                    clauseKey={clause.clauseKey}
+                                                    data={Object.fromEntries(clause.fields.map((f) => [f.name, f.values[0]]))}
+                                                />
+                                            )}
                                         </div>
                                     ))}
                                 </div>
