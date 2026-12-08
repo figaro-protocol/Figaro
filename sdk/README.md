@@ -360,6 +360,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildProcessUsageClaims` | root | The usage claims of a resolved process: one for each seller, the first order's first, naming the process design; an order whose claim does not build is reported and skipped. |
 | `buildSignedClauseInclusionProof` | root | Merkle proof that one clause sits under a signed `checkoutHash`. |
 | `buildSwapWitnessTypedData` | root | Permit2 witness typed data for the swap-and-commit funding leg. |
+| `buyerFieldNames` | root | The content fields of one clause the buyer fills at checkout, derived from its fetched spec: every field named in no fills list (`block.design.fills`, `block.checkout.catalogueFills`, `block.checkout.profileFills`), no catalog measure, no mark the checkout walk fills (`mechanicallyFilledFieldNames`), and not a blinding field. None for a clause that signs the empty anchor. |
+| `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's) and `unread` (each composed clause whose spec was not fetched). |
 | `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
 | `calculateBonds` | root | `sellerBond = 2 × runningTotal`, `buyerBond = 2 × payment`. |
 | `KERNEL_EQUILIBRIUM` | root | `FigaroCore`'s equilibrium stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorem. |
@@ -410,6 +412,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `fetchSkippedBatchUses` | root | Each batch whose call to the counter reverted whole (`BatchAccrualSkipped`), with the period, the usage claims and the uses read from the `BatchOperations` log of the same transaction, on every call route. `fromBlock` is required (the deployment's `deploymentBlock`); a failed read throws. Each claim can be sent again with `SequencerClient.submitUsageClaim`, without the agreement, and a later batch may prove it while a period is open. |
 | `fetchUsageRecords` | root | `UsageRecorded` events — the direct-path half of the rewards mirror. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
+| `fillBuyerFields` | root | Fill the buyer's checkout fields of every order of a process by the field each fetched spec declares (`buyerFieldNames`), never by a clause's id or name. Takes the planned orders (`planProcessOrders`), the spec source and the buyer's values (`BuyerFieldValues`: `all` for every order, `byOrder` by node id, which wins); returns, per node id, clause key → the buyer's values, to merge into that order's overrides. Throws `BuyerFieldsError` for a required buyer field with no value (a value the order carries, or a spec `default`, counts), a value for a field no composed clause makes the buyer's, and a clause whose spec was not fetched. |
 | `fillCatalogueMeasures` | root | Fold the measures each composed spec declares in `block.checkout.catalogueMeasures` from the lines' catalog items; a missing measure stays missing. |
 | `fillClassClauses` | root | Fold catalog-filled class values (freight class, hazmat, cold chain, …) onto their leaves. |
 | `fillCheckoutDerivations` | root | Compute each field a composed spec derives (`block.checkout.derives`), by its declared rule over its declared inputs; a rule the registry does not hold, or inputs it cannot derive from, leave the field as it was. |
@@ -2379,7 +2382,8 @@ root) from the entry's `follows`; it never adds or drops a clause.
 master data at first use (`checkout.profileFills` / `checkout.catalogueFills`,
 folded at checkout); the buyer fills the remaining checkout values here as
 per-node `overrides` — the buyer owns every content field named in no fills
-list. The SDK never fabricates a
+list, and `fillBuyerFields` writes its values there by the field each spec
+declares. The SDK never fabricates a
 signature — the caller signs each node's `typedData` (per node via `onOrder`).
 
 ```ts

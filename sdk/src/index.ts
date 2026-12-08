@@ -379,6 +379,9 @@ export {
     getRateQuantityResolver,
     listRateQuantitySources,
     mechanicallyFilledFieldNames,
+    buyerFieldNames,
+    fillBuyerFields,
+    BuyerFieldsError,
     missingCatalogueMeasures,
     planSubOrderSellers,
     registerRateQuantitySource,
@@ -386,6 +389,7 @@ export {
 } from "./checkoutPlan.js";
 export type {
     ProcessCheckoutLineItem,
+    BuyerFieldValues,
     BoundProcessPlanInput,
     MissingCatalogueMeasure,
     PricingCatalog,

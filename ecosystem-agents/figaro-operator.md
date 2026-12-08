@@ -234,11 +234,18 @@ id is an open set, and a hardcoded one silently skips whatever the designer actu
 composed:
 
 ```ts
-import { fillPricedLines, specPricedLines } from "@figaro-protocol/sdk";
+import { agreementClauses, fillBuyerFields, fillPricedLines, specPricedLines } from "@figaro-protocol/sdk";
 
-const overrides = {};
 const root = assembly.assembly.agreements[0];
 const base = agreementClauses(assembly, root);
+// The buyer's values, keyed by the field each spec declares. `fillBuyerFields`
+// writes each where a composed spec makes the field the buyer's (named in no
+// fills list, no catalog measure, no mark the walk fills) and throws
+// `BuyerFieldsError`, naming the clause and the field, for a required buyer
+// field left empty or a value for a field that is not the buyer's.
+const overrides = fillBuyerFields([{ nodeId: root.id, clauses: base }], specs, {
+  all: { modality: "virtual" },                            // the BUYER's request, for a design that composes it
+})[root.id];
 // The order's lines go where a spec MARKS its priced lines
 // (`block.checkout.pricedLines`), under the field the mark names, never a
 // field name; payment and token stay the commitment's.
@@ -248,12 +255,11 @@ for (const clauseKey of Object.keys(base)) {
   const mark = spec && specPricedLines(spec);
   if (mark && priced[clauseKey] !== base[clauseKey])       // the lines, by the mark
     overrides[clauseKey] = { ...overrides[clauseKey], [mark.field]: priced[clauseKey][mark.field] };
-  if (spec?.fields.some((f) => f.name === "modality"))    // a modality clause, if composed
-    overrides[clauseKey] = { ...overrides[clauseKey], modality: "virtual" }; // the BUYER's request
 }
 ```
 
-**The gate is your checklist for this step.** Fill what you can, then let
+**The gate is your checklist for this step.** `fillBuyerFields` names the buyer's
+own fields still empty; for the rest, let
 `assertAgreementSignable` (armed by `specs`) tell you what is still missing — it names every
 unfilled required term by clause and path, e.g. *"figaro-schedule $.windowStart: required
 field 'windowStart' is missing"*, and it refuses the signature until they are filled. A rich
