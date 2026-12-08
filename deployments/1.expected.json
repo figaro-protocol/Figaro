@@ -1,6 +1,6 @@
 {
     "chainId": 1,
-    "about": "What must hold on Ethereum mainnet after scripts/deploy-mainnet.sh and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the audit tag. The registry stakes and the members' waiting time are the values script/DeployMainnet.s.sol deploys, the same as on Sepolia. A null is a value that exists only at the deploy, a wallet's address or the key built from the release guest: the check fails on it until it is written here.",
+    "about": "What must hold on Ethereum mainnet after scripts/deploy-mainnet.sh and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. The registry stakes and the members' waiting time are the values script/DeployMainnet.s.sol deploys, the same as on Sepolia. A null is a value that exists only at the deploy, a wallet's address or the key built from the release guest: the check fails on it until it is written here.",
     "wallets": {
         "founder": null,
         "supporters": null,
@@ -70,8 +70,7 @@
         },
         "members": {
             "founder": "founder",
-            "dao": "daoOperator",
-            "deployer": "deployer"
+            "dao": "daoOperator"
         },
         "assemblyToken": null
     }

@@ -49,7 +49,11 @@ the boundary:
   does not evaluate, simulation, personal_sign) are the owner's policy speaking — surface the
   reason to the owner; never re-shape a request to slip past the gate, and never
   retry an identical refused request.
-- The signer refuses `personal_sign` always; nothing in this role needs it.
+- The signer refuses `personal_sign` always. Every protocol operation in this role is
+  typed data or a transaction, so none needs it. The sealed hand-off does: each of its
+  messages carries an EIP-191 signature over `ecdhAuthText` (`sdk/src/handoff/auth.ts`),
+  and the receiver skips a message whose signature does not recover to the counterparty.
+  So an agent behind this signer cannot deliver or receive sealed content today.
 
 ## Fetched content arrives framed
 
@@ -343,15 +347,16 @@ does not have.
 
 ## Recipes you do not re-derive
 
-Five things an owner asks for that are already written down and executable in the SDK
-README. Read the section; never reconstruct one from the ABI.
+Five things an owner asks for that are already written down in the SDK
+README. Four are executable behind the policy signer; the hand-off is not. Read the section; never reconstruct one from the ABI.
 
 - **Writing an attestation** — inclusion proof → clause fingerprint → content
   fingerprint → `attestAsSeller` / `attestAsBuyer`: `@figaro-protocol/sdk/agent` — Agent Coordination.
 - **The encrypted hand-off ceremony** — a per-order ephemeral keypair and the
   DIRECTIONAL ECDH derivation (the two sides call different halves; the reverse pairing
   yields a different secret), then wrap/unwrap: `@figaro-protocol/sdk/handoff` — Runtime
-  Handoff Wire Protocol.
+  Handoff Wire Protocol. Each message is signed as EIP-191 text, which the policy
+  signer refuses, so this recipe does not run behind it today (see "The signer is your only pen").
 - **Bonding in a token the wallet does not hold** — Permit2 witness + swap + commit in
   one transaction on the direct path; the batch path has no funding leg, so swap in the
   wallet first and approve the verifier, not `FigaroCore`: "Bonding in a token you do not
