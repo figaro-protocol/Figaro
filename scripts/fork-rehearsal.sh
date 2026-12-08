@@ -11,8 +11,9 @@
 # deployment record.
 #
 # The chain is the one FORK_URL answers for, and every chain value comes from
-# that chain's own files: the wrapper (scripts/deploy-sepolia.sh for 11155111,
-# scripts/deploy-mainnet.sh for 1), the expectations file
+# that chain's own files: the wrapper (scripts/deploy-sepolia.sh for 11155111
+# and, with DEPLOY_CHAIN_ID=560048, for 560048; scripts/deploy-mainnet.sh for
+# 1), the expectations file
 # deployments/<chainId>.expected.json (the wallets, the guest key, the gateway,
 # the registration plan), and the current record deployments/<chainId>.json
 # when there is one (the swap router and quoter). Any of them is overridden by
@@ -84,6 +85,7 @@ EXPECTED="$REPO_ROOT/deployments/$CHAIN_ID.expected.json"
 CURRENT="$REPO_ROOT/deployments/$CHAIN_ID.json"
 case "$CHAIN_ID" in
   11155111) WRAPPER="$REPO_ROOT/scripts/deploy-sepolia.sh"; export SEPOLIA_DEPLOY_CONFIRM=yes ;;
+  560048)   WRAPPER="$REPO_ROOT/scripts/deploy-sepolia.sh"; export DEPLOY_CHAIN_ID=560048 HOODI_DEPLOY_CONFIRM=yes ;;
   1)        WRAPPER="$REPO_ROOT/scripts/deploy-mainnet.sh"; export MAINNET_DEPLOY_CONFIRM=yes ;;
   *) echo "❌ chain $CHAIN_ID has no deploy wrapper"; exit 1 ;;
 esac

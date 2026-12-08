@@ -15,7 +15,9 @@
 # parse_stack_addresses sets. A function that refuses exits the wrapper.
 
 # The swap-funded on-ramp's Permit2: Uniswap's canonical deployment, at this
-# address on Ethereum and Sepolia. The one copy the deploy wrappers read; a
+# address on Ethereum and Sepolia. On Hoodi the same address holds the same
+# code, the chain id and the domain separator it caches aside (read on the
+# chain; Uniswap's deployment pages list no Hoodi). The one copy the deploy wrappers read; a
 # wrapper's PERMIT2 overrides it for a chain where it differs. The Solidity
 # scripts hold no copy: they take PERMIT2 from the environment.
 CANONICAL_PERMIT2=0x000000000022D473030F116dDEE9F6B43aC78BA3

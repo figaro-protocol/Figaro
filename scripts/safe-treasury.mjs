@@ -39,7 +39,7 @@
 //
 // The contracts are Safe's v1.4.1, at the addresses and code hashes of its
 // own registry (github.com/safe-global/safe-deployments, src/assets/v1.4.1),
-// the same on Ethereum mainnet and on Sepolia. The salt is the factory's:
+// the same on Ethereum mainnet, on Sepolia and on Hoodi. The salt is the factory's:
 // keccak256(keccak256(initializer) ++ saltNonce), and the init code its
 // creation code followed by the Safe's code address as one word
 // (SafeProxyFactory.createProxyWithNonce and deployProxy, v1.4.1).
@@ -53,7 +53,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { withUrlHosts } from "./url-host.mjs";
 
-/** Safe v1.4.1 as its registry publishes it for chains 1 and 11155111. */
+/** Safe v1.4.1 as its registry publishes it for chains 1, 11155111 and 560048. */
 export const SAFE_1_4_1 = {
     proxyFactory: "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
     singleton: "0x41675C099F32341bf84BFc5382aF534df5C7461a",

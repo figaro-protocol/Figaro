@@ -402,7 +402,7 @@ Before any public genesis seeding, on any chain:
 
 Deploy-time checks to run against each public deployment before it is treated as
 live, the same on every chain. The ones the chain can answer are stated ahead in
-`deployments/<chainId>.expected.json` (Sepolia's `11155111`, mainnet's `1`) and read by
+`deployments/<chainId>.expected.json` (Sepolia's `11155111`, Hoodi's `560048`, mainnet's `1`) and read by
 `scripts/check-deployment.mjs` (run with `--artifacts` from a
 `forge build --via-ir` at the release commit): it must report nothing that does not
 hold before the deployment record is published. The registry stakes and the members' waiting

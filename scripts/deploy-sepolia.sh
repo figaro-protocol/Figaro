@@ -1,15 +1,23 @@
 #!/bin/bash
 set -e
 
-# Deploy the full Figaro Protocol stack to Ethereum SEPOLIA via
-# script/DeploySepolia.s.sol, and write the address record to
-# deployments/11155111.json (see deployments/README.md).
+# Deploy the full Figaro Protocol stack to Ethereum SEPOLIA, or to another
+# chain of the table below (DEPLOY_CHAIN_ID), via script/DeploySepolia.s.sol,
+# and write the address record to deployments/<chainId>.json (see
+# deployments/README.md).
 #
-# Sepolia is the MAINNET REHEARSAL (testnet = mainnet rehearsal): same
-# guardrail structure as scripts/deploy-mainnet.sh and the same env contract.
+# The wrapper has the guardrail structure of scripts/deploy-mainnet.sh and
+# the same env contract: every chain runs the same code under the same rules.
 # The treasury is a Safe this wrapper derives and creates by CREATE2 from the
 # expectations file, then hands the script as DAO_WALLET; the script deploys
 # no mock (DeploySepolia.s.sol's header).
+#
+# The same wrapper deploys to every chain of its table below, the chain named
+# by DEPLOY_CHAIN_ID (default 11155111, Sepolia; 560048, Hoodi): the same
+# script, guards, parameters and read-back. The table holds only what the
+# chains differ in: the name, the confirmation variable, the Disperse
+# contract the record names, and whether a Uniswap QuoterV2 is required.
+# Each chain's expectations file is deployments/<chainId>.expected.json.
 #
 #   - refuses to run, in every mode, unless RELEASE_COMMIT names the full sha
 #     of the release revision and this checkout builds it: a clean tree that
@@ -19,9 +27,13 @@ set -e
 #     stack was built at it)
 #   - refuses to run unless every required env var is set
 #   - refuses to run without an explicit SEPOLIA_DEPLOY_CONFIRM=yes
+#     (HOODI_DEPLOY_CONFIRM=yes on Hoodi)
 #   - reads the target RPC's chain id back and refuses unless it is
-#     11155111 (Sepolia) — an Anvil FORK of Sepolia keeps that chain id,
+#     DEPLOY_CHAIN_ID — an Anvil FORK of a chain keeps its chain id,
 #     which is what makes the fork rehearsal run through this same wrapper
+#   - refuses, before any transaction, when PERMIT2 or SWAP_ROUTER holds no
+#     code on the chain: script/DeployBase.s.sol requires both
+#     (_requireSwapVenue), and the treasury's Safe is created before forge runs
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, constructor arguments read from
 #     forge's broadcast file), unless SKIP_VERIFY=1 (fork rehearsal only: a
@@ -77,7 +89,27 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RESUME=
 if [ "${1:-}" = "--resume" ]; then RESUME=1; fi
 DEPLOY_DIR="$REPO_ROOT/deployments"
-SEPOLIA_CHAIN_ID=11155111
+# ── The chains this wrapper deploys to, and what they differ in ─────────────
+#   CHAIN_NAME          the name the messages use
+#   CONFIRM_VAR         the variable that must read "yes" (Guard 1)
+#   CHAIN_MULTISENDER   the Disperse multisender the record names; empty where
+#                       none stands on the chain, and the record then holds no
+#                       `multisender` (deployments/<chainId>.expected.json
+#                       names it under fingerprintAbsent)
+#   QUOTER_REQUIRED     1 where Uniswap publishes a QuoterV2 on the chain, which
+#                       the record carries as `swapQuoter` for the site's venue
+DEPLOY_CHAIN_ID="${DEPLOY_CHAIN_ID:-11155111}"
+case "$DEPLOY_CHAIN_ID" in
+  11155111)
+    CHAIN_NAME=Sepolia; CONFIRM_VAR=SEPOLIA_DEPLOY_CONFIRM
+    CHAIN_MULTISENDER=0xD152f549545093347A162Dce210e7293f1452150; QUOTER_REQUIRED=1 ;;
+  560048)
+    CHAIN_NAME=Hoodi; CONFIRM_VAR=HOODI_DEPLOY_CONFIRM
+    CHAIN_MULTISENDER=; QUOTER_REQUIRED= ;;
+  *)
+    echo "❌ DEPLOY_CHAIN_ID=$DEPLOY_CHAIN_ID is not a chain this wrapper deploys to (11155111, 560048)."
+    exit 1 ;;
+esac
 # Every step this wrapper shares with scripts/deploy-mainnet.sh.
 source "$SCRIPT_DIR/deploy-common.sh"
 
@@ -86,18 +118,18 @@ source "$SCRIPT_DIR/deploy-common.sh"
 guard_release_revision
 
 # ── Verify only: the deployment the record names, no transaction ────────────
-verify_only_if_asked "$SEPOLIA_CHAIN_ID"
+verify_only_if_asked "$DEPLOY_CHAIN_ID"
 
 # ── Guard 1: explicit confirmation ──────────────────────────────────────────
-if [ "${SEPOLIA_DEPLOY_CONFIRM:-}" != "yes" ]; then
-  echo "❌ Refusing to deploy to Sepolia."
-  echo "   This broadcasts real testnet transactions, mints the genesis florin"
+if [ "${!CONFIRM_VAR:-}" != "yes" ]; then
+  echo "❌ Refusing to deploy to $CHAIN_NAME."
+  echo "   This broadcasts real transactions on $CHAIN_NAME, mints the genesis florin"
   echo "   allocation, and renounces further deployer minting — irreversibly"
-  echo "   for this deployment. Set SEPOLIA_DEPLOY_CONFIRM=yes to proceed."
+  echo "   for this deployment. Set $CONFIRM_VAR=yes to proceed."
   exit 1
 fi
 
-# The swap-funded on-ramp's Permit2: canonical on Ethereum + Sepolia (override for a chain that differs).
+# The swap-funded on-ramp's Permit2: canonical on every chain of the table (override for a chain that differs).
 export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 
 # ── Guard 2: every required env var present ─────────────────────────────────
@@ -115,9 +147,9 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #   SP1_PROGRAM_VKEY        — _deployProtocol(): must be nonzero
 #   SWAP_ROUTER             — _deployProtocol(): probed as a SwapRouter02
 # Required by this script for the target/verification:
-#   RPC_URL                 — Sepolia RPC endpoint (or an Anvil fork of it)
-#   SWAP_QUOTER             — Sepolia only: the Uniswap QuoterV2 the record
-#                             carries as `swapQuoter` for the site's venue
+#   RPC_URL                 — an RPC endpoint of DEPLOY_CHAIN_ID (or an Anvil fork of it)
+#   SWAP_QUOTER             — where QUOTER_REQUIRED: the Uniswap QuoterV2 the
+#                             record carries as `swapQuoter` for the site's venue
 #   ETHERSCAN_API_KEY       — unless SKIP_VERIFY=1 (fork rehearsal)
 if [ "${PAIR_ONLY:-}" = "1" ]; then
   # Pair-only: no florin genesis, no swap composition, no founder/supporters —
@@ -125,16 +157,32 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   require_env PRIVATE_KEY SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL
 else
   require_env PRIVATE_KEY FOUNDER_WALLET SUPPORTERS_WALLET \
-              SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER SWAP_QUOTER
+              SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER \
+              ${QUOTER_REQUIRED:+SWAP_QUOTER}
 fi
 
 # ── Guard 3: chain-id read-back before broadcasting ─────────────────────────
-# An Anvil FORK of Sepolia keeps its chain id, which is what makes the fork
+# An Anvil FORK of a chain keeps its chain id, which is what makes the fork
 # rehearsal run through this same wrapper.
-guard_chain_id "$SEPOLIA_CHAIN_ID" "Sepolia" \
-  "   $SEPOLIA_CHAIN_ID. This script only targets Sepolia (or an Anvil fork" \
-  "   of it); point it at the right RPC, or use the deploy script for the" \
-  "   chain you meant."
+guard_chain_id "$DEPLOY_CHAIN_ID" "$CHAIN_NAME" \
+  "   $DEPLOY_CHAIN_ID. DEPLOY_CHAIN_ID names $CHAIN_NAME; point RPC_URL at" \
+  "   $CHAIN_NAME (or an Anvil fork of it), or name the chain you meant."
+
+# ── The swap venue stands on the chain ──────────────────────────────────────
+# script/DeployBase.s.sol requires PERMIT2 and a SwapRouter02 at SWAP_ROUTER
+# (_requireSwapVenue). The treasury's Safe is created below, before forge
+# runs, so a venue that is not on the chain is refused here, before any
+# transaction. The script still probes the router for behavior.
+if [ "${PAIR_ONLY:-}" != "1" ]; then
+  for venue in PERMIT2 SWAP_ROUTER; do
+    venue_code=$(cast code --rpc-url "$RPC_URL" "${!venue}")
+    if [ -z "$venue_code" ] || [ "$venue_code" = "0x" ]; then
+      echo "❌ Refusing to deploy — $venue=${!venue} holds no code on chain $ACTUAL_CHAIN_ID ($CHAIN_NAME)."
+      echo "   script/DeployBase.s.sol requires Permit2 and a Uniswap SwapRouter02 (_requireSwapVenue)."
+      exit 1
+    fi
+  done
+fi
 
 # ── Guard 4: the SP1 verifier gateway routes the proof form we will produce ──
 resolve_sp1_verifier
@@ -157,7 +205,7 @@ check_pinned_vkey() {
 
 # ── PAIR_ONLY: redeploy the counter↔verifier pair against the live stack ────
 if [ "${PAIR_ONLY:-}" = "1" ]; then
-  RECORD_PATH="$DEPLOY_DIR/${SEPOLIA_CHAIN_ID}.json"
+  RECORD_PATH="$DEPLOY_DIR/${DEPLOY_CHAIN_ID}.json"
   if [ ! -f "$RECORD_PATH" ]; then
     echo "❌ PAIR_ONLY needs the live record at $RECORD_PATH — there is no stack to pair into."
     exit 1
@@ -190,7 +238,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   export RPGF_GENESIS=$DERIVED_GENESIS
 
   echo ""
-  echo "🚀 Redeploying the counter↔verifier PAIR on SEPOLIA (chain id $ACTUAL_CHAIN_ID)..."
+  echo "🚀 Redeploying the counter↔verifier PAIR on $CHAIN_NAME (chain id $ACTUAL_CHAIN_ID)..."
   echo "   deployer (from PRIVATE_KEY) = $(cast wallet address --private-key "$PRIVATE_KEY")"
   echo "   existing FigaroCore         = $EXISTING_FIGARO_CORE"
   echo "   existing MembersRegistry    = $EXISTING_MEMBERS_REGISTRY"
@@ -245,7 +293,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   echo ""
   echo "⚠️  The live RpgfMinter stays bound to $OLD_COUNTER (minter registration"
   echo "   renounced): usage accrued through the new counter is not claimable on"
-  echo "   Sepolia. The relay must be rebuilt against the new verifier's key and"
+  echo "   $CHAIN_NAME. The relay must be rebuilt against the new verifier's key and"
   echo "   the site rebuilt from the updated record."
   exit 0
 fi
@@ -257,7 +305,7 @@ start_schedule_at_chain_time
 ensure_treasury_safe
 
 echo ""
-echo "🚀 Deploying Figaro Protocol stack to SEPOLIA (chain id $ACTUAL_CHAIN_ID)..."
+echo "🚀 Deploying Figaro Protocol stack to $CHAIN_NAME (chain id $ACTUAL_CHAIN_ID)..."
 echo "   deployer (from PRIVATE_KEY) = $(cast wallet address --private-key "$PRIVATE_KEY")"
 echo "   founder wallet              = $FOUNDER_WALLET"
 echo "   supporters wallet           = $SUPPORTERS_WALLET"
@@ -301,8 +349,8 @@ mkdir -p "$DEPLOY_DIR"
 # record already carried is kept. It is never the deploy's own endpoint, which
 # carries the deployer's provider key.
 RECORD_RPC_URL="${PUBLIC_RPC_URL:-$(jq -r '.rpcUrl // empty' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" 2>/dev/null || true)}"
-if [ -n "$RECORD_RPC_URL" ] && [ "$RECORD_RPC_URL" = "${SEPOLIA_RPC_URL:-}" ]; then
-  echo "❌ PUBLIC_RPC_URL is the deploy's own SEPOLIA_RPC_URL — the record is public and must not carry a provider key."
+if [ -n "$RECORD_RPC_URL" ] && { [ "$RECORD_RPC_URL" = "$RPC_URL" ] || [ "$RECORD_RPC_URL" = "${SEPOLIA_RPC_URL:-}" ]; }; then
+  echo "❌ PUBLIC_RPC_URL is the deploy's own RPC_URL or SEPOLIA_RPC_URL — the record is public and must not carry a provider key."
   exit 1
 fi
 cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
@@ -319,14 +367,19 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "programVKey": "$PROGRAM_VKEY_ONCHAIN",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
   "swapRouter": "$SWAP_ROUTER",
-  "swapQuoter": "$SWAP_QUOTER",
+  "swapQuoter": "${SWAP_QUOTER:-}",
   "permit2": "$PERMIT2",
-  "multisender": "0xD152f549545093347A162Dce210e7293f1452150",
+  "multisender": "$CHAIN_MULTISENDER",
   "daoTreasury": "$DAO_TREASURY_ADDR",
   "deploymentBlock": $DEPLOYMENT_BLOCK,
   "releaseCommit": "$RELEASE_COMMIT"
 }
 EOF
+# A chain that holds no multisender or no quoter (the table above) has a record
+# without that field, never an empty one: the expectations file names it under
+# fingerprintAbsent (scripts/check-deployment-fingerprint.mjs).
+jq 'del(.multisender | select(. == "")) | del(.swapQuoter | select(. == ""))' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
+mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 if [ -n "$RECORD_RPC_URL" ]; then
   jq --arg url "$RECORD_RPC_URL" '. + {rpcUrl: $url}' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
   mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
