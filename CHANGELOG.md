@@ -104,6 +104,13 @@ give the detail of each change.
   with no value, a value for a field that is not the buyer's, and a clause whose spec was not
   fetched. `BuyerFieldValues` is its input type. The operator agent's guide calls it in place
   of a fill of its own.
+- In `/agent`, a coordination channel over Bitchat's binary packet format: `BitchatChannel` and
+  `serveBitchatOffers` carry an offer and its counter-signature through a transport the builder
+  backs with a Bitchat client (`BitchatTransport`), with the address-to-peer map the builder
+  supplies (`BitchatPeerDirectory`). The codec is exported: `encodeBitchatPacket`,
+  `decodeBitchatPacket`, `fragmentBitchatPacket`, `BitchatReassembler`, `BitchatFrameError` and
+  the constants `BITCHAT_FRAGMENT_TYPE`, `BITCHAT_ASSIGNED_TYPES`, `BITCHAT_MAX_FRAGMENTS` and
+  `MAX_BITCHAT_OFFER_PACKET_BYTES`. The SDK adds no Bluetooth and no package dependency.
 
 ### Changed
 
