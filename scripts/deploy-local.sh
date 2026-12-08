@@ -288,7 +288,10 @@ echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS
 if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
     echo ""
     echo "🔎 Checking the deployment against deployments/31337.expected.json..."
-    RPC_URL="$RPC_URL" node "$REPO_ROOT/scripts/check-deployment.mjs" \
+    # The check fetches each registered clause's spec to read its held-values
+    # hint, through the gateway of the node the step above pinned them to.
+    RPC_URL="$RPC_URL" IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-${NEXT_PUBLIC_IPFS_GATEWAY_URL:-http://127.0.0.1:8080}}" \
+        node "$REPO_ROOT/scripts/check-deployment.mjs" \
         "$REPO_ROOT/.deployments/local.json" "$REPO_ROOT/deployments/31337.expected.json" \
         --artifacts "$REPO_ROOT/out"
 fi
