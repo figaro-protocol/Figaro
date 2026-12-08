@@ -1,6 +1,6 @@
 {
     "chainId": 11155111,
-    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the audit tag. Every contract-to-contract link reads back as the record's addresses, the RpgfMinter's counter included.",
+    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. Every contract-to-contract link reads back as the record's addresses, the RpgfMinter's counter included.",
     "wallets": {
         "founder": "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
         "supporters": "0xE75DA40Ee55ecECBc1161A4dD6798086b968C87C",

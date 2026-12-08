@@ -12,6 +12,81 @@ release lives under **Unreleased**.
 
 ## [Unreleased]
 
+### SDK since `sdk-v0.1.2`
+
+`@figaro-protocol/sdk` stands at `0.2.0` in `sdk/package.json`. This list is the change in the
+exported names of each entry point between the tag `sdk-v0.1.2` and the tree. The entries below it
+give the detail of each change.
+
+#### Breaking
+
+- **Registries: one list of keys.** `CLAUSE_REGISTRY_ABI` and `ASSEMBLY_REGISTRY_ABI` are removed.
+  `KEY_REGISTRY_ABI` and the kinds `CLAUSE_KIND`, `AGREEMENT_KIND` and `PROCESS_DESIGN_KIND` replace them.
+- **Assembly is process design.** `AssemblyTemplate`, `TemplateAgreement`, `TemplateOrderNode`,
+  `PlannedTemplateOrder`, `RegisteredAssembly`, `AssemblyBindingRecord`, `AssemblyCheckoutLineItem`,
+  `BoundAssemblyPlanInput`, `BuyerAssemblySubscription`, the `Assembly*Event` types,
+  `buildAssemblyTemplate`, `serializeAssemblyTemplate`, `planTemplateOrders`,
+  `reconstructOrdersFromTemplate`, `deriveAssemblySlug`, `parseAssemblyRegistryLogs`,
+  `specIsAssemblyScoped` and the `template*` helpers are removed. The root exports `ProcessDesign`,
+  `ProcessDesignAgreement`, `ProcessOrderNode`, `PlannedProcessOrder`, `RegisteredProcessDesign`,
+  `ProcessBindingRecord`, `ProcessCheckoutLineItem`, `BoundProcessPlanInput`,
+  `BuyerProcessSubscription`, `buildProcessDesign`, `serializeProcessDesign`, `planProcessOrders`,
+  `reconstructOrdersFromProcessDesign`, `deriveProcessDesignSlug`, `parseProcessRegistryLogs` and
+  `specIsProcessScoped`. In `/derive`, `deriveAssemblyWithdrawGate` is removed;
+  `deriveAgreementWithdrawGate` and `deriveProcessWithdrawGate` are added.
+- **Section is clause.** `AgreementSection`, `computeSectionLeaf`, `buildSectionInclusionProof`,
+  `getSectionDataBytes`, `sectionDataHash`, `sectionByField`, `sectionsByField`,
+  `withholdSectionContent`, `writeTopologySection`, `computeAgreementHash` and the `fill*Section(s)`
+  fillers are removed. The root exports `computeClauseLeaf`, `buildSignedClauseInclusionProof`,
+  `buildRegisteredClauseInclusionProof`, `getClauseDataBytes`, `hashClauseData`,
+  `withholdClauseContent`, `computeTopologyLeaf`, `topologyLeafBytes`, `agreementHashOf` and the
+  `fill*Clauses` fillers.
+- **Settlement is resolution.** `calculateSettlement`, `SettlementBreakdown` and `SettlementUniverse`
+  are `calculateResolution`, `ResolutionBreakdown` and `ResolutionUniverse`. In `/derive`,
+  `projectSettlementGraph` and the `Settlement*` graph types are `projectResolutionGraph` and
+  `Resolution*`.
+- **Catalogue is catalog** in the member types: `CatalogItemMetadata`, `MemberCatalogMetadata`,
+  `PricingCatalog`, `parseMemberCatalogDocument` and `specCatalogFills` replace their `Catalogue`
+  spellings.
+- **The running total.** `fetchCumulativeValue` is `fetchRunningTotal`.
+- **The designer rewards.** `icbrt`, `usageScore`, `RPGF_FORMULA`, `RPGF_MIN_SELLERS`,
+  `RPGF_SCORE_SCALE`, `RPGF_PERIOD_COUNT`, `UsageAccrual`, `ClauseOrAssemblyAccrual`,
+  `buildUsageClaims`, `BatchUsageRecord`, `fetchBatchUsageRecords` and `EV_USAGE_RECORDED` are removed.
+  `releaseRpgfPeriod`, `RPGF_RELEASE_DIVISOR`, `ProcessDesignAccrual`, `buildUsageClaim`,
+  `buildProcessUsageClaims`, `fetchProcessAttributions`, `fetchUsageSeasoning` and
+  `fetchSkippedBatchUses` are added.
+- **Removed with what they served.** `EV_ORDER_CURRENCY` (the event left the contracts),
+  `CommitmentMirror`, `validateBonds`, `DisclosureCalendar`, `DisclosurePolicyEntry`,
+  `specDeclaresField`, `specDeclaresContentField` and `specIsMandatory`.
+- **The swap.** `PERMIT2_ABI` and `QUOTER_V2_ABI` are removed; Permit2 and the router are read from
+  the swap coordinator (`readSwapCoordinatorContracts`). `SWAP_ROUTER_02_ABI` and
+  `UNISWAP_V3_FEE_TIERS` move to `@figaro-protocol/sdk/uniswap-v3`.
+- **`/agent`.** The relay's state views are removed: the `Sequencer*View`, `SequencerBatch*`,
+  `SequencerContent*` and `SequencerRetentionWindow` types, `fromSequencerCommitment`,
+  `fromSequencerSig` and `parseWireQuantity`. A relay serves no state; a reader rebuilds it from the
+  chain.
+- **`/clauses`.** `EMPTY_CONTENT`, `MAX_PATTERN_TEST_INPUT` and `isPotentiallyCatastrophicRegex` are
+  removed. A pattern is matched in linear time under `MAX_PATTERN_LENGTH`, `MAX_PATTERN_REPEAT`,
+  `MAX_PATTERN_EXPANSION` and `MAX_PATTERN_WORK`.
+- **`/handoff`.** `verifyEcdhMessageFromCounterparty` is removed. A reader calls
+  `verifyEcdhMessageAuth` and checks that the sender is the order's counterparty.
+
+#### Added
+
+- Two entry points: `@figaro-protocol/sdk/relay` (`proveAndSettle`: a buyer proves and lands its own
+  resolution on the batch path) and `@figaro-protocol/sdk/uniswap-v3` (`quoteExactOutputFromPools`).
+- The private field tree of a clause, and the disclosure of one field against the signed
+  fingerprint: `clauseFieldTree`, `clauseFieldLeaf`, `clauseFieldBlinding`, `discloseClauseField`,
+  `verifyClauseFieldDisclosure` and `verifyClauseFieldInAgreement`.
+- Reads of a process whichever path made it: `readProcessState`, `fetchProcessesResolved`,
+  `isProcessRoot` and `fetchLogsChunked`.
+- In `/agent`, the batch-path attestation (`batchAttestationTypedData`, `ATTEST_SELLER_TYPES`,
+  `ATTEST_BUYER_TYPES`) and the deadline cap (`checkDeadlineCap`, `DEFAULT_MAX_DEADLINE_SECONDS`).
+- In `/signer`, a key held on a Ledger device (`ledgerCustody`) and a policy checked against the
+  deployment record (`checkPolicyCalls`, `policyCallsFromRecord`).
+- In `/clauses`, the grain cap over geohash, H3, S2 and Open Location Code (`grainCapOf`,
+  `capGeohashGrain`), the field-set rules (`fieldSetRuleErrors`) and `validateSignedContent`.
+
 ### Changed
 
 - **The SDK reads the swap's composition from the chain, and prices a swap from the pool.**

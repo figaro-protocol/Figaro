@@ -110,8 +110,9 @@ Three legitimately bundled categories (do NOT flag):
 state: no `?? SOME_DEFAULT` on a network-derived render path, no coined stand-in
 pill/badge for an empty result. A resolved-empty read renders as absence; a
 *pending* fetch may show a loading state — loading is not absence. A *failed* read
-is absence too: what it would have shown is not surfaced — no error text, no
-stand-in value, no assumed state.
+is absence too: what it would have shown is not surfaced, and nothing
+stands in for it — no stand-in value, no assumed state. A page may tell the
+visitor that the network could not be read.
 
 The evidence a party hands a forum is the stated exception: it is whole and says
 what it lacks. On `/audit/view` each of these is named once in the list "What
