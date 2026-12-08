@@ -1,18 +1,63 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { usePublicClient } from "wagmi";
+import Link from "@/components/shared/Link";
 import { isE2EMockSession } from "@/lib/shared/e2e";
+import { useMounted } from "@/lib/shared/useMounted";
+import { pageRpcUrl } from "@/lib/shared/publicClient";
+import { OWN_ENDPOINTS_HREF, isOwnEndpointsPath } from "@/lib/shared/userEndpoints";
 
+/**
+ * The banner on the pages that load a wallet, about the endpoint the page
+ * reads the chain through. Two messages, chosen from the settings and never
+ * from the test read, since a read that fails cannot tell "none named" from
+ * "named and not answering":
+ *
+ *  - No endpoint: the site names none for the page's chain and the visitor has
+ *    entered none (`pageRpcUrl` is undefined). It says so and links to
+ *    `/endpoints`, with a wallet connected or not: a wallet answers only the
+ *    reads that go through it, and the scans of the registries, the list of
+ *    members and the data explorer read through the page's endpoint. Not shown
+ *    on the endpoints form itself, where it would link to the page it is on.
+ *  - Unreachable: an endpoint is named and the test read fails.
+ *
+ * A mock session (`?e2e=mock`) answers every read itself, so neither shows.
+ */
 export function RpcBanner() {
+    const mounted = useMounted();
+    const pathname = usePathname() ?? "";
+    const isE2EMock = isE2EMockSession();
+    if (!mounted || isE2EMock) return null;
+    if (!pageRpcUrl) return isOwnEndpointsPath(pathname) ? null : <NoEndpointBanner />;
+    return <UnreachableBanner />;
+}
+
+// Opaque `bg-canvas` rather than a `bg-warning/N` tint: the banner is
+// `fixed`, so a translucent fill would composite over whatever scrolls
+// beneath it. The status is carried by the ocher rule and the `-fg` text
+// channel, both measured against canvas (DESIGN_TOKENS §1).
+const BANNER_CLASS = "fixed left-0 right-0 top-16 z-50 bg-canvas border-y border-warning text-warning-fg text-sm py-2 text-center";
+
+function NoEndpointBanner() {
+    return (
+        <div className={BANNER_CLASS} data-testid="rpc-banner-no-endpoint">
+            This site names no endpoint for this chain, and this browser has none of its own, so nothing is read
+            from the chain.{" "}
+            <Link href={OWN_ENDPOINTS_HREF} className="underline">
+                Enter your own endpoint
+            </Link>
+            .
+        </div>
+    );
+}
+
+function UnreachableBanner() {
     const publicClient = usePublicClient();
     const [available, setAvailable] = useState<boolean | null>(null);
-    const isE2EMock = isE2EMockSession();
 
     useEffect(() => {
-        // A mock session has no RPC to probe: it reads as available (below).
-        if (isE2EMock) return;
-
         let mounted = true;
 
         // Perform a short series of attempts before declaring the RPC unreachable.
@@ -80,16 +125,12 @@ export function RpcBanner() {
             mounted = false;
             clearInterval(id);
         };
-    }, [publicClient, isE2EMock]);
+    }, [publicClient]);
 
-    if (isE2EMock || available === null || available === true) return null;
+    if (available === null || available === true) return null;
 
     return (
-        // Opaque `bg-canvas` rather than a `bg-warning/N` tint: the banner is
-        // `fixed`, so a translucent fill would composite over whatever scrolls
-        // beneath it. The status is carried by the ocher rule and the `-fg`
-        // text channel, both measured against canvas (DESIGN_TOKENS §1).
-        <div className="fixed left-0 right-0 top-16 z-50 bg-canvas border-y border-warning text-warning-fg text-sm py-2 text-center">
+        <div className={BANNER_CLASS} data-testid="rpc-banner-unreachable">
             RPC unreachable — on-chain queries are disabled until your node is available.
         </div>
     );

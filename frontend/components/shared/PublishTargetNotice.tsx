@@ -3,9 +3,7 @@
 import Link from "@/components/shared/Link";
 import { useMounted } from "@/lib/shared/useMounted";
 import { NO_PUBLISH_TARGET_LINE, activePublishTarget } from "@/lib/shared/ipfsService";
-
-/** Where this browser's IPFS node and pinning service are set. */
-const ENDPOINTS_SETTING_HREF = "/endpoints";
+import { OWN_ENDPOINTS_HREF, isOwnEndpointsPath } from "@/lib/shared/userEndpoints";
 
 /**
  * The one line a publishing page shows when this browser has no IPFS node and
@@ -17,7 +15,7 @@ const ENDPOINTS_SETTING_HREF = "/endpoints";
  */
 /** Whether this page is the setting itself (read after mount, from the URL). */
 function onSettingPage(): boolean {
-    return window.location.pathname.replace(/\/$/, "").endsWith("/endpoints");
+    return isOwnEndpointsPath(window.location.pathname);
 }
 
 export function PublishTargetNotice({ className = "" }: { className?: string }) {
@@ -26,7 +24,7 @@ export function PublishTargetNotice({ className = "" }: { className?: string }) 
     return (
         <p className={`text-sm text-ink-muted ${className}`} data-testid="publish-target-notice">
             {NO_PUBLISH_TARGET_LINE}{" "}
-            <Link href={ENDPOINTS_SETTING_HREF} className="underline">
+            <Link href={OWN_ENDPOINTS_HREF}className="underline">
                 Set one
             </Link>
             .

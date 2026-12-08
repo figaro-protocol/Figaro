@@ -1,11 +1,11 @@
 /**
  * userEndpoints — per-user runtime endpoint overrides.
  *
- * The build-baked NEXT_PUBLIC_* endpoints are only DEFAULTS: on a hosted
- * deploy they would otherwise seize every visitor onto the operator's RPC
- * provider key and IPFS node — the only traffic-scaling cost, and the
- * wrong holder (wallet pins → wallet pays → wallet erases; readers read
- * through their own provider). These overrides are the user's, stored in
+ * The endpoints a build names are only DEFAULTS. The chain endpoint a build
+ * names for a chain is a free public one, a courtesy for a first look and
+ * never a provider key; a visitor who needs more brings its own access and
+ * pays for it. A build for a public chain names no IPFS node (wallet pins →
+ * wallet pays → wallet erases). These overrides are the user's, stored in
  * localStorage, consulted at call time by the IpfsService seam and at
  * module load by the public client (`publicClient.ts`), whose RPC wagmi's
  * config also reads (an RPC change applies on reload).
@@ -14,6 +14,15 @@ import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { activeChain } from "@/lib/shared/chains";
 
 const STORAGE_KEY = "figaro.user-endpoints";
+
+/** The route where any visitor enters its own endpoints. */
+export const OWN_ENDPOINTS_HREF = "/endpoints";
+
+/** Whether `pathname` is a page of that form: `/endpoints`, or the member
+ *  step `/members/endpoints`, with or without the trailing slash. */
+export function isOwnEndpointsPath(pathname: string): boolean {
+    return pathname.replace(/\/$/, "").endsWith(OWN_ENDPOINTS_HREF);
+}
 
 export interface UserEndpointOverrides {
     /** JSON-RPC endpoint for chain reads (the user's own provider key), on

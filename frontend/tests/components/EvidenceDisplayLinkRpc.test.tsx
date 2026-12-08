@@ -36,7 +36,11 @@ vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: async
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
-import { siteRpcUrl } from "@/lib/shared/publicClient";
+import { pageRpcUrl as namedPageRpcUrl } from "@/lib/shared/publicClient";
+
+// The local chain's endpoint is the project's own definition of it, so the page always has one here.
+if (!namedPageRpcUrl) throw new Error("the page names no endpoint on the local chain");
+const pageRpcUrl: string = namedPageRpcUrl;
 
 const PROCESS = `0x${"5e".repeat(32)}`;
 const OUTSIDE_RPC = "https://rpc.outside.example";
@@ -74,9 +78,9 @@ describe("/evidence-display names what its link chose", () => {
     });
 
     it("the site's own RPC, chain and core: the origin is named and no warning shows", async () => {
-        link({ arbitrableJsonRpcUrl: siteRpcUrl });
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
         await rendered();
-        expect(screen.getByText(`rpc: ${new URL(siteRpcUrl).origin}`)).toBeInTheDocument();
+        expect(screen.getByText(`rpc: ${new URL(pageRpcUrl).origin}`)).toBeInTheDocument();
         expect(screen.queryByTestId("evidence-outside-deployment")).toBeNull();
     });
 
@@ -88,14 +92,14 @@ describe("/evidence-display names what its link chose", () => {
 
     it("the site's RPC with another core: the warning shows", async () => {
         m.timeline = timeline({ coreAddress: OUTSIDE_CORE as `0x${string}` });
-        link({ arbitrableJsonRpcUrl: siteRpcUrl, coreAddress: OUTSIDE_CORE });
+        link({ arbitrableJsonRpcUrl: pageRpcUrl, coreAddress: OUTSIDE_CORE });
         await rendered();
         expect(screen.getByTestId("evidence-outside-deployment")).toBeInTheDocument();
     });
 
     it("the site's RPC answering for another chain: the warning shows", async () => {
         m.timeline = timeline({ chainId: activeChain.id + 1 });
-        link({ arbitrableJsonRpcUrl: siteRpcUrl });
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
         await rendered();
         expect(screen.getByTestId("evidence-outside-deployment")).toBeInTheDocument();
     });
@@ -129,7 +133,7 @@ describe("/evidence-display labels each row with what backs it", () => {
                 row("Attestation", "batch", 4),
             ],
         } as Partial<ProcessTimeline>);
-        link({ arbitrableJsonRpcUrl: siteRpcUrl });
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
         await rendered();
         const labels = screen.getAllByTestId("evidence-event-backing");
         expect(labels).toHaveLength(4);

@@ -112,7 +112,7 @@ const sameDeployment = (a: DeploymentRecord, b: DeploymentRecord) =>
 
 /** The deployments this build lists: its own when it has a Core, then the
  *  published deployment records, a deployment named once (the build's own deployment record first:
- *  it carries the build's endpoint). */
+ *  it carries the addresses the build was configured with). */
 export function listedDeployments(
     build: DeploymentRecord = buildRecord(buildChain.id),
     published: readonly DeploymentRecord[] = listedPublished,

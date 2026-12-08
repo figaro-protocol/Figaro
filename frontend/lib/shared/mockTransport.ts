@@ -1,7 +1,7 @@
 // Imports no wallet code: the standalone public client (`publicClient.ts`)
 // reads through `mockAwareHttp` on pages that load no wallet. The wallet-first
 // transport wagmi's config uses is `connectorFirstTransport` in `connectors.ts`.
-import { http, type HttpTransportConfig, type Transport } from "viem";
+import { custom, http, type HttpTransportConfig, type Transport } from "viem";
 import { ZERO_ADDRESS, ZERO_BYTES32 } from "./evm";
 import { DEVNET_CHAIN_ID } from "./chains";
 import { isE2EMockSession } from "./e2e";
@@ -84,6 +84,28 @@ function mockResponse(
     }
 }
 
+/** The error the place of an absent endpoint raises: the site names no
+ *  endpoint for the page's chain and this browser has entered none. */
+export class NoRpcEndpointError extends Error {
+    constructor(method: string) {
+        super(
+            `No chain endpoint: "${method}" was not sent. This site names no endpoint for this chain, ` +
+            `and this browser has entered none of its own (/endpoints).`,
+        );
+        this.name = "NoRpcEndpointError";
+    }
+}
+
+/** The place of an endpoint nobody named. It refuses every request and sends
+ *  none: given no address, viem's `http` would read the chain's default
+ *  endpoint from the library's own list, which nobody chose. */
+function noEndpoint(): Transport {
+    return custom(
+        { request: async ({ method }: { method: string }) => { throw new NoRpcEndpointError(method); } },
+        { key: "no-endpoint", name: "No endpoint", retryCount: 0 },
+    );
+}
+
 /**
  * HTTP transport that short-circuits to mock responses when `?e2e=mock` is
  * present on the current page, and is the live transport otherwise. Every
@@ -93,16 +115,20 @@ function mockResponse(
  * a fabricated one. The reader sees the error, and its read is `absent`
  * (`lib/shared/networkRead.ts`).
  *
+ * With no `url` (the site names no endpoint for the chain and the visitor
+ * entered none) the live leg is `noEndpoint`: every request is refused, and
+ * none goes to a library's default.
+ *
  * Why here: `?e2e=mock` is a per-navigation URL flag, not a build-time
  * signal, so the mock-vs-live decision must be made at request time — this is
  * the one chokepoint that can enforce "mock tests never reach Anvil"
  * regardless of whether individual hooks remember to gate themselves.
  */
 export function mockAwareHttp(
-    url: string,
+    url: string | undefined,
     config?: HttpTransportConfig,
 ): Transport {
-    const live = http(url, config);
+    const live = url ? http(url, config) : noEndpoint();
     return (opts) => {
         const liveInstance = live(opts);
         const chainId = opts.chain?.id ?? DEVNET_CHAIN_ID;
