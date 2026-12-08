@@ -11,13 +11,19 @@
 //
 //   node sdk/scripts/signer-policy-from-record.mjs .deployments/local.json > .deployments/signer-policy.31337.json
 //
-// Derive: the record's `tokenAddress` becomes the policy's token (the approve
-// target); a local run's egress is its own RPC and Kubo API. Every record key
-// the source names must stand in the record as an address, or nothing is
-// written. Ceilings are the owner's choice, not the code's: they are copied
-// from the reference policy (deployments/signer-policy.11155111.json, its
-// `ceilings` alone) unless CEILING_PER_ACTION / CEILING_PER_PERIOD (token base
-// units) say otherwise — the reference token has 6 decimals, a devnet's 18.
+// Derive: the policy's token (the approve target) is POLICY_TOKEN, else the
+// record's `tokenAddress`, else the previous policy's. The RPC is the record's
+// own keyless `rpcUrl` when it carries one, else RPC_URL (a devnet's record
+// carries none). The egress is that RPC, then POLICY_EGRESS (comma-separated)
+// or the previous policy's other entries, or a local run's Kubo API. Every
+// record key the source names must stand in the record as an address, or
+// nothing is written. Ceilings are the owner's choice, not the code's: they are
+// copied from the previous policy (PREVIOUS_POLICY, a path), else from the
+// reference policy (deployments/signer-policy.11155111.json, its `ceilings`
+// alone), unless CEILING_PER_ACTION / CEILING_PER_PERIOD (token base units) say
+// otherwise — the reference token has 6 decimals, a devnet's 18. The public
+// deploy wrappers run this on the record they wrote (`write_signer_policy`,
+// scripts/deploy-common.sh), with the chain's published policy as the previous.
 //
 //   node sdk/scripts/signer-policy-from-record.mjs --check deployments/signer-policy.11155111.json deployments/11155111.json
 //
@@ -57,14 +63,18 @@ if (process.argv[2] === "--check") {
 const recordPath = process.argv[2];
 if (!recordPath) { console.error("usage: signer-policy-from-record.mjs <deployment-record.json> | --check <policy.json> <record.json>"); process.exit(2); }
 
-const reference = readJson(path.join(root, "deployments", "signer-policy.11155111.json"));
+const previous = process.env.PREVIOUS_POLICY ? readJson(process.env.PREVIOUS_POLICY) : null;
+const reference = previous ?? readJson(path.join(root, "deployments", "signer-policy.11155111.json"));
 const record = readJson(recordPath);
-const token = record.tokenAddress ?? record.token;
-if (!token) { console.error("the record names no tokenAddress"); process.exit(1); }
+const token = process.env.POLICY_TOKEN ?? record.tokenAddress ?? record.token ?? previous?.token;
+if (!token) { console.error("no token: set POLICY_TOKEN, or the record names no tokenAddress and no previous policy names a token"); process.exit(1); }
 
 const calls = policyCallsFromRecord(record, token);
 if (calls.missing.length) { console.error(`cannot map: ${calls.missing.map((k) => `${k} (not in ${recordPath})`).join(", ")}`); process.exit(1); }
-const rpcUrl = process.env.RPC_URL ?? "http://127.0.0.1:8545";
+const rpcUrl = record.rpcUrl ?? process.env.RPC_URL ?? "http://127.0.0.1:8545";
+const rest = process.env.POLICY_EGRESS
+    ? process.env.POLICY_EGRESS.split(",").map((s) => s.trim()).filter(Boolean)
+    : previous?.egress ?? [process.env.IPFS_API_URL ?? "http://127.0.0.1:5001"];
 const policy = {
     chainId: Number(record.chainId ?? 31337),
     verifyingContracts: calls.verifyingContracts,
@@ -75,7 +85,7 @@ const policy = {
         ...(process.env.CEILING_PER_ACTION ? { perAction: process.env.CEILING_PER_ACTION } : {}),
         ...(process.env.CEILING_PER_PERIOD ? { perPeriod: process.env.CEILING_PER_PERIOD } : {}),
     },
-    egress: [rpcUrl, process.env.IPFS_API_URL ?? "http://127.0.0.1:5001"],
+    egress: [rpcUrl, ...rest.filter((u) => u !== rpcUrl && u !== previous?.rpcUrl)],
     rpcUrl,
 };
 process.stdout.write(JSON.stringify(policy, null, 2) + "\n");

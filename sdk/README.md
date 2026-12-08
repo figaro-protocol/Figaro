@@ -2045,6 +2045,10 @@ contracts are deployed again:
 node sdk/scripts/signer-policy-from-record.mjs --check deployments/signer-policy.11155111.json deployments/11155111.json
 ```
 
+The public deploy wrappers write `deployments/signer-policy.<chainId>.json`
+from the deployment record they wrote and this source, and replace the published one only
+when the check passes (`write_signer_policy`, `scripts/deploy-common.sh`).
+
 The host-shaped half (the sandbox wrapper carrying the policy's
 `egress` allowlist) lives beside the agent prompts, not in this package.
 

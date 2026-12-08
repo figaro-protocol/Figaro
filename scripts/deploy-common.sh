@@ -378,3 +378,71 @@ select_record_dir() {
     DEPLOY_DIR="${RECORD_DIR:-$DEPLOY_DIR}"
   fi
 }
+
+# ── What is kept beside the record ──────────────────────────────────────────
+# Run after the record is written, each on the record's path, so a fork
+# rehearsal's files stay beside its diverted record. A step that fails leaves
+# the record standing and prints the one command that writes its file alone.
+
+# The signer policy an operated wallet runs under on this deployment:
+# the SDK's allowed functions by record key (sdk/src/signer/operatedCalls.ts),
+# paired with THIS record's addresses (sdk/scripts/signer-policy-from-record.mjs),
+# and checked against the same source before it replaces the published one.
+# The token, the ceilings and the egress carry over from the chain's published
+# policy; a chain with none needs POLICY_TOKEN and POLICY_EGRESS. Its RPC is
+# the record's keyless rpcUrl, never the deploy's own RPC_URL.
+write_signer_policy() { # <record path>
+  local record="$1" chain policy previous
+  chain=$(jq -r .chainId "$record")
+  policy="$(dirname "$record")/signer-policy.$chain.json"
+  previous="$REPO_ROOT/deployments/signer-policy.$chain.json"
+  local again="   Write it alone: PREVIOUS_POLICY=$previous node sdk/scripts/signer-policy-from-record.mjs $record > $policy"
+  if [ -z "$(jq -r '.rpcUrl // empty' "$record")" ]; then
+    echo "❌ No signer policy: $record carries no rpcUrl, and the policy never names the deploy's own endpoint."
+    echo "   Set PUBLIC_RPC_URL and write the record again, or add its rpcUrl, then:"
+    echo "$again"
+    exit 1
+  fi
+  if [ ! -f "$previous" ] && { [ -z "${POLICY_TOKEN:-}" ] || [ -z "${POLICY_EGRESS:-}" ]; }; then
+    echo "❌ No signer policy: chain $chain has no published policy to carry the token and the egress from."
+    echo "   Set POLICY_TOKEN and POLICY_EGRESS (comma-separated), then:"
+    echo "$again"
+    exit 1
+  fi
+  echo ""
+  echo "✍️  Writing $policy ..."
+  if ( [ -f "$previous" ] && export PREVIOUS_POLICY="$previous"
+       node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" "$record" > "$policy.tmp" &&
+       node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$policy.tmp" "$record" ); then
+    mv "$policy.tmp" "$policy"
+    echo "   signer policy written: $policy"
+  else
+    rm -f "$policy.tmp"
+    echo "❌ No signer policy: the derivation or its check failed (above). The record stands at $record."
+    echo "$again"
+    exit 1
+  fi
+}
+
+# The cost of one fabricated count on this deployment, measured at the gas
+# price of the block after the broadcast (scripts/gamma-point.mjs,
+# docs/RELEASE_READINESS.md Task 3), kept as <chainId>.gamma-point.json.
+keep_gamma_point() { # <record path>
+  local record="$1" chain out
+  chain=$(jq -r .chainId "$record")
+  out="$(dirname "$record")/$chain.gamma-point.json"
+  echo ""
+  echo "✍️  Writing $out ..."
+  # Run from the repository root on a relative path: the output names its
+  # input files, and a path of this machine must not enter a published file.
+  if (cd "$REPO_ROOT" && node scripts/gamma-point.mjs "deployments/$chain.expected.json" \
+       --record "$record" --rpc "$RPC_URL" --json) > "$out.tmp"; then
+    mv "$out.tmp" "$out"
+    echo "   cost of a fabricated count written: $out"
+  else
+    rm -f "$out.tmp"
+    echo "❌ No $out: scripts/gamma-point.mjs failed (above). The record stands at $record."
+    echo "   Write it alone: node scripts/gamma-point.mjs deployments/$chain.expected.json --record $record --rpc <RPC> --json > $out"
+    exit 1
+  fi
+}

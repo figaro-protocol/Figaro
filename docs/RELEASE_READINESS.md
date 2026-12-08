@@ -250,7 +250,9 @@ file and checked against the deploy script. It leaves out the time value of the 
 the bonds, since the repository holds no rate of return, and says so in its output. Its
 output is kept beside the deployment record as `deployments/<chainId>.gamma-point.json`,
 because the deployment record holds what the deploy put on the chain while the cost is a
-measurement at one block's gas price, repeated before each broadcast.
+measurement at one block's gas price. The public deploy wrappers write it right after the
+deployment record (`keep_gamma_point`, `scripts/deploy-common.sh`), with the deployed counter's
+seasoning read back.
 
 ### Task 6: Content durability
 
