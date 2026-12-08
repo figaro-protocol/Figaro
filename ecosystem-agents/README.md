@@ -58,12 +58,11 @@ designs earn Designer Rewards); forks are first-class.
 
 ## The seam — two worlds, do not blur them
 
-Pre-defined agents are **maintainer-private by default**; "public" is the exception, only when
-explicitly designed for it — these four are those exceptions.
+Agents that build Figaro itself are the maintainer's and are not published here; the four
+below are the public ones.
 
 | World | Home | For | Touches the repo? |
 |---|---|---|---|
-| **Maintainer-private** — build Figaro itself (figaro-kernel-reviewer, clause-lockstep, marketing-copy, builders-docs, papers-editor, paper-reviewer, visual-design, site-ia, runtime-ui, the auditors, memory-hygiene) | `.claude/agents/` | **the maintainer only** | yes (that's their job) |
 | **Public ecosystem** — operate / author / fork / analyze (`figaro-operator`, `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
 
 A public ecosystem agent that writes a repo file has crossed the line: it re-imposes the

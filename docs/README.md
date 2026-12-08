@@ -22,7 +22,7 @@ content. (This is the instruction-system form of "derive, don't store.")
 | The equilibrium theorem and its proof | the asymmetric-bonding paper (`frontend/app/(marketing)/papers/asymmetric-bonding/page.tsx`); its figures once in `sdk/src/equilibrium.json`, guarded |
 | The equilibrium bound to the Core's transfers | `THEORY.md` |
 | The Core's invariants: nine, K-1 to K-9, each with its code, test and formal layer | `VERIFICATION_MAP.md` § 2 (the docs-site page `verification/invariants.mdx` restates them; the marketing page `/invariants` groups them for a visitor as six facts) |
-| Vision, post-firm economy, where value goes after the firm | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system` (public; the agent's frame is `CLAUDE.md` § "What Figaro is") |
+| Vision, post-firm economy, where value goes after the firm | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system` (public) |
 | Intentional vulnerability-lookalike patterns | `DESIGN_DECISIONS.md` |
 | What the protocol has no contract for (not listed = does not exist) | `CONTRACTS.md` § "What the protocol has no contract for" |
 | Contract inventory | `CONTRACTS.md` |
@@ -50,7 +50,7 @@ content. (This is the instruction-system form of "derive, don't store.")
 
 ## What a wallet can do
 
-One row per verb a wallet can perform, a person's or an agent's, each cell a name read from its owner (the function from `CONTRACTS.md`, the SDK export from `sdk/README.md`'s synopsis, the route from `FRONTEND.md`'s catalog, the test from the suites `TESTING.md` inventories), and `none` where the tree holds no name, which is a gap `scripts/lint-verb-table.sh` counts; the tier is looked up: the four contracts are the Core, the registries and the reward, florin and composition contracts are protocol tier, surfaces are runtime. Who names the wallet's position in a process or a registry (buyer, seller, designer of record, member); any wallet holds any of them, and one wallet may hold all. The Core and protocol verbs are closed by construction, the contracts' external state-changing functions and the off-chain acts around them; everything composed above them is the open set, which a row names only as an axis, never as an instance.
+One row per verb a wallet can perform, a person's or an agent's, each cell a name read from its owner (the function from `CONTRACTS.md`, the SDK export from `sdk/README.md`'s synopsis, the route from `FRONTEND.md`'s catalog, the test from the suites `TESTING.md` inventories), and `none` where the tree holds no name, which is a gap; the tier is looked up: the four contracts are the Core, the registries and the reward, florin and composition contracts are protocol tier, surfaces are runtime. Who names the wallet's position in a process or a registry (buyer, seller, designer of record, member); any wallet holds any of them, and one wallet may hold all. The Core and protocol verbs are closed by construction, the contracts' external state-changing functions and the off-chain acts around them; everything composed above them is the open set, which a row names only as an axis, never as an instance.
 
 | Verb | Who | Tier | Where | Held by |
 |---|---|---|---|---|
@@ -125,17 +125,14 @@ Each layer owns one thing; every other layer states it as a summary plus a point
 
 | Layer | Owns |
 |---|---|
-| `CLAUDE.md` | discipline — how agents work, the frame, agent permissions; not inventories |
-| `.claude/rules/*.md` | the discipline for one part of the tree, loaded when an agent reads or edits a file its `paths:` names; a rule with no `paths:` loads beside `CLAUDE.md` |
 | `docs/` | the internal build reference and one owner per concept (this map) |
 | docs-site | the public technical manual |
-| `.claude/agents/*.md` | one task each: four write a public surface (marketing-copy, builders-docs, papers-editor, runtime-ui); visual-design keeps the design system and memory-hygiene the memories; the others read and report and edit no file |
 | `scripts/lint-*.sh` | the mechanical rules that enforce the above |
 | memory dir (private) | rulings, preferences, lessons |
 
 ## Start Here
 
-1. `/papers/figaro-as-a-cryptoeconomic-system` — the whole, read through the field's definitions (the three costs of trade between strangers; what it governs, guarantees and is; what emerges; the institution); `CLAUDE.md` § "What Figaro is" is the agent's frame of the same
+1. `/papers/figaro-as-a-cryptoeconomic-system` — the whole, read through the field's definitions (the three costs of trade between strangers; what it governs, guarantees and is; what emerges; the institution)
 2. `THEORY.md` — the equilibrium bound to the Core's transfers; the Core's nine invariants are `VERIFICATION_MAP.md` § 2's, and the theorem itself is the asymmetric-bonding paper's
 3. `FLORIN_TOKEN.md` — token canonical reference (`DESIGNER_REWARDS.md` and `DAO.md` sit beside it: three concepts, three files)
 

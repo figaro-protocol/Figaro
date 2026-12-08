@@ -1,6 +1,6 @@
 /**
  * A part of a clause's `block` is named for the phase whose actor it
- * instructs (CLAUDE.md § "The clause's seams", 2; docs/CLAUSES.md §
+ * instructs (docs/CLAUSES.md §
  * "Clause-spec format"). The phases run in order: design, then checkout, then
  * runtime. A later phase may read an earlier part; no phase reads a part
  * named for a later one. This test holds the order over the frontend's

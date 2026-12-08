@@ -11,7 +11,7 @@
 #   bash scripts/check-red-on-parent.sh              — the staged change: test/ from the index, src/ at HEAD
 #   bash scripts/check-red-on-parent.sh <commit>     — a commit: test/ at <commit>, src/ at its parent
 #   a commit message carrying a `Red-on-parent:` trailer runs the staged form
-#   from .husky/commit-msg.
+#   from the commit-msg hook.
 #   bash scripts/check-red-on-parent.sh --self-test  — prove it fires and stays quiet (needs forge)
 #
 # The run copies src/, script/, foundry.toml and remappings.txt at the old side

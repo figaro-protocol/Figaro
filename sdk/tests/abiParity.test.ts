@@ -17,7 +17,7 @@
  * against the build's. Every other block is a guard, not a test of SDK code:
  * it reads the compiled ABIs (`abi/*.json`, the build's output) or a document
  * (`docs/DATA_LAYER.md`, `docs/VERIFICATION_MAP.md`) and checks one against
- * the other, or the build against a rule CLAUDE.md states (no third action,
+ * the other, or the build against a rule the docs state (no third action,
  * no string in a fingerprinted field). They live here because this file
  * already reads the compiled ABIs; each "the check reads what it claims to"
  * case tests the guard's own helper against a doctored input, so a guard
@@ -153,7 +153,7 @@ function escapeHatchNames(names: readonly string[]): string[] {
     return names.filter((n) => /owner|admin|pause|upgrade|sweep|withdraw|rescue|recover|implementation|proxy/i.test(n)).sort();
 }
 
-describe("the Core has no third action (CLAUDE.md § 'The Core's rules', rule 3: no admin, no pause, no upgrade)", () => {
+describe("the Core has no third action (docs/CONTRACTS.md § 'src/core/ — the Core': no admin, no pause, no upgrade, no third entry point)", () => {
     it("FigaroCore changes state only through commit and resolveProcess", () => {
         expect(stateChanging(compiled("FigaroCore"))).toEqual(["commit", "resolveProcess"]);
     });
@@ -519,7 +519,7 @@ const POINTED_FILES: Record<string, string> = (() => {
 })();
 
 /** The documents and comments whose symbol pointers are held: every document
- *  scripts/lint-doc-bare-line-citations.sh reads (docs/*.md less the handover,
+ *  the bare-line-citation guard reads (docs/*.md less the handover,
  *  which stands at the commits it names, and the docs-site pages), and the
  *  bond figure. */
 const POINTING_FILES = [

@@ -20,9 +20,8 @@
  *     delay. A page whose <main> holds a connect prompt (`WalletGate`'s
  *     disconnected branch, marked `data-wallet-gate`, or a bare connect
  *     control) and nothing readable beside it, headings aside, is a finding:
- *     the wallet signs, it is never a login (CLAUDE.md § "The frontend's
- *     seams", 2; docs/FRONTEND.md § "The wallet is a signer, never a
- *     login"). A self-check serves a fixture page that gates on the wallet
+ *     the wallet signs, it is never a login (docs/FRONTEND.md §
+ *     "Wallet-provider scope per route"). A self-check serves a fixture page that gates on the wallet
  *     and asserts the check finds it.
  *     A page that names its subject in the address (`QueryParamPage`: a
  *     process id, a seller's wallet, a design's slug) says in one line, for

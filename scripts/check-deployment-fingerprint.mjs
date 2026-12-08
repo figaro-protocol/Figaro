@@ -19,7 +19,7 @@
 //     so a public network's record that loses a field fails here.
 // Which deployment may lack a field is said by that deployment's own expectations
 // file, never by a rule about kinds of network. The commit-time guard
-// (scripts/lint-deployment-fingerprint.sh) holds only that the helper and the
+// holds only that the helper and the
 // recipe name the same fields.
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;

@@ -31,7 +31,7 @@ import { Footer } from "@/components/shared/Footer";
  * they're publication-shaped and don't pull the wallet provider. Don't
  * cross-list them in (app) navs.
  *
- * See CLAUDE.md "Wallet-provider scope per route" for the route-tier
+ * See docs/FRONTEND.md § "Wallet-provider scope per route" for the route-tier
  * classification rule.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {

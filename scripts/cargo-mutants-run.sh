@@ -6,7 +6,7 @@
 # fails and nothing is tested. In place, cargo-mutants rewrites the crate's
 # source ON DISK between mutants; the lock is the one mewt-run.sh holds, so the
 # two mutation runs never overlap (beside each other they starve the machine) and
-# the subagent-dispatch hook (.claude/hooks/mewt-lock-warn.sh) tells every
+# the subagent-dispatch hook tells every
 # subagent that a source on disk is mutated. `--in-place` refuses `-j`, so a
 # jobs flag is refused here first.
 #   scripts/cargo-mutants-run.sh <crate> [log] [cargo-mutants args...]

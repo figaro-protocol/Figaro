@@ -43,8 +43,8 @@
  * (reconstructOrdersFromProcessDesign) — never a hand-coded composition.
  *
  * Wallets: DEDICATED anvil indices 36 (member A) and 37 (member B), inside
- * the anvil account count (one number, owned by
- * scripts/lint-anvil-accounts-lockstep.sh). A RUNNING chain may have been
+ * the anvil account count (the length of
+ * ANVIL_ACCOUNTS in frontend/tests/anvilAccounts.ts). A RUNNING chain may have been
  * launched with fewer accounts funded, so the spec self-funds their ETH (a
  * plain transfer from anvil[0]) and self-mints their MOCK bonds. Fresh
  * salts per run keep re-runs idempotent; nothing is snapshotted or
@@ -142,8 +142,8 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         const walletB = createWalletClient({ account: memberB, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         // ── SEED (idempotent, before any baseline): the running anvil may
-        //    have been launched with fewer accounts than the count
-        //    scripts/lint-anvil-accounts-lockstep.sh holds, so 36/37 can be
+        //    have been launched with fewer accounts than
+        //    ANVIL_ACCOUNTS holds, so 36/37 can be
         //    UNFUNDED — a plain ETH transfer from anvil[0] is how any new
         //    wallet arrives; the open mock mint covers their bonds. ──
         const funder = createWalletClient({

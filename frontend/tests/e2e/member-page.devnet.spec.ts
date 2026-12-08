@@ -30,7 +30,7 @@
  * Requires:
  *   - Anvil + ./scripts/deploy-local.sh
  *   - Kubo running on http://127.0.0.1:5001 with CORS configured for
- *     http://localhost:3100 (per CLAUDE.md "Docker-hosted services").
+ *     http://localhost:3100 (per docs/LOCAL_DEV.md § "Docker-hosted services").
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';

@@ -4,8 +4,7 @@
 //     - Marketing tier (only nav)
 //     - (app) tier (top row of two-row header)
 //   The three entries are the three doors, one per door page (Participate,
-//   Build, Research), each the doorway of its route group; enforced by
-//   scripts/lint-nav-structure.sh. The logo links home; no "Home" item here.
+//   Build, Research), each the doorway of its route group. The logo links home; no "Home" item here.
 //
 // - `NAV_LINKS_APP_PRIMARY` feeds ONLY the mobile drawer's App section
 //   (no desktop row exists); entries whose routes the marketing map
@@ -84,7 +83,7 @@ export const NAV_LINKS_APP_DRAWER: NavLink[] = [
  * group's first entry is its doorway, the door page; the entries after it are
  * the door's menu, in reading order, not alphabetical — seven entries at most.
  * A page of the door that is not in its menu sits behind a listed entry (the
- * page that links it); `scripts/lint-nav-structure.sh` holds that declaration.
+ * page that links it).
  * A shared surface is listed by more than one door (`/agents` under
  * Participate and Build), as `lib/shared/sections.json` allows; the first
  * section there owns it. Labels derive from each page's own `metadata.title`
@@ -94,10 +93,9 @@ export const NAV_LINKS_APP_DRAWER: NavLink[] = [
  * explorer under Research) are admitted beside their object pages.
  * `(reference)` is footer chrome, never nav; papers are reached through
  * Working Groups — the corpus has ONE surface.
- * `scripts/lint-nav-structure.sh` enforces the mechanical half (doorway-first,
- * every page of the door listed or declared behind a listed entry, the
- * seven-entry cap, label==metadata.title, breadcrumb doorways); section order
- * and names are the maintainer's word.
+ * The mechanical half is doorway-first, every page of the door listed or
+ * declared behind a listed entry, the seven-entry cap, label==metadata.title
+ * and breadcrumb doorways; section order and names are the maintainer's word.
  * ONE source, two renderings: `NavTreeRow` (desktop disclosure submenus) and
  * `NAV_LINKS_MARKETING_DRAWER` (mobile, flattened with section headers).
  */
