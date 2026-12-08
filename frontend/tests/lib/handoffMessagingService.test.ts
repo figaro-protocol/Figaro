@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HANDOFF_MESSAGING_SERVICE } from "@/lib/data/handoff/handoffMessagingService";
 
-const sendHandoffKeyMock = vi.fn();
 const onWrappedKeyMock = vi.fn();
 const sendCommitmentPayloadMock = vi.fn();
 const onAnyCommitmentPayloadMock = vi.fn();
@@ -13,13 +12,11 @@ vi.mock("@/lib/data/handoff/channel", () => ({
 
 describe("handoffMessagingService", () => {
     beforeEach(() => {
-        sendHandoffKeyMock.mockReset();
         onWrappedKeyMock.mockReset();
         sendCommitmentPayloadMock.mockReset();
         onAnyCommitmentPayloadMock.mockReset();
         getHandoffChannelMock.mockReset();
         getHandoffChannelMock.mockResolvedValue({
-            sendHandoffKey: (...args: unknown[]) => sendHandoffKeyMock(...args),
             onWrappedKey: (...args: unknown[]) => onWrappedKeyMock(...args),
             sendCommitmentPayload: (...args: unknown[]) => sendCommitmentPayloadMock(...args),
             onAnyCommitmentPayload: (...args: unknown[]) => onAnyCommitmentPayloadMock(...args),
@@ -41,21 +38,6 @@ describe("handoffMessagingService", () => {
         expect(typeof signMessage).toBe("function");
         await expect(signMessage("hello")).resolves.toBe("0xabc123");
         expect(walletClient.signMessage).toHaveBeenCalledWith({ message: "hello" });
-    });
-
-    it("delegates handoff-key sends through the resolved channel", async () => {
-        await DEFAULT_HANDOFF_MESSAGING_SERVICE.sendHandoffKey({
-            address: "0x1234",
-            recipientAddress: "0xabcd",
-            orderId: "order-1",
-            keyB64: "key-123",
-        });
-
-        expect(sendHandoffKeyMock).toHaveBeenCalledWith({
-            recipientAddress: "0xabcd",
-            orderId: "order-1",
-            keyB64: "key-123",
-        });
     });
 
     it("delegates wrapped-key subscriptions and returns the unsubscribe handle", async () => {

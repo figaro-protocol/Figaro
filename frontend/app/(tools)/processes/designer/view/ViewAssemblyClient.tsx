@@ -60,6 +60,8 @@ import {
     usePublishedAssemblies,
 } from "@/lib/registries/useProcessRegistry";
 import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
+import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
+import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { readNetwork } from "@/lib/shared/networkRead";
 import { useWithdrawGate, withdrawBlockedReason, withdrawGateOpen, withdrawUnverifiedCaveat } from "@/lib/registries/withdrawGate";
 import { usePublishAssembly } from "@/lib/designer/publishAssembly";
@@ -527,6 +529,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             : resolved.kind === "draft"
                 ? resolved.snapshot
                 : undefined;
+    // The designer's own image, as the pinned document (or the draft) names
+    // it; none when it names none or names a locator the page would not load.
+    const editorialImage = processDesignImageOf(editorial);
     // `intent=publish` is only meaningful for drafts (publishing an
     // on-chain assembly is a no-op — slug bindings are immutable). For
     // any other resolved.kind, fall back to plain inspect.
@@ -777,6 +782,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 </span>
                 {actionButton}
             </div>
+            {/* No frame of its own: an image that fails to load leaves nothing. */}
+            <ProcessDesignImageView image={editorialImage} className="mx-8 my-3 w-full max-w-md h-40 rounded object-cover shrink-0" />
+
             {(editorial?.summary || editorial?.description) && (
                 <div
                     data-testid="view-editorial"

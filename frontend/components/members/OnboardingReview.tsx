@@ -24,13 +24,16 @@ import {
 import { type MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
+import { useDraftAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
+import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 
 /**
  * Final step — review and publish.
  *
  * Renders the wallet's pre-publish profile in member-page-style
  * chrome: name, branding, specialty, description, location, catalog
- * items, accepted tokens, assemblies. Each section carries an "Edit"
+ * items, accepted tokens (declared, and each bound process design's
+ * pinned token), process designs. Each section carries an "Edit"
  * link back to its wizard step. Autosave on each wizard step means
  * the member can edit, return via the step indicator, and the review
  * re-reads from localStorage.
@@ -113,6 +116,10 @@ export function OnboardingReview() {
     const mounted = useMounted();
     const { address, isConnected } = useAccount();
     const { state, clear } = useOnboardingState(address);
+    // The accepted set as the member page will show it once published: the
+    // declared tokens and the token each bound process design pins.
+    const boundHashes = useMemo(() => (state.assemblies ?? []).map((b) => b.processDesignHash), [state.assemblies]);
+    const acceptedTokens = useDraftAcceptedTokens(state.profile?.acceptedTokens, boundHashes);
 
     // The register-or-update choice rests on the chain's answer: until the
     // registration read is present, neither is offered (a failed read is
@@ -250,7 +257,6 @@ export function OnboardingReview() {
     // the subject address is the signer's and is added only at publish.
     const profile = state.profile;
     const items = state.catalog?.items ?? [];
-    const acceptedTokens = profile?.acceptedTokens ?? [];
     const bindings = state.assemblies ?? [];
     const subscriptions = state.buyerAssemblies ?? [];
     const hasServices = state.services && Object.values(state.services).some(Boolean);
@@ -340,8 +346,8 @@ export function OnboardingReview() {
                     </Link>
                 </div>
                 {acceptedTokens.length > 0 ? (
-                    <p className="text-sm text-ink-body">
-                        {acceptedTokens.map((t) => t.symbol).join(", ")}
+                    <p className="text-sm text-ink-body" data-testid="review-accepted-tokens">
+                        <AcceptedTokenList tokens={acceptedTokens} />
                     </p>
                 ) : (
                     <p className="text-sm text-ink-muted">No tokens accepted.</p>

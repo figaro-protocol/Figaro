@@ -11,43 +11,16 @@ export interface StackedBondChainLeg {
 export interface StackedBondChainFigureProps extends BaseFigureProps {
     /** The chain, in COMMIT ORDER (load-bearing, not editorial: each seller
      *  bonds twice the accumulator AT ITS OWN COMMIT, so reordering changes
-     *  every bond and every payout). Defaults to the three-leg hypothetical
-     *  the asymmetric-bonding paper reasons about — the default's SOLE
-     *  consumer; any page narrating a published assembly must pass the legs
-     *  that assembly actually carries. */
-    legs?: readonly StackedBondChainLeg[];
-    /** Accessible title; pass one whenever `legs` is passed. */
-    figureTitle?: string;
-    /** Accessible long description; pass one whenever `legs` is passed. */
-    figureDesc?: string;
-    /** The figcaption; pass one whenever `legs` is passed. */
-    caption?: ReactNode;
+     *  every bond and every payout). The caller supplies the legs it narrates;
+     *  the figure carries none of its own. */
+    legs: readonly StackedBondChainLeg[];
+    /** Accessible title of the chain the caller passes. */
+    figureTitle: string;
+    /** Accessible long description of the chain the caller passes. */
+    figureDesc: string;
+    /** The figcaption. */
+    caption: ReactNode;
 }
-
-// The asymmetric-bonding paper's hypothetical chain (its prose reasons about
-// "the figure's farm, committing last") — a worked illustration of the
-// mechanism, not a claim about a published assembly.
-const PAPER_LEGS: readonly StackedBondChainLeg[] = [
-    { name: "Kitchen", role: "root order", payment: 8.4 },
-    { name: "Courier", role: "sub-order", payment: 2.1 },
-    { name: "Farm", role: "sub-order", payment: 0.3 },
-];
-
-const PAPER_TITLE = "Stacked bond chain: kitchen, courier, farm";
-const PAPER_DESC =
-    "A three-order value chain: kitchen paid 8.40 as the root order, courier " +
-    "paid 2.10 as a sub-order, farm paid 0.30 as a sub-order, in that commit " +
-    "order. Each seller's bond is twice the cumulative value at their node, " +
-    "not just their own payment, so the farm — paid the least — still stakes " +
-    "against the whole 10.80 chain. Resolution is atomic across all three orders.";
-const PAPER_CAPTION = (
-    <>
-        Each new contributor stakes against everything the chain has accumulated
-        through its own link: the farm is paid least (0.30) but bonds most
-        (2 × 10.80 = 21.60) because by the time it commits, the accumulator
-        already carries the kitchen&apos;s and the courier&apos;s value as well as its own.
-    </>
-);
 
 // FigaroCore bond/payout math (src/core/kernel/FigaroCore.sol, verified against
 // docs/CONTRACTS.md): root sellerBond = 2×payment (== 2×runningTotal,
@@ -79,10 +52,10 @@ export function StackedBondChainFigure({
     idPrefix = "stacked-bond-chain",
     className,
     svgProps,
-    legs = PAPER_LEGS,
-    figureTitle = PAPER_TITLE,
-    figureDesc = PAPER_DESC,
-    caption = PAPER_CAPTION,
+    legs,
+    figureTitle,
+    figureDesc,
+    caption,
 }: StackedBondChainFigureProps) {
     const nodes = buildNodes(legs);
     const totalPayment = nodes[nodes.length - 1].cumulative;

@@ -91,6 +91,17 @@ export function getOrderEcdhKeypair(
     return store[ecdhStoreKey(address, orderId)] ?? null;
 }
 
+/** Remove the one keypair stored under this exact ceremony id, and no
+ *  other ceremony's: a ceremony whose first send was refused takes back the
+ *  key it made, so a key in storage still means a key that was sent. */
+export function removeCeremonyEcdhKeypair(address: string, ceremonyId: string): void {
+    const store = readJsonStorage<EcdhKeyStore>(ECDH_KEYS_STORAGE_KEY, {}, "session");
+    const key = ecdhStoreKey(address, ceremonyId);
+    if (!(key in store)) return;
+    delete store[key];
+    writeJsonStorage(ECDH_KEYS_STORAGE_KEY, store, "session");
+}
+
 /** Remove every ECDH keypair this wallet holds for an order: the one stored
  *  under the order hash itself and each one stored under a ceremony id of that
  *  order (`<orderHash>#<ceremony>`, `./ceremony`). The resolution event names
