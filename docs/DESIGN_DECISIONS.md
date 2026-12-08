@@ -1045,8 +1045,8 @@ supplied by the caller reads like trust handed to the caller.
 the list of keys' agreement entries at registration, is an edge from an
 entry of one kind to entries of another, and the list of keys holds no such
 edge: it gives no kind a rule of its own and takes each key as given
-(the header above `KeyRegistry` in `src/registries/KeyRegistry.sol`; CLAUDE.md § "What the build
-refuses": no registry reads another or curates). Process designs use
+(the header above `KeyRegistry` in `src/registries/KeyRegistry.sol`: no registry reads
+another or curates). Process designs use
 agreements, agreements use clauses, and neither knows what uses it. The root carries the membership instead: an agreement leaf
 either hashes up to the registered `processDesignHash` or it does not, so the
 caller can supply nothing the root did not already commit, and a wrong
@@ -1112,8 +1112,8 @@ inside the proof, and the chain to vouch that the spec is registered.
 **Why it is correct**:
 1. The direct path validates no content on the chain: the coordinator binds
    fingerprints. The batch path binds the same ones, so "the same checks
-   apply" holds of attestations on both paths (CLAUDE.md § "The two paths,
-   and what equal means").
+   apply" holds of attestations on both paths (`docs/VERIFICATION_MAP.md` §
+   "E-13 — the two paths, operation by observable").
 2. A content check inside the proof would be no evidence to any reader. The
    attestation's signature covers `orderHash`, `clauseId`, `stage` and
    `contentRef`, and the re-emitted `Attestation` event is the coordinator's;
@@ -1865,7 +1865,7 @@ the URI's CID states (`checkContentAddress`,
 `frontend/lib/shared/contentAddress.ts`) and accepts the bytes only on a match.
 Bytes that do not match, and a URI whose CID form it cannot recompute, are a
 permanent load failure (`getClauseSpecLoadError`), and every surface leaves the
-clause's place empty (CLAUDE.md § "Open world").
+clause's place empty (`docs/OPEN_WORLD.md` § 1).
 
 The forms it recomputes are the ones the project's pinning produces: Kubo's
 `add` with its defaults (`pinBlob` and `pinJSON` in

@@ -19,8 +19,8 @@ function normalize(pathname: string): string {
 
 /**
  * The sections that show a route, longest prefix first. The first section
- * listed owns it. An unmapped route returns an empty list — the guard
- * (scripts/lint-section-map.sh) keeps that from happening for any page route.
+ * listed owns it. An unmapped route returns an empty list; every page
+ * route is meant to map.
  */
 export function sectionsOfRoute(pathname: string): readonly SectionId[] {
     const route = normalize(pathname);

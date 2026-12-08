@@ -51,7 +51,7 @@ const SPEC_LOAD_ERRORS = new Map<string, string>();
  *  DIFFERENT job from `block.design.article`, which GROUPS co-equal clauses together. Do not
  *  reach for `nestsUnder` to say "these clauses belong together" (that's `article`); the
  *  target must be a STRUCTURED field (enum/array/object) a sub-clause elaborates, never a
- *  scalar. Enforced by scripts/lint-clause-nests-under-a-field.sh. */
+ *  scalar. */
 const NESTS_UNDER = new Map<string, string>();
 
 // ── Loading (chain → IPFS) ───────────────────────────────────────────────────

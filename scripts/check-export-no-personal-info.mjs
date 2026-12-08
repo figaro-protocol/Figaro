@@ -12,7 +12,7 @@
 //   - every email-shaped string in the plain text;
 //   - every JWT-shaped string, decoded (header and payload), for an email-shaped value or a
 //     personal field name anywhere in its JSON;
-//   - the maintainer's private token list (.claude/personal-identity.tokens), when present.
+//   - the maintainer's private token list, when present.
 //
 // Usage: node scripts/check-export-no-personal-info.mjs <dir>...   (exit 0 clean, 1 on a hit)
 //        node scripts/check-export-no-personal-info.mjs --self-test
@@ -63,7 +63,7 @@ function personalInJson(value, path = '') {
 }
 
 // A private-list token stands legitimately in a citation of a published work, the same places
-// scripts/lint-no-personal-identity.sh allows in the tree: an author-year citation
+// the tree's personal-identity guard allows: an author-year citation
 // ("X and Token 2023", "Token 2023"), a bibliography entry ("A. Token. 2023.") or another
 // author's given name after a surname ("Surname, Token,").
 const YEAR = '(?:19|20)\\d{2}';

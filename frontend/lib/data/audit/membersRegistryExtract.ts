@@ -8,7 +8,7 @@
  *
  * Note on FigaroCore's design: `src/core/kernel/FigaroCore.sol` does NOT enforce that
  * a party be registered in the MembersRegistry — the Core "does not
- * gate any operation on seller state" (CLAUDE.md). Registration is an
+ * gate any operation on seller state". Registration is an
  * off-chain discovery convention, not a resolution precondition.
  *
  * For audit purposes, however, a wallet that sells is expected to be
