@@ -71,7 +71,7 @@ if [ -z "${SP1_PROGRAM_VKEY:-}" ] && [ -x "$SEQUENCER_BIN" ]; then
 fi
 
 echo "🚀 Deploying Figaro Protocol stack..."
-echo "   rpc=$RPC_URL"
+echo "   rpc=$(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs")"
 echo ""
 
 echo "📝 Running forge script..."
