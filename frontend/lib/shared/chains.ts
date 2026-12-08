@@ -182,9 +182,8 @@ export const activeChain: Chain =
 
 /**
  * The chain a wallet is on, read from viem's registry of EVM networks by its
- * id: its name and whether it is a test network come from that definition
- * (`testnet: true` on Sepolia, Polygon Amoy and every other test network viem
- * knows), never from a list this build keeps. The devnet (31337) is the local
+ * id: its name comes from that definition, never from a list this build
+ * keeps. The devnet (31337) is the local
  * chain above. A chain the registry does not know resolves to nothing, and a
  * surface then says nothing about it.
  */

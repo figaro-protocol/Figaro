@@ -11,6 +11,7 @@ import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import { deriveProcessRecourse } from "@/lib/semantic/processRecourse";
 import type { Order } from "@/lib/core/store";
+import type { NetworkRead } from "@/lib/shared/networkRead";
 
 /**
  * Dispute escalation for the process. In the layered dispute model
@@ -20,8 +21,7 @@ import type { Order } from "@/lib/core/store";
  * audit-bundle PDF the forum would receive. Process-scoped: one panel per
  * process — not one per order.
  */
-function ProcessDisputeSection({ processId }: { processId: string }) {
-    const read = useProcessOrders(processId);
+function ProcessDisputeSection({ processId, read }: { processId: string; read: NetworkRead<Order[]> }) {
     // Recourse is offered only over orders the chain returned.
     if (read.status !== "present") return null;
     return <ProcessDispute processId={processId} orders={read.value} />;
@@ -61,6 +61,9 @@ export function ProcessAuditClient() {
 }
 
 function ProcessAudit({ processId }: { processId: `0x${string}` }) {
+    // The process's orders, read once from the chain: the dispute section and
+    // the hash search both work over this read, with or without a wallet.
+    const ordersRead = useProcessOrders(processId);
     return (
         <div className="container mx-auto px-6 py-10 max-w-5xl space-y-12" data-testid="audit-page">
             <header className="space-y-2">
@@ -82,11 +85,11 @@ function ProcessAudit({ processId }: { processId: `0x${string}` }) {
             </div>
 
             <div className="border-t border-default pt-12">
-                <ProcessDisputeSection processId={processId} />
+                <ProcessDisputeSection processId={processId} read={ordersRead} />
             </div>
 
             <div className="border-t border-default pt-12">
-                <HashVerifier />
+                <HashVerifier processOrders={ordersRead} />
             </div>
         </div>
     );

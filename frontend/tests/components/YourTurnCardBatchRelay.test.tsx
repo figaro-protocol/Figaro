@@ -13,6 +13,10 @@
  *
  * The buyer signs with a real key, once for the batch verifier and once for
  * the Core, so the two paths are two different signatures over one order.
+ *
+ * The card also names the party the order came from: the other party to
+ * the connected wallet. A seller may sign first and relay the order to its
+ * buyer, so with the buyer connected the card names the seller.
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +34,10 @@ const VKEY = `0x${"5a".repeat(32)}` as Hex;
 const RELAY = "http://relay.test";
 const CHAIN_ID = 31337;
 
+const wallet = vi.hoisted(() => ({
+    /** The connected wallet; the seller's unless a test connects the buyer. */
+    address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+}));
 const approval = vi.hoisted(() => ({
     /** What the card handed the approval hook, on each render. */
     args: [] as Array<{ tokenAddress?: string; owner?: string; spender?: string }>,
@@ -40,7 +48,7 @@ const CLIENT = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
-    address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    address: () => wallet.address,
     client: () => CLIENT,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -79,6 +87,7 @@ const COMMITMENT = {
 
 let batchPayload: CommitmentPayload;
 let directPayload: CommitmentPayload;
+let sellerFirstPayload: CommitmentPayload;
 
 beforeAll(async () => {
     // The connected wallet of the wagmi stand-in is the seller's.
@@ -88,6 +97,10 @@ beforeAll(async () => {
     });
     batchPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signFor(VERIFIER) } as unknown as CommitmentPayload;
     directPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signFor(CORE) } as unknown as CommitmentPayload;
+    const sellerSig = await SELLER_ACCOUNT.signTypedData({
+        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
+    });
+    sellerFirstPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, sellerSig } as unknown as CommitmentPayload;
 });
 
 /** The relay's status answer; every request is kept. */
@@ -107,6 +120,7 @@ function relayNames(batchVerifier: string) {
 
 beforeEach(() => {
     cleanup();
+    wallet.address = SELLER_ACCOUNT.address;
     approval.args = [];
     asked = [];
     window.localStorage.setItem("figaro-relay-url", RELAY);
@@ -116,11 +130,18 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+/** Both parties' member listings, so the card names each by its listed name. */
+const LISTINGS = [
+    { address: BUYER_ACCOUNT.address, name: "Listed Buyer" },
+    { address: SELLER_ACCOUNT.address, name: "Listed Seller" },
+] as never;
+
 function renderCard(payload: CommitmentPayload) {
     const onAct = vi.fn();
-    render(<YourTurnCard act="accept" payload={payload} onAct={onAct} onDismiss={() => {}} isActing={false} listings={[]} />);
+    render(<YourTurnCard act="accept" payload={payload} onAct={onAct} onDismiss={() => {}} isActing={false} listings={LISTINGS} />);
     return onAct;
 }
+const sender = () => screen.getByText(/^From /);
 const accept = () => screen.getByTestId("btn-accept-order") as HTMLButtonElement;
 const lastSpender = () => approval.args[approval.args.length - 1]?.spender;
 
@@ -168,5 +189,25 @@ describe("YourTurnCard — the same order signed for the Core", () => {
         expect(onAct).toHaveBeenCalledTimes(1);
         expect(onAct.mock.calls[0][1]).toBeNull();
         expect(lastSpender()?.toLowerCase()).toBe(CORE);
+    });
+});
+
+describe("YourTurnCard — the party the order came from", () => {
+    it("names the buyer when the seller is connected and the buyer signed first", async () => {
+        relayNames(VERIFIER);
+        renderCard(directPayload);
+        await waitFor(() => expect(accept().disabled).toBe(false), { timeout: 5000 });
+        expect(sender().textContent).toBe("From Listed Buyer");
+    });
+
+    it("names the seller when the buyer is connected and only the seller signed", async () => {
+        relayNames(VERIFIER);
+        wallet.address = BUYER_ACCOUNT.address;
+        renderCard(sellerFirstPayload);
+        await waitFor(() => expect(accept().disabled).toBe(false), { timeout: 5000 });
+        expect(sender().textContent).toBe("From Listed Seller");
+        expect(screen.getByTestId("order-your-turn-card").textContent).not.toMatch(/Listed Buyer/);
+        // The bond named is the buyer's own.
+        expect(screen.getByTestId("order-your-turn-card").textContent).toMatch(/Your buyer bond:/);
     });
 });

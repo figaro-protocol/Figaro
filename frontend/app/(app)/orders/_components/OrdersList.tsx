@@ -155,7 +155,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
                 <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink-muted mb-1">{words.heading}</p>
                     <p className="text-sm font-mono text-ink-body">
-                        From {displayNameForAddress(listings, commitment.buyer)}
+                        From {displayNameForAddress(listings, counterpartyOf(commitment, address))}
                     </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -201,10 +201,11 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
     );
 }
 
-// The other party on an outbound commitment, read from the connected wallet's
-// side: a seller may originate and relay an order for its buyer to counter-sign,
-// so the wallet that signed first is either party.
-function outboundCounterparty(commitment: CommitmentPayload["commitment"], address: string | undefined): string {
+// The other party to the connected wallet on a commitment: the party an
+// incoming order came from, or the party an outbound order goes to. A seller
+// may originate and relay an order for its buyer to counter-sign, so the
+// wallet that signed first is either party.
+function counterpartyOf(commitment: CommitmentPayload["commitment"], address: string | undefined): string {
     return hexEqual(address, commitment.seller) ? commitment.buyer : commitment.seller;
 }
 
@@ -222,7 +223,7 @@ export function SignedUnsentRow({
 }) {
     const { commitment } = entry.payload;
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
-    const counterpartyName = displayNameForAddress(listings, outboundCounterparty(commitment, address));
+    const counterpartyName = displayNameForAddress(listings, counterpartyOf(commitment, address));
     // The signed order as the counterparty's /sign page reads it: the way to
     // hand it over when no push channel carries it.
     const [copied, setCopied] = useState(false);
@@ -279,7 +280,7 @@ export function SignedUnsentRow({
 export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss }: { payload: CommitmentPayload; address: string | undefined; listings: ReadonlyArray<Listing>; onDismiss: () => void }) {
     const { commitment } = payload;
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
-    const counterpartyName = displayNameForAddress(listings, outboundCounterparty(commitment, address));
+    const counterpartyName = displayNameForAddress(listings, counterpartyOf(commitment, address));
     return (
         <Card className="block rounded-lg p-4" data-testid="order-pending-row">
             <div className="flex items-start justify-between gap-4">

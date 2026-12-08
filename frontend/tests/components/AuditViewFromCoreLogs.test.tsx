@@ -128,8 +128,9 @@ describe("/audit/view reads its orders from the Core's logs", () => {
         render(<ProcessFinancialsView processId={PROCESS} />);
         const consolidated = await screen.findByTestId("document-financial-statements-process");
         // Twice each running total (300, 500) and twice each payment (300, 200).
-        expect(shownEntry(consolidated, "Seller bonds (Σ2G)")).toBe("1600");
-        expect(shownEntry(consolidated, "Buyer bonds (Σ2P)")).toBe("1000");
+        expect(shownEntry(consolidated, "Sellers' claims (Σ2G)")).toBe("1600");
+        expect(shownEntry(consolidated, "Buyer's claim (Σ2P)")).toBe("1000");
+        expect(shownEntry(consolidated, "Balance held (Σ2P + Σ2G)")).toBe("2600");
         expect(shownLine(consolidated, "commit-seller-deposit", ORDER_2)).toBe("1000");
         expect(shownLine(consolidated, "commit-buyer-deposit", ORDER_2)).toBe("400");
         expect(shownLine(consolidated, "resolve-seller-payout", ORDER_2)).toBeUndefined();

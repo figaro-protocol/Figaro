@@ -4,10 +4,9 @@
  * wallet is on, read from wagmi's connection (never `useChainId()`, which the
  * one-chain wagmi config pins to the page's chain), and with no wallet
  * connected the page's chain. The name comes from viem's definition
- * of the chain, by id, and the line says it is a test network only when that
- * definition carries `testnet: true`. A missing flag is not read as mainnet:
- * Ethereum mainnet, Polygon and the devnet carry none. A chain viem does not
- * know renders nothing.
+ * of the chain, by id, and the line carries the name alone: it never says
+ * which kind of network the chain is. A chain viem does not know renders
+ * nothing.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,18 +47,19 @@ describe("ActiveNetworkLine — the wallet's chain, named", () => {
         unlisted = true;
         walletChainId = 11155111;
         render(<ActiveNetworkLine />);
-        expect(line()).toHaveTextContent(/^Sepolia, a test network$/);
+        expect(line()).toHaveTextContent(/^Sepolia$/);
     });
 
-    it("names a wallet's test network and says it is one", () => {
+    it("names a wallet on Sepolia by its name alone, never by the kind of network", () => {
         walletChainId = 11155111;
         render(<ActiveNetworkLine />);
-        expect(line()).toHaveTextContent(/^Sepolia, a test network$/);
+        expect(line()).toHaveTextContent(/^Sepolia$/);
+        expect(line()).not.toHaveTextContent(/test network/);
         expect(line()).toHaveAttribute("role", "note");
     });
 
-    it("names a wallet's chain without the flag and adds nothing to its name", () => {
-        for (const [id, name] of [[1, "Ethereum"], [137, "Polygon"]] as const) {
+    it("names any other wallet's chain by its name and adds nothing to it", () => {
+        for (const [id, name] of [[1, "Ethereum"], [137, "Polygon"], [80002, "Polygon Amoy"]] as const) {
             walletChainId = id;
             const { unmount } = render(<ActiveNetworkLine />);
             expect(line()).toHaveTextContent(new RegExp(`^${name}$`));

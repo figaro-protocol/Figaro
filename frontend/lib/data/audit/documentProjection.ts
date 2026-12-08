@@ -231,30 +231,28 @@ export function projectDocuments(
 }
 
 // ── Financial statements as DOCUMENTS ──────────────────────────────────────────
-// The balance sheet, income statement, and cash flow — derived purely from commit
-// + resolve — are documents too, so they emit the SAME RenderedDocument shape the
-// invoice/BoL use and the ONE generic renderer draws them. There is no separate
-// per-order "invoice-style" line-item projection for financials — that would
-// duplicate the invoice document. Per-currency throughout (multi-currency
-// arithmetic is unsafe). FigaroCore math is never re-implemented:
-// bonds are READ from the order, resolution from the SDK's calculateResolution.
+// The balance sheet, the income statement and the cash flow, derived from commit
+// and resolve alone, are documents too: they emit the same RenderedDocument shape
+// the invoice and the bill of lading use, and the one generic renderer draws them.
+// The per-order line detail is the invoice document; the statements carry none.
+// Amounts are kept per token, never summed across tokens. The bonds are read from
+// the order and what resolution pays from the SDK's calculateResolution, so the
+// Core's arithmetic is never written a second time here.
 
 /**
- * What every label the financial statements emit means — the balance-sheet and
- * income-statement row keys and the cash-flow kinds. The projection writes its
- * labels FROM this map's keys (`FinancialStatementLabel`), so a label without a
- * legend entry does not type-check. P is an order's payment, G its cumulative
- * value; Σ sums over the orders in scope.
+ * What every label the financial statements emit means: the row keys of each
+ * statement and the cash-flow kinds. The projection writes its labels from this
+ * map's keys (`FinancialStatementLabel`), so a label without a legend entry does
+ * not type-check. P is an order's payment, G its running total; Σ sums over the
+ * orders in scope.
  */
 export const FINANCIAL_STATEMENT_LEGEND = {
-    "Buyer bonds (Σ2P)": "The buyer's bonds the Core holds for open orders: twice each payment, summed.",
-    "Seller bonds (Σ2G)": "The sellers' bonds the Core holds for open orders: twice each order's cumulative value, summed.",
-    "Refund owed to buyer (ΣP)": "What resolution refunds the buyer on open orders: its bond less the payment it carries, P per order.",
-    "Refund owed to seller (Σ2G)": "What resolution refunds the sellers on open orders: each seller's bond whole, 2G per order.",
-    "Retained earnings (ΣP)": "The payments the buyer's bonds carry on open orders: P per order, transferred to the sellers at resolution.",
-    "Sales (ΣP)": "Every order's payment, counted at commit.",
-    "Cost (ΣP resolved)": "The payments of resolved orders, counted at resolution.",
-    "Net income": "Sales less cost: the payments of orders still open.",
+    "Balance held (Σ2P + Σ2G)": "The tokens the Core holds for this process's open orders: the buyer's bonds and the sellers' bonds, summed. It equals the claims against it at every block, so the process carries no equity.",
+    "Buyer's claim (Σ2P)": "The buyer's bonds on open orders: twice each payment, summed. At resolution P of each is paid to the order's seller and the other P is refunded to the buyer.",
+    "Sellers' claims (Σ2G)": "The sellers' bonds on open orders: twice each order's running total, summed. Each is refunded whole at resolution.",
+    "Payment payable to sellers": "Payments that have passed from the buyer's claim to a seller and are not yet paid. A payment passes at resolution and is paid in the same transaction, so this stands at zero at every block.",
+    "Own bonds held by the Core (Σ2G)": "This seller's bonds on its open orders: twice each order's running total, summed. They remain the seller's own and are refunded whole at resolution.",
+    "Payments received (ΣP resolved)": "The payments of this seller's resolved orders, received at resolution. The mechanism counts them as received; whether they are revenue is decided in the seller's own accounts.",
     "commit-buyer-deposit": "Cash flow: the buyer's bond moving into the Core at commit (2P).",
     "commit-seller-deposit": "Cash flow: the seller's bond moving into the Core at commit (2G).",
     "resolve-buyer-refund": "Cash flow: the buyer's bond refunded at resolution, less the payment (2P − P).",
@@ -267,15 +265,29 @@ type FinancialStatementLabel = keyof typeof FINANCIAL_STATEMENT_LEGEND;
 const statementRow = (key: FinancialStatementLabel, value: bigint) => ({ key, value: value.toString() });
 
 interface CurrencyAgg {
-    buyerBonds: bigint; sellerBonds: bigint;
-    refundOwedToBuyer: bigint; refundOwedToSeller: bigint; retainedEarnings: bigint;
-    sales: bigint; cost: bigint;
+    /** Σ2P over open orders. */
+    buyerBonds: bigint;
+    /** Σ2G over open orders. */
+    sellerBonds: bigint;
+    /** ΣP over resolved orders. */
+    paymentsResolved: bigint;
 }
 
+type CashFlowRow = [FinancialStatementLabel, string, string, string];
+
 /**
- * The balance sheet + income statement + cash flow for a set of orders, as ONE
- * "Financial statements" document (RenderedDocument). Pure. `scope` = "seller"
- * for one seller's individual statement, "process" for the assembly consolidation.
+ * The financial statements for a set of orders, as one "Financial statements"
+ * document (RenderedDocument). Pure.
+ *
+ * `scope` "process" is the process's own ledger: the balance the Core holds for
+ * its open orders against the buyer's and the sellers' claims, and the payment
+ * payable to the sellers. The balance held equals the claims at every block, so
+ * it carries no equity row and no income statement. Its cash flow has every leg.
+ *
+ * `scope` "seller" is one seller's own position in the process: its bonds the
+ * Core holds and the payments it received at resolution. Its cash flow has only
+ * that seller's legs; the buyer's bonds are the buyer's and appear in no seller's
+ * statement.
  */
 export function projectFinancialStatements(
     orders: readonly Order[],
@@ -283,51 +295,50 @@ export function projectFinancialStatements(
     scopeId: string,
 ): RenderedDocument {
     const byCurrency = new Map<string, CurrencyAgg>();
-    const cashFlow: [FinancialStatementLabel, string, string, string][] = [];
+    const cashFlow: CashFlowRow[] = [];
     const agg = (c: string): CurrencyAgg => {
         let a = byCurrency.get(c);
         if (!a) {
-            a = { buyerBonds: 0n, sellerBonds: 0n, refundOwedToBuyer: 0n, refundOwedToSeller: 0n, retainedEarnings: 0n, sales: 0n, cost: 0n };
+            a = { buyerBonds: 0n, sellerBonds: 0n, paymentsResolved: 0n };
             byCurrency.set(c, a);
         }
         return a;
     };
+    const process = scope === "process";
     for (const o of orders) {
-        const c = (o.token ?? ZERO_ADDRESS).toLowerCase();
-        const a = agg(c);
-        const active = o.state === OrderState.Active;
-        if (active) {
-            a.buyerBonds += o.buyerBond;           // 2P
-            a.sellerBonds += o.sellerBond;         // 2G
-            // P: the bond (2P) less the payment it carries, the SDK's buyerPayout.
-            a.refundOwedToBuyer += calculateResolution(o.payment, o.sellerBond, o.buyerBond).buyerPayout;
-            a.refundOwedToSeller += o.sellerBond;  // 2G
-            a.retainedEarnings += o.payment;       // P
+        const a = agg((o.token ?? ZERO_ADDRESS).toLowerCase());
+        if (o.state === OrderState.Active) {
+            a.buyerBonds += o.buyerBond;    // 2P
+            a.sellerBonds += o.sellerBond;  // 2G
         }
-        a.sales += o.payment;                      // recognized at commit
-        if (!active) a.cost += o.payment;          // recognized at resolve
-        cashFlow.push(["commit-buyer-deposit", o.orderHash, o.buyer, o.buyerBond.toString()]);
+        if (process) cashFlow.push(["commit-buyer-deposit", o.orderHash, o.buyer, o.buyerBond.toString()]);
         cashFlow.push(["commit-seller-deposit", o.orderHash, o.seller, o.sellerBond.toString()]);
         if (o.state === OrderState.Resolved) {
+            a.paymentsResolved += o.payment;
             const s = calculateResolution(o.payment, o.sellerBond, o.buyerBond);
-            cashFlow.push(["resolve-buyer-refund", o.orderHash, o.buyer, s.buyerPayout.toString()]);
+            if (process) cashFlow.push(["resolve-buyer-refund", o.orderHash, o.buyer, s.buyerPayout.toString()]);
             cashFlow.push(["resolve-seller-payout", o.orderHash, o.seller, s.sellerPayout.toString()]);
         }
     }
     const leafParts: { label: string; entries: { key: string; value: string }[] }[] = [];
     for (const [c, a] of byCurrency) {
-        leafParts.push({ label: `Balance sheet · ${c}`, entries: [
-            statementRow("Buyer bonds (Σ2P)", a.buyerBonds),
-            statementRow("Seller bonds (Σ2G)", a.sellerBonds),
-            statementRow("Refund owed to buyer (ΣP)", a.refundOwedToBuyer),
-            statementRow("Refund owed to seller (Σ2G)", a.refundOwedToSeller),
-            statementRow("Retained earnings (ΣP)", a.retainedEarnings),
-        ] });
-        leafParts.push({ label: `Income statement · ${c}`, entries: [
-            statementRow("Sales (ΣP)", a.sales),
-            statementRow("Cost (ΣP resolved)", a.cost),
-            statementRow("Net income", a.sales - a.cost),
-        ] });
+        if (process) {
+            leafParts.push({ label: `Balance sheet · ${c}`, entries: [
+                statementRow("Balance held (Σ2P + Σ2G)", a.buyerBonds + a.sellerBonds),
+                statementRow("Buyer's claim (Σ2P)", a.buyerBonds),
+                statementRow("Sellers' claims (Σ2G)", a.sellerBonds),
+                // Resolution moves a payment from the buyer's claim to its seller
+                // and pays it in one transaction, so no block holds one payable.
+                statementRow("Payment payable to sellers", 0n),
+            ] });
+        } else {
+            leafParts.push({ label: `Balance sheet · ${c}`, entries: [
+                statementRow("Own bonds held by the Core (Σ2G)", a.sellerBonds),
+            ] });
+            leafParts.push({ label: `Income statement · ${c}`, entries: [
+                statementRow("Payments received (ΣP resolved)", a.paymentsResolved),
+            ] });
+        }
     }
     // The legend explains exactly the labels this document emits, in the map's order.
     const emitted = new Set<string>([
@@ -339,21 +350,23 @@ export function projectFinancialStatements(
         .map((key) => ({ key, description: FINANCIAL_STATEMENT_LEGEND[key] }));
     return {
         genre: `financial-statements-${scope}`,
-        title: scope === "seller" ? "Financial statements · individual" : "Financial statements · consolidated",
+        title: process ? "Financial statements · consolidated" : "Financial statements · individual",
         header: [
-            { label: "Scope", value: scope === "seller" ? "seller" : "process (consolidated)" },
-            { label: scope === "seller" ? "Seller" : "Process", value: scopeId },
+            { label: "Scope", value: process ? "process (consolidated)" : "seller" },
+            { label: process ? "Process" : "Seller", value: scopeId },
         ],
         ...(cashFlow.length > 0 && { lines: { columns: ["kind", "order", "party", "amount"], rows: cashFlow } }),
         leafParts,
         ...(legend.length > 0 && { legend }),
-        note: "Cash-basis projection of on-chain commit + resolve. Assets (bonds) = liabilities (refunds) + retained earnings at every block, by construction. Amounts in the currency's smallest unit.",
+        note: process
+            ? "Projected from the on-chain commit and resolve events. The balance held equals the buyer's and the sellers' claims at every block, so the process carries no equity and has no income of its own; after resolution every balance stands at zero. Amounts in the token's smallest unit."
+            : "Projected from the on-chain commit and resolve events of this seller's orders. Its bonds stay its own while the Core holds them; the payment is received at resolution. Amounts in the token's smallest unit.",
     };
 }
 
 /**
- * One financial-statements document PER SELLER (individual) plus one consolidated
- * (assembly) — the individual + consolidated register, exactly as finance draws it.
+ * One financial-statements document per seller (individual) plus one for the
+ * process (consolidated).
  */
 export function projectAllFinancialStatements(orders: readonly Order[], processId: string): RenderedDocument[] {
     const bySeller = new Map<string, Order[]>();

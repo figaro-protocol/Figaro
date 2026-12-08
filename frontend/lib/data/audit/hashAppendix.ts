@@ -12,22 +12,26 @@
  *      reserved leaf via `computeProvenanceLeaf(provenance)`; its `follows`,
  *      when it carries them, hash to the format's topology leaf via
  *      `computeTopologyLeaf(follows)`.
+ *      A clause withheld from the public form carries its `dataHash` in
+ *      place of its `data`, and `computeClauseLeaf` gives the same leaf from it.
  *   2. The leaves combine into the merkle root = `checkoutHash`.
  *   3. The `checkoutHash` matches the `checkoutHash` field on the
- *      `OrderCommitted` event emitted at `transactionHash` for the order.
+ *      `OrderCommitted` event of the order. On the direct path `FigaroCore`
+ *      emits it; on the batch path `FigaroBatchVerifier` does.
  *   4. Each lifecycle attestation's content hashes to its `contentRef`
  *      via `keccak256(content)`; a private attestation's bytes, where the
  *      file's builder holds them, are in the process logs, and a private
  *      clause's blinding value is in the clause data. The contentRef is
  *      logged by the
  *      `Attestation(orderHash, processId, attester, clauseId, stage,
- *      contentRef)` event on chain.
+ *      contentRef)` event on chain: `AttestationCoordinator` emits it on
+ *      the direct path, `FigaroBatchVerifier` on the batch path.
  *
  * The appendix lists every hash in this chain so a reader can perform
  * each step independently.
  */
 
-import { type Agreement, computeProvenanceLeaf, computeClauseLeaf, computeTopologyLeaf } from "@figaro-protocol/sdk";
+import { type Agreement, type AgreementClause, type ResolutionUniverse, computeProvenanceLeaf, computeClauseLeaf, computeTopologyLeaf } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import type { ExtractedDocument } from "./types";
@@ -62,6 +66,57 @@ export interface HashAppendixDocument extends ExtractedDocument {
     anchors: HashAnchor[];
 }
 
+/** Where a process's id stands on chain, on the path the order's
+ *  `OrderCommitted` came from. `FigaroCore` stores each process in
+ *  `processes`; `FigaroBatchVerifier` stores no mapping, only one `stateRoot`
+ *  over every batched process, rebuilt from its `BatchOperations` events.
+ *  An order whose path was not read is told on both paths. */
+export function processIdSourceLocation(path: ResolutionUniverse | undefined): string {
+    const direct = "OrderCommitted.processId, emitted by FigaroCore; FigaroCore.processes[processId] stores the process's buyer, token, running total and count of open orders";
+    const batch = "OrderCommitted.processId, emitted by FigaroBatchVerifier; the verifier keeps no mapping per process, only one stateRoot over every batched process, which a reader rebuilds from its BatchOperations events";
+    if (path === "direct") return direct;
+    if (path === "batch") return batch;
+    return `On the direct path: ${direct}. On the batch path: ${batch}`;
+}
+
+/** Where an order's hash stands on chain, on the order's path. `FigaroCore`
+ *  stores each order's status in `orderStatus`; `FigaroBatchVerifier`
+ *  stores none and emits the order under its own EIP-712 domain. */
+export function orderHashSourceLocation(path: ResolutionUniverse | undefined): string {
+    const direct = "OrderCommitted.orderHash, emitted by FigaroCore; FigaroCore.orderStatus[orderHash] stores its status (1 committed, 2 resolved)";
+    const batch = "OrderCommitted.orderHash, emitted by FigaroBatchVerifier under its own EIP-712 domain; the verifier keeps no mapping per order";
+    if (path === "direct") return direct;
+    if (path === "batch") return batch;
+    return `On the direct path: ${direct}. On the batch path: ${batch}`;
+}
+
+/** The contract that emits the order's `OrderCommitted`, on its path. */
+function orderEmitter(path: ResolutionUniverse | undefined): string {
+    if (path === "direct") return "FigaroCore";
+    if (path === "batch") return "FigaroBatchVerifier";
+    return "FigaroCore, or FigaroBatchVerifier for a batched order";
+}
+
+/** What a reader recomputes a clause's leaf from: its `data`, or, for a
+ *  clause withheld from the public form, its `dataHash`. */
+function clauseLeafSource(clauseEntry: AgreementClause): string {
+    if (clauseEntry.data === undefined) {
+        return `Merkle leaf under checkoutHash root. The clause is withheld from the public form: this file holds its dataHash and not its data. Reader recomputes via computeClauseLeaf({clause: "${clauseEntry.clause}", dataHash: "${clauseEntry.dataHash}"}) and verifies inclusion in the checkoutHash tree.`;
+    }
+    return `Merkle leaf under checkoutHash root. Reader recomputes via computeClauseLeaf({clause: "${clauseEntry.clause}", data${clauseEntry.dataHashFormat === 2 ? `, dataHashFormat: 2, blindingField: "${clauseEntry.blindingField}"` : ""}}) and verifies inclusion in the checkoutHash tree. A private clause's data includes its blinding value, which the clause-data page lists where this file holds it.${clauseEntry.dataHashFormat === 2 ? " Its data hash is made from its field tree, so one field of it can be shown alone with that field's own blinding value and path (discloseClauseField)." : ""}`;
+}
+
+/** Where an attestation's contentRef is logged, on the order's path. The
+ *  coordinator, on the direct path, reads the Core's order status and so
+ *  refuses a batched order; the batch verifier emits a batched order's
+ *  attestation from the batch it lands. */
+function attestationSource(path: ResolutionUniverse | undefined): string {
+    const held = "never the content: the content is held off chain by the parties, and a copy is verified by recomputing keccak256(content) against it (anchorAttestationContent).";
+    if (path === "direct") return `emitted by AttestationCoordinator. The coordinator takes and emits only this hash, ${held}`;
+    if (path === "batch") return `emitted by FigaroBatchVerifier, from the batch that landed it. The verifier takes and emits only this hash, ${held}`;
+    return `emitted by AttestationCoordinator on the direct path, or by FigaroBatchVerifier for a batched order. Each takes and emits only this hash, ${held}`;
+}
+
 export function buildHashAppendix(
     order: Order,
     agreement: Agreement,
@@ -74,13 +129,13 @@ export function buildHashAppendix(
         kind: "process-id",
         label: "Process id",
         hash: order.processId,
-        sourceLocation: "FigaroCore.processes[processId] / OrderCommitted.processId",
+        sourceLocation: processIdSourceLocation(order.path),
     });
     anchors.push({
         kind: "order-hash",
         label: "Order hash",
         hash: order.orderHash,
-        sourceLocation: "OrderCommitted.orderHash (FigaroCore, or FigaroBatchVerifier for a batched order)",
+        sourceLocation: orderHashSourceLocation(order.path),
     });
 
     // 2. Agreement root.
@@ -88,17 +143,18 @@ export function buildHashAppendix(
         kind: "agreement-root",
         label: "Agreement merkle root",
         hash: order.checkoutHash ?? "0x",
-        sourceLocation: "OrderCommitted.checkoutHash (matches keccak256 of canonical agreement JSON, computed as merkle root over clause leaves, the provenance leaf and the topology leaf)",
+        sourceLocation: `OrderCommitted.checkoutHash, emitted by ${orderEmitter(order.path)}: the merkle root over the clause leaves, the provenance leaf and the topology leaf`,
     });
 
-    // 3. Each agreement clause's leaf — every clause is cleartext (the IPFS
-    //    body carries them in full), so the leaf is recomputed on the fly.
+    // 3. Each agreement clause's leaf, recomputed from the clause as this
+    //    file holds it: its data, or, where the public form withheld a
+    //    private clause, its dataHash. Both give the same leaf.
     for (const clauseEntry of agreement.clauses) {
         anchors.push({
             kind: "agreement-clause-leaf",
             label: `Clause leaf — ${clauseEntry.clause}`,
             hash: computeClauseLeaf(clauseEntry),
-            sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeClauseLeaf({clause: "${clauseEntry.clause}", data${clauseEntry.dataHashFormat === 2 ? `, dataHashFormat: 2, blindingField: "${clauseEntry.blindingField}"` : ""}}) and verifies inclusion in the checkoutHash tree. A private clause's data includes its blinding value, which the clause-data page lists where this file holds it.${clauseEntry.dataHashFormat === 2 ? " Its data hash is made from its field tree, so one field of it can be shown alone with that field's own blinding value and path (discloseClauseField)." : ""}`,
+            sourceLocation: clauseLeafSource(clauseEntry),
         });
     }
 
@@ -135,7 +191,7 @@ export function buildHashAppendix(
             kind: "attestation-content-ref",
             label: `Attestation contentRef — ${att.clauseId} stage ${att.stage}`,
             hash: att.contentRef,
-            sourceLocation: `Attestation(orderHash=${truncateHex(att.orderHash, { head: 8 })}, clauseId=${att.clauseId}, stage=${att.stage}).contentRef = keccak256(content). The coordinator takes and emits only this hash, never the content: the content is held off chain by the parties, and a copy is verified by recomputing keccak256(content) against it (anchorAttestationContent). A private attestation's content bytes, where the builder of this file holds them, are on the process-log page.`,
+            sourceLocation: `Attestation(orderHash=${truncateHex(att.orderHash, { head: 8 })}, clauseId=${att.clauseId}, stage=${att.stage}).contentRef = keccak256(content), ${attestationSource(order.path)} A private attestation's content bytes, where the builder of this file holds them, are on the process-log page.`,
             transactionHash: att.transactionHash ?? undefined,
         });
     }

@@ -26,7 +26,6 @@ import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import type { ConfirmationIntent, SwapConfirmationDetails } from "@/lib/checkout/orderPreview";
-import { useWalletChain } from "@/components/runtime/ActiveNetworkLine";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
@@ -148,10 +147,6 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
     const markOwnShown = useCallback((value: boolean) => markShown("own", value), [markShown]);
     const legKeys = [...(swap ? ["own"] : []), ...carriedSwaps.map((_, i) => `carried-${i}`)];
     const figuresShown = legKeys.every((key) => shown[key] === true);
-    // The wallet's chain, by id, from viem's registry: whether it is a test
-    // network and what it is called are the network's own facts. Read from
-    // the wallet's connection, the same reading as the shell's network line.
-    const chain = useWalletChain();
 
     return (
         <ModalChrome
@@ -171,15 +166,6 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                     <p className="text-sm text-ink-body mt-1">
                         {copy.lede}
                     </p>
-                    {/* Every commitment signature and commit broadcast passes through here,
-                        so on a test network the wallet's chain says so at that moment, from
-                        viem's definition of that network (stored nowhere, pinned to no build). */}
-                    {chain?.testnet && (
-                        <p role="note" data-testid="preview-testnet-notice" className="mt-2 text-sm font-semibold text-ink-primary">
-                            This is {chain.name}, a test network. The commitment you sign here runs on {chain.name},
-                            and so do the tokens it locks.
-                        </p>
-                    )}
                 </div>
 
                 {/* Body */}
