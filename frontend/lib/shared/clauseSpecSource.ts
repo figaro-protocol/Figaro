@@ -19,7 +19,7 @@
  * nesting) live here so there is one source and no parallel taxonomy module.
  */
 
-import { contentFieldsFor, declaredStageFields, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
+import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specEndpoints, specMarkedFields, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
@@ -283,9 +283,22 @@ export function clauseIsAssemblyScoped(clauseKey: string): boolean {
  *  Empty for clauses the designer only selects (whose fields are transaction
  *  particulars, filled by the buyer at checkout) — and while the spec is
  *  uncached. ANY registered clause declaring fills participates — including
- *  one this codebase has never seen. */
+ *  one this codebase has never seen. A private field is never among them
+ *  (`publicFillNames`). */
 export function clauseDesignFills(clauseKey: string): readonly string[] {
-    return getClauseSpec(clauseKey)?.block?.design.fills ?? [];
+    const spec = getClauseSpec(clauseKey);
+    return spec ? publicFillNames(spec, spec.block?.design.fills) : [];
+}
+
+/** The names a fill list gives, less every private field of the spec's
+ *  committed set (`fieldCarriesPrivate`): a designer's, catalog's or
+ *  profile's value is pinned in plain text in a public document, so no
+ *  editor is offered for a private field whatever the spec's `block` names.
+ *  The SDK's sign gate refuses such a spec (`validateCommitmentAgreement`). */
+function publicFillNames(spec: ClauseSpec, names: readonly string[] | undefined): readonly string[] {
+    if (!names || names.length === 0) return [];
+    const privateNames = new Set(spec.fields.filter(fieldCarriesPrivate).map((f) => f.name));
+    return privateNames.size === 0 ? names : names.filter((name) => !privateNames.has(name));
 }
 
 /** The content fields (by name) filled per-item on the member's CATALOG
@@ -295,9 +308,11 @@ export function clauseDesignFills(clauseKey: string): readonly string[] {
  *  fold the stored values onto the matching leaf at checkout. Empty for
  *  clauses with no catalog-filled fields — and while the spec is
  *  uncached. ANY registered clause declaring fills participates — including
- *  one this codebase has never seen. */
+ *  one this codebase has never seen. A private field is never among them
+ *  (`publicFillNames`). */
 export function clauseCatalogFills(clauseKey: string): readonly string[] {
-    return getClauseSpec(clauseKey)?.block?.checkout.catalogueFills ?? [];
+    const spec = getClauseSpec(clauseKey);
+    return spec ? publicFillNames(spec, spec.block?.checkout.catalogueFills) : [];
 }
 
 /** Every loaded clause identity with catalog-filled fields — the set a
@@ -316,9 +331,11 @@ export function listCatalogSourcedClauses(): readonly KnownClause[] {
  *  fields belong to other sources (designer fills, checkout derivation). Empty
  *  for clauses with no profile-filled fields — and while the spec is
  *  uncached. ANY registered clause declaring fills participates — including
- *  one this codebase has never seen. */
+ *  one this codebase has never seen. A private field is never among them
+ *  (`publicFillNames`). */
 export function clauseProfileFills(clauseKey: string): readonly string[] {
-    return getClauseSpec(clauseKey)?.block?.checkout.profileFills ?? [];
+    const spec = getClauseSpec(clauseKey);
+    return spec ? publicFillNames(spec, spec.block?.checkout.profileFills) : [];
 }
 
 /** Every loaded clause identity with profile-filled fields — the set the

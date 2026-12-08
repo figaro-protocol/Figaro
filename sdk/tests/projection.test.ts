@@ -8,7 +8,7 @@
  * consumer performs on registry-fetched spec JSON. (The frontend's cache
  * adapter does exactly this against the list of keys under the clause kind → IPFS.)
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -37,7 +37,7 @@ import {
     type Commitment,
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
-import { withSpecDefaults } from "../src/projection.js";
+import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 
@@ -1141,6 +1141,46 @@ describe("the sign gate and the blinding value of a private clause", () => {
         expect(issue?.clause).toBe(named.clauseKey);
         expect(issue?.message).toContain(list);
         expect(issue?.message).toMatch(/party that fills/);
+    });
+
+    it.each([
+        ["block.design.fills", { design: { article: "terms", fills: ["grade"] } }],
+        ["block.checkout.catalogueFills", { design: { article: "terms" }, checkout: { catalogueFills: ["grade"] } }],
+        ["block.checkout.profileFills", { design: { article: "terms" }, checkout: { profileFills: ["grade"] } }],
+    ])("refuses a private field named in %s: its value would be pinned in plain text in a public document", (list, block) => {
+        const named = viewOf(privateRaw("test-private-grade-named", block));
+        const check = gate(specSourceOf([named]), { [named.clauseKey]: { grade: "b", blinding: value("3c") } });
+        expect(check.ok).toBe(false);
+        const issue = check.issues.find((i) => i.path === "grade");
+        expect(issue?.clause).toBe(named.clauseKey);
+        expect(issue?.message).toContain("test-private-grade-named");
+        expect(issue?.message).toContain("grade");
+        expect(issue?.message).toContain(list);
+        expect(issue?.message).toMatch(/plain text/);
+    });
+
+    it.each(readdirSync(path.resolve(__dirname, "../../clauses")).filter((f) => f.endsWith(".json")))(
+        "the reference clause %s names no private field in a list another actor fills",
+        (file) => {
+            const view = viewOf(rawSpecOf(file.replace(/\.json$/, "")));
+            expect(namedPrivateFieldIssues(view.clauseKey, view)).toEqual([]);
+        },
+    );
+
+    it("refuses a private object field named in a fill list, whose private value is nested", () => {
+        const nested = viewOf({
+            clauseId: "test-private-nested-named", version: 1, title: "Private", description: "A private value nested in an object.",
+            fields: [
+                { name: "terms", type: "object", required: true, disposition: "private", fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }] },
+                BLINDING,
+            ],
+            block: { design: { article: "terms" }, checkout: { profileFills: ["terms"] } },
+        });
+        const check = gate(specSourceOf([nested]), { [nested.clauseKey]: { terms: { grade: "a" }, blinding: value("3c") } });
+        expect(check.ok).toBe(false);
+        expect(check.issues).toContainEqual(expect.objectContaining({
+            clause: nested.clauseKey, path: "terms", message: expect.stringContaining("block.checkout.profileFills"),
+        }));
     });
 
     it("refuses a zero blinding value", () => {

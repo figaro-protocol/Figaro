@@ -1194,27 +1194,49 @@ function fieldTreeIssues(clauseEntry: AgreementClause, spec: ProjectionSpecView)
     return [];
 }
 
-/** The blinding fields of a clause's committed set that its `block` names in a
- *  list another actor fills: a designer's, catalog's or profile's value is
- *  public and the same in every order, so it blinds nothing. One issue per
- *  field and list. */
-function namedBlindingIssues(clause: string, spec: ProjectionSpecView): CommitmentAgreementIssue[] {
-    const lists: [string, readonly string[]][] = [
+/** The private fields of a clause's committed set that its `block` names in
+ *  a list another actor fills. A designer's, catalog's or profile's value is
+ *  pinned in plain text in a public document (the process design, the
+ *  catalog, the member profile), so a private field named in
+ *  `block.design.fills`, `block.checkout.catalogueFills` or
+ *  `block.checkout.profileFills` is refused: its value is no longer private.
+ *  A field counts as private when it or a field nested in it is
+ *  (`fieldCarriesPrivate`). The blinding field is held to two lists more,
+ *  `block.checkout.catalogueMeasures` and `block.checkout.derives`: a value
+ *  read from a public catalog, or computed from values the parties fill, is
+ *  the same in every order, so it blinds nothing. One issue per field and
+ *  list. */
+export function namedPrivateFieldIssues(clause: string, spec: ProjectionSpecView): CommitmentAgreementIssue[] {
+    const fillLists: [string, readonly string[]][] = [
         ["block.design.fills", specDesignFills(spec)],
         ["block.checkout.catalogueFills", specCatalogFills(spec)],
         ["block.checkout.profileFills", specProfileFills(spec)],
+    ];
+    const blindingLists: [string, readonly string[]][] = [
+        ...fillLists,
         ["block.checkout.catalogueMeasures", Object.keys(specCatalogueMeasures(spec))],
         ["block.checkout.derives", Object.keys(specCheckoutDerivations(spec))],
     ];
     const issues: CommitmentAgreementIssue[] = [];
     for (const field of spec.fields) {
-        if (field.blinding !== true) continue;
-        for (const [list, names] of lists) {
+        if (field.blinding === true) {
+            for (const [list, names] of blindingLists) {
+                if (!names.includes(field.name)) continue;
+                issues.push({
+                    clause,
+                    path: field.name,
+                    message: `the clause's spec names its blinding field in ${list}, so the value is public and the same in every order; do not sign this clause — use a spec whose blinding field the party that fills the private set draws`,
+                });
+            }
+            continue;
+        }
+        if (!fieldCarriesPrivate(field)) continue;
+        for (const [list, names] of fillLists) {
             if (!names.includes(field.name)) continue;
             issues.push({
                 clause,
                 path: field.name,
-                message: `the clause's spec names its blinding field in ${list}, so the value is public and the same in every order; do not sign this clause — use a spec whose blinding field the party that fills the private set draws`,
+                message: `clause ${spec.clauseId} names its private field ${field.name} in ${list}, whose values are pinned in plain text in a public document, so the value would not stay private; do not sign this clause — use a spec that leaves its private fields to the party that fills the private set`,
             });
         }
     }
@@ -1286,7 +1308,10 @@ function blindingValueIssues(
  * entry follows entries (`designIssues`); which orders it names needs the
  * chain, so it is the counter-signer's own check (`followedOrderIssues`),
  * never this gate's. Each clause's spec keeps the private set's rules
- * (`fieldSetRuleErrors`, re-checked on the view in hand). A private clause's
+ * (`fieldSetRuleErrors`, re-checked on the view in hand), and names no
+ * private field in a list another actor fills (`block.design.fills`,
+ * `block.checkout.catalogueFills`, `profileFills`), whose values are pinned
+ * in plain text (`namedPrivateFieldIssues`). A private clause's
  * blinding value blinds: no design the agreement names carries one, its spec
  * names the blinding field in no list another actor fills
  * (`block.design.fills`, `block.checkout.catalogueFills`, `profileFills`,
@@ -1350,7 +1375,7 @@ export function validateCommitmentAgreement(
             continue;
         }
         issues.push(...setRuleIssues(clauseEntry.clause, spec));
-        issues.push(...namedBlindingIssues(clauseEntry.clause, spec));
+        issues.push(...namedPrivateFieldIssues(clauseEntry.clause, spec));
         issues.push(...fieldTreeIssues(clauseEntry, spec));
         // The signed content: `{}` and nothing else for a clause whose spec
         // declares `emptyAnchor` (its content is attested later), and content

@@ -1,5 +1,5 @@
 /**
- * lib/shared/memberBranding.ts
+ * lib/registries/memberBranding.ts
  *
  * Member branding metadata fetcher.
  * Resolves IPFS/HTTP URIs from MembersRegistry.metadataURI, fetches the

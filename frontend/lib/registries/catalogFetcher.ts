@@ -1,5 +1,5 @@
 /**
- * lib/shared/catalogFetcher.ts
+ * lib/registries/catalogFetcher.ts
  *
  * Fetches the full MemberCatalogMetadata document from a member's
  * metadataURI (on-chain pointer → IPFS/HTTP → parsed catalog).

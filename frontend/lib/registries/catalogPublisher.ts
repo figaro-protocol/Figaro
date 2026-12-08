@@ -1,5 +1,5 @@
 /**
- * lib/shared/catalogPublisher.ts
+ * lib/registries/catalogPublisher.ts
  *
  * Write path for member catalogs.
  * Serializes a MemberCatalogMetadata document → pins to IPFS → returns

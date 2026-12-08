@@ -113,6 +113,12 @@ give the detail of each change.
   refuses the signature (`traceError`, `evaluateSimulation`). Before, every failure of the trace was
   read as a node without the method, and the transaction was signed with no traced amount.
 
+- **The sign gate refuses a private field named in a fill list.** `validateCommitmentAgreement`
+  refuses a clause whose spec names a private field in `block.design.fills`,
+  `block.checkout.catalogueFills` or `block.checkout.profileFills`, since the process design, the
+  catalog and the member profile pin those values in plain text; the issue names the clause, the
+  field and the list. The blinding field keeps its own rule over those three lists and
+  `catalogueMeasures` and `derives`.
 - **The SDK reads the swap's composition from the chain, and prices a swap from the pool.**
   `readSwapCoordinatorContracts(client, coordinator)` reads Permit2 and the router from the
   swap-and-commit coordinator. A new entry point, `@figaro-protocol/sdk/uniswap-v3`, holds

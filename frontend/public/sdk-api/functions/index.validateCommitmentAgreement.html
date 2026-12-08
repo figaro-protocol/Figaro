@@ -36,7 +36,10 @@ topology leaf is well formed, and present wherever a design is named
 entry follows entries (<code>designIssues</code>); which orders it names needs the
 chain, so it is the counter-signer's own check (<code>followedOrderIssues</code>),
 never this gate's. Each clause's spec keeps the private set's rules
-(<code>fieldSetRuleErrors</code>, re-checked on the view in hand). A private clause's
+(<code>fieldSetRuleErrors</code>, re-checked on the view in hand), and names no
+private field in a list another actor fills (<code>block.design.fills</code>,
+<code>block.checkout.catalogueFills</code>, <code>profileFills</code>), whose values are pinned
+in plain text (<code>namedPrivateFieldIssues</code>). A private clause's
 blinding value blinds: no design the agreement names carries one, its spec
 names the blinding field in no list another actor fills
 (<code>block.design.fills</code>, <code>block.checkout.catalogueFills</code>, <code>profileFills</code>,
@@ -59,7 +62,7 @@ two to compare.</p>
 <li><span><span class="tsd-kind-parameter">design</span>: <a href="../interfaces/index.HydratedProcessDesign.html" class="tsd-signature-type tsd-kind-interface">HydratedProcessDesign</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">issues</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/index.CommitmentAgreementIssue.html" class="tsd-signature-type tsd-kind-interface">CommitmentAgreementIssue</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">ok</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span> <span class="tsd-signature-symbol">}</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/projection.ts#L1303">projection.ts:1303</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/projection.ts#L1328">projection.ts:1328</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
