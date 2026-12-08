@@ -1,0 +1,85 @@
+{
+    "chainId": 560048,
+    "about": "What must hold on Hoodi after the full deployment (scripts/deploy-sepolia.sh with DEPLOY_CHAIN_ID=560048) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. The registry stakes, the members' waiting time, the reward schedule and the florin genesis are the values script/DeployBase.s.sol deploys on every chain. The gateway is the Groth16 gateway Succinct's record names for chain 560048 (succinctlabs/sp1-contracts, contracts/deployments/560048.json). A null is a value that exists only at the deploy, a wallet's address, the treasury's Safe or the key built from the release guest, or a token not yet chosen: the check fails on it until it is written here. No Uniswap SwapRouter02 or QuoterV2 and no Disperse multisender stands on Hoodi, so the record holds none of the four fields under fingerprintAbsent.",
+    "wallets": {
+        "founder": null,
+        "supporters": null,
+        "dao": {
+            "record": "daoTreasury"
+        },
+        "daoVault": {
+            "record": "daoTreasury"
+        },
+        "daoOperator": null,
+        "deployer": null
+    },
+    "treasurySafe": null,
+    "fingerprintAbsent": ["multisender", "swapQuoter", "swapRouter", "witnessSwapAndCommitCoordinator"],
+    "batchVerifier": {
+        "programVKey": null,
+        "gateway": "0x7DA83eC4af493081500Ecd36d1a72c23F8fc2abd"
+    },
+    "registries": {
+        "membersRegistrationDeposit": "50000000000000000",
+        "membersWithdrawalCooldown": "2419200",
+        "keyRegistrationDeposit": "50000000000000000"
+    },
+    "usageCounter": {
+        "periodCount": "256",
+        "provenanceLeaf": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
+        "seasoning": "7776000",
+        "periodLength": "15768000"
+    },
+    "rpgfMinter": { "reserve": "600000000000000000000000000", "divisor": "32" },
+    "florin": {
+        "deployerMintRenounced": true,
+        "totalSupply": "400000000000000000000000000",
+        "rpgfMinterCap": "600000000000000000000000000",
+        "balances": {
+            "founder": "70000000000000000000000000",
+            "supporters": "30000000000000000000000000",
+            "dao": "300000000000000000000000000"
+        }
+    },
+    "registrations": {
+        "default": "founder",
+        "agreements": {
+            "aerial-survey-flight": "founder",
+            "aerial-survey-flight-open-data": "founder",
+            "cargo-inspection": "founder",
+            "counter-sale": "founder",
+            "courier-delivery": "founder",
+            "customs-filing": "founder",
+            "data-stream-access": "founder",
+            "drayage-delivery": "founder",
+            "freelance-deliverable": "founder",
+            "freight-forwarding": "founder",
+            "merchant-order": "founder",
+            "reefer-carriage": "founder",
+            "shipper-consignment": "founder"
+        },
+        "assemblies": {
+            "aerial-survey": "founder",
+            "aerial-survey-open-data": "founder",
+            "courier-delivery-florin": "founder",
+            "data-stream-subscription": "founder",
+            "drayage-delivery-florin": "founder",
+            "equipment-hire": "founder",
+            "freelancer": "founder",
+            "freelancer-value-chain": "founder",
+            "local-commerce": "founder",
+            "local-commerce-florin": "founder",
+            "pos": "founder",
+            "reefer-carriage-florin": "founder",
+            "tradelens": "founder",
+            "tradelens-florin": "founder"
+        },
+        "assemblyToken": null,
+        "members": {
+            "founder": "founder",
+            "dao": "daoOperator",
+            "deployer": "deployer"
+        }
+    },
+    "links": {}
+}

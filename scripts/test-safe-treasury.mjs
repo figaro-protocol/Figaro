@@ -48,6 +48,12 @@ test("the Sepolia expectations give the Safe the factory gives for them", () => 
     assert.equal(derive(spec), "0x0f222950011d0a37670d5290e04739491CEc7386");
 });
 
+test("the Hoodi expectations state no Safe until its owners and salt are written", () => {
+    const hoodi = JSON.parse(fs.readFileSync(path.join(here, "../deployments/560048.expected.json"), "utf8"));
+    assert.equal(hoodi.treasurySafe, null);
+    assert.equal(resolveSafeSpec(hoodi).error, 'the expectations file states no "treasurySafe"');
+});
+
 test("an owner, the threshold and the salt each move the address", () => {
     const base = derive(plain);
     assert.notEqual(derive({ ...plain, owners: [...plain.owners.slice(0, 2), "0x4444444444444444444444444444444444444444"] }), base);

@@ -135,6 +135,13 @@ The devnet's file has no `treasurySafe`: its treasury is the mock vault.
 
 - `1.expected.json` — mainnet. The deposits, the cooldown, the wallets and
   `treasurySafe` are `null` today.
+- `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`
+  with `DEPLOY_CHAIN_ID=560048`. The wallets, `treasurySafe`, the guest key and
+  `assemblyToken` are `null` today. No Uniswap SwapRouter02 or QuoterV2 and no
+  Disperse multisender stands on Hoodi: the file names those record fields
+  under `fingerprintAbsent`, and `script/DeployBase.s.sol` still requires a
+  SwapRouter02, so the wrapper refuses until one stands there or the script
+  takes none.
 - `31337.expected.json` — the devnet, where `scripts/deploy-local.sh` runs the
   check after every deploy: the rehearsal. Its `programVKey` is written
   `{ "guest": "<constant>" }`: the key the sequencer this tree built carries

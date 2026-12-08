@@ -109,7 +109,7 @@ test("a missing input is refused, never guessed", () => {
 test("the expectations files carry D, T, K and S, with S the deploy script's SEASONING", () => {
     const S = seasoningFromDeployScript();
     assert.ok(S > 0n);
-    for (const id of [1, 11155111]) {
+    for (const id of [1, 11155111, 560048]) {
         const file = path.join(root, `deployments/${id}.expected.json`);
         const e = readExpectations(file);
         const plan = JSON.parse(fs.readFileSync(file, "utf8"));

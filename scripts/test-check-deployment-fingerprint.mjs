@@ -17,7 +17,8 @@
 // holding every field passes; a missing, an empty and a non-address field each fail
 // by name with no list; a field named in the list is reported when absent and still
 // fails when malformed; a field absent and not named fails; the real expectations
-// files: the devnet's names the quoter, and the public networks' name nothing; a
+// files: the devnet's names the quoter, Sepolia's and mainnet's name nothing, and
+// Hoodi's names the four fields no contract on Hoodi stands for; a
 // helper with no markers fails; a list naming a field the helper does not hash is
 // refused.
 
@@ -93,6 +94,19 @@ test("the devnet's expectations name the quoter; the public networks' require th
         delete record.swapQuoter;
         assert.deepEqual(fingerprintCheck(helper, record, readExpected(chainId)).failures.map((b) => b.field), ["swapQuoter"]);
     }
+});
+
+test("Hoodi's expectations name the four fields no contract on Hoodi stands for", () => {
+    const hoodi = readExpected(560048);
+    assert.deepEqual([...hoodi.fingerprintAbsent].sort(), ["multisender", "swapQuoter", "swapRouter", "witnessSwapAndCommitCoordinator"]);
+    const fields = fingerprintFields(helper);
+    const record = recordWith(fields);
+    for (const f of hoodi.fingerprintAbsent) delete record[f];
+    const { failures, withheld } = fingerprintCheck(helper, record, hoodi);
+    assert.deepEqual(failures, []);
+    assert.deepEqual(withheld.sort(), [...hoodi.fingerprintAbsent].sort());
+    delete record.permit2;
+    assert.deepEqual(fingerprintCheck(helper, record, hoodi).failures.map((b) => b.field), ["permit2"], "Permit2 stands on Hoodi, so the record must hold it");
 });
 
 test("a helper with no markers is refused", () => {
