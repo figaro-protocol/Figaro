@@ -208,6 +208,52 @@ The workflow `.github/workflows/scorecard.yml` ran twice with success. Both runs
 
 The rows use these checks: Dangerous-Workflow 10, Binary-Artifacts 10, SAST 10, CI-Tests 10 (19 of 19 merged pull requests), Code-Review 0 (0 of 19 approved), Token-Permissions 0, Signed-Releases 0, Pinned-Dependencies 8, and Vulnerabilities 0 (105 known advisories in the lockfiles). Branch-Protection did not run, since the workflow's token cannot read classic branch protection. The rows read it with `gh api repos/figaro-protocol/Figaro/branches/main/protection` (owner), called "the branch-protection read" below.
 
+### The OSV scan
+
+Scorecard's Vulnerabilities check reads the OSV database over every lockfile in the tree, development dependencies and test fixtures included. `npm audit --omit=dev`, `cargo audit` and `cargo deny` read four of those lockfiles and production dependencies only, and `.github/dependabot.yml` names four of the eight lockfiles; why Dependabot lists no open alert was not established. OSV-Scanner repeats the count:
+
+```sh
+osv-scanner --recursive ./
+```
+
+It reads each lockfile with the `osv-scanner.toml` in that lockfile's own directory, never the root's for another directory, and it fails on any advisory no such file sets aside. The job `osv-scanner` of `.github/workflows/supply-chain.yml` runs the same command with OSV-Scanner v2.7.1, pinned by its hash.
+
+At the head commit the scan found 199 advisories (one per vulnerability and package, aliases merged) over eight lockfiles. Scorecard's 105 were counted at an earlier commit. After the changes below, the scan exits 0: 141 are fixed, 58 are set aside, and none is open.
+
+| Lockfile | Found | Fixed | Set aside, and where | Open |
+|---|---|---|---|---|
+| `docs-site/package-lock.json` | 8 | 8: `next` 16.4.2 to 16.4.5, `zod` 4.5.4 to 4.6.6, the exact pins of `docs-site/package.json` | 0 | 0 |
+| `ecosystem-agents/runtime/package-lock.json` | 9 | 9: `undici` 6.28.0 to 6.29.2, `ws` 8.21.0 to 8.23.1, `viem` 2.55.19 to 2.58.10, a lockfile change only | 0 | 0 |
+| `formal/kani/Cargo.lock` | 7 | 3: `serde_json` 1.0.154 to 1.0.157, the version `prover/Cargo.lock` already holds | 4, `formal/kani/osv-scanner.toml`: `crypto-bigint` (as in `prover/.cargo/audit.toml`) and three unmaintained notices | 0 |
+| `fuzz/prover/Cargo.lock` | 4 | 0 | 4, `fuzz/prover/osv-scanner.toml`: the same four | 0 |
+| `prover/Cargo.lock` | 33 | 0 | 33, `prover/osv-scanner.toml`: the six of `prover/.cargo/audit.toml`, eleven unmaintained notices, eleven more unsound notices of `zstd-safe` and `rustix`, three of `lru`, and two of SP1's fork of Plonky3 | 0 |
+| `test/fixtures/sp1-advisories/Cargo.lock` | 0 | 0 | every crate, `test/fixtures/sp1-advisories/osv-scanner.toml`: a fixture pinned below a fix on purpose, read only by `scripts/test-check-sp1-advisories.mjs` | 0 |
+| `package-lock.json` (the root, with the SDK) | 72 | 55: `npm audit fix --package-lock-only`, which moves `undici` to 7.30.5, `fast-uri` to 3.1.9, `markdown-it` to 14.3.3, `nanoid` to 3.3.20, `postcss` to 8.5.34, `brace-expansion` to 5.1.4, `source-map-js` to 1.3.0, `ws` to 8.23.1 and `viem` to 2.58.10 | 17, `osv-scanner.toml`: development dependencies of `vitest` 2 and `typedoc` 0.28 whose fix needs a major version | 0 |
+| `frontend/package-lock.json` | 66 | 66: see the frontend's list below | 0 | 0 |
+
+By class:
+
+1. Shipped, and fixed: the 8 of `docs-site` (the site under `/docs`) and the 9 of the agents' runtime.
+2. Fixed in a development lockfile: the 3 of `serde_json` in the Kani harnesses, the 55 of the root lockfile, and the 65 development advisories of the frontend.
+3. Set aside until the release commit: 14 in `prover/Cargo.lock` have a semver-compatible fix, `zstd` 0.13.4, `zstd-safe` 7.4.0 and `rustix` 1.1.6. A change to that lockfile rebuilds the relay and is checked against the proof key, so it waits for the release commit, which runs `cargo update -p zstd -p zstd-safe -p rustix` and removes the entries. Three of them are entries of `prover/.cargo/audit.toml` whose rule ("no release of the crate's dependents takes the fixed version") they do not meet.
+4. Set aside with no compatible fix: the other 19 of `prover/Cargo.lock`, the 8 of the Kani and fuzz lockfiles, and the 17 of the root lockfile. Each entry gives the path the crate takes and its reason. Two of them are SP1's: `p3-challenger` (GHSA-vj64-rjf3-w3v7, transcript malleability of `MultiField32Challenger`, which SP1's outer BN254 wrap uses) and `p3-symmetric` (GHSA-3g92-f9ch-qjcm). Only an SP1 release can move them, and `scripts/check-sp1-advisories.mjs`, which reads only the advisories of the `sp1` crates, does not see them.
+5. A test fixture: the 3 crates of `test/fixtures/sp1-advisories/Cargo.lock`, set aside whole.
+6. Shipped, and fixed: `katex`, the frontend's one production advisory (GHSA-238p-pmpm-9mq7, fixed at 0.18.2). `frontend/package.json` moves from `^0.17.0` to `^0.18.10`. KaTeX 0.18.0 prefixed its internal CSS classes; the classes the frontend reads (`katex`, `katex-display`, `katex-html`, in `frontend/scripts/paper-latex.mjs` and `frontend/scripts/check-paper-pdfs.mjs`) and the TeX annotation `katexSource` reads are the same in 0.17.0 and 0.18.10, and no stylesheet of the frontend targets a KaTeX class. `frontend/components/papers/Math.tsx` calls `renderToString` with the same options.
+
+The frontend's lockfile was rewritten with npm 11.21.0, since npm 10.9.4 stops in `npm audit fix` with "Cannot read properties of null (reading 'edgesOut')" while it resolves the peers of `@vitest/mocker`. The moves, each with the advisories it answers:
+
+- `vitest` and `@vitest/coverage-v8` from `^4.0.18` to `^4.1.12` in `frontend/package.json` (4.1.12 locked, with `@vitest/mocker` 4.1.12): GHSA-82fw-gwwq-j7x9 and GHSA-qxg6-89mg-rqv8.
+- `vite` 7.3.2 to 7.3.8: the seven `vite` and `launch-editor` advisories.
+- `undici` 7.21.0 to 7.30.5: its 32.
+- `brace-expansion` 1.1.12 to 1.1.22: its 7.
+- `cross-spawn` 7.0.6 to 7.1.2: its 3.
+- `browserslist` 4.28.1 to 4.29.6: its 2.
+- `picomatch` 2.3.1 to 2.3.2 and 4.0.3 to 4.0.7: its 4.
+- `smol-toml` 1.6.1 to 1.9.1, `postcss-selector-parser` 6.1.2 to 6.1.6: 2 each.
+- `@babel/core` 7.29.0 to 7.29.17, `esbuild` 0.27.3 to 0.28.2, `minimatch` 11.0.9 to 11.0.11: 1 each.
+
+The rewrite also lists every platform's optional `esbuild` and `rollup` binary, where the old lockfile listed the macOS one only, and drops optional peers nothing installs (`lightningcss`, `bufferutil`, `utf-8-validate`). `npm ci --dry-run` passes under npm 10.9.4.
+
 ### Access Control (AC)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
@@ -306,10 +352,10 @@ The rows use these checks: Dangerous-Workflow 10, Binary-Artifacts 10, SAST 10, 
 | OSPS-VM-02.01 | 1 | The documentation names security contacts. | Met | `SECURITY.md` § "Reporting a vulnerability" (private reporting, and an e-mail address). | Nothing. |
 | OSPS-VM-03.01 | 2, 3 | The documentation gives a private way to report a vulnerability straight to the security contacts. | Met | `SECURITY.md` § "Reporting a vulnerability"; `gh api repos/figaro-protocol/Figaro/private-vulnerability-reporting` returns `enabled: true`. | Nothing. |
 | OSPS-VM-04.01 | 2, 3 | The project publishes data about the vulnerabilities it has found. | Partly met | `SECURITY.md` § "Incident response" promises advisories. `gh api repos/figaro-protocol/Figaro/security-advisories` returns an empty list. `docs/VERIFICATION_MAP.md` § 16.1 names fixed findings by commit. | Publish an advisory for each finding of the agent audits that was a vulnerability, or say that none was. |
-| OSPS-VM-04.02 | 3 | Vulnerabilities in dependencies that do not affect the project are recorded in a VEX document. | Not met | The reasons sit in `prover/.cargo/audit.toml` and `docs/AUDITOR_HANDOVER.md` § "Static analysis", but in no VEX format. | Publish an OpenVEX document for each advisory set aside. |
-| OSPS-VM-05.01 | 3 | A written policy sets the threshold for fixing dependency findings on vulnerabilities and licenses. | Partly met | The thresholds live in workflow comments and settings: npm production dependencies fail at high, docs-site at critical (the npm audit steps of `.github/workflows/guards-ci.yml`); `cargo deny` checks advisories and licenses (`.github/workflows/supply-chain.yml`). No document states them as policy. | Move the thresholds into one document. |
+| OSPS-VM-04.02 | 3 | Vulnerabilities in dependencies that do not affect the project are recorded in a VEX document. | Not met | The reasons sit in `prover/.cargo/audit.toml`, the `osv-scanner.toml` beside each lockfile and `docs/AUDITOR_HANDOVER.md` § "Static analysis", but in no VEX format. | Publish an OpenVEX document for each advisory set aside. |
+| OSPS-VM-05.01 | 3 | A written policy sets the threshold for fixing dependency findings on vulnerabilities and licenses. | Partly met | The thresholds live in workflow comments and settings: npm production dependencies fail at high, docs-site's included (the npm audit steps of `.github/workflows/guards-ci.yml`); OSV-Scanner fails on any advisory in any lockfile not set aside in the `osv-scanner.toml` beside it (§ "The OSV scan"); `cargo deny` checks advisories and licenses (`.github/workflows/supply-chain.yml`). No document states them as policy. | Move the thresholds into one document. |
 | OSPS-VM-05.02 | 3 | A written policy says dependency findings are dealt with before any release. | Not met | `.github/workflows/sdk-release.yml` and `sequencer-release.yml` run no dependency audit, and no document requires one before release. | State the rule, and run the audit in both release workflows. |
-| OSPS-VM-05.03 | 3 | Every change is checked automatically for malicious or vulnerable dependencies and blocked on a violation, unless suppressed with a reason. | Partly met | The audits run on every push and pull request: Dependency Audit CI 47182920597 and Supply Chain CI 47182920436, both on `65b5efca5`. Suppressions carry reasons (`prover/.cargo/audit.toml`; `frontend/.audit-ignore.json` is empty). They are not required checks (the branch-protection read), so a red audit does not block a merge. Scorecard Vulnerabilities lists 105 advisories over all lockfiles, development ones included, while `gh api 'repos/figaro-protocol/Figaro/dependabot/alerts?state=open'` (owner) returns none. | Make the audits required. Explain the 105 or set them aside with reasons. |
+| OSPS-VM-05.03 | 3 | Every change is checked automatically for malicious or vulnerable dependencies and blocked on a violation, unless suppressed with a reason. | Partly met | The audits run on every push and pull request: Dependency Audit CI 47182920597 and Supply Chain CI 47182920436, both on `65b5efca5`. Suppressions carry reasons (`prover/.cargo/audit.toml`, `prover/deny.toml`, the `osv-scanner.toml` beside each lockfile; `frontend/.audit-ignore.json` is empty). They are not required checks (the branch-protection read), so a red audit does not block a merge. Scorecard Vulnerabilities lists 105 advisories over all lockfiles, development ones included, while `gh api 'repos/figaro-protocol/Figaro/dependabot/alerts?state=open'` (owner) returns none. § "The OSV scan" sorts the 199 found at the head commit: 141 fixed and 58 set aside with reasons, and the `osv-scanner` job of `.github/workflows/supply-chain.yml` fails on any new one. | Make the audits required. Take the 14 release-commit fixes of `prover/Cargo.lock`. |
 | OSPS-VM-06.01 | 3 | A written policy sets the threshold for fixing static-analysis findings. | Partly met | Slither: High and Medium results must match a written triage or the job fails (`docs/AUDITOR_HANDOVER.md` § "Static analysis"). CodeQL and zizmor have no written threshold. | Extend the written rule to CodeQL and zizmor. |
 | OSPS-VM-06.02 | 3 | Every change is checked automatically for security weaknesses and blocked on a violation, unless suppressed with a reason. | Partly met | CodeQL runs on every push and pull request (CodeQL 47182920518 on `65b5efca5`; Scorecard SAST 10). Slither runs in `foundry-ci`. Neither is a required check (the branch-protection read). `docs/VERIFICATION_MAP.md` § 16.10 says the medium zizmor findings stand open. | Make the analyses required checks. |
 

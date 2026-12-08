@@ -42,7 +42,7 @@
         "@xyflow/react": "^12.0.0",
         "class-variance-authority": "^0.7.0",
         "clsx": "^2.1.0",
-        "katex": "^0.17.0",
+        "katex": "^0.18.10",
         "lucide-react": "^0.397.0",
         "next": "^16.4.6",
         "qrcode": "^1.5.4",
@@ -65,7 +65,7 @@
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^5.1.4",
-        "@vitest/coverage-v8": "^4.0.18",
+        "@vitest/coverage-v8": "^4.1.12",
         "@vitest/eslint-plugin": "1.6.27",
         "autoprefixer": "^10.4.19",
         "axe-core": "4.11.1",
@@ -78,7 +78,7 @@
         "tailwindcss": "^3.4.1",
         "typescript": "^5.4.2",
         "vite": "^7.3.2",
-        "vitest": "^4.0.18"
+        "vitest": "^4.1.12"
     },
     "optionalDependencies": {
         "@next/swc-darwin-x64": "16.4.6",

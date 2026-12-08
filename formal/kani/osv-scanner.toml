@@ -1,0 +1,20 @@
+# OSV-Scanner's exceptions for formal/kani/Cargo.lock, the Kani harnesses'
+# own workspace. OSV-Scanner reads the osv-scanner.toml beside each lockfile,
+# so this file governs this lockfile only. The harnesses run on a developer's
+# machine or in the Kani workflow over prover/lib, and nothing here ships.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0387"
+reason = "crypto-bigint 0.5.5 through k256 -> elliptic-curve 0.13 in prover/lib; no dependent takes 0.7, as in prover/.cargo/audit.toml. A proof harness holds no secret, so timing is no channel."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono 0.4.45, unmaintained, no vulnerability; in the lockfile only (`cargo tree -i chrono --target all -e all` prints nothing)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0388"
+reason = "derivative 2.2.0, unmaintained, no vulnerability; in the lockfile only (`cargo tree -i derivative --target all -e all` prints nothing)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+reason = "paste 1.0.15, unmaintained, no vulnerability; a procedural macro alloy-primitives runs at build time."

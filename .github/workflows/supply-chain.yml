@@ -1,6 +1,6 @@
 name: Supply Chain CI
 
-# Three supply-chain checks beside the dependency audit of guards-ci.yml:
+# Four supply-chain checks beside the dependency audit of guards-ci.yml:
 #
 # `cargo-deny` — `cargo deny check` over prover/Cargo.lock with
 # prover/deny.toml: RustSec advisories, licenses, duplicate versions (warnings
@@ -10,6 +10,11 @@ name: Supply Chain CI
 # SP1's advisories, so this job reads the GitHub advisory database and the
 # published advisories of succinctlabs/sp1, and fails when a pinned sp1 crate
 # is in an affected range. Its fixture test runs first.
+#
+# `osv-scanner` — OSV-Scanner over every lockfile in the tree, development
+# dependencies included, the database the OpenSSF Scorecard's Vulnerabilities
+# check reads. It fails on an advisory not set aside in the osv-scanner.toml
+# beside its lockfile; each entry there carries its reason.
 #
 # `zizmor` — the static audit of .github/workflows/. The gate fails on a
 # high-severity finding; a second pass prints every finding and never fails.
@@ -31,6 +36,8 @@ permissions:
 
 env:
     CARGO_DENY_VERSION: "0.20.2"
+    OSV_SCANNER_VERSION: v2.7.1
+    OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
     ZIZMOR_VERSION: "1.31.1"
 
 jobs:
@@ -89,6 +96,31 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ github.token }}
               run: node scripts/check-sp1-advisories.mjs
+
+    osv-scanner:
+        name: OSV-Scanner (every lockfile)
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            # The release binary, checked against the hash pinned above (the
+            # release's osv-scanner_SHA256SUMS lists the same).
+            - name: Fetch the pinned OSV-Scanner
+              run: |
+                  set -euo pipefail
+                  curl -sSfL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+                  echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+                  chmod +x "$RUNNER_TEMP/osv-scanner"
+
+            # Each lockfile is read with the osv-scanner.toml in its own
+            # directory: the root, prover/, formal/kani/, fuzz/prover/ and the
+            # fixture test/fixtures/sp1-advisories/.
+            - name: OSV-Scanner — every lockfile
+              run: |
+                  "$RUNNER_TEMP/osv-scanner" --recursive ./
 
     zizmor:
         name: zizmor (workflows)
