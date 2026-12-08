@@ -233,6 +233,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
      '.usageCounter = $uc | .batchVerifier = $bv | .programVKey = $vk' \
      "$RECORD_PATH" > "$OUT_RECORD.tmp"
   mv "$OUT_RECORD.tmp" "$OUT_RECORD"
+  write_signer_policy "$OUT_RECORD"
 
   echo ""
   echo "✅ Pair redeploy complete!"
@@ -331,6 +332,8 @@ if [ -n "$RECORD_RPC_URL" ]; then
   mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 fi
 echo "   record written: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
+write_signer_policy "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
+keep_gamma_point "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 
 # The record stands before any verification: a failure below leaves it, and
 # VERIFY_ONLY=1 resumes the verification alone.

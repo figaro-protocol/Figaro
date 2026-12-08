@@ -4,7 +4,7 @@
 // that names a process design (src/rewards/UsageCounter.sol, "THE TALLY").
 //
 //   node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL]
-//       [--priority-gas-price WEI] [--proof-words K] [--json]
+//       [--record PATH] [--priority-gas-price WEI] [--proof-words K] [--json]
 //
 // What a count costs, and what the code gives for each part.
 //
@@ -55,13 +55,16 @@
 //   K        registries.keyRegistrationDeposit of the expectations file;
 //   S        usageCounter.seasoning of the expectations file, checked against
 //            the SEASONING constant of script/DeployBase.s.sol and, when the
-//            deployment record deployments/<chainId>.json names a counter,
-//            against the deployed UsageCounter's seasoning();
+//            deployment record (--record, else deployments/<chainId>.json
+//            beside the expectations file) names a counter, against the
+//            deployed UsageCounter's seasoning();
 //   gas price the latest block's base gas price plus a priority gas price:
 //            --priority-gas-price, else the node's eth_maxPriorityFeePerGas.
 //
-// It sends nothing and writes nothing. --json prints the result as JSON, to be
-// kept beside the deployment record (docs/RELEASE_READINESS.md Task 3).
+// It sends nothing and writes nothing. --json prints the result as JSON, which
+// the public deploy wrappers keep beside the record they wrote as
+// <chainId>.gamma-point.json (`keep_gamma_point`, scripts/deploy-common.sh;
+// docs/RELEASE_READINESS.md Task 3).
 // scripts/test-gamma-point.mjs holds the arithmetic and the source reads.
 
 import fs from "node:fs";
@@ -231,11 +234,11 @@ function parseArgs(argv) {
 async function main() {
     const args = parseArgs(process.argv.slice(2));
     const file = args.positional[0];
-    if (!file) throw new Error("usage: node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL]");
+    if (!file) throw new Error("usage: node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL] [--record PATH]");
     const exp = readExpectations(file);
     const scriptS = seasoningFromDeployScript();
     if (scriptS !== exp.S) throw new Error(`${file} names a seasoning of ${exp.S} s, ${DEPLOY_SCRIPT} builds ${scriptS} s`);
-    const recordFile = path.join(path.dirname(file), `${exp.chainId}.json`);
+    const recordFile = args.record ?? path.join(path.dirname(file), `${exp.chainId}.json`);
     const record = fs.existsSync(recordFile) ? JSON.parse(fs.readFileSync(recordFile, "utf8")) : null;
     const rpc = args.rpc ?? process.env.RPC_URL ?? record?.rpcUrl;
     if (!rpc) throw new Error("no RPC: pass --rpc, set RPC_URL, or keep an rpcUrl in the deployment record");
