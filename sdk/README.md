@@ -1955,8 +1955,12 @@ signed. The gate enforces: EIP-712 **domain binding** (chainId + a
 verifyingContract on the policy's allowlist — `FigaroCore` and
 `FigaroBatchVerifier`, the batch path's own domain), a **contract +
 selector allowlist** for transactions, **per-action and rolling-period value
-ceilings**, a **simulation veto** (`eth_call` plus best-effort asset tracing),
-and an **audit log**. `personal_sign` is refused always.
+ceilings**, a **simulation veto** (`eth_call`, then an `eth_simulateV1` trace
+of the wallet's balance of the policy's token before and after the
+transaction), and an **audit log**. `personal_sign` is refused always. On a
+node that does not serve `eth_simulateV1` the `eth_call` is the bound that
+runs; a trace the node serves and fails, or answers in another shape, refuses
+the signature.
 
 What the ceilings count:
 

@@ -19,7 +19,9 @@
 <div class="tsd-comment tsd-typography"><p>The simulation veto: the gate disposes AFTER the chain has spoken. A
 revert refuses outright; a traced outflow beyond the per-action ceiling
 refuses even when the calldata accounting passed (defense in depth — the
-ceiling holds whichever side sees the larger number).</p>
+ceiling holds whichever side sees the larger number). A trace that ran and
+failed refuses too: the gate signs without a traced delta only when the
+node does not serve the trace at all.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -28,7 +30,7 @@ ceiling holds whichever side sees the larger number).</p>
 <li><span><span class="tsd-kind-parameter">sim</span>: <a href="../interfaces/signer.SimulationOutcome.html" class="tsd-signature-type tsd-kind-interface">SimulationOutcome</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/signer.GateDecision.html" class="tsd-signature-type tsd-kind-interface">GateDecision</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/signer/gate.ts#L299">signer/gate.ts:299</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/signer/gate.ts#L304">signer/gate.ts:304</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

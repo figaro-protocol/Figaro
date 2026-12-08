@@ -1928,8 +1928,12 @@ signed. The gate enforces: EIP-712 <strong>domain binding</strong> (chainId + a
 verifyingContract on the policy's allowlist — <code>FigaroCore</code> and
 <code>FigaroBatchVerifier</code>, the batch path's own domain), a <strong>contract +
 selector allowlist</strong> for transactions, <strong>per-action and rolling-period value
-ceilings</strong>, a <strong>simulation veto</strong> (<code>eth_call</code> plus best-effort asset tracing),
-and an <strong>audit log</strong>. <code>personal_sign</code> is refused always.</p>
+ceilings</strong>, a <strong>simulation veto</strong> (<code>eth_call</code>, then an <code>eth_simulateV1</code> trace
+of the wallet's balance of the policy's token before and after the
+transaction), and an <strong>audit log</strong>. <code>personal_sign</code> is refused always. On a
+node that does not serve <code>eth_simulateV1</code> the <code>eth_call</code> is the bound that
+runs; a trace the node serves and fails, or answers in another shape, refuses
+the signature.</p>
 <p>What the ceilings count:</p>
 <ul>
 <li><strong>Token risk</strong> — the wallet's bonds on a Commitment (the buyer's, the

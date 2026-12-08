@@ -288,13 +288,18 @@ export interface SimulationOutcome {
     /** Signed denomination delta for the wallet when the RPC could trace
      *  it (negative = outflow); undefined when tracing is unsupported. */
     tokenDelta?: bigint;
+    /** Why the asset trace failed on a node that serves it: the trace ran
+     *  and yielded no delta the gate can read. It refuses the signature. */
+    traceError?: string;
 }
 
 /**
  * The simulation veto: the gate disposes AFTER the chain has spoken. A
  * revert refuses outright; a traced outflow beyond the per-action ceiling
  * refuses even when the calldata accounting passed (defense in depth — the
- * ceiling holds whichever side sees the larger number).
+ * ceiling holds whichever side sees the larger number). A trace that ran and
+ * failed refuses too: the gate signs without a traced delta only when the
+ * node does not serve the trace at all.
  */
 export function evaluateSimulation(
     policy: SignerPolicy,
@@ -302,6 +307,9 @@ export function evaluateSimulation(
 ): GateDecision {
     if (sim.reverted) {
         return refuse(`simulation reverted${sim.revertReason ? `: ${sim.revertReason}` : ""}`);
+    }
+    if (sim.traceError !== undefined) {
+        return refuse(`asset trace failed: ${sim.traceError}`);
     }
     if (sim.tokenDelta !== undefined && sim.tokenDelta < 0n) {
         const outflow = -sim.tokenDelta;
