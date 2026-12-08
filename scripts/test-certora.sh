@@ -149,8 +149,8 @@ if [ -x "./scripts/lint-token-ops.sh" ]; then
     ./scripts/lint-token-ops.sh || exit $?
     echo ""
 else
-    echo "⚠️  Token-ops inventory gate skipped: scripts/lint-token-ops.sh is not in this tree."
-    echo ""
+    echo "❌ Token-ops inventory gate cannot run: scripts/lint-token-ops.sh is not in this tree." >&2
+    exit 1
 fi
 
 # Default spec list; callers can override by passing spec basenames as args
