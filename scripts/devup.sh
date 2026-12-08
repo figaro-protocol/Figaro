@@ -47,7 +47,7 @@ fi
 # ── 2. Anvil ────────────────────────────────────────────────────────────────
 note "Anvil"
 if cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; then
-    echo "  already reachable at $RPC_URL"
+    echo "  already reachable at $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs")"
     # A reused anvil may predate the --accounts 47 bump; e2e wallets past its
     # launch count (the TradeLens sellers' dedicated 41-46) would be unfunded and fail
     # confusingly mid-spec. Warn, don't kill — the running chain may be in use.
@@ -98,6 +98,6 @@ if [[ "${DEPLOY_SKIPPED:-0}" == "1" ]]; then
 fi
 
 note "devnet ready"
-echo "  chain     : $RPC_URL"
+echo "  chain     : $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs")"
 echo "  contracts : frontend/.env.local  (+ .deployments/local.json)"
 echo "  run e2e   : npm --prefix frontend run test:e2e:devnet"
