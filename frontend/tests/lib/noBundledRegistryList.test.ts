@@ -1,6 +1,5 @@
 /**
- * The network and the bundle (CLAUDE.md § "The frontend's seams", 6;
- * docs/OPEN_WORLD.md § 1): a page renders what it read from the chain, the
+ * The network and the bundle (docs/OPEN_WORLD.md § 1): a page renders what it read from the chain, the
  * registries and IPFS, and no list is bundled.
  *
  * The repository's seed sets of the two registries' objects

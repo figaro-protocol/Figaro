@@ -354,8 +354,8 @@ is the delivery-of-the-frontend half:
    says: trust no single origin — verify the typed data on your own machine with the
    SDK verifier (or any independent implementation built on the SDK; the
    `clause.block` seam makes frontends replaceable). No statement implying a second
-   frontend exists. Copy edits go through the repo's copy-owner agents
-   (`.claude/agents/`: figaro-marketing-copy, figaro-builders-docs) at execution time.
+   frontend exists. Copy edits go through the owner of each surface (the marketing pages, the
+   builder documentation) at execution time.
 
 ### Task 12 (residue): opening the site to crawlers
 

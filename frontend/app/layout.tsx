@@ -66,7 +66,7 @@ export const metadata: Metadata = {
  * Root layout — bare HTML shell only. Per-tier chrome (Header, Footer,
  * Providers) lives in `app/(marketing)/layout.tsx` and `app/(app)/layout.tsx`.
  * Marketing routes don't mount the wallet provider; reference + transactional
- * routes do. See CLAUDE.md "Wallet-provider scope per route".
+ * routes do. See docs/FRONTEND.md § "Wallet-provider scope per route".
  */
 export default function RootLayout({
     children,

@@ -15,8 +15,8 @@
  *
  * The addresses are the page's deployment record's (`lib/shared/chains.ts`,
  * `pageRecord`): a published deployment record's own fields, or the build's own record.
- * The set is kept in lockstep with the deployment record and the docs recipe
- * by scripts/lint-deployment-fingerprint.sh, which reads the list below.
+ * The set below is kept in lockstep with the deployment record and the docs
+ * recipe.
  */
 import { sha256, isAddress } from "viem";
 import { pageRecord } from "@/lib/shared/chains";

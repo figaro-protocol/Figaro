@@ -1,7 +1,7 @@
 /**
  * The Verify link to an outside register is read through the mark a clause's
  * spec declares (`block.checkout.registerLink`), never through the names of
- * its fields (CLAUDE.md § "The clause's seams", 5). A stranger's clause that
+ * its fields (docs/CLAUSES.md § "Clause-spec format"). A stranger's clause that
  * declares the mark gets the link under its own field names; the reference
  * clause with its mark gets it; a clause with fields of the reference's names
  * and no mark gets none; a mark the spec's own fields contradict marks nothing.

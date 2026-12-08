@@ -2,7 +2,7 @@
 # Launch a mewt mutation run detached, holding .mewt.lock for its duration.
 # mewt rewrites the target's source ON DISK between mutants; anything that reads
 # or builds the tree while the run goes sees a mutated contract. The lock names
-# the target so the subagent-dispatch hook (.claude/hooks/mewt-lock-warn.sh) can
+# the target so the subagent-dispatch hook can
 # tell every subagent, and so nobody commits (pre-commit builds) mid-run.
 #   scripts/mewt-run.sh <target.sol> [log]   — mewt.toml's [targets]/[test] must already point at it
 set -euo pipefail

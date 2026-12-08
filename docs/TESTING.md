@@ -691,8 +691,7 @@ binary.
 `npx vitest run`. UI logic that needs neither a chain nor a real browser.
 The census is the directory listing (`ls frontend/tests/{components,lib}` —
 derived, never a stored count). Pre-commit runs the slice a staged file reaches:
-`scripts/lint-vitest-related.sh` (lint-staged, `vitest related` over staged files
-under `frontend/{app,components,lib,tests}`, never an e2e spec), so a source change
+`vitest related` over staged files under `frontend/{app,components,lib,tests}`, never an e2e spec), so a source change
 that empties a fixture fails before the push rather than in Frontend CI.
 
 - **Component tier** (`tests/components/`) — React Testing Library:
@@ -1250,7 +1249,7 @@ stranger auditing the chain would. Assert on that. The UI's own display is a
   rewrites the whole profile on entry and says so (anvil[19]: assembly-withdraw,
   clause-authoring, content-delivery). New indices go past the last; `--accounts` in
   `scripts/devup.sh` and the CI workflow grows with
-  `frontend/tests/anvilAccounts.ts` (`scripts/lint-anvil-accounts-lockstep.sh`).
+  `frontend/tests/anvilAccounts.ts`.
 
 **Where it stops.** This does not replace Foundry: contract behavior belongs
 there and is cheaper to prove there. Chain-fact e2e covers the seam Foundry
@@ -1368,7 +1367,7 @@ Per workflow, what it runs and when:
   (`NEXT_PUBLIC_CHAIN` unset), and the job runs only when `frontend/**` changes.
 - **`devnet-e2e-ci`** — push/PR, path-filtered: the **bilateral spine**
   (`orders-accept`) end to end in the runner — Kubo (IPFS, CORS-configured),
-  Anvil (`--accounts` at the count `scripts/lint-anvil-accounts-lockstep.sh` holds), a full `deploy-local.sh` stack,
+  Anvil (`--accounts` at the count of `ANVIL_ACCOUNTS` in `frontend/tests/anvilAccounts.ts`), a full `deploy-local.sh` stack,
   the walletless `registries.sepolia.spec.ts` (the `sepolia` project without
   `E2E_CHAIN`) on that bare genesis — all four registry families, row set ==
   chain, every row resolved — then
@@ -1507,7 +1506,7 @@ changed since the handover's baseline commit, else the quick layers only (the
 mutation and Certora reports stand). `scripts/check-red-on-parent.sh [<commit>]` runs the `function
 test*` names a change adds under `test/` against `src/` as it stood before, and
 fails when every one passes there; a `Red-on-parent:` trailer in the commit
-message runs it from `.husky/commit-msg`.
+message runs it from the commit-msg hook.
 
 Six runs also have a GitHub Actions workflow, each started by hand
 (`workflow_dispatch`) at a full commit sha given as input, which it checks out
