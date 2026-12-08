@@ -331,6 +331,8 @@ Medusa (coverage-guided, beside Echidna) runs `EchidnaFuzzer` and `EchidnaFlorin
 same `echidna_` properties, actors and sequence length as `echidna.yaml`; `medusa.json` is its
 config. Pass 1 runs 900s, Pass 2 300s; the coverage reports land in `medusa/corpus/coverage/`.
 Run with `scripts/test-medusa.sh`. Success: no property listed as failed.
+`.github/workflows/medusa-dispatch.yml` runs the same script on GitHub, started by hand at a
+commit its input names.
 
 ## cargo-fuzz (`fuzz/prover/`) — 1 target
 

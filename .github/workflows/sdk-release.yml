@@ -95,6 +95,18 @@ jobs:
             - name: Install npm ${{ env.NPM_VERSION }} for Trusted Publishing
               run: npm install -g "npm@${NPM_VERSION}"
 
+            # A software bill of materials in the published tarball
+            # (OSPS-QA-02.02, docs/RELEASE_CHECKLISTS.md): the SDK's runtime
+            # dependencies in CycloneDX JSON, written to sdk/sbom.cdx.json,
+            # which sdk/package.json's "files" ships, so the npm provenance
+            # covers it. Not under dist/: `npm publish` runs `prepare`, which
+            # rebuilds dist/ from nothing.
+            - name: Software bill of materials
+              run: |
+                  set -euo pipefail
+                  npm sbom --workspace sdk --omit dev --sbom-format cyclonedx > sdk/sbom.cdx.json
+                  ls -l sdk/sbom.cdx.json
+
             - name: Publish to npm with provenance
               working-directory: ./sdk
               run: npm publish --provenance --access public

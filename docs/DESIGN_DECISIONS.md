@@ -2518,8 +2518,11 @@ uses BN254.
 **What is held, and what is open**: no release key is built and no batch
 verifier is deployed on any chain until a proof form that does not rest on
 BN254 can be verified on Ethereum, or Succinct publishes a remedy that the
-project's own review accepts. The batch verifier deployed on Sepolia holds
-only test tokens. The open work is on the punch-list.
+project's own review accepts. One batch verifier stands deployed, on chain
+11155111 at `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`
+(`deployments/11155111.json`). It pins the key of an earlier proof program
+(`programVKey` there), not the key `deployments/11155111.expected.json` names, and what it holds a reader reads
+from the token balances of that address. The open work is on the punch-list.
 
 **Tests**: `test/core/verifier/OperationStreamVectorsTest.t.sol`
 (`test_aVerifierWithoutACircuitHashIsRefused`,

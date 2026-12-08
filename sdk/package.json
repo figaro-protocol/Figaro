@@ -49,7 +49,8 @@
     },
     "files": [
         "dist",
-        "src"
+        "src",
+        "sbom.cdx.json"
     ],
     "scripts": {
         "build": "rm -rf dist && tsc",

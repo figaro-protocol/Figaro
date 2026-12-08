@@ -185,17 +185,26 @@ read from a search summary, never the firm's own page):
   GitHub advisory database for the `sp1*` crates directly.
 - **Solidity.** In use: Foundry invariants, Halmos (dormant upstream since
   2025-08), Certora through the cloud, Echidna, Slither, Semgrep, Mythril by
-  hand, mutation testing. To add where they pay: Medusa (coverage-guided
-  fuzzing beside Echidna), `crytic/properties` for the florin's ERC-20
-  properties, Aderyn, `necessist` over the Foundry tests (a test that passes
-  with a statement removed is no test), Gambit over the CVL rules (today
+  hand, mutation testing (`mewt`, `.github/workflows/mewt-dispatch.yml`).
+  Added and run, each result in `docs/VERIFICATION_MAP.md` § 14: Medusa beside
+  Echidna (`scripts/test-medusa.sh`, and on GitHub by
+  `.github/workflows/medusa-dispatch.yml`), and `crytic/properties` for the
+  florin's ERC-20 basic properties, whose AGPL-3.0 harness stays outside the
+  repository. Aderyn is struck: its publisher retired it and no installable
+  release exists. Still to run: `necessist` over the Foundry tests (a test that
+  passes with a statement removed is no test), Gambit over the CVL rules (today
   mutation-checked by hand), Kontrol over the Foundry tests. The GPL Certora
   Prover may run locally, which would bring Certora into CI — *unverified*.
 - **Rust.** In use: the mirror, `cargo-mutants`, differential fuzz, Clippy,
-  `cargo audit`. To add: Kani proof harnesses on the guest's mirror (they live in
-  test files, so the guest code and its key do not move), `cargo-fuzz`,
-  `cargo-deny` and `cargo-vet` for the supply chain, `necessist` and `mewt` over
-  the Rust tests.
+  `cargo audit`, `cargo-deny` (`.github/workflows/supply-chain.yml`). Added and
+  run: Kani proof harnesses on the guest's public payout functions
+  (`formal/kani/`, `.github/workflows/kani-dispatch.yml`); the bond formulas in
+  `apply_commit` and the netting in `TokenTracker` are private to
+  `prover/lib/src/kernel.rs` and out of their reach. `cargo-fuzz` over the
+  operation stream decoder (`fuzz/prover/`, a job of
+  `.github/workflows/prover-ci.yml`); the tree holds no clause engine,
+  so no fuzz target reads one. Still to add:
+  `cargo-vet`, and `necessist` and `mewt` over the Rust tests.
 - **SDK, frontend, agents.** Semgrep and CodeQL are the only firm-published
   tools that reach TypeScript and the Node sandbox; `mewt` reaches the SDK tests.
   The client-surface re-review's eight domains stay the review frame.

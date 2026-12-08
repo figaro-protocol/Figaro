@@ -197,6 +197,26 @@ jobs:
                   echo "sha256=$sum" >> "$GITHUB_OUTPUT"
                   ls -l "dist/$pkg.tar.gz"
 
+            # A software bill of materials for the relay, beside its archive
+            # (OSPS-QA-02.02, docs/RELEASE_CHECKLISTS.md): every crate the
+            # binary compiles from, for this target, in CycloneDX JSON. The
+            # tool is pinned; the attestation step below covers it with the
+            # archive, so a reader checks both against the same record.
+            - name: Software bill of materials
+              working-directory: ./prover
+              env:
+                  CARGO_CYCLONEDX_VERSION: "0.5.10"
+                  PKG: ${{ steps.package.outputs.pkg }}
+                  TARGET: ${{ matrix.target }}
+              run: |
+                  set -euo pipefail
+                  cargo install --locked cargo-cyclonedx --version "$CARGO_CYCLONEDX_VERSION"
+                  cargo cyclonedx --manifest-path sequencer/Cargo.toml --format json --target "$TARGET"
+                  sbom=$(ls sequencer/*.cdx.json)
+                  [ "$(printf '%s\n' "$sbom" | wc -l)" -eq 1 ] || { echo "::error::expected one SBOM file, found: $sbom"; exit 1; }
+                  mv "$sbom" "dist/$PKG.cdx.json"
+                  ls -l "dist/$PKG.cdx.json"
+
             # One machine-readable fact file per target. The publish job reads
             # these to assemble the release body, so the body's reproducibility
             # fields are what the build actually did, never a hand-copied guess.
@@ -227,7 +247,9 @@ jobs:
             - name: Attest build provenance
               uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
               with:
-                  subject-path: prover/dist/*.tar.gz
+                  subject-path: |
+                      prover/dist/*.tar.gz
+                      prover/dist/*.cdx.json
 
             - name: Upload build output
               uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -236,6 +258,7 @@ jobs:
                   path: |
                       prover/dist/*.tar.gz
                       prover/dist/*.tar.gz.sha256
+                      prover/dist/*.cdx.json
                       prover/dist/*.facts
                   retention-days: 7
                   if-no-files-found: error
@@ -431,4 +454,4 @@ jobs:
                       --title "figaro-sequencer $GITHUB_REF_NAME" \
                       --notes-file notes.md \
                       --verify-tag \
-                      staging/*.tar.gz staging/*.tar.gz.sha256
+                      staging/*.tar.gz staging/*.tar.gz.sha256 staging/*.cdx.json

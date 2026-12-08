@@ -1,0 +1,90 @@
+name: Medusa (dispatch)
+
+# Runs scripts/test-medusa.sh, Medusa over the two Echidna harnesses
+# (src/echidna/EchidnaFuzzer.sol, 8 properties, and
+# src/echidna/EchidnaFlorinToken.sol, 7), at the commit given as input. It is
+# started by hand only: the two passes take about twenty minutes by wall clock
+# (900 s and 300 s of fuzzing, with the build), too long for every push.
+#
+# Why a run on GitHub: docs/VERIFICATION_MAP.md § 14 names the command and
+# the commit of each bench, and a reader proves a row by running that command
+# itself. A run here is one more such run, in a place anyone can open, beside
+# the reader's own.
+#
+# The tools are pinned as the script's header names them: Medusa v1.5.1 by
+# `go install` (the Go checksum database verifies the module), and
+# crytic-compile, the compilation platform Medusa calls, at 0.3.10 in a
+# virtual environment. Foundry comes from the repository's own action.
+
+on:
+    workflow_dispatch:
+        inputs:
+            commit:
+                description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+concurrency:
+    group: medusa-${{ inputs.commit }}
+    cancel-in-progress: false
+
+env:
+    MEDUSA_VERSION: v1.5.1
+    CRYTIC_COMPILE_VERSION: 0.3.10
+
+jobs:
+    medusa:
+        name: Medusa over the Echidna harnesses
+        runs-on: ubuntu-24.04
+        timeout-minutes: 60
+        steps:
+            - name: Validate the commit input
+              env:
+                  COMMIT: ${{ inputs.commit }}
+              run: |
+                  set -euo pipefail
+                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+
+            - name: Checkout code
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  submodules: recursive
+                  persist-credentials: false
+
+            # The checkout is the ref the workflow was started from; the input
+            # states which commit the result is for, and the job refuses another.
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ inputs.commit }}
+
+            - name: Install Foundry
+              uses: ./.github/actions/foundry
+
+            - name: Setup Go
+              uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+              with:
+                  go-version: "1.24"
+                  cache: false
+
+            - name: Install Medusa ${{ env.MEDUSA_VERSION }}
+              run: |
+                  set -euo pipefail
+                  go install "github.com/crytic/medusa@${MEDUSA_VERSION}"
+                  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+            - name: Install crytic-compile ${{ env.CRYTIC_COMPILE_VERSION }}
+              run: |
+                  set -euo pipefail
+                  python3 -m venv "$RUNNER_TEMP/venv"
+                  "$RUNNER_TEMP/venv/bin/pip" install "crytic-compile==${CRYTIC_COMPILE_VERSION}"
+                  echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+            # The script's first line names the commit and whether the tree is
+            # clean (scripts/bench-stamp.sh); it exits non-zero when a
+            # property fails or a tool is missing.
+            - name: Run scripts/test-medusa.sh
+              run: ./scripts/test-medusa.sh
