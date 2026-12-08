@@ -23,7 +23,10 @@
  * attestation the same way; a relay whose verifier or key differs from the
  * chain's is not offered, its reason is stated, and the stated line shows; a
  * visitor reads no act and no line. On the direct path, and on a deployment
- * with no batch verifier: each party sees its acts, and no relay is read.
+ * with no batch verifier: each party sees its acts, and no relay is read;
+ * the buyer's resolve hands the Core each order's commitment, and its
+ * attestation is written to the coordinator with the order, the leaf and
+ * the proof.
  * While the order read is in flight, the page offers no act and no line.
  *
  * Does not prove: the interaction surfaces' send on the batch path
@@ -34,7 +37,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
-import { EV_ORDER_COMMITTED, type Agreement } from "@figaro-protocol/sdk";
+import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY, CLIENT, BUYER, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
@@ -48,6 +51,9 @@ const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY,
     CLIENT: {
         chain: { id: 31337 },
         readContract: vi.fn(async () => `0x${"5a".repeat(32)}`),
+        // A direct-path write is simulated, sent, then read back as mined.
+        simulateContract: vi.fn(async () => ({})),
+        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     },
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
     signTypedDataMock: vi.fn(async () => `0x${"ab".repeat(32)}${"cd".repeat(32)}1b`),
@@ -383,6 +389,33 @@ describe.each([
             commitDeadline: 2_000_000_000n,
         }]);
         expect(signTypedDataMock).not.toHaveBeenCalled();
+    });
+
+    it("the buyer's attestation of the provenance leaf is written to the coordinator, for this order, and signs nothing", async () => {
+        writeContractMock.mockResolvedValue(`0x${"7e".repeat(32)}`);
+        await openOrderAs(BUYER, CORE);
+        fireEvent.click(await screen.findByTestId("capability-execute-reassert-committed-clauses"));
+        fireEvent.click(await screen.findByTestId("capability-execute-reassert-provenance-leaf"));
+        await waitFor(() => expect(writeContractMock).toHaveBeenCalledTimes(1));
+        const write = writeContractMock.mock.calls[0][0] as { address: string; functionName: string; args: unknown[] };
+        expect(write.address).toBe("0x3333333333333333333333333333333333333333");
+        expect(write.functionName).toBe("attestAsBuyer");
+        const [target, clauseId, stage, clauseDataHash, proof, contentRef] = write.args as [Record<string, unknown>, string, number, string, string[], string];
+        // The order as its `OrderCommitted` event carries it, never another order's.
+        expect({ ...target, buyer: String(target.buyer).toLowerCase(), seller: String(target.seller).toLowerCase() }).toMatchObject({
+            processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 300n, runningTotal: 300n, checkoutHash: CHECKOUT,
+        });
+        // The reserved key, and the fingerprint of the agreement and the
+        // process design this order's agreement names, as leaf and as content.
+        const leaf = provenanceContentRef(AGREEMENT.provenance!.agreementHash, AGREEMENT.provenance!.processDesignHash);
+        expect(clauseId).toBe(PROVENANCE_LEAF_KEY);
+        expect(stage).toBe(0);
+        expect(clauseDataHash).toBe(leaf);
+        expect(contentRef).toBe(leaf);
+        expect(proof).toEqual(buildProvenanceInclusionProof(AGREEMENT).proof);
+        expect(proof.length).toBeGreaterThan(0);
+        expect(signTypedDataMock).not.toHaveBeenCalled();
+        expect(relaySent).toEqual([]);
     });
 
     it("a connected wallet that is neither party is offered no resolve and no attestation", async () => {
