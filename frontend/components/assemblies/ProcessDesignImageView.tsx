@@ -1,22 +1,27 @@
 "use client";
 
 import { ContentImage } from "@/components/shared/ContentImage";
-import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import type { AssemblyChoice, ProcessDesignImage } from "@/lib/registries/assemblyChoices";
 
 /**
- * The designer's own image for a process design, on every card that lists
- * `AssemblyChoice`s (the `/communities` cards and the explorer's rows). It
+ * The designer's own image for a process design, wherever one is shown: on
+ * every card that lists `AssemblyChoice`s (the `/communities` cards and the
+ * explorer's rows), and on the designer view page, which passes the image
+ * `processDesignImageOf` reads from the pinned document it hydrated. It
  * renders only what the pinned document names: a design that names no image,
  * or an image that fails to load, leaves nothing in its place. The `alt` is
  * the designer's own words, or empty.
  */
-export function ProcessDesignImageView({ choice, className }: { choice: AssemblyChoice; className?: string }) {
-    if (!choice.image) return null;
+export function ProcessDesignImageView(
+    props: ({ choice: AssemblyChoice } | { image: ProcessDesignImage | null }) & { className?: string },
+) {
+    const image = "choice" in props ? props.choice.image : props.image;
+    if (!image) return null;
     return (
         <ContentImage
-            src={choice.image.uri}
-            alt={choice.image.alt}
-            className={className ?? "w-full h-40 rounded object-cover"}
+            src={image.uri}
+            alt={image.alt}
+            className={props.className ?? "w-full h-40 rounded object-cover"}
             fallback={null}
         />
     );

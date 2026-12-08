@@ -24,12 +24,11 @@ export const metadata: Metadata = withOg({
  *     stake-reclaim affordance, offered to the registrant only and gated by
  *     the advisory commits==resolves gate.
  *
- * What lives here is the authoring PROCEDURE — how to write a spec, and the
- * four steps that take it from an editor to an anchored clause. The reference
- * half — what each part of the hash covers, the reserved-`article` trap, and
- * the Ricardian framing — lives on `/clauses#what-the-hash-covers` (the
- * URL-depth rule in `docs/FRONTEND.md`): this page
- * points at it and must never fork a copy of it. Reading state needs no
+ * The page renders the authoring procedure: how to write a spec, and the four
+ * steps that take it from an editor to an anchored clause. For which part of
+ * a spec reaches which hash, and what a reserved `article` value changes, it
+ * links `/clauses#what-the-hash-covers` and copies none of that section (the
+ * URL-depth rule in `docs/FRONTEND.md`). Reading state needs no
  * wallet; the register + reclaim WRITES do (connect is a signing prerequisite,
  * gated inline, not a login).
  */

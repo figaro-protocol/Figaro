@@ -14,19 +14,6 @@ interface HandoffMessagingContext {
 
 export interface HandoffMessagingService {
     getChannel(context: HandoffMessagingContext): Promise<HandoffChannel>;
-    sendHandoffKey(
-        params: HandoffMessagingContext & {
-            recipientAddress: string;
-            orderId: string;
-            keyB64: string;
-        },
-    ): Promise<void>;
-    subscribeHandoffKey(
-        params: HandoffMessagingContext & {
-            orderId: string;
-            callback: (keyB64: string, senderIdentity: string) => void;
-        },
-    ): Promise<() => void>;
     sendEcdhPubkey(
         params: HandoffMessagingContext & {
             recipientAddress: string;
@@ -88,23 +75,6 @@ function resolveWalletMessageSigner(walletClient?: WalletMessageSigner | null) {
 class DefaultHandoffMessagingService implements HandoffMessagingService {
     async getChannel({ address, walletClient }: HandoffMessagingContext): Promise<HandoffChannel> {
         return getHandoffChannel(address, resolveWalletMessageSigner(walletClient));
-    }
-
-    async sendHandoffKey({ recipientAddress, orderId, keyB64, ...context }: HandoffMessagingContext & {
-        recipientAddress: string;
-        orderId: string;
-        keyB64: string;
-    }): Promise<void> {
-        const channel = await this.getChannel(context);
-        await channel.sendHandoffKey({ recipientAddress, orderId, keyB64 });
-    }
-
-    async subscribeHandoffKey({ orderId, callback, ...context }: HandoffMessagingContext & {
-        orderId: string;
-        callback: (keyB64: string, senderIdentity: string) => void;
-    }): Promise<() => void> {
-        const channel = await this.getChannel(context);
-        return channel.onHandoffKey(orderId, callback);
     }
 
     async sendEcdhPubkey({ recipientAddress, orderId, pubKeyHex, senderAddress, sig, ...context }: HandoffMessagingContext & {

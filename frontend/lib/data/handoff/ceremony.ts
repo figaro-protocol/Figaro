@@ -28,7 +28,26 @@ import {
     wrapWithSharedSecret,
 } from "@figaro-protocol/sdk/handoff";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "./ecdh";
+import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair, removeCeremonyEcdhKeypair } from "./ecdh";
+
+/** Run `send` with this ceremony's keypair. A keypair this call made is
+ *  taken back when the send refuses (the links-only floor's
+ *  `NoPushChannelError`, or a transport failure): a stored keypair marks a
+ *  request already sent (`useCeremonyChannel`), and nothing was sent. */
+async function withCeremonyKeypair<R>(
+    myAddress: string,
+    ceremonyId: string,
+    send: (keypair: ReturnType<typeof getOrCreateOrderEcdhKeypair>) => Promise<R>,
+): Promise<R> {
+    const existed = getOrderEcdhKeypair(myAddress, ceremonyId) !== null;
+    const keypair = getOrCreateOrderEcdhKeypair(myAddress, ceremonyId);
+    try {
+        return await send(keypair);
+    } catch (cause) {
+        if (!existed) removeCeremonyEcdhKeypair(myAddress, ceremonyId);
+        throw cause;
+    }
+}
 
 /** Wallet capability that signs the EIP-191 auth text for a channel message
  *  — the sender's identity on an untrusted transport. */
@@ -46,18 +65,19 @@ export async function requestCeremonyKey(
         signAuth: SignChannelAuth;
     },
 ): Promise<string> {
-    const keypair = getOrCreateOrderEcdhKeypair(params.myAddress, params.ceremonyId);
-    const sig = await params.signAuth(
-        ecdhAuthText("ECDH_PUBKEY", params.ceremonyId, keypair.publicKeyHex),
-    );
-    await channel.sendEcdhPubkey({
-        recipientAddress: params.recipientAddress,
-        orderId: params.ceremonyId,
-        pubKeyHex: keypair.publicKeyHex,
-        senderAddress: params.myAddress,
-        sig,
+    return withCeremonyKeypair(params.myAddress, params.ceremonyId, async (keypair) => {
+        const sig = await params.signAuth(
+            ecdhAuthText("ECDH_PUBKEY", params.ceremonyId, keypair.publicKeyHex),
+        );
+        await channel.sendEcdhPubkey({
+            recipientAddress: params.recipientAddress,
+            orderId: params.ceremonyId,
+            pubKeyHex: keypair.publicKeyHex,
+            senderAddress: params.myAddress,
+            sig,
+        });
+        return keypair.publicKeyHex;
     });
-    return keypair.publicKeyHex;
 }
 
 /** Step 2 — answer: encrypt `plain` against the requester's public key and
@@ -74,31 +94,32 @@ export async function sendCeremonyBlob(
         signAuth: SignChannelAuth;
     },
 ): Promise<{ blobB64: string }> {
-    const keypair = getOrCreateOrderEcdhKeypair(params.myAddress, params.ceremonyId);
-    // The answering party SENDS the encrypted payload → sender-side derivation.
-    const secret = deriveSharedSecretAsSender(keypair.privateKeyHex, params.recipientPubKeyHex);
-    const blobB64 = await wrapWithSharedSecret(params.plain, secret);
-    const pubkeySig = await params.signAuth(
-        ecdhAuthText("ECDH_PUBKEY", params.ceremonyId, keypair.publicKeyHex),
-    );
-    await channel.sendEcdhPubkey({
-        recipientAddress: params.recipientAddress,
-        orderId: params.ceremonyId,
-        pubKeyHex: keypair.publicKeyHex,
-        senderAddress: params.myAddress,
-        sig: pubkeySig,
+    return withCeremonyKeypair(params.myAddress, params.ceremonyId, async (keypair) => {
+        // The answering party SENDS the encrypted payload → sender-side derivation.
+        const secret = deriveSharedSecretAsSender(keypair.privateKeyHex, params.recipientPubKeyHex);
+        const blobB64 = await wrapWithSharedSecret(params.plain, secret);
+        const pubkeySig = await params.signAuth(
+            ecdhAuthText("ECDH_PUBKEY", params.ceremonyId, keypair.publicKeyHex),
+        );
+        await channel.sendEcdhPubkey({
+            recipientAddress: params.recipientAddress,
+            orderId: params.ceremonyId,
+            pubKeyHex: keypair.publicKeyHex,
+            senderAddress: params.myAddress,
+            sig: pubkeySig,
+        });
+        const blobSig = await params.signAuth(
+            ecdhAuthText("ECDH_WRAPPED_KEY", params.ceremonyId, blobB64),
+        );
+        await channel.sendWrappedKey({
+            recipientAddress: params.recipientAddress,
+            orderId: params.ceremonyId,
+            wrappedKeyB64: blobB64,
+            senderAddress: params.myAddress,
+            sig: blobSig,
+        });
+        return { blobB64 };
     });
-    const blobSig = await params.signAuth(
-        ecdhAuthText("ECDH_WRAPPED_KEY", params.ceremonyId, blobB64),
-    );
-    await channel.sendWrappedKey({
-        recipientAddress: params.recipientAddress,
-        orderId: params.ceremonyId,
-        wrappedKeyB64: blobB64,
-        senderAddress: params.myAddress,
-        sig: blobSig,
-    });
-    return { blobB64 };
 }
 
 /** Step 3 — decrypt a received blob with the SENDER's public key. Returns

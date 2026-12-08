@@ -25,6 +25,7 @@ import {
 } from "@figaro-protocol/sdk";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 import { useMemberBoundAssemblies } from "@/lib/registries/useMemberBoundAssemblies";
+import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
@@ -112,4 +113,30 @@ export function useSellerAcceptedTokens(
             : [];
         return sellerAcceptedTokens(declared, pins);
     }, [bound, loaded, declared]);
+}
+
+/**
+ * The accepted set of a draft profile, before it is published: its declared
+ * tokens, plus the pin of each process design the draft binds, read from the
+ * registry's published process designs (`useAssemblyChoices`). It is the set
+ * the member page shows once the draft is published, since that page reads
+ * the same bound designs (`useSellerAcceptedTokens`). A bound design that has
+ * not loaded, or whose read failed, adds nothing, and nothing stands in.
+ */
+export function useDraftAcceptedTokens(
+    declared: readonly AcceptedTokenMetadata[] | undefined,
+    boundProcessDesignHashes: readonly string[],
+): SellerAcceptedToken[] {
+    const { read } = useAssemblyChoices();
+    const { loaded } = useClauseSpecs();
+    return useMemo(() => {
+        const designs = read.status === "present" && loaded
+            ? read.value.flatMap((choice) =>
+                choice.hydratedAssembly !== null
+                && boundProcessDesignHashes.some((h) => hexEqual(h, choice.processDesignHash))
+                    ? [{ clauseSets: designClauseSets(choice.hydratedAssembly) }]
+                    : [])
+            : [];
+        return sellerAcceptedTokens(declared, readAssemblyUtilityTokenPins(designs, specSource()));
+    }, [read, loaded, declared, boundProcessDesignHashes]);
 }
