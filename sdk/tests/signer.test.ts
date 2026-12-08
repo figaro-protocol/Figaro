@@ -474,6 +474,12 @@ describe("simulation veto", () => {
         expect(evaluateSimulation(policy(), { reverted: false, tokenDelta: -2_000_000n }).allow).toBe(true);
         expect(evaluateSimulation(policy(), { reverted: false }).allow).toBe(true);
     });
+
+    it("refuses a trace that ran and failed, whatever delta it carries", () => {
+        const d = evaluateSimulation(policy(), { reverted: false, traceError: "no balance", tokenDelta: 0n });
+        expect(d.allow).toBe(false);
+        expect(d.reason).toBe("asset trace failed: no balance");
+    });
 });
 
 // ── Keystore custody ────────────────────────────────────────────────────────
@@ -806,28 +812,40 @@ describe("daemon signs transactions under the fee bound", () => {
 // ── The daemon's own simulation veto, against a node ────────────────────────
 //
 // Every other daemon test injects `simulate`. These run the daemon's real
-// simulation — viem's `eth_call`, then `eth_createAccessList` and
-// `eth_simulateV1` with asset tracing — against an HTTP JSON-RPC node double
-// that answers those methods as a node does. The daemon refuses a transaction
-// whose `eth_call` reverts, and one whose traced denomination balance falls by
-// more than the policy's `perAction` ceiling (`evaluateSimulation`).
+// simulation — `eth_call`, then one `eth_simulateV1` block that reads the
+// wallet's balance of the denomination, runs the transaction, and reads the
+// balance again — against an HTTP JSON-RPC node double that answers those
+// methods as a node does. The daemon refuses a transaction whose `eth_call`
+// reverts, one whose traced denomination balance falls by more than the
+// policy's `perAction` ceiling, and one whose trace ran and failed
+// (`evaluateSimulation`). It signs without a trace only on a node that does
+// not serve `eth_simulateV1`.
 
 /** How the node double's chain answers the one transaction under test. */
 interface NodeScenario {
     /** `eth_call` reverts with this reason. */
     revert?: string;
     /** The wallet's denomination balance before and after the transaction;
-     *  absent, the node serves no `eth_simulateV1` (tracing unsupported). */
+     *  absent, and with no `simulate` below, the node serves no
+     *  `eth_simulateV1` (tracing unsupported). */
     tokenBalance?: { pre: bigint; post: bigint };
+    /** How a node that serves `eth_simulateV1` fails it. */
+    simulate?:
+        | { error: { code: number; message: string } }
+        | { transactionReverts: string }
+        | { balanceCall: "reverts" | "short" }
+        | { blocks: number };
 }
 
 const word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
 
 /** A JSON-RPC node over HTTP on 127.0.0.1, answering what the daemon's
- *  simulation sends. Returns the URL and the methods it was asked. */
-async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; methods: string[]; close: () => Promise<void> }> {
+ *  simulation sends. Returns the URL, the methods it was asked, and the
+ *  calldata of each transaction it traced the balance around. */
+async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; methods: string[]; balanceTraces: string[]; close: () => Promise<void> }> {
     const http = await import("node:http");
     const methods: string[] = [];
+    const balanceTraces: string[] = [];
     const answer = (method: string, params: unknown[]): { result?: unknown; error?: { code: number; message: string; data?: string } } => {
         methods.push(method);
         switch (method) {
@@ -840,36 +858,46 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                     return { error: { code: 3, message: `execution reverted: ${scenario.revert}`, data } };
                 }
                 return { result: "0x" };
-            case "eth_createAccessList":
-                // The transaction touches the denomination token's storage.
-                return { result: { accessList: [{ address: TOKEN.toLowerCase(), storageKeys: [word(1n)] }], gasUsed: "0x5208" } };
             case "eth_simulateV1": {
-                if (scenario.tokenBalance === undefined) return { error: { code: -32601, message: "the method eth_simulateV1 does not exist" } };
-                const { blockStateCalls } = params[0] as { blockStateCalls: { calls: unknown[] }[] };
+                const failure = scenario.simulate;
+                if (scenario.tokenBalance === undefined && failure === undefined) {
+                    return { error: { code: -32601, message: "the method eth_simulateV1 does not exist" } };
+                }
+                if (failure !== undefined && "error" in failure) return { error: failure.error };
+                // The one block the daemon sends: the wallet's balance of the
+                // denomination, the transaction, the balance again, each from
+                // the wallet. Any other request is answered as a bad input.
+                const { blockStateCalls } = params[0] as { blockStateCalls: { calls: { from?: string; to?: string; data?: string }[] }[] };
+                const balanceOf = `0x70a08231${WALLET.slice(2).toLowerCase().padStart(64, "0")}`;
+                const isBalanceRead = (c: { from?: string; to?: string; data?: string } | undefined) =>
+                    c?.from?.toLowerCase() === WALLET.toLowerCase() && c.to?.toLowerCase() === TOKEN.toLowerCase()
+                    && c.data?.toLowerCase() === balanceOf;
+                const calls = blockStateCalls[0]?.calls ?? [];
+                if (blockStateCalls.length !== 1 || calls.length !== 3 || !isBalanceRead(calls[0]) || !isBalanceRead(calls[2])
+                    || calls[1]?.from?.toLowerCase() !== WALLET.toLowerCase() || calls[1]?.to?.toLowerCase() !== CORE.toLowerCase()) {
+                    return { error: { code: -32000, message: "the double answers only the daemon's balance trace" } };
+                }
+                balanceTraces.push(calls[1]!.data ?? "");
                 const ok = (returnData: string) => ({ status: "0x1", returnData, gasUsed: "0x5208", logs: [] });
-                const { pre, post } = scenario.tokenBalance;
-                // The eight blocks viem asks for: ETH before, the token before,
-                // the calls, ETH after, the token after, decimals, tokenURI, symbol.
-                const answers: ((i: number) => object)[] = [
-                    () => ok(word(10n ** 18n)),
-                    () => ok(word(pre)),
-                    () => ok("0x"),
-                    () => ok(word(10n ** 18n)),
-                    () => ok(word(post)),
-                    () => ok(word(6n)),
-                    () => ({ status: "0x0", returnData: "0x", gasUsed: "0x5208", logs: [], error: { code: 3, message: "execution reverted" } }),
-                    () => ok(`${word(32n)}${word(4n).slice(2)}${Buffer.from("TOKN").toString("hex").padEnd(64, "0")}`),
-                ];
-                return {
-                    result: blockStateCalls.map((b, i) => ({
-                        number: word(BigInt(i + 2)), hash: word(BigInt(i + 100)), parentHash: word(BigInt(i + 99)),
-                        timestamp: "0x6553f100", gasLimit: "0x1c9c380", gasUsed: "0x5208", baseFeePerGas: "0x1",
-                        miner: `0x${"00".repeat(20)}`, transactions: [],
-                        calls: b.calls.map(() => answers[i]!(i)),
-                    })),
+                const reverted = (message: string) => ({ status: "0x0", returnData: "0x", gasUsed: "0x5208", logs: [], error: { code: 3, message } });
+                const { pre, post } = scenario.tokenBalance ?? { pre: 10_000_000n, post: 10_000_000n };
+                let answers = [ok(word(pre)), ok("0x"), ok(word(post))];
+                if (failure !== undefined && "transactionReverts" in failure) answers = [ok(word(pre)), reverted(failure.transactionReverts), ok(word(pre))];
+                if (failure !== undefined && "balanceCall" in failure) {
+                    answers[2] = failure.balanceCall === "reverts" ? reverted("execution reverted") : ok("0x01");
+                }
+                const block = {
+                    number: word(2n), hash: word(100n), parentHash: word(99n),
+                    timestamp: "0x6553f100", gasLimit: "0x1c9c380", gasUsed: "0x5208", baseFeePerGas: "0x1",
+                    miner: `0x${"00".repeat(20)}`, transactions: [],
+                    calls: answers,
                 };
+                const count = failure !== undefined && "blocks" in failure ? failure.blocks : 1;
+                return { result: Array.from({ length: count }, () => block) };
             }
-            default: return { error: { code: -32601, message: `unexpected ${method}` } };
+            // A method the double does not serve fails as a bad input, never as
+            // an unserved method, so only `eth_simulateV1` can read as unserved.
+            default: return { error: { code: -32000, message: `unexpected ${method}` } };
         }
     };
     const server = http.createServer((req, res) => {
@@ -884,7 +912,7 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as { port: number };
-    return { url: `http://127.0.0.1:${port}`, methods, close: () => new Promise((resolve) => server.close(() => resolve())) };
+    return { url: `http://127.0.0.1:${port}`, methods, balanceTraces, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
 describe("daemon simulation veto — the daemon's own simulation against a node", () => {
@@ -907,7 +935,7 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
                 gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
                 nonce: 0, chainId: 11155111, type: "eip1559",
             }).then((signed) => ({ signed }), (error: Error) => ({ refused: error.message }));
-            return { outcome, methods: node.methods };
+            return { outcome, methods: node.methods, balanceTraces: node.balanceTraces };
         } finally {
             await d.close();
             await node.close();
@@ -922,25 +950,57 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
 
     it("refuses a transaction whose traced outflow of the denomination passes the perAction ceiling", async () => {
         // perAction is 2,000,000; the balance falls by 3,000,000.
-        const { outcome, methods } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 7_000_000n } });
+        const { outcome, methods, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 7_000_000n } });
         expect(outcome).toEqual({ refused: expect.stringMatching(/simulated token outflow 3000000 exceeds perAction ceiling 2000000/) });
-        expect(methods).toEqual(expect.arrayContaining(["eth_call", "eth_createAccessList", "eth_simulateV1"]));
+        expect(methods).toEqual(expect.arrayContaining(["eth_call", "eth_simulateV1"]));
+        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
     });
 
     it("signs a transaction whose traced outflow stays within perAction", async () => {
-        const { outcome } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 8_000_000n } });
+        const { outcome, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 8_000_000n } });
         expect(outcome).toEqual({ signed: expect.stringMatching(/^0x02/) });
+        // The signature followed a trace that ran, never a trace skipped.
+        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
     });
 
     it("signs a clean call whose balance does not move", async () => {
-        const { outcome } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 10_000_000n } });
+        const { outcome, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 10_000_000n } });
         expect(outcome).toEqual({ signed: expect.stringMatching(/^0x02/) });
+        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
     });
 
     it("signs on a node that serves no eth_simulateV1: the eth_call is the bound that always runs", async () => {
         const { outcome, methods } = await signUnder({});
         expect(outcome).toEqual({ signed: expect.stringMatching(/^0x02/) });
         expect(methods).toContain("eth_simulateV1");
+    });
+
+    // A node that serves eth_simulateV1 and fails it is no node without the
+    // trace: the daemon refuses, so a trace that ran and failed is never
+    // read as a trace the node does not offer.
+    it("refuses when a node that serves eth_simulateV1 answers it with an error", async () => {
+        const { outcome, methods } = await signUnder({ simulate: { error: { code: -32000, message: "header not found" } } });
+        expect(outcome).toEqual({ refused: expect.stringMatching(/asset trace failed: eth_simulateV1 failed: .*header not found/) });
+        expect(methods).toEqual(expect.arrayContaining(["eth_call", "eth_simulateV1"]));
+    });
+
+    it("refuses when the transaction reverts inside the trace", async () => {
+        const { outcome } = await signUnder({ simulate: { transactionReverts: "TransferFailed" } });
+        expect(outcome).toEqual({ refused: expect.stringMatching(/asset trace failed: the transaction reverted in eth_simulateV1: TransferFailed/) });
+    });
+
+    it("refuses when the trace yields no balance after the transaction", async () => {
+        for (const balanceCall of ["reverts", "short"] as const) {
+            const { outcome } = await signUnder({ simulate: { balanceCall } });
+            expect(outcome, balanceCall).toEqual({ refused: expect.stringMatching(/asset trace failed: eth_simulateV1 returned no balance/) });
+        }
+    });
+
+    it("refuses when the trace answers with another number of blocks", async () => {
+        for (const blocks of [0, 2]) {
+            const { outcome } = await signUnder({ simulate: { blocks } });
+            expect(outcome, String(blocks)).toEqual({ refused: expect.stringMatching(/asset trace failed: eth_simulateV1 answered with a shape/) });
+        }
     });
 });
 

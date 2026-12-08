@@ -102,6 +102,12 @@ give the detail of each change.
 
 ### Changed
 
+- **The policy signer refuses when its trace fails.** The daemon sends its own `eth_simulateV1`
+  request: the wallet's balance of the policy's token before and after the transaction. Only a node
+  that does not serve the method leaves the `eth_call` as the bound; any other failure of the trace
+  refuses the signature (`traceError`, `evaluateSimulation`). Before, every failure of the trace was
+  read as a node without the method, and the transaction was signed with no traced amount.
+
 - **The SDK reads the swap's composition from the chain, and prices a swap from the pool.**
   `readSwapCoordinatorContracts(client, coordinator)` reads Permit2 and the router from the
   swap-and-commit coordinator. A new entry point, `@figaro-protocol/sdk/uniswap-v3`, holds
