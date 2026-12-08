@@ -103,7 +103,7 @@ export function ReclaimStakeRow({
                     </p>
                 </div>
                 {/* A gate that could not be read offers no reclaim at all. */}
-                {signerIsRegistrant && (withdrawn || gate.status !== "absent") && <Button
+                {signerIsRegistrant && (withdrawn || (gate.status !== "absent" && gate.status !== "failed")) && <Button
                     type="button"
                     variant="outline"
                     size="compact"

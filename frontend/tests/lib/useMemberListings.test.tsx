@@ -20,7 +20,7 @@ import { useMemberListings } from "@/lib/registries/useMemberListings";
 const ASM = `0x${"aa".repeat(32)}`;
 const assemblies = { read: { status: "present", value: [{ processDesignHash: ASM }] } };
 
-describe("useMemberListings — a failed registry read is absent, never resolved-empty and never error text", () => {
+describe("useMemberListings — a failed registry read is failed, never resolved-empty", () => {
     beforeEach(() => { vi.spyOn(console, "warn").mockImplementation(() => undefined); });
     afterEach(() => { vi.clearAllMocks(); });
 
@@ -34,20 +34,30 @@ describe("useMemberListings — a failed registry read is absent, never resolved
         expect(r.status === "present" && r.value).toHaveLength(1);
     });
 
-    it("the MembersRegistry read throws: absent", async () => {
+    it("the MembersRegistry read throws: failed", async () => {
         assembliesMock.mockReturnValue(assemblies);
         activeMembersMock.mockRejectedValue(new Error("rate limited: 429 Too Many Requests"));
         const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("absent"));
-        expect(result.current.read).toEqual({ status: "absent" });
+        await waitFor(() => expect(result.current.read.status).toBe("failed"));
+        expect(result.current.read).toEqual({ status: "failed" });
     });
 
-    it("the list of keys (process design kind) read failed: absent — the binding cross-check never rejects every member against an empty set", async () => {
-        assembliesMock.mockReturnValue({ read: { status: "absent" } });
+    it("the list of keys (process design kind) read failed: failed — the binding cross-check never rejects every member against an empty set", async () => {
+        assembliesMock.mockReturnValue({ read: { status: "failed" } });
         activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
         profileMock.mockResolvedValue({});
         const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("absent"));
+        await waitFor(() => expect(result.current.read.status).toBe("failed"));
         expect(activeMembersMock).not.toHaveBeenCalled();
+    });
+
+    it("one member's profile no gateway answered with: that member is left out, and the others list", async () => {
+        assembliesMock.mockReturnValue(assemblies);
+        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }, { address: "0xdef", metadataURI: "ipfs://q" }]);
+        profileMock.mockRejectedValueOnce(new Error("no gateway answered")).mockResolvedValue({});
+        const { result } = renderHook(() => useMemberListings());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const r = result.current.read;
+        expect(r.status === "present" && r.value.map((l) => l.address)).toEqual(["0xdef"]);
     });
 });

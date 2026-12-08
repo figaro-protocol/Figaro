@@ -136,12 +136,12 @@ export function withdrawGateOpen(gate: NetworkRead<WithdrawGate>): boolean {
 }
 
 /** Human-readable reason a stake can't be reclaimed yet, or null when it can
- *  (or when the gate is absent — a surface shows no affordance for it, so no
+ *  (or when the gate is absent or failed — a surface shows no affordance for it, so no
  *  reason either). Only VERIFIED in-flight trades block (`inFlightCount > 0`);
  *  unverified trades are a caveat (`withdrawUnverifiedCaveat`), not a reason. */
 export function withdrawBlockedReason(gate: NetworkRead<WithdrawGate>): string | null {
     if (gate.status === "pending") return "Checking for in-flight trades composed from this registration…";
-    if (gate.status === "absent" || gate.value.canWithdraw) return null;
+    if (gate.status === "absent" || gate.status === "failed" || gate.value.canWithdraw) return null;
     const n = gate.value.inFlightCount;
     return `Cannot reclaim the stake yet: ${n} in-flight trade${n === 1 ? "" : "s"} still compose${n === 1 ? "s" : ""} this registration. The stake frees once every composed trade has resolved.`;
 }

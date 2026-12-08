@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, PENDING, present, type NetworkRead, type UnreadState } from "@/lib/shared/networkRead";
 import type { Agreement } from "@figaro-protocol/sdk";
 
 // Singleton cache shared by every consumer. localStorage is the cache's
@@ -31,12 +31,12 @@ import type { Agreement } from "@figaro-protocol/sdk";
 // in-memory view of it. Anchored on `window` to survive Next.js dev-mode
 // HMR module duplication — without that, parallel module copies would each
 // keep their own Map, defeating the singleton. `failed` holds each hash whose
-// last fetch answered absent, so a reader tells a failed load from one in
-// flight.
+// last fetch came back without an agreement, as `absent` or `failed`, so a
+// reader tells it from one in flight, and a failed read from an empty one.
 type CacheStore = {
     cache: Map<string, Agreement>;
     inflight: Set<string>;
-    failed: Set<string>;
+    failed: Map<string, UnreadState>;
     subscribers: Set<() => void>;
     /** For each hash, how many mounted consumers ask for it. A failed read is
      *  read again while the count is above zero, whichever consumer asked. */
@@ -49,7 +49,7 @@ type CacheStore = {
 };
 function newStore(): CacheStore {
     return {
-        cache: new Map(), inflight: new Set(), failed: new Set(), subscribers: new Set(),
+        cache: new Map(), inflight: new Set(), failed: new Map(), subscribers: new Set(),
         wanted: new Map(), retries: new Map(), revision: 0,
     };
 }
@@ -84,7 +84,7 @@ function readAgreement(store: CacheStore, hash: string, attempt: number): void {
     void fetchAgreement(hash).then((result) => {
         store.inflight.delete(hash);
         if (result.status === "present") store.cache.set(hash, result.value);
-        else store.failed.add(hash);
+        else store.failed.set(hash, result);
         notify(store);
         if (result.status === "present" || !(store.wanted.get(hash) ?? 0)) return;
         const pending = new Set<ReturnType<typeof setTimeout>>();
@@ -172,9 +172,9 @@ function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; v
 
 /**
  * The read of each agreement `checkoutHashes` names: `pending` while its
- * fetch is in flight, `absent` once the fetch failed or found no agreement
- * that hashes to the checkoutHash (and for an empty or zero checkoutHash,
- * which names none), `present` once it loaded. The audit page reads it to
+ * fetch is in flight, `failed` once the fetch itself failed, `absent` once it
+ * found no agreement that hashes to the checkoutHash (and for an empty or
+ * zero checkoutHash, which names none), `present` once it loaded. The audit page reads it to
  * list a failed load as lacking and to show a loading line for one in flight.
  */
 export function useProcessAgreementReads(checkoutHashes: string[]): Map<string, NetworkRead<Agreement>> {
@@ -191,7 +191,7 @@ export function useProcessAgreementReads(checkoutHashes: string[]): Map<string, 
                 !namesAnAgreement(hash) ? ABSENT
                     : agreement !== undefined ? present(agreement)
                     : store.inflight.has(hash) ? PENDING
-                    : store.failed.has(hash) && asked ? ABSENT
+                    : store.failed.has(hash) && asked ? store.failed.get(hash)!
                     : PENDING,
             );
         }

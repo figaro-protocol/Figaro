@@ -33,8 +33,8 @@ describe("mockAwareHttp — an unreachable RPC is an error", () => {
         await expect(liveTransport().request({ method, params } as never)).rejects.toThrow();
     });
 
-    it("a reader of the unreachable node gets absent", async () => {
+    it("a reader of the unreachable node gets failed", async () => {
         const read = await readNetwork("test", () => liveTransport().request({ method: "eth_getLogs", params: [{}] } as never));
-        expect(read).toEqual({ status: "absent" });
+        expect(read).toEqual({ status: "failed" });
     });
 });

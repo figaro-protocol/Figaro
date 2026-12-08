@@ -18,14 +18,24 @@ vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-describe("MemberDiscovery — a failed read renders nothing, never that nothing is registered", () => {
-    it("failed: no failure text, no count, no empty-registry CTA", () => {
-        listingsMock.mockReturnValue({ read: { status: "absent" } });
+describe("MemberDiscovery — a failed read says so, never that nothing is registered", () => {
+    it("failed: the one line that says the network could not be read; no count, no member, no empty-registry CTA", () => {
+        listingsMock.mockReturnValue({ read: { status: "failed" } });
         render(<MemberDiscovery />);
-        expect(screen.queryByTestId("registry-failed")).toBeNull();
-        expect(document.body.textContent).not.toMatch(/read failed|RPC endpoint/);
+        expect(screen.getByTestId("discover-read-failed").textContent)
+            .toBe("The network could not be read for the registered members, so nothing is shown here.");
+        expect(document.body.textContent).not.toMatch(/read failed|RPC endpoint|Loading members/);
         expect(screen.queryByText(/members shown of/)).toBeNull();
         expect(screen.queryByText(/No members registered/)).toBeNull();
+        expect(screen.queryByTestId("discover-empty-cta")).toBeNull();
+        expect(document.querySelectorAll('[data-testid^="member-card"]')).toHaveLength(0);
+    });
+
+    it("answered with nothing to read: no line, no count, no empty-registry CTA", () => {
+        listingsMock.mockReturnValue({ read: { status: "absent" } });
+        render(<MemberDiscovery />);
+        expect(screen.queryByTestId("discover-read-failed")).toBeNull();
+        expect(screen.queryByText(/members shown of/)).toBeNull();
         expect(screen.queryByTestId("discover-empty-cta")).toBeNull();
     });
 

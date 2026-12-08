@@ -1,15 +1,16 @@
 /**
  * useProcessAgreementReads — the read of each committed agreement, in the
- * three states of a network read (docs/OPEN_WORLD.md § 1): pending while the
- * fetch is in flight, absent once it failed or found no agreement that hashes
+ * four states of a network read (docs/OPEN_WORLD.md § 1): pending while the
+ * fetch is in flight, failed once the fetch failed, absent once it found no
+ * agreement that hashes
  * to the checkoutHash, present with the agreement once it loaded. The audit
- * page lists an absent agreement as lacking and shows a loading line for a
+ * page lists a failed or absent agreement as lacking and shows a loading line for a
  * pending one, so the two are never folded together.
  */
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { ABSENT, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
 
 const m = vi.hoisted(() => ({
     fetch: vi.fn(),
@@ -55,10 +56,17 @@ describe("useProcessAgreementReads", () => {
         await waitFor(() => expect(result.current.get(FAILS)?.status).toBe("absent"));
     });
 
+    it("a fetch that failed reads failed, apart from one that found no agreement", async () => {
+        m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? ABSENT : FAILED));
+        const { result } = renderHook(() => useProcessAgreementReads([LOADS, FAILS]));
+        await waitFor(() => expect(result.current.get(FAILS)?.status).toBe("failed"));
+        expect(result.current.get(LOADS)?.status).toBe("absent");
+    });
+
     it("a hash that failed before reads pending, never absent, while its retry is in flight, then present", async () => {
         // The shared store holds the hash as failed, from an earlier consumer's fetch.
         (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
+            cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
         };
         const retry = deferred();
         m.fetch.mockImplementation(() => retry.promise);
@@ -71,10 +79,12 @@ describe("useProcessAgreementReads", () => {
         expect(m.fetch).toHaveBeenCalledTimes(1);
         expect(result.current.get(FAILS)?.status).toBe("pending");
         expect(seen).not.toContain("absent");
+        expect(seen).not.toContain("failed");
 
         await act(async () => { retry.settle(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(FAILS)).toEqual(present(AGREEMENT)));
         expect(seen).not.toContain("absent");
+        expect(seen).not.toContain("failed");
     });
 
     it("an answer lands in the store after the asking component unmounted, and a second consumer reads it", async () => {
@@ -100,7 +110,7 @@ describe("useProcessAgreementReads", () => {
     it("a changed list of hashes: the hash it adds is fetched once and reads pending until its answer, never absent from an earlier failure; the hash it keeps is not fetched again", async () => {
         // The shared store holds FAILS as failed, from an earlier consumer's fetch.
         (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Set([FAILS]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
+            cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
         };
         const retry = deferred();
         m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? present(AGREEMENT) : retry.promise));
@@ -116,11 +126,13 @@ describe("useProcessAgreementReads", () => {
         expect(result.current.get(FAILS)?.status).toBe("pending");
         expect(result.current.get(LOADS)).toEqual(present(AGREEMENT));
         expect(seen).not.toContain("absent");
+        expect(seen).not.toContain("failed");
         expect(m.fetch.mock.calls.map(([h]) => h)).toEqual([LOADS, FAILS]);
 
         await act(async () => { retry.settle(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(FAILS)).toEqual(present(AGREEMENT)));
         expect(seen).not.toContain("absent");
+        expect(seen).not.toContain("failed");
         // A list that only reorders the same hashes asks for nothing.
         rerender({ hashes: [FAILS, LOADS] });
         expect(m.fetch).toHaveBeenCalledTimes(2);

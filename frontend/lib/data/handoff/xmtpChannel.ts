@@ -6,7 +6,7 @@
  * `import('./xmtpChannel')` inside the channel factory.
  */
 
-import type { HandoffChannel, HandoffKeyMessage, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage, ChannelMessage } from "@figaro-protocol/sdk/handoff";
+import type { HandoffChannel, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage, ChannelMessage } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 
@@ -357,32 +357,9 @@ export async function createXmtpChannel(
     }
 
     return {
-        async sendHandoffKey({ recipientAddress, orderId, keyB64 }) {
-            const dm = await client.conversations.createDmWithIdentifier({
-                identifier: recipientAddress.toLowerCase(),
-                identifierKind: IdentifierKind.Ethereum,
-            });
-
-            const payload: HandoffKeyMessage = {
-                type: "HANDOFF_KEY",
-                orderId,
-                keyB64,
-                ts: Date.now(),
-            };
-            await dm.sendText(JSON.stringify(payload));
-        },
-
-        onHandoffKey(orderId, callback) {
-            return listenForMessage<HandoffKeyMessage>(
-                "HANDOFF_KEY",
-                orderId,
-                (msg, senderInboxId) => callback(msg.keyB64, senderInboxId),
-            );
-        },
-
         // ── ECDH pubkey exchange via XMTP DM ──
 
-        async sendEcdhPubkey({ recipientAddress, orderId, pubKeyHex, senderAddress, sig }) {
+        async sendEcdhPubkey({ recipientAddress, orderId, pubKeyHex, senderAddress, sig, ts }) {
             const dm = await client.conversations.createDmWithIdentifier({
                 identifier: recipientAddress.toLowerCase(),
                 identifierKind: IdentifierKind.Ethereum,
@@ -393,7 +370,7 @@ export async function createXmtpChannel(
                 pubKeyHex,
                 senderAddress,
                 sig,
-                ts: Date.now(),
+                ts,
             };
             await dm.sendText(JSON.stringify(payload));
         },
@@ -409,7 +386,7 @@ export async function createXmtpChannel(
 
         // ── ECDH wrapped key via XMTP DM ──
 
-        async sendWrappedKey({ recipientAddress, orderId, wrappedKeyB64, senderAddress, sig }) {
+        async sendWrappedKey({ recipientAddress, orderId, wrappedKeyB64, senderAddress, sig, ts }) {
             const dm = await client.conversations.createDmWithIdentifier({
                 identifier: recipientAddress.toLowerCase(),
                 identifierKind: IdentifierKind.Ethereum,
@@ -420,7 +397,7 @@ export async function createXmtpChannel(
                 wrappedKeyB64,
                 senderAddress,
                 sig,
-                ts: Date.now(),
+                ts,
             };
             await dm.sendText(JSON.stringify(payload));
         },

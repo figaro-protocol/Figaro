@@ -1,6 +1,7 @@
 /**
  * ViewAssemblyClient — only a registration whose stake is read surfaces. A
- * failed the list of keys' `bindings` read renders nothing, so the page never
+ * failed `bindings` read of the list of keys says that the network could not
+ * be read and shows nothing of the process design, so the page never
  * offers "Reclaim stake" on a live-stake assumption built from the event's
  * registeredBy; a read binding offers the author the reclaim.
  */
@@ -24,6 +25,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.connected ? AUTHOR : undefined, client: () => CLIENT }));
 // The one registry reader answers with the registration the slug derives from.
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
+// The withdraw gate this page reads; a case may set it to a read that failed.
+const GATE = vi.hoisted(() => ({ value: { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } } as unknown }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
     getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
@@ -36,8 +39,7 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
 vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: mocks.withdraw }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/withdrawGate")>();
-    const gate = { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } };
-    return { ...actual, useWithdrawGate: () => ({ gate }) };
+    return { ...actual, useWithdrawGate: () => ({ gate: GATE.value }) };
 });
 vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
@@ -55,13 +57,14 @@ PUBLISHED.value = {
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-describe("ViewAssemblyClient — a failed binding read surfaces nothing", () => {
-    it("bindings read fails: nothing renders, so no 'Reclaim stake' for the event's registeredBy", async () => {
+describe("ViewAssemblyClient — a failed binding read surfaces no process design", () => {
+    it("bindings read fails: the one line that says so, and no 'Reclaim stake' for the event's registeredBy", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         mocks.readContract.mockRejectedValue(new Error("fetch failed: RPC unreachable"));
         const { container } = render(<ViewAssemblyClient slug={SLUG} />);
         await waitFor(() => expect(mocks.readContract).toHaveBeenCalled());
-        await waitFor(() => expect(container.innerHTML).toBe(""));
+        await waitFor(() => expect(screen.getByTestId("assembly-view-read-failed")).toBeTruthy());
+        expect(container.textContent).toBe("The network could not be read for this process design, so nothing is shown here.");
         expect(screen.queryByTestId("view-fork-button")).toBeNull();
         expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
     });
@@ -121,6 +124,19 @@ describe("ViewAssemblyClient — the reclaim follows the binding the list of key
         render(<ViewAssemblyClient slug={SLUG} />);
         await screen.findByTestId("view-fork-button");
         expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
+    });
+
+    it("a withdraw gate that could not be read: no reclaim is offered, while the process design still shows", async () => {
+        const before = GATE.value;
+        GATE.value = { status: "failed" };
+        try {
+            mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+            render(<ViewAssemblyClient slug={SLUG} />);
+            await screen.findByTestId("view-fork-button");
+            expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
+        } finally {
+            GATE.value = before;
+        }
     });
 
     it("a standing stake: the click withdraws this process design's hash, and the reclaim then reads as done", async () => {

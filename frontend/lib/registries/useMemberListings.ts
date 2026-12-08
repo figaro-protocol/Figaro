@@ -10,9 +10,9 @@
  * and projects them into the generic `Listing` shape consumed by
  * `MemberDiscovery`. The listings are a `NetworkRead`: `present([])` when no
  * member is registered (the consumer renders its plain empty state);
- * `absent` when the MembersRegistry read, or the list of keys (process design kind) read the
- * bindings are checked against, failed, or no registry is configured — the
- * consumer renders nothing for it.
+ * `failed` when the MembersRegistry read, or the list of keys (process design kind) read the
+ * bindings are checked against, failed, and `absent` when no registry is configured — the
+ * consumer shows no member for either.
  */
 "use client";
 
@@ -57,8 +57,11 @@ async function listFromRegistry(
 ): Promise<Listing[]> {
     const sellers = await getActiveMembers(client, chainId);
     if (sellers.length === 0) return [];
+    // A member whose profile no gateway answered with is left out on its own:
+    // any wallet can register a document no gateway serves, so one member
+    // never fails the list. A failed read of the members registry rejects.
     const results = await Promise.all(
-        sellers.map((op) => fetchProfileAsListing(op.address, op.metadataURI, publishedHashes)),
+        sellers.map((op) => fetchProfileAsListing(op.address, op.metadataURI, publishedHashes).catch(() => null)),
     );
     return results.filter((l): l is Listing => l !== null);
 }

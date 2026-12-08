@@ -227,6 +227,13 @@ function documentTooLargeError(cap: number, declared: number): Error {
     );
 }
 
+/** Whether `err` is the size cap's refusal (`documentTooLargeError`). The
+ *  content is over the cap on every gateway, so it is no document, never a
+ *  gateway that did not answer. */
+export function isDocumentTooLarge(err: unknown): boolean {
+    return err instanceof Error && err.message.startsWith("IPFS document exceeds");
+}
+
 /** A fetched, size-capped body exposed in the `safeJsonFromResponse` shape, so
  *  callers keep piping through `safeJsonFromResponse` / `res.text()` unchanged. */
 export interface CappedContentResponse extends SafeJsonResponse {
@@ -291,7 +298,7 @@ async function walkGatewayChain<T extends { ok: boolean }>(url: string, attempt:
             last = res;
             lastError = undefined;
         } catch (err) {
-            if (err instanceof Error && err.message.startsWith("IPFS document exceeds")) throw err;
+            if (isDocumentTooLarge(err)) throw err;
             lastError = err;
             last = undefined;
         }

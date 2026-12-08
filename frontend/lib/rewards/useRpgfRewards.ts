@@ -46,7 +46,7 @@ import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, REGISTRY_CONTRACTS } from "@/lib
 import { getRpgfMinter, getUsageCounter } from "@/lib/rewards/contracts";
 import { simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { ABSENT, PENDING, present, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 type Hex = `0x${string}`;
@@ -86,7 +86,8 @@ export interface RpgfPeriodState {
     totalTally: bigint;
     /** The sum released through this period: from its `PeriodFinalized` event
      *  once finalized, else from the minter's own rule walked from its present
-     *  state. Absent when the event did not read. */
+     *  state. Failed when the events could not be read; absent when they
+     *  were read and hold none for this period. */
     released: NetworkRead<bigint>;
     /** The address's process designs and their tallies in this period. */
     accruals: RpgfProcessDesignAccrual[];
@@ -219,7 +220,7 @@ export function useRpgfRewards(subject?: Hex) {
     const { writeContractAsync } = useWriteContract();
 
     /** The periods and the member gate, read together: pending in flight,
-     *  absent when any of the reads failed, present with what the chain said. */
+     *  failed when any of the reads failed, present with what the chain said. */
     const [read, setRead] = useState<NetworkRead<RpgfRewardsState>>(PENDING);
     const [refreshNonce, setRefreshNonce] = useState(0);
 
@@ -356,7 +357,7 @@ export function useRpgfRewards(subject?: Hex) {
                 const fromEvent = releasedBy.get(r.periodId);
                 const walked = walk[r.periodId - finalCount];
                 const releasedRead: NetworkRead<bigint> = finalized
-                    ? (fromEvent !== undefined ? present(fromEvent) : ABSENT)
+                    ? (fromEvent !== undefined ? present(fromEvent) : finalizedEvents.status === "failed" ? FAILED : ABSENT)
                     : (walked ? present(walked.released) : ABSENT);
                 return {
                     ...r,

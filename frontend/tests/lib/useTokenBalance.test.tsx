@@ -1,6 +1,6 @@
 /**
  * useTokenBalance — the one ERC-20 balance read, as a NetworkRead: a read in
- * flight (or with no token/owner yet) is pending, a failed read is absent
+ * flight (or with no token/owner yet) is pending, a failed read is failed
  * (never a 0 balance a surface could gate on), and only an answered read is
  * present.
  */
@@ -38,9 +38,9 @@ describe("useTokenBalance", () => {
         expect(query.lastOptions?.args).toEqual([OWNER]);
     });
 
-    it("a failed read is absent, never a zero balance", () => {
+    it("a failed read is failed, never a zero balance", () => {
         query.current = { status: "error", data: undefined };
         const { result } = renderHook(() => useTokenBalance(TOKEN, OWNER));
-        expect(result.current.read.status).toBe("absent");
+        expect(result.current.read.status).toBe("failed");
     });
 });

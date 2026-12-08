@@ -23,26 +23,27 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/data/handoff/channel", () => ({ getHandoffChannel: async () => channel }));
 vi.mock("@/lib/data/handoff/ecdh", () => ({ getOrderEcdhKeypair: () => null }));
 vi.mock("@/lib/data/handoff/handoffAnchorState", () => ({ attestationAnchorMatches: async () => true }));
-vi.mock("@figaro-protocol/sdk/handoff", () => ({ verifyEcdhMessageAuth: async () => true }));
+vi.mock("@figaro-protocol/sdk/handoff", () => ({ verifyHandoffMessage: async () => ({ accepted: true }), handoffMessageTypedData: () => ({}) }));
 
 import { useCeremonyChannel } from "@/lib/data/handoff/useCeremonyChannel";
 
 const ME = "0x00000000000000000000000000000000000000a1" as const;
 const PEER = "0x00000000000000000000000000000000000000b2";
+const CONTRACT = "0x1111111111111111111111111111111111111111" as const;
 const decrypt = async ({ blobB64 }: { blobB64: string }) => `decrypted:${blobB64}`;
 const expectedAnchor = () => ({ contentRef: `0x${"cd".repeat(32)}` as `0x${string}`, clauseId: `0x${"c1".repeat(32)}`, stage: 1, attester: PEER });
 
 function emit(ceremonyId: string) {
-    const msg = { senderAddress: PEER, pubKeyHex: "0xpeer", wrappedKeyB64: "blob-A" } as unknown as AuthenticatedEcdhMessage;
-    for (const cb of pubkeyListeners.get(ceremonyId) ?? []) cb(msg);
-    for (const cb of wrappedListeners.get(ceremonyId) ?? []) cb(msg);
+    const common = { orderId: ceremonyId, senderAddress: PEER, sig: "0x", ts: 1 };
+    for (const cb of pubkeyListeners.get(ceremonyId) ?? []) cb({ ...common, type: "ECDH_PUBKEY", pubKeyHex: "0xpeer" });
+    for (const cb of wrappedListeners.get(ceremonyId) ?? []) cb({ ...common, type: "ECDH_WRAPPED_KEY", wrappedKeyB64: "blob-A" });
 }
 
 describe("useCeremonyChannel", () => {
     it("drops the previous ceremony's received state when the ceremony id changes", async () => {
         const { result, rerender } = renderHook(
             ({ ceremonyId }) => useCeremonyChannel<string>({
-                address: ME, enabled: true, ceremonyId, orderHash: ceremonyId, counterparty: PEER, decrypt, expectedAnchor,
+                address: ME, enabled: true, ceremonyId, orderHash: ceremonyId, contract: CONTRACT, counterparty: PEER, decrypt, expectedAnchor,
             }),
             { initialProps: { ceremonyId: "order-A" } },
         );
@@ -63,7 +64,7 @@ describe("useCeremonyChannel", () => {
     it("drops it when the connected wallet changes", async () => {
         const { result, rerender } = renderHook(
             ({ address }) => useCeremonyChannel<string>({
-                address, enabled: true, ceremonyId: "order-C", orderHash: "order-C", counterparty: PEER, decrypt, expectedAnchor,
+                address, enabled: true, ceremonyId: "order-C", orderHash: "order-C", contract: CONTRACT, counterparty: PEER, decrypt, expectedAnchor,
             }),
             { initialProps: { address: ME as `0x${string}` | undefined } },
         );

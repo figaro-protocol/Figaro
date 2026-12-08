@@ -223,8 +223,25 @@ describe('discoveryService', () => {
         expect(fetchDocumentMock).toHaveBeenCalledTimes(1);
     });
 
-    it('returns an empty result when the seller-event lookup fails', async () => {
+    it('rejects when the members registry read fails, never an empty list of members', async () => {
         getActiveMembersMock.mockRejectedValueOnce(new Error('indexer offline'));
+
+        await expect(discoveryService.listCatalogs({} as never, 31337, ANCHORED)).rejects.toThrow('indexer offline');
+    });
+
+    it('leaves out a member whose catalog no gateway answered with, never listing it with no items', async () => {
+        const WALLET = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+        const profileDoc = {
+            subjectAddress: WALLET,
+            name: 'Kitchen',
+            catalogURI: 'ipfs://f01551220' + 'cd'.repeat(32),
+            processBindings: anchoredBinding(WALLET),
+        };
+        getActiveMembersMock.mockResolvedValueOnce([
+            { address: WALLET.toLowerCase(), role: 1, metadataURI: uriOf(profileDoc) },
+        ]);
+        fetchDocumentMock.mockImplementation(async (u: string) =>
+            (u.includes('cdcdcd') ? new Response('', { status: 504 }) : makeJsonResponse(profileDoc)));
 
         const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
 

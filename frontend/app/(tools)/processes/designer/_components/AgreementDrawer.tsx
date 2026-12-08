@@ -30,7 +30,7 @@ import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { Order } from "@/lib/core/store";
 import { Button } from "@/components/ui/Button";
 import {
-    fetchRegisteredAgreement,
+    warmRegisteredAgreement,
     getRegisteredAgreement,
     useRegisteredAgreementsVersion,
     usePublishedAgreements,
@@ -43,6 +43,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 interface Props {
     /** Currently-selected order. May be null in `embedded` mode (renders an
@@ -405,8 +406,8 @@ function RegisteredAgreementsPanel({
     // session cache).
     useRegisteredAgreementsVersion();
     useEffect(() => {
-        for (const row of liveAgreements ?? []) void fetchRegisteredAgreement(row.agreementHash, row.contentURI);
-        if (boundAgreementHash) void fetchRegisteredAgreement(boundAgreementHash);
+        for (const row of liveAgreements ?? []) warmRegisteredAgreement(row.agreementHash, row.contentURI);
+        if (boundAgreementHash) warmRegisteredAgreement(boundAgreementHash);
     }, [liveAgreements, boundAgreementHash]);
     const label = (agreementHash: `0x${string}`): string => {
         const doc = getRegisteredAgreement(agreementHash);
@@ -494,7 +495,9 @@ function RegisteredAgreementsPanel({
                         Or bind a registered agreement as is &mdash; read live from the on-chain{" "}
                         the list of keys (agreement kind).
                     </p>
-                    {agreementsRead.status === "absent" ? null : liveAgreements === null ? (
+                    {agreementsRead.status === "failed" ? (
+                        <NetworkReadFailedNotice what="the registered agreements" testId="drawer-agreements-read-failed" />
+                    ) : agreementsRead.status === "absent" ? null : liveAgreements === null ? (
                         <p className="text-xs text-ink-muted" data-testid="drawer-agreements-loading">
                             Reading the registry&hellip;
                         </p>
@@ -611,7 +614,9 @@ function ClauseRegistryPanel({
                                 (like, Merchant, Courier) activate as a whole; their events are
                                 attested at runtime as the work happens for coordination.
                             </p>
-                            {clausesRead.status === "absent" ? null : registeredClauses === null ? (
+                            {clausesRead.status === "failed" ? (
+                                <NetworkReadFailedNotice what="the registered clauses" testId="drawer-registry-read-failed" />
+                            ) : clausesRead.status === "absent" ? null : registeredClauses === null ? (
                                 <p
                                     className="text-xs text-ink-muted"
                                     data-testid="drawer-registry-loading"

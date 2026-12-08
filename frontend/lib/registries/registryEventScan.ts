@@ -15,7 +15,7 @@
  *
  * The read is a `NetworkRead<Row[]>` (`@/lib/shared/networkRead`): `pending`
  * while the scan is in flight, `present` with the rows the chain returned (an
- * empty registry is `present([])`), `absent` when the scan failed or no
+ * empty registry is `present([])`), `failed` when the scan failed, `absent` when no
  * registry is configured — never `[]` for a failure.
  */
 

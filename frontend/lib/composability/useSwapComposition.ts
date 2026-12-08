@@ -10,7 +10,7 @@
  * kept, so the next mount asks again.
  *
  * `pending` while the read is in flight, `absent` when no coordinator is
- * recorded or it did not answer: in both, no swap is offered, and no address
+ * recorded, `failed` when it did not answer: in each, no swap is offered, and no address
  * from the deployment record stands in for the coordinator's answer.
  */
 import { useEffect, useState } from "react";

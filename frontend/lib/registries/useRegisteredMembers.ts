@@ -45,8 +45,8 @@ function isMembersRegistryConfigured(): boolean {
     return !!registry && registry.length === 42;
 }
 
-/** Every registered member as a `NetworkRead`: `absent` when the registry
- *  read failed (or no registry is configured), never `[]`. */
+/** Every registered member as a `NetworkRead`: `failed` when the registry
+ *  read failed, `absent` when no registry is configured, never `[]`. */
 export function useRegisteredMembers(): { read: NetworkRead<RegisteredMemberRow[]>; refetch: () => void } {
     // No registry configured is a build-time constant: the read is absent
     // from the first render, and the effect never fetches.

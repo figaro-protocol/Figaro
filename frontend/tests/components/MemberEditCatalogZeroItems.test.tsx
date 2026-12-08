@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
         existingProfile: { name: "Seller", subjectAddress: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", catalogURI: "ipfs://old-catalog" },
         address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
         markReadAbsent: () => {},
+        markReadFailed: () => {},
         updater: { save: (...args: unknown[]) => state.save(...args), error: null },
         saveInFlight: false,
         externalError: null,

@@ -115,14 +115,17 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
         });
     });
 
-    it("a FAILED registry read renders nothing for the family — no failure text, no count, no empty state", () => {
+    it("a FAILED registry read says so for the family — no row, no count, no empty state, no loading line", () => {
         searchParams = "family=clauses";
-        clauseEventsMock.mockReturnValue({ read: { status: "absent" } });
+        clauseEventsMock.mockReturnValue({ read: { status: "failed" } });
         render(<RegistryExplorer />);
         expect(screen.queryByTestId("registry-count")).toBeNull();
         expect(screen.queryByTestId("registry-empty")).toBeNull();
         expect(screen.queryByTestId("registry-loading")).toBeNull();
         expect(document.body.textContent).not.toMatch(/read failed|RPC endpoint/);
+        expect(screen.getByTestId("registry-read-failed").textContent)
+            .toBe("The network could not be read for the registry, so nothing is shown here.");
+        expect(document.querySelectorAll("main li, ul li")).toHaveLength(0);
     });
 
     it("\"assemblies composing it\" carries the clause facet INTO the assemblies family — the family change resets only what the click did not set", async () => {

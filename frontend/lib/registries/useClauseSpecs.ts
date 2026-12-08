@@ -45,10 +45,15 @@ export interface ClauseSpecsState {
     loadedCount: number;
     /** Total registered clauses (null while the registry read is in flight). */
     total: number | null;
-    /** True when the registry read FAILED: nothing is known of the clauses, so a
-     *  consumer shows no reading line and no terms (docs/OPEN_WORLD.md § 1).
-     *  False while the read is in flight and once it resolved. */
+    /** True when the registry read ended with no clauses to load, because it
+     *  failed or had nothing to read (no list of keys named): nothing is known
+     *  of the clauses, so a consumer shows no reading line and no terms
+     *  (docs/OPEN_WORLD.md § 1). False while the read is in flight and once it
+     *  resolved. */
     failed: boolean;
+    /** True when the registry read itself failed, the one case a page may say
+     *  that the network could not be read. */
+    readFailed: boolean;
     /** Per-spec load failures (unreachable gateway, parse error, id mismatch). */
     errors: string[];
     /** Bumps each time a batch of specs resolves — a dependency handle for
@@ -60,7 +65,10 @@ export interface ClauseSpecsState {
 export function useClauseSpecs(): ClauseSpecsState {
     const { read } = useAllRegisteredClauses();
     const events = presentValue(read);
-    const failed = read.status === "absent";
+    // Nothing to wait for: the read failed, or answered with nothing to read
+    // (no list of keys named). `readFailed` tells the first apart.
+    const failed = read.status === "absent" || read.status === "failed";
+    const readFailed = read.status === "failed";
     const [version, setVersion] = useState(0);
     const [errors, setErrors] = useState<string[]>([]);
     /** True once the load pass for the current `events` set has completed — every
@@ -114,11 +122,12 @@ export function useClauseSpecs(): ClauseSpecsState {
             loadedCount,
             total,
             failed,
+            readFailed,
             errors,
             version,
         };
         // `version` is intentionally a dep: it bumps after loads resolve so
         // `loadedCount` is recounted from the now-warm cache.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [events, failed, errors, version, settled]);
+    }, [events, failed, readFailed, errors, version, settled]);
 }

@@ -23,7 +23,8 @@ import {
 import { AssemblyChoiceRow } from "@/components/members/AssemblyChoiceRow";
 import { PinnedTokenNote } from "@/components/members/PinnedTokenNote";
 import { ProfileClauseValues } from "@/components/members/ProfileClauseValues";
-import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 
 /**
  * The assemblies step of the onboarding wizard. The member picks which published
@@ -118,9 +119,9 @@ export function OnboardingAssembliesForm({
     const { mounted, address, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("assemblies");
 
     // The published assemblies as a read: no choices and no autosave until
-    // it is present — a failed read never stands for "nothing to bind" and
-    // never writes `assemblies: []` over the draft.
-    const { choicesLoaded, choices } = useListedAssemblyChoices();
+    // it is present. A failed read never writes `assemblies: []` over the
+    // draft: the step says the network could not be read and saves nothing.
+    const { choicesLoaded, choices, readFailed } = useListedAssemblyChoices();
 
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [coSellersByAssembly, setCoSellersByAssembly] = useState<
@@ -182,6 +183,7 @@ export function OnboardingAssembliesForm({
 
     function handleNext(e: React.FormEvent) {
         e.preventDefault();
+        if (readFailed) return;
         // MANDATORY: a profile without assembly bindings cannot be ordered
         // from (checkout enables only for a bound profile) — neither the
         // wizard nor the edit surface may produce one.
@@ -226,6 +228,7 @@ export function OnboardingAssembliesForm({
                 </p>
             </Card>
 
+            {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="seller-assemblies-read-failed" />}
             <div className="space-y-3">
                 {choices.map((choice) => {
                     const isSelected = selected.has(assemblyKey(choice));
@@ -331,6 +334,7 @@ export function OnboardingAssembliesForm({
                 backLabel={backLabel}
                 submitLabel={submitLabel}
                 submitInFlight={submitInFlight}
+                readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("assemblies")}
             />
         </form>

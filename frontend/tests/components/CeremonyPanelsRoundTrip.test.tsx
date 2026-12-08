@@ -30,7 +30,11 @@ type Filed = { role: string; orderHash: string; clauseId: string; stage: number;
 
 const net = vi.hoisted(() => ({
     /** The wallet connected in the page under render. */
-    connected: undefined as undefined | { address: string; signMessage: (a: { message: string }) => Promise<string> },
+    connected: undefined as undefined | {
+        address: string;
+        signMessage: (a: { message: string }) => Promise<string>;
+        signTypedData: (typed: unknown) => Promise<string>;
+    },
     /** The attestations the chain holds. */
     chain: [] as unknown[],
     /** Every attestation write the panels made. */
@@ -44,11 +48,14 @@ vi.mock("wagmi", () => {
     const publicClient = {};
     return {
         useAccount: () => ({ address: net.connected?.address }),
-        useWalletClient: () => ({ data: net.connected ? { signMessage: net.connected.signMessage } : undefined }),
+        useWalletClient: () => ({ data: net.connected ? { signMessage: net.connected.signMessage, signTypedData: net.connected.signTypedData } : undefined }),
         useChainId: () => 31337,
         usePublicClient: () => publicClient,
     };
 });
+// The order's contract: the domain every ceremony message is signed under.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/lib/data/handoff/channel", async () => {
     const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
@@ -96,7 +103,11 @@ function freshOrder(): Hex {
 }
 
 function connect(account: PrivateKeyAccount) {
-    net.connected = { address: account.address, signMessage: ({ message }) => account.signMessage({ message }) };
+    net.connected = {
+        address: account.address,
+        signMessage: ({ message }) => account.signMessage({ message }),
+        signTypedData: (typed) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
+    };
 }
 
 beforeEach(() => {
@@ -136,7 +147,7 @@ describe("the address panel over the real ceremony", () => {
         cleanup();
     }
 
-    it("the seller asks, the buyer sends, and the seller reads the buyer's detail against the buyer's anchor", async () => {
+    it("useCeremonyPanel signs each message: the seller asks, the buyer sends, and the seller reads the buyer's detail against the buyer's anchor", async () => {
         const order = freshOrder();
         await sellerAsksBuyerSends(order);
 

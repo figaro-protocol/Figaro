@@ -3,7 +3,8 @@
 /**
  * MemberEditGate — renders the pre-form gate ladder computed by
  * `useMemberProfileEditor` (loading / redirecting / registry read /
- * IPFS fetch / seeding). A failed read renders nothing.
+ * IPFS fetch / seeding). A failed read says that the network could not be
+ * read, and no form renders; a read with nothing to read renders nothing.
  * The `/members/edit/*` surfaces render this whenever the editor
  * hook reports a non-null `gate`.
  *
@@ -16,6 +17,7 @@
 
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/Card";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import {
     useMemberProfileEditor,
     type MemberEditGateState,
@@ -25,6 +27,7 @@ import {
 import type { OnboardingStepChromeProps } from "@/components/members/OnboardingStepChrome";
 
 export function MemberEditGate({ gate }: { gate: MemberEditGateState }) {
+    if (gate.kind === "failed") return <NetworkReadFailedNotice what="this profile" testId="member-edit-read-failed" />;
     if (gate.kind === "absent") return null;
     return <Card className="p-8 text-sm text-ink-muted">{gate.message}</Card>;
 }

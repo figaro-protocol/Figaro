@@ -78,7 +78,9 @@ async function fetchSellerAsCatalog(
     };
 
     // First-class items live in the catalog document at profile.catalogURI;
-    // an absent or unreadable catalog lists the member with no items.
+    // an absent catalog lists the member with no items. A catalog no gateway
+    // answered with rejects, so the member is left out of the list rather
+    // than listed with no items in place of the ones it could not read.
     const catalog = profile.catalogURI ? await fetchMemberCatalog(profile.catalogURI) : null;
 
     return profileToCatalog(stamped, catalog ?? undefined);
@@ -104,37 +106,38 @@ export function createDiscoveryService(): DiscoveryService {
                 return EMPTY_RESULT;
             }
 
-            try {
-                const sellers = await getActiveMembers(client, chainId);
-                if (sellers.length === 0) return EMPTY_RESULT;
+            // A failed read of the members registry rejects: the caller's
+            // read is then `failed`, never an empty list of members.
+            const sellers = await getActiveMembers(client, chainId);
+            if (sellers.length === 0) return EMPTY_RESULT;
 
-                // The catalog's items signal what business the member is
-                // in; there is no nominal categorization field to filter on.
-                // fetchSellerAsCatalog is the gate that drops members
-                // whose document doesn't parse as a member catalog or
-                // binds no anchored assembly (the surfacing rule).
-                const results = await Promise.all(
-                    sellers.map(async (seller) => {
-                        try {
-                            if (!seller.metadataURI) return null;
-                            return await fetchSellerAsCatalog(
-                                seller.address,
-                                seller.metadataURI,
-                                publishedHashes,
-                            );
-                        } catch {
-                            return null;
-                        }
-                    }),
-                );
+            // The catalog's items signal what business the member is
+            // in; there is no nominal categorization field to filter on.
+            // fetchSellerAsCatalog is the gate that drops members
+            // whose document doesn't parse as a member catalog or
+            // binds no anchored assembly (the surfacing rule). A member
+            // whose documents did not arrive is left out on its own: any
+            // wallet can register a document no gateway serves, so one
+            // member never fails the list.
+            const results = await Promise.all(
+                sellers.map(async (seller) => {
+                    try {
+                        if (!seller.metadataURI) return null;
+                        return await fetchSellerAsCatalog(
+                            seller.address,
+                            seller.metadataURI,
+                            publishedHashes,
+                        );
+                    } catch {
+                        return null;
+                    }
+                }),
+            );
 
-                const catalogs = results.filter((r): r is MemberCatalog => r !== null);
-                return {
-                    catalogs,
-                };
-            } catch {
-                return EMPTY_RESULT;
-            }
+            const catalogs = results.filter((r): r is MemberCatalog => r !== null);
+            return {
+                catalogs,
+            };
         },
     };
 

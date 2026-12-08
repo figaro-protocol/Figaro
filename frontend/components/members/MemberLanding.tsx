@@ -36,10 +36,11 @@ import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import { PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, readNetworkDocument, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { formatToken } from "@/lib/shared/utils";
 import { activeChain } from "@/lib/shared/chains";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 /** A native-token amount (a stake) in the chain's own units. */
 const nativeAmount = (amount: bigint) => formatToken(amount, activeChain.nativeCurrency.decimals);
@@ -59,7 +60,8 @@ export function MemberLanding() {
     // redirecting it would strand the ETH behind a screen it can't reach, so
     // the claim surface renders here instead. The redirect is taken only on
     // the chain's ANSWERS — registration and pending stake both read; a
-    // failed read of either renders nothing and redirects nowhere. A wallet
+    // failed read of either says that the network could not be read, shows
+    // no registration and redirects nowhere. A wallet
     // still connecting has not answered either: wagmi restores it after the
     // page loads, so only a wallet whose status is "disconnected" is sent on.
     const unregistered = registration.status === "present" && !registration.value.registered;
@@ -78,10 +80,12 @@ export function MemberLanding() {
     );
     if (!mounted || redirect) return loading;
     if (registration.status === "pending") return loading;
+    if (registration.status === "failed") return <><ManageHeader /><ReadFailed /></>;
     if (registration.status === "absent") return <ManageHeader />;
 
     if (!registration.value.registered) {
         if (pending.status === "pending") return loading;
+        if (pending.status === "failed") return <><ManageHeader /><ReadFailed /></>;
         if (pending.status === "absent") return <ManageHeader />;
         return (
             <>
@@ -106,6 +110,12 @@ export function MemberLanding() {
             onWithdrawn={() => { refetchWithdrawal(); void refetch(); }}
         />
     );
+}
+
+/** The line in the place of a membership read that failed: no registration,
+ *  no deposit and no act is shown for it. */
+function ReadFailed() {
+    return <NetworkReadFailedNotice what="this address's membership" testId="member-read-failed" />;
 }
 
 /**
@@ -159,12 +169,10 @@ function RegisteredCard({
         // hand-rolled fetch+JSON.parse: a member profile is
         // permissionless untrusted network JSON, so it routes through the same
         // prototype-pollution-stripping path every other profile read uses.
-        // A profile that cannot be read is absent: no heading, no error text.
-        return applyUntilCleanup(readNetwork("MemberLanding.profile", async () => {
-            const parsed = await fetchMemberProfile(metadataURI);
-            if (!parsed) throw new Error("member profile unreadable");
-            return parsed;
-        }), setProfileRead);
+        // A profile no gateway answered with is `failed`; a document that is
+        // no profile is `absent`. Either shows no heading, and no endless
+        // loading line.
+        return applyUntilCleanup(readNetworkDocument("MemberLanding.profile", () => fetchMemberProfile(metadataURI)), setProfileRead);
     }, [metadataURI]);
 
     return (
@@ -337,7 +345,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
     const owed = pending.value;
     // A failed `withdrawable` read offers no claim; a failed `releaseAt` read
     // says no date.
-    if (withdrawable.status === "absent") return null;
+    if (withdrawable.status === "absent" || withdrawable.status === "failed") return null;
 
     // `withdrawable` is the CHAIN's answer. Do not reintroduce a
     // `Date.now() >= releaseAt` comparison here: `releaseAt` is a block

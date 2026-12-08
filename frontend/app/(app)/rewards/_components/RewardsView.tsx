@@ -36,6 +36,7 @@ import { WalletGate, STRANGER_EXPLAINER } from "@/components/runtime/WalletGate"
 import { useRpgfRewards, type RpgfPeriodState } from "@/lib/rewards/useRpgfRewards";
 import { REWARDS_CONTRACTS } from "@/lib/rewards/contracts";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 /** The period's phase, DERIVED from chain state — never stored. The page
  *  shows the periods up to the one open now, so an unclosed period is the
@@ -192,7 +193,13 @@ export function RewardsView() {
                         : <>Reading the reward periods from the chain&hellip;</>}
                 </p>
             )}
-            {/* A failed read renders nothing (the read is absent). */}
+            {/* A failed read says that the network could not be read, and shows
+                no period; a read with nothing to read shows nothing. */}
+            {rewards.available && rewards.read.status === "failed" && (
+                <div className="mt-6">
+                    <NetworkReadFailedNotice what="the reward periods" testId="rewards-read-failed" />
+                </div>
+            )}
             {rewards.available && rewards.read.status === "present" && periods.length === 0 && (
                 <p className="text-base text-ink-muted mt-6" data-testid="rewards-no-periods">
                     No reward period is open yet{genesis !== null && <>: the first opens {utc(genesis)}</>}. Usage

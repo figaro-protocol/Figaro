@@ -61,13 +61,13 @@ describe("catalogFetcher", () => {
         expect(result!.items[0].name).toBe("Margherita");
     });
 
-    it("returns null for HTTP errors", async () => {
+    it("rejects when the gateway answers an error status: no gateway answered with the document", async () => {
         vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
             ok: false,
             status: 404,
         } as Response);
 
-        expect(await fetchMemberCatalog("ipfs://QmNotFound111111111111111111111111111111111111")).toBeNull();
+        await expect(fetchMemberCatalog("ipfs://QmNotFound111111111111111111111111111111111111")).rejects.toThrow();
     });
 
     it("returns null for invalid JSON", async () => {
@@ -101,10 +101,10 @@ describe("catalogFetcher", () => {
         expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
-    it("returns null on network error", async () => {
+    it("rejects on a network error: a read that failed, never absence", async () => {
         vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Network error"));
 
-        expect(await fetchMemberCatalog("ipfs://QmErr11111111111111111111111111111111111111111")).toBeNull();
+        await expect(fetchMemberCatalog("ipfs://QmErr11111111111111111111111111111111111111111")).rejects.toThrow();
     });
 });
 

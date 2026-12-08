@@ -24,8 +24,9 @@ const profileFetcher = createUriFetcher<MemberProfileMetadata>({
     parse: (doc) => tryParseMemberProfileDocument(doc),
 });
 
-/** Fetch and parse a member profile document from a content URI. Null on
- *  empty URI, fetch failure, or unrecognized shape. Cached by URI — a
+/** Fetch and parse a member profile document from a content URI. Null when
+ *  there is no document to read (`createUriFetcher`); rejects when no gateway
+ *  answered with it. Cached by URI — a
  *  profile update re-pins to a NEW URI, so no invalidation surface is
  *  needed (or exported). */
 export const fetchMemberProfile = profileFetcher.fetch;
@@ -35,7 +36,9 @@ export const fetchMemberProfile = profileFetcher.fetch;
  *  (`checkSellerBindsProcess`): MembersRegistry's current metadataURI for
  *  the member, folded from the registry's events on this read, then the
  *  pinned document through the cached parse above. Null when the member
- *  has no live profile, or when there is no chain connection. */
+ *  has no live profile, or when there is no chain connection; rejects when
+ *  no gateway answered with the document, which the gate reports as a
+ *  profile that could not be read. */
 export function profileReaderForChain(client: PublicClient | undefined, chainId: number): MemberProfileReader {
     return async (member) => {
         if (!client) return null;

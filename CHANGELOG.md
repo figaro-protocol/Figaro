@@ -68,8 +68,13 @@ give the detail of each change.
 - **`/clauses`.** `EMPTY_CONTENT`, `MAX_PATTERN_TEST_INPUT` and `isPotentiallyCatastrophicRegex` are
   removed. A pattern is matched in linear time under `MAX_PATTERN_LENGTH`, `MAX_PATTERN_REPEAT`,
   `MAX_PATTERN_EXPANSION` and `MAX_PATTERN_WORK`.
-- **`/handoff`.** `verifyEcdhMessageFromCounterparty` is removed. A reader calls
-  `verifyEcdhMessageAuth` and checks that the sender is the order's counterparty.
+- **`/handoff`.** `verifyEcdhMessageFromCounterparty`, `ecdhAuthText`, `verifyEcdhMessageAuth` and
+  `HandoffKeyMessage` are removed, and `HandoffChannel` no longer has `sendHandoffKey` and
+  `onHandoffKey`. A sender signs `handoffMessageTypedData`, EIP-712 typed data under the domain of
+  the contract the order lives in that names the kind, the ceremony, the sender, the recipient, the
+  sender's time and the body's hash. A reader calls `verifyHandoffMessage`, which checks the
+  ceremony, the counterparty as sender, a time later than the last accepted, and the signature.
+  `sendEcdhPubkey` and `sendWrappedKey` take the `ts` the sender signed.
 
 #### Added
 

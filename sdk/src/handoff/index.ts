@@ -13,13 +13,18 @@ export type {
     EcdhPubkeyMessage,
     EcdhWrappedKeyMessage,
     HandoffChannel,
-    HandoffKeyMessage,
 } from "./messages.js";
 
 export {
-    ecdhAuthText,
-    verifyEcdhMessageAuth,
+    HANDOFF_MESSAGE_TYPES,
+    handoffMessageTypedData,
+    verifyHandoffMessage,
     type AuthenticatedEcdhMessage,
+    type HandoffDeployment,
+    type HandoffExpectation,
+    type HandoffMessageFields,
+    type HandoffRefusal,
+    type HandoffVerdict,
 } from "./auth.js";
 
 export {

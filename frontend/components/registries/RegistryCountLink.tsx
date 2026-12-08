@@ -52,7 +52,7 @@ const SCAFFOLDING: Record<
     members: null,
 };
 
-/** The family's live count as a read: a failed registry read is absent —
+/** The family's live count as a read: a failed registry read is `failed` —
  *  never a count of zero. */
 function useFamilyCount(family: RegistryFamily): NetworkRead<number> {
     const clauses = useAllRegisteredClauses();

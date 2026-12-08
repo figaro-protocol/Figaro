@@ -27,7 +27,7 @@ import { getAttestationsByProcess, type RuntimeAttestation } from "@/lib/core/at
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CapabilityActionDescriptor, CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
 import { executeTransactionCapabilityAction } from "@/lib/semantic/executeTransactionCapability";
-import { ABSENT, PENDING, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, present, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** The orders an absent or pending read stands for in the executors' inputs —
@@ -187,7 +187,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // The process's attestation log, read clause-agnostically (one read; the
     // builder buckets it by clause to gate lifecycle/handoff capabilities, and
     // the order page renders it as a generic timeline). Re-fetched whenever an
-    // action lands (processReloadKey bumps). A failed read is absent: never
+    // action lands (processReloadKey bumps). A failed read is `failed`: never
     // `[]`, which would show every stage unattested and offer attest/resolve.
     const [attestationsRead, setAttestationsRead] = useState<NetworkRead<RuntimeAttestation[]>>(PENDING);
     // No client or process yet reads as pending, set during render on the
@@ -223,12 +223,13 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         )
         : null;
 
-    // The model as a read: pending while either read is in flight, absent
-    // when either failed, present(null) when the chain holds no order under
+    // The model as a read: pending while either read is in flight, failed
+    // when either failed (absent when either answered with nothing to read),
+    // present(null) when the chain holds no order under
     // this process id.
     const processModelRead: NetworkRead<typeof processModel> =
-        ordersRead.status === "absent" || attestationsRead.status === "absent"
-            ? ABSENT
+        ordersRead.status === "absent" || ordersRead.status === "failed" || attestationsRead.status === "absent" || attestationsRead.status === "failed"
+            ? unreadOf([ordersRead, attestationsRead])
             : processModel
                 ? present(processModel)
                 : ordersRead.status === "present" && !effectiveSummary

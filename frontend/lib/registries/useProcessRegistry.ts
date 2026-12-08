@@ -149,10 +149,10 @@ export function useAllPublishedAssemblies() {
  * Fetch the IPFS-pinned assembly at `contentURI` and VERIFY it
  * against the anchored identity: the fetched document's recomputed
  * assembly hash must equal the on-chain `processDesignHash`. A document
- * that fails verification is treated exactly like an unreachable one —
- * null, never rendered (a tampered or mismatched pin is absence, not
- * content). Returns null on gateway failure, malformed JSON, or hash
- * mismatch.
+ * that fails verification is null, never rendered (a tampered or
+ * mismatched pin is absence, not content); so are malformed JSON and a
+ * body over the size cap. Rejects when no gateway answered with the
+ * document: a read that failed (`fetchPinnedDocument`).
  */
 /** PERMANENT failures, by assembly root: the assembly the binding points
  *  at was served and is not the one the root anchors, or an agreement's
@@ -192,7 +192,9 @@ export async function fetchAssembly(
  * then every agreement's registered agreement read from the list of keys under the agreement kind
  * by key and verified against it (`hydrateAnchoredAssembly`). Null when the
  * assembly or any agreement's agreement is absent — the assembly is not
- * offered, and nothing falls back to a bundled copy.
+ * offered, and nothing falls back to a bundled copy. Rejects when no gateway
+ * answered with the assembly or with one of its agreements: a caller's
+ * `readNetwork` reads that `failed`.
  */
 export async function fetchHydratedAssembly(
     contentURI: string,
@@ -219,7 +221,8 @@ export async function fetchHydratedAssembly(
  * The process design a process design registry binding names, read BY ITS COMPOSITION
  * ROOT (whatever the stake: bindings are never cleared) and verified against
  * it — the first read of `fetchHydratedAssemblyByHash` below.
- * Null when unbound, unreachable or not the assembly the root names.
+ * Null when unbound or not the assembly the root names; rejects when no
+ * gateway answered with it.
  */
 async function fetchAssemblyByHash(
     processDesignHash: `0x${string}`,
@@ -235,8 +238,9 @@ async function fetchAssemblyByHash(
  * COMPOSITION ROOT (`fetchAssemblyByHash`) and every agreement's registered
  * agreement read and verified against its key (`hydrateAnchoredAssembly`) —
  * the design the sign gate checks the designer's values against. Null when
- * the assembly or any registered agreement is unbound, unreachable or not
- * the document its key names.
+ * the assembly or any registered agreement is unbound or not the document
+ * its key names; rejects when no gateway answered with one of them (the sign
+ * gate refuses either way: `readSigningDesign`).
  */
 export async function fetchHydratedAssemblyByHash(
     processDesignHash: `0x${string}`,

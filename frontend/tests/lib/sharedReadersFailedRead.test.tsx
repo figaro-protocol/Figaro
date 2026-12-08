@@ -1,6 +1,6 @@
 /**
  * The five shared network readers (R1–R5 of the failed-reads audit) on a read
- * that FAILS: each yields the one `absent` state of `NetworkRead`, never an
+ * that FAILS: each yields the one `failed` state of `NetworkRead`, never an
  * empty list, `undefined`, `null` or a default value a consumer could mistake
  * for data (docs/OPEN_WORLD.md § 1 "No fallbacks").
  */
@@ -60,13 +60,13 @@ const RPC_DOWN = new Error("fetch failed: RPC unreachable");
 const PROCESS_ID = `0x${"ab".repeat(32)}`;
 
 /** The one acceptable shape of a failed read. */
-function expectAbsent(read: unknown) {
-    expect(read).toEqual({ status: "absent" });
+function expectFailed(read: unknown) {
+    expect(read).toEqual({ status: "failed" });
     expect(Array.isArray(read)).toBe(false);
     expect(read).not.toHaveProperty("value");
 }
 
-describe("a failed network read is `absent` in every shared reader", () => {
+describe("a failed network read is `failed` in every shared reader", () => {
     beforeEach(() => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -82,7 +82,7 @@ describe("a failed network read is `absent` in every shared reader", () => {
         vi.unstubAllGlobals();
     });
 
-    it("R1 registry event scan: a failed scan is absent, never `[]`", async () => {
+    it("R1 registry event scan: a failed scan is failed, never `[]`", async () => {
         const useScan = createRegistryEventScan<{ id: string }>({
             getRegistry: () => "0x3333333333333333333333333333333333333333",
             kind: CLAUSE_KIND,
@@ -94,63 +94,63 @@ describe("a failed network read is `absent` in every shared reader", () => {
         });
         const { result } = renderHook(() => useScan({}));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
     });
 
-    it("R1 registered members: a failed registry read is absent, never `[]`", async () => {
+    it("R1 registered members: a failed registry read is failed, never `[]`", async () => {
         const { result } = renderHook(() => useRegisteredMembers());
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
     });
 
-    it("R2 registered catalogs: a failed catalog read is absent, never an empty catalog list", async () => {
+    it("R2 registered catalogs: a failed catalog read is failed, never an empty catalog list", async () => {
         const service = {
             isRegistryConfigured: () => true,
             listCatalogs: vi.fn().mockRejectedValue(RPC_DOWN),
         } as unknown as DiscoveryService;
         const { result } = renderHook(() => useRegisteredCatalogs({ service }));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
     });
 
-    it("R2 registered catalogs: a failed assembly scan is absent, never 'every member rejected'", async () => {
-        mocks.published = { status: "absent" };
+    it("R2 registered catalogs: a failed assembly scan is failed, never 'every member rejected'", async () => {
+        mocks.published = { status: "failed" };
         const listCatalogs = vi.fn().mockResolvedValue({ catalogs: [] });
         const service = { isRegistryConfigured: () => true, listCatalogs } as unknown as DiscoveryService;
         const { result } = renderHook(() => useRegisteredCatalogs({ service }));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
         expect(listCatalogs).not.toHaveBeenCalled();
     });
 
-    it("R3 member profile: a failed getMemberState is absent, never 'unregistered'", async () => {
+    it("R3 member profile: a failed getMemberState is failed, never 'unregistered'", async () => {
         const { result } = renderHook(() => useMemberProfile("0x70997970C51812dc3A010C7d01b50e0d17dc79C8"));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
     });
 
-    it("R4 agreement fetch: a gateway failure on a witnessed URI is absent, never null", async () => {
+    it("R4 agreement fetch: a gateway failure on a witnessed URI is failed, never null", async () => {
         vi.stubGlobal("fetch", vi.fn().mockRejectedValue(RPC_DOWN));
         const transport = { pinJSON: vi.fn(), buildURI: (c: string) => `ipfs://${c}`, resolveFetchUrl: (u: string) => `https://gw.example/${u}` };
         const read = await fetchAgreement(`0x${"cd".repeat(32)}`, "ipfs://QmWitnessed", { evidenceTransport: transport });
-        expectAbsent(read);
+        expectFailed(read);
     });
 
-    it("R5 process orders: a failed order scan is absent, never `[]`", async () => {
+    it("R5 process orders: a failed order scan is failed, never `[]`", async () => {
         const { result } = renderHook(() => useProcessOrders(PROCESS_ID));
         await waitFor(() => expect(result.current.status).not.toBe("pending"));
-        expectAbsent(result.current);
+        expectFailed(result.current);
     });
 
-    it("R5 wallet orders: a failed order scan is absent, never `[]`", async () => {
+    it("R5 wallet orders: a failed order scan is failed, never `[]`", async () => {
         const { result } = renderHook(() => useWalletOrders());
         await waitFor(() => expect(result.current.status).not.toBe("pending"));
-        expectAbsent(result.current);
+        expectFailed(result.current);
     });
 
-    it("R5 wallet process rows: a failed order scan is absent, never `[]`", async () => {
+    it("R5 wallet process rows: a failed order scan is failed, never `[]`", async () => {
         const { result } = renderHook(() => useWalletProcessRows("seller"));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
-        expectAbsent(result.current.read);
+        expectFailed(result.current.read);
     });
 });

@@ -36,6 +36,7 @@ import { CONTRACTS } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
 import { pageRpcUrl } from "@/lib/shared/publicClient";
 import { hexEqual } from "@/lib/shared/evm";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -263,7 +264,8 @@ function EvidenceDisplayContent() {
                 }
                 setTimeline(tl);
             } catch (cause: unknown) {
-                // A failed read renders nothing — no error card.
+                // A failed read shows no timeline: the page says that the
+                // network could not be read.
                 console.warn("[evidence-display] timeline read failed:", cause);
                 setReadFailed(true);
             } finally {
@@ -283,7 +285,13 @@ function EvidenceDisplayContent() {
         );
     }
 
-    if (readFailed) return null;
+    if (readFailed) {
+        return (
+            <div className="min-h-screen bg-canvas p-8">
+                <NetworkReadFailedNotice what="this process's timeline" testId="evidence-read-failed" />
+            </div>
+        );
+    }
 
     // ── Error state (the link's own parameters) ─────────────────────
     if (error) {

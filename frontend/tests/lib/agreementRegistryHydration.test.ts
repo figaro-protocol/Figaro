@@ -4,9 +4,11 @@
  *
  * `fetchRegisteredAgreement` reads the list of keys (agreement kind) binding BY KEY, the
  * pinned document at its `contentURI`, and verifies the document against the
- * key: no binding, a failed fetch, a document that is not JSON, or one whose
- * clauses key elsewhere is ABSENCE (null), and `hydrateAnchoredAssembly` then
- * offers no assembly — never a fallback to another copy.
+ * key: no binding, a document that is not JSON, or one whose clauses key
+ * elsewhere is ABSENCE (null), and `hydrateAnchoredAssembly` then offers no
+ * assembly — never a fallback to another copy. A gateway that did not answer
+ * with the document is a read that failed: the read rejects, keeps nothing,
+ * and `hydrateAnchoredAssembly` rejects with it.
  *
  * The designer binds a registered agreement to an agreement as is
  * (`registeredByOrderId`), and composes a new one for another: the build
@@ -99,9 +101,9 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
         expect(await fetchRegisteredAgreement(`0x${"5a".repeat(32)}`)).toBeNull();
     });
 
-    it("is absent when the pinned document is unreachable or not JSON", async () => {
+    it("rejects when no gateway answered with the pinned document; is absent when the document is not JSON", async () => {
         const unreachable = register({ clauses: { [keyOf("figaro-schedule")]: { a: 1 } } }, "ipfs://gone", null);
-        expect(await fetchRegisteredAgreement(unreachable)).toBeNull();
+        await expect(fetchRegisteredAgreement(unreachable)).rejects.toThrow();
         const garbled = register({ clauses: { [keyOf("figaro-schedule")]: { a: 2 } } }, "ipfs://garbled", "not json");
         expect(await fetchRegisteredAgreement(garbled)).toBeNull();
     });
@@ -122,7 +124,7 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
     it("a gateway miss is NOT permanent: nothing is recorded and the next read lands", async () => {
         const doc = { clauses: { [keyOf("figaro-schedule")]: { a: 5 } } };
         const key = register(doc, "ipfs://late", null);
-        expect(await fetchRegisteredAgreement(key)).toBeNull();
+        await expect(fetchRegisteredAgreement(key)).rejects.toThrow();
         expect(getRegisteredAgreementLoadError(key)).toBeUndefined();
         reads.documents.set("ipfs://late", canonicalize(doc));
         expect((await fetchRegisteredAgreement(key))?.clauses).toEqual(doc.clauses);
@@ -139,6 +141,18 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
         expect(await hydrateAnchoredAssembly({ agreements: entries })).toBeNull();
         const whole = await hydrateAnchoredAssembly({ agreements: [entries[0]] });
         expect(whole?.agreements[presentKey.toLowerCase() as Hex]?.clauses).toEqual(present.clauses);
+    });
+
+    it("rejects the hydration when a gateway did not answer with one agreement's document, never null", async () => {
+        const present = { clauses: { [keyOf("figaro-commerce")]: { here: true } } };
+        const presentKey = register(present, "ipfs://present-2");
+        const unanswered = register({ clauses: { [keyOf("figaro-commerce")]: { late: true } } }, "ipfs://unanswered", null);
+        await expect(hydrateAnchoredAssembly({
+            agreements: [
+                { id: "agreement-0", agreementHash: presentKey, clauses: {} },
+                { id: "agreement-1", agreementHash: unanswered, clauses: {} },
+            ],
+        })).rejects.toThrow();
     });
 });
 

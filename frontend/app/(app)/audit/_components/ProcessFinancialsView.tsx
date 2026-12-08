@@ -20,6 +20,7 @@
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { projectAllFinancialStatements } from "@/lib/data/audit/documentProjection";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { DocumentView, type DocumentBacking } from "./DocumentView";
 import type { Order } from "@/lib/core/store";
 
@@ -29,7 +30,10 @@ interface Props {
 
 export function ProcessFinancialsView({ processId }: Props) {
     const read = useProcessOrders(processId);
-    // A failed order read renders nothing.
+    // An order read that failed says so in the place of the statements, and
+    // shows no statement; the other sections of the page, which read the same
+    // orders, then render nothing, so the page says it once.
+    if (read.status === "failed") return <NetworkReadFailedNotice what="the orders of this process" testId="financials-read-failed" />;
     if (read.status === "absent") return null;
     if (read.status === "pending") {
         return <p className="text-sm text-ink-muted" data-testid="financials-loading">Loading…</p>;

@@ -3,20 +3,16 @@
  * helpers member documents are read with (`documentParse.ts`), the reviver
  * that strips prototype keys from untrusted JSON (`safeJson.ts`), the order
  * topology math (`topology.ts`), the content address of a witness
- * (`derive/witnessContent.ts`), the wallet authentication of the hand-off
- * messages (`handoff/auth.ts`) and the truth boundaries every projection
+ * (`derive/witnessContent.ts`) and the truth boundaries every projection
  * names (`derive/truth.ts`). Each expected value is written out, or computed
  * outside the module under test.
  */
 import { describe, expect, it } from "vitest";
 import { keccak256, toHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { asAddress, asArrayOf, asClauseKey, asEnum, asOptionalNumber, asRecord, asString } from "../src/documentParse.js";
 import { strippedKeyPath, strippingReviver } from "../src/safeJson.js";
 import { depthsOverParents, topologicalOrder } from "../src/topology.js";
 import { witnessContentCid, witnessContentCidBase32 } from "../src/derive/witnessContent.js";
-import { ecdhAuthText, verifyEcdhMessageAuth } from "../src/handoff/auth.js";
-import type { EcdhPubkeyMessage } from "../src/handoff/messages.js";
 import { TRUTH_BOUNDARY_GLOSS } from "../src/derive/truth.js";
 import { projectProcessGraph, projectResolutionGraph } from "../src/derive/graphs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
@@ -98,31 +94,6 @@ describe("witnessContent — the content address of a witness is its fingerprint
         expect(witnessContentCidBase32(ref)).toBe("bafkrwigf2jdadbxxem6je7t5wlomoa6a4ualmu6kqittw6723acf3bneoa");
         expect(witnessContentCid(ref.toUpperCase().replace("0X", "0x") as `0x${string}`)).toBe(`f01551b20${ref.slice(2)}`);
         expect(() => witnessContentCid("0x1234")).toThrow("not a bytes32 contentRef: 0x1234");
-    });
-});
-
-describe("handoff auth — a ceremony message proves its sender", () => {
-    const sender = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-    const other = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-    const pubKeyHex = `02${"11".repeat(32)}`;
-
-    async function signed(signer = sender, body = pubKeyHex): Promise<EcdhPubkeyMessage> {
-        return {
-            type: "ECDH_PUBKEY", orderId: "order-7", pubKeyHex: body, senderAddress: sender.address,
-            sig: await signer.signMessage({ message: ecdhAuthText("ECDH_PUBKEY", "order-7", pubKeyHex) }), ts: 1,
-        };
-    }
-
-    it("binds the type, the order and the body in the text the wallet signs", () => {
-        expect(ecdhAuthText("ECDH_PUBKEY", "order-7", "abc")).toBe("Figaro handoff auth v1\ntype: ECDH_PUBKEY\norder: order-7\nbody: abc");
-    });
-
-    it("accepts the sender's own signature, and refuses another signer, another body or another order", async () => {
-        expect(await verifyEcdhMessageAuth(await signed())).toBe(true);
-        expect(await verifyEcdhMessageAuth(await signed(other))).toBe(false);
-        expect(await verifyEcdhMessageAuth({ ...(await signed()), pubKeyHex: `03${"11".repeat(32)}` })).toBe(false);
-        expect(await verifyEcdhMessageAuth({ ...(await signed()), orderId: "order-8" })).toBe(false);
-        expect(await verifyEcdhMessageAuth({ ...(await signed()), sig: "0x1234" })).toBe(false);
     });
 });
 

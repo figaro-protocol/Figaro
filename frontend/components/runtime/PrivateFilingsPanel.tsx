@@ -37,12 +37,16 @@ import {
 } from "@/lib/data/handoff/privateFilings";
 import { useCeremonyPanel } from "@/lib/data/handoff/useCeremonyChannel";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
+import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { hexEqual } from "@/lib/shared/evm";
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
 
 interface Props {
     orderHash: string;
+    /** The path the order is on: its messages are signed under that path's
+     *  contract. */
+    path?: ResolutionUniverse;
     buyer: `0x${string}`;
     seller: `0x${string}`;
     /** The process's attestations, as the order page reads them. */
@@ -63,7 +67,7 @@ const expectedAnchor = (received: ReceivedPrivateFilings, _blobB64: string, send
     privateFilingAnchors(received, sender);
 
 // lint-allow-duplicate-symbol: the panel that sends and receives an order's PrivateFiling entries
-export function PrivateFilingsPanel({ orderHash, buyer, seller, attestations, onKept }: Props) {
+export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestations, onKept }: Props) {
     const { address } = useAccount();
     const holder = useWitnessHolder();
     const [sent, setSent] = useState<number | null>(null);
@@ -72,7 +76,7 @@ export function PrivateFilingsPanel({ orderHash, buyer, seller, attestations, on
     const {
         role, channel, peerPubKey, requested, requestedHere, received, anchoredEach, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<ReceivedPrivateFilings>({
-        ceremonyId: filingsCeremonyId(orderHash), orderHash, buyer, seller,
+        ceremonyId: filingsCeremonyId(orderHash), orderHash, path, buyer, seller,
         decryptBlob: decryptPrivateFilings, expectedAnchor, request: requestPrivateFilings, requestLabels: REQUEST_LABELS,
     });
 

@@ -1,7 +1,9 @@
 /**
  * DesignerCanvas — what the designer sees before and around the canvas.
  *
- * A clause-registry read that failed before the specs ever loaded renders
+ * A clause-registry read that failed before the specs ever loaded shows the
+ * one line that says the network could not be read, and one with nothing to
+ * read renders
  * nothing: no canvas, and no loading line for a read that is not in flight
  * (docs/OPEN_WORLD.md § 1); a read in flight shows the loading line; a
  * registry read that fails after the canvas has loaded never unmounts it.
@@ -15,7 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
 
-const specs = vi.hoisted(() => ({ state: { loaded: false, failed: false, version: 0 }, client: { chain: { id: 31337 } } }));
+const specs = vi.hoisted(() => ({ state: { loaded: false, failed: false, readFailed: false, version: 0 }, client: { chain: { id: 31337 } } }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => specs.state }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => specs.client }));
 // The chain's two ceilings: one order resolves per process, so the blank
@@ -40,17 +42,23 @@ vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement:
 import { DesignerCanvas } from "@/app/(tools)/processes/designer/_components/DesignerCanvas";
 
 beforeEach(() => {
-    specs.state = { loaded: false, failed: false, version: 0 };
+    specs.state = { loaded: false, failed: false, readFailed: false, version: 0 };
     window.localStorage.clear();
 });
 
 describe("DesignerCanvas — the clause-registry read", () => {
-    it("a read that failed before the specs loaded renders nothing — no canvas, no loading line", () => {
-        specs.state = { loaded: false, failed: true, version: 0 };
+    it("a read that failed before the specs loaded says so — no canvas, no loading line", () => {
+        specs.state = { loaded: false, failed: true, readFailed: true, version: 0 };
         const { container } = render(<DesignerCanvas seed={{ kind: "blank" }} />);
-        expect(container.innerHTML).toBe("");
+        expect(container.textContent).toBe("The network could not be read for the registered clauses, so nothing is shown here.");
         expect(screen.queryByTestId("designer-specs-loading")).toBeNull();
         expect(screen.queryByTestId("topology-canvas")).toBeNull();
+    });
+
+    it("a read with nothing to read renders nothing — no canvas, no loading line", () => {
+        specs.state = { loaded: false, failed: true, readFailed: false, version: 0 };
+        const { container } = render(<DesignerCanvas seed={{ kind: "blank" }} />);
+        expect(container.innerHTML).toBe("");
     });
 
     it("a read in flight shows the loading line", () => {
@@ -59,10 +67,10 @@ describe("DesignerCanvas — the clause-registry read", () => {
     });
 
     it("a read that fails after the canvas loaded never unmounts it", async () => {
-        specs.state = { loaded: true, failed: false, version: 1 };
+        specs.state = { loaded: true, failed: false, readFailed: false, version: 1 };
         const { rerender } = render(<DesignerCanvas seed={{ kind: "blank" }} />);
         expect(await screen.findByTestId("topology-canvas")).toBeTruthy();
-        specs.state = { loaded: false, failed: true, version: 2 };
+        specs.state = { loaded: false, failed: true, readFailed: true, version: 2 };
         rerender(<DesignerCanvas seed={{ kind: "blank" }} />);
         expect(screen.getByTestId("topology-canvas")).toBeTruthy();
     });
@@ -70,7 +78,7 @@ describe("DesignerCanvas — the clause-registry read", () => {
 
 describe("DesignerCanvas — the order cap", () => {
     it("refuses a node past the cap with a notice naming the cap as the SDK's own estimate, not a chain limit", async () => {
-        specs.state = { loaded: true, failed: false, version: 1 };
+        specs.state = { loaded: true, failed: false, readFailed: false, version: 1 };
         render(<DesignerCanvas seed={{ kind: "blank" }} />);
         // The ceilings are read in an effect; the counter shows once they are.
         expect(await screen.findByText(/1 \/ 1 orders/)).toBeTruthy();

@@ -26,6 +26,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => {
         ...actual,
         usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
         fetchRegisteredAgreement: async (key: `0x${string}`) => actual.getRegisteredAgreement(key) ?? null,
+        warmRegisteredAgreement: () => undefined,
     };
 });
 vi.mock("@/lib/registries/useClauseRegistry", async () => {

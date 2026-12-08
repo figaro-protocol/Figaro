@@ -70,7 +70,7 @@ import { AssemblyIdentity } from "./AssemblyIdentity";
 import { assemblyToDraft } from "@/lib/designer/assemblyToDraft";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
-    fetchRegisteredAgreement,
+    warmRegisteredAgreement,
     getRegisteredAgreement,
     useRegisteredAgreementsVersion,
 } from "@/lib/registries/useAgreementRegistry";
@@ -78,6 +78,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 export type DesignerSeed =
     | { kind: "fresh" }
@@ -150,14 +151,15 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
  * the registry append, which must never unmount a live canvas.
  */
 export function DesignerCanvas({ seed }: { seed: DesignerSeed }) {
-    const { loaded, failed } = useClauseSpecs();
+    const { loaded, failed, readFailed } = useClauseSpecs();
     // The latch is state, set during render the first time `loaded` is true.
     const [everLoaded, setEverLoaded] = useState(false);
     if (loaded && !everLoaded) setEverLoaded(true);
     const latched = everLoaded || loaded;
-    // A failed registry read renders nothing: no canvas, and no loading line
-    // for a read that is not in flight.
-    if (failed && !latched) return null;
+    // A registry read that ended with no clauses shows no canvas and no
+    // loading line for a read that is not in flight; when the read failed,
+    // the one line that says the network could not be read.
+    if (failed && !latched) return readFailed ? <NetworkReadFailedNotice what="the registered clauses" testId="designer-specs-read-failed" /> : null;
     if (!latched) {
         return (
             <p className="text-sm text-ink-muted" data-testid="designer-specs-loading">
@@ -194,7 +196,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     // identity and the canvas's per-node clauses.
     const registeredAgreementsVersion = useRegisteredAgreementsVersion();
     useEffect(() => {
-        for (const key of Object.values(registeredByOrderId)) void fetchRegisteredAgreement(key);
+        for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
     }, [registeredByOrderId]);
     // The assembly-scoped terms, clause key → the designer's values.
     const [assemblyClauses, setAssemblyClauses] = useState<

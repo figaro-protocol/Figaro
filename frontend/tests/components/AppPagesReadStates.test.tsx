@@ -4,9 +4,10 @@
  * representation"). One table, one row per page; each row renders the page's
  * view with its read mocked at the hook the page calls, in three states:
  *
- * - failed: the read's place is empty. No empty-state sentence (the chain
- *   was not read, so nothing is known to be absent), no loading line, no
- *   figure, no name, no badge, and no error text.
+ * - failed: the read's place holds the one line that says the network could
+ *   not be read, where the page has one, and nothing else. No empty-state
+ *   sentence (the chain was not read, so nothing is known to be absent), no
+ *   loading line, no figure, no name, no badge, and no other error text.
  * - resolved empty: the page may say that the chain answered with nothing;
  *   it shows no loading line and no error text.
  * - in flight: the loading line, and nothing else for the read's place.
@@ -20,7 +21,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const PROCESS = `0x${"5e".repeat(32)}` as const;
@@ -115,6 +116,9 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
+/** The one line a page shows in the place of a failed read (`NetworkReadFailedNotice`). */
+const NOTICE = /The network could not be read for [^.]*, so nothing is shown here\./;
+const stripNotice = (text: string) => text.replace(new RegExp(NOTICE.source, "g"), "");
 
 const EMPTY_TIMELINE: ProcessTimeline = {
     processId: PROCESS,
@@ -148,7 +152,7 @@ const EMPTY_CORPUS = {
 } as unknown as GraphCorpus;
 
 function setReads(c: ReadCase) {
-    const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? ABSENT : c === "pending" ? PENDING : present(value));
+    const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? FAILED : c === "pending" ? PENDING : present(value));
     m.workspaceRead = read(null);
     m.listingsRead = read([]);
     m.rewardsRead = read({ periods: [], memberLive: null, genesis: 1_900_000_000n, minter: { reserve: 1n, divisor: 32n, released: 0n, finalizedThrough: 0 }, seller: null });
@@ -179,8 +183,10 @@ interface PageRow {
     emptyState: RegExp;
     /** The page's line for a read in flight, or null when the page shows none. */
     loading: RegExp | null;
-    /** When the view is the read's whole place, a failed read leaves it with no text at all. */
+    /** When the view is the read's whole place, a failed read leaves it with no text but the line that says so. */
     viewIsThePlace: boolean;
+    /** The test id of the line that says the network could not be read, or null where the page shows none. */
+    failedNotice: string | null;
     /** The page's own frame, which stands whatever the read: proof the page rendered. */
     frame?: string;
     /** Elements that carry a figure, a name or a badge from the read. */
@@ -215,6 +221,7 @@ const PAGES: PageRow[] = [
         emptyState: /No order is committed under process/,
         loading: /Loading/,
         viewIsThePlace: true,
+        failedNotice: "order-timeline-read-failed",
         readTestIds: ["order-status-pill", "order-process-capacity", "order-modality", "order-timeline"],
     },
     {
@@ -223,6 +230,7 @@ const PAGES: PageRow[] = [
         emptyState: /No reward period is open yet/,
         loading: /Reading periods and your accrual/,
         viewIsThePlace: false,
+        failedNotice: "rewards-read-failed",
         frame: "rewards-page",
         readTestIds: ["florin-balance", "rewards-no-periods", "rewards-loading", "rewards-error"],
     },
@@ -233,6 +241,7 @@ const PAGES: PageRow[] = [
         emptyState: /No orders found for this process/,
         loading: /Loading/,
         viewIsThePlace: false,
+        failedNotice: "financials-read-failed",
         frame: "audit-page",
         readTestIds: ["financials-view", "audit-clause-evidence", "audit-dispute-section"],
         present: {
@@ -252,6 +261,7 @@ const PAGES: PageRow[] = [
         // The search shows no loading line: in flight, it shows nothing.
         loading: null,
         viewIsThePlace: false,
+        failedNotice: null,
         frame: "verify-search-mode",
         readTestIds: ["verify-search-results"],
     },
@@ -262,6 +272,7 @@ const PAGES: PageRow[] = [
         emptyState: /No lifecycle events found for this process/,
         loading: /Loading process timeline/,
         viewIsThePlace: true,
+        failedNotice: "evidence-read-failed",
         readTestIds: [],
         present: {
             set: () => { m.timeline = async () => ONE_EVENT_TIMELINE; },
@@ -281,6 +292,7 @@ const PAGES: PageRow[] = [
         emptyState,
         loading: /Reading the data and projecting the graphs/,
         viewIsThePlace: false,
+        failedNotice: "corpus-read-failed",
         readTestIds: ["corpus-line", "corpus-loading", ...ids],
     })),
 ];
@@ -295,18 +307,30 @@ async function renderPage(row: PageRow) {
     return utils;
 }
 
-describe("app pages: a failed or empty read leaves its place empty", () => {
+describe("app pages: a failed read says so and shows no entry; an empty read leaves its place empty", () => {
     beforeEach(() => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
     });
 
-    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read fails: nothing for the read, no error text", async (_route, row) => {
+    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read fails: the line that says so, nothing for the read, no other error text", async (_route, row) => {
         setReads("failed");
         const { container } = await renderPage(row);
         const text = container.textContent ?? "";
+        // A page with no line of its own for a failed read shows nothing for it.
+        const said = row.failedNotice === null ? null : screen.getByTestId(row.failedNotice).textContent ?? "";
+        expect(said === null || NOTICE.test(said)).toBe(true);
         expect(text).not.toMatch(row.emptyState);
-        expect(text).not.toMatch(ERROR_TEXT);
+        expect(stripNotice(text)).not.toMatch(ERROR_TEXT);
         for (const id of row.readTestIds) expect(screen.queryByTestId(id)).toBeNull();
+    });
+
+    it.each(PAGES.map((p) => [p.route, p] as const))("%s — the read resolves empty or is in flight: no line that says the read failed", async (_route, row) => {
+        for (const c of ["empty", "pending"] as const) {
+            setReads(c);
+            const { container, unmount } = await renderPage(row);
+            expect(container.textContent ?? "").not.toMatch(NOTICE);
+            unmount();
+        }
     });
 
     // The pages whose view is the read's whole place, and the pages that show
@@ -314,10 +338,11 @@ describe("app pages: a failed or empty read leaves its place empty", () => {
     const PLACE = PAGES.filter((p) => p.viewIsThePlace).map((p) => [p.route, p] as const);
     const LOADING = PAGES.filter((p) => p.loading !== null).map((p) => [p.route, p.loading as RegExp, p] as const);
 
-    it.each(PLACE)("%s — the read fails, and the view is its whole place: the page holds no text", async (_route, row) => {
+    it.each(PLACE)("%s — the read fails, and the view is its whole place: the page holds the one line and nothing else", async (_route, row) => {
         setReads("failed");
         const { container } = await renderPage(row);
-        expect(container.textContent ?? "").toBe("");
+        expect(stripNotice(container.textContent ?? "")).toBe("");
+        expect(container.textContent ?? "").toMatch(NOTICE);
     });
 
     it.each(LOADING)("%s — the read fails: no loading line", async (_route, loading, row) => {

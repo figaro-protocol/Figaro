@@ -107,14 +107,21 @@ describe("useMemberProfileEditor — redirect after save", () => {
     });
 });
 
-describe("useMemberProfileEditor — a failed read renders nothing and takes no action", () => {
+describe("useMemberProfileEditor — a read that failed says so, offers no form and takes no action", () => {
     beforeEach(() => {
         mocks.replace.mockReset();
         mocks.profile.mockReset();
         mocks.profile.mockResolvedValue(PROFILE);
     });
 
-    it("a failed registry read never redirects to onboarding, and the gate is absent", async () => {
+    it("a failed registry read never redirects to onboarding, and the gate is failed", async () => {
+        mocks.registry = { read: { status: "failed" } };
+        const { result } = renderEditor();
+        await waitFor(() => expect(result.current.gate).toEqual({ kind: "failed" }));
+        expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it("a registry read with nothing to read never redirects, and the gate is absent", async () => {
         mocks.registry = { read: { status: "absent" } };
         const { result } = renderEditor();
         await waitFor(() => expect(result.current.gate).toEqual({ kind: "absent" }));
@@ -127,11 +134,10 @@ describe("useMemberProfileEditor — a failed read renders nothing and takes no 
         await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/members/manage"));
     });
 
-    it("a profile document that fails to read is absent: no error text and no form", async () => {
+    it("a profile document that fails to read is a failed read: no form and no wait line", async () => {
         mocks.registry = { read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } } };
         mocks.profile.mockRejectedValue(new Error("gateway timeout"));
         const { result } = renderEditor();
-        await waitFor(() => expect(result.current.gate).toEqual({ kind: "absent" }));
-        expect(JSON.stringify(result.current.gate)).not.toMatch(/Couldn't|isn't safe/);
+        await waitFor(() => expect(result.current.gate).toEqual({ kind: "failed" }));
     });
 });

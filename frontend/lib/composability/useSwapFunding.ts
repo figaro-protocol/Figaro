@@ -108,7 +108,7 @@ export function useSwapFunding({
         /** The swap composition's addresses, or null while they are read,
          *  or where none is configured or the coordinator did not answer. */
         contracts,
-        /** The same, as the read: pending, absent or present. */
+        /** The same, as the read: pending, absent, failed or present. */
         contractsRead,
         candidates,
         fundingToken,

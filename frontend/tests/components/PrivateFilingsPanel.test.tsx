@@ -40,11 +40,17 @@ vi.mock("wagmi", () => {
     const publicClient = {};
     return {
         useAccount: () => ({ address: connected?.address }),
-        useWalletClient: () => ({ data: connected ? { signMessage: ({ message }: { message: string }) => connected!.signMessage({ message }) } : undefined }),
+        useWalletClient: () => ({ data: connected ? {
+            signMessage: ({ message }: { message: string }) => connected!.signMessage({ message }),
+            signTypedData: (typed: Parameters<PrivateKeyAccount["signTypedData"]>[0]) => connected!.signTypedData(typed),
+        } : undefined }),
         useChainId: () => 31337,
         usePublicClient: () => publicClient,
     };
 });
+// The order's contract: the domain every ceremony message is signed under.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/lib/data/handoff/channel", async () => {
     const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
@@ -66,6 +72,7 @@ import { KEPT_WITNESS_STORAGE_KEY, keepPrivateWitnessContent, readHeldWitness } 
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { channelSigner } from "../support/recordingChannel";
 
 const READING_FIELDS = [
     { name: "reading", type: "string", required: true, disposition: "private", label: "Reading" },
@@ -223,7 +230,7 @@ describe("the private filings of one order", () => {
         await sendPrivateFilings(channel, {
             myAddress: THIRD, recipientAddress: BUYER, orderId: order, recipientPubKeyHex: buyerKeyMsg.pubKeyHex,
             filings: [one, two].map((f) => ({ orderHash: order, clauseId: f.event.clauseId as Hex, stage: f.event.stage, contentRef: f.event.contentRef as Hex, content: f.content })),
-            signAuth: (message) => THIRD_ACCOUNT.signMessage({ message }),
+            signAuth: channelSigner(THIRD_ACCOUNT),
         });
 
         renderAs(BUYER_ACCOUNT, order, events);
@@ -246,7 +253,7 @@ describe("the private filings of one order", () => {
         await sendPrivateFilings(createMockChannel(THIRD), {
             myAddress: SELLER, recipientAddress: BUYER, orderId: order, recipientPubKeyHex: buyerKeyMsg.pubKeyHex,
             filings: [one, two].map((f) => ({ orderHash: order, clauseId: f.event.clauseId as Hex, stage: f.event.stage, contentRef: f.event.contentRef as Hex, content: f.content })),
-            signAuth: (message) => THIRD_ACCOUNT.signMessage({ message }),
+            signAuth: channelSigner(THIRD_ACCOUNT),
         });
 
         renderAs(BUYER_ACCOUNT, order, events);
@@ -291,7 +298,7 @@ describe("the private filings of one order", () => {
     it("a request from a third wallet gets no send control on the attester's page", async () => {
         const { order, one, two, events } = setup();
         await requestPrivateFilings(createMockChannel(THIRD), {
-            myAddress: THIRD, recipientAddress: SELLER, orderId: order, signAuth: (message) => THIRD_ACCOUNT.signMessage({ message }),
+            myAddress: THIRD, recipientAddress: SELLER, orderId: order, signAuth: channelSigner(THIRD_ACCOUNT),
         });
         sellerKeeps(order, one, two);
         renderAs(SELLER_ACCOUNT, order, events);

@@ -9,8 +9,9 @@
  *
  * The result is a `NetworkRead<MemberCatalog[]>`: `present([])` only when
  * the registry really holds no catalog; a failed registry read, a failed
- * catalog read, or a failed the list of keys (process design kind) cross-check is `absent` — the
- * caller renders nothing for it, never "no members".
+ * catalog read, or a failed cross-check against the list of keys (process
+ * design kind) is `failed`, and no registry configured is `absent` — the
+ * caller shows no member for either, never "no members".
  */
 "use client";
 

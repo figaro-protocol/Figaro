@@ -68,7 +68,8 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 
 
@@ -377,10 +378,10 @@ export function OrdersList() {
 
     // Merge buyer + seller rows — the wallet sees every order it's on, deduped
     // by the committed order hash, newest first.
-    // A failed read on either side is absent: no rows, no empty state.
+    // A read that failed on either side is `failed`: no rows, no empty state,
+    // and the one line that says the network could not be read.
     const ordersRead = useMemo<NetworkRead<WalletCommitmentRow[]>>(() => {
-        if (buyer.read.status === "absent" || seller.read.status === "absent") return ABSENT;
-        if (buyer.read.status === "pending" || seller.read.status === "pending") return PENDING;
+        if (buyer.read.status !== "present" || seller.read.status !== "present") return unreadOf([buyer.read, seller.read]);
         const byHash = new Map<string, WalletCommitmentRow>();
         for (const r of [...buyer.read.value, ...seller.read.value]) {
             const key = r.rootOrderHash.toLowerCase();
@@ -603,6 +604,8 @@ export function OrdersList() {
                                 Browse sellers →
                             </Link>
                         </div>
+                    ) : ordersRead.status === "failed" ? (
+                        <NetworkReadFailedNotice what="the orders of this address" testId="orders-read-failed" />
                     ) : ordersRead.status === "absent" ? null : (
                         <>
                             <section className="space-y-3" data-testid="orders-active-section">

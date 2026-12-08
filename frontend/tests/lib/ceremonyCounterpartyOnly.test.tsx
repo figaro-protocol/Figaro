@@ -1,7 +1,7 @@
 /**
  * useCeremonyChannel takes a key or a sealed blob from the order's
  * counterparty alone: the message must name the counterparty as its sender
- * and its wallet signature must verify (`verifyEcdhMessageAuth`). Anyone can
+ * and its wallet signature must verify (`verifyHandoffMessage`). Anyone can
  * write to the channel; only those messages reach the ceremony.
  *
  * Proves: a message signed by a third wallet, and a message naming the
@@ -31,7 +31,12 @@ vi.mock("@/lib/data/handoff/channel", () => ({ getHandoffChannel: async () => ch
 vi.mock("@/lib/data/handoff/ecdh", () => ({ getOrderEcdhKeypair: () => null }));
 vi.mock("@/lib/data/handoff/handoffAnchorState", () => ({ attestationAnchorMatches: async () => true }));
 vi.mock("@figaro-protocol/sdk/handoff", () => ({
-    verifyEcdhMessageAuth: async (msg: { senderAddress: string }) => h.signedBy.has(msg.senderAddress.toLowerCase()),
+    // The SDK's checks, with the signature's answer read from `signedBy`.
+    verifyHandoffMessage: async (msg: { senderAddress: string }, expect: { sender: string }) =>
+        msg.senderAddress.toLowerCase() === expect.sender.toLowerCase() && h.signedBy.has(msg.senderAddress.toLowerCase())
+            ? { accepted: true }
+            : { accepted: false, refusal: "bad-signature" },
+    handoffMessageTypedData: () => ({}),
 }));
 
 import { useCeremonyChannel } from "@/lib/data/handoff/useCeremonyChannel";
@@ -39,18 +44,19 @@ import { useCeremonyChannel } from "@/lib/data/handoff/useCeremonyChannel";
 const ME = "0x00000000000000000000000000000000000000a1" as const;
 const PEER = "0x00000000000000000000000000000000000000b2";
 const THIRD = "0x00000000000000000000000000000000000000c3";
+const CONTRACT = "0x1111111111111111111111111111111111111111" as const;
 const decrypt = async ({ blobB64 }: { blobB64: string }) => `decrypted:${blobB64}`;
 const expectedAnchor = () => null;
 
 function emit(sender: string, tag: string) {
-    const msg = { senderAddress: sender, pubKeyHex: `0x${tag}`, wrappedKeyB64: `blob-${tag}` };
-    for (const cb of h.pubkey) cb(msg);
-    for (const cb of h.wrapped) cb(msg);
+    const common = { orderId: "order-1", senderAddress: sender, sig: "0x", ts: 1 };
+    for (const cb of h.pubkey) cb({ ...common, type: "ECDH_PUBKEY", pubKeyHex: `0x${tag}` });
+    for (const cb of h.wrapped) cb({ ...common, type: "ECDH_WRAPPED_KEY", wrappedKeyB64: `blob-${tag}` });
 }
 
 async function mounted() {
     const hook = renderHook(() => useCeremonyChannel<string>({
-        address: ME, enabled: true, ceremonyId: "order-1", orderHash: "order-1", counterparty: PEER, decrypt, expectedAnchor,
+        address: ME, enabled: true, ceremonyId: "order-1", orderHash: "order-1", contract: CONTRACT, counterparty: PEER, decrypt, expectedAnchor,
     }));
     await waitFor(() => expect(h.pubkey.length).toBe(1));
     return hook;

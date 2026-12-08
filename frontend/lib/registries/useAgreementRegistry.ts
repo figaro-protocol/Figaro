@@ -157,7 +157,8 @@ export function useRegisteredAgreementsVersion(): number {
 }
 
 /** The pinned document at `contentURI`, verified against `agreementHash`, or
- *  null (unreachable, not JSON, or not the agreement the key names). */
+ *  null (not JSON, or not the agreement the key names); rejects when no
+ *  gateway answered with it. */
 async function fetchAgreementDocument(
     contentURI: string,
     agreementHash: `0x${string}`,
@@ -177,10 +178,12 @@ async function fetchAgreementDocument(
 /**
  * Read one registered agreement: the list of keys (agreement kind) binding by key (any
  * stake state), the pinned document at its `contentURI`, verified against the
- * key. Null is ABSENCE — no binding, a failed fetch, a failed parse or a key
- * mismatch — and nothing falls back to another copy. A verified document is
- * kept for the session (`getRegisteredAgreement`); concurrent reads of one key
- * share one fetch.
+ * key. Null is ABSENCE — no binding, a document that does not parse or is not
+ * the one the key names — and nothing falls back to another copy. A gateway
+ * that did not answer with the document is a read that failed: the read
+ * rejects, keeps nothing, and the key is read again on the next call. A
+ * verified document is kept for the session (`getRegisteredAgreement`);
+ * concurrent reads of one key share one fetch.
  */
 export async function fetchRegisteredAgreement(
     agreementHash: `0x${string}`,
@@ -210,11 +213,41 @@ export async function fetchRegisteredAgreement(
     return run;
 }
 
+/** Read one registered agreement into this tab's cache, for a surface that
+ *  reads it back through `getRegisteredAgreement` when the version bumps. The
+ *  outcome is not awaited: a gateway that did not answer leaves nothing, and
+ *  the next call reads the key again. */
+export function warmRegisteredAgreement(agreementHash: `0x${string}`, contentURI?: string): void {
+    fetchRegisteredAgreement(agreementHash, contentURI).catch(() => undefined);
+}
+
+/** The SDK's `hydrateProcessDesign` over `readAgreement`, with the reader's
+ *  rejection passed on. The SDK reads a reader's throw as an absent agreement;
+ *  here a gateway that did not answer stays a read that failed, so the
+ *  hydration rejects with it. Null when an agreement is absent. */
+export async function hydrateOrReject(
+    assembly: Anchored<ProcessDesign> | ProcessDesign,
+    readAgreement: (agreementHash: `0x${string}`) => Promise<unknown>,
+): Promise<HydratedProcessDesign | null> {
+    const unanswered: unknown[] = [];
+    const hydrated = await hydrateProcessDesign(assembly, async (agreementHash) => {
+        try {
+            return await readAgreement(agreementHash);
+        } catch (err) {
+            unanswered.push(err);
+            throw err;
+        }
+    });
+    if (hydrated === null && unanswered.length > 0) throw unanswered[0];
+    return hydrated;
+}
+
 /** Hydrate an anchored assembly: every agreement's registered agreement read
  *  through `fetchRegisteredAgreement` and verified against its key. Null when
- *  any agreement's agreement is absent — the assembly is not offered. */
+ *  any agreement's agreement is absent — the assembly is not offered. Rejects
+ *  when a gateway did not answer with one of them. */
 export function hydrateAnchoredAssembly(
     assembly: Anchored<ProcessDesign> | ProcessDesign,
 ): Promise<HydratedProcessDesign | null> {
-    return hydrateProcessDesign(assembly, (agreementHash) => fetchRegisteredAgreement(agreementHash));
+    return hydrateOrReject(assembly, (agreementHash) => fetchRegisteredAgreement(agreementHash));
 }

@@ -162,10 +162,10 @@ describe("useRpgfRewards — one NetworkRead", () => {
         expect(read.value.periods[0].claimed).toBe(false);
     });
 
-    it("a failed read is absent — never an empty period list", async () => {
+    it("a failed read is failed — never an empty period list", async () => {
         w.fail = true;
         const { result } = renderHook(() => useRpgfRewards());
-        await waitFor(() => expect(result.current.read.status).toBe("absent"));
+        await waitFor(() => expect(result.current.read.status).toBe("failed"));
         expect(result.current).not.toHaveProperty("periods");
     });
 });
@@ -252,7 +252,7 @@ describe("the period's end, as the chain holds it", () => {
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
-        expect(read.value.periods[0].periodEnd).toEqual({ status: "absent" });
+        expect(read.value.periods[0].periodEnd).toEqual({ status: "failed" });
         render(<RewardsView />);
         expect(await screen.findByTestId("period-card-0")).toBeInTheDocument();
         expect(screen.queryByTestId("period-end-0")).toBeNull();
@@ -349,7 +349,7 @@ describe("the period's end, as the chain holds it", () => {
         expect(screen.getByTestId("period-allocation-1").textContent).toContain("released through it 36914062.5 FLORIN");
     });
 
-    it("a finalized period whose PeriodFinalized read failed: its release is absent, never 0", async () => {
+    it("a finalized period whose PeriodFinalized read failed: its release is failed, never 0", async () => {
         w.finalizedOne = true;
         w.failFinalizedEvent = true;
         w.client.getBlock = vi.fn(async () => ({ timestamp: END_0 + 1n }));
@@ -357,7 +357,7 @@ describe("the period's end, as the chain holds it", () => {
         await waitFor(() => expect(result.current.read.status).toBe("present"));
         const read = result.current.read;
         if (read.status !== "present") throw new Error("unreachable");
-        expect(read.value.periods[0].released).toEqual({ status: "absent" });
+        expect(read.value.periods[0].released).toEqual({ status: "failed" });
         render(<RewardsView />);
         expect((await screen.findByTestId("period-allocation-0")).textContent).toBe("Allocated: 18750000 FLORIN");
     });

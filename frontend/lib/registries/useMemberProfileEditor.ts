@@ -45,11 +45,14 @@ import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 
 /** What `MemberEditGate` renders while the editor isn't ready: a wait while
- *  a read is in flight, or nothing at all when a read the form depends on
- *  failed (no error text, and no form — a blind save would clobber what the
+ *  a read is in flight; the line that says the network could not be read when
+ *  a read the form depends on failed; nothing at all when the registry had
+ *  nothing to read. No form renders in either of the last two
+ *  (a blind save would clobber what the
  *  read would have shown). */
 export type MemberEditGateState =
     | { kind: "waiting"; message: string }
+    | { kind: "failed" }
     | { kind: "absent" };
 
 export interface UseMemberProfileEditorOptions {
@@ -87,9 +90,12 @@ export interface UseMemberProfileEditorResult {
     saveInFlight: boolean;
     /** `updater.error` rendered for the form's `externalError` prop. */
     externalError: string | null;
-    /** Report a failed caller-owned read (e.g. the catalog): the gate is
-     *  then `absent` and the form never renders. */
+    /** Report a caller-owned read (e.g. the catalog) that came back with
+     *  nothing usable: the gate is then `absent` and the form never renders. */
     markReadAbsent: () => void;
+    /** Report a failed caller-owned read (e.g. the catalog): the gate is
+     *  then `failed` and the form never renders. */
+    markReadFailed: () => void;
     /** Non-null while the form must not render; give it to `MemberEditGate`. */
     gate: MemberEditGateState | null;
 }
@@ -113,7 +119,10 @@ export function useMemberProfileEditor(
     const { update, loaded } = useOnboardingState(address);
 
     const [existingProfile, setExistingProfile] = useState<MemberProfileMetadata | null>(null);
-    const [readAbsent, setReadAbsent] = useState(false);
+    // A document the form depends on (the profile, or a caller's such as the
+    // catalog) that came back with nothing usable (`absent`) or whose read
+    // threw (`failed`).
+    const [documentUnread, setDocumentUnread] = useState<"absent" | "failed" | null>(null);
     const [seeded, setSeeded] = useState(false);
 
     const updater = useUpdateMemberProfile(existingProfile, metadataURI);
@@ -121,8 +130,8 @@ export function useMemberProfileEditor(
 
     // Redirect unregistered wallets to onboarding — but only for a wallet
     // that is CONNECTED and only on the chain's ANSWER that it is not
-    // registered: a pending read (still hydrating) and an absent one (the
-    // read failed) never redirect. A wallet
+    // registered: a pending read (still hydrating), a failed one and an
+    // absent one never redirect. A wallet
     // that has not connected yet is never sent away — it may connect a
     // moment after mount, and the gate below waits for it. And never
     // navigate away mid-save — the redirect unmounts the form and kills the
@@ -144,10 +153,10 @@ export function useMemberProfileEditor(
             .then((parsed) => {
                 if (canceled) return;
                 if (parsed) setExistingProfile(parsed);
-                else setReadAbsent(true);
+                else setDocumentUnread((was) => was ?? "absent");
             })
             .catch(() => {
-                if (!canceled) setReadAbsent(true);
+                if (!canceled) setDocumentUnread("failed");
             });
         return () => {
             canceled = true;
@@ -182,7 +191,10 @@ export function useMemberProfileEditor(
     }, [updater.isSaved, router]);
 
     const markReadAbsent = useCallback(() => {
-        setReadAbsent(true);
+        setDocumentUnread((was) => was ?? "absent");
+    }, []);
+    const markReadFailed = useCallback(() => {
+        setDocumentUnread("failed");
     }, []);
 
     let gate: MemberEditGateState | null = null;
@@ -190,8 +202,11 @@ export function useMemberProfileEditor(
         gate = { kind: "waiting", message: "Loading…" };
     } else if (!isConnected) {
         gate = { kind: "waiting", message: "Connect your wallet to edit." };
-    } else if (registration.status === "absent" || readAbsent || (registration.status === "present" && !registration.value.registered)) {
-        // The read answered (failed, or "not registered", which redirects): no wait line.
+    } else if (registration.status === "failed" || documentUnread === "failed") {
+        // A read the form depends on failed: the line that says so, no form.
+        gate = { kind: "failed" };
+    } else if (registration.status === "absent" || documentUnread === "absent" || (registration.status === "present" && !registration.value.registered)) {
+        // The read answered (nothing to read or nothing usable, or "not registered", which redirects): no wait line.
         gate = { kind: "absent" };
     } else if (!metadataURI) {
         gate = { kind: "waiting", message: "Reading registry…" };
@@ -212,6 +227,7 @@ export function useMemberProfileEditor(
             ? (updater.error.message ?? String(updater.error))
             : null,
         markReadAbsent,
+        markReadFailed,
         gate,
     };
 }

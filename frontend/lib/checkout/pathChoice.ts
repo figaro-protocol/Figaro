@@ -17,7 +17,7 @@ import { useChainId } from "wagmi";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { signedPath } from "@/lib/core/relayTransport";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** The paths every named seller accepts, the direct path first: the
@@ -37,7 +37,8 @@ export function batchShared(sellersPaths: readonly NetworkRead<readonly Resoluti
 /**
  * The paths offered to the buyer, as a read over every named seller's
  * binding (the lead seller and each co-seller, designated or picked) and the
- * relay check. Absent when a seller's binding could not be read; pending
+ * relay check. Failed when a seller's binding could not be read, absent when one
+ * answered with none; pending
  * while one is read, or while the relays are checked for a batch path every
  * seller accepts. Present: the intersection of the sellers' paths, the batch
  * path kept only on a deployment with a verifier and with a relay in use.
@@ -48,7 +49,7 @@ export function offeredPaths(
     batch: { verifier: boolean; relayInUse: NetworkRead<boolean> },
 ): NetworkRead<ResolutionUniverse[]> {
     if (sellersPaths.length === 0) return PENDING;
-    if (sellersPaths.some((r) => r.status === "absent")) return ABSENT;
+    if (sellersPaths.some((r) => r.status === "absent" || r.status === "failed")) return unreadOf(sellersPaths);
     if (sellersPaths.some((r) => r.status === "pending")) return PENDING;
     const shared = sharedPaths(sellersPaths.map((r) => (r.status === "present" ? r.value : [])));
     if (!shared.includes("batch") || !batch.verifier) return present(shared.filter((p) => p === "direct"));
@@ -71,7 +72,7 @@ export function usePayloadPath(
         let canceled = false;
         void payloadPath(payload, chainId)
             .then((path) => { if (!canceled) setRead(path ? present(path) : ABSENT); })
-            .catch(() => { if (!canceled) setRead(ABSENT); });
+            .catch(() => { if (!canceled) setRead(FAILED); });
         return () => { canceled = true; };
     }, [payload, chainId]);
     return read;

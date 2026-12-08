@@ -57,6 +57,7 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: () => scan,
     fetchRegisteredAgreement: async () => null,
+    warmRegisteredAgreement: () => undefined,
     getRegisteredAgreement: () => undefined,
     useRegisteredAgreementsVersion: () => 0,
 }));
