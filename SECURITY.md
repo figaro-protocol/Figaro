@@ -138,6 +138,32 @@ Alerts go to the maintainer's channel and to the incident agent. The review
 cadence is daily; the watcher runs before the review, so an alert is read
 the day it arrives.
 
+## Secrets
+
+The contracts hold no secret and no key over any trade, so no secret of the
+project can move a bond. The project's secrets serve its own tooling only.
+
+| Secret | Where it is stored | What reads it | What it reaches |
+|---|---|---|---|
+| `SEPOLIA_RPC_URL` | a GitHub repository secret | `.github/workflows/monitor.yml` | a node the watcher reads events from |
+| `ESTATE_TRAFFIC_TOKEN` | a GitHub repository secret | `.github/workflows/estate-snapshot.yml` | the repository's traffic figures, read only |
+| `ESTATE_CF_ANALYTICS_TOKEN` | a GitHub repository secret | `.github/workflows/estate-snapshot.yml` | the site's traffic figures, read only |
+
+The SDK is published to npm by Trusted Publishing (`.github/workflows/sdk-release.yml`):
+the job exchanges a short-lived OIDC credential, and no npm token is stored.
+The relay's release is attested through the workflow's own OIDC identity, and no signing key is stored.
+
+The rules:
+
+1. No secret enters version control. Secret scanning with push protection is
+   on for the repository, and `.gitignore` ignores `.env` files.
+2. A secret is stored only as a GitHub repository secret, and is read only by
+   the workflow step that needs it, through an environment variable.
+3. The maintainer holds every secret, as the one person with access
+   (`CONTRIBUTING.md` § "Maintainership").
+4. A secret is revoked and replaced when its exposure is suspected, and when
+   anyone who could read it loses access.
+
 ## Incident response
 
 Nothing in the protocol can be paused, upgraded, or drained by an

@@ -162,9 +162,10 @@ reachable from the prior state root under `FigaroCore`'s rules.
 plus the coordinator's attestation checks (the attesting party, an open order,
 the leaf's inclusion under the signed `checkoutHash`) and the usage bridge,
 translated to Rust. It reads no clause, no spec and no content.
-Five `KernelOp` variants — `Commit`, `Resolve`, `ResolveByWalletCode`,
-`AttestAsSeller`, `AttestAsBuyer` (registry mutations never enter a batch);
-the two resolves are one rule under two forms of the buyer's authorization. Two-member state
+Six `KernelOp` variants — `Commit`, `Resolve`, `ResolveByWalletCode`,
+`AttestAsSeller`, `AttestAsBuyer`, `AttestByWalletCode` (registry mutations never enter a batch);
+the two resolves are one rule under two forms of the buyer's authorization, and
+`AttestByWalletCode` is an attestation the party's own code authorizes. Two-member state
 (processes, orderStatus), committed as one sparse merkle tree with a leaf per
 process and a leaf per order (`prover/lib/src/state_tree.rs`); the guest reads only the entries a
 batch touches, proved against the previous root, so its work grows with the batch and with the
@@ -556,7 +557,9 @@ for an extension). Pre-checks are advisory — the proof itself enforces every
 invariant — but they avoid wasting prover compute on batches that would fail.
 
 **3. Batch assembly.** Operations are drained into a `BatchInput` on a
-trigger — every N seconds, or at M operations, whichever comes first —
+timer: every `BATCH_INTERVAL_SECS` seconds the relay drains at most
+`MAX_BATCH_OPS` operations, oldest first, and the rest wait for the next tick
+(`prover/sequencer/src/main.rs`, `batch_loop.rs`) —
 together with the sequencer's local state snapshot, the usage claims for
 batch-resolved orders (each the order and, for a process's first order, its
 provenance: the `agreementHash`, the `processDesignHash` and the provenance
@@ -657,7 +660,7 @@ transactions, never to a council making discretionary decisions.
 | Cross-chain replay prevention | none | `chainId` + `verifyingContract` in public inputs |
 | Batch liveness | the sequencer and the prover it proves with | operational; a new process can open on the direct path, and an open batch-path process resolves when its buyer's signed resolve reaches a relay of the pinned guest, which rebuilds the state behind the verifier's root from the chain |
 | Approval integrity before a batch | the sequencer | pre-submission approval check (operational) |
-| Ordering within a batch | none | deterministic mirror execution |
+| Ordering within a batch | the sequencer | the relay drains oldest first and trial-applies each operation against its mirror (`filter_applicable_ops`, `prover/sequencer/src/assembler.rs`); of two conflicting signed operations, such as two commits signed for one running total, the one it applies first lands and the other is refused. Execution of the chosen order is deterministic |
 
 ### State synchronization
 
@@ -801,8 +804,11 @@ and `a_batch_in_a_token_costing_twice_the_planned_transfer_lands`
 2. **Check approvals before submission** — for every position,
    `allowance(participant, verifier) >= netAmount` at a recent block; exclude
    shortfalls.
-3. **Handle reorgs** — apply a finality threshold before advancing the local
-   mirror past a landed batch.
+3. **Reorgs** — the relay applies no finality threshold: it advances its
+   mirror once the `settleBatch` receipt shows success
+   (`prover/sequencer/src/submitter.rs`), and reads the verifier's `stateRoot`
+   before every batch, so a mirror a reorg left ahead of the chain's root
+   builds nothing until it holds a state with that root.
 4. **Keep the root's preimage** — the sequencer holds the off-chain PREIMAGE
    of the on-chain state root, on disk at `STATE_PATH`, written before each
    batch is sent. Losing that copy loses nothing: a relay
@@ -811,8 +817,13 @@ and `a_batch_in_a_token_costing_twice_the_planned_transfer_lands`
    `BatchOperations` logs, holds each root to the one its `BatchSettled` names, and
    starts on the result. A relay
    that does not hold the state behind the verifier's root refuses to start.
-5. **Retry on gas spikes** — a `settleBatch` that reverts on gas is retried
-   with more; proofs are expensive and are not discarded.
+5. **A revert is not retried** — a `settleBatch` the chain refuses, at
+   estimate or mined, is deterministic: the refused batch is never re-sent;
+   the operations a refusal names are dead-lettered, the rest re-queued, and
+   a refusal that names nobody is isolated by splitting
+   (`prover/sequencer/src/submitter.rs`, `batch_loop.rs`). Only transport
+   trouble re-queues the batch's operations for the next tick. A batch with
+   uses is sent with at least its planned gas (`gas::settle_send_gas_limit`).
 
 ### Relationship to protocol safety
 

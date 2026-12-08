@@ -1,0 +1,423 @@
+name: Walkaway (dispatch)
+
+# The walkaway test with a real proof: does a process opened on the deployed
+# FigaroBatchVerifier still resolve, and pay out, when no service of the
+# project runs? Started by hand, by the maintainer only, at the commit given as
+# input. The half with a mock proof runs in prover-ci.yml's sp1 job
+# (sdk/tests/batch-e2e.test.ts); this is the other half, which
+# scripts/prover-box/README.md § "The walkaway test" runs by hand.
+#
+# What a run does, all from the checked-out commit and on this runner alone:
+#
+#   1. Builds the proof program by the prover box's own recipe
+#      (scripts/prover-box/build-guest.sh: the release-revision check, the
+#      docker build in the pinned SP1 image) and the relay over the same ELF,
+#      as guest-key-preview.yml does. No cache is restored: the key is built
+#      from nothing.
+#   2. Fails unless three keys are one: `sequencer --vkey` of the build, the
+#      deployed verifier's programVKey() read on the chain, and the
+#      deployment record's programVKey. A verifier pinning another key would
+#      refuse every proof of this build, so the run stops before it proves.
+#   3. Starts the relay it built on this runner (run-sequencer.sh, which
+#      rebuilds the state behind the verifier's root from the chain), and
+#      frontend/scripts/drive-live-batch.mjs with WALKAWAY=1 opens one
+#      process through it: the buyer's and the seller's bonds, the commit and
+#      the seller's signed attestation, proved and landed as one batch.
+#   4. Stops that relay and deletes its state. From then on no relay runs and
+#      no project API is read. A stranger's key (WALKAWAY_STRANGER_KEY), which
+#      is no party's, not the first relay's and none of the wallets the
+#      chain's expectations file names (the deployer's among them), starts
+#      the same relay program through `proveAndSettle`
+#      (@figaro-protocol/sdk/relay). It rebuilds the state from the chain
+#      alone, proves the buyer's signed resolve and lands it.
+#   5. The script's closing checks: the process resolved by the buyer's
+#      signature, the payouts of OrderResolved, each party's net token
+#      movement, the state root advanced, the batch count matching the
+#      verifier's BatchSettled logs, and the resolving batch sent by the
+#      stranger to the verifier, ProcessResolved inside it. Any failed check
+#      fails the run. The script's preflight refuses before anything is spent
+#      when a prerequisite is missing (a party's stake or balance, the
+#      clause's registration, a key that is not the stranger's own).
+#
+# The cost. A run proves for real, twice (the opening batch and the
+# stranger's resolve). scripts/prover-box/README.md gives the Groth16 wrap's
+# floor at about 14 GB through the sp1-gnark docker image, a measured peak of
+# about 18 GB, and about 6 to 7 minutes per wrap on 16 CPU cores; the proven
+# host is 16 cores, 30 GB of memory, 150 GB of disk and a 48 GB swap file,
+# without which the wrap was killed for memory. The driver's header puts a
+# local CPU proof at minutes to tens of minutes. A standard runner (4 cores,
+# 16 GB) is below that host: with `prover` = cpu, `runner` names a larger
+# runner the repository has, and the job adds a swap file of `swap_gb`, and
+# fails when the disk has no room for it. With `prover` = network the
+# Succinct Prover Network proves, and NETWORK_PRIVATE_KEY pays for it in
+# PROVE: a spend. Either way the four keys pay gas on the chain the RPC
+# answers for, the buyer pays the seller PAYMENT (the driver's default, in
+# the base units of the token the order is paid in), and every bond is refunded at the
+# resolve. guest-key-preview.yml gives the guest build alone a budget of 150
+# minutes; the job stops at 355, before a hosted job's 360.
+#
+# Inputs and secrets:
+#   - WALKAWAY_RPC_URL: the repository secret holding the RPC URL of the
+#     chain the run is against. The URL carries a provider key, so it is
+#     never an input, and the secret is named, never chosen by an input: a
+#     secret read by a name an input gives can be any secret of the
+#     repository (zizmor's overprovisioned-secrets).
+#   - verifier: the deployed FigaroBatchVerifier; the run refuses unless the
+#     deployment record names it.
+#   - deployment_record: the deployment record to read (deployments/<the RPC's chain
+#     id>.json by default). Its chain's deployments/<chainId>.expected.json
+#     names the token the order is paid in and the wallets the stranger must not be.
+#   - WALKAWAY_BUYER_KEY, WALKAWAY_SELLER_KEY (a member, with a live stake),
+#     WALKAWAY_RELAY_KEY (sends the opening batch), WALKAWAY_STRANGER_KEY:
+#     four funded keys, each its own. NETWORK_PRIVATE_KEY only for
+#     `prover` = network. A missing secret fails the run.
+#
+# Two runs against one verifier would race its state root, so one runs at a
+# time per verifier.
+
+on:
+    workflow_dispatch:
+        inputs:
+            commit:
+                description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
+                required: true
+                type: string
+            verifier:
+                description: "The deployed FigaroBatchVerifier's address; the deployment record must name it"
+                required: true
+                type: string
+            deployment_record:
+                description: "The deployment record to read, a path under deployments/ (empty = deployments/<the RPC's chain id>.json)"
+                required: false
+                type: string
+                default: ""
+            prover:
+                description: "Who proves: cpu (this runner) or network (the Succinct Prover Network, paid by NETWORK_PRIVATE_KEY)"
+                type: choice
+                options:
+                    - cpu
+                    - network
+                default: cpu
+            proof_mode:
+                description: "The on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to"
+                type: choice
+                options:
+                    - groth16
+                    - plonk
+                default: groth16
+            runner:
+                description: "Runner label (a larger runner the repository has, for prover=cpu)"
+                required: false
+                type: string
+                default: ubuntu-24.04
+            swap_gb:
+                description: "Swap file in GB for prover=cpu (the prover box's README gives 48; 0 = none)"
+                required: false
+                type: string
+                default: "48"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: walkaway-${{ inputs.verifier }}
+    cancel-in-progress: false
+
+jobs:
+    preflight:
+        name: Validate inputs
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            sha: ${{ steps.v.outputs.sha }}
+            verifier: ${{ steps.v.outputs.verifier }}
+            record: ${{ steps.v.outputs.record }}
+            runner: ${{ steps.v.outputs.runner }}
+            swap_gb: ${{ steps.v.outputs.swap_gb }}
+        steps:
+            - name: Validate inputs
+              id: v
+              env:
+                  COMMIT: ${{ inputs.commit }}
+                  VERIFIER: ${{ inputs.verifier }}
+                  RECORD: ${{ inputs.deployment_record }}
+                  RUNNER: ${{ inputs.runner }}
+                  SWAP_GB: ${{ inputs.swap_gb }}
+              run: |
+                  set -euo pipefail
+                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+                  [[ "$VERIFIER" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "::error::verifier must be an address"; exit 1; }
+                  [[ -z "$RECORD" || "$RECORD" =~ ^deployments/[A-Za-z0-9._-]+\.json$ ]] || { echo "::error::deployment_record must be a file directly under deployments/, or empty"; exit 1; }
+                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
+                  [[ "$SWAP_GB" =~ ^[0-9]{1,3}$ ]] || { echo "::error::swap_gb must be a whole number"; exit 1; }
+                  {
+                      echo "sha=$COMMIT"
+                      echo "verifier=$VERIFIER"
+                      echo "record=$RECORD"
+                      echo "runner=$RUNNER"
+                      echo "swap_gb=$SWAP_GB"
+                  } >> "$GITHUB_OUTPUT"
+
+    walkaway:
+        name: Open a process, walk away, a stranger resolves it
+        needs: preflight
+        runs-on: ${{ needs.preflight.outputs.runner }}
+        # A hosted job stops at 360 minutes.
+        timeout-minutes: 355
+        env:
+            COMMIT: ${{ needs.preflight.outputs.sha }}
+            VERIFIER: ${{ needs.preflight.outputs.verifier }}
+            RECORD_INPUT: ${{ needs.preflight.outputs.record }}
+            SWAP_GB: ${{ needs.preflight.outputs.swap_gb }}
+            PROVER: ${{ inputs.prover }}
+            PROOF_MODE: ${{ inputs.proof_mode }}
+        steps:
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            # The checkout is the ref the workflow was started from, never a
+            # commit an input names: a job that built an input's commit would
+            # run code no branch of this repository holds. The input states
+            # which commit the result is for, and the job refuses another.
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ env.COMMIT }}
+
+            - name: Every secret the run needs is set
+              env:
+                  RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
+                  BUYER_KEY: ${{ secrets.WALKAWAY_BUYER_KEY }}
+                  SELLER_KEY: ${{ secrets.WALKAWAY_SELLER_KEY }}
+                  RELAY_KEY: ${{ secrets.WALKAWAY_RELAY_KEY }}
+                  STRANGER_KEY: ${{ secrets.WALKAWAY_STRANGER_KEY }}
+                  NETWORK_PRIVATE_KEY: ${{ secrets.NETWORK_PRIVATE_KEY }}
+              run: |
+                  missing=0
+                  for name in RPC_URL BUYER_KEY SELLER_KEY RELAY_KEY STRANGER_KEY; do
+                      [ -n "${!name}" ] || { echo "::error::$name is not set (the secret behind it is empty or absent)"; missing=1; }
+                  done
+                  [ -n "$RPC_URL" ] || echo "::error::RPC_URL is read from the secret WALKAWAY_RPC_URL"
+                  if [ "$PROVER" = "network" ] && [ -z "$NETWORK_PRIVATE_KEY" ]; then
+                      echo "::error::prover=network needs the NETWORK_PRIVATE_KEY secret"; missing=1
+                  fi
+                  exit "$missing"
+
+            # The same reads guest-key-preview.yml makes.
+            - name: Pinned Rust toolchain
+              uses: ./.github/actions/rust-toolchain
+
+            - name: Pinned SP1 release and its toolchain
+              uses: ./.github/actions/sp1
+
+            - name: Install protoc
+              uses: ./.github/actions/protoc
+
+            # cast reads the chain; run-sequencer.sh calls it too.
+            - name: Install Foundry
+              uses: ./.github/actions/foundry
+
+            - name: Setup Node.js
+              uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Read the record and the chain, check every key is its own
+              env:
+                  RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
+                  BUYER_KEY: ${{ secrets.WALKAWAY_BUYER_KEY }}
+                  SELLER_KEY: ${{ secrets.WALKAWAY_SELLER_KEY }}
+                  RELAY_KEY: ${{ secrets.WALKAWAY_RELAY_KEY }}
+                  STRANGER_KEY: ${{ secrets.WALKAWAY_STRANGER_KEY }}
+              run: |
+                  set -euo pipefail
+                  chain=$(cast chain-id --rpc-url "$RPC_URL")
+                  record="${RECORD_INPUT:-deployments/$chain.json}"
+                  [ -f "$record" ] || { echo "::error::no deployment record at $record"; exit 1; }
+                  [ "$(jq -r .chainId "$record")" = "$chain" ] || { echo "::error::$record is chain $(jq -r .chainId "$record"), the RPC answers for $chain"; exit 1; }
+                  named=$(jq -r .batchVerifier "$record")
+                  [ "${named,,}" = "${VERIFIER,,}" ] || { echo "::error::$record names the verifier $named, not $VERIFIER"; exit 1; }
+                  plan="deployments/$chain.expected.json"
+                  [ -f "$plan" ] || { echo "::error::no expectations file at $plan: the token the order is paid in and the wallets the stranger must not be are read there"; exit 1; }
+                  buyer=$(cast wallet address --private-key "$BUYER_KEY")
+                  seller=$(cast wallet address --private-key "$SELLER_KEY")
+                  relay=$(cast wallet address --private-key "$RELAY_KEY")
+                  stranger=$(cast wallet address --private-key "$STRANGER_KEY")
+                  [ "$(printf '%s\n' "$buyer" "$seller" "$relay" "$stranger" | tr A-F a-f | sort -u | wc -l)" = 4 ] \
+                      || { echo "::error::the buyer, the seller, the opening relay and the stranger must be four different keys"; exit 1; }
+                  # The wallets the chain's expectations file names: the
+                  # deployer's, the founder's and the others. Neither the
+                  # stranger nor the opening relay is one of them.
+                  for w in $(jq -r '.wallets[] | strings' "$plan") $(jq -r '.daoTreasury // empty' "$record"); do
+                      for k in "$relay" "$stranger"; do
+                          [ "${w,,}" != "${k,,}" ] || { echo "::error::$k is a wallet $plan names; the walkaway runs from keys of its own"; exit 1; }
+                      done
+                  done
+                  {
+                      echo "RECORD=$GITHUB_WORKSPACE/$record"
+                      echo "CHAIN_ID=$chain"
+                      echo "RELAY_ADDRESS=$relay"
+                      echo "STRANGER_ADDRESS=$stranger"
+                  } >> "$GITHUB_ENV"
+                  echo "chain $chain, record $record, verifier $VERIFIER"
+                  echo "buyer $buyer, seller $seller, opening relay $relay, stranger $stranger"
+
+            # The docker build runs as root and creates what it writes; the
+            # later steps are the runner user's, so the build tree is made
+            # first, by that user (guest-key-preview.yml's step).
+            - name: Make the build tree before docker writes into it
+              run: mkdir -p prover/target/elf-compilation/riscv64im-succinct-zkvm-elf/release
+
+            - name: Build the guest by the box's recipe
+              run: |
+                  set -o pipefail
+                  bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
+
+            # build-sequencer.sh's build line, over the ELF build-guest.sh put
+            # in place.
+            - name: Build the sequencer over the same ELF
+              working-directory: ./prover
+              run: SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+
+            - name: The deployed verifier pins the key built from this commit
+              env:
+                  RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
+              run: |
+                  set -euo pipefail
+                  built=$(prover/target/release/sequencer --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
+                  guest=$(sed -n 's/^SP1_PROGRAM_VKEY=//p' "$RUNNER_TEMP/build-guest.log" | tail -n 1)
+                  pinned=$(cast call "$VERIFIER" 'programVKey()(bytes32)' --rpc-url "$RPC_URL")
+                  recorded=$(jq -r .programVKey "$RECORD")
+                  {
+                      echo "## Walkaway: the program key"
+                      echo ""
+                      echo "| | |"
+                      echo "|---|---|"
+                      echo "| Commit | \`$COMMIT\` |"
+                      echo "| Chain | \`$CHAIN_ID\` |"
+                      echo "| Verifier | \`$VERIFIER\` |"
+                      echo "| Key, figaro-prove-test | \`$guest\` |"
+                      echo "| Key, \`sequencer --vkey\` | \`$built\` |"
+                      echo "| Key, the verifier's programVKey() | \`$pinned\` |"
+                      echo "| Key, the record | \`$recorded\` |"
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  [[ "$built" =~ ^0x[0-9a-f]{64}$ ]] || { echo "::error::no key from sequencer --vkey"; exit 1; }
+                  [ "${built,,}" = "${guest,,}" ] || { echo "::error::the guest build and the sequencer print different keys"; exit 1; }
+                  [ "${built,,}" = "${pinned,,}" ] || { echo "::error::the verifier at $VERIFIER pins $pinned, not $built, the key built from $COMMIT: every proof of this build would be refused"; exit 1; }
+                  [ "${built,,}" = "${recorded,,}" ] || { echo "::error::the record holds $recorded, not $built"; exit 1; }
+
+            # The SDK and the driver's packages, as devnet-e2e-ci.yml installs
+            # them.
+            - name: Build SDK
+              run: npm ci --workspace sdk && npm run build --workspace sdk
+
+            - name: Install frontend dependencies
+              run: cd frontend && npm ci
+
+            # The Groth16 wrap was killed for memory on a 30 GB host until a
+            # 48 GB swap file existed (scripts/prover-box/README.md).
+            - name: Swap file for the CPU prover
+              if: inputs.prover == 'cpu' && needs.preflight.outputs.swap_gb != '0'
+              run: |
+                  set -euo pipefail
+                  dir=/
+                  if [ -d /mnt ] && [ "$(df --output=avail -B1G /mnt | tail -1)" -gt "$(df --output=avail -B1G / | tail -1)" ]; then dir=/mnt; fi
+                  avail=$(df --output=avail -B1G "$dir" | tail -1)
+                  (( avail > SWAP_GB + 10 )) || { echo "::error::$dir has ${avail} GB free, too little for a ${SWAP_GB} GB swap file and the build"; exit 1; }
+                  sudo fallocate -l "${SWAP_GB}G" "$dir/walkaway.swap"
+                  sudo chmod 600 "$dir/walkaway.swap"
+                  sudo mkswap "$dir/walkaway.swap"
+                  sudo swapon "$dir/walkaway.swap"
+                  free -g
+                  nproc
+
+            # The relay that opens the process: the program just built, run by
+            # the box's launcher, which rebuilds its state from the chain at
+            # start. It stands for whichever relay a process was opened
+            # through, and is stopped before the walkaway begins.
+            - name: Start the opening relay
+              env:
+                  RPC_TARGET: ${{ secrets.WALKAWAY_RPC_URL }}
+                  SEQUENCER_PRIVATE_KEY: ${{ secrets.WALKAWAY_RELAY_KEY }}
+                  NETWORK_PRIVATE_KEY: ${{ secrets.NETWORK_PRIVATE_KEY }}
+              run: |
+                  set -euo pipefail
+                  FIGARO_DIR="$GITHUB_WORKSPACE" \
+                  DEPLOYMENT_RECORD="$RECORD" \
+                  STATE_PATH="$RUNNER_TEMP/opening-relay-state.json" \
+                  SEQUENCER_LOG="$RUNNER_TEMP/opening-relay.log" \
+                  SP1_PROVER="$PROVER" \
+                  SP1_PROOF_MODE="$PROOF_MODE" \
+                  READY_WAIT_SECS=1800 \
+                  bash scripts/prover-box/run-sequencer.sh
+
+            - name: Drive the walkaway
+              id: drive
+              env:
+                  RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
+                  BATCH_BUYER_KEY: ${{ secrets.WALKAWAY_BUYER_KEY }}
+                  BATCH_SELLER_KEY: ${{ secrets.WALKAWAY_SELLER_KEY }}
+                  STRANGER_KEY: ${{ secrets.WALKAWAY_STRANGER_KEY }}
+                  NETWORK_PRIVATE_KEY: ${{ secrets.NETWORK_PRIVATE_KEY }}
+              run: |
+                  set -uo pipefail
+                  export WALKAWAY=1
+                  export SEQUENCER_URL=http://127.0.0.1:3001
+                  export DEPLOYMENT_RECORD="$RECORD"
+                  export PROJECT_RELAY_ADDRESS="$RELAY_ADDRESS"
+                  export RELAY_BINARY="$GITHUB_WORKSPACE/prover/target/release/sequencer"
+                  export RECORDS_DIR="$RUNNER_TEMP/batch-records"
+                  # Stops the opening relay, waits for it to exit, deletes its
+                  # state; the driver then refuses to go on while it answers.
+                  export RELAY_STOP_CMD="pkill -x sequencer; for _ in \$(seq 1 30); do pgrep -x sequencer >/dev/null || break; sleep 1; done; ! pgrep -x sequencer >/dev/null && rm -f '$RUNNER_TEMP/opening-relay-state.json'"
+                  export SP1_PROVER="$PROVER"
+                  export SP1_PROOF_MODE="$PROOF_MODE"
+                  cd frontend
+                  npm run batch:drive > "$RUNNER_TEMP/drive.log" 2>&1
+                  code=$?
+                  tail -80 "$RUNNER_TEMP/drive.log"
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  exit 0
+
+            - name: Job summary
+              if: always()
+              env:
+                  CODE: ${{ steps.drive.outputs.code }}
+              run: |
+                  {
+                      echo ""
+                      echo "## Walkaway: the run"
+                      echo ""
+                      echo "- Prover: $PROVER, proof form $PROOF_MODE, $(nproc) cores"
+                      echo "- Opening relay $RELAY_ADDRESS, stranger $STRANGER_ADDRESS"
+                      echo "- Driver exit: ${CODE:-not reached}"
+                      echo ""
+                      echo '```'
+                      grep -E "^(✓|✗)|walkaway|stranger|landed|FAILED|All chain facts|Preflight found|  ✗" "$RUNNER_TEMP/drive.log" 2>/dev/null | tail -40
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Stop any relay left running
+              if: always()
+              run: pkill -x sequencer || true
+
+            - name: Upload the logs and the signed records
+              if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: walkaway-${{ needs.preflight.outputs.sha }}-${{ github.run_id }}
+                  path: |
+                      ${{ runner.temp }}/build-guest.log
+                      ${{ runner.temp }}/opening-relay.log
+                      ${{ runner.temp }}/drive.log
+                      ${{ runner.temp }}/batch-records
+                  retention-days: 90
+                  if-no-files-found: warn
+
+            - name: Fail unless every chain fact held
+              env:
+                  CODE: ${{ steps.drive.outputs.code }}
+              run: |
+                  [ "$CODE" = "0" ] || { echo "::error::the driver exited ${CODE:-without running}"; exit 1; }
