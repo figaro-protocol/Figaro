@@ -1,0 +1,202 @@
+/**
+ * CheckoutView — the funding panel's Authorize button reaches the Permit2
+ * approval.
+ *
+ * The join under test: the real `SwapFundingPanel`'s click → the page's
+ * handler → the real `useSwapFunding` → the real `useTokenApproval` → the
+ * wallet's write. The stand-ins are the wallet (wagmi's read and write
+ * hooks), the coordinator's stated contracts and the margin field's quote.
+ * The amounts that differ on a network differ here: the quoted input (900),
+ * the signed maximum input (909), the allowance already given (100) and the
+ * bond in the process's token are four figures, and Permit2 is not the
+ * coordinator, the router or the Core.
+ */
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ERC20_ABI } from "@/lib/core/contracts";
+import { activeChain } from "@/lib/shared/chains";
+
+const SELLER = "0x00000000000000000000000000000000000000aa";
+const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
+
+const H = vi.hoisted(() => ({
+    /** The funding request each sign of each attempt received. */
+    attempts: [] as unknown[][],
+    /** Each request `quoteBuyerFunding` returned, and how many orders it quoted. */
+    quoted: [] as Array<{ request: Record<string, unknown>; orders: number }>,
+    /** The bonds the funding panel was asked about, per render. */
+    marginAsked: [] as unknown[],
+    /** Whether no push channel is open for the buyer's wallet. */
+    floor: false,
+}));
+
+const W = vi.hoisted(() => ({
+    writeContract: (() => {}) as (args: unknown) => void,
+    /** The allowance the buyer already gave each spender on the funding token. */
+    allowanceFor: ((spender: string) => (spender.toLowerCase() === "0x00000000000000000000000000000000000000a2" ? 100n : 0n)) as (spender: string) => bigint,
+}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({ chain: { id: 31337 }, simulateContract: async () => ({}) }) }, {
+    useReadContract: (config: { args?: readonly string[]; query?: { enabled?: boolean } }) => ({
+        data: config.query?.enabled === false || !config.args ? undefined : W.allowanceFor(config.args[1]),
+        isFetched: config.query?.enabled !== false, isRefetching: false, refetch: () => undefined,
+    }),
+    useWriteContract: () => ({ writeContract: W.writeContract, data: undefined, isPending: false, isError: false }),
+    useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
+}));
+vi.mock("@/lib/composability/useSwapComposition", () => ({
+    useSwapComposition: () => ({
+        status: "present",
+        value: {
+            coordinator: "0x00000000000000000000000000000000000000c0",
+            permit2: "0x00000000000000000000000000000000000000a2",
+            router: "0x00000000000000000000000000000000000000d0",
+        },
+    }),
+}));
+const CATALOG_LIST = vi.hoisted(() => [
+    {
+        address: "0x00000000000000000000000000000000000000aa",
+        name: "Kitchen",
+        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
+        acceptedTokens: [
+            { address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" },
+            { address: "0x00000000000000000000000000000000000000f1", symbol: "FND" },
+        ],
+        items: [],
+    },
+]);
+const CATALOGS = { read: { status: "present", value: CATALOG_LIST } };
+vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
+const BOUND_LIST = vi.hoisted(() => [{
+    slug: "two",
+    name: "Two",
+    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], assemblyClauses: {} } },
+    coSellerBindings: [],
+}]);
+const BOUND = { status: "present", value: BOUND_LIST };
+vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
+    useMemberBoundAssemblies: () => BOUND,
+    withBoundCoSellers: (a: unknown) => a,
+}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
+    readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
+    agreementClauses: () => ({}),
+    processDesignHashOf: () => `0x${"ab".repeat(32)}`,
+    planSubOrderSellers: () => [{ node: { nodeId: "agreement-1", clauses: {} }, seller: undefined, itemId: undefined }],
+}));
+const signRoot = vi.fn(async (_p: unknown, funding: unknown) => { H.attempts[H.attempts.length - 1].push(funding); return {}; });
+// With `H.floor` set, each sub-order's share meets the links-only floor: the
+// flow keeps it for the tab and tells `onNotSent` (`signAndShare`).
+const signAndShare = vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotSent?: (p: unknown) => void }) => {
+    H.attempts[H.attempts.length - 1].push(funding);
+    if (H.floor) opts?.onNotSent?.({});
+    return {};
+});
+vi.mock("@/lib/checkout", () => ({
+    useCommerce: () => ({ address: "0x00000000000000000000000000000000000000b1" }),
+    useCheckout: () => ({
+        decimals: 18, decimalsReady: true, balance: 1n, needsAuthorization: () => false, authorize: vi.fn(),
+        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
+        signRoot, signAndShare,
+        quoteBuyerFunding: async (previews: unknown[], funding: Record<string, unknown>) => {
+            const request = { ...funding, legs: new Map() };
+            H.quoted.push({ request, orders: previews.length });
+            return request;
+        },
+        order: { step: "idle", error: null, payload: null },
+    }),
+}));
+const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
+vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
+    checkoutMeasureRefusals: () => [],
+    // The walk builds three orders, prepares their signatures, signs two
+    // sub-orders, then the root, and the attempt fails so the buyer can
+    // place again.
+    executeAssemblyCheckout: async (_params: unknown, deps: {
+        prepareSignatures?: (previews: unknown[]) => Promise<void>;
+        signRoot: (p: unknown) => Promise<unknown>;
+        signAndShare: (p: unknown) => Promise<unknown>;
+    }) => {
+        H.attempts.push([]);
+        await deps.prepareSignatures?.([{}, {}, {}]);
+        await deps.signAndShare({});
+        await deps.signAndShare({});
+        await deps.signRoot({});
+        throw new Error("the relay refused");
+    },
+}));
+vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
+vi.mock("@/lib/checkout/dispatchRace", () => ({
+    useDispatchRace: () => ({
+        result: {
+            nodeId: "agreement-1",
+            blinding: {},
+            selection: { seller: "0x00000000000000000000000000000000000000cc", price: "2", item: { id: "ride", name: "Ride" } },
+            salt: () => 1n,
+            deadline: 9_999_999_999n,
+            race: {},
+        },
+        start: async () => undefined,
+        reset: () => undefined,
+    }),
+    postToAgentEndpoint: vi.fn(),
+}));
+vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/composability/useFundingMargin")>()),
+    useFundingMargin: () => ({
+        marginFor: (bonds: unknown) => {
+            H.marginAsked.push(bonds);
+            return { text: "1", bps: 100, quotedInput: 900n, maxInput: 909n, refusal: null, venue: "uniswap-v3", decimals: 18, symbol: "FND", onChange: () => undefined };
+        },
+    }),
+}));
+vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: (_amount: unknown, act: () => void) => act() }) }));
+vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
+vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
+vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
+vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
+vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
+vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
+vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
+
+import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+
+const PERMIT2 = "0x00000000000000000000000000000000000000a2";
+
+describe("CheckoutView — authorizing the funding token", () => {
+    beforeEach(() => {
+        W.writeContract = vi.fn();
+    });
+
+    it("the Authorize click sends approve(Permit2, the signed maximum input) on the chosen token", async () => {
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        fireEvent.click(await screen.findByTestId(`funding-token-option-${FUNDING_TOKEN}`));
+        const authorize = await screen.findByTestId("funding-authorize");
+        expect(authorize.textContent).toMatch(/^Authorize /);
+        fireEvent.click(authorize);
+        await waitFor(() => expect(W.writeContract).toHaveBeenCalledTimes(1));
+        expect(W.writeContract).toHaveBeenCalledWith({
+            address: FUNDING_TOKEN, abi: ERC20_ABI, functionName: "approve", args: [PERMIT2, 909n], chainId: activeChain.id,
+        });
+        view.unmount();
+    });
+
+    it("no approval leaves before the click, and none once the allowance covers the maximum input", async () => {
+        const before = W.allowanceFor;
+        W.allowanceFor = (spender) => (spender.toLowerCase() === PERMIT2 ? 909n : 0n);
+        try {
+            const view = render(<CheckoutView sellerAddress={SELLER} />);
+            fireEvent.click(await screen.findByTestId(`funding-token-option-${FUNDING_TOKEN}`));
+            expect((await screen.findByTestId("funding-authorization-status")).textContent).toBe("This token is authorized.");
+            expect(screen.queryByTestId("funding-authorize")).toBeNull();
+            expect(W.writeContract).not.toHaveBeenCalled();
+            view.unmount();
+        } finally {
+            W.allowanceFor = before;
+        }
+    });
+});
