@@ -10,7 +10,10 @@ import {
     setClauseSpecFetcher,
     clauseIsProcessLog,
     clauseCatalogFills,
+    clauseDesignFills,
+    clauseProfileFills,
     listCatalogSourcedClauses,
+    listProfileSourcedClauses,
     clauseLadderField,
     labelEnumValue,
     specSource,
@@ -19,6 +22,7 @@ import {
     groupClausesByArticle,
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
+import { catalogFieldsOfClause } from "@/lib/registries/catalogClauseValues";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 
 /** Serve `document`'s canonical bytes from every URI and return its key —
@@ -78,6 +82,53 @@ describe("clauseSpecSource — catalog-authored fills (derive, not hardcode)", (
     it("an unloaded clause has no catalog fills; the empty cache derives an empty set", () => {
         expect(clauseCatalogFills(UNKNOWN_KEY)).toEqual([]);
         expect(listCatalogSourcedClauses()).toEqual([]);
+    });
+});
+
+describe("clauseSpecSource — a private field is never offered to a fill list", () => {
+    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+
+    it("drops a private field a stranger's spec names in design.fills, catalogueFills or profileFills: those values are pinned in plain text", async () => {
+        const key = serve({
+            clauseId: "test-private-filled",
+            version: 1,
+            title: "Private filled",
+            description: "A private set whose block names its fields in every fill list.",
+            fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }, BLINDING],
+            block: {
+                design: { article: "terms", nestsUnder: null, fills: ["grade", "blinding"], composes: null },
+                checkout: { catalogueFills: ["grade"], profileFills: ["grade", "blinding"] },
+                runtime: { interaction: null },
+            },
+        });
+        await loadClauseSpec(key, "ipfs://fake-private-fills");
+        expect(getClauseSpec(key)?.block?.checkout.catalogueFills).toEqual(["grade"]);
+        expect(clauseDesignFills(key)).toEqual([]);
+        expect(clauseCatalogFills(key)).toEqual([]);
+        expect(clauseProfileFills(key)).toEqual([]);
+        expect(catalogFieldsOfClause(key)).toEqual([]);
+        expect(listCatalogSourcedClauses()).toEqual([]);
+        expect(listProfileSourcedClauses()).toEqual([]);
+    });
+
+    it("keeps a public field the same lists name", async () => {
+        const key = serve({
+            clauseId: "test-public-filled",
+            version: 1,
+            title: "Public filled",
+            description: "A public set whose block names its field in every fill list.",
+            fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true }],
+            block: {
+                design: { article: "terms", nestsUnder: null, fills: ["grade"], composes: null },
+                checkout: { catalogueFills: ["grade"], profileFills: ["grade"] },
+                runtime: { interaction: null },
+            },
+        });
+        await loadClauseSpec(key, "ipfs://fake-public-fills");
+        expect(clauseDesignFills(key)).toEqual(["grade"]);
+        expect(clauseCatalogFills(key)).toEqual(["grade"]);
+        expect(clauseProfileFills(key)).toEqual(["grade"]);
+        expect(catalogFieldsOfClause(key).map((f) => f.name)).toEqual(["grade"]);
     });
 });
 
