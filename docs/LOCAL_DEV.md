@@ -232,12 +232,23 @@ NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 # export targets Anvil. The NEXT_PUBLIC_* addresses beside it are the build's
 # own deployment record; a public build also lists every record under
 # deployments/ (docs/FRONTEND.md § "One site, several deployments").
-# NEXT_PUBLIC_RPC_URL is the DEFAULT read
-# endpoint (a connected wallet's provider takes over); NEXT_PUBLIC_DEPLOYMENT_BLOCK
+# NEXT_PUBLIC_RPC_URL_BY_CHAIN is the site's own read endpoint for each chain
+# the build serves: a JSON object from the chain's number to a free public
+# endpoint, '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'. A
+# visitor's own endpoint for the chain wins (/endpoints), and a connected
+# wallet's provider serves first on the pages that load one.
+# No deployment record names it. A chain the map leaves out has no site endpoint: its reads
+# are refused, never sent to a library's default, and the banner on the pages
+# that load a wallet says so. The build refuses a malformed map, an entry
+# equal to RPC_URL, SEPOLIA_RPC_URL, MAINNET_RPC_URL or one of
+# FIGARO_ANALYST_CROSSCHECK_RPC_URLS (keyed endpoints), and a single
+# endpoint under this setting's name without its _BY_CHAIN ending
+# (next.config.mjs). NEXT_PUBLIC_DEPLOYMENT_BLOCK
 # is where every event scan starts (the deployment record's `deploymentBlock`) —
 # public gateways cap eth_getLogs ranges, so the event cache scans from here in
-# adaptive chunks. Devnet leaves both unset (Anvil, block 0).
-NEXT_PUBLIC_RPC_URL=
+# adaptive chunks. Devnet leaves both unset: the local chain's endpoint is the
+# project's own definition of it (lib/shared/chains.ts), and it scans from block 0.
+NEXT_PUBLIC_RPC_URL_BY_CHAIN=
 NEXT_PUBLIC_DEPLOYMENT_BLOCK=
 
 # IPFS — used by ipfsService.ts + memberBranding.ts. NEXT_PUBLIC_IPFS_API_URL is the

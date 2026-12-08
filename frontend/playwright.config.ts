@@ -27,9 +27,10 @@ if (E2E_CHAIN === 'sepolia') {
         NEXT_PUBLIC_RPGF_MINTER: String(record.rpgfMinter),
         NEXT_PUBLIC_BATCH_VERIFIER: String(record.batchVerifier),
         NEXT_PUBLIC_DEPLOYMENT_BLOCK: String(record.deploymentBlock ?? ''),
-        // The PUBLIC, keyless read endpoint — never SEPOLIA_RPC_URL (the deploy
-        // key's Infura endpoint: keyed, and rate-limited under a long run).
-        NEXT_PUBLIC_RPC_URL: process.env.E2E_SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com',
+        // The site's endpoint for each chain: the PUBLIC, keyless read endpoint
+        // for Sepolia — never SEPOLIA_RPC_URL (the deploy key's endpoint: keyed,
+        // and rate-limited under a long run; the build refuses it).
+        NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ 11155111: process.env.E2E_SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com' }),
         NEXT_PUBLIC_PERMIT2: String(record.permit2 ?? '0x000000000022D473030F116dDEE9F6B43aC78BA3'),
         // The swap-funded on-ramp (deployed alone onto the live stack): the
         // coordinator, Uniswap SwapRouter02, and QuoterV2 — read from the record; absent

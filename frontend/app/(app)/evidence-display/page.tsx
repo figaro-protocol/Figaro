@@ -34,7 +34,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
-import { siteRpcUrl } from "@/lib/shared/publicClient";
+import { pageRpcUrl } from "@/lib/shared/publicClient";
 import { hexEqual } from "@/lib/shared/evm";
 
 // ---------------------------------------------------------------------------
@@ -327,7 +327,7 @@ function EvidenceDisplayContent() {
                     </div>
                     {(timeline.chainId !== activeChain.id ||
                         !hexEqual(timeline.coreAddress, CONTRACTS.core) ||
-                        rpcOrigin(rpcUrl) !== rpcOrigin(siteRpcUrl)) && (
+                        rpcOrigin(rpcUrl) !== rpcOrigin(pageRpcUrl ?? null)) && (
                         <p
                             className="mt-3 text-xs text-warning-fg bg-warning/10 border border-warning/30 rounded px-3 py-2"
                             data-testid="evidence-outside-deployment"

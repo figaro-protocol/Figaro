@@ -130,7 +130,7 @@ describe("the deployments a build lists", () => {
     it("leave out a build with no Core, and name a deployment once", () => {
         const unconfigured: DeploymentRecord = { chainId: 31337, figaroCore: "" as `0x${string}` };
         expect(listedDeployments(unconfigured, published)).toEqual(published);
-        const same: DeploymentRecord = { chainId: 11155111, figaroCore: CORE_B.toLowerCase() as `0x${string}`, rpcUrl: "https://own.example.com" };
+        const same: DeploymentRecord = { chainId: 11155111, figaroCore: CORE_B.toLowerCase() as `0x${string}` };
         expect(listedDeployments(same, published)).toEqual([same]);
     });
 

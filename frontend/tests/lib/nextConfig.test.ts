@@ -10,6 +10,9 @@ function deployEnv(extra: Record<string, string>) {
     vi.stubEnv("NEXT_PUBLIC_XMTP_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_CHAIN", "");
     vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
+    for (const name of ["NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_RPC_URL_BY_CHAIN", "RPC_URL", "SEPOLIA_RPC_URL", "MAINNET_RPC_URL", "FIGARO_ANALYST_CROSSCHECK_RPC_URLS"]) {
+        vi.stubEnv(name, "");
+    }
     for (const [k, v] of Object.entries(extra)) vi.stubEnv(k, v);
 }
 
@@ -70,5 +73,59 @@ describe("next.config: a build for a public chain names no IPFS node", () => {
     it("checks nothing outside the production-build phase", () => {
         deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_IPFS_API_URL: "http://127.0.0.1:5001" });
         expect(() => config("phase-production-server")).not.toThrow();
+    });
+});
+
+describe("next.config: the site's endpoint for each chain names no private endpoint", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    const KEYED = "https://sepolia.provider.example/v3/0123456789abcdef";
+    const PUBLIC = "https://public-rpc.example";
+    const map = (entries: Record<string, string>) => JSON.stringify(entries);
+
+    it("passes a map of free public endpoints, one for each chain", () => {
+        deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", SEPOLIA_RPC_URL: KEYED, NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ "11155111": PUBLIC, "1": "https://mainnet-public.example" }) });
+        expect(() => config(BUILD)).not.toThrow();
+    });
+
+    it("passes a build that names no endpoint for any chain", () => {
+        deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia" });
+        expect(() => config(BUILD)).not.toThrow();
+    });
+
+    for (const variable of ["RPC_URL", "SEPOLIA_RPC_URL", "MAINNET_RPC_URL"]) {
+        it(`refuses an entry equal to ${variable}, and never prints the endpoint`, () => {
+            deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", [variable]: KEYED, NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ "11155111": `${KEYED}/` }) });
+            expect(() => config(BUILD)).toThrow(new RegExp(`for chain 11155111, the endpoint ${variable} holds`));
+            expect(() => config(BUILD)).not.toThrow(/0123456789abcdef/);
+        });
+    }
+
+    it("refuses an entry equal to any one of the analyst's cross-check endpoints", () => {
+        deployEnv({
+            NEXT_PUBLIC_CHAIN: "sepolia",
+            FIGARO_ANALYST_CROSSCHECK_RPC_URLS: `https://other.example, ${KEYED}`,
+            NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ "11155111": KEYED }),
+        });
+        expect(() => config(BUILD)).toThrow(/FIGARO_ANALYST_CROSSCHECK_RPC_URLS/);
+    });
+
+    it("refuses the e2e harness's build too: a key compiled in is published wherever the export goes", () => {
+        deployEnv({ FIGARO_ALLOW_TEST_HELPERS: "1", NEXT_PUBLIC_CHAIN: "sepolia", SEPOLIA_RPC_URL: KEYED, NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ "11155111": KEYED }) });
+        expect(() => config(BUILD)).toThrow(/SEPOLIA_RPC_URL/);
+    });
+
+    it("refuses a map it cannot read", () => {
+        deployEnv({ NEXT_PUBLIC_RPC_URL_BY_CHAIN: PUBLIC });
+        expect(() => config(BUILD)).toThrow(/is not a JSON object/);
+        deployEnv({ NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ sepolia: PUBLIC }) });
+        expect(() => config(BUILD)).toThrow(/the entry "sepolia"/);
+        deployEnv({ NEXT_PUBLIC_RPC_URL_BY_CHAIN: map({ "11155111": "ws://public-rpc.example" }) });
+        expect(() => config(BUILD)).toThrow(/the entry "11155111"/);
+    });
+
+    it("refuses the single-chain setting it replaced, which no page reads", () => {
+        deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL: PUBLIC });
+        expect(() => config(BUILD)).toThrow(/NEXT_PUBLIC_RPC_URL is set, and no page reads it/);
     });
 });

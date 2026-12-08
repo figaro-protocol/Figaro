@@ -45,7 +45,7 @@ describe("/endpoints — the visitor's own endpoints, outside the member pages",
         vi.resetModules();
         const reloaded = await import("@/lib/shared/publicClient");
         expect(reloaded.userRpcOverride).toBe(OWN_RPC);
-        expect(reloaded.siteRpcUrl).toBe(OWN_RPC);
+        expect(reloaded.pageRpcUrl).toBe(OWN_RPC);
     });
 
     it("a footer without the flag, a marketing page's, carries no link to the route", () => {

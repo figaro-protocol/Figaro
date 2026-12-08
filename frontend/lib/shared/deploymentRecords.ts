@@ -52,7 +52,6 @@ export function buildRecord(chainId: number): DeploymentRecord {
         permit2: address(process.env.NEXT_PUBLIC_PERMIT2),
         multisender: address(process.env.NEXT_PUBLIC_MULTISENDER),
         deploymentBlock: block ? Number(block) : undefined,
-        rpcUrl: process.env.NEXT_PUBLIC_RPC_URL || undefined,
     };
 }
 

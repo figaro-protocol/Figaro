@@ -48,12 +48,12 @@ written before the wrappers stored it has none. `scripts/check-deployment.mjs`
 prints it, and fails when its own checkout differs from it in the code, the
 guest, the proofs or the build.
 
-`rpcUrl` is a keyless public JSON-RPC endpoint for the chain: what a reader
-with no provider of its own reads through. The site reads a page of this
-deployment through it unless the visitor has set an endpoint of their own for
-the chain. It never carries a provider key: the record is public. The deploy
-scripts write it from `PUBLIC_RPC_URL`, keep the one the record already
-carried when that is unset, and refuse the deploy's own endpoint.
+`rpcUrl` is a keyless public JSON-RPC endpoint for the chain. The site does not
+read it: the site's endpoint for each chain is named by its build
+(`NEXT_PUBLIC_RPC_URL_BY_CHAIN`, `docs/LOCAL_DEV.md`), and a visitor may set its
+own. It never carries a provider key: the deployment record is public. The deploy scripts write it from `PUBLIC_RPC_URL`,
+keep the one the record already carried when that is unset, and refuse the
+deploy's own endpoint.
 
 ## Who reads the records
 

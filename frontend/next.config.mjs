@@ -103,6 +103,66 @@ function assertNoIpfsNodeInPublicChainBuild() {
     }
 }
 
+// The site's own chain endpoints are compiled in: `NEXT_PUBLIC_RPC_URL_BY_CHAIN`
+// is a JSON object from a chain's number to the free public endpoint every
+// visitor of that chain reads through unless it entered its own
+// (`lib/shared/publicClient.ts` `siteRpcUrlFor`). A chain the map leaves out
+// has no site endpoint, and its reads are refused. So a build refuses a map
+// it cannot read, and an entry equal to a private endpoint of its
+// environment: the endpoints that serve the deploys and the scripts carry a
+// provider's key, and a compiled-in key is published to every visitor. It
+// sees only what its shell exported and what the frontend's settings files
+// hold. The single-chain `NEXT_PUBLIC_RPC_URL` it replaced is refused, so a
+// build that still names it does not ship with no endpoint unnoticed.
+const PRIVATE_RPC_VARIABLES = ['RPC_URL', 'SEPOLIA_RPC_URL', 'MAINNET_RPC_URL'];
+const PRIVATE_RPC_LIST_VARIABLE = 'FIGARO_ANALYST_CROSSCHECK_RPC_URLS';
+
+const sameEndpoint = (a, b) => a.trim().replace(/\/+$/, '') === b.trim().replace(/\/+$/, '');
+
+function assertSiteRpcMapInProductionBuild() {
+    if ((process.env.NEXT_PUBLIC_RPC_URL ?? '').trim()) {
+        throw new Error(
+            'Refusing to build: NEXT_PUBLIC_RPC_URL is set, and no page reads it. Name the site\'s endpoint for each ' +
+            'chain in NEXT_PUBLIC_RPC_URL_BY_CHAIN, a JSON object from the chain\'s number to the address ' +
+            '(\'{"11155111":"https://…"}\').',
+        );
+    }
+    const raw = (process.env.NEXT_PUBLIC_RPC_URL_BY_CHAIN ?? '').trim();
+    if (!raw) return;
+    let map;
+    try {
+        map = JSON.parse(raw);
+    } catch {
+        map = undefined;
+    }
+    if (typeof map !== 'object' || map === null || Array.isArray(map)) {
+        throw new Error(
+            'Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN is not a JSON object from a chain\'s number to an ' +
+            'address (\'{"11155111":"https://…"}\').',
+        );
+    }
+    const privates = [
+        ...PRIVATE_RPC_VARIABLES.map((name) => [name, process.env[name] ?? '']),
+        ...(process.env[PRIVATE_RPC_LIST_VARIABLE] ?? '').split(',').map((url) => [PRIVATE_RPC_LIST_VARIABLE, url]),
+    ].filter(([, url]) => url.trim() !== '');
+    for (const [chainId, url] of Object.entries(map)) {
+        if (!/^[1-9]\d*$/.test(chainId) || typeof url !== 'string' || !/^https?:\/\//.test(url.trim())) {
+            throw new Error(
+                `Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN has the entry "${chainId}", which is not a chain's ` +
+                'number naming an http(s) address.',
+            );
+        }
+        // The private endpoint is never printed: it carries a key.
+        const match = privates.find(([, priv]) => sameEndpoint(priv, url));
+        if (match) {
+            throw new Error(
+                `Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN names, for chain ${chainId}, the endpoint ${match[0]} ` +
+                'holds. That endpoint is private and would be published to every visitor; name a free public one.',
+            );
+        }
+    }
+}
+
 // STATIC EXPORT.The frontend is a protocol surface with ZERO server routes —
 // every page reads chain + IPFS client-side (reads-at-edge). `output: 'export'`
 // prerenders each route to static HTML at build time (real content for
@@ -195,6 +255,7 @@ export default function config(phase) {
         assertNoTestFlagsInProductionBuild();
         assertXmtpNetworkNamedInProductionBuild();
         assertNoIpfsNodeInPublicChainBuild();
+        assertSiteRpcMapInProductionBuild();
     }
     return nextConfig;
 }

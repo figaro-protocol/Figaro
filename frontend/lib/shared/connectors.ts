@@ -68,11 +68,14 @@ export function findInjectedConnector(
  * RainbowKit/WalletConnect); any other connector type would simply fall
  * through to http.
  *
+ * With no `url` the http leg refuses every request (`mockAwareHttp`): a
+ * connected wallet still serves what goes through it, and nothing else is read.
+ *
  * `walletTransport` is injectable for tests only — the default is the real
  * wagmi connector transport.
  */
 export function connectorFirstTransport(
-    url: string,
+    url: string | undefined,
     config?: HttpTransportConfig,
     walletTransport: Transport = unstable_connector(injected, { retryCount: 0 }),
 ): Transport {

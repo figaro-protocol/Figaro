@@ -47,13 +47,16 @@ function rpcMethodsOf(body: unknown): string[] {
     }
 }
 
-export function attachDebugClient(rpcUrl: string): void {
+export function attachDebugClient(rpcUrl: string | undefined): void {
     if (typeof window === "undefined") return;
     // Parity with attachDevProvider / attachTestSigner: never ship the debug
     // global + the global fetch monkey-patch to a production build
     // (read-only, so not a theft risk, but it's overhead + a debug
     // surface prod has no reason to carry).
     if (process.env.NODE_ENV === "production") return;
+    // A page whose chain has no endpoint named reads nothing, and its debug
+    // client would read nothing either.
+    if (!rpcUrl) return;
     try {
         const client = createPublicClient({
             chain: localAnvil,

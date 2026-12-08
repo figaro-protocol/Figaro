@@ -186,9 +186,11 @@ default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL" ""
 default_env "$CORE_ENV" "NEXT_PUBLIC_XMTP_ENV" ""
 # The devnet swap venue quotes from its own rate — no quoter (public networks set QuoterV2).
 default_env "$CORE_ENV" "NEXT_PUBLIC_SWAP_QUOTER" ""
-# Chain-read defaults — devnet reads Anvil from block 0, so both stay empty;
-# public builds set them from the deployment record (LOCAL_DEV.md).
-default_env "$CORE_ENV" "NEXT_PUBLIC_RPC_URL"          ""
+# Chain-read defaults — devnet reads Anvil from block 0, so both stay empty:
+# the local chain's endpoint is the project's own definition of it
+# (lib/shared/chains.ts). A public build names its endpoint for each chain in
+# the map and its first block from the deployment record (LOCAL_DEV.md).
+default_env "$CORE_ENV" "NEXT_PUBLIC_RPC_URL_BY_CHAIN" ""
 default_env "$CORE_ENV" "NEXT_PUBLIC_DEPLOYMENT_BLOCK" ""
 
 # ── Write deployment record ─────────────────────────────────────────────────
