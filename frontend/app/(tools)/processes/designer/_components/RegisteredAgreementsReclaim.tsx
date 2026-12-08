@@ -22,7 +22,7 @@
 import { useEffect } from "react";
 import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
 import {
-    fetchRegisteredAgreement,
+    warmRegisteredAgreement,
     getRegisteredAgreement,
     usePublishedAgreements,
     useRegisteredAgreementsVersion,
@@ -49,7 +49,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
     useRegisteredAgreementsVersion();
     const own = data?.filter((row) => hexEqual(row.registeredBy, subject));
     useEffect(() => {
-        for (const row of data ?? []) void fetchRegisteredAgreement(row.agreementHash, row.contentURI);
+        for (const row of data ?? []) warmRegisteredAgreement(row.agreementHash, row.contentURI);
     }, [data]);
 
     return (
@@ -57,6 +57,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
             read={read}
             rows={own}
             testId="agreements-reclaim"
+            what="the registered agreements"
             loading="Loading the registered agreements…"
             empty={signer
                 ? "You haven't registered any agreements yet. Register one from an order's drawer on the composition canvas, or publish a process design, which registers each of its agreements first."

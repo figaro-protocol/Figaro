@@ -39,7 +39,8 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { batchShared, offeredPaths } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
-import { ABSENT, PENDING, mapRead, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, mapRead, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import {
     deriveAgreementGroups,
@@ -194,7 +195,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         if (!pickedAssembly) return [];
         const lead = present<ResolutionUniverse[]>(pickedAssembly.paths ?? ["direct"]);
         if (namedCoSellers.length === 0) return [lead];
-        if (catalogsRead.status !== "present") return [lead, catalogsRead.status === "absent" ? ABSENT : PENDING];
+        if (catalogsRead.status !== "present") return [lead, catalogsRead];
         const processDesignHash = processDesignHashOf(pickedAssembly.hydratedAssembly.assembly);
         return [
             lead,
@@ -575,8 +576,16 @@ export function CheckoutView({ sellerAddress }: Props) {
     // then stays on the share panel; each order commits when its seller
     // counter-signs in their /orders list. The buyer is never the broadcaster here.
 
-    // A failed read of the catalogs or of the seller's bound assemblies
-    // renders nothing: never "Member not found", never an empty choice set.
+    // A failed read of the catalogs or of the seller's bound process designs
+    // says that the network could not be read; one that answered with nothing
+    // to read renders nothing. Neither shows "Member not found" or an empty choice set.
+    if (catalogsRead.status === "failed" || boundRead.status === "failed") {
+        return (
+            <div className="container mx-auto px-6 py-16 max-w-3xl">
+                <NetworkReadFailedNotice what="the seller and its process designs" testId="checkout-read-failed" />
+            </div>
+        );
+    }
     if (catalogsRead.status === "absent" || boundRead.status === "absent") return null;
     if (catalogsRead.status === "pending") {
         return (
@@ -1487,7 +1496,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             the batch path only with a relay in use. A read in
                             flight is a loading line; a failed read leaves the
                             place empty; present and empty is the refusal. */}
-                        {pickedAssembly && pathsOffered.status !== "absent" && (
+                        {pickedAssembly && pathsOffered.status !== "absent" && pathsOffered.status !== "failed" && (
                             <div className="space-y-1 text-xs text-ink-body" data-testid="checkout-path-choice">
                                 {pathsOffered.status === "pending" && (
                                     <p className="text-ink-muted" data-testid="checkout-path-reading">Reading the paths the sellers accept…</p>

@@ -71,6 +71,7 @@ vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.a
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: reads.agreements,
     fetchRegisteredAgreement: async () => null,
+    warmRegisteredAgreement: () => undefined,
     getRegisteredAgreement: () => ({ name: "Courier leg", clauses: {} }),
     useRegisteredAgreementsVersion: () => 0,
 }));

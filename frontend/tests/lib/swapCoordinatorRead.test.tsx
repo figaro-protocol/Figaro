@@ -134,7 +134,7 @@ describe("while the coordinator's read is in flight or failed, no swap is offere
         // In flight: nothing offered yet.
         expect(result.current.contracts).toBeNull();
         expect(result.current.candidates).toEqual([]);
-        await waitFor(() => expect(result.current.contractsRead.status).toBe("absent"));
+        await waitFor(() => expect(result.current.contractsRead.status).toBe("failed"));
         expect(result.current.contracts).toBeNull();
         expect(result.current.candidates).toEqual([]);
         // No approval is read against any stored address.

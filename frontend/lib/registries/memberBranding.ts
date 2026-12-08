@@ -65,7 +65,7 @@ function resolveMemberBrandingDocument(input: {
  * Fetch member metadata from a content URI and extract branding fields.
  * Results are cached in-memory by URI.
  *
- * @returns Resolved branding, or null if the URI is empty or fetch fails.
+ * @returns Resolved branding, or null when there is no document to read; rejects when no gateway answered with it.
  */
 const brandingFetcher = createUriFetcher<ResolvedMemberBranding>({
     parse: (doc) => {

@@ -6,11 +6,11 @@
  * is the authority; a member's profile only claims its bindings).
  *
  * The read is `absent` with no client or no configured registry. While the
- * the list of keys (process design kind) read is pending or absent, so is this one: the unchecked
+ * the list of keys (process design kind) read is pending, absent or failed, so is this one: the unchecked
  * list is never rendered, and a failed the list of keys (process design kind) read never rejects
  * every member. Once the published hashes are present, `load` runs with them
  * (lowercased) and its answer lands unless the inputs changed first; a throw
- * is `absent`.
+ * is `failed`.
  *
  * `deps` are the caller's own inputs to `load`; a change re-reads.
  */

@@ -2,7 +2,8 @@
  * @figaro-protocol/sdk/handoff — the handoff coordination wire protocol.
  *
  * The message shapes and channel interface two wallets speak when a pending
- * commitment (or a sealed handoff key) travels between them at runtime:
+ * commitment, or content sealed for one counterparty, travels between them
+ * at runtime:
  *
  *   1. The key-receiving party generates a per-order ephemeral keypair and
  *      sends its public key (`ECDH_PUBKEY`).
@@ -19,9 +20,9 @@
  * leak this channel exists to close (audit F Arm 2 replaced the earlier
  * CID-pointer model).
  *
- * The three key shapes are safe to expose on a public transport: keys travel
- * either as ephemeral public keys or wrapped under the ECDH secret (a bare
- * `HANDOFF_KEY` only over a confidential transport). `COMMITMENT_PAYLOAD` is
+ * The two ECDH shapes are safe to expose on a public transport: keys travel
+ * either as ephemeral public keys or wrapped under the ECDH secret, and each
+ * carries its sender's EIP-712 signature (`./auth.js`). `COMMITMENT_PAYLOAD` is
  * not: the SDK sends its payload as plaintext inside the message, so its
  * confidentiality is the transport's — an end-to-end encrypted one such as
  * an XMTP DM, never a public one.
@@ -33,32 +34,24 @@
  * OFFER exchange between agents — different exchange, different vocabulary.
  */
 
-/** Direct AES handoff-key transport (used when the transport itself is
- *  confidential). */
-export interface HandoffKeyMessage {
-    type: "HANDOFF_KEY";
-    /** On-chain order ID. */
-    orderId: string;
-    /** Base64url-encoded AES-256-GCM key that decrypts the payload. */
-    keyB64: string;
-    /** Unix-ms timestamp. */
-    ts: number;
-}
-
 /** ECDH public key offer: the key-receiving party sends its per-order
  *  ephemeral public key. Wallet-authenticated (`./auth.js`): the transport
- *  proves nothing, so the sender's wallet signs (type ‖ orderId ‖ pubKeyHex)
- *  and receivers verify + match `senderAddress` against the order's
- *  counterparty before trusting the key. */
+ *  proves nothing, so the sender's wallet signs a `HandoffMessage` naming
+ *  this ceremony, both wallets, `ts` and the key's hash under the order's
+ *  domain, and the receiver checks it with `verifyHandoffMessage` before
+ *  trusting the key. */
 export interface EcdhPubkeyMessage {
     type: "ECDH_PUBKEY";
+    /** The ceremony's correlation id (signed as `ceremony`). */
     orderId: string;
     /** Compressed secp256k1 public key hex (66 chars, unprefixed). */
     pubKeyHex: string;
     /** Sender's wallet address — the identity the signature proves. */
     senderAddress: string;
-    /** EIP-191 wallet signature over `ecdhAuthText(type, orderId, pubKeyHex)`. */
+    /** EIP-712 signature over `handoffMessageTypedData` (`./auth.js`). */
     sig: string;
+    /** The sender's time in Unix milliseconds, signed: a receiver accepts
+     *  only a message later than the last it accepted of this kind. */
     ts: number;
 }
 
@@ -72,8 +65,9 @@ export interface EcdhWrappedKeyMessage {
     wrappedKeyB64: string;
     /** Sender's wallet address — the identity the signature proves. */
     senderAddress: string;
-    /** EIP-191 wallet signature over `ecdhAuthText(type, orderId, wrappedKeyB64)`. */
+    /** EIP-712 signature over `handoffMessageTypedData` (`./auth.js`). */
     sig: string;
+    /** The sender's time in Unix milliseconds, signed. */
     ts: number;
 }
 
@@ -96,7 +90,6 @@ export interface CommitmentSignatureMessage {
 }
 
 export type ChannelMessage =
-    | HandoffKeyMessage
     | EcdhPubkeyMessage
     | EcdhWrappedKeyMessage
     | CommitmentSignatureMessage;
@@ -107,20 +100,6 @@ export type ChannelMessage =
  *  each `ChannelMessage` shape between two wallet addresses; sender identity
  *  metadata is transport-specific (an XMTP inbox id, a wallet address, …). */
 export interface HandoffChannel {
-    /** Send a handoff key to the counterparty for `orderId`. */
-    sendHandoffKey(params: {
-        recipientAddress: string;
-        orderId: string;
-        keyB64: string;
-    }): Promise<void>;
-
-    /** Subscribe to incoming handoff keys for `orderId`; returns an
-     *  unsubscribe function. */
-    onHandoffKey(
-        orderId: string,
-        callback: (keyB64: string, senderIdentity: string) => void,
-    ): () => void;
-
     /** Send a per-order ephemeral ECDH public key (safe to expose; the
      *  sender pre-signs — see `./auth.js`). */
     sendEcdhPubkey(params: {
@@ -129,11 +108,13 @@ export interface HandoffChannel {
         pubKeyHex: string;
         senderAddress: string;
         sig: string;
+        /** The time the sender signed; the channel sends it unchanged. */
+        ts: number;
     }): Promise<void>;
 
     /** Subscribe to incoming ECDH public keys for `orderId`. Delivers the
      *  FULL message and keeps listening — the receiver verifies each one
-     *  (`verifyEcdhMessageAuth` + counterparty match) and skips failures;
+     *  (`verifyHandoffMessage`) and skips failures;
      *  a forged message must never end the subscription. `senderIdentity`
      *  is transport metadata only — NEVER identity. */
     onEcdhPubkey(
@@ -148,6 +129,8 @@ export interface HandoffChannel {
         wrappedKeyB64: string;
         senderAddress: string;
         sig: string;
+        /** The time the sender signed; the channel sends it unchanged. */
+        ts: number;
     }): Promise<void>;
 
     /** Subscribe to incoming ECDH-wrapped keys for `orderId` — same

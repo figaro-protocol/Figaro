@@ -52,6 +52,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", () => ({
         return mocks.scan;
     },
     fetchRegisteredAgreement: async () => null,
+    warmRegisteredAgreement: () => undefined,
     getRegisteredAgreement: (key: string) => mocks.docs.get(key.toLowerCase()),
     useRegisteredAgreementsVersion: () => 0,
 }));
@@ -172,6 +173,11 @@ describe("RegisteredAgreementsReclaim", () => {
         expect((screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement).disabled).toBe(true);
         pending.unmount();
         mocks.gate = { status: "absent" };
+        const absent = render(<RegisteredAgreementsReclaim />);
+        expect(screen.queryByTestId("agreement-withdraw-button")).toBeNull();
+        absent.unmount();
+        // A gate whose read failed offers no reclaim either.
+        mocks.gate = { status: "failed" };
         render(<RegisteredAgreementsReclaim />);
         expect(screen.queryByTestId("agreement-withdraw-button")).toBeNull();
     });

@@ -86,7 +86,7 @@ import { publicClient } from "@/lib/shared/publicClient";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
-import { ABSENT, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { DesignedEdges } from "@/lib/data/explorer";
 
@@ -446,14 +446,15 @@ export function corpusInputsLoaded(
  * turn an unattributed process into an attributed one).
  *
  * The corpus is a `NetworkRead`: pending while the first read is in flight,
- * absent when the event read failed (a surface renders nothing for it),
+ * failed when the event read failed (a surface says the network could not be
+ * read, and shows no graph),
  * present once projected — an empty corpus is the network's own answer.
  */
 export function useGraphCorpus(): NetworkRead<GraphCorpus> {
-    const { version: specVersion, loaded: specsLoaded, failed: specsFailed } = useClauseSpecs();
+    const { version: specVersion, loaded: specsLoaded, failed: specsFailed, readFailed: specsReadFailed } = useClauseSpecs();
     const { read: choicesRead } = useAssemblyChoices();
     const choices = presentValue(choicesRead);
-    const assembliesFailed = choicesRead.status === "absent";
+    const assembliesFailed = choicesRead.status === "absent" || choicesRead.status === "failed";
     const [corpus, setCorpus] = useState<NetworkRead<GraphCorpus>>(PENDING);
 
     // The loaded assemblies, in the minimal shape the read needs: the
@@ -476,10 +477,11 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
     const inputsLoaded = corpusInputsLoaded(choices, assembliesFailed, specsLoaded);
 
     // A failed clause-registry read: nothing is known of the terms the corpus
-    // reads, so the corpus is absent, not pending for ever. Set during render,
+    // reads, so the corpus is failed (absent when there was nothing to read),
+    // not pending for ever. Set during render,
     // on the render the registry read fails (`useDepsChanged`).
     const specsFailedChanged = useDepsChanged([specsFailed]);
-    if (specsFailedChanged && specsFailed) setCorpus(ABSENT);
+    if (specsFailedChanged && specsFailed) setCorpus(specsReadFailed ? FAILED : ABSENT);
 
     useEffect(() => {
         if (specsFailed || !inputsLoaded) return;

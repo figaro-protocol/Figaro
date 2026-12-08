@@ -51,6 +51,7 @@ import { findListingByAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 type Tone = "neutral" | "blue" | "green";
 
@@ -103,7 +104,16 @@ export function OrderTimelineView({ processId }: Props) {
     const buyerListing = rootOrder ? findListingByAddress(listings, rootOrder.buyer) : undefined;
     const buyerDisplayName = buyerListing?.name ?? (rootOrder ? truncateHex(rootOrder.buyer) : "the buyer");
 
-    // A failed read renders nothing; only a read in flight shows loading.
+    // A failed read says that the network could not be read and shows no
+    // order; one that answered with nothing to read renders nothing; only a
+    // read in flight shows loading.
+    if (workspace.processModelRead.status === "failed") {
+        return (
+            <div className="container mx-auto px-6 py-16 max-w-3xl">
+                <NetworkReadFailedNotice what="the orders of this process" testId="order-timeline-read-failed" />
+            </div>
+        );
+    }
     if (workspace.processModelRead.status === "absent") return null;
     if (workspace.processModelRead.status === "present" && !processModel) {
         return (
@@ -238,6 +248,7 @@ export function OrderTimelineView({ processId }: Props) {
                         ) && (
                             <PrivateFilingsPanel
                                 orderHash={order.orderId}
+                                path={order.path}
                                 buyer={order.buyer}
                                 seller={order.seller}
                                 attestations={workspace.processAttestations}

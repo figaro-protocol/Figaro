@@ -69,7 +69,7 @@ export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testId
         </form>
     );
     // A failed read leaves the place empty; a read in flight is a loading state.
-    if (read.status === "absent") return null;
+    if (read.status === "absent" || read.status === "failed") return null;
     if (read.status === "pending") {
         return <p className="text-sm text-ink-muted" data-testid={`${testIdPrefix}-relay-checking`}>Checking the relays…</p>;
     }

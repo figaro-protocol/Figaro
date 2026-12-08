@@ -32,7 +32,7 @@ import {
 } from "@/lib/core/relayTransport";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** The checked relays: every candidate's verdict, in the order tried (the
@@ -109,7 +109,7 @@ export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = tru
             try {
                 programVKey = await readProgramVKey(publicClient);
             } catch {
-                if (!canceled) setChecked(ABSENT);
+                if (!canceled) setChecked(FAILED);
                 return;
             }
             const pageOrigin = typeof window === "undefined" ? undefined : window.location.origin;

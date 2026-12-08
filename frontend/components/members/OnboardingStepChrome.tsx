@@ -40,6 +40,7 @@ export function OnboardingLoadingCard() {
  * overridden) and the submit button ("Next →" unless overridden, "Saving…"
  * and disabled while the submit is in flight). `divided` draws the rule above
  * the row; a form that draws the rule over a wider footer passes false.
+ * `readFailed` disables the submit: a step whose read failed saves nothing.
  */
 export function OnboardingStepFooter({
     backHref,
@@ -48,9 +49,11 @@ export function OnboardingStepFooter({
     submitInFlight,
     defaultBackHref,
     divided = true,
+    readFailed = false,
 }: Pick<OnboardingStepChromeProps, "backHref" | "backLabel" | "submitLabel" | "submitInFlight"> & {
     defaultBackHref: string;
     divided?: boolean;
+    readFailed?: boolean;
 }) {
     return (
         <div className={`flex items-center justify-between${divided ? " pt-4 border-t border-default" : ""}`}>
@@ -60,7 +63,7 @@ export function OnboardingStepFooter({
             >
                 {backLabel ?? "← Back"}
             </Link>
-            <Button type="submit" disabled={submitInFlight}>
+            <Button type="submit" disabled={submitInFlight || readFailed}>
                 {submitInFlight ? "Saving…" : (submitLabel ?? "Next →")}
             </Button>
         </div>
@@ -120,11 +123,15 @@ export function useOnboardingStepState(step: OnboardingStep["id"]) {
 /**
  * The published assemblies a wizard step lists as rows. Until the read is
  * present the step lists no row (`choices` is empty) and `choicesLoaded` is
- * false, so a step that writes from the list waits for it; a failed read lists
- * nothing and never stands for "nothing to bind".
+ * false, so a step that writes from the list waits for it. `readFailed` says
+ * the read failed: the step then says the network could not be read in place
+ * of its rows, and saves nothing.
  */
-export function useListedAssemblyChoices(): { choicesLoaded: boolean; choices: AssemblyChoice[] } {
+export function useListedAssemblyChoices(): { choicesLoaded: boolean; choices: AssemblyChoice[]; readFailed: boolean } {
     const { read } = useAssemblyChoices();
     const choices = useMemo(() => (read.status === "present" ? read.value : []), [read]);
-    return { choicesLoaded: read.status === "present", choices };
+    return { choicesLoaded: read.status === "present", choices, readFailed: read.status === "failed" };
 }
+
+/** What the wizard steps' line says could not be read. */
+export const PUBLISHED_DESIGNS_READ = "the published process designs";

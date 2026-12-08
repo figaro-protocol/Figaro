@@ -39,6 +39,7 @@ import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 interface Props {
     sellerAddress: string;
@@ -89,7 +90,15 @@ export function MemberDetailView({ sellerAddress }: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sellerAddressLower, buyer]);
 
-    // A failed catalog read renders nothing: never "Member not found".
+    // A failed catalog read says that the network could not be read, never
+    // "Member not found"; one that answered with nothing to read renders nothing.
+    if (catalogsRead.status === "failed") {
+        return (
+            <div className="container mx-auto px-6 py-16 max-w-3xl">
+                <NetworkReadFailedNotice what="this seller's catalog" testId="member-detail-read-failed" />
+            </div>
+        );
+    }
     if (catalogsRead.status === "absent") return null;
     if (catalogsRead.status === "pending") {
         return (

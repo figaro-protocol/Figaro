@@ -346,8 +346,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildCommitmentSafe` | root | `buildCommitment` for a sub-order, its `runningTotal` the process's landed running total plus the order's payment, so the struct matches what `commit` and the proof program check. The process is read on either path (`readProcessState`) when `addresses.batchVerifier` is set; pass the deployment's `deploymentBlock` as `fromBlock` in its fifth argument. |
 | `buildDomain` | root | The EIP-712 domain for a chain id + `FigaroCore` address. |
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
-| `ecdhAuthText` | `/handoff` | The text a sender's wallet signs to authenticate an ECDH message: its type, the order and the body. |
-| `verifyEcdhMessageAuth` | `/handoff` | True when an ECDH message's signature recovers to its `senderAddress`; the caller still checks that address is the order's counterparty. |
+| `handoffMessageTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs for one ECDH message, under the domain of the contract the order lives in: the kind, the ceremony, the sender, the recipient, the sender's time and the body's hash (`HANDOFF_MESSAGE_TYPES`). |
+| `verifyHandoffMessage` | `/handoff` | The receiver's checks on one ECDH message: this ceremony, the order's counterparty as sender, a signed time later than the last accepted of its kind, and a signature over typed data rebuilt with the receiver as recipient and its own view of the order's chain and contract. Returns `{ accepted: true }` or the refusal; never throws. |
 | `withClauseBlinding` | root | One clause's committed values with the blinding value of its private set drawn (`blinding: true` in the spec), read by the clause key from a `SpecSource`; it always draws, over any value the data already carries, so no seed is carried into a second commitment; call it once per draft and keep the result; a public clause, a process-log clause and an unloaded spec pass unchanged. It takes no parameter for the caller's own blinding value, and a value the caller's data carries is not kept, so a caller that rebuilds a draft by filling it again gets another `checkoutHash`. `buildBuyerOffer`, `buildQuoteRequest` and `buildChainOffers` likewise draw over a blinding value their `overrides` carry (`withAgreementBlinding`, which `sdk/src/agent/originate.ts` exports for the SDK's own modules and which neither the package root nor its `/agent` entry re-exports, takes no such parameter either). |
 | `withFreshBlinding` | root | One set of fields' values (a clause's `fields` or one `stages[N]`) with its blinding value drawn where absent; given the party's own data, it keeps only the value that data carries and draws over any other (one a design carried). |
 | `prepareAttestationContent` | `/agent` | A witness's content checked against its spec (the private set's rules re-checked), its blinding value drawn (a zero one, or the committed set's own, refused), encoded: `{ content, contentRef, values }`; keep `content` and `values` before sending a private one. |
@@ -1850,16 +1850,15 @@ its key, and everything pinned carries keys.
 
 *Lost track of where a name below lives? → [Synopsis](#synopsis--which-entry-point-is-each-export-from).*
 
-The wire vocabulary two wallets speak when a pending commitment (or a sealed
-handoff key) travels between them at runtime. The SDK owns only the message
+The wire vocabulary two wallets speak when a pending commitment, or content
+sealed for one counterparty, travels between them at runtime. The SDK owns only the message
 shapes, the `HandoffChannel` transport seam, and the key agreement — the
 **transports live with the consumer** (XMTP, an in-memory test bus, an inert
 links-only null channel), so a second frontend implements one channel and
 reproduces the exact key-exchange bytes from this entry point alone.
 
-Four `ChannelMessage` shapes cross the channel:
-`HandoffKeyMessage` (`HANDOFF_KEY`, a bare AES key — only when the transport is
-itself confidential), `EcdhPubkeyMessage` (`ECDH_PUBKEY`, the receiver's
+Three `ChannelMessage` shapes cross the channel:
+`EcdhPubkeyMessage` (`ECDH_PUBKEY`, the receiver's
 per-order ephemeral public key, safe on a public transport),
 `EcdhWrappedKeyMessage` (`ECDH_WRAPPED_KEY`, the AES key wrapped under the ECDH
 secret, safe on a public transport), and `CommitmentSignatureMessage`
@@ -1888,43 +1887,58 @@ import {
   deriveSharedSecretAsReceiver,
   wrapWithSharedSecret,
   unwrapWithSharedSecret,
-  ecdhAuthText,
-  verifyEcdhMessageAuth,
+  handoffMessageTypedData,
+  verifyHandoffMessage,
 } from "@figaro-protocol/sdk/handoff";
-import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
+import type { HandoffChannel, HandoffDeployment } from "@figaro-protocol/sdk/handoff";
 
-// Each ECDH message carries its sender's wallet address and an EIP-191 signature
-// over ecdhAuthText(type, orderId, body): the transport proves nothing.
+// Each ECDH message carries its sender's wallet address, its time and an
+// EIP-712 signature over handoffMessageTypedData(...): the transport proves
+// nothing. The domain is the order's own: the chain, and FigaroCore's address on
+// the direct path or the batch verifier's on the batch path.
+const deployment: HandoffDeployment = { chainId, contract: orderContract };
+const sign = async (kind: "ECDH_PUBKEY" | "ECDH_WRAPPED_KEY", recipient: `0x${string}`, body: string) => {
+  const ts = Date.now();
+  const sig = await walletClient.signTypedData({
+    account: myAddr,
+    ...handoffMessageTypedData({ kind, ceremony: orderId, sender: myAddr, recipient, ts, body }, deployment),
+  });
+  return { sig, ts };
+};
 
 // RECEIVER: mint a per-order ephemeral keypair, sign it, publish the public key.
 const kp = generateOrderKeypair(); // { privateKeyHex, publicKeyHex } — compressed 66-char pub
 await channel.sendEcdhPubkey({
-  recipientAddress: senderAddr, orderId, pubKeyHex: kp.publicKeyHex,
-  senderAddress: myAddr,
-  sig: await walletClient.signMessage({ account: myAddr, message: ecdhAuthText("ECDH_PUBKEY", orderId, kp.publicKeyHex) }),
+  recipientAddress: counterparty, orderId, pubKeyHex: kp.publicKeyHex, senderAddress: myAddr,
+  ...(await sign("ECDH_PUBKEY", counterparty, kp.publicKeyHex)),
 });
 
-// SENDER: keep only a pubkey whose signature recovers to the order's counterparty
-// (read from the chain); a message that fails is skipped, and the listener keeps
-// listening. Derive with OWN priv + receiver's pub, wrap the AES handoff key (a
-// base64url string), sign the blob and send it publicly.
+// SENDER: keep only a message that passes the receiver's checks against the
+// order's counterparty (read from the chain); a refused message is skipped, and
+// the listener keeps listening. Keep the time of the last accepted message of
+// each kind, so an earlier one shown again is refused. Derive with OWN priv +
+// receiver's pub, wrap the AES handoff key (a base64url string), sign the blob
+// and send it publicly.
+const latest: Partial<Record<string, number>> = {};
+const expects = (kind: string) =>
+  ({ deployment, ceremony: orderId, sender: counterparty, recipient: myAddr, after: latest[kind] });
 channel.onEcdhPubkey(orderId, async (msg) => {
-  if (!(await verifyEcdhMessageAuth(msg))) return;
-  if (msg.senderAddress.toLowerCase() !== counterparty.toLowerCase()) return;
+  if (!(await verifyHandoffMessage(msg, expects(msg.type))).accepted) return;
+  latest[msg.type] = msg.ts;
   const secretS = deriveSharedSecretAsSender(myPrivHex, msg.pubKeyHex);
   const wrappedKeyB64 = await wrapWithSharedSecret(keyB64, secretS); // base64url: 12-byte IV || AES-256-GCM
   await channel.sendWrappedKey({
-    recipientAddress: msg.senderAddress, orderId, wrappedKeyB64, senderAddress: myAddr,
-    sig: await walletClient.signMessage({ account: myAddr, message: ecdhAuthText("ECDH_WRAPPED_KEY", orderId, wrappedKeyB64) }),
+    recipientAddress: counterparty, orderId, wrappedKeyB64, senderAddress: myAddr,
+    ...(await sign("ECDH_WRAPPED_KEY", counterparty, wrappedKeyB64)),
   });
 });
 
-// RECEIVER: the same two checks on the wrapped key, then derive with the sender's
+// RECEIVER: the same checks on the wrapped key, then derive with the sender's
 // pub + OWN priv (the same 32 bytes) and unwrap. `senderPubHex` is the public key
 // of the private key the sender derived with.
 channel.onWrappedKey(orderId, async (msg) => {
-  if (!(await verifyEcdhMessageAuth(msg))) return;
-  if (msg.senderAddress.toLowerCase() !== counterparty.toLowerCase()) return;
+  if (!(await verifyHandoffMessage(msg, expects(msg.type))).accepted) return;
+  latest[msg.type] = msg.ts;
   const secretR = deriveSharedSecretAsReceiver(senderPubHex, kp.privateKeyHex);
   const keyB64Back = await unwrapWithSharedSecret(msg.wrappedKeyB64, secretR);
   // keyB64Back === keyB64 → the receiver holds the AES key and opens the sealed payload.
@@ -1934,8 +1948,9 @@ channel.onWrappedKey(orderId, async (msg) => {
 A `HandoffChannel` implementation carries each `ChannelMessage` shape between two
 wallet addresses with matched `send*`/`on*` pairs (`sendEcdhPubkey`/`onEcdhPubkey`,
 `sendWrappedKey`/`onWrappedKey`, `sendCommitmentPayload`/`onCommitmentPayload`
-plus `onAnyCommitmentPayload` for the connected wallet, and the direct
-`sendHandoffKey`/`onHandoffKey`), and a `destroy()` teardown. `senderIdentity`
+plus `onAnyCommitmentPayload` for the connected wallet), and a `destroy()`
+teardown. Each ECDH send carries the `ts` its sender signed, and the channel
+sends it unchanged. `senderIdentity`
 in each callback is transport-specific (an XMTP inbox id, a wallet address) — the
 SDK does not constrain it. Full signatures: `dist/handoff/messages.d.ts` +
 `dist/handoff/ecdh.d.ts`.

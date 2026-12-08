@@ -25,7 +25,10 @@ const net = vi.hoisted(() => ({ filed: [] as unknown[] }));
 
 vi.mock("wagmi", () => {
     const publicClient = {};
-    const walletClient = { signMessage: ({ message }: { message: string }) => SELLER_ACCOUNT.signMessage({ message }) };
+    const walletClient = {
+        signMessage: ({ message }: { message: string }) => SELLER_ACCOUNT.signMessage({ message }),
+        signTypedData: (typed: Parameters<typeof SELLER_ACCOUNT.signTypedData>[0]) => SELLER_ACCOUNT.signTypedData(typed),
+    };
     return {
         useAccount: () => ({ address: SELLER }),
         useWalletClient: () => ({ data: walletClient }),
@@ -33,6 +36,9 @@ vi.mock("wagmi", () => {
         usePublicClient: () => publicClient,
     };
 });
+// The order's contract: the domain every ceremony message is signed under.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/lib/data/handoff/channel", async () => {
     const { createNullChannel } = await import("@/lib/data/handoff/nullChannel");
     return { getHandoffChannel: async () => createNullChannel() };
@@ -50,8 +56,9 @@ import { createNullChannel, NO_PUSH_CHANNEL_LINE, NoPushChannelError } from "@/l
 import { requestCeremonyKey, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { channelSigner } from "../support/recordingChannel";
 
-const signAuth = (message: string) => SELLER_ACCOUNT.signMessage({ message });
+const signAuth = channelSigner(SELLER_ACCOUNT);
 
 let addressKey: string;
 beforeAll(async () => {

@@ -1,5 +1,6 @@
 /**
- * OrdersList — a failed order read renders no rows and no empty state: a
+ * OrdersList — a failed order read renders no rows and no empty state, only
+ * the one line that says the network could not be read: a
  * seller is never told "You haven't placed or received any orders yet" when the
  * chain was not read.
  */
@@ -82,8 +83,8 @@ vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-describe("OrdersList — a failed order read renders nothing for the orders", () => {
-    it("the order scan fails: no 'You haven't placed or received any orders yet'", async () => {
+describe("OrdersList — a failed order read says so and shows no order", () => {
+    it("the order scan fails: the one line, no row, and no 'You haven't placed or received any orders yet'", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         mocks.coreEvents.mockRejectedValue(new Error("fetch failed: RPC unreachable"));
         render(<OrdersList />);
@@ -92,6 +93,10 @@ describe("OrdersList — a failed order read renders nothing for the orders", ()
         expect(screen.queryByTestId("orders-empty")).toBeNull();
         expect(document.body.textContent).not.toMatch(/haven.t placed or received any orders/);
         expect(screen.queryByTestId("orders-active-empty")).toBeNull();
+        expect(screen.queryByTestId("orders-active")).toBeNull();
+        expect(screen.queryByTestId("orders-loading")).toBeNull();
+        expect(screen.getByTestId("orders-read-failed").textContent)
+            .toBe("The network could not be read for the orders of this address, so nothing is shown here.");
     });
 
     it("the pending predicate's own read failed: the orders answered, the pending state did not, so no empty state either", async () => {

@@ -6,17 +6,15 @@
  * XMTP network.
  */
 
-import type { HandoffChannel, HandoffKeyMessage, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage } from "@figaro-protocol/sdk/handoff";
+import type { HandoffChannel, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage } from "@figaro-protocol/sdk/handoff";
 import { readStorage, writeJsonStorage } from "@/lib/shared/storage";
 
-type StoredHandoffKeyMessage = HandoffKeyMessage & { senderIdentity: string };
 type StoredEcdhPubkeyMessage = EcdhPubkeyMessage & { senderIdentity: string };
 type StoredEcdhWrappedKeyMessage = EcdhWrappedKeyMessage & { senderIdentity: string };
 type StoredCommitmentSignatureMessage = CommitmentSignatureMessage & { senderIdentity: string };
 
 type StoredMockMessage = (
-    StoredHandoffKeyMessage
-    | StoredEcdhPubkeyMessage
+    StoredEcdhPubkeyMessage
     | StoredEcdhWrappedKeyMessage
     | StoredCommitmentSignatureMessage
 );
@@ -50,10 +48,6 @@ function parseStoredMessages(raw: string | null): StoredMockMessage[] {
     } catch {
         return [];
     }
-}
-
-function isStoredHandoffKeyMessage(message: StoredMockMessage): message is StoredHandoffKeyMessage {
-    return message.type === "HANDOFF_KEY";
 }
 
 function isStoredEcdhPubkeyMessage(message: StoredMockMessage): message is StoredEcdhPubkeyMessage {
@@ -96,9 +90,6 @@ function notifyMessage(
     };
 
     switch (message.type) {
-        case "HANDOFF_KEY":
-            notify("HANDOFF_KEY", message.orderId, message.keyB64, message.senderIdentity);
-            return;
         case "ECDH_PUBKEY":
             notify("ECDH_PUBKEY", message.orderId, message, message.senderIdentity);
             return;
@@ -170,37 +161,16 @@ export function createMockChannel(ownerAddress: string): HandoffChannel {
     }
 
     return {
-        async sendHandoffKey({ recipientAddress: _, orderId, keyB64 }) {
-            const msg: StoredMockMessage = {
-                type: "HANDOFF_KEY",
-                orderId,
-                keyB64,
-                ts: Date.now(),
-                senderIdentity: ownerAddress,
-            };
-            deliver(msg);
-        },
-
-        onHandoffKey(orderId, callback) {
-            const existing = readPersistedMessages().find(
-                (message): message is StoredHandoffKeyMessage => isStoredHandoffKeyMessage(message) && message.orderId === orderId,
-            );
-            if (existing) {
-                queueMicrotask(() => callback(existing.keyB64, existing.senderIdentity));
-            }
-            return subscribe("HANDOFF_KEY", (k, s) => callback(k as string, s as string), orderId);
-        },
-
         // ── ECDH pubkey exchange ──
 
-        async sendEcdhPubkey({ recipientAddress: _, orderId, pubKeyHex, senderAddress, sig }) {
+        async sendEcdhPubkey({ recipientAddress: _, orderId, pubKeyHex, senderAddress, sig, ts }) {
             const msg: StoredMockMessage = {
                 type: "ECDH_PUBKEY",
                 orderId,
                 pubKeyHex,
                 senderAddress,
                 sig,
-                ts: Date.now(),
+                ts,
                 senderIdentity: ownerAddress,
             };
             deliver(msg);
@@ -223,14 +193,14 @@ export function createMockChannel(ownerAddress: string): HandoffChannel {
 
         // ── ECDH wrapped key ──
 
-        async sendWrappedKey({ recipientAddress: _, orderId, wrappedKeyB64, senderAddress, sig }) {
+        async sendWrappedKey({ recipientAddress: _, orderId, wrappedKeyB64, senderAddress, sig, ts }) {
             const msg: StoredMockMessage = {
                 type: "ECDH_WRAPPED_KEY",
                 orderId,
                 wrappedKeyB64,
                 senderAddress,
                 sig,
-                ts: Date.now(),
+                ts,
                 senderIdentity: ownerAddress,
             };
             deliver(msg);

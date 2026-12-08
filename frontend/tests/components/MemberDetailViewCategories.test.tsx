@@ -76,12 +76,19 @@ describe("MemberDetailView catalog categories", () => {
         expect(keyWarning).toBe(false);
     });
 
-    it("a failed catalog read renders nothing — no 'Member not found', no 'Register as a member'", () => {
+    it("a failed catalog read says so and shows no item — no 'Member not found', no 'Register as a member'", () => {
+        catalogs.read = { status: "failed" };
+        const { container } = render(<MemberDetailView sellerAddress={SELLER} />);
+        expect(container.textContent).toBe("The network could not be read for this seller's catalog, so nothing is shown here.");
+        expect(screen.queryByText(/Member not found/)).toBeNull();
+        expect(screen.queryByText(/Register as a member/)).toBeNull();
+        expect(container.querySelector('[data-testid^="catalog-item"]')).toBeNull();
+    });
+
+    it("a catalog read with nothing to read renders nothing", () => {
         catalogs.read = { status: "absent" };
         const { container } = render(<MemberDetailView sellerAddress={SELLER} />);
         expect(container.textContent).toBe("");
-        expect(screen.queryByText(/Member not found/)).toBeNull();
-        expect(screen.queryByText(/Register as a member/)).toBeNull();
     });
 
     it("no unit system the seller never declared: mass shows in the unit it was declared in", () => {

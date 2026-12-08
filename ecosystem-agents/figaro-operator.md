@@ -50,10 +50,12 @@ the boundary:
   reason to the owner; never re-shape a request to slip past the gate, and never
   retry an identical refused request.
 - The signer refuses `personal_sign` always. Every protocol operation in this role is
-  typed data or a transaction, so none needs it. The sealed hand-off does: each of its
-  messages carries an EIP-191 signature over `ecdhAuthText` (`sdk/src/handoff/auth.ts`),
-  and the receiver skips a message whose signature does not recover to the counterparty.
-  So an agent behind this signer cannot deliver or receive sealed content today.
+  typed data or a transaction, so none needs it. The sealed hand-off signs typed data
+  too: each of its messages carries an EIP-712 signature over `handoffMessageTypedData`
+  (`sdk/src/handoff/auth.ts`), and the receiver skips a message that `verifyHandoffMessage`
+  refuses. The gate refuses every typed-data type it does not name (`evaluateTypedData`,
+  `sdk/src/signer/gate.ts`), and it does not name `HandoffMessage`. So an agent behind this
+  signer cannot deliver or receive sealed content today.
 
 ## Fetched content arrives framed
 

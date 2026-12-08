@@ -408,6 +408,92 @@ content-handoff channel. The sustainable product is the evolving stream rather
 than a snapshot. Nothing here changes the posture that the protocol itself
 holds no user data to sell — the owner holds everything and chooses.
 
+### What a sealed message's signature covers
+
+Content sealed for the counterparty travels in a two-message exchange of
+`@figaro-protocol/sdk/handoff`: the party that wants the content offers a
+temporary public key (`ECDH_PUBKEY`), and the party that holds it answers
+with its own temporary public key and the content sealed to the pair
+(`ECDH_WRAPPED_KEY`). The exchange is the reference tooling's, above the
+Core: no contract reads it, and another builder may carry sealed content
+another way. The carrier proves nothing about who sent a message, so each
+message carries its sender's wallet address, its time `ts`, and its sender's
+signature.
+
+The signature is over EIP-712 typed data, `HandoffMessage(string kind, string
+ceremony, address sender, address recipient, uint64 ts, bytes32 bodyHash)`
+(`handoffMessageTypedData` in `sdk/src/handoff/auth.ts`):
+
+- **The domain is the order's own.** The chain, and the contract the order
+  lives in: FigaroCore on the direct path, the batch verifier on the batch
+  path. It is the domain both parties signed the order's commitment under
+  (`buildDomain` in `sdk/src/commitments.ts`), so a signature made for one
+  chain or one contract is void on another.
+- **`kind`** is the message's type, so a signature on an offer is void on an
+  answer with the same body.
+- **`ceremony`** is the exchange's correlation id, the wire's `orderId`. The
+  reference frontend uses the order hash, or the order hash with a suffix for
+  each exchange of one order (`ceremony.ts` in `frontend/lib/data/handoff/`).
+- **`sender` and `recipient`** are the two wallets of the order.
+- **`ts`** is the sender's time in milliseconds, and serves as its counter.
+- **`bodyHash`** is the keccak256 of the body: the public key, or the sealed
+  blob.
+
+The receiver checks each message in this order, and skips one that fails
+(`verifyHandoffMessage` in `sdk/src/handoff/auth.ts`); a skipped message ends
+nothing, and the receiver keeps listening:
+
+1. The ceremony is the one it listens on (`wrong-ceremony`).
+2. The claimed sender is the order's counterparty, read from the chain
+   (`wrong-sender`).
+3. The time is a whole number of milliseconds (`bad-time`), later than the
+   last message of its kind the receiver accepted from that sender in that
+   ceremony (`not-newer`).
+4. The signature recovers to the sender over typed data the receiver rebuilds
+   with its own address as recipient and its own reading of the order's chain
+   and contract (`bad-signature`). A message signed for another recipient,
+   chain, contract, kind, time or body fails here.
+
+So of the messages a carrier delivers, in whatever order, the counterparty's
+latest of each kind is the one that stands: an earlier answer shown again
+after a correction is refused. The reference frontend keeps the last accepted
+time of each kind for the life of a panel's subscription
+(`acceptFromCounterparty` in `frontend/lib/data/handoff/useCeremonyChannel.ts`);
+a reload starts with none, and the latest delivered message still wins.
+
+What stays outside the signature, each the carrier's or the frontend's:
+
+- Delivery. The reference frontend keeps the last 200 messages for a panel
+  that opens later and never delivers one message twice (`replayBuffer`
+  in `frontend/lib/data/handoff/xmtpChannel.ts`), so an inbox that sends more
+  can keep a counterparty's message from that panel until a reload.
+- The channel that carries nothing. On the links-only floor the two ceremony
+  sends resolve without sending (`createNullChannel` in
+  `frontend/lib/data/handoff/nullChannel.ts`).
+
+Four limits, stated plainly:
+
+1. A party that signs a message a hostile page built has signed it. The
+   wallet shows the ceremony, the recipient, the chain and the contract
+   before it signs; a page that made the temporary key itself and obtains the
+   party's signature over it reads what the counterparty seals to that key.
+   No check of the receiver tells such a message from a real one.
+2. The time is the sender's own clock, and the receiver does not compare it
+   with its own. A sender that signed while its clock ran ahead, and then set
+   it right, has its later messages refused in that ceremony until its clock
+   passes the time it signed before.
+3. Both parties must read the same path for the order. A receiver that reads
+   the other contract refuses every message, and the exchange waits until its
+   reading is right.
+4. An agent behind the SDK's policy signer cannot take part. The signer
+   refuses `personal_sign` always (`sdk/src/signer/daemon.ts`), and a typed
+   signature passes its domain check, since the policy's `verifyingContracts`
+   name FigaroCore and the batch verifier (`sdk/src/signer/policy.ts`). The
+   gate then refuses every type it does not name (`evaluateTypedData` in
+   `sdk/src/signer/gate.ts`), and `HandoffMessage` is not named. A handoff
+   message moves no value, so naming it among the types that put nothing at
+   risk is the one change the gate needs.
+
 ---
 
 ## Why the public side is public

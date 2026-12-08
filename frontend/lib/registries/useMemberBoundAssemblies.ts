@@ -22,7 +22,7 @@ import {
     fetchHydratedAssembly,
 } from "@/lib/registries/useProcessRegistry";
 import { hexEqual } from "@/lib/shared/evm";
-import { PENDING, present, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, present, readNetworkDocument, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** A member's on-chain bound assembly, hydrated. */
@@ -53,8 +53,10 @@ export interface BoundAssembly {
  * reads each matched assembly hydrated.
  *
  * A `NetworkRead`: `present([])` when the chain and the profile say the
- * member binds nothing published; `absent` when a read failed (the registry,
- * the assembly scan, the profile document) — never an empty choice set.
+ * member binds nothing published; `failed` when a read failed (the registry,
+ * the process design scan, a profile no gateway answered with); `absent` when
+ * the profile document came back and is no profile — never an empty choice
+ * set. A bound process design whose document did not arrive is left out.
  */
 export function useMemberBoundAssemblies(
     sellerAddress: `0x${string}` | undefined,
@@ -83,25 +85,29 @@ export function useMemberBoundAssemblies(
         const publishedEvents = published.value;
         const metadataURI = registration.value.metadataURI;
 
-        return applyUntilCleanup(readNetwork("useMemberBoundAssemblies", async (): Promise<BoundAssembly[]> => {
-            // The ONE cached profile read (`fetchMemberProfile`): IPFS-only
-            // (an http(s) metadataURI reads as absent), size-capped and
-            // parsed. A profile that fails to read or parse is absent.
+        return applyUntilCleanup(readNetworkDocument("useMemberBoundAssemblies", async (): Promise<BoundAssembly[] | null> => {
+            // The ONE cached profile read (`fetchMemberProfile`): IPFS-only,
+            // size-capped and parsed. A profile it answers null for (an
+            // http(s) metadataURI, a document of another shape) is absent;
+            // a profile no gateway answered with rejects, and is failed.
             const profile = await fetchMemberProfile(metadataURI);
-            if (!profile) throw new Error("member profile unreadable");
+            if (!profile) return null;
             if (!profile.processBindings || profile.processBindings.length === 0) return [];
 
             const boundHashes = new Set(profile.processBindings.map((b) => b.processDesignHash.toLowerCase()));
             const matchedEvents = publishedEvents.filter((e) => boundHashes.has(e.processDesignHash.toLowerCase()));
             if (matchedEvents.length === 0) return [];
 
+            // A seller binds process designs any wallet registered, so one whose
+            // document no gateway serves never fails the seller's other designs:
+            // that design is left out, as one whose document is absent is.
             const hydratedAssemblies = await Promise.all(
-                matchedEvents.map((e) => fetchHydratedAssembly(e.contentURI, e.processDesignHash)),
+                matchedEvents.map((e) => fetchHydratedAssembly(e.contentURI, e.processDesignHash).catch(() => null)),
             );
 
             // matchedEvents and hydratedAssemblies are index-aligned (Promise.all
             // over a .map preserves order). Pair them into BoundAssembly,
-            // dropping any assembly whose assembly or agreements are absent.
+            // dropping any assembly that did not arrive.
             const assemblies: BoundAssembly[] = [];
             hydratedAssemblies.forEach((m, i) => {
                 if (!m) return;

@@ -1,5 +1,6 @@
 /**
- * CheckoutView — a failed catalog read renders nothing: never "Member not
+ * CheckoutView — a failed catalog read shows the one line that says the
+ * network could not be read, and no seller: never "Member not
  * found / No member page for 0x…".
  */
 import React from "react";
@@ -7,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 
 const SELLER = "0x00000000000000000000000000000000000000aa";
+const NOTICE = "The network could not be read for the seller and its process designs, so nothing is shown here.";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 // Each case fails one read and leaves the other present, so each read's own
@@ -41,24 +43,26 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loa
 
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
-describe("CheckoutView — a failed read renders nothing", () => {
-    const renderWith = (catalogs: "absent" | "present", bound: "absent" | "present") => {
-        CATALOGS.read = catalogs === "present" ? { status: "present", value: [] } : { status: "absent" };
+describe("CheckoutView — a failed read says so and shows no seller", () => {
+    const renderWith = (catalogs: "failed" | "present", bound: "failed" | "present") => {
+        CATALOGS.read = catalogs === "present" ? { status: "present", value: [] } : { status: "failed" };
         BOUND.status = bound;
         BOUND.value = bound === "present" ? [] : undefined;
         return render(<CheckoutView sellerAddress={SELLER} />).container;
     };
 
-    it("the catalogs' read failed and the bound process designs' read answered: nothing, no 'Member not found'", () => {
-        const container = renderWith("absent", "present");
+    it("the catalogs' read failed and the bound process designs' read answered: the one line, no 'Member not found'", () => {
+        const container = renderWith("failed", "present");
         expect(container.textContent ?? "").not.toMatch(/Member not found|No member page/);
-        expect(container.innerHTML).toBe("");
+        expect(container.textContent).toBe(NOTICE);
+        expect(container.querySelector("button")).toBeNull();
     });
 
-    it("the bound process designs' read failed and the catalogs' read answered: nothing, no 'Member not found'", () => {
-        const container = renderWith("present", "absent");
+    it("the bound process designs' read failed and the catalogs' read answered: the one line, no 'Member not found'", () => {
+        const container = renderWith("present", "failed");
         expect(container.textContent ?? "").not.toMatch(/Member not found|No member page/);
-        expect(container.innerHTML).toBe("");
+        expect(container.textContent).toBe(NOTICE);
+        expect(container.querySelector("button")).toBeNull();
     });
 
     it("both reads answered and the member has no catalog: the page says so", () => {

@@ -60,6 +60,7 @@ function ClauseReclaimRows({ subject, signer }: ListedAddress) {
         <RegistryListState
             read={read}
             testId="clauses-reclaim"
+            what="the registered clauses"
             loading="Loading the registered clauses…"
             empty={!signer ? "This address has registered no clauses." : (
                 <>

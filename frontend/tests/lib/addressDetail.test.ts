@@ -21,8 +21,8 @@ import {
 } from "@/lib/data/handoff/addressDetail";
 import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { verifyEcdhMessageAuth } from "@figaro-protocol/sdk/handoff";
-import { asWireMessage, recordingChannel } from "../support/recordingChannel";
+import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
+import { TEST_DEPLOYMENT, asWireMessage, channelSigner, recordingChannel } from "../support/recordingChannel";
 import { narrow } from "../support/narrow";
 
 // Deterministic test wallets (anvil #1 / #2) — addresses DERIVED from the
@@ -31,9 +31,18 @@ const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc
 const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const sellerSign = (message: string) => SELLER_ACCOUNT.signMessage({ message });
-const buyerSign = (message: string) => BUYER_ACCOUNT.signMessage({ message });
+const sellerSign = channelSigner(SELLER_ACCOUNT);
+const buyerSign = channelSigner(BUYER_ACCOUNT);
 const ORDER = "0x" + "ab".repeat(32);
+
+/** Does `msg` pass the receiver's checks, the receiver being the wallet that
+ *  is not its claimed sender? */
+const verifies = async (msg: AuthenticatedEcdhMessage, ceremony = ORDER) =>
+    (await verifyHandoffMessage(msg, {
+        deployment: TEST_DEPLOYMENT, ceremony,
+        sender: msg.senderAddress as `0x${string}`,
+        recipient: msg.senderAddress === SELLER ? BUYER : SELLER,
+    })).accepted;
 
 const BLOCK: AddresseeBlock = {
     name: "Ada Liana",
@@ -89,12 +98,12 @@ describe("the private-address ceremony", () => {
         });
         expect(sent).toHaveLength(3); // seller pubkey, buyer pubkey, buyer blob
         for (const m of sent) {
-            expect(await verifyEcdhMessageAuth(asWireMessage(m))).toBe(true);
+            expect(await verifies(asWireMessage(m))).toBe(true);
         }
         // A MITM re-claiming the counterparty's identity over its OWN key
         // fails: the signature does not recover to the claimed sender.
         const sellerOffer = asWireMessage(sent.find((m) => m.value === sellerPub)!);
-        expect(await verifyEcdhMessageAuth({ ...sellerOffer, senderAddress: BUYER })).toBe(false);
+        expect(await verifies({ ...sellerOffer, senderAddress: BUYER })).toBe(false);
         // A tampered body (key substitution under a replayed signature) fails.
         // Guard the flip so the "tampered" byte always actually differs (the
         // ciphertext's last base64 char is uniform — an unguarded "A" is a
@@ -103,9 +112,10 @@ describe("the private-address ceremony", () => {
         expect(blobMsg.type).toBe("ECDH_WRAPPED_KEY");
         const wrapped = narrow(blobMsg, "type", "ECDH_WRAPPED_KEY");
         const flipped = wrapped.wrappedKeyB64.slice(0, -1) + (wrapped.wrappedKeyB64.endsWith("A") ? "B" : "A");
-        expect(await verifyEcdhMessageAuth({ ...wrapped, wrappedKeyB64: flipped })).toBe(false);
+        expect(await verifies({ ...wrapped, wrappedKeyB64: flipped })).toBe(false);
         // A cross-order replay of a valid message fails.
-        expect(await verifyEcdhMessageAuth({ ...sellerOffer, orderId: "0x" + "cd".repeat(32) })).toBe(false);
+        const otherOrder = "0x" + "cd".repeat(32);
+        expect(await verifies({ ...sellerOffer, orderId: otherOrder }, otherOrder)).toBe(false);
     });
 
     it("the anchored hash binds exactly the transported blob", async () => {

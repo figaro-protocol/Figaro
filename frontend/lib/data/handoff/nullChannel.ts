@@ -34,8 +34,6 @@ export class NoPushChannelError extends Error {
 export function createNullChannel(): HandoffChannel {
     const noopUnsubscribe = () => {};
     return {
-        async sendHandoffKey() { throw new NoPushChannelError(); },
-        onHandoffKey() { return noopUnsubscribe; },
         async sendEcdhPubkey() { throw new NoPushChannelError(); },
         onEcdhPubkey() { return noopUnsubscribe; },
         async sendWrappedKey() { throw new NoPushChannelError(); },

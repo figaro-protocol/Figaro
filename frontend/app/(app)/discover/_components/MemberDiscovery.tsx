@@ -12,6 +12,7 @@ import {
     type Listing,
 } from "@/lib/registries/memberListing";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 function listingAssemblies(listing: Listing): string[] {
     return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
@@ -22,10 +23,13 @@ export function MemberDiscovery() {
     // Until this page has mounted and read the registry, nothing has been
     // resolved — so the static shell (what a crawler or a curl reader gets) and
     // the first paint say "loading", never "0 members": resolved-empty is
-    // absence, unresolved is not. A failed read renders nothing.
+    // absence, unresolved is not. A failed read says that the network could
+    // not be read, and shows no count and no member; a read that answered
+    // with nothing to read shows nothing.
     const mounted = useMounted();
     const isLoading = !mounted || read.status === "pending";
-    const failed = read.status === "absent";
+    const failed = read.status === "failed";
+    const unanswered = failed || read.status === "absent";
     const allListings = useMemo(() => (read.status === "present" ? read.value : []), [read]);
 
     const [searchQuery, setSearchQuery] = useState("");
@@ -163,9 +167,11 @@ export function MemberDiscovery() {
                 ))}
             </section>
 
-            {/* A failed read is unknown chain state: nothing renders for it —
-                no count, no "no members registered", no error text. */}
-            {failed ? null : (
+            {/* A failed read is unknown chain state: the one line that says so,
+                and no count, no "no members registered". */}
+            {failed ? (
+                <NetworkReadFailedNotice what="the registered members" testId="discover-read-failed" />
+            ) : unanswered ? null : (
                 <p className="text-xs text-ink-muted">
                     {isLoading
                         ? "Loading members…"
@@ -184,7 +190,7 @@ export function MemberDiscovery() {
                 ))}
             </section>
 
-            {filtered.length === 0 && !isLoading && !failed && (
+            {filtered.length === 0 && !isLoading && !unanswered && (
                 allListings.length === 0 ? (
                     <div className="text-center py-12 space-y-4">
                         <p className="text-base text-ink-body">

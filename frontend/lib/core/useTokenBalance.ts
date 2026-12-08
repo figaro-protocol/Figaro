@@ -12,7 +12,7 @@ import { queryRead, type NetworkRead } from "@/lib/shared/networkRead";
  * chain.
  *
  * The read is a `NetworkRead<bigint>`: `pending` while in flight or while
- * the token or owner is not known yet, `absent` when the read failed (a
+ * the token or owner is not known yet, `failed` when the read failed (a
  * surface renders nothing for it), `present` with the balance the chain
  * returned. `refetch` reads it again (after an act that moved the balance).
  */

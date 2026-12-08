@@ -10,7 +10,7 @@
  *  - `useAllRegisteredClauses` keeps every row flagged (spec loading never
  *    filters on the stake); the offering surfaces apply `isLiveRegistration`,
  *    which drops the flagged row.
- * A read that fails is `absent`, never an empty list (docs/OPEN_WORLD.md § 1).
+ * A read that fails is `failed`, never an empty list (docs/OPEN_WORLD.md § 1).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -203,7 +203,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
         expect(seen.withdrawn).toEqual([]);
     });
 
-    it("a failed read is absent in all three hooks, never an empty list", async () => {
+    it("a failed read is failed in all three hooks, never an empty list", async () => {
         mocks.cachedGetContractEvents.mockRejectedValue(new Error("fetch failed: RPC unreachable"));
         const hooks = [
             renderHook(() => useAllRegisteredClauses()),
@@ -212,7 +212,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
         ];
         for (const h of hooks) {
             const read = await settled(h.result);
-            expect(read).toEqual({ status: "absent" });
+            expect(read).toEqual({ status: "failed" });
         }
     });
 });

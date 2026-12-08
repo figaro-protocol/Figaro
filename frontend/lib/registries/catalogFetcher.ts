@@ -22,8 +22,9 @@ const catalogFetcher = createUriFetcher<MemberCatalogMetadata>({
 
 /**
  * Fetch and parse the full member metadata (including the catalog)
- * from a content URI. Returns null if the URI is empty, the fetch fails,
- * or parsing fails. Results are cached in-memory by URI with a 15-minute TTL.
+ * from a content URI. Null when there is no document to read
+ * (`createUriFetcher`); rejects when no gateway answered with it. Results are
+ * cached in-memory by URI with a 15-minute TTL.
  */
 export const fetchMemberCatalog = catalogFetcher.fetch;
 

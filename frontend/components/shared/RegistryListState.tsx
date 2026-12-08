@@ -16,11 +16,13 @@
  * connected wallet when it is that address: only the registrant signs a
  * reclaim, so a list offers one only then.
  *
- * `RegistryListState` is the read's ladder: mounted → failed → loading →
- * empty → rows.
- *  - absent: nothing. A failed read surfaces nothing for what it would have
- *    shown (docs/OPEN_WORLD.md § 1 "No fallbacks") — no error text and never
- *    the empty-state sentence, which would claim the chain returned nothing.
+ * `RegistryListState` is the read's ladder: mounted → failed → absent →
+ * loading → empty → rows.
+ *  - failed: the one line that says the network could not be read
+ *    (`NetworkReadFailedNotice`), and no row (docs/OPEN_WORLD.md § 1 "No
+ *    fallbacks"). Never the empty-state sentence, which would claim the chain
+ *    returned nothing.
+ *  - absent (nothing to read, such as no registry named): nothing.
  *  - pending (in flight, or not yet started): the loading line.
  *  - resolved empty: the list's empty state.
  *  - rows: the list's own rendering.
@@ -35,6 +37,7 @@ import Link from "@/components/shared/Link";
 import { useMounted } from "@/lib/shared/useMounted";
 import { hexEqual } from "@/lib/shared/evm";
 import type { NetworkRead } from "@/lib/shared/networkRead";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 
 /** The address a list shows, and the connected wallet when it is that address. */
@@ -73,8 +76,11 @@ export function OneAddressList({ testId, what, publicHref, children }: OneAddres
 
 export interface RegistryListStateProps<Row> {
     read: NetworkRead<Row[]>;
-    /** Prefix of the state test ids: `${testId}-loading`, `-empty`. */
+    /** Prefix of the state test ids: `${testId}-loading`, `-empty`, `-read-failed`. */
     testId: string;
+    /** What the list holds, as a noun phrase, for the line of a failed read:
+     *  "the registered clauses". */
+    what: string;
     /** The in-flight line. */
     loading: ReactNode;
     /** The resolved-empty state. */
@@ -87,6 +93,7 @@ export interface RegistryListStateProps<Row> {
 export function RegistryListState<Row>({
     read,
     testId,
+    what,
     loading,
     empty,
     rows,
@@ -94,6 +101,7 @@ export function RegistryListState<Row>({
 }: RegistryListStateProps<Row>) {
     const mounted = useMounted();
     if (!mounted) return null;
+    if (read.status === "failed") return <NetworkReadFailedNotice what={what} testId={`${testId}-read-failed`} />;
     if (read.status === "absent") return null;
     if (read.status === "pending") {
         return (

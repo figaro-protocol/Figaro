@@ -70,6 +70,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
         <RegistryListState
             read={read}
             testId="published"
+            what="the registered process designs"
             loading="Loading registered process designs…"
             empty={signer
                 ? "You haven't published any process designs yet. Publish a draft from the designer to see it here."

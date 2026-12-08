@@ -107,11 +107,22 @@ describe("DataExplorer — layers name their truth boundary", () => {
         expect(leg.textContent).not.toContain("protocol-enforced");
     });
 
-    it("a failed read renders nothing — no failure text, never an empty record", () => {
+    it("a failed read says so — no graph, no loading line, never an empty record", () => {
+        searchParams = "view=market";
+        corpusMock.mockReturnValue({ status: "failed" });
+        render(<DataExplorer />);
+        expect(screen.getByTestId("corpus-read-failed").textContent)
+            .toBe("The network could not be read for the data, so nothing is shown here.");
+        expect(screen.queryByTestId("corpus-line")).toBeNull();
+        expect(screen.queryByTestId("corpus-loading")).toBeNull();
+        expect(screen.queryByTestId("market-empty")).toBeNull();
+    });
+
+    it("a read with nothing to read renders nothing for the graphs", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({ status: "absent" });
         render(<DataExplorer />);
-        expect(screen.queryByTestId("corpus-failed")).toBeNull();
+        expect(screen.queryByTestId("corpus-read-failed")).toBeNull();
         expect(screen.queryByTestId("corpus-loading")).toBeNull();
         expect(screen.queryByTestId("market-empty")).toBeNull();
     });

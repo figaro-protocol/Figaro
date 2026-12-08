@@ -22,7 +22,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getClauseSpec, isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import {
-    fetchRegisteredAgreement,
+    warmRegisteredAgreement,
     getRegisteredAgreement,
     useRegisteredAgreementsVersion,
     usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
@@ -30,6 +30,7 @@ import { useRegisteredMembers, type RegisteredMemberRow } from "@/lib/registries
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -74,7 +75,8 @@ export function RegistryExplorer() {
     const [state, setState] = useUrlQueryState(parseExplorerQuery, serializeExplorerQuery, mergeExplorerPatch);
 
     // ── The two registries, each through its own walletless reader ──
-    // Each family is a `NetworkRead`: a failed read renders nothing for it.
+    // Each family is a `NetworkRead`: a failed read shows no row and no count,
+    // and the results say the network could not be read.
     const { read: clausesRead } = useAllRegisteredClauses();
     const { version: specVersion } = useClauseSpecs();
     const { read: assembliesRead } = useAssemblyChoices(undefined, { includeWithdrawn: true });
@@ -88,7 +90,7 @@ export function RegistryExplorer() {
     // verified against its key; the rows re-derive as documents verify.
     const agreementsVersion = useRegisteredAgreementsVersion();
     useEffect(() => {
-        for (const a of agreements ?? []) void fetchRegisteredAgreement(a.agreementHash, a.contentURI);
+        for (const a of agreements ?? []) warmRegisteredAgreement(a.agreementHash, a.contentURI);
     }, [agreements]);
 
     // A row exists only once its pinned content has resolved: a registration
@@ -244,6 +246,8 @@ export function RegistryExplorer() {
                 {/* ── Results ─────────────────────────────────────────────── */}
                 {familyStatus === "pending" ? (
                     <p className="text-sm text-ink-muted" data-testid="registry-loading">Reading the registry&hellip;</p>
+                ) : familyStatus === "failed" ? (
+                    <NetworkReadFailedNotice what="the registry" testId="registry-read-failed" />
                 ) : familyStatus === "absent" ? null : (
                     <>
                         <p className="text-sm text-ink-body" data-testid="registry-count">

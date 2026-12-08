@@ -104,14 +104,16 @@ beforeEach(() => {
     mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: ADDRESS });
 });
 
-describe("MemberLanding — a failed read renders nothing and takes no action", () => {
-    it("a failed registration read never redirects to register again and shows no record", async () => {
-        mocks.profile = { read: { status: "absent" }, refetch: () => Promise.resolve() };
+describe("MemberLanding — a failed read says so, shows no record and takes no action", () => {
+    it("a failed registration read never redirects to register again, shows no record, and says the network could not be read", async () => {
+        mocks.profile = { read: { status: "failed" }, refetch: () => Promise.resolve() };
         render(<MemberLanding />);
         await new Promise((r) => setTimeout(r, 20));
         expect(mocks.router.replace).not.toHaveBeenCalled();
         expect(screen.queryByText("Loading…")).toBeNull();
         expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.getByTestId("member-read-failed").textContent)
+            .toBe("The network could not be read for this address's membership, so nothing is shown here.");
     });
 
     it("the chain's answer 'not registered', with nothing owed, redirects to Identity", async () => {
@@ -140,7 +142,7 @@ describe("MemberLanding — a failed read renders nothing and takes no action", 
 
     it("unregistered with a FAILED pending-deposit read: no redirect (owed ETH is never hidden behind it)", async () => {
         mocks.profile = { read: { status: "present", value: { registered: false } }, refetch: () => Promise.resolve() };
-        mocks.withdrawal = { ...mocks.withdrawal, pending: { status: "absent" } };
+        mocks.withdrawal = { ...mocks.withdrawal, pending: { status: "failed" } };
         render(<MemberLanding />);
         await new Promise((r) => setTimeout(r, 20));
         expect(mocks.router.replace).not.toHaveBeenCalled();

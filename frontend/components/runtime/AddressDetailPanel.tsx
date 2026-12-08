@@ -62,7 +62,7 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
     const {
         role, channel, peerPubKey, requested, requestedHere, received: detail, anchored, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<AddresseeBlock>({
-        ceremonyId: orderHash, orderHash, buyer, seller, decryptBlob: decryptAddressDetail, expectedAnchor,
+        ceremonyId: orderHash, orderHash, path, buyer, seller, decryptBlob: decryptAddressDetail, expectedAnchor,
         request: requestAddressDetail,
         // What I ask for differs by seat, the ceremony does not.
         requestLabels: { seller: "Request delivery address", buyer: "Request pickup address" },

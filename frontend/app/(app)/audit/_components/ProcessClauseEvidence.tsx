@@ -162,7 +162,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // The process's attestation log, fetched per order and read clause-agnostically
     // (the same indexer read the PDF builder uses). Keyed by order id.
     const ordersKey = useMemo(() => orders.map((o) => o.orderHash).join(","), [orders]);
-    // A failed attestation read is absent — never `[]`, which would read as
+    // A failed attestation read is `failed` — never `[]`, which would read as
     // "no evidence recorded".
     const [attestationsRead, setAttestationsRead] = useState<NetworkRead<Map<string, AttestationRecord[]>>>(PENDING);
     // With no client or chain the reads are reset during render, on the render
@@ -191,7 +191,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // Per-order signature verdicts: the commit transaction's calldata is the
     // only on-chain home of the signature bytes, so the reader re-verifies them
     // there (same per-order fetch shape as the attestations above). A read that
-    // failed is absent: the order shows no rows, and the list of what the
+    // failed is `failed`: the order shows no rows, and the list of what the
     // evidence lacks names it.
     const [signaturesByOrder, setSignaturesByOrder] = useState<Map<string, NetworkRead<OrderSignatureVerdicts>>>(new Map());
     if (evidenceInputsChanged && (!publicClient || !chainId || orders.length === 0)) setSignaturesByOrder(new Map());
@@ -297,7 +297,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // still in flight is not listed: its order's loading line stands for it.
     const missing = useMemo(() => {
         const parts: MissingPart[] = [];
-        if (attestationsRead.status === "absent") {
+        if (attestationsRead.status === "failed") {
             parts.push({ part: "Attestations of this process", reason: "the read of its attestations failed, so none are listed; the process may have attestations" });
         }
         for (const order of orders) {
@@ -308,7 +308,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                     orderHash: order.orderHash,
                     reason: "the order carries no checkoutHash, so no agreement was looked up",
                 });
-            } else if (agreementReads.get(order.checkoutHash)?.status === "absent") {
+            } else if (agreementReads.get(order.checkoutHash)?.status === "absent" || agreementReads.get(order.checkoutHash)?.status === "failed") {
                 parts.push({
                     part: `Agreement and clauses of order ${order.orderHash}`,
                     orderHash: order.orderHash,
@@ -317,7 +317,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             }
             if (agreement) parts.push(...extractClauseData(order, agreement).missing);
             const signatures = signaturesByOrder.get(order.orderHash);
-            if (signatures?.status === "absent") {
+            if (signatures?.status === "failed") {
                 parts.push({
                     part: `Signatures of order ${order.orderHash}`,
                     orderHash: order.orderHash,
@@ -358,7 +358,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
 
             <MissingParts missing={missing} />
 
-            {attestationsRead.status === "absent" ? null : attestationsRead.status === "pending" ? (
+            {attestationsRead.status === "failed" ? null : attestationsRead.status === "pending" ? (
                 <p className="text-sm text-ink-muted">Loading…</p>
             ) : perOrder.length === 0 ? (
                 <p className="text-sm text-ink-muted">No clause evidence recorded for this process yet.</p>

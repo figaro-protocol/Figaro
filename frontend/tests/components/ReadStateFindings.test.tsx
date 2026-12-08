@@ -1,6 +1,7 @@
 /**
- * Two edges of the rule that a read which failed or resolved empty leaves its
- * place empty (docs/OPEN_WORLD.md § 1, "No fallbacks — absence is the
+ * Two edges of the rule that a read which resolved empty leaves its place
+ * empty, and one which failed shows no stand-in (docs/OPEN_WORLD.md § 1, "No
+ * fallbacks — absence is the
  * representation").
  *
  * The audit page is the stated exception: the evidence file a party hands a
@@ -16,7 +17,7 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { ABSENT, PENDING, present } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const ORDER = `0x${"0d".repeat(32)}` as const;
@@ -127,9 +128,9 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
 describe("/audit/view — the agreement read of an order", () => {
     const checkoutHash = `0x${"c0".repeat(32)}`;
 
-    it("failed: the agreement is named once in the list of what the evidence file lacks", async () => {
+    it.each([["failed", FAILED], ["found no agreement", ABSENT]] as const)("%s: the agreement is named once in the list of what the evidence file lacks", async (_case, read) => {
         m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, ABSENT]]);
+        m.agreementReads = new Map([[checkoutHash, read]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
         render(<ProcessClauseEvidence processId={ORDER} />);

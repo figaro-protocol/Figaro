@@ -67,7 +67,7 @@ const NOT_REGISTERED: MemberRegistration = Object.freeze({ registered: false as 
  * The wallet's registration, read from indexed events as a `NetworkRead`:
  * `pending` until the scan completes (including while the wallet or client
  * is still hydrating — an unscanned wallet never reads as unregistered),
- * `present` with the chain's answer, `absent` when the read failed — which a
+ * `present` with the chain's answer, `failed` when the read failed — which a
  * consumer never takes for "unregistered" (no redirect, no register button).
  */
 export function useMemberProfile(address: `0x${string}` | undefined): {
@@ -277,7 +277,7 @@ export function useRequestWithdrawal() {
 
 /**
  * The pending-withdrawal schedule for an address: how much is owed and when it
- * unlocks, each a `NetworkRead` — a failed read is `absent`, never `0n` or
+ * unlocks, each a `NetworkRead` — a failed read is `failed`, never `0n` or
  * "not withdrawable". `pending` present at `0n` means nothing is in flight.
  * Callers compare `releaseAt` against chain time, not wall-clock, when it
  * matters.
@@ -340,7 +340,7 @@ export function useWithdrawDeposit() {
 }
 
 /** The registration stake the MembersRegistry asks for, as a `NetworkRead`:
- *  a failed read is `absent` — never `0n`, which a register call would send. */
+ *  a failed read is `failed` — never `0n`, which a register call would send. */
 export function useRegistrationDeposit(): NetworkRead<bigint> {
     return queryRead<bigint>(useReadContract({
         address: registry ?? undefined,

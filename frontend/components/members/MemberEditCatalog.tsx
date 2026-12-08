@@ -76,7 +76,7 @@ export function MemberEditCatalog() {
             });
         },
     });
-    const { existingProfile, markReadAbsent, address } = editor;
+    const { existingProfile, markReadAbsent, markReadFailed, address } = editor;
 
     // Fetch the catalog JSON the profile references via
     // `catalogURI`, once the shared scaffold has the profile.
@@ -99,18 +99,20 @@ export function MemberEditCatalog() {
                 // The ONE cached catalog read path (lib/registries/catalogFetcher).
                 const catalog = await fetchMemberCatalog(existingProfile.catalogURI);
                 if (canceled) return;
-                // A catalog that could not be read is absent: no error text,
-                // and no form (a blind save would clobber its items).
+                // A catalog read that threw is a failed read: the gate says the
+                // network could not be read. One that came back with nothing
+                // usable is absent: nothing. Neither renders the form (a
+                // blind save would clobber its items).
                 if (catalog) setExistingCatalog(catalog);
                 else markReadAbsent();
             } catch {
-                if (!canceled) markReadAbsent();
+                if (!canceled) markReadFailed();
             }
         })();
         return () => {
             canceled = true;
         };
-    }, [existingProfile, address, markReadAbsent]);
+    }, [existingProfile, address, markReadAbsent, markReadFailed]);
 
     if (editor.gate) {
         return <MemberEditGate gate={editor.gate} />;

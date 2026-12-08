@@ -73,7 +73,7 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
     const {
         role, channel, peerPubKey, requested, requestedHere, received, anchored, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<DeliveredContent>({
-        ceremonyId, orderHash, buyer, seller, decryptBlob: decryptContentDelivery, expectedAnchor,
+        ceremonyId, orderHash, path, buyer, seller, decryptBlob: decryptContentDelivery, expectedAnchor,
         request: requestContentDelivery,
         // The buyer asks for the deliverable, a seller may ask for source
         // materials the same way.

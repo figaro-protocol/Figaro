@@ -40,6 +40,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
     usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
     fetchRegisteredAgreement: async () => undefined,
+    warmRegisteredAgreement: () => undefined,
 }));
 vi.mock("@/lib/registries/useClauseRegistry", async (importOriginal) => {
     const { listKnownClauses } = await import("@/lib/shared/clauseSpecSource");

@@ -180,9 +180,12 @@ export function useAssemblyChoices(
         /** Fetch one assembly; on a miss, re-read on `contentRetryDelayMs`'s
          *  schedule (a public gateway finds a fresh pin minutes after the
          *  anchor — the row shows its slug until then, then names itself
-         *  without a reload). `fetchHydratedAssembly` reports a mismatched
-         *  pin exactly like an unreachable one (absence, by its contract), so
-         *  absence is re-checked the same way. */
+         *  without a reload). `fetchHydratedAssembly` is null for a document
+         *  that is not the one its root anchors, and rejects when no gateway
+         *  answered. Either hides the row: one row of a permissionless list
+         *  whose document did not arrive never fails the list, since any
+         *  wallet can register a document no gateway serves. Both are read
+         *  again, unless the mismatch is permanent. */
         const read = (event: (typeof events)[number], attempt: number) => {
             fetchHydratedAssembly(event.contentURI, event.processDesignHash).then(
                 (hydratedAssembly) => {

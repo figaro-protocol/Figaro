@@ -4,18 +4,22 @@
  *
  * The edit pages under /members/edit/ read the wallet's registration from
  * `MembersRegistry`, then its profile document from IPFS, through
- * `useMemberProfileEditor`. Either read failing leaves the page with no text
- * at all: no form (a blind save would overwrite what the read would have
- * shown), no error text. A read in flight shows the wait line.
+ * `useMemberProfileEditor`. Either read failing leaves the page with the one
+ * line that says the network could not be read, and nothing else: no form (a
+ * blind save would overwrite what the read would have shown). A document that
+ * comes back with nothing usable leaves the page with no text at all. A read
+ * in flight shows the wait line.
  *
  * The wizard steps under /members/ that read the process registry show the
- * registry's assemblies as rows; a failed or empty read shows no row and no
- * error text.
+ * registry's process designs as rows. A failed read shows the line that says
+ * the network could not be read, no stand-in row, and a save that is
+ * disabled; so do their edit twins. A read that resolved empty shows no row
+ * and no line about the network.
  */
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
-import { ABSENT, PENDING, present } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
@@ -69,6 +73,9 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 
+/** The one line a page shows in the place of a failed read. */
+const NOTICE = "The network could not be read for this profile, so nothing is shown here.";
+
 const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
 
 async function flush() {
@@ -83,27 +90,27 @@ const EDIT_PAGES = [
     ["/members/edit/catalog", MemberEditCatalog],
 ] as const;
 
-describe("member edit pages: a failed read renders nothing", () => {
+describe("member edit pages: a failed read says so and shows no form", () => {
     beforeEach(() => {
         m.registration = PENDING;
         m.profile = async () => null;
         m.choices = PENDING;
     });
 
-    it.each(EDIT_PAGES)("%s — the registration read fails: no text, no form", async (_route, Page) => {
-        m.registration = ABSENT;
+    it.each(EDIT_PAGES)("%s — the registration read fails: the one line, no form", async (_route, Page) => {
+        m.registration = FAILED;
         const { container } = render(<Page />);
         await flush();
-        expect(container.textContent).toBe("");
+        expect(container.textContent).toBe(NOTICE);
         expect(container.querySelector("form")).toBeNull();
     });
 
-    it.each(EDIT_PAGES)("%s — the profile document fails to read: no text, no form", async (_route, Page) => {
+    it.each(EDIT_PAGES)("%s — the profile document fails to read: the one line, no form", async (_route, Page) => {
         m.registration = REGISTERED;
         m.profile = async () => { throw new Error("fetch failed: gateway unreachable"); };
         const { container } = render(<Page />);
         await flush();
-        expect(container.textContent).toBe("");
+        expect(container.textContent).toBe(NOTICE);
         expect(container.querySelector("form")).toBeNull();
     });
 
@@ -124,7 +131,7 @@ describe("member edit pages: a failed read renders nothing", () => {
 
 /** /members/edit/catalog reads a second document once the profile has loaded:
  *  the catalog behind the profile's `catalogURI`. Its failure leaves the page
- *  as the profile's does: no text, no form (a blind save would clobber the
+ *  as the profile's does: the one line, no form (a blind save would clobber the
  *  catalog's items). Its read in flight shows its own wait line. */
 describe("/members/edit/catalog: the registry and the profile answered, the catalog document did not", () => {
     beforeEach(() => {
@@ -140,11 +147,11 @@ describe("/members/edit/catalog: the registry and the profile answered, the cata
         expect(container.textContent).not.toMatch(/Fetching catalog from IPFS…|Reading registry…/);
     });
 
-    it("the catalog document fails to read: no text, no form", async () => {
+    it("the catalog document fails to read: the one line, no form", async () => {
         m.catalog = async () => { throw new Error("fetch failed: gateway unreachable"); };
         const { container } = render(<MemberEditCatalog />);
         await flush();
-        expect(container.textContent).toBe("");
+        expect(container.textContent).toBe(NOTICE);
         expect(container.querySelector("form")).toBeNull();
     });
 
@@ -172,21 +179,70 @@ const WIZARD_STEPS = [
     ["/members/processes", OnboardingAssembliesForm, '[data-testid^="seller-assembly-"]'],
 ] as const;
 
-describe("member wizard steps: a failed or empty assembly-registry read shows nothing from the read and no error text", () => {
-    it.each(WIZARD_STEPS)("%s — the read fails", async (_route, Step, fromRead) => {
-        m.choices = ABSENT;
+/** The line each wizard step shows in place of its rows when the read failed. */
+const STEP_NOTICE = "The network could not be read for the published process designs, so nothing is shown here.";
+
+/** The draft every step reads; the catalog step asks for a default token first. */
+const WITH_TOKEN = { profile: { defaultTokenAddress: "0x0000000000000000000000000000000000000d01" } };
+
+function submitButton(container: HTMLElement): HTMLButtonElement {
+    const button = container.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!button) throw new Error("the step renders no submit button");
+    return button;
+}
+
+describe("member wizard steps: the assembly-registry read shows no row it did not read", () => {
+    beforeEach(() => { m.onboarding = { ...m.onboarding, state: WITH_TOKEN }; });
+    afterEach(() => { m.onboarding = { ...m.onboarding, state: {} }; });
+
+    it.each(WIZARD_STEPS)("%s — the read fails: the line that says so, no stand-in row, and the save disabled", async (_route, Step, fromRead) => {
+        m.choices = FAILED;
         const { container } = render(<Step />);
         await flush();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent).toContain(STEP_NOTICE);
         expect(container.querySelector(fromRead)).toBeNull();
+        expect(submitButton(container)).toBeDisabled();
     });
 
-    it.each(WIZARD_STEPS)("%s — the read resolves empty", async (_route, Step, fromRead) => {
+    it.each(WIZARD_STEPS)("%s — the read resolves empty: no row, no line about the network, and the save enabled", async (_route, Step, fromRead) => {
         m.choices = present([]);
         const { container } = render(<Step />);
         await flush();
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
         expect(container.querySelector(fromRead)).toBeNull();
+        expect(submitButton(container)).not.toBeDisabled();
+    });
+
+    it.each(WIZARD_STEPS)("%s — the read is in flight: no line about the network", async (_route, Step) => {
+        m.choices = PENDING;
+        const { container } = render(<Step />);
+        await flush();
+        expect(container.textContent ?? "").not.toContain(STEP_NOTICE);
+    });
+});
+
+/** The edit twins render the same steps behind the profile gate. */
+const EDIT_TWINS = [
+    ["/members/edit/buyer", MemberEditBuyer],
+    ["/members/edit/processes", MemberEditAssemblies],
+    ["/members/edit/catalog", MemberEditCatalog],
+] as const;
+
+describe("member edit twins: the profile read, the assembly-registry read failed", () => {
+    beforeEach(() => {
+        m.onboarding = { ...m.onboarding, state: WITH_TOKEN };
+        m.registration = REGISTERED;
+        m.profile = async () => ({ name: "Kitchen", subjectAddress: WALLET, catalogURI: "ipfs://QmCatalog", ...WITH_TOKEN.profile });
+        m.catalog = async () => ({ subjectAddress: WALLET, items: [], version: "1.0.0" });
+    });
+    afterEach(() => { m.onboarding = { ...m.onboarding, state: {} }; });
+
+    it.each(EDIT_TWINS)("%s — the line that says so, and the save disabled", async (_route, Page) => {
+        m.choices = FAILED;
+        const { container } = render(<Page />);
+        await flush();
+        expect(container.textContent).toContain(STEP_NOTICE);
+        expect(submitButton(container)).toBeDisabled();
     });
 });
 

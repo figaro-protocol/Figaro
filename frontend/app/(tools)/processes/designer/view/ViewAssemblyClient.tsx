@@ -76,10 +76,11 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { fetchRegisteredAgreement, useRegisteredAgreementsVersion } from "@/lib/registries/useAgreementRegistry";
+import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { hexEqual } from "@/lib/shared/evm";
 import type { Order } from "@/lib/core/store";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 
 type ResolvedSource =
@@ -94,13 +95,17 @@ type ResolvedSource =
         processDesignHash: `0x${string}`;
         /** The on-chain binding — who registered it (gates the registeredBy-only
          *  reclaim) and whether the stake was reclaimed. Only a read binding
-         *  surfaces: a failed read renders nothing. */
+         *  surfaces: a failed read shows no process design. */
         binding: { registeredBy: `0x${string}`; stakeWithdrawn: boolean };
     }
     /** The slug resolved to nothing on chain (a read that answered). */
     | { kind: "notFound"; slug: string }
-    /** A read failed: the page renders nothing. */
-    | { kind: "absent" };
+    /** A read answered with nothing usable (no registry named, a binding not
+     *  found, content that does not hash to its key): the page renders nothing. */
+    | { kind: "absent" }
+    /** A read failed: the page says that the network could not be read, and
+     *  shows no process design and offers no act. */
+    | { kind: "failed" };
 
 export function ViewAssemblyClient({ slug }: { slug: string }) {
     const router = useRouter();
@@ -146,7 +151,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     // clause specs; the on-chain resolution path below waits for the cache
     // (the `useClauseSpecs` contract). Drafts don't build, so they resolve
     // immediately regardless.
-    const { loaded: clauseSpecsLoaded, failed: clauseSpecsFailed, version: clauseSpecsVersion } = useClauseSpecs();
+    const { loaded: clauseSpecsLoaded, failed: clauseSpecsFailed, readFailed: clauseSpecsReadFailed, version: clauseSpecsVersion } = useClauseSpecs();
     // Every registration, withdrawn stakes included (this page shows a
     // withdrawn assembly with its reclaimed stake), through the one registry
     // reader; `retry` counts the post-publish re-reads for the current slug.
@@ -167,12 +172,22 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             return;
         }
         // Spec gate — hold the on-chain resolution (it ends in assemblyToOrders)
-        // until the clause-spec cache is warm; `resolved` stays "loading".
-        if (!clauseSpecsLoaded) return;
+        // until the clause-spec cache is warm; `resolved` stays "loading". A
+        // read of the registered clauses that failed holds no loading line for
+        // good: the page says the network could not be read.
+        if (!clauseSpecsLoaded) {
+            if (clauseSpecsFailed) setResolved({ kind: clauseSpecsReadFailed ? "failed" : "absent" });
+            return;
+        }
         // The registry scan in flight: `resolved` stays "loading". A scan
-        // that FAILED is terminal and renders nothing — no retry through a
+        // that FAILED is terminal: the page says the network could not be
+        // read, and shows nothing of the process design — no retry through a
         // 500 from the provider.
         if (publishedRead.status === "pending") return;
+        if (publishedRead.status === "failed") {
+            setResolved({ kind: "failed" });
+            return;
+        }
         if (publishedRead.status === "absent") {
             setResolved({ kind: "absent" });
             return;
@@ -210,7 +225,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     return;
                 }
                 // The binding is authoritative for registeredBy + withdrawn
-                // state. A failed read is absent — never the event's
+                // state. A failed read is `failed` — never the event's
                 // registeredBy with a not-withdrawn assumption.
                 const binding = await readNetwork("ViewAssemblyClient.bindings", async () => {
                     const b = (await client.readContract({
@@ -224,10 +239,19 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 if (canceled) return;
                 // Only a registration whose stake is read surfaces.
                 if (binding.status !== "present") {
+                    setResolved({ kind: binding.status === "failed" ? "failed" : "absent" });
+                    return;
+                }
+                // A design read whole that does not build is no failed read:
+                // it renders nothing, as absence does.
+                let orders: Order[];
+                try {
+                    orders = assemblyToOrders(hydratedAssembly);
+                } catch (err) {
+                    console.warn("[ViewAssemblyClient] process design does not build:", err);
                     setResolved({ kind: "absent" });
                     return;
                 }
-                const orders = assemblyToOrders(hydratedAssembly);
                 setResolved({
                     kind: "published",
                     name: hydratedAssembly.assembly.name,
@@ -238,16 +262,16 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 });
             } catch (err) {
                 if (canceled) return;
-                // A thrown read is terminal and renders nothing.
+                // A thrown read is terminal: the network could not be read.
                 console.warn("[ViewAssemblyClient] assembly read failed:", err);
-                setResolved({ kind: "absent" });
+                setResolved({ kind: "failed" });
             }
         })();
 
         return () => {
             canceled = true;
         };
-    }, [slug, client, publishedRead, refetchPublished, justPublished, clauseSpecsLoaded]);
+    }, [slug, client, publishedRead, refetchPublished, justPublished, clauseSpecsLoaded, clauseSpecsFailed, clauseSpecsReadFailed]);
 
     /**
      * THE composition this screen shows — read out of the very bytes the
@@ -267,7 +291,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const agreementsVersion = useRegisteredAgreementsVersion();
     useEffect(() => {
         if (resolved.kind !== "draft") return;
-        for (const key of Object.values(resolved.snapshot.registeredByOrderId ?? {})) void fetchRegisteredAgreement(key);
+        for (const key of Object.values(resolved.snapshot.registeredByOrderId ?? {})) warmRegisteredAgreement(key);
     }, [resolved]);
     const review = useMemo(
         () => (resolved.kind === "draft" ? projectSnapshotForReview(resolved.snapshot) : null),
@@ -436,6 +460,14 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
 
     if (resolved.kind === "absent") return null;
 
+    if (resolved.kind === "failed") {
+        return (
+            <div className="min-h-screen bg-canvas p-8">
+                <NetworkReadFailedNotice what="this process design" testId="assembly-view-read-failed" />
+            </div>
+        );
+    }
+
     if (resolved.kind === "notFound") {
         return (
             <div
@@ -595,7 +627,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         </Link>
     ) : (
         <div className="ml-auto flex items-center gap-2">
-            {isAuthor && (stakeWithdrawn || withdrawGate.status !== "absent") && (
+            {isAuthor && (stakeWithdrawn || (withdrawGate.status !== "absent" && withdrawGate.status !== "failed")) && (
                 <Button
                     type="button"
                     variant="outline"

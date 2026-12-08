@@ -18,7 +18,6 @@
 
 import {
     anchorRegisteredAgreement,
-    hydrateProcessDesign,
     isBytes32Hex,
     planProcessOrders,
     boundAgreement,
@@ -28,7 +27,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { processDesignHashOf, type ProcessDesign } from "@/lib/shared/assembly";
-import { fetchRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
+import { fetchRegisteredAgreement, hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -166,7 +165,8 @@ export function parseAssemblyJson(text: string): ParsedAssemblyResult {
  * `composeKeys` — the agent's composition lands on the canvas as composition
  * (publish registers it unless a registry already binds its key); an order
  * entry the paste names only by key binds that registered agreement. An
- * `error` says an agreement's agreement is absent from both.
+ * `error` says an agreement's agreement is absent from both, or that the
+ * network could not be read for one the paste names only by key.
  */
 export async function hydrateImportedAssembly(
     parsed: Extract<ParsedAssemblyResult, { ok: true }>,
@@ -178,15 +178,20 @@ export async function hydrateImportedAssembly(
         if (doc) pasted.set(key.toLowerCase(), doc);
     }
     const composeKeys = new Set<string>();
-    const hydrated = await hydrateProcessDesign(parsed.assembly, async (agreementHash) => {
-        const key = agreementHash.toLowerCase();
-        const local = pasted.get(key);
-        if (local) {
-            composeKeys.add(key);
-            return local;
-        }
-        return fetchRegisteredAgreement(agreementHash);
-    });
+    let hydrated: HydratedProcessDesign | null;
+    try {
+        hydrated = await hydrateOrReject(parsed.assembly, async (agreementHash) => {
+            const key = agreementHash.toLowerCase();
+            const local = pasted.get(key);
+            if (local) {
+                composeKeys.add(key);
+                return local;
+            }
+            return fetchRegisteredAgreement(agreementHash);
+        });
+    } catch {
+        return { error: "The network could not be read for an agreement the pasted composition names only by key, so it was not loaded." };
+    }
     if (!hydrated) {
         return { error: "An agreement binds an agreement that is neither in the pasted composition nor registered on this network's agreement registry." };
     }

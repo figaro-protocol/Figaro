@@ -1,9 +1,9 @@
 /**
  * RegistryListState — the one ladder every registration list of one address
- * renders through: mounted, the address (`OneAddressList`), loading, failed,
+ * renders through: mounted, the address (`OneAddressList`), failed, absent, loading,
  * empty, rows. A failed
- * registry read surfaces nothing for the list (docs/OPEN_WORLD.md § 1 "No
- * fallbacks"): never the empty-state sentence, never error text. Only a read
+ * registry read says that the network could not be read, and shows no row (docs/OPEN_WORLD.md § 1 "No
+ * fallbacks"): never the empty-state sentence. A read that answered with nothing shows nothing. Only a read
  * in flight shows a loading line; a resolved-empty read its empty state.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import { render, screen } from "@testing-library/react";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
-type Scan = { read: { status: "pending" } | { status: "absent" } | { status: "present"; value: unknown[] }; refetch: () => void };
+type Scan = { read: { status: "pending" } | { status: "absent" } | { status: "failed" } | { status: "present"; value: unknown[] }; refetch: () => void };
 
 const mocks = vi.hoisted(() => ({
     address: undefined as `0x${string}` | undefined,
@@ -41,6 +41,7 @@ vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => m
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: () => mocks.scan,
     fetchRegisteredAgreement: async () => null,
+    warmRegisteredAgreement: () => undefined,
     getRegisteredAgreement: () => undefined,
     useRegisteredAgreementsVersion: () => 0,
 }));
@@ -63,11 +64,19 @@ describe("registration lists through RegistryListState", () => {
         mocks.scan = { read: { status: "pending" }, refetch: () => {} };
     });
 
-    it.each(LISTS)("%s renders nothing for a failed registry read: no empty-state sentence, no error text", (_name, List) => {
+    it.each(LISTS)("%s says the network could not be read for a failed registry read: no row, no empty-state sentence, no loading line", (_name, List) => {
+        mocks.scan = { ...mocks.scan, read: { status: "failed" } };
+        const { container } = render(<List />);
+        const text = container.textContent ?? "";
+        expect(text).toMatch(/^The network could not be read for the registered (clauses|agreements|process designs), so nothing is shown here\.$/);
+        expect(text).not.toMatch(/haven.t (registered|published)/);
+        expect(text).not.toMatch(/Loading/);
+        expect(container.querySelectorAll("li")).toHaveLength(0);
+    });
+
+    it.each(LISTS)("%s renders nothing for a read that answered with nothing to read", (_name, List) => {
         mocks.scan = { ...mocks.scan, read: { status: "absent" } };
         const { container } = render(<List />);
-        expect(container.textContent ?? "").not.toMatch(/haven.t (registered|published)/);
-        expect(container.textContent ?? "").not.toMatch(/rpc down|failed/i);
         expect(container.textContent).toBe("");
     });
 

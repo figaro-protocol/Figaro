@@ -82,22 +82,20 @@ describe('memberBranding', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
         });
 
-        it('returns null when fetch fails', async () => {
+        it('rejects when the gateway answers an error status: no gateway answered with the document', async () => {
             vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
                 ok: false,
                 status: 404,
                 statusText: 'Not Found',
             } as Response);
 
-            const result = await fetchMemberBranding('ipfs://QmMissing1111111111111111111111111111111111111');
-            expect(result).toBeNull();
+            await expect(fetchMemberBranding('ipfs://QmMissing1111111111111111111111111111111111111')).rejects.toThrow();
         });
 
-        it('returns null when fetch throws', async () => {
+        it('rejects when fetch throws: a read that failed, never absence', async () => {
             vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network error'));
 
-            const result = await fetchMemberBranding('ipfs://QmUnreachabke111111111111111111111111111111111');
-            expect(result).toBeNull();
+            await expect(fetchMemberBranding('ipfs://QmUnreachabke111111111111111111111111111111111')).rejects.toThrow();
         });
 
         it('returns null for non-object response', async () => {

@@ -4,7 +4,9 @@
  * fallbacks — absence is the representation"). The states follow
  * `AppPagesReadStates.test.tsx`:
  *
- * - failed: the read's place is empty, with no error text.
+ * - failed: the read's place shows no entry. Where the failure would leave the
+ *   whole page blank, the page holds the one line that says the network could
+ *   not be read; a panel inside a page stays empty, with no error text.
  * - resolved empty: the page may say that the chain answered with nothing;
  *   it shows no loading line, no stand-in value and no error text.
  * - in flight: the loading line where the page has one, and nothing else
@@ -25,7 +27,7 @@ import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } f
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { ABSENT, PENDING, present } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
 const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
@@ -216,11 +218,11 @@ describe("/s/checkout — a failed or in-flight read", () => {
         m.symbol = "DNM";
     });
 
-    it("the seller's bound assemblies fail alone, the catalogs present: no text at all", async () => {
-        m.bound = ABSENT;
+    it("the seller's bound process designs fail alone, the catalogs present: the one line, and nothing else", async () => {
+        m.bound = FAILED;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await flush();
-        expect(container.textContent).toBe("");
+        expect(container.textContent).toBe("The network could not be read for the seller and its process designs, so nothing is shown here.");
     });
 
     it("the catalog read is in flight: the loading line, no absence stated, no error text", async () => {
@@ -294,7 +296,7 @@ describe("/sign — the seller's profile read and the catalog read", () => {
     });
 
     it.each([
-        ["the registration read fails", () => { m.registration = ABSENT; }],
+        ["the registration read fails", () => { m.registration = FAILED; }],
         ["the profile document fails to read", () => { m.profile = async () => { throw new Error("fetch failed: gateway unreachable"); }; }],
         ["the profile document resolves empty", () => { m.profile = async () => null; }],
         ["the registration read is in flight", () => { m.registration = PENDING; }],
@@ -306,7 +308,7 @@ describe("/sign — the seller's profile read and the catalog read", () => {
     });
 
     it.each([
-        ["the catalog read fails", () => { m.catalogs = ABSENT; }],
+        ["the catalog read fails", () => { m.catalogs = FAILED; }],
         ["the catalog read resolves empty", () => { m.catalogs = present([]); }],
         ["the catalog read is in flight", () => { m.catalogs = PENDING; }],
     ] as const)("%s: no listed prices, no error text", async (_state, set) => {

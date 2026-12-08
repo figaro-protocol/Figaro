@@ -10,6 +10,7 @@ const VITEST_ASSERTIONS = [
     "expect",
     "assert",
     "designLine",
+    "expectFailed",
     "expectAbsent",
     "expectBlank",
     "expectBuiltWork",
@@ -47,14 +48,18 @@ const INNER_HTML_RULE = {
 const SIGN_RULE = {
     selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='signTypedData']",
     message:
-        "A typed-data signature is a commitment: it is requested only in lib/checkout/orderCommitmentFlow.ts, behind the sign gate (assertAgreementSignable) and the confirm modal.",
+        "A typed-data signature is requested in three files. lib/checkout/orderCommitmentFlow.ts signs a commitment, behind the sign gate (assertAgreementSignable) and the confirm modal. lib/core/useRelayActions.ts signs the batch path's resolve and attestation. lib/data/handoff/useCeremonyChannel.ts signs a handoff message (primary type HandoffMessage), which names its sender to the counterparty and moves no token.",
 };
 
 // The imports no file may take, in two lists. A typed-data signature is
-// requested in two files: lib/checkout/orderCommitmentFlow.ts signs a
-// commitment, on either path, and lib/core/useRelayActions.ts signs the batch
+// requested in three files: lib/checkout/orderCommitmentFlow.ts signs a
+// commitment, on either path; lib/core/useRelayActions.ts signs the batch
 // path's resolve and attestation, the two acts that are a transaction on the
-// direct path and a signed operation sent to a relay on the batch path.
+// direct path and a signed operation sent to a relay on the batch path; and
+// lib/data/handoff/useCeremonyChannel.ts signs each handoff message under the
+// order's own domain, so the counterparty can check who sent it. That
+// signature is typed HandoffMessage, which no contract accepts: it commits no
+// order and moves no token.
 const SIGN_HOOK_IMPORT = [
                         {
                             name: "wagmi",
@@ -110,6 +115,12 @@ const eslintConfig = [
         rules: {
             "no-restricted-syntax": ["error", JSON_RULE, INNER_HTML_RULE],
             "no-restricted-imports": "off",
+        },
+    },
+    {
+        files: ["lib/data/handoff/useCeremonyChannel.ts"],
+        rules: {
+            "no-restricted-syntax": ["error", JSON_RULE, INNER_HTML_RULE],
         },
     },
     {

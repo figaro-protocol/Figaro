@@ -1,14 +1,16 @@
 /**
  * registryDocument.test.ts — the two reads every staked-intent registry's document family
  * shares: the binding by key, and the pinned document verified against its anchor.
- * Absence is null (no binding, an unreachable pin, a document that is not the anchor's);
- * a rejected document is reported once to the family's own failure recorder.
+ * Absence is null: no binding, an unresolvable URI, a body over the size cap, a document
+ * that is not the anchor's. A gateway that did not answer with the document is a read
+ * that failed, and the read rejects. A rejected document is reported once to the
+ * family's own failure recorder.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const io = vi.hoisted(() => ({
     urls: new Map<string, string | null>(),
-    bodies: new Map<string, { ok: boolean; text: string } | "throw">(),
+    bodies: new Map<string, { ok: boolean; text: string } | "throw" | "too-large">(),
 }));
 
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: { readContract: async () => { throw new Error("no default client in this test"); } } }));
@@ -19,6 +21,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
         DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => io.urls.get(uri) ?? null },
         fetchCappedContent: async (url: string) => {
             const body = io.bodies.get(url);
+            if (body === "too-large") throw new Error("IPFS document exceeds the maximum size of 8 MB");
             if (body === undefined || body === "throw") throw new Error("unreachable");
             return { ok: body.ok, status: body.ok ? 200 : 404, statusText: "", text: async () => body.text };
         },
@@ -64,13 +67,20 @@ describe("fetchPinnedDocument", () => {
         expect(rejected).toHaveBeenCalledTimes(1);
     });
 
-    it("is null without a report for an unresolvable URI, a gateway miss and an unreachable pin", async () => {
+    it("is null without a report for an unresolvable URI and for a body over the size cap", async () => {
         const rejected = vi.fn();
         expect(await fetchPinnedDocument("ipfs://none", read, rejected)).toBeNull();
+        io.urls.set("ipfs://a", "u-a"); io.bodies.set("u-a", "too-large");
+        expect(await fetchPinnedDocument("ipfs://a", read, rejected)).toBeNull();
+        expect(rejected).not.toHaveBeenCalled();
+    });
+
+    it("rejects without a report when no gateway answered: an error status, or an unreachable pin", async () => {
+        const rejected = vi.fn();
         io.urls.set("ipfs://a", "u-a"); io.bodies.set("u-a", { ok: false, text: "" });
-        expect(await fetchPinnedDocument("ipfs://a", read, rejected)).toBeNull();
+        await expect(fetchPinnedDocument("ipfs://a", read, rejected)).rejects.toThrow();
         io.bodies.set("u-a", "throw");
-        expect(await fetchPinnedDocument("ipfs://a", read, rejected)).toBeNull();
+        await expect(fetchPinnedDocument("ipfs://a", read, rejected)).rejects.toThrow();
         expect(rejected).not.toHaveBeenCalled();
     });
 });

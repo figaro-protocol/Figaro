@@ -16,7 +16,7 @@
  *
  * Both hooks answer with a `NetworkRead<Order[]>`: `pending` until the
  * history read lands, `present` with the folded orders (an empty process or
- * wallet is `present([])`), `absent` when the read failed — never `[]`.
+ * wallet is `present([])`), `failed` when the read failed — never `[]`.
  *
  * FigaroCore uses a unified `commit()` (no separate offer/accept), and
  * OrderCommitted events carry salt + deadline rather than bond + timestamp;

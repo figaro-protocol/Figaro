@@ -42,6 +42,7 @@ function ClausesOf({ subject, signer }: ListedAddress) {
         <RegistryListState
             read={read}
             testId="clauses"
+            what="the registered clauses"
             loading="Loading registered clauses…"
             empty={!signer ? "This address has registered no clauses." : (
                 <>

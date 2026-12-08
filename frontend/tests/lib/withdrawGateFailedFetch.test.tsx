@@ -1,6 +1,6 @@
 /**
  * useWithdrawGate — a gateway failure on an order this wallet WITNESSED is
- * unknown state: the gate is absent (no reclaim affordance), never an
+ * unknown state: the gate is failed (no reclaim affordance), never an
  * "unverified" trade that leaves the reclaim enabled. An order the wallet never
  * witnessed is still the SDK gate's unverified caveat, and never blocks.
  */
@@ -40,13 +40,12 @@ const TARGET = { kind: "clause", clauseKey: CLAUSE } as const;
 describe("useWithdrawGate — a failed read of a witnessed body never enables the reclaim", () => {
     afterEach(() => { vi.clearAllMocks(); });
 
-    it("witnessed order, gateway failure: the gate is absent", async () => {
+    it("witnessed order, gateway failure: the gate is failed", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         mocks.witnessed.mockReturnValue("ipfs://QmWitnessed");
-        // Both the old contract (null on failure) and the new one (absent).
-        mocks.fetchAgreement.mockResolvedValue({ status: "absent" });
+        mocks.fetchAgreement.mockResolvedValue({ status: "failed" });
         const { result } = renderHook(() => useWithdrawGate(TARGET));
-        await waitFor(() => expect((result.current.gate as { status?: string }).status).toBe("absent"));
+        await waitFor(() => expect((result.current.gate as { status?: string }).status).toBe("failed"));
     });
 
     it("un-witnessed order: no read is made, and the gate is present with the trade unverified", async () => {

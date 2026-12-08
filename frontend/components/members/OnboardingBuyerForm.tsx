@@ -8,7 +8,8 @@ import type {
     BuyerProcessSubscription,
 } from "@/lib/registries/memberProfileMetadata";
 import { AssemblyChoiceRow } from "@/components/members/AssemblyChoiceRow";
-import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 
 /**
  * The Buy through step of the member wizard — the twin of Sell through. The member SUBSCRIBES the
@@ -45,7 +46,7 @@ export function OnboardingBuyerForm({
 }: OnboardingBuyerFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("buyer");
 
-    const { choices } = useListedAssemblyChoices();
+    const { choices, readFailed } = useListedAssemblyChoices();
 
     const [subscribed, setSubscribed] = useState<Set<string>>(new Set());
 
@@ -69,6 +70,7 @@ export function OnboardingBuyerForm({
 
     function handleNext(e: React.FormEvent) {
         e.preventDefault();
+        if (readFailed) return;
         finishStep(onSave && (() => onSave(buildSubscriptions(subscribed))), advance);
     }
 
@@ -94,6 +96,7 @@ export function OnboardingBuyerForm({
                 </p>
             </Card>
 
+            {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="buyer-assemblies-read-failed" />}
             <div className="space-y-3">
                 {choices.map((choice) => {
                     const isSubscribed = subscribed.has(choice.processDesignHash);
@@ -143,6 +146,7 @@ export function OnboardingBuyerForm({
                 backLabel={backLabel}
                 submitLabel={submitLabel}
                 submitInFlight={submitInFlight}
+                readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("buyer")}
             />
         </form>

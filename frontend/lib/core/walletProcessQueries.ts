@@ -62,7 +62,7 @@ export interface WalletCommitmentRow {
  * `role: "buyer"` returns one row per process where the wallet is the
  * rootBuyer (the root commit). For `role: "seller"` returns one row per
  * committed order the wallet sells — root or sub-order alike. The rows are a
- * `NetworkRead`: `absent` when the order read failed, never `[]`.
+ * `NetworkRead`: `failed` when the order read failed, never `[]`.
  */
 export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): {
     read: NetworkRead<WalletCommitmentRow[]>;

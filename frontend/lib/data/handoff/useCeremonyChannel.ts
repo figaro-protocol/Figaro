@@ -12,9 +12,13 @@
  *
  * Channel subscription (the message-authentication path): both parties
  * send ECDH pubkeys on the same ceremony id. Transport identity is
- * UNTRUSTED — every message must (1) carry a wallet signature that
- * verifies against its claimed sender and (2) claim exactly this order's
- * counterparty. Failures are SKIPPED, never terminal: the listener keeps
+ * UNTRUSTED — every message must pass the SDK's `verifyHandoffMessage`:
+ * this ceremony, exactly this order's counterparty as sender, this wallet
+ * as recipient, the order's chain and contract as the signed domain, and a
+ * signed time later than the last message of its kind accepted here. So of
+ * the messages a transport delivers, in any order, the counterparty's latest
+ * of each kind is the one that stands: an earlier one shown again is
+ * refused. Failures are SKIPPED, never terminal: the listener keeps
  * listening, so an injected message can neither impersonate the
  * counterparty nor end the ceremony. (The counterparty check also drops
  * our own messages.)
@@ -34,10 +38,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
 import {
-    verifyEcdhMessageAuth,
+    handoffMessageTypedData,
+    verifyHandoffMessage,
     type AuthenticatedEcdhMessage,
     type HandoffChannel,
 } from "@figaro-protocol/sdk/handoff";
+import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
+import { namedPathContract } from "@/lib/core/signedCommitment";
 import { getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import {
     attestationAnchorMatches,
@@ -65,6 +73,10 @@ export interface UseCeremonyChannelOptions<T> {
     ceremonyId: string;
     /** The order whose attestations anchor this ceremony's payload. */
     orderHash: string;
+    /** The contract the order lives in (FigaroCore, or the batch verifier):
+     *  the domain every message of the ceremony is signed under. The
+     *  ceremony idles while undefined. */
+    contract: `0x${string}` | undefined;
     /** The ONE wallet whose signed messages are accepted. */
     counterparty: string;
     /** Decrypt the counterparty's blob; null = undecryptable. Memoize. */
@@ -110,7 +122,7 @@ export interface UseCeremonyChannelResult<T> {
 export function useCeremonyChannel<T>(
     options: UseCeremonyChannelOptions<T>,
 ): UseCeremonyChannelResult<T> {
-    const { address, enabled, ceremonyId, orderHash, counterparty, decrypt, expectedAnchor, signMessage } = options;
+    const { address, enabled, ceremonyId, orderHash, contract, counterparty, decrypt, expectedAnchor, signMessage } = options;
     const chainId = useChainId();
     // The subscription opens again when the signer arrives, never on every
     // render in between (the signer's identity changes with each render).
@@ -126,7 +138,7 @@ export function useCeremonyChannel<T>(
     // ceremony: a value tagged with another one reads as absent, so nothing
     // received, decrypted or verified carries over (and an in-flight answer
     // for the old ceremony lands under its own tag, never the new one).
-    const ceremonyKey = `${address?.toLowerCase() ?? ""}|${ceremonyId}|${counterparty.toLowerCase()}|${orderHash.toLowerCase()}`;
+    const ceremonyKey = `${address?.toLowerCase() ?? ""}|${ceremonyId}|${counterparty.toLowerCase()}|${orderHash.toLowerCase()}|${chainId}|${contract?.toLowerCase() ?? ""}`;
     type Tagged<V> = { key: string; value: V } | null;
     const current = <V,>(tagged: Tagged<V>, absent: V): V => (tagged && tagged.key === ceremonyKey ? tagged.value : absent);
 
@@ -141,6 +153,11 @@ export function useCeremonyChannel<T>(
     }, []);
     const [receivedTagged, setReceived] = useState<Tagged<T | null>>(null);
     const [anchoredTagged, setAnchored] = useState<Tagged<readonly boolean[]>>(null);
+    // The signed time of the last message of each kind accepted in this
+    // ceremony: only a later one replaces what is shown. It is kept per
+    // ceremony, beside what it guards, so a subscription opened again for the
+    // same ceremony (the signer arriving) still refuses an earlier message.
+    const latestRef = useRef<{ key: string; latest: Partial<Record<AuthenticatedEcdhMessage["type"], number>> }>({ key: "", latest: {} });
     const channel = current(channelTagged, null);
     const peerPubKey = current(peerTagged, null);
     const blob = current(blobTagged, null);
@@ -152,13 +169,27 @@ export function useCeremonyChannel<T>(
     // The channel + subscriptions, under the verify-and-skip contract
     // documented above.
     useEffect(() => {
-        if (!address || !enabled) return;
+        if (!address || !enabled || !contract) return;
         const key = ceremonyKey;
         let disposed = false;
         const unsubs: Array<() => void> = [];
+        if (latestRef.current.key !== key) latestRef.current = { key, latest: {} };
+        const latest = latestRef.current.latest;
         const acceptFromCounterparty = async (msg: AuthenticatedEcdhMessage): Promise<boolean> => {
-            if (!hexEqual(msg.senderAddress, counterparty)) return false;
-            return verifyEcdhMessageAuth(msg);
+            const verdict = await verifyHandoffMessage(msg, {
+                deployment: { chainId, contract },
+                ceremony: ceremonyId,
+                sender: counterparty as `0x${string}`,
+                recipient: address,
+                after: latest[msg.type],
+            });
+            if (!verdict.accepted) return false;
+            // Two messages verify at once: the later one stands, whichever
+            // finished first.
+            const last = latest[msg.type];
+            if (last !== undefined && msg.ts <= last) return false;
+            latest[msg.type] = msg.ts;
+            return true;
         };
         void getHandoffChannel(address, signMessageRef.current).then((ch) => {
             if (disposed) return;
@@ -181,7 +212,7 @@ export function useCeremonyChannel<T>(
             disposed = true;
             for (const u of unsubs) u();
         };
-    }, [address, enabled, ceremonyId, counterparty, ceremonyKey, hasSigner]);
+    }, [address, enabled, ceremonyId, counterparty, ceremonyKey, hasSigner, chainId, contract]);
 
     // Decrypt once both halves arrived, then poll the expected fingerprint
     // against the on-chain anchor until it lands.
@@ -226,7 +257,7 @@ const ANCHOR_RECHECK_MS = 3000;
 
 const NO_VERDICTS: readonly boolean[] = [];
 
-type SignAuth = (message: string) => Promise<`0x${string}`>;
+type SignAuth = SignChannelAuth;
 
 export interface UseCeremonyPanelOptions<T>
     extends Pick<UseCeremonyChannelOptions<T>, "ceremonyId" | "expectedAnchor"> {
@@ -239,6 +270,9 @@ export interface UseCeremonyPanelOptions<T>
         blobB64: string;
     }) => Promise<T | null>;
     orderHash: string;
+    /** The path the order is on, which names the contract its messages are
+     *  signed under; absent reads as the direct path. */
+    path?: ResolutionUniverse;
     buyer: string;
     seller: string;
     /** The request control's words for each seat: what one seat asks for
@@ -274,8 +308,10 @@ export interface CeremonyDelivery<R> {
  * `build` it passes to `deliver`) and its JSX.
  */
 export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
-    const { orderHash, buyer, seller, request, ceremonyId, decryptBlob, expectedAnchor, requestLabels } = options;
+    const { orderHash, path, buyer, seller, request, ceremonyId, decryptBlob, expectedAnchor, requestLabels } = options;
     const { address } = useAccount();
+    const chainId = useChainId();
+    const contract = namedPathContract(path ?? "direct");
     const { data: walletClient } = useWalletClient();
     const attestationActions = useAttestationCoordinatorActions();
 
@@ -296,22 +332,30 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
         [walletClient],
     );
     const ceremony = useCeremonyChannel<T>({
-        address, enabled: role !== null, ceremonyId, orderHash, counterparty, decrypt, expectedAnchor, signMessage,
+        address, enabled: role !== null, ceremonyId, orderHash, contract, counterparty, decrypt, expectedAnchor, signMessage,
     });
+    // Every message is signed under the order's own domain: this chain and
+    // the contract the order lives in.
+    const signAuth = useMemo<SignAuth | undefined>(
+        () => (walletClient && contract
+            ? (fields) => walletClient.signTypedData(handoffMessageTypedData(fields, { chainId, contract }))
+            : undefined),
+        [walletClient, chainId, contract],
+    );
     const { channel, peerPubKey, markRequested } = ceremony;
 
     const handleRequest = useCallback(async () => {
-        if (!channel || !address || !walletClient) return;
+        if (!channel || !address || !signAuth) return;
         await run("Request failed.", async () => {
             await request(channel, {
                 myAddress: address,
                 recipientAddress: counterparty,
                 orderId: orderHash,
-                signAuth: (message) => walletClient.signMessage({ message }),
+                signAuth,
             });
             markRequested();
         });
-    }, [channel, address, walletClient, counterparty, orderHash, markRequested, request, run]);
+    }, [channel, address, signAuth, counterparty, orderHash, markRequested, request, run]);
 
     const deliver = useCallback(async <R,>(
         failureMessage: string,
@@ -323,11 +367,10 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
             signAuth: SignAuth;
         }) => Promise<CeremonyDelivery<R>>,
     ): Promise<R | undefined> => {
-        if (!channel || !address || !peerPubKey || !walletClient || !role) return undefined;
+        if (!channel || !address || !peerPubKey || !signAuth || !role) return undefined;
         return run(failureMessage, async () => {
             const { attestation, result } = await build({
-                channel, address, peerPubKey, counterparty,
-                signAuth: (message) => walletClient.signMessage({ message }),
+                channel, address, peerPubKey, counterparty, signAuth,
             });
             if (attestation) {
                 await attestationActions.submitAttestation(role, {
@@ -340,7 +383,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
             }
             return result;
         });
-    }, [channel, address, peerPubKey, walletClient, counterparty, orderHash, attestationActions, role, run]);
+    }, [channel, address, peerPubKey, signAuth, counterparty, orderHash, attestationActions, role, run]);
 
     // The waiting line names the seat the request is waiting on.
     const waitingLabel = `Requested — waiting for the ${role === "seller" ? "buyer" : "seller"}`;

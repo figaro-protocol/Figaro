@@ -37,6 +37,7 @@ vi.mock("wagmi", () => ({
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,
+    warmRegisteredAgreement: () => undefined,
     getRegisteredAgreement: () => undefined,
     useRegisteredAgreementsVersion: () => 0,
 }));

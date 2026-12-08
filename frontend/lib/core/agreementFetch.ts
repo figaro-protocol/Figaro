@@ -15,16 +15,16 @@
  * (`witnessedAgreementUri` is null) and makes no read.
  *
  * `fetchAgreement` answers with a `NetworkRead`: `present` with the verified
- * body, `absent` when there is nothing to read or the read failed (a gateway
- * failure, a parse failure, bytes that do not hash to `checkoutHash`) — never
- * null standing in for both.
+ * body, `absent` when there is nothing to read (no hash, no URI) or the bytes
+ * do not hash to `checkoutHash`, and `failed` when the read itself failed (a
+ * gateway failure, a parse failure) — never null standing in for any of them.
  */
 import type { Hex } from "viem";
 import { anchorAgreement, type Agreement, type Anchored } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, extractIpfsCid, fetchCappedContent, type IpfsService } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
-import { ABSENT, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
 
 const URI_PREFIX = "figaro:agreement-uri:";
 const uriKey = (h: Hex | string) => URI_PREFIX + h;
@@ -60,7 +60,7 @@ const inflight = new Map<string, Promise<NetworkRead<Anchored<Agreement>>>>();
 /**
  * Fetch a committed agreement from IPFS and verify it against `checkoutHash`.
  * `uri` defaults to the witnessed URI for the hash. `absent` when there is no
- * URI (un-witnessed), the fetch fails, or the fetched bytes don't hash to
+ * URI (un-witnessed) or the fetched bytes don't hash to
  * `checkoutHash`. Concurrent calls for the same target share one in-flight
  * fetch.
  */
@@ -81,7 +81,7 @@ export async function fetchAgreement(
     const run = (async (): Promise<NetworkRead<Anchored<Agreement>>> => {
         try {
             // Size-capped: an attacker-pinned multi-GB body aborts mid-stream
-            // (throws → the catch below → absent) before the hash check buffers it.
+            // (throws → the catch below → failed) before the hash check buffers it.
             const res = await fetchCappedContent(fetchUrl);
             const agreement = anchorAgreement(await safeJsonFromResponse<unknown>(res), checkoutHash);
             if (agreement === null) return ABSENT;
@@ -90,7 +90,7 @@ export async function fetchAgreement(
             return present(agreement);
         } catch (err) {
             console.warn("[fetchAgreement] network read failed:", err);
-            return ABSENT;
+            return FAILED;
         } finally {
             inflight.delete(cacheKey);
         }

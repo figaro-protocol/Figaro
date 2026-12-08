@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
-import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import {
     onboardingPrevHref,
     onboardingStepLabel,
@@ -222,6 +223,9 @@ export function OnboardingCatalogForm({
     const { version: clauseSpecsVersion } = useClauseSpecs();
     const { read: choicesRead } = useAssemblyChoices();
     const assemblyChoices = choicesRead.status === "present" ? choicesRead.value : null;
+    // A failed read would show items without the fields the bound process
+    // designs ask for: the step says so and saves nothing.
+    const choicesReadFailed = choicesRead.status === "failed";
     const catalogClauses = useMemo(
         () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices ?? []),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -305,6 +309,7 @@ export function OnboardingCatalogForm({
 
     function validateAndContinue(e: React.FormEvent) {
         e.preventDefault();
+        if (choicesReadFailed) return;
         const completeItems = items.filter(isItemComplete);
         // A member need not sell anything: a step left blank continues with
         // no items. A row started and left without a name or a price is
@@ -391,6 +396,7 @@ export function OnboardingCatalogForm({
                 </div>
             </Card>
 
+            {choicesReadFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="catalog-assemblies-read-failed" />}
             <div className="space-y-6">
                 {items.map((item, index) => (
                     <ItemRow
@@ -460,6 +466,7 @@ export function OnboardingCatalogForm({
                 backLabel={backLabel}
                 submitLabel={submitLabel}
                 submitInFlight={submitInFlight}
+                readFailed={choicesReadFailed}
                 defaultBackHref={onboardingPrevHref("catalog")}
             />
         </form>

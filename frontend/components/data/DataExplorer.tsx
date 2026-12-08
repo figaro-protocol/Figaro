@@ -61,6 +61,7 @@ import {
 import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { formatToken } from "@/lib/shared/utils";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 /** An amount in its own denomination — the token's decimals when the token
  *  answered, else base units against the address. Amounts in different
@@ -122,8 +123,11 @@ export function DataExplorer() {
             >
                 <BoundaryLine view={state.view} />
 
-                {/* A failed read renders nothing for the graphs. */}
-                {corpusRead.status === "absent" ? null : !corpus ? (
+                {/* A failed read says that the network could not be read and
+                    shows no graph; one with nothing to read shows nothing. */}
+                {corpusRead.status === "failed" ? (
+                    <NetworkReadFailedNotice what="the data" testId="corpus-read-failed" />
+                ) : corpusRead.status === "absent" ? null : !corpus ? (
                     <p className="text-sm text-ink-muted" data-testid="corpus-loading">
                         Reading the data and projecting the graphs&hellip;
                     </p>
