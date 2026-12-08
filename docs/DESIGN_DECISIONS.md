@@ -2563,6 +2563,89 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 
 ---
 
+## 53. No contract of the project sends a token's EIP-2612 permit with the commit
+
+**Pattern**: a party approves the Core in a transaction of its own before its
+first commit. `FigaroCore.commit` pulls each bond by `transferFrom` from the
+party the commitment names, `c.buyer` for twice the payment and `c.seller` for
+twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:124`, its
+`safeTransferFrom` at line 126, called at lines 201 and 202). The allowance it
+spends is the one that party gave `FigaroCore`. `commit` never reads
+`msg.sender`: it recovers both parties' ECDSA signatures over the commitment
+itself (lines 155 and 158), so any wallet or contract may send it. No contract
+of the project calls a token's `permit`.
+
+**Why it looks wrong**: a token that implements EIP-2612 lets its holder set
+an allowance by a signature in place of a transaction. EIP-2612 defines
+`permit(owner, spender, value, deadline, v, r, s)`, which sets
+`allowance[owner][spender]` to `value`, and states that the caller of `permit`
+can be any address (https://eips.ethereum.org/EIPS/eip-2612). So a first buyer
+holding such a token could sign once and send one transaction. A contract
+beside `WitnessSwapAndCommitCoordinator` that calls `permit` and then `commit`
+looks like the missing piece.
+
+**Why it is correct**: the bundle needs no contract of the project, and so
+none is built.
+
+1. Neither call checks its sender. `permit` admits any caller, and `commit`
+   admits any caller. A permit the party signs with `spender = FigaroCore`
+   sets exactly the allowance `_pullExact` spends. So any contract that makes
+   two calls in one transaction carries the bundle: a generic batching
+   contract, or the party's own wallet code. Multicall3 is one such contract
+   already on the chains it lists, at one address; its calls carry Multicall3
+   as `msg.sender`, which neither call reads (https://github.com/mds1/multicall3).
+   The party grants the batcher no allowance: the permit's spender is
+   `FigaroCore`, and Multicall3's own page says never to approve it.
+   EIP-5792 lets a dapp ask a wallet to send several calls atomically
+   (`wallet_sendCalls`, https://eips.ethereum.org/EIPS/eip-5792).
+2. The Core does not change. The allowance is the token's own state, and the
+   Core reads it only through `transferFrom`, as it does today.
+3. A contract of the project would add audited surface for nothing the
+   bundle needs. It would be a new deployment on each chain, with a call into
+   an arbitrary token's `permit` and a call into `commit`. It would also have
+   to survive a permit sent first by someone else, which EIP-2612's security
+   considerations say anyone can do, leaving the end result the same for the
+   signer. A generic batcher meets that by letting the `permit` call fail
+   while the `commit` call runs (Multicall3's `allowFailure`). And it would
+   have to handle tokens whose `permit` differs from EIP-2612, which the EIP
+   itself notes exist.
+4. The layer boundaries decide who builds it. The bundle is composability, the
+   sixth layer, and it supplies an allowance at the Core's pull without
+   becoming a party (`docs/OPEN_WORLD.md` § "Where a composed contract may
+   stand", placement 2). A stranger who wants a dedicated contract may deploy
+   one; the Core accepts its `commit` as it accepts any sender's. A stranger
+   who uses only the Core loses nothing when the project builds none.
+
+**How it stands beside the swap coordinator**: the two do different jobs.
+`WitnessSwapAndCommitCoordinator` lets a party bond in a token it does not hold:
+it pulls the input token through a Permit2 witness, swaps, and forwards the
+bond currency to the party's own address
+(`swapAndCommit` and `_fund`, `src/composability/WitnessSwapAndCommitCoordinator.sol`). It
+gives no allowance to the Core. The party still needs an
+`approve(FigaroCore, …)` for the bond currency, as its NatSpec states. Permit2
+cannot stand in for that approval, since the Core pulls by the token's own
+`transferFrom` and never through Permit2. A permit for the bond currency, where
+the token has one, can precede the coordinator's call in the same batch, by
+the means of item 1, with no change to the coordinator.
+
+**On the batch path**: the verifier pulls each party's net deposit by
+`transferFrom` when the batch lands (`_executePositions`
+`src/core/verifier/FigaroBatchVerifier.sol`). A permit with
+`spender` the verifier can be sent by any wallet before the batch lands. The
+operation stream carries no permit, so it is never part of a batch.
+
+**What is held, and what is open**: a party whose bond currency has no
+EIP-2612 `permit` still approves in a transaction of its own. Whether a given
+token implements `permit` is read from that token's contract on the chain
+where it trades. Whether the reference tooling bundles the permit with the
+commit is the tooling's choice. The reference frontend's wagmi configuration
+does not assume Multicall3 is deployed (`frontend/lib/shared/wagmi.ts`), so
+such a bundle first reads, on the chain it runs on, that the batching contract it uses is deployed there.
+
+**Tests**: none; no code is added.
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2619,3 +2702,4 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 | 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated |
 | 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to, whose counter no minter pays once the florin's deployer has renounced; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
 | 52 | Two checks no call can reach are kept: `DuplicateCommitment` and `UnknownPeriod` | Core-critical/reward-path | A check that cannot fire reads as dead code | Each states a bound at the place it guards that holds only by a rule elsewhere; a status written twice would pay an order twice, and a period past the counter's would pay a period that does not exist; one read each, no outcome changes |
+| 53 | No contract of the project sends a token's EIP-2612 permit with the commit | composability | One signature could replace the first approval, and a permit-and-commit contract beside the swap coordinator looks missing | Neither `permit` nor `commit` checks its sender, so any batching contract or the party's own wallet sends both in one transaction; a contract of the project would add audited surface for nothing; a stranger may build one, and the Core does not change |

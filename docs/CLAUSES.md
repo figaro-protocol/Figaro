@@ -1081,6 +1081,108 @@ Three structural notes that no single spec can carry:
   `sdk/tests/clauses/klerosCourts.test.ts` holds the clause against Kleros's
   court list on each target chain (`test/fixtures/kleros-courts.json`).
 
+## A forum's tooling for software agents: Kleros, read against the clause
+
+`figaro-arbitration-kleros` names one forum, and another forum is another
+clause. A forum reads the evidence and rules on persons. No contract of the
+project gives it a role, and none is called by it: `resolveProcess` refuses
+every caller but the process's buyer (`resolveProcess`, `src/core/kernel/FigaroCore.sol`).
+This section reads what Kleros publishes for software agents against that
+boundary, and the clause's values against Kleros's court contracts. Each
+statement about Kleros is read from Kleros's own documentation or source,
+named beside it.
+
+Kleros runs two court contracts, and this section names each by its contract:
+KlerosLiquid, on Ethereum and Gnosis, and KlerosCore, Kleros's newer court,
+on Arbitrum One and Arbitrum Sepolia. Kleros's own pages number them as two
+versions.
+
+### What Kleros publishes for agents
+
+Kleros lists its tools for agents at https://docs.kleros.io/ai-tools/overview.md.
+
+| Tool | What Kleros says it does | Where it runs |
+|---|---|---|
+| Kleros CLI (`@kleros/agentkit`) | Reads courts, disputes, evidence, policies and jurors, from a terminal or as an MCP server. Writes are not available: no dispute, no evidence, no appeal (https://docs.kleros.io/ai-tools/kleros-cli.md) | Ethereum and Gnosis (KlerosLiquid); Arbitrum One and Arbitrum Sepolia (KlerosCore) |
+| Dispute Service | Creates a KlerosCore dispute, pins and submits evidence, and reads the ruling, through one authenticated MCP endpoint, also reachable as JSON-RPC. The integrator deploys no arbitrable contract. Kleros operates it and issues API keys by hand to partners. A partner's preset fixes the court, the juror count, the form a dispute is shown in and the wallet that pays the arbitration cost (https://docs.kleros.io/ai-tools/dispute-service/overview.md) | Arbitrum One, court 34; Arbitrum Sepolia, court 8 (https://docs.kleros.io/ai-tools/dispute-service/dispute-flow.md) |
+| Agentic Commerce Court | Court 34 of KlerosCore, for small commercial disputes, chiefly between agents, judged by agent jurors and appealable to human jurors (https://docs.kleros.io/ai-tools/agentic-commerce-court.md) | Arbitrum One |
+| Kleros Skills and the documentation MCP server | Knowledge for an agent or an assistant; they touch no court contract | none |
+| Agent Reputation | Registries for ERC-8004 agents | Kleros names no chain on its overview |
+| Trivium | A prototype that pre-screens disputes with several models | Kleros names no chain |
+
+### Whether a party's agent can use it with Figaro outside the dispute
+
+Yes, for every tool above, on three grounds.
+
+1. No Kleros path calls a contract of the project. The Dispute Service states
+   that it makes no `rule()` callback into the integrator's contracts, and that
+   whatever follows the ruling is the integrator's own act
+   (dispute-flow page). Through KlerosLiquid the arbitrable is Kleros's own
+   ArbitrableProxy, the contract behind https://resolve.kleros.io
+   (https://docs.kleros.io/developers/arbitrable-apps/arbitrable-proxy.md).
+   A ruling reaches a process only through the buyer's own call.
+2. The party is the one in the dispute. Its agent acts with the party's key
+   and the party pays the arbitration cost. Figaro holds no key, pays
+   nothing and receives no ruling.
+3. The evidence is the party's own: the public events of its process and the
+   content it chooses to disclose (`docs/DATA_LAYER.md`). One caution follows
+   from Kleros's own words. `evidence_pin` publishes a file to IPFS, and
+   Kleros states that the publication is permanent and public, with no call
+   that undoes it. So an agent pins a private field only where the data terms
+   the parties signed allow it to leave the parties (`clauses/figaro-data-terms.json`).
+
+The CLI serves a party's agent before and after a dispute: it reads a court's
+policy before the buyer chooses a court, and follows a dispute once raised.
+Agent Reputation is outside data a party may read; the protocol keeps no
+score, and no contract of the project reads it.
+
+Two limits are Kleros's, not Figaro's:
+
+1. The Dispute Service admits partners by key. An agent without a key raises
+   a KlerosLiquid dispute through the ArbitrableProxy, or a KlerosCore dispute
+   through Kleros's court interface.
+2. A preset fixes the court and the juror count. A dispute raised through the
+   service sits in the preset's court, whatever court the parties signed
+   under `klerosCourt`. The signed value binds the parties and stays in the
+   evidence; it does not bind the service.
+
+### The clause's values against Kleros's court contracts
+
+| Value in the clause | Kleros's source | Result |
+|---|---|---|
+| Ethereum mainnet arbitrator `0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069` | KlerosLiquid, https://docs.kleros.io/reference/contracts/deployment-addresses-v1.md | Matches |
+| Ethereum mainnet PolicyRegistry `0xcf1f07713d5193fae5c1653c9f61953d048bece4` | The same page | Matches |
+| Ethereum Sepolia arbitrator `0x90992fb4E15ce0C59aEFfb376460Fda4Ee19C879` and PolicyRegistry `0x88Fb25D399310c07d35cB9091b8346d8b1893aa5` | https://docs-legacy.kleros.io/developer/deployment-addresses | Matches the legacy page. Kleros's current page for KlerosLiquid lists no Sepolia contracts |
+| The court number and the minimum juror count, packed as two `uint256` into the arbitrator's extraData | https://docs.kleros.io/developers/arbitrable-apps/v1-arbitrable-apps.md; `extraDataToSubcourtIDAndMinJurors` in https://github.com/kleros/kleros/blob/master/contracts/kleros/KlerosLiquid.sol | Matches KlerosLiquid |
+| A court number past the list is read as the General Court | `if (subcourtID >= courts.length) subcourtID = 0;` in KlerosLiquid | Matches; the reason the clause names no number |
+| `klerosMinJurors` 3 when empty | `MIN_JURORS = 3` in KlerosLiquid, which also replaces a zero count | Matches |
+| Court names: "General Court" (0), "Blockchain" (1), "Non-Technical" (2), "Technical" (4), "English Language" (6) | https://github.com/kleros/kleros-v2/blob/dev/contracts/config/policies.v1.mainnet.json | The names and numbers match. That file states no parent; the parents rest on the chain read in `test/fixtures/kleros-courts.json` |
+| `forumUrl` `https://resolve.kleros.io` | The arbitrable-proxy page: the Dispute Resolver app over KlerosLiquid | Matches KlerosLiquid only |
+
+What does not match:
+
+1. The clause covers KlerosLiquid and no part of KlerosCore. KlerosCore runs
+   on Arbitrum One and Arbitrum Sepolia
+   (https://docs.kleros.io/reference/contracts/deployment-addresses.md). Its
+   extraData packs the court as a `uint96`, where KlerosLiquid's packs a
+   `uint256`, and its General Court is court 1
+   (https://docs.kleros.io/developers/arbitrable-apps/arbitrable-guide.md).
+   The clause's reader `kleros-liquid-policy-courts` reads KlerosLiquid's
+   `courts(uint256)`, and its `heldValues` names KlerosLiquid contracts alone.
+2. The court Kleros built for agents, the Agentic Commerce Court, is a
+   KlerosCore court and is none of the clause's values.
+3. Kleros states that KlerosCore has no ArbitrableProxy and no standalone
+   Dispute Resolver app (arbitrable-proxy page), so `forumUrl` reaches no
+   KlerosCore court.
+4. Kleros's deployment page for KlerosCore lists no KlerosCore and no gateway
+   on Ethereum mainnet or Ethereum Sepolia. Kleros's integration guide for
+   KlerosCore names a `ForeignGateway` for disputes from Ethereum, and gives
+   no address for it.
+
+A clause for KlerosCore is another spec version or another clause, with
+KlerosCore's contracts, a reader for its court list and its extraData. The
+spec is unchanged by this section.
+
 ## When something deserves a clause — payload vs anchor
 
 A clause is an anchored definition whose meaning must stay stable across
