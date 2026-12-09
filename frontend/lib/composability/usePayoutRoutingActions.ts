@@ -18,8 +18,9 @@
 import { useState } from "react";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import type { Abi, Hex } from "viem";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { ERC20_ABI } from "@/lib/core/contracts";
+import { erc20ApproveCall } from "@/lib/core/useTokenApproval";
 import { readPayoutRoutingContract, writePayoutRoutingContract } from "@/lib/composability/payoutRoutingSetting";
 import { DISPERSE_ABI, payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
 
@@ -63,15 +64,12 @@ export function usePayoutRoutingActions() {
                 functionName: "allowance",
                 args: [account, router],
             }) as bigint;
+            const calls = payoutRoutingCalls(router, token, legs, account);
             if (allowance < total) {
                 await simulateWriteVerify({
                     client: publicClient,
                     writeContractAsync,
-                    address: token,
-                    abi: ERC20_ABI as Abi,
-                    functionName: "approve",
-                    args: [router, total],
-                    account,
+                    ...calls.approve,
                     failureMessage: "Token approval reverted on-chain.",
                 });
             }
@@ -82,11 +80,7 @@ export function usePayoutRoutingActions() {
             return await simulateWriteVerify({
                 client: publicClient,
                 writeContractAsync,
-                address: router,
-                abi: DISPERSE_ABI as Abi,
-                functionName: "disperseToken",
-                args: [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)],
-                account,
+                ...calls.disperse,
                 failureMessage: "Payout routing reverted on-chain.",
             });
         } finally {
@@ -94,5 +88,31 @@ export function usePayoutRoutingActions() {
         }
     };
 
-    return { contract, setContract, routeTokenPayout, isRouting, isAvailable: !!account };
+    /** The two calls `routeTokenPayout` would send for `legs` through the
+     *  named contract, or null with none named or no wallet. */
+    const payoutCalls = (token: `0x${string}`, legs: readonly PayoutLeg[]): PayoutRoutingCalls | null =>
+        contract && account ? payoutRoutingCalls(contract, token, legs, account) : null;
+
+    return { contract, account, setContract, routeTokenPayout, payoutCalls, isRouting, isAvailable: !!account };
+}
+
+/** The two transactions a split may send: the approval of the total to the
+ *  routing contract, sent only when the allowance falls short of it, then the
+ *  split itself. */
+interface PayoutRoutingCalls {
+    approve: ContractCall;
+    disperse: ContractCall;
+}
+
+function payoutRoutingCalls(router: `0x${string}`, token: `0x${string}`, legs: readonly PayoutLeg[], account: `0x${string}`): PayoutRoutingCalls {
+    return {
+        approve: erc20ApproveCall(token, router, payoutTotal(legs), account),
+        disperse: {
+            address: router,
+            abi: DISPERSE_ABI as Abi,
+            functionName: "disperseToken",
+            args: [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)],
+            account,
+        },
+    };
 }

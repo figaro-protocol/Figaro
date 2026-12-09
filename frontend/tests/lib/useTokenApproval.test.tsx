@@ -79,6 +79,13 @@ describe("useTokenApproval — what it reads and writes", () => {
         expect(result.current.isApproveError).toBe(false);
     });
 
+    it("names the approve call it sends, as the owner, for a gas cost read before the send", () => {
+        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        expect(result.current.approveCall(1234n)).toEqual({ address: TOKEN, abi: ERC20_ABI, functionName: "approve", args: [SPENDER, 1234n], account: OWNER });
+        const { result: noOwner } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: undefined, spender: SPENDER }));
+        expect(noOwner.current.approveCall(1234n)).toBeNull();
+    });
+
     it("a simulation that reverts sends nothing and is the approval's error", async () => {
         wagmiState.simulateContract = vi.fn(async () => { throw new Error("execution reverted"); });
         const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));

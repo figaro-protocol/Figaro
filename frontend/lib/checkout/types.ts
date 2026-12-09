@@ -7,6 +7,7 @@
  */
 
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { BuyerFundingRequest, OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 
@@ -55,6 +56,10 @@ export interface CheckoutHandle {
     // Authorization
     needsAuthorization: (amount: bigint) => boolean;
     authorize: (amount: bigint) => void;
+    /** The approve call `authorize` sends for `amount`, whose gas cost the
+     *  page shows before the act; null while the token, the spender or the
+     *  wallet is unknown. */
+    authorizationCall: (amount: bigint) => ContractCall | null;
     authorization: AuthorizationState;
 
     // Order placement — the buyer signs each previewed order through the SAME

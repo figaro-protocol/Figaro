@@ -13,7 +13,7 @@
  */
 import { useState, useEffect } from "react";
 import type { Abi } from "viem";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import type { RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
 import { getMembersRegistry } from "@/lib/registries/contracts";
@@ -178,6 +178,18 @@ interface MembersRegistryWriteConfig {
  * message; the reactive `isPending`/`isConfirming`/`isSuccess`/`error`/`hash`
  * state lives here once.
  */
+/** One members-registry write as it is sent: the call `run` simulates and
+ *  sends, and the one a gas estimate reads. */
+function membersRegistryCall(
+    address: `0x${string}`,
+    account: `0x${string}`,
+    functionName: MembersRegistryWriteConfig["functionName"],
+    args: readonly unknown[],
+    value: bigint | undefined,
+): ContractCall {
+    return { address, abi: MEMBERS_REGISTRY_ABI as Abi, functionName, args, value, account, revertMessage: membersRegistryRevertMessage };
+}
+
 function useMembersRegistryWrite() {
     const client = usePublicClient();
     const { address: account } = useAccount();
@@ -198,18 +210,20 @@ function useMembersRegistryWrite() {
         return simulateWriteVerify({
             client,
             writeContractAsync,
-            address: registry,
-            abi: MEMBERS_REGISTRY_ABI as Abi,
-            functionName,
-            args,
-            value,
-            account,
-            revertMessage: membersRegistryRevertMessage,
+            ...membersRegistryCall(registry, account, functionName, args, value),
             failureMessage,
         });
     }
 
-    return { isPending, isConfirming, isSuccess, error, hash, run };
+    /** The exact call `run` sends for a write that carries no stake, or null
+     *  with no registry or no wallet. A payable write has none here: its
+     *  stake is read inside `run`. */
+    function callOf(config: Omit<MembersRegistryWriteConfig, "payable" | "failureMessage">): ContractCall | null {
+        if (!registry || !account) return null;
+        return membersRegistryCall(registry, account, config.functionName, config.args ?? [], undefined);
+    }
+
+    return { isPending, isConfirming, isSuccess, error, hash, run, callOf };
 }
 
 export function useRegisterMember() {
@@ -250,7 +264,7 @@ export function useUpdateProfile() {
  * eligibility and the step profile erasure should follow, not the later claim.
  */
 export function useRequestWithdrawal() {
-    const { isPending, isConfirming, isSuccess, error, hash, run } = useMembersRegistryWrite();
+    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
 
     async function requestWithdrawal() {
         return run({
@@ -259,7 +273,10 @@ export function useRequestWithdrawal() {
         });
     }
 
-    return { requestWithdrawal, isPending, isConfirming, isSuccess, error, hash };
+    /** The exact call `requestWithdrawal` sends. */
+    const requestWithdrawalCall = callOf({ functionName: "requestWithdrawal" });
+
+    return { requestWithdrawal, requestWithdrawalCall, isPending, isConfirming, isSuccess, error, hash };
 }
 
 /**
@@ -314,7 +331,7 @@ export function useWithdrawalCooldown() {
 
 /** Step 2 of leaving: claim the ETH, once the cooldown has elapsed. */
 export function useWithdrawDeposit() {
-    const { isPending, isConfirming, isSuccess, error, hash, run } = useMembersRegistryWrite();
+    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
 
     async function withdraw() {
         return run({
@@ -323,7 +340,10 @@ export function useWithdrawDeposit() {
         });
     }
 
-    return { withdraw, isPending, isConfirming, isSuccess, error, hash };
+    /** The exact call `withdraw` sends. */
+    const withdrawCall = callOf({ functionName: "withdraw" });
+
+    return { withdraw, withdrawCall, isPending, isConfirming, isSuccess, error, hash };
 }
 
 /** The registration stake the MembersRegistry asks for, as a `NetworkRead`:

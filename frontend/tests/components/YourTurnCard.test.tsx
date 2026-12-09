@@ -32,6 +32,10 @@ const wallet = vi.hoisted(() => ({
     path: { status: "present", value: "direct" } as { status: "pending" } | { status: "present"; value: "direct" | "batch" },
     /** The relay in use for a batch-path order, as the relay check reports it. */
     relay: null as null | { url: string; client: string },
+    /** The page's public client: absent unless a case gives one. */
+    client: undefined as unknown,
+    /** Each call the client was asked to estimate. */
+    estimated: [] as Array<{ functionName: string; address: string; args: unknown[] }>,
 }));
 
 // The token's contract panel reads the chain on its own; it is held by
@@ -49,7 +53,7 @@ vi.mock("wagmi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("wagmi")>();
     // The order's path is read from its signature on the page's chain; a
     // relay is read only for an order signed for the batch path.
-    return { ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => undefined };
+    return { ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => wallet.client };
 });
 // The path the payload's signature names is read by `usePayloadPath`
 // (pinned in relayTransport.test.ts); here the order is a direct-path one.
@@ -64,6 +68,14 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
     default: (args: unknown) => (approval.args.push(args), {
         needsApproval: () => !approval.covered,
         approve: (amount: bigint) => approval.approve(amount),
+        // The approval call as the hook sends it: the order's token, to the spender handed in.
+        approveCall: (amount: bigint) => ({
+            address: (args as { tokenAddress: string }).tokenAddress,
+            abi: [],
+            functionName: "approve",
+            args: [(args as { spender: string }).spender, amount],
+            account: (args as { owner: string }).owner,
+        }),
         isApprovePending: false,
         isApproveConfirming: false,
         isApproveSuccess: false,
@@ -271,5 +283,59 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
         const beforeBroadcast = onSubmit.mock.calls[0][0] as () => Promise<void>;
         await expect(beforeBroadcast()).resolves.toBeUndefined();
         expect(approval.approve).not.toHaveBeenCalled();
+    });
+});
+
+describe("YourTurnCard — the gas cost of the next transaction the act sends", () => {
+    const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
+    beforeEach(() => {
+        wallet.address = SELLER;
+        wallet.estimated = [];
+        wallet.client = {
+            estimateContractGas: (config: { functionName: string; address: string; args: unknown[] }) => {
+                wallet.estimated.push(config);
+                return Promise.resolve(50_000n);
+            },
+            getGasPrice: () => Promise.resolve(2_000_000_000n),
+        };
+    });
+    afterEach(() => {
+        wallet.client = undefined;
+        wallet.path = { status: "present", value: "direct" };
+        wallet.relay = null;
+    });
+
+    it("prices the bond approval while the allowance falls short of the bond", async () => {
+        approval.covered = false;
+        renderCard();
+        expect(await screen.findByTestId("orders-gas-cost-figure")).toBeTruthy();
+        const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
+        expect(wallet.estimated.at(-1)).toMatchObject({ functionName: "approve", args: ["0x1111111111111111111111111111111111111111", sellerBond] });
+    });
+
+    it("prices the direct-path broadcast of a fully signed order once the allowance covers the bond", async () => {
+        approval.covered = true;
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(await screen.findByTestId("orders-gas-cost-figure")).toBeTruthy();
+        expect(wallet.estimated.at(-1)).toMatchObject({ functionName: "commit", address: "0x1111111111111111111111111111111111111111" });
+    });
+
+    it("shows nothing for an accept whose bond is already allowed: its broadcast waits on a signature", async () => {
+        approval.covered = true;
+        renderCard();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("orders-gas-cost-reading")).toBeNull();
+        expect(wallet.estimated).toEqual([]);
+    });
+
+    it("shows nothing for a batch-path commit, which goes to the relay", async () => {
+        approval.covered = true;
+        wallet.path = { status: "present", value: "batch" };
+        wallet.relay = { url: "https://relay.example", client: "stub" };
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
+        expect(wallet.estimated).toEqual([]);
     });
 });

@@ -11,8 +11,9 @@
  *
  * Self-contained (permissionless-clause discipline): the spec authors its own
  * 2-order assembly, onboards its own lead + rate-priced hauler THROUGH the
- * wizard (driving the pricing-policy UI), binds + designates through
- * seller-edit, and checks out as the buyer. Everything discovered from
+ * wizard (driving the pricing-policy UI), binds + designates in the same
+ * wizard, and checks out as the buyer. It stops at the buyer's signature:
+ * the relayed order is read out of band, and nothing is committed. Everything discovered from
  * chain + IPFS by SHAPE; idempotent (content-addressed assembly,
  * conformance-checked bindings). No seeded state consumed.
  *

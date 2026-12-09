@@ -1,24 +1,29 @@
 "use client";
 
 import { useCallback } from "react";
-import { useConnect, useConnectors } from "wagmi";
-import { findInjectedConnector } from "@/lib/shared/connectors";
+import { useConnect } from "wagmi";
+import { useOfferedWallets, useWalletPicker } from "@/hooks/useWalletChoice";
 
 /**
- * Connect through wagmi's injected connector — the only connector this app
- * registers (RainbowKit has no wagmi-3 support, so
- * the fallback is injected()-only; see `lib/shared/connectors.ts`).
+ * Connect a wallet from a connect affordance.
  *
- * Replaces RainbowKit's `useConnectModal().openConnectModal` at every call
- * site that used to open the wallet-picker modal — there is only one
- * wallet path now, so "open the modal" collapses to "connect".
+ * With one wallet offered (`useOfferedWallets`), it connects that wallet at
+ * once. With several, it opens the wallet picker, which lists each wallet
+ * under the name and icon it announced. With none, it opens the picker,
+ * which says no wallet was found in this browser. While the providers are
+ * being read it does nothing.
  */
 export function useConnectInjected(): () => void {
     const { connect } = useConnect();
-    const connectors = useConnectors();
+    const offered = useOfferedWallets();
+    const setOpen = useWalletPicker((state) => state.setOpen);
 
     return useCallback(() => {
-        const connector = findInjectedConnector(connectors);
-        if (connector) connect({ connector });
-    }, [connect, connectors]);
+        if (offered === null) return;
+        if (offered.length === 1) {
+            connect({ connector: offered[0] });
+            return;
+        }
+        setOpen(true);
+    }, [connect, offered, setOpen]);
 }

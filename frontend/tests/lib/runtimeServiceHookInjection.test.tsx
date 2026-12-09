@@ -19,6 +19,7 @@ import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersis
 import type { IpfsService } from "@/lib/shared/ipfsService";
 import { computeCheckoutHash, type Agreement, type CoreEvents } from "@figaro-protocol/sdk";
 import { publishAgreement } from "@/lib/data/agreementPublish";
+import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 
 const WALLET = "0x1234567890123456789012345678901234567890" as const;
 // The order watcher the hook subscribes through: its delivery callback, kept
@@ -139,5 +140,29 @@ describe("runtime service injection", () => {
 
         expect(defaultSweep).not.toHaveBeenCalled();
         expect(defaultSchedule).not.toHaveBeenCalled();
+    });
+
+    it("useHandoffCleanup removes, on mount, a sealed hand-off key made more than 24 hours ago and keeps a younger one", async () => {
+        // An order that never resolves has no OrderResolved to purge its key
+        // by, so the hook bounds the key by age when a page opens.
+        sessionStorage.clear();
+        const HOUR = 60 * 60 * 1000;
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now");
+        clock.mockReturnValue(now - 25 * HOUR);
+        getOrCreateOrderEcdhKeypair(WALLET, "order-abandoned");
+        clock.mockReturnValue(now - 23 * HOUR);
+        getOrCreateOrderEcdhKeypair(WALLET, "order-open");
+        clock.mockReturnValue(now);
+        const handoffPersistence = {
+            purgeHandoffArtifacts: vi.fn(),
+            schedulePurge: vi.fn(),
+            sweepDuePurges: vi.fn(),
+        } satisfies HandoffPersistenceService;
+
+        renderHook(() => useHandoffCleanup({ handoffPersistence }));
+
+        await waitFor(() => expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).toBeNull());
+        expect(getOrderEcdhKeypair(WALLET, "order-open")).not.toBeNull();
     });
 });

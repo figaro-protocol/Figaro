@@ -21,7 +21,7 @@
  * once the gate has seeded the chain.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { createPublicClient, http, maxUint256, type Hex } from 'viem';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -52,6 +52,9 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
             balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
         ]);
+        const allowanceOf = () =>
+            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] }) as Promise<bigint>;
+        const allowanceBefore = await allowanceOf();
 
         // ── Buyer (anvil[0], the fixture's DEFAULT) — cart → checkout → sign → relay ──
         await page.goto(`/s/view?seller=${SELLER}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
@@ -168,5 +171,11 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
         expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
         expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        // The authorize step approved exactly the seller bond, or an allowance
+        // that already covered it was spent down by the bond.
+        expect(await allowanceOf(),
+            'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
+            .toBe(allowanceBefore === maxUint256 ? maxUint256
+                : allowanceBefore >= sellerBond ? allowanceBefore - sellerBond : 0n);
     });
 });

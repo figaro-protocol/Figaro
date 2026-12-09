@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { deriveSignState } from "@/lib/checkout/signState";
-import { readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { commitBroadcastCall, readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
     type CommitmentPayload,
@@ -30,6 +30,7 @@ import { followedOrderIssues, validateCommitmentAgreement, type FollowedOrderRea
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
@@ -703,6 +704,7 @@ function SignPageContent() {
                                     onSelect={setSellerFundingToken}
                                     authorization={sellerFunding}
                                     onAuthorize={() => swapFunding.authorize(sellerMargin.maxInput)}
+                                    authorizeCall={swapFunding.authorizeCall(sellerMargin.maxInput)}
                                     margin={sellerMargin}
                                     shortfall={sellerShortfall}
                                 />
@@ -780,6 +782,14 @@ function SignPageContent() {
                         >
                             {step === "committing" ? "Submitting…" : "Submit On-Chain"}
                         </Button>
+                    )}
+                    {/* The broadcast's gas cost, on the direct path only: on
+                        the batch path the relay takes the order and whoever
+                        submits the batch pays its gas. The commit pulls both
+                        bonds, so its estimate fails, and nothing shows, until
+                        both approvals are on the chain. */}
+                    {!needsMySignature && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
+                        <GasCostLine call={commitBroadcastCall(parsed, address)} testId="sign-broadcast-gas-cost" />
                     )}
 
                     {commitError && (

@@ -71,6 +71,24 @@ export async function simulateWrite(client: SimulateClient, call: ContractCall):
     }
 }
 
+/** The reads a gas cost takes, through the page's public client. */
+export interface GasCostClient {
+    estimateContractGas(config: Omit<ContractCall, "revertMessage">): Promise<bigint>;
+    getGasPrice(): Promise<bigint>;
+}
+
+/** The gas cost of one call before it is sent, in the smallest unit of the
+ *  chain's native token: the gas the chain estimates for exactly this call
+ *  (the call `simulateWrite` checks and `simulateWriteVerify` sends), times
+ *  the chain's current gas price. Throws when either read fails, and when
+ *  the chain estimates no gas at all, which no sent call costs. The caller
+ *  shows nothing for a throw. */
+export async function writeGasCost(client: GasCostClient, call: ContractCall): Promise<bigint> {
+    const [gas, price] = await Promise.all([client.estimateContractGas(callOf(call)), client.getGasPrice()]);
+    if (gas <= 0n) throw new Error("The chain estimated no gas for this call.");
+    return gas * price;
+}
+
 /** Simulate → send (with `chainId: activeChain.id`) → verify. Returns the
  *  confirmed transaction hash; throws a revert translated by error name, or
  *  `failureMessage` for a mined-but-reverted transaction. */

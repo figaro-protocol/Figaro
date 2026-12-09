@@ -20,6 +20,7 @@ import { useAccount, usePublicClient } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useMounted } from "@/lib/shared/useMounted";
 import {
     useMemberProfile,
@@ -302,7 +303,7 @@ function ManageList({
  */
 function PendingDepositNotice({ address }: { address: `0x${string}` | undefined }) {
     const { pending, releaseAt, withdrawable, refetch } = useWithdrawalStatus(address);
-    const { withdraw, isPending, isConfirming, error } = useWithdrawDeposit();
+    const { withdraw, withdrawCall, isPending, isConfirming, error } = useWithdrawDeposit();
     const [claimError, setClaimError] = useState<string | null>(null);
     const [claimed, setClaimed] = useState(false);
     // The leave step's receipt shape: hold the hash the claim returned and the
@@ -383,6 +384,8 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
             <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy}>
                 {busy ? "Reclaiming…" : "Reclaim stake"}
             </Button>
+            {/* The gas of the claim alone: the stake comes back to the wallet, and this line never states it. */}
+            {canClaim && !busy && <GasCostLine call={withdrawCall} testId="stake-reclaim-gas-cost" />}
             {(claimError || error) && (
                 <p className="text-xs text-error-fg" role="alert">
                     {claimError ?? extractErrorMessage(error, String(error))}
@@ -405,7 +408,7 @@ function WithdrawRow({
 }) {
     const { address } = useAccount();
     const client = usePublicClient();
-    const { requestWithdrawal, isPending, isConfirming, isSuccess, hash, error } = useRequestWithdrawal();
+    const { requestWithdrawal, requestWithdrawalCall, isPending, isConfirming, isSuccess, hash, error } = useRequestWithdrawal();
     const { data: cooldown } = useWithdrawalCooldown();
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
@@ -536,6 +539,8 @@ function WithdrawRow({
                     Cancel
                 </Button>
             </div>
+            {/* The gas of the request alone: it sends no tokens, and the stake follows later, by its own claim. */}
+            {!isProcessing && <GasCostLine call={requestWithdrawalCall} testId="leave-gas-cost" />}
             {(submitError || error) && (
                 <p className="text-xs text-error-fg" role="alert">
                     {submitError ?? extractErrorMessage(error, String(error))}

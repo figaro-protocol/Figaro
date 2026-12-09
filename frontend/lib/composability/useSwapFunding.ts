@@ -119,6 +119,9 @@ export function useSwapFunding({
         /** Send the chosen token's Permit2 approval for exactly `cap`, the
          *  signed maximum input of this swap; nothing for a cap not yet known. */
         authorize: (cap: bigint | null) => (cap ? permit2.approve(cap) : undefined),
+        /** The Permit2 approval `authorize` sends for `cap`, whose gas cost
+         *  the panel shows before the act; null for a cap not yet known. */
+        authorizeCall: (cap: bigint | null) => (cap ? permit2.approveCall(cap) : null),
         /** The approval was refused by the wallet or reverted. */
         authorizeFailed: permit2.isApproveError,
     };

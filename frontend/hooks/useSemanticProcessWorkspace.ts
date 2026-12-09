@@ -12,7 +12,8 @@ import { calculateResolution } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { OrderState, useOrderStore, type Order } from "@/lib/core/store";
-import { useFigaroActions } from "@/lib/core/useFigaroActions";
+import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 import { useUsageRecorder } from "@/lib/rewards/useUsageRecorder";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
@@ -22,7 +23,7 @@ import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { useRegisterMember, useUpdateProfile, useWithdrawDeposit, useWithdrawalCooldown } from "@/lib/registries/useMembersRegistry";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
-import { createCapabilityExecutors } from "@/lib/semantic/createCapabilityExecutors";
+import { activeProcessCommitments, createCapabilityExecutors } from "@/lib/semantic/createCapabilityExecutors";
 import { getAttestationsByProcess, type RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CapabilityActionDescriptor, CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
@@ -338,6 +339,23 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         if (!actionError) lastFailedActionRef.current = null;
     };
 
+    /** The exact transaction a capability sends from this wallet, for its
+     *  gas cost before the send, or null where none is known before the
+     *  click. The buyer's resolve on the direct path is one: FigaroCore's
+     *  `resolveProcess` over the commitments the resolve itself rebuilds
+     *  (`activeProcessCommitments`). The batch path's resolve is a signature
+     *  sent to a relay and has none. */
+    const gasCallFor = (capability: CapabilityModel): ContractCall | null => {
+        const action = capability.action;
+        if (action.executionType !== "transaction" || action.kind !== "resolve-process" || !address) return null;
+        try {
+            const { commitments, onBatchPath: batched } = activeProcessCommitments(processOrders, action.processId, publicClient?.chain?.id);
+            return batched ? null : { ...coreResolveCall(action.processId, commitments), account: address };
+        } catch {
+            return null;
+        }
+    };
+
     const retryLastAction = () => {
         const last = lastFailedActionRef.current;
         if (last) void executeCapability(last.capability, last.input);
@@ -362,6 +380,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         isConfirming: isActionConfirming,
         isSuccess: isActionSuccess,
         executeCapability,
+        gasCallFor,
         retryLastAction,
     };
 }

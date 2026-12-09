@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
 import { fundingMargin } from "@/lib/composability/useFundingMargin";
+
+// The public client the gas cost of the Permit2 approval is read through,
+// one object as wagmi's is across renders.
+vi.mock("wagmi", async () => {
+    const client = { chain: { id: 31337 }, estimateContractGas: async () => 46_000n, getGasPrice: async () => 3_000_000_000n };
+    return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
+});
 
 const TOKEN = "0x1111111111111111111111111111111111111111" as const;
 const PARTY = "0x2222222222222222222222222222222222222222" as const;
@@ -9,7 +16,7 @@ const PARTY = "0x2222222222222222222222222222222222222222" as const;
 describe("SwapFundingPanel — the panel shows the state it was given", () => {
     const props = {
         candidates: [], party: PARTY, currencySymbol: "MOCK", decimals: 18,
-        fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, margin: null,
+        fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, margin: null,
     };
 
     it("carries the state as an attribute a reader can wait on", () => {
@@ -34,6 +41,17 @@ describe("SwapFundingPanel — the panel shows the state it was given", () => {
         expect(screen.queryByTestId("funding-authorize")).toBeNull();
     });
 
+    it("shows the Permit2 approval's gas cost beside the authorize button, and only while authorization is needed", async () => {
+        const call = { address: TOKEN, abi: [], functionName: "approve", args: [PARTY, 909n], account: PARTY } as const;
+        const { rerender } = render(<SwapFundingPanel {...props} authorizeCall={call} authorization="needed" />);
+        expect(await screen.findByTestId("funding-authorize-gas-cost-figure")).toHaveTextContent(/^0\.000138$/);
+        rerender(<SwapFundingPanel {...props} authorizeCall={call} authorization="authorizing" />);
+        expect(screen.queryByTestId("funding-authorize-gas-cost")).toBeNull();
+        rerender(<SwapFundingPanel {...props} authorizeCall={null} authorization="needed" />);
+        expect(screen.queryByTestId("funding-authorize-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("funding-authorize-gas-cost-reading")).toBeNull();
+    });
+
     it("says so while the allowance is being read, and once the token is authorized", () => {
         const { rerender } = render(<SwapFundingPanel {...props} authorization="reading" />);
         expect(screen.getByTestId("funding-authorization-status").textContent).toMatch(/Checking/);
@@ -50,21 +68,19 @@ describe("SwapFundingPanel — the slippage margin field", () => {
         fundingMargin({ text: null, defaultBps: 100, quotedInput: 1_000_000n, balance: 10_000_000n, ...over });
     const props = {
         candidates: [], party: PARTY, currencySymbol: "MOCK",
-        fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, authorization: "ready" as const,
+        fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, authorization: "ready" as const,
     };
     const margin = (over: Partial<Parameters<typeof fundingMargin>[0]> = {}, extra: Record<string, unknown> = {}) => ({
         ...state(over), venue: "uniswap-v3" as const, decimals: 6, symbol: "AAA", onChange: () => {}, ...extra,
     });
 
     it("says the amount the authorize step will approve: the max input, in the funding token's units", () => {
-        let authorized = 0;
-        render(<SwapFundingPanel {...props} onAuthorize={() => { authorized += 1; }} authorization="needed" margin={margin()} />);
+        render(<SwapFundingPanel {...props} authorization="needed" margin={margin()} />);
         // quote 1.000000 AAA + the 1% margin = 1.010000 AAA, the cap the party signs.
         expect(screen.getByTestId("funding-authorize").textContent).toMatch(/Authorize 1\.01 AAA/);
         // The figure on the button is the margin's max input, the same one the margin line shows.
+        // The click itself is held by "offers the authorize button only when … a click asks for the approval once".
         expect(screen.getByTestId("funding-margin-max-input")).toHaveTextContent("1.01 AAA");
-        fireEvent.click(screen.getByTestId("funding-authorize"));
-        expect(authorized).toBe(1);
     });
 
     it("shows the venue's margin and the max input it yields, in the funding token's units", () => {
@@ -113,7 +129,7 @@ describe("SwapFundingPanel — the slippage margin field", () => {
 describe("SwapFundingPanel — the shortfall in the process's token", () => {
     const props = {
         candidates: [], party: PARTY, currencySymbol: "MOCK",
-        fundingToken: null, onSelect: () => {}, onAuthorize: () => {}, authorization: "none" as const, margin: null,
+        fundingToken: null, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, authorization: "none" as const, margin: null,
     };
 
     it("states how much the party lacks, in the process's token", () => {

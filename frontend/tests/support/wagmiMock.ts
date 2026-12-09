@@ -12,9 +12,14 @@
  *
  * Each option is read on every call, so a test that changes the wallet or the
  * client between renders (a hoisted `m.address`) is answered with the change.
- * `extra` adds the other hooks a test stands in for (`useWriteContract`,
- * `useReadContract`, …), and replaces any of the three on a name clash.
+ * The browser holds no wallet: `useConnectors` answers one empty list, the
+ * same list on every call as wagmi keeps it, and `useConnect` connects
+ * nothing. `extra` adds the other hooks a test stands in for
+ * (`useWriteContract`, `useReadContract`, …), and replaces any of these on a
+ * name clash.
  */
+
+const NO_CONNECTORS: readonly unknown[] = [];
 
 export interface WagmiMockOptions {
     /** The connected wallet; `undefined` (the default) when none is. */
@@ -35,6 +40,8 @@ export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, 
         useChainId: () => chainId,
         useConnection: () => ({ chainId }),
         usePublicClient: () => (options.client ? options.client() : { chain: { id: chainId } }),
+        useConnectors: () => NO_CONNECTORS,
+        useConnect: () => ({ connect: () => undefined }),
         ...extra,
     };
 }

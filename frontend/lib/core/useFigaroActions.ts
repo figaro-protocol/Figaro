@@ -3,11 +3,38 @@
 import { useWriteContract, useWaitForTransactionReceipt, useAccount, usePublicClient } from "wagmi";
 import type { Abi } from "viem";
 import { CORE_ABI, CONTRACTS } from "@/lib/core/contracts";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import type { Commitment } from "@figaro-protocol/sdk";
 
 // Re-export for existing consumers
 export type { Commitment };
+
+/** FigaroCore's `commit` of one fully signed commitment: the call `commit`
+ *  below sends, and the call whose gas cost a page reads before the send. */
+export function coreCommitCall(
+    commitment: Commitment,
+    buyerSig: `0x${string}`,
+    sellerSig: `0x${string}`,
+): Omit<ContractCall, "account"> {
+    return {
+        address: CONTRACTS.core as `0x${string}`,
+        abi: CORE_ABI as Abi,
+        functionName: "commit",
+        args: [commitment, buyerSig, sellerSig],
+    };
+}
+
+/** FigaroCore's `resolveProcess` over every open order's signed commitment:
+ *  the call `resolveProcess` below sends, and the call whose gas cost a page
+ *  reads before the send. */
+export function coreResolveCall(processId: string, commitments: Commitment[]): Omit<ContractCall, "account"> {
+    return {
+        address: CONTRACTS.core as `0x${string}`,
+        abi: CORE_ABI as Abi,
+        functionName: "resolveProcess",
+        args: [processId as `0x${string}`, commitments],
+    };
+}
 
 export const useFigaroActions = () => {
 
@@ -37,23 +64,13 @@ export const useFigaroActions = () => {
         commitment: Commitment,
         buyerSig: `0x${string}`,
         sellerSig: `0x${string}`,
-    ): Promise<`0x${string}`> => send({
-        address: CONTRACTS.core as `0x${string}`,
-        abi: CORE_ABI as Abi,
-        functionName: "commit",
-        args: [commitment, buyerSig, sellerSig],
-    }, "The order was not committed.");
+    ): Promise<`0x${string}`> => send(coreCommitCall(commitment, buyerSig, sellerSig), "The order was not committed.");
 
     // Resolve process: takes full Commitment[] (FigaroCore re-derives orderHash from each).
     const resolveProcess = async (
         processId: string,
         commitments: Commitment[]
-    ): Promise<`0x${string}`> => send({
-        address: CONTRACTS.core as `0x${string}`,
-        abi: CORE_ABI as Abi,
-        functionName: "resolveProcess",
-        args: [processId as `0x${string}`, commitments],
-    }, "The process was not resolved.");
+    ): Promise<`0x${string}`> => send(coreResolveCall(processId, commitments), "The process was not resolved.");
 
     return {
         // Core actions: unified commit, Commitment[] resolution.

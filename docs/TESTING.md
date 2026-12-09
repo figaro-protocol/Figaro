@@ -1089,8 +1089,9 @@ select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
   that gates on the wallet and one that does not. External hrefs are never visited — asserted https and
   `rel="noopener noreferrer"` where `target="_blank"`; the `/sdk-api` typedoc
   bundle and linked files are status-checked, not crawled into. Plus one
-  connect-after-first-paint case: the connect affordance renders and clicks
-  with no provider, without a console error. It exists because the devnet
+  first-paint case with no provider: both connect affordances on `/orders`
+  say no wallet was found in this browser, no connect button stands in their
+  place, and the page logs no console error. It exists because the devnet
   suite is a producer's suite — every spec drives a flow the project itself built —
   so a defect only a consumer hits is invisible to it.
   Its second spec, `accessibility.stranger.spec.ts`, reads the same census

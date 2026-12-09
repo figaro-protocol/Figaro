@@ -7,9 +7,25 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import { OrderState, type Order } from "@/lib/core/store";
 
 const PROCESS = `0x${"ab".repeat(32)}`;
-const ORDER = { orderHash: `0x${"01".repeat(32)}`, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, currency: "0x0000000000000000000000000000000000000001", state: 0 };
+// One active order as the store folds it from OrderCommitted.
+const ORDER: Order = {
+    orderHash: `0x${"01".repeat(32)}`,
+    processId: PROCESS,
+    buyer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+    token: "0x0000000000000000000000000000000000000001",
+    payment: 100n,
+    runningTotal: 100n,
+    buyerBond: 200n,
+    sellerBond: 200n,
+    salt: 1n,
+    commitDeadline: 0n,
+    checkoutHash: `0x${"cd".repeat(32)}`,
+    state: OrderState.Active,
+};
 
 const mocks = vi.hoisted(() => ({
     attestations: vi.fn(),

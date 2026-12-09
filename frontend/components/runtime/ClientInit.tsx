@@ -274,9 +274,9 @@ export default function ClientInit() {
             // noop — injected provider is optional until discovery completes
         }
 
-        // Match any injected-style connector wagmi may have registered:
-        //  - legacy window.ethereum:        type='injected'
-        //  - EIP-6963 (our rdns, e.g. 'io.metamask'): also type='injected'
+        // The first injected connector is the bare window.ethereum one, which
+        // the test signer (`lib/shared/devShims.ts`) answers; that shim
+        // announces nothing by EIP-6963.
         const injectedConnector = findInjectedConnector(connectors);
         if (injectedConnector) {
             connect({ connector: injectedConnector });

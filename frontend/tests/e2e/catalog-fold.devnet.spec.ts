@@ -192,8 +192,10 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
+        // This browser context relayed one order to this seller: exactly one
+        // card, so the accept is this order's (a strict locator).
+        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
+        await page.getByTestId('btn-accept-order').click();
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
 

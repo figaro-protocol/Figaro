@@ -75,4 +75,13 @@ describe("useTokenTransfer", () => {
         expect(w.simulateContract).not.toHaveBeenCalled();
         expect(w.writeContractAsync).not.toHaveBeenCalled();
     });
+
+    it("transferCall is the exact call transfer sends, and null with no owner", async () => {
+        const { result } = renderHook(() => useTokenTransfer({ tokenAddress: TOKEN, owner: OWNER }));
+        const priced = result.current.transferCall(TO, 1234n);
+        await act(async () => { await result.current.transfer(TO, 1234n); });
+        expect(priced).toEqual((w.simulateContract as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+        const { result: none } = renderHook(() => useTokenTransfer({ tokenAddress: TOKEN, owner: undefined }));
+        expect(none.current.transferCall(TO, 1234n)).toBeNull();
+    });
 });

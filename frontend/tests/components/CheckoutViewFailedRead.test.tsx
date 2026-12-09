@@ -13,8 +13,8 @@ const NOTICE = "The network could not be read for the seller and its process des
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 // Each case fails one read and leaves the other present, so each read's own
 // refusal is what keeps the page empty.
-const CATALOGS: { catalogs: never[]; isLoading: boolean; read: { status: string; value?: never[] } } =
-    { catalogs: [], isLoading: false, read: { status: "absent" } };
+// The hook's own shape: `{ read: NetworkRead<MemberCatalog[]> }`.
+const CATALOGS: { read: { status: string; value?: never[] } } = { read: { status: "absent" } };
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
 const BOUND: { status: string; value?: never[] } = { status: "absent" };
 vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({

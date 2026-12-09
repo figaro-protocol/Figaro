@@ -39,7 +39,7 @@ import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
 import { useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
-import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { forgetSignedUnsent, useSignedUnsentOrders, type SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -68,6 +68,7 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -138,7 +139,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
     const relay = relays.read.status === "present" ? relays.read.value.relay : null;
     // No act while the path is read, or on the batch path with no relay in use.
     const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
-    const { needsApproval, approve, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
+    const { needsApproval, approve, approveCall, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
         tokenAddress: commitment.token as `0x${string}`,
         owner: address,
         spender: orderPath ? namedPathContract(orderPath) : undefined,
@@ -150,6 +151,20 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
     // add the seller's signature (`awaitsOwnSellerSignature`), so the card
     // says so in place of the act, before any wallet prompt.
     const ownSellerSignature = act === "accept" && awaitsOwnSellerSignature(payload, address);
+    // The gas cost of the next transaction this wallet sends for the act,
+    // read for the exact call the act sends: the bond approval while the
+    // allowance falls short (on either path), else, for a fully signed
+    // direct-path order, the broadcast itself. The batch path's commit goes
+    // to the relay and the accept's broadcast waits on a signature not yet
+    // made, so neither has a figure.
+    const approvalOwed = orderPath !== null && needsApproval(myBond);
+    const gasCall = !pathReady || ownSellerSignature
+        ? null
+        : approvalOwed
+            ? approveCall(myBond)
+            : act === "submit" && orderPath === "direct"
+                ? commitBroadcastCall(payload, address)
+                : null;
 
     return (
         <Card className="rounded-lg p-5 space-y-4" data-testid={words.cardTestId}>
@@ -208,6 +223,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
                     Dismiss
                 </Button>
             </div>
+            {!isActing && !isApproving && <GasCostLine call={gasCall} testId="orders-gas-cost" />}
         </Card>
     );
 }

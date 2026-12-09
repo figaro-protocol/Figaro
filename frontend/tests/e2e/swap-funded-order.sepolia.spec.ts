@@ -29,6 +29,7 @@ import { chromium, expect, test, type BrowserContext, type Page } from '@playwri
 import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
@@ -247,8 +248,14 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
                 balanceOf(fundingToken, buyer.address), balanceOf(currency, core), balanceOf(currency, coordinator), balanceOf(fundingToken, coordinator),
             ]);
             const spent = buyerFundingBefore - buyerFundingAfter;
+            // The swap's input, read from the receipt's transfers by the SDK's
+            // funding-leg reader: what the coordinator pulled less what it returned.
+            const legs = readFundingLegs(receipt.logs, { buyer: buyer.address, seller: seller.address, token: currency }, coordinator);
+            expect(legs, 'one funding leg in the commit transaction').toHaveLength(1);
+            expect(legs[0].payload.party.toLowerCase(), 'the leg funded the buyer').toBe(buyer.address.toLowerCase());
+            expect(legs[0].payload.tokenIn.toLowerCase(), `the leg's input is ${fundingSymbol}`).toBe(fundingToken.toLowerCase());
+            expect(spent, `the buyer paid exactly the swap's input in ${fundingSymbol}`).toBe(legs[0].payload.amountIn);
             expect(spent > 0n, `the buyer paid for the bond in ${fundingSymbol}`).toBe(true);
-            expect(spent <= buyerFundingBefore, 'never more than they held').toBe(true);
             expect(coreCurrencyAfter - coreCurrencyBefore, 'FigaroCore holds both bonds in the denomination').toBe(buyerBond + sellerBond);
             expect(coordCurrency, 'the coordinator retains no denomination').toBe(0n);
             expect(coordFunding, 'the coordinator retains no funding token').toBe(0n);

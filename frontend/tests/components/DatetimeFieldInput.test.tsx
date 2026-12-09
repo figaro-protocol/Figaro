@@ -38,7 +38,7 @@ describe("DatetimeFieldInput", () => {
         expect(screen.getByTestId("stored").textContent).toBe("2026-07-22T12:30:00Z");
     });
 
-    it("clears to undefined when emptied (never a junk value)", () => {
+    it("shows an empty picker and stores nothing when emptied (never a junk value)", () => {
         render(<Harness initial="2026-07-22T09:00:00Z" />);
         fireEvent.change(screen.getByTestId("dt"), { target: { value: "" } });
         expect(screen.getByTestId("stored").textContent).toBe("");

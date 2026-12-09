@@ -1,7 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { CapabilityRail } from "@/components/runtime/CapabilityRail";
 import type { CapabilityModel } from "@/lib/semantic/models";
+import type { ContractCall } from "@/lib/shared/contractWrite";
+
+// The page's public client, one object as wagmi's is: it prices a call at
+// 90,000 gas at 1 gwei, and records each call it was asked to estimate.
+const gas = vi.hoisted(() => {
+    const g = {
+        estimated: [] as unknown[],
+        client: {
+            chain: { id: 31337 },
+            estimateContractGas: async (call: unknown) => { g.estimated.push(call); return 90_000n; },
+            getGasPrice: async () => 1_000_000_000n,
+        },
+    };
+    return g;
+});
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => gas.client }));
 
 // The rail renders only id/label/actionKind/eventCode/inputFields; cast a
 // minimal object (preconditions and the nested action/source aren't read for
@@ -135,5 +151,46 @@ describe("CapabilityRail — only a capability the wallet may execute has a live
         expect(buttonOf("refused-act").disabled).toBe(true);
         fireEvent.click(buttonOf("allowed-act"));
         expect(executed).toEqual([]);
+    });
+});
+
+// The gas cost of a capability's transaction is read for the call the page
+// hands in (`gasCallFor`): the rail names no act, and shows the line only
+// beside a capability the wallet may execute.
+describe("CapabilityRail — the gas cost beside an act that sends a transaction", () => {
+    const resolve = cap({ id: "p:resolve", label: "Resolve process", eventCode: undefined, actionKind: "resolve-process" });
+    const report = cap({ id: "p:o:report", label: "Report", eventCode: "report" });
+    const CALL = {
+        address: "0x00000000000000000000000000000000000c0e01", abi: [], functionName: "resolveProcess",
+        args: [`0x${"ab".repeat(32)}`, []], account: "0x1111111111111111111111111111111111111111",
+    } as unknown as ContractCall;
+    const gasCallFor = (c: CapabilityModel) => (c.id === resolve.id ? CALL : null);
+    const flushReads = () => new Promise((r) => setTimeout(r, 0));
+
+    it("shows the figure for the call handed in, beside that capability alone", async () => {
+        gas.estimated = [];
+        render(<CapabilityRail capabilities={[resolve, report]} executableCapabilityIds={new Set([resolve.id, report.id])} onExecute={() => {}} gasCallFor={gasCallFor} />);
+        // 90,000 gas at 1 gwei: 0.00009 tokens of the native token.
+        expect((await screen.findByTestId("capability-gas-cost-resolve-process-figure")).textContent).toBe("0.00009");
+        expect(gas.estimated).toHaveLength(1);
+        expect(gas.estimated[0]).toMatchObject({ functionName: "resolveProcess" });
+        expect(screen.queryByTestId("capability-gas-cost-submit-clause-attestation")).toBeNull();
+    });
+
+    it("shows nothing beside a capability the wallet may not execute", async () => {
+        gas.estimated = [];
+        render(<CapabilityRail capabilities={[resolve]} executableCapabilityIds={new Set()} onExecute={() => {}} gasCallFor={gasCallFor} />);
+        await flushReads();
+        expect(screen.queryByTestId("capability-gas-cost-resolve-process")).toBeNull();
+        expect(screen.queryByTestId("capability-gas-cost-resolve-process-reading")).toBeNull();
+        expect(gas.estimated).toEqual([]);
+    });
+
+    it("shows nothing while another capability executes", async () => {
+        gas.estimated = [];
+        render(<CapabilityRail capabilities={[resolve, report]} executableCapabilityIds={new Set([resolve.id, report.id])} executingCapabilityId={report.id} onExecute={() => {}} gasCallFor={gasCallFor} />);
+        await flushReads();
+        expect(screen.queryByTestId("capability-gas-cost-resolve-process")).toBeNull();
+        expect(gas.estimated).toEqual([]);
     });
 });

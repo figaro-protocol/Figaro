@@ -539,3 +539,55 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
     });
 });
+
+// A payload that carries both signatures is submitted from this page. On the
+// direct path the submit is FigaroCore's `commit`, and its gas cost shows
+// beside the button before the click; on the batch path the relay takes the
+// order and whoever submits the batch pays its gas, so nothing shows.
+describe("/sign — the gas cost of submitting a fully signed order", () => {
+    const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
+    type Estimated = { address: string; functionName: string; args: readonly unknown[]; account: string };
+    let estimated: Estimated[] = [];
+    const plainClient = m.client;
+
+    async function openSigned() {
+        estimated = [];
+        m.client = {
+            ...plainClient,
+            estimateContractGas: async (config: Estimated) => {
+                estimated.push(config);
+                return 90_000n;
+            },
+            getGasPrice: async () => 2_000_000_000n,
+        } as typeof m.client;
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload({ ...payload(), sellerSig: SELLER_SIG }))}`;
+        render(<SignPage />);
+        await flush();
+        await flush();
+    }
+
+    afterEach(() => {
+        m.client = plainClient;
+    });
+
+    it("on the direct path, shows the estimate for FigaroCore's commit with both signatures, sent from this wallet", async () => {
+        await openSigned();
+        expect(screen.getByTestId("btn-broadcast")).toBeTruthy();
+        expect((await screen.findByTestId("sign-broadcast-gas-cost-figure")).textContent).toBe("0.00018");
+        expect(estimated).toHaveLength(1);
+        expect(estimated[0]).toMatchObject({
+            address: "0x1111111111111111111111111111111111111111",
+            functionName: "commit",
+            account: SELLER,
+        });
+        expect(estimated[0].args.slice(1)).toEqual([`0x${"22".repeat(65)}`, SELLER_SIG]);
+    });
+
+    it("on the batch path, shows no gas cost and reads none", async () => {
+        m.path = { status: "present", value: "batch" };
+        await openSigned();
+        expect(screen.queryByTestId("sign-broadcast-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("sign-broadcast-gas-cost-reading")).toBeNull();
+        expect(estimated).toHaveLength(0);
+    });
+});

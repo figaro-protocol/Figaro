@@ -153,9 +153,11 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
         const methodSelect = page.getByTestId('select-method');
         await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        if (await methodSelect.isVisible().catch(() => false)) {
-            await methodSelect.selectOption(deliverySlug);
-        }
+        // The select's option values and the static row's data-method are slugs.
+        const method = (await methodSelect.isVisible())
+            ? (await methodSelect.selectOption(deliverySlug))[0]
+            : await page.getByTestId('method-static').getAttribute('data-method');
+        expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
         await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
         await fillDeliveryCheckout(page);
 
@@ -226,8 +228,10 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await gotoAsWallet(page, MERCHANT, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
+        // This browser context relayed one order to this seller: exactly one
+        // card, so the accept is this order's (a strict locator).
+        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
+        await page.getByTestId('btn-accept-order').click();
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
         await expect.poll(async () => (await queryCommitted()).length, {
@@ -240,8 +244,8 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await gotoAsWallet(cheapTab, COURIER_CHEAP, '/orders?e2e=devnet');
         await cheapTab.getByTestId('orders-list').waitFor({ timeout: 30000 });
         await waitForConnected(cheapTab);
-        await cheapTab.getByTestId('order-ready-to-submit-card').first().waitFor({ state: 'visible', timeout: 60000 });
-        await cheapTab.getByTestId('btn-submit-ready-order').first().click();
+        await cheapTab.getByTestId('order-ready-to-submit-card').waitFor({ state: 'visible', timeout: 60000 });
+        await cheapTab.getByTestId('btn-submit-ready-order').click();
         await cheapTab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await cheapTab.getByTestId('preview-confirm').click();
         await expect.poll(async () => (await queryCommitted()).length, {

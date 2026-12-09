@@ -3,7 +3,13 @@
 import { useCallback, useState } from "react";
 import { erc20Abi, type Abi } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
-import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { requirePresent, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
+
+/** The transfer as it is sent: the one call `transfer` simulates and sends,
+ *  and the one a gas estimate reads (`transferCall`). */
+function transferCallOf(token: `0x${string}`, account: `0x${string}`, to: `0x${string}`, amount: bigint): ContractCall {
+    return { address: token, abi: erc20Abi as Abi, functionName: "transfer", args: [to, amount], account };
+}
 
 /**
  * useTokenTransfer — the ONE ERC-20 `transfer(to, amount)` write: a wallet
@@ -38,11 +44,7 @@ export default function useTokenTransfer({ tokenAddress, owner }: {
             return await simulateWriteVerify({
                 client: publicClient,
                 writeContractAsync,
-                address: token,
-                abi: erc20Abi as Abi,
-                functionName: "transfer",
-                args: [to, amount],
-                account,
+                ...transferCallOf(token, account, to, amount),
                 failureMessage: "The transfer was mined and reverted: no tokens moved.",
             });
         } finally {
@@ -50,5 +52,11 @@ export default function useTokenTransfer({ tokenAddress, owner }: {
         }
     }, [tokenAddress, owner, client, writeContractAsync]);
 
-    return { transfer, isSending } as const;
+    /** The exact call `transfer` would send, or null while the token or the
+     *  wallet is unknown. */
+    const transferCall = useCallback((to: `0x${string}`, amount: bigint): ContractCall | null => (
+        tokenAddress && owner ? transferCallOf(tokenAddress, owner, to, amount) : null
+    ), [tokenAddress, owner]);
+
+    return { transfer, transferCall, isSending } as const;
 }

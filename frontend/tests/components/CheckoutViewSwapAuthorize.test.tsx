@@ -10,12 +10,17 @@
  * the signed maximum input (909), the allowance already given (100) and the
  * bond in the process's token are four figures, and Permit2 is not the
  * coordinator, the router or the Core.
+ *
+ * Each approval the checkout can send shows its gas cost before the act: the
+ * funding token's Permit2 approval beside its Authorize button, and the
+ * bond's approval beside Place order while the allowance is short.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
+import { parseEther } from "viem";
 
 const SELLER = "0x00000000000000000000000000000000000000aa";
 const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
@@ -29,6 +34,8 @@ const H = vi.hoisted(() => ({
     marginAsked: [] as unknown[],
     /** Whether no push channel is open for the buyer's wallet. */
     floor: false,
+    /** Whether the bond's allowance is short of the locked total. */
+    bondApprovalOwed: false,
 }));
 
 const W = vi.hoisted(() => ({
@@ -36,7 +43,19 @@ const W = vi.hoisted(() => ({
     /** The allowance the buyer already gave each spender on the funding token. */
     allowanceFor: ((spender: string) => (spender.toLowerCase() === "0x00000000000000000000000000000000000000a2" ? 100n : 0n)) as (spender: string) => bigint,
 }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({ chain: { id: 31337 }, simulateContract: async () => ({}) }) }, {
+// The client also answers the two reads a gas cost takes: 46,000 gas at
+// 3 gwei for any call, each call it was asked to estimate recorded.
+const CLIENT = vi.hoisted(() => ({
+    chain: { id: 31337 },
+    simulateContract: async () => ({}),
+    estimated: [] as Array<{ address: string; functionName: string; args: readonly unknown[] }>,
+    async estimateContractGas(config: { address: string; functionName: string; args: readonly unknown[] }) {
+        CLIENT.estimated.push(config);
+        return 46_000n;
+    },
+    getGasPrice: async () => 3_000_000_000n,
+}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }, {
     useReadContract: (config: { args?: readonly string[]; query?: { enabled?: boolean } }) => ({
         data: config.query?.enabled === false || !config.args ? undefined : W.allowanceFor(config.args[1]),
         isFetched: config.query?.enabled !== false, isRefetching: false, refetch: () => undefined,
@@ -97,7 +116,12 @@ const signAndShare = vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotS
 vi.mock("@/lib/checkout", () => ({
     useCommerce: () => ({ address: "0x00000000000000000000000000000000000000b1" }),
     useCheckout: () => ({
-        decimals: 18, decimalsReady: true, balance: 1n, needsAuthorization: () => false, authorize: vi.fn(),
+        decimals: 18, decimalsReady: true, balance: 1n, needsAuthorization: () => H.bondApprovalOwed, authorize: vi.fn(),
+        // The bond's approval as `useTokenApproval` names it, for the amount asked.
+        authorizationCall: (amount: bigint) => ({
+            address: "0x00000000000000000000000000000000000000d2", abi: ERC20_ABI, functionName: "approve",
+            args: ["0x00000000000000000000000000000000000000e1", amount], account: "0x00000000000000000000000000000000000000b1",
+        }),
         authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
         signRoot, signAndShare,
         quoteBuyerFunding: async (previews: unknown[], funding: Record<string, unknown>) => {
@@ -166,6 +190,45 @@ vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePan
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const PERMIT2 = "0x00000000000000000000000000000000000000a2";
+
+describe("CheckoutView — the gas cost of each approval, before the act", () => {
+    beforeEach(() => {
+        W.writeContract = vi.fn();
+        CLIENT.estimated = [];
+        H.bondApprovalOwed = false;
+    });
+
+    it("beside the funding token's Authorize, the gas cost of approve(Permit2, the signed maximum input)", async () => {
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        fireEvent.click(await screen.findByTestId(`funding-token-option-${FUNDING_TOKEN}`));
+        expect((await screen.findByTestId("funding-authorize-gas-cost-figure")).textContent).toBe("0.000138");
+        expect(CLIENT.estimated).toContainEqual(expect.objectContaining({
+            address: FUNDING_TOKEN, functionName: "approve", args: [PERMIT2, 909n],
+        }));
+        expect(W.writeContract).not.toHaveBeenCalled();
+        view.unmount();
+    });
+
+    it("beside Place order, the bond approval's gas cost for the locked total, only while that approval is owed", async () => {
+        H.bondApprovalOwed = true;
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        expect((await screen.findByTestId("checkout-approval-gas-cost-figure")).textContent).toBe("0.000138");
+        const locked = parseEther((await screen.findByTestId("checkout-locked-total")).textContent ?? "");
+        expect(CLIENT.estimated).toContainEqual(expect.objectContaining({
+            functionName: "approve", args: ["0x00000000000000000000000000000000000000e1", locked],
+        }));
+        view.unmount();
+
+        H.bondApprovalOwed = false;
+        CLIENT.estimated = [];
+        const again = render(<CheckoutView sellerAddress={SELLER} />);
+        await screen.findByTestId("checkout-locked-total");
+        expect(screen.queryByTestId("checkout-approval-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("checkout-approval-gas-cost-reading")).toBeNull();
+        expect(CLIENT.estimated.filter((c) => c.args[0] === "0x00000000000000000000000000000000000000e1")).toEqual([]);
+        again.unmount();
+    });
+});
 
 describe("CheckoutView — authorizing the funding token", () => {
     beforeEach(() => {

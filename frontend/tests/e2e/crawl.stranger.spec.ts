@@ -395,7 +395,7 @@ async function walletAsLogin(page: Page): Promise<string | null> {
     return page.evaluate(() => {
         const main = document.querySelector('main');
         if (!main) return null;
-        const PROMPT = '[data-wallet-gate], [data-testid="connect-wallet"]';
+        const PROMPT = '[data-wallet-gate], [data-testid="connect-wallet"], [data-testid="connect-wallet-none"]';
         if (main.querySelector(PROMPT) === null) return null;
         const copy = main.cloneNode(true) as HTMLElement;
         copy.querySelectorAll(`${PROMPT}, h1, h2, h3, h4, h5, h6`).forEach((el) => el.remove());
@@ -723,11 +723,10 @@ test.describe('The stranger: the blind visitor', () => {
         expect(await walletAsLogin(page), 'a page with no connect prompt').toBeNull();
     });
 
-    // The first-paint experience must not require a wallet: the connect
-    // affordance renders, is clickable, and clicking it with NO provider in
-    // the page produces no console error (wagmi's injected connector simply
-    // finds nothing — a handled condition, never a thrown one).
-    test('connect after first paint: the affordance works without a provider', async ({ page }) => {
+    // The first-paint experience must not require a wallet. With NO provider
+    // in the page, the connect affordance says no wallet was found in this
+    // browser and offers nothing to click, and the page logs no error.
+    test('first paint with no provider: the affordance says no wallet was found', async ({ page }) => {
         const errors: string[] = [];
         page.on('console', (msg) => {
             if (msg.type() === 'error') errors.push(msg.text());
@@ -743,26 +742,17 @@ test.describe('The stranger: the blind visitor', () => {
             'no injected provider exists in this context',
         ).toBe(true);
 
-        await waitForReactHydration(page, '[data-testid="connect-wallet"]');
+        await waitForReactHydration(page, '[data-testid="connect-wallet-none"]');
         // The two sanctioned placements (ConnectWallet's own doc comment) —
-        // the header and the WalletGate body — BOTH render for the
-        // disconnected stranger. On /orders the WalletGate body is the
-        // control beside the one line that says the list is one address's
-        // and none is named; click that in-content one.
-        await expect(page.getByTestId('connect-wallet')).toHaveCount(2);
+        // the header and the WalletGate body — BOTH say so for the
+        // disconnected stranger. On /orders the WalletGate body sits beside
+        // the one line that says the list is one address's and none is named.
+        await expect(page.getByTestId('connect-wallet-none')).toHaveCount(2);
+        await expect(page.getByTestId('connect-wallet')).toHaveCount(0);
         await expect(page.getByTestId('orders-no-address')).toContainText('These are the orders of one address');
-        const connect = page.getByTestId('orders-no-address').getByTestId('connect-wallet');
-        await expect(connect).toBeVisible();
-        await expect(connect).toBeEnabled();
-
-        await connect.click();
-        await page.waitForTimeout(500);
-
-        // Still standing after the click: the page rendered, the affordance
-        // remains (nothing connected — there is nothing to connect with),
-        // and the click errored nowhere.
+        const none = page.getByTestId('orders-no-address').getByTestId('connect-wallet-none');
+        await expect(none).toHaveText('No wallet was found in this browser.');
         await expect(page.locator('main')).toBeVisible();
-        await expect(connect).toBeVisible();
-        expect(errors, `the disconnected first paint + connect click logged: ${errors.join(' | ')}`).toEqual([]);
+        expect(errors, `the disconnected first paint logged: ${errors.join(' | ')}`).toEqual([]);
     });
 });
