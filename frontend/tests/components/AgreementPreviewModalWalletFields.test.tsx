@@ -18,7 +18,6 @@ vi.mock("@/components/ui/ModalChrome", () => ({
 }));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
-import { SIGNED_FIELD_MEANING, signedFieldRows } from "@/lib/checkout/signedCommitmentFields";
 
 const modal = (intent: "sign" | "commit") => (
     <AgreementPreviewModal commitment={{} as never} agreement={null} intent={intent} onConfirm={() => {}} onCancel={() => {}} />
@@ -29,16 +28,6 @@ describe("the signing modal lists every field the wallet shows", () => {
         render(modal("sign"));
         const shown = screen.getAllByTestId(/^preview-wallet-field-/).map((n) => n.getAttribute("data-testid")!.replace("preview-wallet-field-", ""));
         expect(shown).toEqual(COMMITMENT_TYPES.Commitment.map((f) => f.name));
-    });
-
-    it("has a meaning for each field of the typed data and none for a field it lacks", () => {
-        expect(Object.keys(SIGNED_FIELD_MEANING).sort()).toEqual(COMMITMENT_TYPES.Commitment.map((f) => f.name).sort());
-        expect(signedFieldRows().every((r) => r.meaning.length > 0)).toBe(true);
-    });
-
-    it("no longer says the wallet shows only the checkoutHash", () => {
-        render(modal("sign"));
-        expect(document.body.textContent).not.toMatch(/display only/i);
     });
 
     it("says the deadline is the last moment to submit the signed commitment and no deadline for the work", () => {

@@ -52,10 +52,13 @@ describe("withdrawUnverifiedCaveat", () => {
         expect(withdrawUnverifiedCaveat(ABSENT)).toBeNull();
     });
 
-    it("names that unverified trades never block and that enforcement arrives with the prover", () => {
+    it("names the count and that unverified trades never block the reclaim", () => {
         const gate: WithdrawGate = { canWithdraw: true, inFlightCount: 0, unverifiedCount: 2 };
         const caveat = withdrawUnverifiedCaveat(present(gate));
         expect(caveat).toMatch(/do not block/i);
-        expect(caveat).toMatch(/prover/i);
+        expect(caveat).toMatch(/2 in-flight trades could not be checked/);
+        // One trade is told in the singular.
+        const one = withdrawUnverifiedCaveat(present({ ...gate, unverifiedCount: 1 }));
+        expect(one).toMatch(/1 in-flight trade could not be checked/);
     });
 });

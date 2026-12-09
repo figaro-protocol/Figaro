@@ -127,14 +127,17 @@ describe("FieldControl format dispatch", () => {
 // value of a sibling (geolocation's origin/destination follow geocodeStandard),
 // and the geohash grain cap is keyed on the field's disposition.
 describe("FieldControl value-driven format + disposition grain cap", () => {
-    it("resolveInputFormat follows the sibling VALUE, then the sibling DEFAULT, then static format", () => {
-        const siblings = [geocodeStandardField, originByStandard];
-        // live value wins
-        expect(resolveInputFormat(originByStandard, siblings, { geocodeStandard: "geohash" })).toBe("geohash");
-        // no live value ⇒ sibling default ("geohash")
-        expect(resolveInputFormat(originByStandard, siblings, {})).toBe("geohash");
-        // a non-geohash standard resolves to itself (→ no registered input → plain text)
-        expect(resolveInputFormat(originByStandard, siblings, { geocodeStandard: "iso3166-1" })).toBe("iso3166-1");
+    // The checkout resolves a field's format with the SDK's `resolveInputFormat` and hands it
+    // to the control as `resolvedFormat`; the control shows the input of that format.
+    it.each([
+        ["the sibling's live value", { geocodeStandard: "geohash" }, true],
+        ["the sibling's default, with no live value", {}, true],
+        ["a standard with no registered input, from the sibling's live value", { geocodeStandard: "iso3166-1" }, false],
+    ] as const)("the format resolved from %s decides the input the control shows", (_why, siblingValues, geohashInput) => {
+        const resolvedFormat = resolveInputFormat(originByStandard, [geocodeStandardField, originByStandard], siblingValues);
+        render(<FieldControl field={originByStandard} value={undefined} onChange={() => {}} testId="f-r" resolvedFormat={resolvedFormat} />);
+        expect(screen.queryByTestId("f-r-device") !== null).toBe(geohashInput);
+        expect(screen.getByTestId("f-r")).toBeTruthy();
     });
 
     it("routes origin to the geohash input when the committed standard is geohash", () => {
@@ -208,12 +211,19 @@ describe("the geolocation spec's public codes, as this checkout writes them", ()
         },
     );
 
-    it("what the form commits passes the SDK's validation, and the door-grade string it truncated does not", () => {
+    it("what the form commits passes the SDK's validation, and the door-grade string the party typed does not", () => {
         const parsed = parseClauseSpec(spec);
         if (!parsed.ok) throw new Error("spec failed to parse");
+        const field = spec.fields.find((f) => f.name === "origin")!;
+        const onChange = vi.fn();
+        render(<FieldControl field={field} value="" onChange={onChange} testId="f-geo-commit" resolvedFormat="geohash" />);
+        const typed = "dr5regw3p";
+        fireEvent.change(screen.getByTestId("f-geo-commit"), { target: { value: typed } });
+        const committed = onChange.mock.calls.at(-1)![0] as string;
         const content = (origin: string) => ({ geocodeStandard: "geohash", origin, destination: "9q8yyk" });
-        expect(validateContent(content("dr5reg"), parsed.spec).ok).toBe(true);
-        expect(validateContent(content("dr5regw3p"), parsed.spec).ok).toBe(false);
+        expect(committed).not.toBe(typed);
+        expect(validateContent(content(committed), parsed.spec).ok).toBe(true);
+        expect(validateContent(content(typed), parsed.spec).ok).toBe(false);
     });
 });
 

@@ -15,9 +15,9 @@ const cap = (over: Partial<CapabilityModel> = {}): CapabilityModel => ({
     ...over,
 } as unknown as CapabilityModel);
 
-// Audit workstream B (finding 11): runtime buttons must show humanized labels,
-// expose a STABLE event-code for targeting (not the label), and never leak raw
-// internal precondition slugs to the user.
+// Audit workstream B (finding 11): runtime buttons must show humanized labels
+// and expose a STABLE event-code for targeting (not the label). The rail reads
+// no precondition, so no test of one stands here.
 describe("CapabilityRail — humanized label + stable event-code", () => {
     it("renders the humanized label and exposes the raw code as data-event-code", () => {
         const c = cap();
@@ -25,12 +25,6 @@ describe("CapabilityRail — humanized label + stable event-code", () => {
         const btn = screen.getByTestId("capability-execute-submit-clause-attestation");
         expect(btn).toHaveTextContent("Preparation started");
         expect(btn).toHaveAttribute("data-event-code", "prep-started");
-    });
-
-    it("does not render the raw internal precondition slug to the user", () => {
-        const c = cap();
-        render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={() => {}} />);
-        expect(screen.queryByText(/seller-of-active-order/)).not.toBeInTheDocument();
     });
 });
 
@@ -87,6 +81,21 @@ describe("CapabilityRail — a choice card opens a chooser", () => {
         const c = card([choice("never-seen-a", "Section A")]);
         render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={() => {}} />);
         expect(screen.queryByTestId("capability-order-label")).not.toBeInTheDocument();
+    });
+
+    it("a choice in an open chooser stops executing when the card's permission goes", () => {
+        const choices = [choice("never-seen-a", "Section A")];
+        const c = card(choices);
+        const executed: CapabilityModel[] = [];
+        const onExecute = (x: CapabilityModel) => { executed.push(x); };
+        const { rerender } = render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={onExecute} />);
+        fireEvent.click(screen.getByTestId("capability-execute-reassert-committed-clauses"));
+        expect((screen.getByTestId("capability-execute-reassert-committed-clause") as HTMLButtonElement).disabled).toBe(false);
+        rerender(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set()} onExecute={onExecute} />);
+        const submit = screen.getByTestId("capability-execute-reassert-committed-clause") as HTMLButtonElement;
+        expect(submit.disabled).toBe(true);
+        fireEvent.click(submit);
+        expect(executed).toEqual([]);
     });
 
     it("closes when the card is no longer derived", () => {

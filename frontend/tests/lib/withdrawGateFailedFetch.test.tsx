@@ -11,7 +11,7 @@ const CLAUSE = `0x${"0c".repeat(32)}` as const;
 const CHECKOUT = `0x${"cd".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
-    witnessed: vi.fn<(h: string) => string | null>(),
+    witnessed: vi.fn<(holder: unknown, h: string) => string | null>(),
     fetchAgreement: vi.fn(),
 }));
 
@@ -24,7 +24,7 @@ vi.mock("@/lib/core/indexer", () => ({
     getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
 }));
 vi.mock("@/lib/core/agreementFetch", () => ({
-    witnessedAgreementUri: (h: string) => mocks.witnessed(h),
+    witnessedAgreementUri: (holder: unknown, h: string) => mocks.witnessed(holder, h),
     fetchAgreement: (...a: unknown[]) => mocks.fetchAgreement(...a),
 }));
 vi.mock("@figaro-protocol/sdk/derive", async (importOriginal) => ({

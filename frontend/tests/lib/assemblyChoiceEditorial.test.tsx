@@ -23,8 +23,8 @@ import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 
 const EVENT = {
     slug: "asm-9ffb1eb79755a9ab",
-    registeredBy: "0xA",
-    processDesignHash: "0x1",
+    registeredBy: `0x${"a1".repeat(20)}`,
+    processDesignHash: `0x${"11".repeat(32)}`,
     contentURI: "ipfs://tmpl",
     blockNumber: 2n,
     stakeWithdrawn: false,

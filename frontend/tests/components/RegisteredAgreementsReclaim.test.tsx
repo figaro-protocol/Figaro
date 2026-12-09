@@ -110,7 +110,9 @@ describe("RegisteredAgreementsReclaim", () => {
         expect(screen.queryByTestId("agreements-reclaim-empty")).toBeNull();
     });
 
-    it("offers the reclaim only on the designer of record's own registrations", () => {
+    // The read is already scoped to the wallet (the case above); this is the row filter
+    // behind it, so a row of another wallet that a read returned is never offered the reclaim.
+    it("as a second filter behind the scoped read, offers the reclaim on no row another wallet registered", () => {
         mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER), row(KEY_B, STRANGER)] } };
         render(<RegisteredAgreementsReclaim />);
         expect(screen.getByTestId(`agreement-reclaim-row-${KEY_A}`)).toBeTruthy();

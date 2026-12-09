@@ -59,9 +59,16 @@ describe("useMemberBoundAssemblies", () => {
 
     it("reads an http(s) metadataURI as absent and sends no request", async () => {
         memberProfile.uri = "https://member-chosen.example/profile.json";
-        const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
-        await waitFor(() => expect(result.current.status).toBe("absent"));
-        expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
+        const direct = vi.fn(async () => new Response(PROFILE_TEXT));
+        vi.stubGlobal("fetch", direct);
+        try {
+            const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
+            await waitFor(() => expect(result.current.status).toBe("absent"));
+            expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
+            expect(direct).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("reads an ipfs:// metadataURI through the gateway and matches its bindings", async () => {

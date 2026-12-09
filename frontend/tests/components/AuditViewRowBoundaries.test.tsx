@@ -21,7 +21,11 @@ import { render, screen, within } from "@testing-library/react";
 
 const ORDER = `0x${"0a".repeat(32)}`;
 const PROCESS = `0x${"ab".repeat(32)}`;
-const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" }] };
+const BUYER = "0x00000000000000000000000000000000000000b1" as const;
+const SELLER = "0x00000000000000000000000000000000000000a1" as const;
+const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
+const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
+const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: BUYER, seller: SELLER }] };
 const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
     rows: [] as unknown[],
     agreementReads: new Map<string, unknown>(),
@@ -47,7 +51,8 @@ import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFina
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
-import { OrderState, type Order } from "@/lib/core/store";
+import { OrderState, orderFromSdk } from "@/lib/core/store";
+import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
 const spec = pinSpec({
@@ -78,8 +83,8 @@ function expectLabel(row: HTMLElement, boundary: string) {
 describe("/audit/view — every row names what backs it", () => {
     it("the clause evidence: signatures are the Core's, committed fields the parties' declaration, attestations anchored by their event", async () => {
         const built = buildOrderAgreement(
-            "0x00000000000000000000000000000000000000b1",
-            "0x00000000000000000000000000000000000000a1",
+            BUYER,
+            SELLER,
             { [spec.clauseKey]: { term: "agreed", grade: "a" } },
             specSource(),
         );
@@ -87,7 +92,7 @@ describe("/audit/view — every row names what backs it", () => {
         agreementReads.clear();
         agreementReads.set(ORDERS.value[0].checkoutHash, present(built.agreement));
         rows.splice(0, rows.length, ...[1, 2].map((n) => ({
-            orderHash: ORDER, processId: PROCESS, attester: "0x00000000000000000000000000000000000000a1",
+            orderHash: ORDER, processId: PROCESS, attester: SELLER,
             clauseId: spec.clauseKey, stage: 1, contentRef: `0x${String(n).repeat(64)}`, transactionHash: null, blockNumber: 5 + n, universe: "direct",
         })));
         render(<ProcessClauseEvidence processId={PROCESS} />);
@@ -108,11 +113,16 @@ describe("/audit/view — every row names what backs it", () => {
     });
 
     it("the financial statements: every line and every entry is protocol-enforced, derived from the order events", () => {
-        const order = (hash: string, state: OrderState): Order => ({
-            orderHash: hash, processId: PROCESS, buyer: "0xB", seller: "0xS", token: "0xT",
-            runningTotal: 100n, payment: 100n, state, sellerBond: 200n, buyerBond: 200n, salt: 0n, commitDeadline: 0n,
-        });
-        ordersRead.current = present([order("0x1", OrderState.Resolved), order("0x2", OrderState.Active)]);
+        // Two orders as the event fold builds them: the second is a sub-order, so its
+        // running total differs from its payment.
+        const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) => orderFromSdk({
+            orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal,
+            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber,
+        } as unknown as SdkOrder);
+        ordersRead.current = present([
+            order(`0x${"01".repeat(32)}`, SELLER, 100n, 100n, OrderState.Resolved, 4),
+            order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),
+        ]);
         render(<ProcessFinancialsView processId={PROCESS} />);
         const lines = screen.getAllByTestId("document-line");
         const entries = screen.getAllByTestId("document-entry");

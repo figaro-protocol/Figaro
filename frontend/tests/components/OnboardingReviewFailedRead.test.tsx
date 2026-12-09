@@ -25,9 +25,9 @@ vi.mock("@/lib/registries/onboardingState", () => ({
     onboardingStepLabel: (s: string) => s,
 }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    // Both shapes: the failed read as the old hook reported it, and as `absent`.
-    useMemberProfile: () => ({ data: undefined, isLoading: false, read: reads.registration }),
-    useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n, data: 10n ** 16n }),
+    // The hooks' real shapes: `{ read }` for the registration, a read for the deposit.
+    useMemberProfile: () => ({ read: reads.registration, refetch: () => undefined }),
+    useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
 vi.mock("@/lib/registries/usePublishMemberProfile", () => ({

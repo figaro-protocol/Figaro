@@ -32,6 +32,11 @@ vi.mock("@/lib/shared/chains", async (original) => {
         get pageDeployment() {
             return mocks.page as PageDeployment;
         },
+        // The chain the page shows follows the deployment it shows.
+        get activeChain() {
+            const page = mocks.page as PageDeployment;
+            return (page.kind === "published" && real.chainById(page.record.chainId)) || real.activeChain;
+        },
         pageRecord: () => mocks.record as DeploymentRecord | null,
         listedDeployments: () => mocks.listed as DeploymentRecord[],
         deploymentOn: (chainId: number) => (mocks.listed as DeploymentRecord[]).find((r) => r.chainId === chainId) ?? null,
@@ -65,6 +70,16 @@ describe("PageDeploymentUrl — the address names the page's deployment", () => 
     it("adds the chain id and the Core to an address naming none, keeping its parameters", () => {
         render(<PageDeploymentUrl />);
         expect(document.URL).toContain(`/orders/view/?process=0x01&chainID=31337&coreAddress=${OWN.figaroCore}`);
+    });
+
+    it("names a published deployment in the address, and a wallet restored on the build's own chain never moves it", () => {
+        mocks.page = { kind: "published", record: SEPOLIA };
+        mocks.record = SEPOLIA;
+        mocks.connection = { status: "connected", chainId: OWN.chainId };
+        render(<PageDeploymentUrl />);
+        expect(document.URL).toContain(`/orders/view/?process=0x01&chainID=11155111&coreAddress=${SEPOLIA.figaroCore}`);
+        expect(document.URL).not.toContain(OWN.figaroCore);
+        expect(mocks.replace).not.toHaveBeenCalled();
     });
 
     it("leaves an address alone when the page has no deployment to name", () => {
@@ -162,6 +177,13 @@ describe("PageDeploymentNotice", () => {
         expect(line).toHaveTextContent("This page shows Localhost. This site lists: Sepolia.");
         await userEvent.click(screen.getByRole("link", { name: "Sepolia" }));
         expect(mocks.showDeployment).toHaveBeenCalledWith(SEPOLIA);
+    });
+
+    it("on a published deployment, shows it and lists the build's own as the other one", () => {
+        mocks.page = { kind: "published", record: SEPOLIA };
+        mocks.record = SEPOLIA;
+        render(<PageDeploymentNotice />);
+        expect(screen.getByTestId("listed-deployments-line")).toHaveTextContent("This page shows Sepolia. This site lists: Localhost.");
     });
 
     it("renders nothing when the build lists the page's deployment alone", () => {

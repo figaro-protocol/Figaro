@@ -34,8 +34,9 @@ const payload = (salt: bigint): CommitmentPayload => ({
         salt,
         commitDeadline: 4_000_000_000n,
     },
-    agreement: {},
-    buyerSig: "0xdeadbeef",
+    // An agreement as the checkout carries it, and a signature of 65 bytes.
+    agreement: { version: "a1", buyer: BUYER, seller: "0x1111111111111111111111111111111111111111", clauses: [] },
+    buyerSig: `0x${"5a".repeat(65)}`,
 } as unknown as CommitmentPayload);
 
 /** What the orders surface reads: the hook's current value. */
@@ -52,7 +53,7 @@ describe("signedUnsentOrders", () => {
         const listed = readSignedUnsent({ address: BUYER, chainId: CHAIN });
         expect(listed.map((o) => o.orderId)).toEqual([orderId]);
         expect(listed[0]!.payload.commitment.payment).toBe(3n);
-        expect(listed[0]!.payload.buyerSig).toBe("0xdeadbeef");
+        expect(listed[0]!.payload.buyerSig).toBe(`0x${"5a".repeat(65)}`);
     });
 
     it("keeps one entry per order, however often it is remembered", () => {

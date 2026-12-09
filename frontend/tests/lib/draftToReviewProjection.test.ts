@@ -274,7 +274,12 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
             clausesByOrderId: Object.fromEntries(drawn.orders.map((o) => [o.orderHash, { [itemized]: {} }])),
         }));
         if (!review.ok) throw new Error(review.error);
-        expect(review).not.toHaveProperty("withoutLineItems");
+        // The review lists the stranger's clause under every order, with its title.
+        for (const o of drawn.orders) {
+            expect(review.composedClausesByOrderId[o.orderHash]).toEqual([
+                expect.objectContaining({ clauseKey: itemized, title: expect.any(String) }),
+            ]);
+        }
     });
 
     it("names no order of a draft whose orders compose figaro-commerce, or no itemized clause at all", () => {
@@ -285,7 +290,8 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
             },
         }));
         if (!review.ok) throw new Error(review.error);
-        expect(review).not.toHaveProperty("withoutLineItems");
+        expect(review.composedClausesByOrderId[drawn.orders[0].orderHash].map((c) => c.clauseKey)).toEqual([keyOf("figaro-commerce")]);
+        expect(review.composedClausesByOrderId[drawn.orders[1].orderHash].map((c) => c.clauseKey)).toEqual([keyOf("figaro-schedule")]);
     });
 });
 

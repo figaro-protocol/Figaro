@@ -39,7 +39,7 @@ describe("simulateWriteVerify — the chain a write names", () => {
         expect(writeContractAsync.mock.calls[0][0]).toMatchObject({ chainId: activeChain.id });
     });
 
-    it("reports a wallet on another chain as the send's failure and waits for no receipt", async () => {
+    it("passes the send's failure through, whatever its cause, and waits for no receipt", async () => {
         const c = client();
         const mismatch = new ChainMismatchError({ chain: activeChain, currentChainId: 1 });
         const writeContractAsync = vi.fn(async (_config: unknown): Promise<`0x${string}`> => { throw mismatch; });

@@ -17,7 +17,6 @@ import {
     clauseLadderField,
     labelEnumValue,
     specSource,
-    isLiveRegistration,
     describeAttestation,
     groupClausesByArticle,
     _resetClauseSpecCache_TESTING_ONLY,
@@ -389,13 +388,8 @@ describe("Anchored — a document is anchored only when an anchor function retur
         // type check fails this file if it ever compiles.
         void unverified;
         expect(verified).toEqual(fetched);
-    });
-});
-
-describe("the live stake — the drawer's offer", () => {
-    it("isLiveRegistration is the stake not withdrawn", () => {
-        expect(isLiveRegistration({ stakeWithdrawn: false })).toBe(true);
-        expect(isLiveRegistration({ stakeWithdrawn: true })).toBe(false);
+        // The anchor function refuses a document under a key it does not hash to.
+        expect(anchorClauseSpec(bytes, `0x${"00".repeat(32)}`)).toBeNull();
     });
 });
 

@@ -35,14 +35,19 @@ const LISTINGS = [
     { address: PAYLOAD.commitment.seller, name: "Seller A1" },
 ] as unknown as ReadonlyArray<Listing>;
 
-function renderRow(entry: SignedUnsentOrder, address: string | undefined, sending = false) {
+function renderRow(
+    entry: SignedUnsentOrder,
+    address: string | undefined,
+    sending = false,
+    handlers: { onSend?: () => void; onDiscard?: () => void } = {},
+) {
     render(
         <SignedUnsentRow
             entry={entry}
             address={address}
             listings={LISTINGS}
-            onSend={() => {}}
-            onDiscard={() => {}}
+            onSend={handlers.onSend ?? (() => {})}
+            onDiscard={handlers.onDiscard ?? (() => {})}
             sending={sending}
             error={null}
         />,
@@ -84,10 +89,18 @@ describe("SignedUnsentRow", () => {
         expect(screen.getByTestId("btn-copy-unsent").textContent).toBe("Copied!");
     });
 
-    it("at rest, offers Send with no sending line", () => {
-        renderRow({ orderId: "o4", payload: PAYLOAD }, PAYLOAD.commitment.buyer, false);
+    it("at rest, offers Send with no sending line; Send and Discard each call their own handler once", () => {
+        const onSend = vi.fn();
+        const onDiscard = vi.fn();
+        renderRow({ orderId: "o4", payload: PAYLOAD }, PAYLOAD.commitment.buyer, false, { onSend, onDiscard });
         expect(screen.queryByTestId("order-unsent-sending")).toBeNull();
         expect(screen.getByTestId("btn-send-unsent")).toBeEnabled();
         expect(screen.getByTestId("btn-send-unsent").textContent).toBe("Send");
+        fireEvent.click(screen.getByTestId("btn-send-unsent"));
+        expect(onSend).toHaveBeenCalledTimes(1);
+        expect(onDiscard).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId("btn-discard-unsent"));
+        expect(onDiscard).toHaveBeenCalledTimes(1);
+        expect(onSend).toHaveBeenCalledTimes(1);
     });
 });

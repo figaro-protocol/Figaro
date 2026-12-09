@@ -72,7 +72,7 @@ import { DataExplorer } from "@/components/data/DataExplorer";
 import { venuePosture } from "@/lib/data/explorer";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
+const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o'’]t|didn['’]t|can['’]?not|unavailable|unable|unreachable/i;
 /** What a value with nothing behind it prints as. */
 const STAND_IN = /\bundefined\b|\bnull\b|\bNaN\b/;
 

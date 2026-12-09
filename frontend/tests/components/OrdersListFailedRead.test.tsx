@@ -45,7 +45,7 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a ?? mocks.walletParam }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" }, listings: [] }) }));
+vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
     awaitsMyCounterSign: () => false,
@@ -83,29 +83,34 @@ vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
+const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
+/** What `getCoreEvents` answers: the events, their raw rows, and the same history split by path. */
+const history = (events: unknown) => ({ events, committedLogs: [], byPath: [{ path: "direct", events }] });
+
 describe("OrdersList — a failed order read says so and shows no order", () => {
     it("the order scan fails: the one line, no row, and no 'You haven't placed or received any orders yet'", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         mocks.coreEvents.mockRejectedValue(new Error("fetch failed: RPC unreachable"));
         render(<OrdersList />);
         await waitFor(() => expect(mocks.coreEvents).toHaveBeenCalled());
-        await new Promise((r) => setTimeout(r, 30));
+        // The read has settled once its failure line stands; the absences are read after it.
+        expect((await screen.findByTestId("orders-read-failed")).textContent)
+            .toBe("The network could not be read for the orders of this address, so nothing is shown here.");
         expect(screen.queryByTestId("orders-empty")).toBeNull();
         expect(document.body.textContent).not.toMatch(/haven.t placed or received any orders/);
         expect(screen.queryByTestId("orders-active-empty")).toBeNull();
         expect(screen.queryByTestId("orders-active")).toBeNull();
         expect(screen.queryByTestId("orders-loading")).toBeNull();
-        expect(screen.getByTestId("orders-read-failed").textContent)
-            .toBe("The network could not be read for the orders of this address, so nothing is shown here.");
     });
 
     it("the pending predicate's own read failed: the orders answered, the pending state did not, so no empty state either", async () => {
         mocks.uncommittedKnown = false;
         try {
-            mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+            mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
             render(<OrdersList />);
-            await waitFor(() => expect(mocks.coreEvents).toHaveBeenCalled());
-            await new Promise((r) => setTimeout(r, 30));
+            // The orders answered empty, so the list is settled; the pending state did not answer,
+            // so the page shows its in-progress section and never the plain empty state.
+            expect(await screen.findByTestId("orders-active-empty")).toBeInTheDocument();
             expect(screen.queryByTestId("orders-empty")).toBeNull();
             expect(document.body.textContent).not.toMatch(/haven.t placed or received any orders/);
         } finally {
@@ -114,7 +119,7 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
     });
 
     it("a wallet with no orders the chain returned does get the plain empty state", async () => {
-        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         render(<OrdersList />);
         expect(await screen.findByTestId("orders-empty")).toBeInTheDocument();
     });
@@ -126,8 +131,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
         mocks.connected = false;
         mocks.walletParam = ADDRESS;
         try {
-            mocks.coreEvents.mockResolvedValue({
-                events: {
+            mocks.coreEvents.mockResolvedValue(history({
                     orderCommitted: [{
                         orderHash: `0x${"0d".repeat(32)}`, processId: PROCESS, buyer: ADDRESS,
                         seller: "0x00000000000000000000000000000000000000a1", token: "0x00000000000000000000000000000000000000c1",
@@ -136,9 +140,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
                     }],
                     orderResolved: [],
                     processResolved: [],
-                },
-                committedLogs: [],
-            });
+                }));
             const { container } = render(<OrdersList />);
             await screen.findByTestId(`order-row-${PROCESS}`);
             expect(screen.queryByTestId("wallet-gate")).toBeNull();
@@ -166,7 +168,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             },
         }];
         unsent.forget.mockClear();
-        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
             render(<OrdersList />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
@@ -214,7 +216,7 @@ describe("/orders — Send of a signed order the channel accepts", () => {
         unsent.forget.mockClear();
         const sent: Array<{ recipientAddress: string; orderId: string; payload: string }> = [];
         unsent.accepting = async (message) => { sent.push(message); };
-        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
             render(<OrdersList />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));

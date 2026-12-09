@@ -53,6 +53,7 @@ describe("the refusal texts match the contracts' errors", () => {
         for (const [name, text] of Object.entries(FIGARO_ERROR_MESSAGES)) {
             expect(text.length, name).toBeGreaterThan(10);
             expect(text, name).toMatch(/[.]$/);
+            expect(text, name).not.toMatch(/[{}$%<>]|\bTODO\b|\bTBD\b|\bxxx\b/i);
         }
     });
 

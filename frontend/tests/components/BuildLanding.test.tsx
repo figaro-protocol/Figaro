@@ -38,7 +38,8 @@ describe("the Build landing's first action", () => {
         expect(docs[1]?.href).toBe(DESIGN);
     });
 
-    it("each tutorial has its source in the docs-site", () => {
+    // A link-target check: it reads the file system and renders nothing.
+    it("each of the two tutorials the landing links has its page source in the docs-site", () => {
         for (const href of [RUN, DESIGN]) {
             const slug = href.replace(/^\/docs\/building\//, "").replace(/\/$/, "");
             const source = path.resolve(__dirname, "../../../docs-site/site/building", `${slug}.mdx`);

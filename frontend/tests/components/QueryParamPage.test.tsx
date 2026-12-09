@@ -36,7 +36,7 @@ vi.mock("@/app/(app)/audit/_components/HashVerifier", () => ({ HashVerifier: () 
 vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null }));
 vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: [] }) }));
-vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => [] }));
+vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
 vi.mock("@/app/(tools)/processes/designer/view/ViewAssemblyClient", () => ({
     ViewAssemblyClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
 }));

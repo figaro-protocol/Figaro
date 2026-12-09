@@ -12,6 +12,7 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
 import type { GraphCorpus } from "@/lib/data/graphCorpus";
 
 let searchParams = "view=market";
@@ -40,11 +41,15 @@ import { AnalystPrompt } from "@/components/data/AnalystPrompt";
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
 
+// The two graphs as the SDK projects them over no events: each carries the
+// topology a real graph carries.
+const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
+
 function corpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
     return {
         chainId: 31337,
-        process: { boundary: "protocol-enforced", processes: new Map() },
-        resolution: { boundary: "protocol-enforced", chains: new Map() },
+        process: projectProcessGraph(NO_EVENTS),
+        resolution: projectResolutionGraph(NO_EVENTS),
         overlays: [],
         valueFlow: { boundary: "composition-derived", nodes: [], edges: [] },
         market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
