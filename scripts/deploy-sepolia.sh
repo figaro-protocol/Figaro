@@ -37,8 +37,9 @@ set -e
 #     and the treasury's Safe is created from the same account. It refuses a
 #     PRIVATE_KEY in the environment (an empty one is unset), a .env forge
 #     would load that defines PRIVATE_KEY, a device that does not answer or
-#     holds another address, and an expectations file that is missing or
-#     states no wallets.deployer or another one. Only a local node (an RPC
+#     holds another address, an expectations file that is missing or states
+#     another wallets.deployer, and one whose treasury Safe the deployer owns
+#     while it states no wallets.deployer. Only a local node (an RPC
 #     host of 127.0.0.1, localhost or ::1 that answers chain 31337 or as
 #     Anvil, such as the fork rehearsal) signs otherwise: with PRIVATE_KEY,
 #     or as DEPLOYER_ADDRESS through the node (`--unlocked --sender`)
@@ -224,7 +225,7 @@ resolve_sp1_verifier
 # ── The verification key is this checkout's relay's ──────────────────────────
 guard_program_vkey
 
-# ── The device holds the deployer the expectations file names ───────────────
+# ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
 
 # ── The guest fingerprint the verifier pins, read back from the chain ───────

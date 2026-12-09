@@ -82,10 +82,10 @@ exec "${realCast}" "$@"
 };
 
 /** A temporary expectations file whose `wallets` are `wallets`. */
-const expectationsFile = (wallets) => {
+const expectationsFile = (wallets, treasurySafe = null) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "expected-"));
     const file = path.join(dir, "1.expected.json");
-    fs.writeFileSync(file, JSON.stringify({ chainId: 1, wallets }));
+    fs.writeFileSync(file, JSON.stringify({ chainId: 1, wallets, treasurySafe }));
     return file;
 };
 
@@ -264,7 +264,7 @@ test("choose_signer: only a loopback RPC is a local node", () => {
     assert.match(r.stdout, /PRIVATE_KEY is set, and fork is a public chain/);
 });
 
-test("confirm_signer in Ledger mode: the device and the expectations file must both name the deployer", () => {
+test("confirm_signer in Ledger mode: the device holds the deployer, and the expectations file states it where it names one or the deployer owns the Safe", () => {
     const good = expectationsFile({ deployer: DEVICE_ADDRESS, founder: DEV_ADDRESS });
     let r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE: good });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -283,11 +283,33 @@ test("confirm_signer in Ledger mode: the device and the expectations file must b
     assert.equal(r.status, 1, "an expectations file that names another deployer");
     assert.match(r.stdout, new RegExp(`names the deployer ${DEV_ADDRESS}, and the Ledger signs as ${DEVICE_ADDRESS}`));
 
+    // The deployer owns the treasury's Safe: the file must state its address.
+    const ownedByDeployer = { owners: ["founder", "supporters", "deployer"], threshold: 2 };
     for (const wallets of [{ founder: DEV_ADDRESS }, { deployer: null }, { deployer: "" }]) {
-        r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE: expectationsFile(wallets) });
+        r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE: expectationsFile(wallets, ownedByDeployer) });
         assert.equal(r.status, 1, JSON.stringify(wallets));
-        assert.match(r.stdout, /states no deployer address \(wallets\.deployer\)/);
+        assert.match(r.stdout, /lists the deployer among the owners of the treasury's Safe and states no deployer address \(wallets\.deployer\)/);
+        assert.doesNotMatch(r.stdout, /CONFIRMED/);
     }
+
+    // The deployer owns nothing: a file that names no deployer asks nothing more.
+    for (const treasurySafe of [null, { owners: ["founder", "supporters"], threshold: 2 }]) {
+        for (const wallets of [{ founder: DEV_ADDRESS }, { deployer: null }, { deployer: "" }]) {
+            r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE: expectationsFile(wallets, treasurySafe) });
+            assert.equal(r.status, 0, JSON.stringify({ wallets, treasurySafe }) + r.stdout + r.stderr);
+            assert.match(r.stdout, /names no deployer, and the treasury's Safe is not its to own/);
+            assert.match(r.stdout, /^CONFIRMED$/m);
+        }
+    }
+    // The device is still checked where the file names no deployer.
+    r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEV_ADDRESS, EXPECTED_FILE: expectationsFile({ founder: DEV_ADDRESS }) });
+    assert.equal(r.status, 1, "another address on the device, with no deployer named");
+    assert.match(r.stdout, new RegExp(`is ${DEV_ADDRESS}, not DEPLOYER_ADDRESS=${DEVICE_ADDRESS}`));
+
+    // A stated deployer that is no address is refused, never passed over.
+    r = confirmLedger({ FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE: expectationsFile({ deployer: "0x1234" }) });
+    assert.equal(r.status, 1, "a deployer that is no address");
+    assert.match(r.stdout, /states a deployer that is no address/);
 
     for (const EXPECTED_FILE of [undefined, "/nonexistent/1.expected.json"]) {
         r = confirmLedger(EXPECTED_FILE ? { FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS, EXPECTED_FILE } : { FAKE_LEDGER_ADDRESS: DEVICE_ADDRESS });
