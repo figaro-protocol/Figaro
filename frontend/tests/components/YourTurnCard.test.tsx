@@ -32,6 +32,9 @@ const wallet = vi.hoisted(() => ({
     path: { status: "present", value: "direct" } as { status: "pending" } | { status: "present"; value: "direct" },
 }));
 
+// The token's contract panel reads the chain on its own; it is held by
+// `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
+vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("wagmi")>();
     // The order's path is read from its signature on the page's chain; a

@@ -29,6 +29,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { followedOrderIssues, validateCommitmentAgreement, type FollowedOrderRead, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
+import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
@@ -585,6 +586,18 @@ function SignPageContent() {
                             testIdPrefix="sign"
                         />
                     )}
+
+                    {/* What the token's own contract can do to the bond,
+                        before this party's signature (the seller's accept or
+                        counter-sign, or the buyer's signature): read-only,
+                        probed with this party's own bond. It blocks nothing. */}
+                    <TokenContractPanel
+                        token={approvalCurrency}
+                        holder={isBuyer || isSeller ? address : undefined}
+                        amount={isBuyer || isSeller ? myBondAmount : undefined}
+                        path={orderPath}
+                        testId="sign-token-contract"
+                    />
 
                     {/* Signature status */}
                     <div className="flex gap-2 text-xs">

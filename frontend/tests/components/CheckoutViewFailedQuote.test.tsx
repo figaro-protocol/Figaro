@@ -37,6 +37,9 @@ const m = vi.hoisted(() => ({
 
 // One stable client: the quote effect keys on its identity.
 const CLIENT = vi.hoisted(() => ({ chain: { id: 31337 } }));
+// The token's contract panel reads the chain on its own; it is held by
+// `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
+vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({

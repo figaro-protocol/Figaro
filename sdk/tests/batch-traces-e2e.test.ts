@@ -139,6 +139,7 @@ import {
     loadBytecode,
     loadRuntimeBytecode,
     requireAnvilBinary,
+    waitForRpc,
     requireSequencerBinary,
     startSequencer,
     stopSequencer,
@@ -245,25 +246,6 @@ interface TraceRun {
     counts: number;
     /** The model's row after the last step each path applied. */
     at: Record<Path, number[] | null>;
-}
-
-async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        try {
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ jsonrpc: "2.0", method: "eth_chainId", params: [], id: 1 }),
-                signal: AbortSignal.timeout(1000),
-            });
-            if (res.ok) return true;
-        } catch {
-            // not up yet
-        }
-        await new Promise((r) => setTimeout(r, 200));
-    }
-    return false;
 }
 
 async function anvilCall(method: string, params: unknown[]): Promise<void> {

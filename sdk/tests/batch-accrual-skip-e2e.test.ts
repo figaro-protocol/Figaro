@@ -78,6 +78,7 @@ import {
     deployBatchStack,
     loadSpecJson,
     requireAnvilBinary,
+    waitForRpc,
     requireSequencerBinary,
     startSequencer,
     stopSequencer,
@@ -114,25 +115,6 @@ const PERIOD_LENGTH = 2n * 3600n;
  *  and the registered agreement its provenance leaf names beside it. */
 const PROCESS_DESIGN = keccak256(stringToHex("accrual-skip-process-design"));
 const AGREEMENT_HASH = keccak256(stringToHex("accrual-skip-agreement"));
-
-async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        try {
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ jsonrpc: "2.0", method: "eth_chainId", params: [], id: 1 }),
-                signal: AbortSignal.timeout(1000),
-            });
-            if (res.ok) return true;
-        } catch {
-            // not up yet
-        }
-        await new Promise((r) => setTimeout(r, 200));
-    }
-    return false;
-}
 
 describe("Batch E2E: a skipped accrual, then a later batch counts the use", () => {
     const transport = http(RPC_URL);

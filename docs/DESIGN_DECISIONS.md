@@ -341,7 +341,12 @@ balances would break the exact refund the equilibrium rests on. So the closing
 pays every party in one transaction or reverts whole, and the token's issuer
 stays a term the parties accepted. A party's guard is to read what the token's
 contract can do, a blocklist, a pause, an upgrade or a fee-on-transfer, before
-it signs.
+it signs. The SDK's `readTokenReport` (`sdk/src/tokenReport.ts`) is one
+builder's tool for that read: it reads the token's EIP-1967 and EIP-1822
+upgrade storage keys, calls `paused()`, simulates the Core's `transferFrom`
+and `transfer` with `eth_simulateV1` to measure a part kept from a transfer, and searches the
+token's code for blocklist functions, which it reports as a guess; a read it
+cannot make leaves that property not determined.
 
 ---
 

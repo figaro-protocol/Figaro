@@ -230,6 +230,24 @@ export type {
     HeldValuesReader,
 } from "./heldValues.js";
 
+// The token report — what a token's own contract can do to a bond (an upgrade
+// storage key, a pause, a fee on transfer, a guessed blocklist), read from
+// that contract on the chain with no list of tokens.
+export {
+    BLOCKLIST_SIGNATURES,
+    UPGRADE_STORAGE_KEYS,
+    codePushesSelector,
+    readTokenReport,
+} from "./tokenReport.js";
+export type {
+    TokenFinding,
+    TokenProperty,
+    TokenReport,
+    TokenReportClient,
+    TokenReportProbe,
+    UpgradeStorageName,
+} from "./tokenReport.js";
+
 // Agreement + merkle root + inclusion proofs + the canonical-JSON convention
 export {
     canonicalize,
