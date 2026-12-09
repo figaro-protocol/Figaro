@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, discloseClauseField, verifyClauseFieldInAgreement, withholdClauseContent, type Agreement } from "@figaro-protocol/sdk";
+import { concat, keccak256, type Hex } from "viem";
 import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -85,6 +86,49 @@ describe("buildHashAppendix — every leaf under the root", () => {
 
     it("lists no provenance leaf for an agreement that names no assembly", () => {
         expect(leavesOf(base).some((a) => a.kind === "agreement-provenance-leaf")).toBe(false);
+    });
+});
+
+/** The root a reader rebuilds with no SDK: the leaves sorted, each pair hashed
+ *  smaller first (OpenZeppelin's `MerkleProof`, which the coordinator runs), an
+ *  odd leaf carried up. */
+function readersRoot(leaves: readonly string[]): string {
+    let layer = [...leaves].map((l) => l.toLowerCase() as Hex).sort();
+    while (layer.length > 1) {
+        const next: Hex[] = [];
+        for (let i = 0; i < layer.length; i += 2) {
+            if (i + 1 === layer.length) { next.push(layer[i]); continue; }
+            const [a, b] = [layer[i], layer[i + 1]].sort();
+            next.push(keccak256(concat([a, b])));
+        }
+        layer = next;
+    }
+    return layer[0];
+}
+
+describe("buildHashAppendix — a reader rebuilds the signed root from the appendix alone", () => {
+    it.each([
+        ["two clauses", base],
+        ["clauses, provenance and topology", { ...base, provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: COMPOSITION }, follows: [`0x${"7e".repeat(32)}`] } as Agreement],
+        ["a clause withheld from the public form", { ...base, clauses: [base.clauses[0], withholdClauseContent(base.clauses[1])] } as Agreement],
+    ])("%s: the listed leaves give the order's committed checkoutHash, the root the appendix names", (_name, agreement) => {
+        const order = orderFor(agreement);
+        const appendix = buildHashAppendix(order, agreement, []);
+        const root = appendix.anchors.find((a) => a.kind === "agreement-root")!.hash;
+        expect(root).toBe(order.checkoutHash);
+        expect(readersRoot(leavesOf(agreement).map((a) => a.hash))).toBe(order.checkoutHash!.toLowerCase());
+    });
+
+    it("an attestation of another order of the process is not listed under this order", () => {
+        const order: Order = { ...orderFor(base), path: "direct" };
+        const mine: AttestationRecord = {
+            orderHash: order.orderHash, processId: order.processId, attester: SELLER,
+            clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
+            transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
+        };
+        const other: AttestationRecord = { ...mine, orderHash: `0x${"ef".repeat(32)}`, contentRef: `0x${"cf".repeat(32)}` };
+        const refs = buildHashAppendix(order, base, [mine, other]).anchors.filter((a) => a.kind === "attestation-content-ref");
+        expect(refs.map((a) => [a.hash, a.transactionHash])).toEqual([[mine.contentRef, mine.transactionHash]]);
     });
 });
 

@@ -1,13 +1,19 @@
 /**
- * formatTimestamp — the one shared moment-renderer. Locks the merged
- * formatRelative semantics (the two designer copies diverged on the
- * "just now" threshold and the fallback format) and the chain-domain
- * seconds contract of formatBlockTimestamp.
+ * formatTimestamp — the one shared moment-renderer. A page shows a chain
+ * moment (unix seconds) and a draft's age (wall-clock milliseconds); a reader
+ * must read the same instant back from the label. Each label is read back by
+ * the locale's own parser, so a unit slip (seconds read as milliseconds), an
+ * hour's shift or a dropped second fails here, whatever the year.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatBlockTimestamp, formatRelative } from "@/lib/shared/formatTimestamp";
 
-const NOW_MS = Date.UTC(2026, 6, 4, 12, 0, 0); // 2026-07-04T12:00:00Z
+/** 2026-07-04T12:00:07Z: a moment with seconds, so a label that drops them is caught. */
+const NOW_MS = Date.UTC(2026, 6, 4, 12, 0, 7);
+const NOW_S = NOW_MS / 1000;
+
+/** The instant a full date-time label names, read by the locale's parser. */
+const instantOf = (label: string): number => new Date(label).getTime();
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -18,36 +24,48 @@ afterEach(() => {
 });
 
 describe("formatRelative (wall-clock ms domain)", () => {
-    it("under 5s is 'just now'", () => {
-        expect(formatRelative(NOW_MS - 3_000)).toBe("just now");
+    it.each([
+        [0, "just now"],
+        [4_999, "just now"],
+        [5_000, "5s ago"],
+        [42_000, "42s ago"],
+        [59_999, "59s ago"],
+        [60_000, "1m ago"],
+        [5 * 60_000, "5m ago"],
+        [3_599_999, "59m ago"],
+        [3_600_000, "1h ago"],
+        [3 * 3_600_000, "3h ago"],
+        [24 * 3_600_000 - 1, "23h ago"],
+    ])("%i ms ago reads as %s", (age, label) => {
+        expect(formatRelative(NOW_MS - age)).toBe(label);
     });
-    it("under a minute counts seconds", () => {
-        expect(formatRelative(NOW_MS - 42_000)).toBe("42s ago");
-    });
-    it("under an hour counts minutes", () => {
-        expect(formatRelative(NOW_MS - 5 * 60_000)).toBe("5m ago");
-    });
-    it("under a day counts hours", () => {
-        expect(formatRelative(NOW_MS - 3 * 3_600_000)).toBe("3h ago");
-    });
-    it("past a day falls back to the locale date-time (carries the year)", () => {
-        const label = formatRelative(NOW_MS - 40 * 24 * 3_600_000);
-        expect(label).toMatch(/2026/);
-        expect(label).not.toMatch(/ago/);
+
+    it.each([24 * 3_600_000, 40 * 24 * 3_600_000])("%i ms ago reads as the full date-time of that moment", (age) => {
+        const label = formatRelative(NOW_MS - age);
+        expect(label).not.toMatch(/ago|just now/);
+        expect(instantOf(label)).toBe(NOW_MS - age);
     });
 });
 
 describe("formatBlockTimestamp (chain seconds domain)", () => {
-    it("treats input as unix SECONDS — never a magnitude guess", () => {
-        const unix = Math.floor(NOW_MS / 1000);
-        expect(formatBlockTimestamp(unix)).toMatch(/2026/);
+    it("reads its input as unix SECONDS: the label names that instant, to the second", () => {
+        expect(instantOf(formatBlockTimestamp(NOW_S))).toBe(NOW_MS);
     });
-    it("accepts bigint (commitment deadlines, block timestamps)", () => {
-        expect(formatBlockTimestamp(BigInt(Math.floor(NOW_MS / 1000)))).toMatch(/2026/);
+
+    it("a bigint (a commitment deadline, a block timestamp) names the same instant as its number", () => {
+        expect(formatBlockTimestamp(BigInt(NOW_S))).toBe(formatBlockTimestamp(NOW_S));
+        expect(instantOf(formatBlockTimestamp(BigInt(NOW_S)))).toBe(NOW_MS);
     });
-    it("honors Intl options (the track-record month-year projection)", () => {
-        const label = formatBlockTimestamp(Math.floor(NOW_MS / 1000), { year: "numeric", month: "short" });
+
+    it("one second later is a different label", () => {
+        expect(formatBlockTimestamp(NOW_S + 1)).not.toBe(formatBlockTimestamp(NOW_S));
+        expect(instantOf(formatBlockTimestamp(NOW_S + 1))).toBe(NOW_MS + 1000);
+    });
+
+    it("honors Intl options: a month-year label carries the month and year and no time of day", () => {
+        const label = formatBlockTimestamp(NOW_S, { year: "numeric", month: "short" });
+        expect(label).toMatch(/Jul/);
         expect(label).toMatch(/2026/);
-        expect(label).not.toMatch(/12|:/); // no time-of-day in a month-year label
+        expect(label).not.toMatch(/:/);
     });
 });

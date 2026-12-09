@@ -1,8 +1,9 @@
 /**
- * OrdersList — a failed order read renders no rows and no empty state, only
- * the one line that says the network could not be read: a
- * seller is never told "You haven't placed or received any orders yet" when the
- * chain was not read.
+ * /orders, its page file rendering OrdersList — a failed order read renders
+ * no rows and no empty state, only the one line that says the network could
+ * not be read: a seller is never told "You haven't placed or received any
+ * orders yet" when the chain was not read. A read in flight shows the loading
+ * line and nothing that stands for an order.
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -80,7 +81,7 @@ vi.mock("@/lib/data/agreementPublish", () => ({
 }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
-import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
+import OrdersListPage from "@/app/(app)/orders/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
@@ -91,7 +92,7 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
     it("the order scan fails: the one line, no row, and no 'You haven't placed or received any orders yet'", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         mocks.coreEvents.mockRejectedValue(new Error("fetch failed: RPC unreachable"));
-        render(<OrdersList />);
+        render(<OrdersListPage />);
         await waitFor(() => expect(mocks.coreEvents).toHaveBeenCalled());
         // The read has settled once its failure line stands; the absences are read after it.
         expect((await screen.findByTestId("orders-read-failed")).textContent)
@@ -107,7 +108,7 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
         mocks.uncommittedKnown = false;
         try {
             mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
-            render(<OrdersList />);
+            render(<OrdersListPage />);
             // The orders answered empty, so the list is settled; the pending state did not answer,
             // so the page shows its in-progress section and never the plain empty state.
             expect(await screen.findByTestId("orders-active-empty")).toBeInTheDocument();
@@ -118,9 +119,19 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
         }
     });
 
+    it("the order scan in flight: the loading line, and no row, no empty state and no failure line", async () => {
+        mocks.coreEvents.mockReturnValue(new Promise(() => undefined));
+        render(<OrdersListPage />);
+        await waitFor(() => expect(mocks.coreEvents).toHaveBeenCalled());
+        expect(await screen.findByTestId("orders-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("orders-read-failed")).toBeNull();
+        expect(screen.queryByTestId("orders-empty")).toBeNull();
+        expect(screen.queryByTestId("orders-active")).toBeNull();
+    });
+
     it("a wallet with no orders the chain returned does get the plain empty state", async () => {
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
-        render(<OrdersList />);
+        render(<OrdersListPage />);
         expect(await screen.findByTestId("orders-empty")).toBeInTheDocument();
     });
 });
@@ -141,7 +152,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
                     orderResolved: [],
                     processResolved: [],
                 }));
-            const { container } = render(<OrdersList />);
+            const { container } = render(<OrdersListPage />);
             await screen.findByTestId(`order-row-${PROCESS}`);
             expect(screen.queryByTestId("wallet-gate")).toBeNull();
             expect(container.textContent).not.toMatch(CONNECT_PROMPT);
@@ -170,7 +181,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
         unsent.forget.mockClear();
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
-            render(<OrdersList />);
+            render(<OrdersListPage />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             expect((await screen.findByTestId("order-unsent-error")).textContent).toBe(
                 "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.",
@@ -189,7 +200,7 @@ describe("/orders — no wallet and no ?wallet=", () => {
         mocks.walletParam = undefined;
         mocks.coreEvents.mockClear();
         try {
-            const { container } = render(<OrdersList />);
+            const { container } = render(<OrdersListPage />);
             const line = screen.getByTestId("orders-no-address");
             expect(line.textContent).toMatch(/These are the orders of one address, and this page names none: connect a wallet, or add \?wallet=0x… to the address\./);
             expect(line.querySelector('[data-testid="connect-wallet"]')).not.toBeNull();
@@ -218,7 +229,7 @@ describe("/orders — Send of a signed order the channel accepts", () => {
         unsent.accepting = async (message) => { sent.push(message); };
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
-            render(<OrdersList />);
+            render(<OrdersListPage />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             await waitFor(() => expect(unsent.forget).toHaveBeenCalledTimes(1));
             expect(sent).toHaveLength(1);

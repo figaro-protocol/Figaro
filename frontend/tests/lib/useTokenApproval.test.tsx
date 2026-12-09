@@ -94,6 +94,34 @@ describe("useTokenApproval — what it reads and writes", () => {
         expect(wagmiState.writeContract).not.toHaveBeenCalled();
     });
 
+    it("with the spender not yet known: nothing is read, and approve sends nothing", async () => {
+        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: undefined }));
+        expect(wagmiState.readConfigs.at(-1)).toMatchObject({ query: { enabled: false } });
+        await act(async () => { await result.current.approve(1234n); });
+        expect(wagmiState.simulateContract).not.toHaveBeenCalled();
+        expect(wagmiState.writeContract).not.toHaveBeenCalled();
+    });
+
+    it("with no owner to simulate as, approve sends nothing and is the approval's error", async () => {
+        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: undefined, spender: SPENDER }));
+        await act(async () => { await result.current.approve(1234n); });
+        expect(wagmiState.writeContract).not.toHaveBeenCalled();
+        expect(result.current.isApproveError).toBe(true);
+    });
+
+    it("an approve tried again after a reverted simulation clears the error and is sent", async () => {
+        wagmiState.simulateContract = vi.fn()
+            .mockRejectedValueOnce(new Error("execution reverted"))
+            .mockResolvedValueOnce({});
+        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        await act(async () => { await result.current.approve(1234n); });
+        expect(result.current.isApproveError).toBe(true);
+        await act(async () => { await result.current.approve(1234n); });
+        expect(result.current.isApproveError).toBe(false);
+        expect(wagmiState.writeContract).toHaveBeenCalledTimes(1);
+        expect(wagmiState.writeContract).toHaveBeenCalledWith(expect.objectContaining({ args: [SPENDER, 1234n] }));
+    });
+
     it("waits for the receipt of the approve it sent", () => {
         wagmiState.write = { data: APPROVE_TX, isPending: false, isError: false };
         renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));

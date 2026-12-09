@@ -1,0 +1,132 @@
+/**
+ * /members/review, Publish & register, through the real `usePublishMemberProfile`
+ * to the wallet's send: the catalog pinned is the draft's items under the
+ * connected wallet; the profile pinned is the draft's, with that catalog's
+ * address in it and every binding the wallet's own; the registry is asked
+ * `register(profileURI)` with the stake the chain names, which is the stake
+ * the page showed the member before the click. Only the chain's answers, the
+ * pins and the wallet are stood in for.
+ */
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+
+const w = vi.hoisted(() => {
+    process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
+    return {
+        address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
+        tx: `0x${"ab".repeat(32)}` as `0x${string}`,
+        /** What the members registry answers, by function. */
+        chain: {} as Record<string, unknown>,
+        simulate: undefined as unknown as Mock<(call: unknown) => Promise<unknown>>,
+        send: undefined as unknown as Mock<(call: unknown) => Promise<`0x${string}`>>,
+        pinned: [] as unknown[],
+        published: [] as unknown[],
+        state: {} as Record<string, unknown>,
+    };
+});
+const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
+const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
+const TOKEN = "0x0000000000000000000000000000000000000001";
+
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
+    address: () => w.address,
+    client: () => ({
+        readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
+        simulateContract: (call: unknown) => w.simulate(call),
+        waitForTransactionReceipt: async () => ({ status: "success" }),
+    }),
+}, {
+    // The page's own read of the stake, answered by the same chain.
+    useReadContract: ({ functionName }: { functionName: string }) => ({
+        data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
+    }),
+    useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
+    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
+    useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),
+}));
+// The page's read of the wallet's registration: the same chain's answer.
+vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
+    useMemberProfile: () => ({ read: { status: "present", value: { registered: w.chain.registered } }, refetch: () => {} }),
+}));
+vi.mock("@/lib/registries/assemblyChoices", () => ({
+    useAssemblyChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
+}));
+vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 0 }) }));
+vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
+vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
+// The member's own pinning node: each pin answers with the address of what it was handed.
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
+    DEFAULT_IPFS_SERVICE: {
+        pinJSON: async (doc: unknown) => { w.pinned.push(doc); return `bafycatalog${w.pinned.length}`; },
+        buildURI: (cid: string) => `ipfs://${cid}`,
+        publishJSON: async (doc: unknown) => { w.published.push(doc); return { cid: "bafyprofile", uri: "ipfs://bafyprofile" }; },
+    },
+}));
+
+import OnboardingReviewPage from "@/app/(app)/members/review/page";
+import { activeChain } from "@/lib/shared/chains";
+import { ZERO_ADDRESS } from "@/lib/shared/evm";
+
+const ITEM = { id: "i1", name: "Courier run", price: "12.50", available: true };
+
+beforeEach(() => {
+    w.chain = { registered: false, registrationDeposit: 5n * 10n ** 16n };
+    w.simulate = vi.fn(async () => ({}));
+    w.send = vi.fn(async () => w.tx);
+    w.pinned = [];
+    w.published = [];
+    w.state = {
+        profile: { name: "Seller", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
+        // A binding drafted before the wallet connected carries a placeholder subject.
+        assemblies: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
+        catalog: { items: [ITEM] },
+    };
+});
+
+describe("/members/review — Publish & register sends what the member reviewed", () => {
+    it("pins the draft's catalog and profile under the wallet, and registers the profile's address with the stake the page showed", async () => {
+        render(<OnboardingReviewPage />);
+        // The stake the member reads before publishing.
+        expect(screen.getByText(/Stake:/).textContent).toMatch(/0\.05 tokens/);
+        fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
+        await screen.findByText("Registered.");
+
+        expect(w.pinned).toEqual([{ subjectAddress: w.address, items: [ITEM], version: "1.0.0", unitSystem: undefined }]);
+        expect(w.published).toHaveLength(1);
+        const profile = w.published[0] as Record<string, unknown>;
+        expect(profile).toMatchObject({
+            subjectAddress: w.address,
+            name: "Seller",
+            defaultTokenAddress: TOKEN,
+            catalogURI: "ipfs://bafycatalog1",
+        });
+        expect(profile.processBindings).toEqual([{
+            processDesignHash: DESIGN,
+            subjectAddress: w.address,
+            bindingId: `binding:${w.address}:${DESIGN}`,
+        }]);
+
+        const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "register", args: ["ipfs://bafyprofile"], value: 5n * 10n ** 16n };
+        expect(w.simulate).toHaveBeenCalledWith(expect.objectContaining({ ...call, account: w.address }));
+        expect(w.send).toHaveBeenCalledTimes(1);
+        expect(w.send).toHaveBeenCalledWith(expect.objectContaining({ ...call, chainId: activeChain.id }));
+    });
+
+    it("a wallet the chain says is already registered updates its profile and sends no stake", async () => {
+        w.chain = { ...w.chain, registered: true };
+        render(<OnboardingReviewPage />);
+        fireEvent.click(await screen.findByRole("button", { name: "Update profile" }));
+        await screen.findByText("Profile updated");
+        expect(w.send).toHaveBeenCalledWith(expect.objectContaining({
+            address: MEMBERS_REGISTRY, functionName: "updateProfile", args: ["ipfs://bafyprofile"], value: undefined,
+        }));
+    });
+});

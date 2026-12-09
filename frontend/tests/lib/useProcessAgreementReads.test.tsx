@@ -11,6 +11,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 
 const m = vi.hoisted(() => ({
     fetch: vi.fn(),
@@ -19,16 +20,31 @@ vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (hash: string) => 
 
 import { useProcessAgreementReads, useProcessAgreements } from "@/hooks/useProcessAgreements";
 
-const LOADS = `0x${"a1".repeat(32)}`;
-const FAILS = `0x${"f0".repeat(32)}`;
+const FAILS = `0x${"f0".repeat(32)}` as `0x${string}`;
 const ZERO = `0x${"00".repeat(32)}`;
-const AGREEMENT = { clauses: [] };
+/** A committed agreement, and the checkoutHash its order carries: the key the hook reads it under. */
+const AGREEMENT: Agreement = {
+    version: "a1",
+    buyer: "0x00000000000000000000000000000000000000b1",
+    seller: "0x00000000000000000000000000000000000000a1",
+    clauses: [{ clause: `0x${"0a".repeat(32)}`, data: { note: "a" } }],
+};
+const LOADS = computeCheckoutHash(AGREEMENT);
 
 /** A fetch the test settles by hand. */
 function deferred() {
     let settle: (read: NetworkRead<unknown>) => void = () => undefined;
     const promise = new Promise<NetworkRead<unknown>>((r) => { settle = r; });
     return { promise, settle };
+}
+
+/** A consumer asks for `hash`, its fetch fails, and it unmounts: the store keeps the failure. */
+async function failedBefore(hash: string) {
+    m.fetch.mockImplementationOnce(async () => FAILED);
+    const earlier = renderHook(() => useProcessAgreementReads([hash]));
+    await waitFor(() => expect(earlier.result.current.get(hash)?.status).toBe("failed"));
+    earlier.unmount();
+    m.fetch.mockClear();
 }
 
 describe("useProcessAgreementReads", () => {
@@ -64,10 +80,8 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("a hash that failed before reads pending, never absent, while its retry is in flight, then present", async () => {
-        // The no-wallet store (key "") holds the hash as failed, from an earlier consumer's fetch.
-        (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__ = new Map([["", {
-            holder: null, revision: 0, cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
-        }]]);
+        // An earlier consumer's fetch of the hash failed, and that consumer left.
+        await failedBefore(FAILS);
         const retry = deferred();
         m.fetch.mockImplementation(() => retry.promise);
         const seen: string[] = [];
@@ -108,10 +122,8 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("a changed list of hashes: the hash it adds is fetched once and reads pending until its answer, never absent from an earlier failure; the hash it keeps is not fetched again", async () => {
-        // The no-wallet store (key "") holds FAILS as failed, from an earlier consumer's fetch.
-        (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__ = new Map([["", {
-            holder: null, revision: 0, cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
-        }]]);
+        // An earlier consumer's fetch of the hash failed, and that consumer left.
+        await failedBefore(FAILS);
         const retry = deferred();
         m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? present(AGREEMENT) : retry.promise));
         const seen: string[] = [];

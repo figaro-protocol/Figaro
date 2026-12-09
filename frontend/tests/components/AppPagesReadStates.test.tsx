@@ -1,8 +1,10 @@
 /**
  * The app's pages over a network read that fails, resolves empty, or is still
  * in flight (docs/OPEN_WORLD.md § 1 "No fallbacks — absence is the
- * representation"). One table, one row per page; each row renders the page's
- * view with its read mocked at the hook the page calls, in three states:
+ * representation"). One table, one row per page; each row renders the route's
+ * page file (`page.tsx`), or the page's view where the page reads search
+ * parameters a wrapper supplies, with its read mocked at the hook the page
+ * calls, in three states:
  *
  * - failed: the read's place holds the one line that says the network could
  *   not be read, where the page has one, and nothing else. No empty-state
@@ -103,11 +105,11 @@ vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => m.corpusRead })
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import { RewardsView } from "@/app/(app)/rewards/_components/RewardsView";
+import RewardsPage from "@/app/(app)/rewards/page";
+import AuditPage from "@/app/(app)/audit/page";
+import DataExplorePage from "@/app/(app)/data/explore/page";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
-import { HashVerifier } from "@/app/(app)/audit/_components/HashVerifier";
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
-import { DataExplorer } from "@/components/data/DataExplorer";
 import type { GraphCorpus } from "@/lib/data/graphCorpus";
 import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
 import { OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
@@ -226,7 +228,7 @@ const PAGES: PageRow[] = [
     },
     {
         route: "/rewards",
-        view: () => <RewardsView />,
+        view: () => <RewardsPage />,
         emptyState: /No reward period is open yet/,
         loading: /Reading periods and your accrual/,
         viewIsThePlace: false,
@@ -252,7 +254,7 @@ const PAGES: PageRow[] = [
     },
     {
         route: "/audit (hash search)",
-        view: () => <HashVerifier />,
+        view: () => <AuditPage />,
         open: () => {
             fireEvent.click(screen.getByTestId("verify-mode-search"));
             fireEvent.change(screen.getByTestId("verify-search-input"), { target: { value: PROCESS } });
@@ -262,7 +264,7 @@ const PAGES: PageRow[] = [
         loading: null,
         viewIsThePlace: false,
         failedNotice: null,
-        frame: "verify-search-mode",
+        frame: "audit-generic-page",
         readTestIds: ["verify-search-results"],
     },
     {
@@ -287,8 +289,9 @@ const PAGES: PageRow[] = [
         ["trade", /0 processes · 0 order chains · 0 attestations/, []],
     ] as const).map(([view, emptyState, ids]): PageRow => ({
         route: `/data/explore (${view})`,
-        view: () => <DataExplorer />,
+        view: () => <DataExplorePage />,
         params: { view },
+        frame: "data-explore-page",
         emptyState,
         loading: /Reading the data and projecting the graphs/,
         viewIsThePlace: false,

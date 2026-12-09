@@ -1,0 +1,156 @@
+/**
+ * A signed order between SIGN and SEND, carried whole: the payload the buyer
+ * signed is kept in the tab's store the way the checkout keeps it
+ * (`rememberSignedUnsent`), /orders lists it from that store under "Signed,
+ * not yet sent", and Send hands the channel that same payload for its seller,
+ * keyed by the order's on-chain hash, then forgets the tab's copy. The
+ * payload is real: an agreement, the commitment over its root, and the
+ * buyer's EIP-712 signature under the Core's domain. Only the channel, the
+ * chain's order history and the agreement's public pin are stood in for.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { privateKeyToAccount } from "viem/accounts";
+import { recoverTypedDataAddress } from "viem";
+import {
+    COMMITMENT_TYPES,
+    buildDomain,
+    computeCheckoutHash,
+    computeOrderHash,
+    type Agreement,
+    type Commitment,
+} from "@figaro-protocol/sdk";
+import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+
+const BUYER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const SELLER = "0x00000000000000000000000000000000000000a1" as const;
+const CORE = "0x00000000000000000000000000000000000000c0" as const;
+const CHAIN_ID = 31337;
+
+const m = vi.hoisted(() => ({
+    address: "" as string,
+    client: { chain: { id: 31337 } },
+    sent: [] as Array<{ recipientAddress: string; orderId: string; payload: string }>,
+}));
+
+vi.mock("wagmi", () => ({
+    useAccount: () => ({ address: m.address, isConnected: true }),
+    useChainId: () => 31337,
+    usePublicClient: () => m.client,
+    useWalletClient: () => ({ data: undefined }),
+    useReadContract: () => ({ data: undefined, isLoading: false }),
+    useWatchContractEvent: () => undefined,
+    useDisconnect: () => ({ disconnect: () => undefined }),
+}));
+vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
+// The chain holds no order yet: the signed one was never relayed.
+vi.mock("@/lib/core/indexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
+    getCoreEvents: async () => {
+        const events = { orderCommitted: [], orderResolved: [], processResolved: [] };
+        return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
+    },
+}));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
+vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
+vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
+    usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
+    awaitsMyCounterSign: () => false,
+    awaitsCounterpartySignature: () => false,
+    awaitsMyBroadcast: () => false,
+    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
+}));
+vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
+    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
+}));
+// The channel accepts and records what it is handed.
+vi.mock("@/lib/data/runtimeServicesContext", () => ({
+    useRuntimeServices: () => ({
+        handoffMessaging: {
+            sendCommitmentPayload: async ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => {
+                m.sent.push({ recipientAddress, orderId, payload });
+            },
+        },
+        evidenceTransport: {},
+    }),
+}));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: async () => undefined }));
+vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
+
+import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
+import { SIGNED_UNSENT_STORAGE_KEY, rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+
+const AGREEMENT: Agreement = {
+    version: "a1",
+    buyer: BUYER.address,
+    seller: SELLER,
+    clauses: [{ clause: `0x${"0a".repeat(32)}`, data: { note: "deliver by noon" } }],
+};
+const COMMITMENT: Commitment = {
+    processId: `0x${"00".repeat(32)}`,
+    buyer: BUYER.address,
+    seller: SELLER,
+    token: "0x00000000000000000000000000000000000000c1",
+    payment: 7n,
+    runningTotal: 7n,
+    checkoutHash: computeCheckoutHash(AGREEMENT),
+    salt: 41n,
+    commitDeadline: 2_000_000_000n,
+};
+
+async function signedPayload(): Promise<CommitmentPayload> {
+    const buyerSig = await BUYER.signTypedData({
+        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
+    });
+    return { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig };
+}
+
+beforeEach(() => {
+    sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
+    m.address = BUYER.address;
+    m.sent = [];
+});
+
+describe("/orders — a signed order from the tab's store to the channel", () => {
+    it("lists the order the checkout kept, sends that same signed payload to its seller under its order hash, and forgets it", async () => {
+        const payload = await signedPayload();
+        const kept = rememberSignedUnsent({ address: BUYER.address, chainId: CHAIN_ID, payload });
+        expect(kept).toBe(computeOrderHash(COMMITMENT, CHAIN_ID, CORE));
+
+        render(<OrdersList />);
+        const row = await screen.findByTestId("order-unsent-row");
+        expect(row).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId("btn-send-unsent"));
+
+        await waitFor(() => expect(m.sent).toHaveLength(1));
+        const [message] = m.sent;
+        expect(message.recipientAddress).toBe(SELLER);
+        expect(message.orderId).toBe(kept);
+        // What reaches the seller is the payload the buyer signed, and its signature still recovers the buyer.
+        const received = deserializeCommitmentPayload(message.payload);
+        expect(received.commitment).toEqual(COMMITMENT);
+        expect(received.agreement).toEqual(AGREEMENT);
+        expect(received.buyerSig).toBe(payload.buyerSig);
+        const signer = await recoverTypedDataAddress({
+            domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment",
+            message: received.commitment, signature: received.buyerSig!,
+        });
+        expect(signer).toBe(BUYER.address);
+
+        // Sent: the tab's copy is gone, from the list and from the store.
+        await waitFor(() => expect(screen.queryByTestId("order-unsent-row")).toBeNull());
+        expect(JSON.parse(sessionStorage.getItem(SIGNED_UNSENT_STORAGE_KEY) ?? "{}")).toEqual({});
+    });
+
+    it("another wallet in the same tab sees none of the buyer's signed orders", async () => {
+        rememberSignedUnsent({ address: BUYER.address, chainId: CHAIN_ID, payload: await signedPayload() });
+        m.address = "0x0000000000000000000000000000000000000b02";
+        render(<OrdersList />);
+        await screen.findByTestId("orders-empty");
+        expect(screen.queryByTestId("order-unsent-row")).toBeNull();
+    });
+});
