@@ -233,6 +233,12 @@
             ]
         ],
         [
+            "/contracts",
+            [
+                "research"
+            ]
+        ],
+        [
             "/evidence-display",
             [
                 "research"

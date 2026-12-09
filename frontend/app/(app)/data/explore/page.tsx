@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "@/components/shared/Link";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { DataExplorer } from "@/components/data/DataExplorer";
 
@@ -34,6 +35,13 @@ export default function DataExplorePage() {
                     declared, what is anchored on chain with its content off it, and what is read
                     from a composed venue. No wallet, no account: everything here is public by
                     construction.
+                </p>
+                <p className="text-sm text-ink-body max-w-2xl">
+                    Every graph here is read from the events of contracts at fixed addresses.{" "}
+                    <Link href="/contracts" className="underline hover:text-ink-heading">
+                        Compare the code at those addresses
+                    </Link>{" "}
+                    with the code the repository&rsquo;s release builds.
                 </p>
             </header>
 
