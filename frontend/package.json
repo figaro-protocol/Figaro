@@ -3,7 +3,9 @@
     "version": "0.1.0",
     "private": true,
     "scripts": {
+        "predev": "node scripts/copy-release-files.mjs",
         "dev": "NODE_OPTIONS=--no-deprecation next dev --webpack",
+        "prebuild": "node scripts/copy-release-files.mjs",
         "build": "next build --webpack",
         "postbuild": "node scripts/prettify-export.mjs && node scripts/csp-inline-hashes.mjs && node scripts/build-paper-pdfs.mjs && node scripts/export-licence.mjs",
         "check:paper-pdfs": "node scripts/check-paper-pdfs.mjs",
