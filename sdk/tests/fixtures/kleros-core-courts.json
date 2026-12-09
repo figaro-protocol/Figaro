@@ -1,0 +1,314 @@
+{
+    "holds": "Kleros's KlerosCore court list on each chain Kleros deploys KlerosCore to, as Kleros publishes it: each court's number and parent read from the KlerosCore arbitrator's courts(uint256) on that chain, from 0 up to the first revert, and each court's name read from the JSON document its PolicyRegistry's policies(uint256) points to, through the gateway named under sources. Court 0 is the forking court: its policy is empty, so its name is empty. KlerosCore creates a dispute with createDispute(uint256 _numberOfChoices, bytes _extraData), where _extraData holds three 32-byte words: the court number, the minimum juror count and the dispute kit. A court number of 0 or past the end of the list is read as 1, the General Court; a juror count of 0 as DEFAULT_NB_OF_JURORS, 3; and a dispute kit of 0 or past the end as 1, the classic kit. Refresh it by reading the same calls again; a court Kleros adds, renames or renumbers then fails sdk/tests/clauses/klerosCoreCourts.test.ts until the clause figaro-arbitration-kleros-core is checked against it.",
+    "sources": {
+        "addresses": "https://docs.kleros.io/reference/contracts/deployment-addresses.md",
+        "deployments": [
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/deployments/arbitrum/KlerosCore.json",
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/deployments/arbitrum/PolicyRegistry.json",
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/deployments/arbitrumSepolia/KlerosCore.json",
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/deployments/arbitrumSepolia/PolicyRegistry.json"
+        ],
+        "arbitratorSource": [
+            "https://sourcify.dev/server/v2/contract/42161/0xC1210493804eEF123096F9581Ee82B915150E54c",
+            "https://sourcify.dev/server/v2/contract/421614/0x02F607722749CECd32db07AA0b0755281FE9D13c"
+        ],
+        "constants": "https://github.com/kleros/kleros-v2/blob/dev/contracts/src/libraries/Constants.sol",
+        "extraDataEncoder": "https://github.com/kleros/kleros-v2/blob/dev/web/src/dispute-kits/prepareArbitratorExtradata.ts",
+        "courtConfig": [
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/config/courts.v2.mainnet.json",
+            "https://github.com/kleros/kleros-v2/blob/dev/contracts/config/courts.v2.testnet.json"
+        ],
+        "policyGateway": "https://cdn.kleros.link",
+        "forum": "https://docs.kleros.io/court/overview.md"
+    },
+    "forum": {
+        "url": "https://v2.kleros.builders/#/resolver",
+        "chainIds": [
+            42161
+        ]
+    },
+    "chains": [
+        {
+            "chain": "Arbitrum One",
+            "chainId": 42161,
+            "arbitrator": "0x991d2df165670b9cac3B022f4B68D65b664222ea",
+            "policyRegistry": "0x553dcbF6aB3aE06a1064b5200Df1B5A9fB403d3c",
+            "minJurorsDefault": 3,
+            "courts": [
+                {
+                    "id": 0,
+                    "parent": 0,
+                    "name": "",
+                    "policy": ""
+                },
+                {
+                    "id": 1,
+                    "parent": 0,
+                    "name": "General Court",
+                    "policy": "/ipfs/QmRwmJAF8NK1r3fAS8dHofbTKsuhWSd3LruzkjrpNNBprC"
+                },
+                {
+                    "id": 2,
+                    "parent": 1,
+                    "name": "Blockchain",
+                    "policy": "/ipfs/QmX4DuuKAHX7rqMcnmYLHHEWvW93bdJ2zNUVBmNRX4kKQK"
+                },
+                {
+                    "id": 3,
+                    "parent": 2,
+                    "name": "Non-Technical",
+                    "policy": "/ipfs/QmPVEjGaZ9f1sWmqjbqvgcmPWM2686VDgccZce2ZwhAtiD"
+                },
+                {
+                    "id": 4,
+                    "parent": 3,
+                    "name": "Token Listing",
+                    "policy": "/ipfs/QmU4AgUKUD7oXkmu4FM8o2mXEJXnnV4Kv4u1CgAWriTrgq"
+                },
+                {
+                    "id": 5,
+                    "parent": 2,
+                    "name": "Technical",
+                    "policy": "/ipfs/QmX43E594Prj7KcaCfvPBpcg6soVrnxJWbYmfUtxM1tGwk"
+                },
+                {
+                    "id": 6,
+                    "parent": 1,
+                    "name": "Marketing Services",
+                    "policy": "/ipfs/QmSrfZRXnfeseSvzTeWXL1dKcVyGnPYvuoQD7JQoRS6GSr"
+                },
+                {
+                    "id": 7,
+                    "parent": 1,
+                    "name": "English Language",
+                    "policy": "/ipfs/Qme3QwJs36fcqiC5KUMGwSubhfoUkLBjYBBs1cAabjQoU1"
+                },
+                {
+                    "id": 8,
+                    "parent": 1,
+                    "name": "Video Production",
+                    "policy": "/ipfs/QmWV29MMfPx9qh5YCevZdWF5Bm7tBCMCfL15H4Gs2SHSMc"
+                },
+                {
+                    "id": 9,
+                    "parent": 1,
+                    "name": "Onboarding",
+                    "policy": "/ipfs/QmT92EfehJpUgbvDSEM4b8nLJ4Y8rrAig6g9T41iCYyApx"
+                },
+                {
+                    "id": 10,
+                    "parent": 1,
+                    "name": "Curation",
+                    "policy": "/ipfs/QmNRutLfBNXrFpVACnCiGhfm837pEMTUpokgpArjg9oP4n"
+                },
+                {
+                    "id": 11,
+                    "parent": 1,
+                    "name": "Data Analysis",
+                    "policy": "/ipfs/QmVRzM6ZFSegnDzX9zN5oUqXut75j3pdRdqdcb86ZoWXac"
+                },
+                {
+                    "id": 12,
+                    "parent": 11,
+                    "name": "Statistical Modeling",
+                    "policy": "/ipfs/QmZSZfQDkpkz5MXLThmV2ZkLhwjFAXWe9XxvSEhr2M8rcQ"
+                },
+                {
+                    "id": 13,
+                    "parent": 10,
+                    "name": "Curation (Medium)",
+                    "policy": "/ipfs/QmeMp1yVg385hPNjW6Xz6GL9noUhHpVmyFvFCpDKosTWEi"
+                },
+                {
+                    "id": 14,
+                    "parent": 7,
+                    "name": "Spanish-English Translation",
+                    "policy": "/ipfs/Qmf1cCBh5iWVWEZoKbwCxVymFefAbmvoFbUtCEu8jzDUXf"
+                },
+                {
+                    "id": 15,
+                    "parent": 7,
+                    "name": "French-English Translation",
+                    "policy": "/ipfs/QmaWhoi2JFXqbXsMjKfqaNENknXjzuaJeUEU3YdTKwiuj9"
+                },
+                {
+                    "id": 16,
+                    "parent": 7,
+                    "name": "Portuguese-English Translation",
+                    "policy": "/ipfs/QmVseoDMTcexMBSXDSJc75LimLZmhbKYDe27xwK8xtBqs1"
+                },
+                {
+                    "id": 17,
+                    "parent": 7,
+                    "name": "German-English Translation",
+                    "policy": "/ipfs/QmZ4yfbLnN3FyFfTyPeZNw2M1B4UbWu75fCVaVEuNkgqJR"
+                },
+                {
+                    "id": 18,
+                    "parent": 7,
+                    "name": "Russian-English Translation",
+                    "policy": "/ipfs/QmbcQyKHUMXzJv1T7deDVuUKa9W4ZzkJiCthMkceRjqWTu"
+                },
+                {
+                    "id": 19,
+                    "parent": 7,
+                    "name": "Korean-English Translation",
+                    "policy": "/ipfs/QmSFSSohm7r3inSxCuNLAkoQpe2jnQJd5eXzsFeYWGcAQ8"
+                },
+                {
+                    "id": 20,
+                    "parent": 7,
+                    "name": "Japanese-English Translation",
+                    "policy": "/ipfs/QmS1rS5jByBSM1frt8fhD33X4Mb1JqcgMCBpTtKv5ciHBi"
+                },
+                {
+                    "id": 21,
+                    "parent": 7,
+                    "name": "Turkish-English Translation",
+                    "policy": "/ipfs/QmWjPb7a3XUQjN5eFHRPiBB1KkVFY9fes2LxGAN41PnUNW"
+                },
+                {
+                    "id": 22,
+                    "parent": 7,
+                    "name": "Chinese-English Translation",
+                    "policy": "/ipfs/QmeDe5dsrofxU8bHU1TpwkbJrFdHCseFkPL74Pg47TbJ7i"
+                },
+                {
+                    "id": 23,
+                    "parent": 1,
+                    "name": "Corte General en Español",
+                    "policy": "/ipfs/QmcaMbPgKAAvc67URzbq1yegnCANPRSNSmLQ7GwsyYNTCe"
+                },
+                {
+                    "id": 24,
+                    "parent": 1,
+                    "name": "Humanity",
+                    "policy": "/ipfs/QmfH68LJWRQ7UEJqFGDKDpR6hmxmmJrbz2EHJMgqtCgFo6"
+                },
+                {
+                    "id": 25,
+                    "parent": 1,
+                    "name": "Development",
+                    "policy": "/ipfs/QmdiQGftN4Mxtocvf1ENxeEvVzU62AGR3knzfhMDb85iTh"
+                },
+                {
+                    "id": 26,
+                    "parent": 25,
+                    "name": "Solidity",
+                    "policy": "/ipfs/QmbKfy5vF5jZ5GFqFKgUxnYsbAjJdtsDfp2UJLwxzDokmb"
+                },
+                {
+                    "id": 27,
+                    "parent": 25,
+                    "name": "Javascript",
+                    "policy": "/ipfs/Qmaf4NzAvyVa4biu7MwaGTTwCe46XVSdBa3t3Uu2soFToz"
+                },
+                {
+                    "id": 28,
+                    "parent": 23,
+                    "name": "Corte de Curación en Español",
+                    "policy": "/ipfs/QmWGwXsDrFzb26pXM7dvAHSLjvM4p1DUuDT3FtVX7J1jtt"
+                },
+                {
+                    "id": 29,
+                    "parent": 23,
+                    "name": "Corte de Disputas de Consumo y Vecindad",
+                    "policy": "/ipfs/Qmczrn2DgdKGnacdvKRYwCk7JkeyTCokdqQycWdetYrxGC"
+                },
+                {
+                    "id": 30,
+                    "parent": 1,
+                    "name": "Oracle",
+                    "policy": "/ipfs/QmZqV3TJNZtYTZ74fcVTNT5uEwrsv2aDkGGVB5XUS32VD9"
+                },
+                {
+                    "id": 31,
+                    "parent": 10,
+                    "name": "Automated Curation",
+                    "policy": "/ipfs/QmV4TYUwUFgpMMKfWgDQjBtC5Dn5cRGraDnVatccSb6LMx"
+                },
+                {
+                    "id": 32,
+                    "parent": 29,
+                    "name": "Corte de Defensores del Cliente",
+                    "policy": "/ipfs/QmTvvJEQka7KFf8QHP3sT1xxvaLaHvPAmJKtdQmcqU6qJi"
+                },
+                {
+                    "id": 33,
+                    "parent": 1,
+                    "name": "Commerce Court",
+                    "policy": "/ipfs/QmdQs2F1zx1cQ1GBQxucwKZNfPjKDxGqwf2nedjNVx3SeW"
+                },
+                {
+                    "id": 34,
+                    "parent": 33,
+                    "name": "Agentic Commerce Court",
+                    "policy": "/ipfs/QmfMNH5mNWRnCLhzWWghou5c3udpoj5Pjqxefe7VBqfsQ2"
+                }
+            ]
+        },
+        {
+            "chain": "Arbitrum Sepolia",
+            "chainId": 421614,
+            "arbitrator": "0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479",
+            "policyRegistry": "0x2668c46A14af8997417138B064ca1bEB70769585",
+            "minJurorsDefault": 3,
+            "courts": [
+                {
+                    "id": 0,
+                    "parent": 0,
+                    "name": "",
+                    "policy": ""
+                },
+                {
+                    "id": 1,
+                    "parent": 0,
+                    "name": "General Court",
+                    "policy": "/ipfs/QmVtRvx1WHpTcndPyUQos8osKkoFtvZYVLExyjgGxGHP6F/General-Court-Policy.json"
+                },
+                {
+                    "id": 2,
+                    "parent": 1,
+                    "name": "Curation",
+                    "policy": "/ipfs/QmTGV621hG2JFsoAiHtd2Y7hWd7msgc3XdsGwqhjzntmKm/Curation-Court-Policy.json"
+                },
+                {
+                    "id": 3,
+                    "parent": 1,
+                    "name": "English Language",
+                    "policy": "/ipfs/QmPKVfEdGsERypkHBR4ZhGbkpqEUFSJcddB8xmGJjSqfFv/English-Language-Court-Policy.json"
+                },
+                {
+                    "id": 4,
+                    "parent": 1,
+                    "name": "Corte de Disputas de Consumo y Vecindad",
+                    "policy": "/ipfs/QmVnqEpQpAeYvdfuPjxnGEvZG7ui7kFz6hhaskpNRgpjk1"
+                },
+                {
+                    "id": 5,
+                    "parent": 1,
+                    "name": "Oracle Court",
+                    "policy": "/ipfs/QmRNKyST212j2DLLkA7WDBDH65tcGAVxiTkJ54LsZkVat7"
+                },
+                {
+                    "id": 6,
+                    "parent": 4,
+                    "name": "Corte de Defensores del Cliente",
+                    "policy": "/ipfs/QmNjBnSASZwkXnnXRCtJkZ94gD9fw7NZoHSxyCWiQ7JF2C"
+                },
+                {
+                    "id": 7,
+                    "parent": 1,
+                    "name": "Commerce Court",
+                    "policy": "/ipfs/Qmekd9pMzbgQpFiVJQUvj9sHgs6k3B737Wa1Fq6NCVMV6r"
+                },
+                {
+                    "id": 8,
+                    "parent": 7,
+                    "name": "Agentic Commerce Court",
+                    "policy": "/ipfs/QmYoUzD34KVAP5VX1iXyMmGhVKgR1LgxfpemhakqxFScW5"
+                }
+            ]
+        }
+    ]
+}

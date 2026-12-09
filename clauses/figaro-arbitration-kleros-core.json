@@ -1,0 +1,97 @@
+{
+    "clauseId": "figaro-arbitration-kleros-core",
+    "version": 1,
+    "title": "Kleros decentralized arbitration (KlerosCore)",
+    "description": "Off-chain dispute resolution via Kleros's KlerosCore arbitrator, the decentralized juror court Kleros runs on Arbitrum One and Arbitrum Sepolia. Selects a KlerosCore court and a minimum juror count for any dispute escalated from this process. This clause names one forum; another forum is another clause, and Kleros's KlerosLiquid arbitrator is `figaro-arbitration-kleros`. Compose with `figaro-applicable-law` to name the governing law beside it. The forum reads the evidence and rules on the parties; it calls no contract of the process and moves no bond. CHOSEN BY THE BUYER AT CHECKOUT, once for every agreement of the process: the designer composes the clause once for the whole process design (scope `assembly`) with no values (no field is a design fill); the buyer chooses the court at checkout, and may set the minimum juror count, 3 when left empty; checkout writes the values into every order's agreement; each seller accepts them by counter-signing its order. Once composed, the court is required and carries no default — the buyer chooses it, and an agreement with the court empty fails the sign gate on both sides. Each court value names a KlerosCore court by the name its policy carries in Kleros's PolicyRegistry, never by a court number: Kleros numbers its courts per deployment, so the number differs from one KlerosCore deployment to another. A dispute is raised on a chain where KlerosCore runs, which need not be the chain of the process. The court number is read there at that time, from the arbitrator's court list and its PolicyRegistry, and goes into the arbitrator's extraData with the minimum juror count. A KlerosCore deployment with no court of that name has no court for the value, and no other court stands in for it. The court enum is the declared subset, extended by editing the spec.",
+    "fields": [
+        {
+            "name": "klerosCoreCourt",
+            "type": "enum",
+            "values": [
+                "general",
+                "commerce",
+                "agentic-commerce",
+                "english-language",
+                "blockchain-nontechnical",
+                "blockchain-technical"
+            ],
+            "valueLabels": {
+                "general": "General Court",
+                "commerce": "Commerce Court",
+                "agentic-commerce": "Agentic Commerce Court",
+                "english-language": "English Language",
+                "blockchain-nontechnical": "Blockchain — Non-Technical",
+                "blockchain-technical": "Blockchain — Technical"
+            },
+            "required": true,
+            "label": "Court",
+            "description": "The KlerosCore court, named as its policy in Kleros's PolicyRegistry names it: general = \"General Court\" (the catch-all, the root of the courts a dispute can go to); commerce = \"Commerce Court\" (commercial disputes); agentic-commerce = \"Agentic Commerce Court\" under \"Commerce Court\" (small commercial disputes, chiefly between software agents, judged by agent jurors and appealable to human jurors); english-language = \"English Language\" (disputes that turn on the reading of English); blockchain-nontechnical = \"Non-Technical\" under \"Blockchain\" and blockchain-technical = \"Technical\" under \"Blockchain\" (disputes over on-chain agreements). A value's position in this list is only how the field is encoded in the agreement; it is not a Kleros court number. To pre-agree no specific forum, omit this whole clause — there is no placeholder court to select."
+        },
+        {
+            "name": "klerosCoreMinJurors",
+            "type": "integer",
+            "min": 1,
+            "max": 99,
+            "default": 3,
+            "required": false,
+            "label": "Minimum jurors",
+            "description": "The minimum number of jurors for the first round in the KlerosCore court, set by the buyer at checkout; 3 when left empty, which is also the count KlerosCore applies when none is given."
+        }
+    ],
+    "stages": {},
+    "block": {
+        "design": {
+            "article": "dispute-resolution",
+            "scope": "assembly",
+            "nestsUnder": null,
+            "fills": [],
+            "composes": {
+                "interface": "dispute-forum",
+                "forumUrl": "https://v2.kleros.builders/#/resolver"
+            }
+        },
+        "checkout": {
+            "catalogueFills": [],
+            "profileFills": [],
+            "catalogueMeasures": {},
+            "timeWindow": null,
+            "endpoints": null,
+            "registerLink": null,
+            "dataSources": null,
+            "heldValues": {
+                "klerosCoreCourt": {
+                    "reader": "kleros-core-policy-courts",
+                    "contracts": {
+                        "42161": {
+                            "arbitrator": "0x991d2df165670b9cac3B022f4B68D65b664222ea",
+                            "policyRegistry": "0x553dcbF6aB3aE06a1064b5200Df1B5A9fB403d3c"
+                        },
+                        "421614": {
+                            "arbitrator": "0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479",
+                            "policyRegistry": "0x2668c46A14af8997417138B064ca1bEB70769585"
+                        }
+                    },
+                    "values": {
+                        "general": ["General Court"],
+                        "commerce": ["Commerce Court"],
+                        "agentic-commerce": ["Commerce Court", "Agentic Commerce Court"],
+                        "english-language": ["English Language"],
+                        "blockchain-nontechnical": ["Blockchain", "Non-Technical"],
+                        "blockchain-technical": ["Blockchain", "Technical"]
+                    }
+                }
+            },
+            "pricedLines": null,
+            "derives": {},
+            "compositionFields": []
+        },
+        "runtime": {
+            "interaction": null,
+            "modality": null,
+            "jurisdiction": null,
+            "documentPart": null,
+            "ladder": null,
+            "contentDigest": null
+        }
+    }
+}

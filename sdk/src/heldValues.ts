@@ -18,15 +18,22 @@
  * `readHeldValues` folds that into what a checkout offers: every value for
  * `unhinted`, none for `unread`.
  *
- * The one registered standard, `kleros-liquid-policy-courts`: the court list
- * of a KlerosLiquid arbitrator (`courts(uint256)`, read from 0 up to the first
+ * Two registered standards, one for each of Kleros's court contracts. Each
+ * reads the arbitrator's court list (`courts(uint256)`, from 0 up to the first
  * revert) and each court's name in its PolicyRegistry (`policies(uint256)`, a
  * link to a JSON document whose `name` names the court). A value lists the
- * names of its court from the root down; the General Court, the root (court
- * 0), is named alone, and any other court by the names of the courts above it
- * below the root, then its own. A value is held when exactly one court of the
- * chain carries that list. A court whose policy cannot be read has no name, so
- * no value finds it.
+ * names of its court from the root of the dispute courts down; the root is
+ * named alone, and any other court by the names of the courts above it below
+ * the root, then its own. A value is held when exactly one court of the chain
+ * carries that list. A court whose policy cannot be read has no name, so no
+ * value finds it, and a court whose parents do not lead to the root is no
+ * value's court.
+ *   - `kleros-liquid-policy-courts`: a KlerosLiquid arbitrator. The root is
+ *     court 0, the General Court.
+ *   - `kleros-core-policy-courts`: a KlerosCore arbitrator. Court 0 is the
+ *     forking court, which KlerosCore never gives a dispute, and the root is
+ *     court 1, the General Court. Its `courts(uint256)` returns a seventh
+ *     output, `disabled`.
  */
 
 import { isAddressHex } from "./types.js";
@@ -98,6 +105,22 @@ const KLEROS_LIQUID_COURTS_ABI = [{
     ],
 }] as const;
 
+const KLEROS_CORE_COURTS_ABI = [{
+    type: "function",
+    name: "courts",
+    stateMutability: "view",
+    inputs: [{ name: "", type: "uint256" }],
+    outputs: [
+        { name: "parent", type: "uint96" },
+        { name: "hiddenVotes", type: "bool" },
+        { name: "minStake", type: "uint256" },
+        { name: "alpha", type: "uint256" },
+        { name: "feeForJuror", type: "uint256" },
+        { name: "jurorsForCourtJump", type: "uint256" },
+        { name: "disabled", type: "bool" },
+    ],
+}] as const;
+
 const POLICY_REGISTRY_ABI = [{
     type: "function",
     name: "policies",
@@ -109,7 +132,13 @@ const POLICY_REGISTRY_ABI = [{
 /** The most courts read from one arbitrator. */
 const MAX_COURTS = 256;
 
-async function readKlerosLiquidPolicyCourts(ctx: HeldValuesReadContext): Promise<readonly string[]> {
+/** The values held by an arbitrator whose court list `courtsAbi` reads and
+ *  whose dispute courts descend from court `root`. */
+async function readPolicyCourts(
+    ctx: HeldValuesReadContext,
+    courtsAbi: typeof KLEROS_LIQUID_COURTS_ABI | typeof KLEROS_CORE_COURTS_ABI,
+    root: number,
+): Promise<readonly string[]> {
     const arbitrator = ctx.contracts.arbitrator;
     const policyRegistry = ctx.contracts.policyRegistry;
     if (!arbitrator || !policyRegistry) throw new Error("the hint names no arbitrator or no policy registry");
@@ -118,7 +147,7 @@ async function readKlerosLiquidPolicyCourts(ctx: HeldValuesReadContext): Promise
     for (let id = 0; id < MAX_COURTS; id++) {
         let court: unknown;
         try {
-            court = await ctx.readContract({ address: arbitrator, abi: KLEROS_LIQUID_COURTS_ABI, functionName: "courts", args: [BigInt(id)] });
+            court = await ctx.readContract({ address: arbitrator, abi: courtsAbi, functionName: "courts", args: [BigInt(id)] });
         } catch (err) {
             if (isRevert(err)) break;
             throw err;
@@ -143,9 +172,9 @@ async function readKlerosLiquidPolicyCourts(ctx: HeldValuesReadContext): Promise
     /** A court's names from the root down; null when one is unreadable or
      *  the parents do not lead to the root. */
     const pathOf = (id: number): string[] | null => {
-        if (id === 0) return names[0] === undefined ? null : [names[0]];
+        if (id === root) return names[root] === undefined ? null : [names[root]];
         const path: string[] = [];
-        for (let c = id, steps = 0; c !== 0; c = parents[c]!, steps++) {
+        for (let c = id, steps = 0; c !== root; c = parents[c]!, steps++) {
             const name = names[c];
             if (name === undefined || steps >= parents.length || c >= parents.length) return null;
             path.unshift(name);
@@ -160,7 +189,8 @@ async function readKlerosLiquidPolicyCourts(ctx: HeldValuesReadContext): Promise
 }
 
 const READERS = new Map<string, HeldValuesReader>([
-    ["kleros-liquid-policy-courts", readKlerosLiquidPolicyCourts],
+    ["kleros-liquid-policy-courts", (ctx) => readPolicyCourts(ctx, KLEROS_LIQUID_COURTS_ABI, 0)],
+    ["kleros-core-policy-courts", (ctx) => readPolicyCourts(ctx, KLEROS_CORE_COURTS_ABI, 1)],
 ]);
 
 /** Register a reader under the standard name a spec's
