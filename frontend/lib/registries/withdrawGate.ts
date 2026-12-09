@@ -174,5 +174,5 @@ export function withdrawBlockedReason(gate: NetworkRead<WithdrawGate>): string |
 export function withdrawUnverifiedCaveat(gate: NetworkRead<WithdrawGate>): string | null {
     if (gate.status !== "present" || gate.value.unverifiedCount === 0) return null;
     const n = gate.value.unverifiedCount;
-    return `${n} in-flight trade${n === 1 ? "" : "s"} could not be checked — agreement terms are party-private, so trades this wallet is not a party to are unverifiable here. They do not block the reclaim; on-chain enforcement arrives with the prover (trades lock the stake only by proving composition).`;
+    return `${n} in-flight trade${n === 1 ? "" : "s"} could not be checked — agreement terms are party-private, so trades this wallet is not a party to are unverifiable here. They do not block the reclaim: no contract ties a stake to an open trade.`;
 }
