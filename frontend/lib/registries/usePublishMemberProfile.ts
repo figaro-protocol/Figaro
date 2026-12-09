@@ -53,7 +53,8 @@ import type {
     UnitSystem,
 } from "@/lib/registries/memberCatalogMetadata";
 import { getMembersRegistry } from "@/lib/registries/contracts";
-import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_ABI, assertPublicClauseValues } from "@figaro-protocol/sdk";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 
 export interface PublishMemberInput {
     /** Profile fields collected by the wizard, MINUS the catalogURI
@@ -82,6 +83,11 @@ export function usePublishMemberProfile() {
     async function publish(input: PublishMemberInput): Promise<PublishMemberOutcome> {
         const registry = requirePresent(getMembersRegistry(), "MembersRegistry address not configured (NEXT_PUBLIC_MEMBERS_REGISTRY).");
         const client = requirePresent(publicClient, "No public client available to read the registration stake.");
+        // The profile is pinned in public: refuse, before any pin, a value
+        // of a private field or of a clause whose spec cannot be read. The
+        // catalog's own items are checked where it is pinned
+        // (`publishMemberCatalog`).
+        assertPublicClauseValues(input.profileMetadata.profileClauseValues ?? {}, specSource(), "the member profile");
         // (a) Pin the catalog document from the items in hand — none for a
         //     member that lists no item.
         let catalogURI: string | undefined;

@@ -72,6 +72,15 @@ prohibition-only frame leaves a vacuum the base model fills with its default.
 7. **The surface READS network state at the edge.** The indexer is the read path,
    registries + IPFS are the source; resolved-empty = ABSENCE (never a fabricated
    default or coined label). *Tell:* the UI as the source, or the-thing-in-the-middle.
+   **The surfacing condition is the live stake.** A member is surfaced when its
+   stake in the members registry is live, whatever sides its profile has
+   (`useMemberListings`, `discoveryService.ts`); a withdrawal request ends it. A
+   clause, an agreement or a process design leaves the network-wide reads when its
+   stake in the list of keys is withdrawn (`useDesurfaced`,
+   `lib/registries/registryEventScan.ts`). A member's surfacing reads no other
+   registry. What a surface shows of a member's own claims (its bound process
+   designs) is checked against the list of keys, and a claim the list does not
+   hold is not shown; the member is surfaced all the same.
 
 ### Calibration — the SSoT violation predicate (patterns 2 + 7)
 

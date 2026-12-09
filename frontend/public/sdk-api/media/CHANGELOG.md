@@ -112,9 +112,11 @@ give the detail of each change.
 - The buyer's checkout fields, derived from each fetched spec: `buyerFieldNames` (every content
   field named in no fills list, no catalog measure, no mark the checkout walk fills, and not a
   blinding field) and `fillBuyerFields`, which writes the buyer's values into every order of a
-  process by the field each spec declares. It throws `BuyerFieldsError` for a required buyer field
-  with no value, a value for a field that is not the buyer's, and a clause whose spec was not
-  fetched. `BuyerFieldValues` is its input type. The operator agent's guide calls it in place
+  process by the field each spec declares. A value is given by bare field name or addressed to one
+  clause by its key. It throws `BuyerFieldsError` for a required buyer field with no value, a value
+  for a field that is not the buyer's, a bare name that more than one clause of an order makes the
+  buyer's unless each is addressed by key, and a clause whose spec was not fetched.
+  `BuyerFieldValues` and `BuyerFieldSet` are its input types. The operator agent's guide calls it in place
   of a fill of its own.
 - In `/agent`, a coordination channel over Bitchat's binary packet format: `BitchatChannel` and
   `serveBitchatOffers` carry an offer and its counter-signature through a transport the builder

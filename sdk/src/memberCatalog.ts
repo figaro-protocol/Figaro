@@ -25,6 +25,7 @@ import {
     asString,
 } from "./documentParse.js";
 import { parseClauseValueMap } from "./memberProfile.js";
+import { isDecimalAmountString } from "./types.js";
 
 /**
  * The member's preferred unit system for the catalog editor + display.
@@ -39,7 +40,10 @@ export interface CatalogItemMetadata {
     name: string;
     description?: string;
     /** HUMAN DECIMAL, in whole currency units — `"180"` means 180 tokens, NOT
-     *  180 wei. Checkout converts it with `parseUnits(price, tokenDecimals)`.
+     *  180 wei. Written in the amount grammar (`isDecimalAmountString`: digits,
+     *  an optional fraction, no sign, no grouping separator); the parser
+     *  refuses any other string. Checkout converts it exactly to the token's
+     *  smallest unit, and refuses a fraction finer than the token's decimals.
      *
      *  Do not confuse it with its two siblings, which use the OPPOSITE
      *  convention: `ProcessCheckoutLineItem.unitPrice` and the commerce
@@ -160,13 +164,23 @@ function parseOptionalUnitSystem(value: unknown, path: string): UnitSystem | und
     return asEnum(value, ALLOWED_UNIT_SYSTEMS, path);
 }
 
+/** A price in the amount grammar (`isDecimalAmountString`): a catalog with an
+ *  item no buyer could price is refused whole, as any other malformed item. */
+function asDecimalAmount(value: unknown, path: string): string {
+    const price = asString(value, path);
+    if (!isDecimalAmountString(price)) {
+        throw new Error(`${path} must be a decimal amount in whole token units, such as "180" or "0.25".`);
+    }
+    return price;
+}
+
 function parseItem(value: unknown, path: string): CatalogItemMetadata {
     const record = asRecord(value, path);
     return {
         id: asString(record.id, `${path}.id`),
         name: asString(record.name, `${path}.name`),
         description: asOptionalString(record.description, `${path}.description`),
-        price: asString(record.price, `${path}.price`),
+        price: asDecimalAmount(record.price, `${path}.price`),
         category: asOptionalString(record.category, `${path}.category`),
         image: asOptionalString(record.image, `${path}.image`),
         available: asBoolean(record.available, `${path}.available`),

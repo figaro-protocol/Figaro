@@ -245,12 +245,12 @@ describe("the member pages — the registries' members and the Core's history, r
         emit(CORE, "OrderResolved", orderResolvedLog({ address: CORE, blockNumber: 71n, orderHash: word(0x0bd4), processId: word(0xa4) }));
     });
 
-    it("/discover lists the member whose bound process design is registered, with its completed processes, and not the other", async () => {
+    it("/discover lists every member with a live stake, the one whose bound process design is not registered included, with a member's completed processes", async () => {
         render(<MemberDiscovery />);
         await waitFor(() => expect(screen.getByText("Kitchen")).toBeInTheDocument(), { timeout: 5000 });
-        expect(screen.getByText("1 member shown of 1 total.")).toBeInTheDocument();
-        expect(screen.queryByText("Ghost")).toBeNull();
-        expect(screen.getAllByTestId("member-card")).toHaveLength(1);
+        expect(screen.getByText("2 members shown of 2 total.")).toBeInTheDocument();
+        expect(screen.getByText("Ghost")).toBeInTheDocument();
+        expect(screen.getAllByTestId("member-card")).toHaveLength(2);
         const record = await screen.findByTestId("card-track-record", undefined, { timeout: 5000 });
         expect(record.textContent).toBe("1 processes completed on the public graph");
     });

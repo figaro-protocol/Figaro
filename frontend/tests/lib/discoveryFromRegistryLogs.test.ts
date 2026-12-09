@@ -150,7 +150,7 @@ describe('the discovery catalogs read from the members registry\'s own logs', ()
         expect(catalogs.map((c) => c.name)).toEqual(['Standing']);
     });
 
-    it('lists no member whose profile binds only a process design the list of keys does not hold', async () => {
+    it('lists a member whose profile binds only a process design the list of keys does not hold', async () => {
         chainHolds({
             registered: [
                 memberLog('MemberRegistered', STANDING, 100n, pin(profile('Standing', STANDING, ANCHORED_HASH))),
@@ -158,8 +158,6 @@ describe('the discovery catalogs read from the members registry\'s own logs', ()
             ],
         });
 
-        expect((await listCatalogs(ANCHORED)).catalogs.map((c) => c.name)).toEqual(['Standing']);
-        // The same roster under a list of keys that holds the other design.
-        expect((await listCatalogs(new Set([UNANCHORED_HASH]))).catalogs.map((c) => c.name)).toEqual(['Unbound']);
+        expect((await listCatalogs(ANCHORED)).catalogs.map((c) => c.name)).toEqual(['Standing', 'Unbound']);
     });
 });

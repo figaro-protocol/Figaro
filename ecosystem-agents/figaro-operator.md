@@ -236,17 +236,30 @@ id is an open set, and a hardcoded one silently skips whatever the designer actu
 composed:
 
 ```ts
-import { agreementClauses, fillBuyerFields, fillPricedLines, specPricedLines } from "@figaro-protocol/sdk";
+import { agreementClauses, buyerFieldNames, fillBuyerFields, fillPricedLines, specPricedLines } from "@figaro-protocol/sdk";
 
 const root = assembly.assembly.agreements[0];
 const base = agreementClauses(assembly, root);
-// The buyer's values, keyed by the field each spec declares. `fillBuyerFields`
-// writes each where a composed spec makes the field the buyer's (named in no
-// fills list, no catalog measure, no mark the walk fills) and throws
+// The buyer's fields are the ones each composed spec makes the buyer's
+// (`buyerFieldNames`: named in no fills list, no catalog measure, no mark the
+// walk fills). A field name means something only inside its own clause's
+// spec, so each value is addressed to its clause by key. `decide` is yours:
+// it reads the field's declared type, values and description against your
+// principal's instructions, and returns undefined when they say nothing.
+const byClause: Record<string, Record<string, unknown>> = {};
+for (const clauseKey of Object.keys(base)) {
+  const spec = specs.get(clauseKey);
+  if (!spec) continue;                                     // fillBuyerFields names it as unread
+  for (const name of buyerFieldNames(spec)) {
+    const value = decide(spec, spec.fields.find((f) => f.name === name)!);
+    if (value !== undefined) (byClause[clauseKey] ??= {})[name] = value;
+  }
+}
+// `fillBuyerFields` writes each value into its clause and throws
 // `BuyerFieldsError`, naming the clause and the field, for a required buyer
 // field left empty or a value for a field that is not the buyer's.
 const overrides = fillBuyerFields([{ nodeId: root.id, clauses: base }], specs, {
-  all: { modality: "virtual" },                            // the BUYER's request, for a design that composes it
+  byOrder: { [root.id]: { byClause } },
 })[root.id];
 // The order's lines go where a spec MARKS its priced lines
 // (`block.checkout.pricedLines`), under the field the mark names, never a

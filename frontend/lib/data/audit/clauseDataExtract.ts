@@ -12,6 +12,7 @@
  */
 
 import type { Agreement } from "@figaro-protocol/sdk";
+import { fieldCarriesPrivate } from "@figaro-protocol/sdk/clauses";
 import { describeClause, getClauseSpec, type ClauseDescription } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
 import type { ExtractedDocument, MissingPart } from "./types";
@@ -24,8 +25,13 @@ export interface ClauseDataDocument extends ExtractedDocument {
      *  tree, so omission would hide a leaf the merkle root provably carries.
      *  `withheld` is true when the agreement carries the clause's data hash
      *  and no content: its values exist and are not here, so a reader leaves
-     *  their place empty, where a clause signed with no field says so. */
-    clauses: (ClauseDescription & { withheld: boolean })[];
+     *  their place empty, where a clause signed with no field says so.
+     *  `private` is true when the clause's spec marks a field of it
+     *  `private` (`fieldCarriesPrivate`), or when its spec is not loaded, so
+     *  whether its content is private cannot be read. `privateFields` names
+     *  each field the spec marks private. A field with no disposition is
+     *  public. A party that hands the file on sees which parts are private. */
+    clauses: (ClauseDescription & { withheld: boolean; private: boolean; privateFields: string[] })[];
     /** Each private clause's blinding value, as the agreement this file was
      *  built from carries it: no term, so `clauses` never lists it, yet the
      *  forum needs it to rebuild the clause's data hash and leaf. Present only
@@ -45,10 +51,16 @@ export function extractClauseData(
 ): ClauseDataDocument {
     // A content-withheld clause carries its `dataHash` in place of its `data`
     // (`ClauseEntry`, sdk/src/agreement.ts).
-    const clauses = agreement.clauses.map((clauseEntry) => ({
-        ...describeClause(clauseEntry.clause, (clauseEntry as { data?: Record<string, unknown> }).data),
-        withheld: clauseEntry.dataHash !== undefined,
-    }));
+    const clauses = agreement.clauses.map((clauseEntry) => {
+        const spec = getClauseSpec(clauseEntry.clause);
+        const privateFields = (spec?.fields ?? []).filter((f) => f.blinding !== true && fieldCarriesPrivate(f)).map((f) => f.name);
+        return {
+            ...describeClause(clauseEntry.clause, (clauseEntry as { data?: Record<string, unknown> }).data),
+            withheld: clauseEntry.dataHash !== undefined,
+            private: spec ? spec.fields.some(fieldCarriesPrivate) : true,
+            privateFields,
+        };
+    });
     const missing: MissingPart[] = agreement.clauses
         .filter((c) => !getClauseSpec(c.clause))
         .map((c) => ({

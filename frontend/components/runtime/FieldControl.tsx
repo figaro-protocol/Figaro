@@ -57,6 +57,7 @@ import { labelEnumValue } from "@/lib/shared/clauseSpecSource";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { getFieldFormatInput, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
+import { dispositionWithholds } from "@/components/runtime/fieldPublication";
 
 export type FieldControlMode = "design" | "runtime";
 
@@ -65,19 +66,23 @@ export type FieldControlMode = "design" | "runtime";
  *  SYNCHRONOUS patches COMPOSE — the content-anchor input emits its own value
  *  AND a companion (the pinned locator) in one tick; computing both from the
  *  same stale render closure would drop the first. Companion routing lives
- *  here: a derived value lands on the first sibling declaring its format. */
+ *  here: a derived value lands on the first sibling declaring its format.
+ *  `enclosingPrivate` is true when this object, or a field enclosing it,
+ *  declares "private": every child is then withheld with it. */
 function ObjectEntryFields({
     fields,
     value,
     onValue,
     testIdBase,
     mode,
+    enclosingPrivate,
 }: {
     fields: readonly FieldSpec[];
     value: Record<string, unknown>;
     onValue: (next: Record<string, unknown>) => void;
     testIdBase: string;
     mode: FieldControlMode;
+    enclosingPrivate: boolean;
 }) {
     const latest = useRef(value);
     // Synced after each commit, before any event handler can call `patch`.
@@ -91,6 +96,7 @@ function ObjectEntryFields({
         latest.current = nextObj;
         onValue(nextObj);
     };
+    const companionSibling = (format: string) => fields.find((f) => f.type === "string" && f.format === format);
     return (
         <>
             {fields.map((child) => (
@@ -100,11 +106,16 @@ function ObjectEntryFields({
                     value={value[child.name]}
                     onChange={(next) => patch(child.name, next)}
                     onCompanion={(format, next) => {
-                        const sibling = fields.find((f) => f.type === "string" && f.format === format);
+                        const sibling = companionSibling(format);
                         if (sibling) patch(sibling.name, next);
+                    }}
+                    companionWithheld={(format) => {
+                        const sibling = companionSibling(format);
+                        return sibling !== undefined && (enclosingPrivate || dispositionWithholds(sibling.disposition));
                     }}
                     testId={`${testIdBase}-${child.name}`}
                     mode={mode}
+                    enclosingPrivate={enclosingPrivate}
                 />
             ))}
         </>
@@ -147,6 +158,8 @@ export function FieldControl({
     hideLabel = false,
     mode = "design",
     onCompanion,
+    companionWithheld,
+    enclosingPrivate = false,
     resolvedFormat,
     siblingFormatSource = false,
     presets,
@@ -165,6 +178,13 @@ export function FieldControl({
      *  the enclosing object/repeater branch patches the first sibling field
      *  declaring that format. See `FieldFormatInputProps.onCompanion`. */
     onCompanion?: (format: string, next: string | undefined) => void;
+    /** Whether the sibling a companion of this format lands on is withheld —
+     *  see `FieldFormatInputProps.companionWithheld`. Object contexts only. */
+    companionWithheld?: (format: string) => boolean;
+    /** True when an enclosing object or array field declares "private": this
+     *  value is then withheld with it. Set by the object and repeater
+     *  branches; absent at a set's top level. */
+    enclosingPrivate?: boolean;
     /** The VALUE-DRIVEN input format, when a field-list renderer resolved one
      *  from a sibling value (see `resolveInputFormat`). Overrides the field's
      *  static `format` for input dispatch only. Absent ⇒ the static `format`. */
@@ -263,6 +283,9 @@ export function FieldControl({
                                 value={item}
                                 onValue={(nextItem) => onChange(arr.map((it, j) => (j === i ? nextItem : it)))}
                                 testIdBase={`${testId}-${i}`}
+                                enclosingPrivate={enclosingPrivate
+                                    || dispositionWithholds(field.disposition)
+                                    || dispositionWithholds(items.disposition)}
                                 // A written entry is written WHOLE: its
                                 // children never defer (the item exists
                                 // because the designer is filling it now).
@@ -363,6 +386,7 @@ export function FieldControl({
                         onValue={(nextObj) => onChange(Object.keys(nextObj).length ? nextObj : undefined)}
                         testIdBase={testId}
                         mode={mode}
+                        enclosingPrivate={enclosingPrivate || dispositionWithholds(field.disposition)}
                     />
                 </div>
             </div>
@@ -420,7 +444,9 @@ export function FieldControl({
                             testId={testId}
                             pattern={field.pattern}
                             disposition={field.disposition}
+                            enclosingPrivate={enclosingPrivate}
                             onCompanion={onCompanion}
+                            companionWithheld={companionWithheld}
                             presets={presets}
                         />
                         {guidance}

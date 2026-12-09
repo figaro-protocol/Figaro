@@ -37,13 +37,26 @@ describe("useMemberListings — a failed registry read is failed, never resolved
         ]);
     });
 
-    it("a member whose profile claims only a binding the list of keys does not hold is left out", async () => {
+    it("a member whose profile claims only a binding the list of keys does not hold lists, with no binding", async () => {
         assembliesMock.mockReturnValue(assemblies);
         activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
         profileMock.mockResolvedValue(profileOf("Claimant", UNPUBLISHED));
         const { result } = renderHook(() => useMemberListings());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
-        expect(result.current.read).toEqual({ status: "present", value: [] });
+        const r = result.current.read;
+        expect(r.status === "present" && r.value).toEqual([
+            expect.objectContaining({ address: "0xabc", name: "Claimant", bindings: [] }),
+        ]);
+    });
+
+    it("a member whose profile has only a buyer side lists", async () => {
+        assembliesMock.mockReturnValue(assemblies);
+        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
+        profileMock.mockResolvedValue({ name: "Buyer Only", buyerAssemblies: [{ processDesignHash: ASM }] });
+        const { result } = renderHook(() => useMemberListings());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        const r = result.current.read;
+        expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Buyer Only"]);
     });
 
     it("a member with one anchored and one claimed-only binding lists with the anchored one alone", async () => {

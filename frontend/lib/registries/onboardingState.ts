@@ -232,8 +232,9 @@ export interface OnboardingStep {
 // registered logistics field to a member selling one mug.
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     { id: "profile", number: 1, label: "Identity", path: "identity", optional: false },
-    { id: "assemblies", number: 2, label: "Sell through", path: "processes", optional: false },
-    // Optional: a member who buys through no assembly leaves it empty.
+    // Both sides are optional; the review step refuses a draft that names a
+    // process design on neither.
+    { id: "assemblies", number: 2, label: "Sell through", path: "processes", optional: true },
     { id: "buyer", number: 3, label: "Buy through", path: "buyer", optional: true },
     { id: "catalog", number: 4, label: "Catalog", path: "catalog", optional: false },
     // Both postures are declared before agents, so the agents step delegates

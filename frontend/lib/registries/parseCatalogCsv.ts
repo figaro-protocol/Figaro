@@ -14,7 +14,8 @@
  * columns must be present):
  *
  *   name           — required, non-empty after trim
- *   price          — required, non-empty after trim
+ *   price          — required, a decimal amount in whole token units
+ *                    (`isDecimalAmountString`: "180", "0.25"; never "1,000")
  *   description    — optional
  *   category       — optional (absent when the member fills none)
  *   image          — optional, IPFS or HTTP URI
@@ -33,9 +34,15 @@
  * partial-import vs. block.
  */
 
+import { isDecimalAmountString } from "@figaro-protocol/sdk";
 import type {
     CatalogItemMetadata,
 } from "@/lib/registries/memberCatalogMetadata";
+
+/** Why a price string is refused, for the import's and the form's messages:
+ *  the amount grammar of `isDecimalAmountString`. */
+export const PRICE_FORMAT_REASON =
+    'price must be a decimal amount in whole token units, such as "180" or "0.25", with no sign, currency symbol or thousands separator';
 
 export interface CatalogCsvParseResult {
     items: CatalogItemMetadata[];
@@ -167,6 +174,10 @@ export function parseCatalogCsv(text: string): CatalogCsvParseResult {
         const price = get(priceCol).trim();
         if (!name || !price) {
             errors.push(`Row ${r + 1}: missing required name or price.`);
+            continue;
+        }
+        if (!isDecimalAmountString(price)) {
+            errors.push(`Row ${r + 1} ("${name}"): ${PRICE_FORMAT_REASON} (got "${price}").`);
             continue;
         }
         const item: CatalogItemMetadata = {

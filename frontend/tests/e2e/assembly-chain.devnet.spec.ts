@@ -224,11 +224,10 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         ).toBe(true);
 
         // ── GATE, second half (idempotent): the courier + supplier PIN the chain
-        //    assembly to their own profiles through the seller-edit surface. The
-        //    even-surfacing rule admits a seller's catalog to every read
-        //    (discovery, checkout co-seller pricing) only with an anchored
-        //    binding — a participating seller binds the assembly it participates
-        //    in. Verified out-of-band from the registry events + IPFS. ──
+        //    assembly to their own profiles through the seller-edit surface. A
+        //    seller is offered an order only under a process design its profile
+        //    binds (`bindsAssembly`), so a participating seller binds the one it
+        //    participates in. Verified out-of-band from the registry events + IPFS. ──
         const ensureBound = async (seller: Hex, label: string) => {
             if ((await memberProfileBindings(seller)).some((b) => isBindingOf(b, chainHash))) return;
             await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');

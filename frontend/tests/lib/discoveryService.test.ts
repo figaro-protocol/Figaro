@@ -36,8 +36,8 @@ function uriOf(body: unknown): string {
     return `ipfs://f01551220${createHash('sha256').update(JSON.stringify(body)).digest('hex')}`;
 }
 
-// The list of keys' anchored assembly hashes the surfacing rule
-// cross-checks against (applied evenly across every projection).
+// The process design hashes the list of keys holds, which each member's
+// claimed bindings are checked against.
 const ANCHORED_HASH = `0x${'a1'.repeat(32)}`;
 const ANCHORED = new Set([ANCHORED_HASH]);
 
@@ -248,9 +248,9 @@ describe('discoveryService', () => {
         expect(result.catalogs).toHaveLength(0);
     });
 
-    it('excludes sellers without an anchored assembly binding (surfacing rule, applied evenly)', async () => {
-        // Parses fine as a profile — but binds nothing anchored in the
-        // the list of keys (process design kind), so this frontend does not surface it anywhere.
+    it('lists a member that binds no process design the list of keys holds, with no binding carried', async () => {
+        // Parses fine as a profile and binds nothing the list of keys holds:
+        // its live stake lists it, and the claimed binding is not carried.
         const profileDoc = {
             subjectAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
             name: 'Unbound Seller',
@@ -268,7 +268,8 @@ describe('discoveryService', () => {
 
         const result = await discoveryService.listCatalogs(31337, ANCHORED);
 
-        expect(result.catalogs).toHaveLength(0);
+        expect(result.catalogs.map((c) => c.name)).toEqual(['Unbound Seller']);
+        expect(result.catalogs[0].processBindings).toEqual([]);
     });
 
     it('excludes sellers whose documents cannot be fetched', async () => {

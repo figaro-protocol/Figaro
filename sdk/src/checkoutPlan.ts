@@ -38,7 +38,7 @@ import {
 } from "./projection.js";
 import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./assembly.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
-import { isAddressHex, isDecimalIntegerString, type Hex } from "./types.js";
+import { isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";
 import type { CatalogItemMetadata } from "./memberCatalog.js";
 
@@ -262,28 +262,43 @@ export function buyerFieldNames(spec: ProjectionSpecView): readonly string[] {
     return spec.fields.filter((f) => !sourced.has(f.name) && f.blinding !== true).map((f) => f.name);
 }
 
-/** The buyer's values for `fillBuyerFields`, keyed by the field name each
- *  spec declares: `all` for every order of the process, `byOrder` for one
- *  order (by its node id), which wins over `all` for that order. */
+/** The buyer's values for one scope of `fillBuyerFields`: `fields` by the
+ *  bare field name a spec declares, and `byClause` by the clause's key, then
+ *  by the field name that clause's spec declares. A field name is defined only
+ *  within one clause's spec, so a bare name serves an order only where exactly
+ *  one of its composed clauses makes that field the buyer's. */
+export interface BuyerFieldSet {
+    fields?: Readonly<Record<string, unknown>>;
+    byClause?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+/** The buyer's values for `fillBuyerFields`: `all` for every order of the
+ *  process, `byOrder` for one order (by its node id). For one clause's field
+ *  the order's own scope wins over `all`, and within a scope a value
+ *  addressed by clause wins over a bare name. */
 export interface BuyerFieldValues {
-    all?: Readonly<Record<string, unknown>>;
-    byOrder?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+    all?: BuyerFieldSet;
+    byOrder?: Readonly<Record<string, BuyerFieldSet>>;
 }
 
 /** Why `fillBuyerFields` refused: each required buyer field left without a
- *  value, each value for a field no composed clause makes the buyer's (with
- *  its order when it was given for one order), and each composed clause whose
- *  spec was not fetched. */
+ *  value; each value for a field no composed clause makes the buyer's (with
+ *  its order when it was given for one order, and its clause when it was
+ *  addressed to one); each bare field name that more than one clause of an
+ *  order makes the buyer's and that is not addressed to each of them by
+ *  clause; and each composed clause whose spec was not fetched. */
 export class BuyerFieldsError extends Error {
     constructor(
         readonly missing: readonly { nodeId: string; clauseKey: string; clauseId: string; field: string }[],
-        readonly refused: readonly { nodeId?: string; field: string }[],
+        readonly refused: readonly { nodeId?: string; clauseKey?: string; field: string }[],
         readonly unread: readonly { nodeId: string; clauseKey: string }[],
+        readonly ambiguous: readonly { nodeId: string; field: string; clauses: readonly { clauseKey: string; clauseId: string }[] }[],
     ) {
         super([
             ...unread.map((u) => `${u.nodeId}: no spec fetched for clause ${u.clauseKey}`),
             ...missing.map((m) => `${m.nodeId}: ${m.clauseId} (${m.clauseKey}) field "${m.field}" is the buyer's and has no value`),
-            ...refused.map((r) => `${r.nodeId ? `${r.nodeId}: ` : ""}a value for "${r.field}", which no composed clause makes the buyer's`),
+            ...refused.map((r) => `${r.nodeId ? `${r.nodeId}: ` : ""}a value for "${r.field}"${r.clauseKey ? ` addressed to clause ${r.clauseKey}` : ""}, which no composed clause makes the buyer's`),
+            ...ambiguous.map((a) => `${a.nodeId}: a value for "${a.field}" by its bare name, which ${a.clauses.map((c) => `${c.clauseId} (${c.clauseKey})`).join(" and ")} each make the buyer's; address it to each clause by its key`),
         ].join("; "));
         this.name = "BuyerFieldsError";
     }
@@ -293,15 +308,19 @@ export class BuyerFieldsError extends Error {
  * Fill the buyer's checkout fields of every order by the field names each
  * fetched spec declares (`buyerFieldNames`), never by a clause's id or name.
  * `orders` are the orders as planned (`planProcessOrders`: each node id and
- * its clause map); a value goes to every composed clause that makes its field
- * the buyer's. Returns, per node id, clause key → the buyer's values only,
- * ready to merge into that order's overrides.
+ * its clause map). A value addressed by clause key goes to that clause alone.
+ * A value under a bare field name goes to the one composed clause of an order
+ * that makes the field the buyer's. Returns, per node id, clause key → the
+ * buyer's values only, ready to merge into that order's overrides.
  *
  * Throws `BuyerFieldsError`, naming each failure: a required buyer field with
  * no value (one the order already carries, or a spec `default`, counts as
- * filled), a value for a field no composed clause makes the buyer's (another
- * actor's, the walk's, or no clause's at all), a per-order value for an order
- * not given, and a composed clause whose spec was not fetched.
+ * filled); a value for a field no composed clause makes the buyer's (another
+ * actor's, the walk's, or no clause's at all), or addressed to a clause the
+ * order does not compose; a per-order value for an order not given; a bare
+ * name that more than one clause of an order makes the buyer's, unless every
+ * one of those clauses has a value addressed to it by key; and a composed
+ * clause whose spec was not fetched.
  */
 export function fillBuyerFields(
     orders: readonly { nodeId: string; clauses: ClauseFields }[],
@@ -309,17 +328,21 @@ export function fillBuyerFields(
     values: BuyerFieldValues,
 ): Record<string, ClauseFields> {
     const missing: { nodeId: string; clauseKey: string; clauseId: string; field: string }[] = [];
-    const refused: { nodeId?: string; field: string }[] = [];
+    const refused: { nodeId?: string; clauseKey?: string; field: string }[] = [];
     const unread: { nodeId: string; clauseKey: string }[] = [];
-    // The field names some composed clause makes the buyer's: a value under
-    // any other name is refused.
+    const ambiguous: { nodeId: string; field: string; clauses: { clauseKey: string; clauseId: string }[] }[] = [];
+    const shared = values.all ?? {};
+    // What some order makes the buyer's: a shared value under any other bare
+    // name, or for any other (clause, field), is refused.
     const buyerAnywhere = new Set<string>();
+    const buyerAnywhereByClause = new Set<string>();
     const filled: Record<string, ClauseFields> = {};
     for (const { nodeId, clauses } of orders) {
         const own = values.byOrder?.[nodeId] ?? {};
-        // The field names this order's clauses make the buyer's.
-        const buyerInOrder = new Set<string>();
-        const out: ClauseFields = {};
+        // Each read spec's buyer fields, and the clauses of this order that
+        // make each field name the buyer's.
+        const read: { clauseKey: string; spec: ProjectionSpecView; buyer: Set<string>; existing: Record<string, unknown> }[] = [];
+        const holders = new Map<string, { clauseKey: string; clauseId: string }[]>();
         for (const [clauseKey, existing] of Object.entries(clauses)) {
             const spec = specs.get(clauseKey as Hex);
             if (!spec) {
@@ -327,28 +350,65 @@ export function fillBuyerFields(
                 continue;
             }
             const buyer = new Set(buyerFieldNames(spec));
+            read.push({ clauseKey, spec, buyer, existing });
+            for (const name of buyer) {
+                holders.set(name, [...(holders.get(name) ?? []), { clauseKey, clauseId: spec.clauseId }]);
+                buyerAnywhere.add(name);
+                buyerAnywhereByClause.add(`${clauseKey}\u0000${name}`);
+            }
+        }
+        const addressed = (clauseKey: string, name: string): unknown =>
+            ownValue(own.byClause?.[clauseKey], name) ?? ownValue(shared.byClause?.[clauseKey], name);
+        const bare = (name: string): unknown => ownValue(own.fields, name) ?? ownValue(shared.fields, name);
+        // A bare name more than one clause makes the buyer's reaches none of
+        // them, and is refused unless each is addressed by key.
+        const unclear = new Set<string>();
+        for (const [name, held] of holders) {
+            if (held.length < 2 || bare(name) === undefined) continue;
+            unclear.add(name);
+            if (held.some((h) => addressed(h.clauseKey, name) === undefined)) ambiguous.push({ nodeId, field: name, clauses: held });
+        }
+        const out: ClauseFields = {};
+        for (const { clauseKey, spec, buyer, existing } of read) {
             const fill: Record<string, unknown> = {};
             for (const field of spec.fields) {
                 if (!buyer.has(field.name)) continue;
-                buyerInOrder.add(field.name);
-                buyerAnywhere.add(field.name);
-                const value = ownValue(own, field.name) ?? ownValue(values.all, field.name);
+                const value = ownValue(own.byClause?.[clauseKey], field.name)
+                    ?? (unclear.has(field.name) ? undefined : ownValue(own.fields, field.name))
+                    ?? ownValue(shared.byClause?.[clauseKey], field.name)
+                    ?? (unclear.has(field.name) ? undefined : ownValue(shared.fields, field.name));
                 if (value !== undefined) fill[field.name] = value;
+                else if (unclear.has(field.name)) continue; // named under `ambiguous`
                 else if (field.required && field.default === undefined && ownValue(existing, field.name) === undefined) {
                     missing.push({ nodeId, clauseKey, clauseId: spec.clauseId, field: field.name });
                 }
             }
             if (Object.keys(fill).length > 0) out[clauseKey] = fill;
         }
-        for (const field of Object.keys(own)) if (!buyerInOrder.has(field)) refused.push({ nodeId, field });
+        for (const field of Object.keys(own.fields ?? {})) if (!holders.has(field)) refused.push({ nodeId, field });
+        for (const [clauseKey, given] of Object.entries(own.byClause ?? {})) {
+            const buyer = read.find((r) => r.clauseKey === clauseKey)?.buyer;
+            for (const field of Object.keys(given)) if (!buyer?.has(field)) refused.push({ nodeId, clauseKey, field });
+        }
         filled[nodeId] = out;
     }
     const known = new Set(orders.map((o) => o.nodeId));
     for (const [nodeId, own] of Object.entries(values.byOrder ?? {})) {
-        if (!known.has(nodeId)) for (const field of Object.keys(own)) refused.push({ nodeId, field });
+        if (known.has(nodeId)) continue;
+        for (const field of Object.keys(own.fields ?? {})) refused.push({ nodeId, field });
+        for (const [clauseKey, given] of Object.entries(own.byClause ?? {})) {
+            for (const field of Object.keys(given)) refused.push({ nodeId, clauseKey, field });
+        }
     }
-    for (const field of Object.keys(values.all ?? {})) if (!buyerAnywhere.has(field)) refused.push({ field });
-    if (missing.length > 0 || refused.length > 0 || unread.length > 0) throw new BuyerFieldsError(missing, refused, unread);
+    for (const field of Object.keys(shared.fields ?? {})) if (!buyerAnywhere.has(field)) refused.push({ field });
+    for (const [clauseKey, given] of Object.entries(shared.byClause ?? {})) {
+        for (const field of Object.keys(given)) {
+            if (!buyerAnywhereByClause.has(`${clauseKey}\u0000${field}`)) refused.push({ clauseKey, field });
+        }
+    }
+    if (missing.length > 0 || refused.length > 0 || unread.length > 0 || ambiguous.length > 0) {
+        throw new BuyerFieldsError(missing, refused, unread, ambiguous);
+    }
     return filled;
 }
 
@@ -730,7 +790,8 @@ export interface SubOrderPricing {
      *  there is none to price from. */
     item: CatalogItemMetadata | null;
     /** The payment the buyer signs, in the currency's smallest unit. 0n when
-     *  unpriceable (no item, or a rate quantity that doesn't resolve). */
+     *  unpriceable (no item, a listed price that is not an exact amount, or
+     *  a rate quantity that doesn't resolve). */
     payment: bigint;
     /** The committed line-item quantity: 1 for fixed items; for rate items
      *  the billed count — per STARTED unit, max(1, ceil(resolvedUnits)). */
@@ -744,8 +805,24 @@ export interface SubOrderPricing {
     /** Why the pricing is 0n, when it is. `named-item-not-offered`: the
      *  binding names an item the contributor's catalog no longer offers
      *  (deleted, re-added under a new id, or marked unavailable) — the
-     *  surface refuses the order, never prices another item in its place. */
-    issue?: "no-item" | "unresolvable-quantity" | "named-item-not-offered";
+     *  surface refuses the order, never prices another item in its place.
+     *  `unpriceable-price`: the item's listed price is not an amount in the
+     *  amount grammar (`isDecimalAmountString`), or carries a fraction finer
+     *  than the token's decimals; the surface refuses the order. */
+    issue?: "no-item" | "unresolvable-quantity" | "named-item-not-offered" | "unpriceable-price";
+}
+
+/** A catalog item's listed price in the token's smallest unit, exactly; null
+ *  when it is not in the amount grammar (`isDecimalAmountString`) or holds
+ *  more significant fraction digits than `decimals`. `parseUnits` alone would
+ *  read `""` as zero and round such a fraction. The one conversion of a
+ *  listed price: `resolveSubOrderPricing` calls it, and so does any surface
+ *  that prices a catalog line, so the buyer signs the listed figure or none. */
+export function listedPriceInSmallestUnit(price: string, decimals: number): bigint | null {
+    if (!isDecimalAmountString(price)) return null;
+    const fraction = (price.split(".")[1] ?? "").replace(/0+$/, "");
+    if (fraction.length > decimals) return null;
+    return parseUnits(price, decimals);
 }
 
 /**
@@ -790,9 +867,15 @@ export function resolveSubOrderPricing(args: {
     if (!item) {
         return { item: null, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "no-item" };
     }
+    // The listed price, exactly, in the token's smallest unit: a price
+    // outside the amount grammar, or finer than the token's decimals, is a
+    // refusal, never coerced or rounded into another price.
+    const listed = listedPriceInSmallestUnit(item.price, args.tokenDecimals);
+    if (listed === null) {
+        return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unpriceable-price" };
+    }
     if (item.pricingPolicy !== "rate") {
-        const payment = parseUnits(item.price, args.tokenDecimals);
-        return { item, payment, billedQuantity: 1, unitPrice: payment, resolvedUnits: null };
+        return { item, payment: listed, billedQuantity: 1, unitPrice: listed, resolvedUnits: null };
     }
     const resolver = getRateQuantityResolver(item.rateQuantitySource);
     // The quantity is read from the values the agreement commits: the
@@ -812,7 +895,7 @@ export function resolveSubOrderPricing(args: {
         return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unresolvable-quantity" };
     }
     const billedQuantity = Math.max(1, Math.ceil(units));
-    const unitPrice = parseUnits(item.price, args.tokenDecimals);
+    const unitPrice = listed;
     return {
         item,
         payment: unitPrice * BigInt(billedQuantity),

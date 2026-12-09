@@ -1,11 +1,11 @@
 /**
  * lib/registries/useRegisteredCatalogs.ts
  *
- * Hook that discovers all registered members from MembersRegistry
+ * Hook that discovers every member with a live stake from MembersRegistry
  * events (via the indexer), fetches their catalogs from IPFS, and
- * projects them to the buyer-side `MemberCatalog` UI type for the
- * discovery module. Plural-of-wallets — each wallet has at most one
- * catalog.
+ * projects them to the `MemberCatalog` UI type for the discovery module.
+ * A member lists whether its profile has a seller side, a buyer side or
+ * both. Plural-of-wallets — each wallet has at most one catalog.
  *
  * The result is a `NetworkRead<MemberCatalog[]>`: `present([])` only when
  * the registry really holds no catalog; a failed registry read, a failed
@@ -40,8 +40,8 @@ export function useRegisteredCatalogs(
     // Re-read generation — bumped when the tab regains focus so a long-open
     // discovery surface refreshes from the chain instead of going stale.
     const { generation, refetch: bump } = useRefetchGeneration();
-    // The surfacing rule cross-checks against the list of keys under the process design kind read — the
-    // SAME gate useMemberListings applies (rule applied evenly).
+    // Each member's claimed bindings are checked against the list of keys
+    // under the process design kind, as useMemberListings checks them.
     const read = usePublishedCheckedRead(
         "useRegisteredCatalogs",
         service.isRegistryConfigured(),

@@ -103,7 +103,7 @@ pub fn verifying_contract_for(
 }
 
 /// The resolution transaction signer's key, from the environment and never
-/// defaulted: a relay that fell back to a well-known devnet key would sign
+/// defaulted: a relay that fell back to anvil's well-known default key would sign
 /// `settleBatch` from an account anyone can drain, on any chain it was
 /// pointed at. Unset and blank are the same refusal, so the process exits
 /// at startup with the variable's name instead of running on a key it did
@@ -799,20 +799,43 @@ pub struct SubmitterConfig {
     pub private_key: String,
 }
 
+/// What the counter says of the accrual period a batch must commit to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsagePeriod {
+    /// No counter is configured: there is no accrual.
+    NoCounter,
+    /// The counter refuses `currentPeriod()`: no period is open (before the
+    /// first, or `AccrualClosed` after the last).
+    Closed,
+    /// The open period.
+    Open(u8),
+}
+
 /// Read the accrual period a batch must commit to. The provenance leaf's key
 /// is the guest's own constant (`kernel::PROVENANCE_LEAF_KEY`), never read.
 ///
-/// Returns `None` when there is no counter configured, or when accrual has
-/// CLOSED (`currentPeriod()` reverts `AccrualClosed` after the last period).
-/// A closed reward is not an error: trade goes on, it simply stops being
-/// credited, and the batch resolves with an empty accrual.
-pub async fn read_usage_context(rpc_url: &str, usage_counter: Address) -> Option<u8> {
+/// No counter configured, and a counter that reverts `currentPeriod()`, are
+/// answers: trade goes on, it simply stops being credited, and the batch
+/// resolves with an empty accrual. A read the node never answered is `Err`,
+/// and says nothing of the period. The revert is read as the pre-filter
+/// reads it (`is_call_revert`).
+pub async fn read_usage_context(
+    rpc_url: &str,
+    usage_counter: Address,
+) -> Result<UsagePeriod, String> {
     if usage_counter == Address::ZERO {
-        return None;
+        return Ok(UsagePeriod::NoCounter);
     }
-    let provider = read_provider(rpc_url).ok()?;
+    let provider = read_provider(rpc_url)?;
     let contract = IUsageCounter::new(usage_counter, &provider);
-    contract.currentPeriod().call().await.ok()
+    match contract.currentPeriod().call().await {
+        Ok(period) => Ok(UsagePeriod::Open(period)),
+        Err(e) if is_call_revert(&e) => Ok(UsagePeriod::Closed),
+        Err(e) => Err(format!(
+            "counter period read failed: {}",
+            without_urls(&e.to_string())
+        )),
+    }
 }
 
 /// Whether a failed `eth_call` is the node's answer that the call reverted,
@@ -855,7 +878,7 @@ fn is_call_revert(e: &alloy::contract::Error) -> bool {
 /// dropped conservatively — it can be re-submitted — rather than proven on
 /// unverified state. The filter is keyed on the COUNTER address, not the
 /// registries: with no counter there is no accrual (claims are dropped upstream
-/// when `read_usage_context` returns `None`), so passing them through here is
+/// when `read_usage_context` answers `NoCounter`), so passing them through here is
 /// harmless. When a counter IS configured the filter always runs — a misconfig
 /// that left the registries at `Address::ZERO` while accrual is live must NOT
 /// silently disable the filter; the per-claim reads against a zero registry
@@ -1775,79 +1798,82 @@ mod tests {
     /// registry for a seller's stake; the list of keys for a process
     /// design's registration.
     async fn chain_double(chain: CounterChain) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
-        use alloy::sol_types::{SolCall, SolValue};
+        use crate::rpc_double::{serve, unserved};
 
         serve(move |method, params| match method {
             "eth_chainId" => Ok(serde_json::json!("0x7a69")),
             "eth_blockNumber" => Ok(serde_json::json!("0x1")),
-            "eth_call" => {
-                let (to, input) = call_of(params);
-                let selector: [u8; 4] = input[..4].try_into().unwrap();
-                let out: Vec<u8> = if selector == IUsageCounter::currentPeriodCall::SELECTOR {
-                    assert_eq!(to, COUNTER);
-                    match chain.open {
-                        Some(p) => U256::from(p).abi_encode(),
-                        None => return reverted(),
-                    }
-                } else if selector == IUsageCounter::seasoningCall::SELECTOR {
-                    assert_eq!(to, COUNTER);
-                    SEASONING.abi_encode()
-                } else if selector == IUsageCounter::processDesignKindCall::SELECTOR {
-                    assert_eq!(to, COUNTER, "the kind the rewards read is the counter's");
-                    PROCESS_DESIGN_KIND.abi_encode()
-                } else if selector == IUsageCounter::processUseCall::SELECTOR {
-                    assert_eq!(to, COUNTER, "the attribution is the counter's");
-                    let call = IUsageCounter::processUseCall::abi_decode(&input).unwrap();
-                    let (design, counted, period) = chain
-                        .process_use
-                        .iter()
-                        .find(|(pid, _)| *pid == call.processId)
-                        .map(|(_, u)| *u)
-                        .unwrap_or((B256::ZERO, false, 0));
-                    (design, counted, U256::from(period)).abi_encode_params()
-                } else if selector == IUsageCounter::sellerCountedCall::SELECTOR {
-                    assert_eq!(to, COUNTER, "the counted set is the counter's");
-                    let call = IUsageCounter::sellerCountedCall::abi_decode(&input).unwrap();
-                    chain
-                        .counted
-                        .contains(&(call.processId, call.seller))
-                        .abi_encode()
-                } else if selector == IMembersRegistry::liveSinceCall::SELECTOR {
-                    assert_eq!(to, MEMBERS, "the stake is the members registry's");
-                    let call = IMembersRegistry::liveSinceCall::abi_decode(&input).unwrap();
-                    chain
-                        .live_since
-                        .iter()
-                        .find(|(m, _)| *m == call.member)
-                        .map(|(_, t)| *t)
-                        .unwrap_or(0)
-                        .abi_encode()
-                } else if selector == IKeyRegistry::standingCall::SELECTOR {
-                    assert_eq!(to, PROCESS_DESIGNS, "the registration is the list of keys'");
-                    let call = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
-                    // Only the process design kind holds the chain's
-                    // registrations: a read under any other kind is a key
-                    // the list does not hold for the rewards.
-                    match chain
-                        .registered_at
-                        .iter()
-                        .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
-                    {
-                        Some((d, at)) => {
-                            (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
-                                .abi_encode_params()
-                        }
-                        None => (Address::ZERO, 0u64, false).abi_encode_params(),
-                    }
-                } else {
-                    panic!("unexpected call to {to}");
-                };
-                Ok(hex_value(&out))
-            }
+            "eth_call" => counter_call(&chain, params),
             other => unserved(other),
         })
         .await
+    }
+
+    /// The counter double's answer to an `eth_call` (`chain_double`).
+    fn counter_call(chain: &CounterChain, params: &serde_json::Value) -> crate::rpc_double::Answer {
+        use crate::rpc_double::{call_of, hex_value, reverted};
+        use alloy::sol_types::{SolCall, SolValue};
+
+        let (to, input) = call_of(params);
+        let selector: [u8; 4] = input[..4].try_into().unwrap();
+        let out: Vec<u8> = if selector == IUsageCounter::currentPeriodCall::SELECTOR {
+            assert_eq!(to, COUNTER);
+            match chain.open {
+                Some(p) => U256::from(p).abi_encode(),
+                None => return reverted(),
+            }
+        } else if selector == IUsageCounter::seasoningCall::SELECTOR {
+            assert_eq!(to, COUNTER);
+            SEASONING.abi_encode()
+        } else if selector == IUsageCounter::processDesignKindCall::SELECTOR {
+            assert_eq!(to, COUNTER, "the kind the rewards read is the counter's");
+            PROCESS_DESIGN_KIND.abi_encode()
+        } else if selector == IUsageCounter::processUseCall::SELECTOR {
+            assert_eq!(to, COUNTER, "the attribution is the counter's");
+            let call = IUsageCounter::processUseCall::abi_decode(&input).unwrap();
+            let (design, counted, period) = chain
+                .process_use
+                .iter()
+                .find(|(pid, _)| *pid == call.processId)
+                .map(|(_, u)| *u)
+                .unwrap_or((B256::ZERO, false, 0));
+            (design, counted, U256::from(period)).abi_encode_params()
+        } else if selector == IUsageCounter::sellerCountedCall::SELECTOR {
+            assert_eq!(to, COUNTER, "the counted set is the counter's");
+            let call = IUsageCounter::sellerCountedCall::abi_decode(&input).unwrap();
+            chain
+                .counted
+                .contains(&(call.processId, call.seller))
+                .abi_encode()
+        } else if selector == IMembersRegistry::liveSinceCall::SELECTOR {
+            assert_eq!(to, MEMBERS, "the stake is the members registry's");
+            let call = IMembersRegistry::liveSinceCall::abi_decode(&input).unwrap();
+            chain
+                .live_since
+                .iter()
+                .find(|(m, _)| *m == call.member)
+                .map(|(_, t)| *t)
+                .unwrap_or(0)
+                .abi_encode()
+        } else if selector == IKeyRegistry::standingCall::SELECTOR {
+            assert_eq!(to, PROCESS_DESIGNS, "the registration is the list of keys'");
+            let call = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
+            // Only the process design kind holds the chain's
+            // registrations: a read under any other kind is a key
+            // the list does not hold for the rewards.
+            match chain
+                .registered_at
+                .iter()
+                .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
+            {
+                Some((d, at)) => (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
+                    .abi_encode_params(),
+                None => (Address::ZERO, 0u64, false).abi_encode_params(),
+            }
+        } else {
+            panic!("unexpected call to {to}");
+        };
+        Ok(hex_value(&out))
     }
 
     fn live_config(rpc_url: String) -> SubmitterConfig {
@@ -2188,19 +2214,26 @@ mod tests {
     }
 
     // The period a batch commits to: none without a counter, and no request
-    // is made; the open period when the counter answers one; none when the
+    // is made; the open period when the counter answers one; closed when the
     // counter reverts (`AccrualClosed` after the last period), which leaves
-    // trade going with an empty accrual.
+    // trade going with an empty accrual; and a read the node never answered,
+    // which is none of the three.
     #[tokio::test]
     async fn the_usage_context_is_the_counter_s_open_period_or_none() {
         let open = chain_double(attributed_chain()).await;
-        assert_eq!(read_usage_context(&open.url, COUNTER).await, Some(3));
+        assert_eq!(
+            read_usage_context(&open.url, COUNTER).await,
+            Ok(UsagePeriod::Open(3))
+        );
         assert_eq!(open.calls_to("eth_call").len(), 1);
 
         let mut closed_chain = attributed_chain();
         closed_chain.open = None;
         let closed = chain_double(closed_chain).await;
-        assert_eq!(read_usage_context(&closed.url, COUNTER).await, None);
+        assert_eq!(
+            read_usage_context(&closed.url, COUNTER).await,
+            Ok(UsagePeriod::Closed)
+        );
         assert_eq!(
             closed.calls_to("eth_call").len(),
             1,
@@ -2209,11 +2242,23 @@ mod tests {
 
         let unasked = chain_double(attributed_chain()).await;
         let calls = unasked.calls.clone();
-        assert_eq!(read_usage_context(&unasked.url, Address::ZERO).await, None);
+        assert_eq!(
+            read_usage_context(&unasked.url, Address::ZERO).await,
+            Ok(UsagePeriod::NoCounter)
+        );
         assert!(
             calls.lock().unwrap().is_empty(),
             "no counter configured, no request"
         );
+
+        let silent =
+            crate::rpc_double::serve(|_, _| Err((-32000, "header not found".to_string()))).await;
+        let why = read_usage_context(&silent.url, COUNTER).await.unwrap_err();
+        assert!(
+            why.starts_with("counter period read failed: ") && why.contains("header not found"),
+            "{why}"
+        );
+        assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
     }
 
     // ── Wallet-code resolves, against a chain double ──────────────────
@@ -2787,6 +2832,32 @@ mod tests {
         refuse_next: usize,
     }
 
+    /// The latest block the doubles answer: its time is `timestamp`, its
+    /// gas limit 30,000,000.
+    fn block_at(timestamp: u64) -> serde_json::Value {
+        serde_json::json!({
+            "hash": B256::repeat_byte(0x0b),
+            "parentHash": B256::ZERO,
+            "sha3Uncles": B256::ZERO,
+            "miner": Address::ZERO,
+            "stateRoot": B256::ZERO,
+            "transactionsRoot": B256::ZERO,
+            "receiptsRoot": B256::ZERO,
+            "logsBloom": format!("0x{}", "00".repeat(256)),
+            "difficulty": "0x0",
+            "number": "0x2",
+            "gasLimit": format!("0x{:x}", 30_000_000u64),
+            "gasUsed": "0x0",
+            "timestamp": format!("0x{timestamp:x}"),
+            "extraData": "0x",
+            "mixHash": B256::ZERO,
+            "nonce": "0x0000000000000000",
+            "baseFeePerGas": "0x3b9aca00",
+            "uncles": [],
+            "transactions": [],
+        })
+    }
+
     /// A chain double for `batch_loop::tick`, the relay's batch loop: the
     /// verifier's root, the latest block, the counter's period (none open,
     /// so no claim is drained here), and the `settleBatch` send. A refused
@@ -2810,30 +2881,7 @@ mod tests {
                     panic!("unexpected eth_call {selector:?}")
                 }
             }
-            "eth_getBlockByNumber" => {
-                let timestamp = chain.lock().unwrap().timestamp;
-                Ok(serde_json::json!({
-                    "hash": B256::repeat_byte(0x0b),
-                    "parentHash": B256::ZERO,
-                    "sha3Uncles": B256::ZERO,
-                    "miner": Address::ZERO,
-                    "stateRoot": B256::ZERO,
-                    "transactionsRoot": B256::ZERO,
-                    "receiptsRoot": B256::ZERO,
-                    "logsBloom": format!("0x{}", "00".repeat(256)),
-                    "difficulty": "0x0",
-                    "number": "0x2",
-                    "gasLimit": format!("0x{:x}", 30_000_000u64),
-                    "gasUsed": "0x0",
-                    "timestamp": format!("0x{timestamp:x}"),
-                    "extraData": "0x",
-                    "mixHash": B256::ZERO,
-                    "nonce": "0x0000000000000000",
-                    "baseFeePerGas": "0x3b9aca00",
-                    "uncles": [],
-                    "transactions": [],
-                }))
-            }
+            "eth_getBlockByNumber" => Ok(block_at(chain.lock().unwrap().timestamp)),
             "eth_estimateGas" => {
                 let (_, input) = call_of(params);
                 let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(&input)
@@ -3097,6 +3145,161 @@ mod tests {
             relay.state_mirror.snapshot().await.processes.len(),
             3,
             "three processes opened"
+        );
+    }
+
+    // Each operation the isolation dead-letters is named by the id `/submit`
+    // acknowledged, with its own reason: a reader of the failure log
+    // reads each dropped operation beside the reason for it.
+    #[tokio::test]
+    async fn each_operation_dead_lettered_by_the_isolation_is_named_with_its_own_reason() {
+        let double = tick_double(tick_chain(1000, vec![1, 2, 3, 4], 0)).await;
+        let mempool =
+            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+        let mut ids = Vec::new();
+        for salt in 1..=4 {
+            ids.push(
+                mempool
+                    .submit(signed_root_commit(salt))
+                    .await
+                    .expect("admitted")
+                    .id,
+            );
+        }
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        tick_until_empty(&relay, &double).await;
+        let dropped = relay.failures.dropped_ops().await;
+        let mut named: Vec<u64> = dropped.iter().map(|(id, _)| *id).collect();
+        named.sort_unstable();
+        assert_eq!(named, ids, "every operation, each once: {dropped:?}");
+        for (id, why) in &dropped {
+            assert!(why.contains("alone"), "operation {id}: {why}");
+        }
+    }
+
+    // The tick reads the counter's period a second time after the
+    // pre-filter's read. A node that answers the pre-filter and then fails
+    // says nothing of the period: the claim waits for the next tick, and is
+    // never dropped as if no counter were configured or accrual had closed.
+    #[tokio::test]
+    async fn a_period_read_that_fails_in_the_tick_requeues_the_claims_and_drops_none() {
+        use crate::rpc_double::{call_of, hex_value, serve, unserved};
+        use alloy::sol_types::{SolCall, SolValue};
+        let chain = attributed_chain();
+        let period_reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let reads = period_reads.clone();
+        let root = figaro_kernel::state::KernelState::default().compute_root();
+        // The tick's node: the verifier's root and the latest block, the
+        // period open at the first read and unanswered at the second; every
+        // other read is the counter double's.
+        let node = serve(move |method, params| match method {
+            "eth_getBlockByNumber" => Ok(block_at(NOW)),
+            "eth_call" => {
+                let (_, input) = call_of(params);
+                let selector: [u8; 4] = input[..4].try_into().unwrap();
+                if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
+                    return Ok(hex_value(&root.abi_encode()));
+                }
+                if selector == IUsageCounter::currentPeriodCall::SELECTOR
+                    && reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0
+                {
+                    return Err((-32000, "header not found".to_string()));
+                }
+                counter_call(&chain, params)
+            }
+            other => unserved(other),
+        })
+        .await;
+        let mempool =
+            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+        mempool
+            .submit_usage_claim(seller_claim(order_of(S1, PROCESS, 1)))
+            .await
+            .expect("admitted");
+        let relay = relay_on(&mempool, node.url.clone()).await;
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
+
+        assert_eq!(
+            period_reads.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "the pre-filter's read, then the tick's"
+        );
+        assert_eq!(
+            relay.failures.claims_snapshot().await,
+            (0, None),
+            "no claim is dropped for a read that failed"
+        );
+        assert_eq!(mempool.usage_len().await, 1, "the claim waits");
+    }
+
+    // The reads the tick and the startup make of the chain: the latest
+    // block's time and gas limit, the verifier's root and the guest key it
+    // pins. Each is the node's answer, read from the verifier for the last
+    // two; a node that refuses gives an error naming the read, with no URL.
+    #[tokio::test]
+    async fn the_chain_reads_are_the_node_s_answers_and_a_refusal_names_the_read() {
+        use crate::rpc_double::{call_of, hex_value, serve, unserved};
+        use alloy::sol_types::{SolCall, SolValue};
+        let root = B256::repeat_byte(0x5a);
+        let vkey = B256::repeat_byte(0x7c);
+        let node = serve(move |method, params| match method {
+            "eth_getBlockByNumber" => Ok(block_at(1234)),
+            "eth_call" => {
+                let (to, input) = call_of(params);
+                assert_eq!(to, VERIFIER, "both are the verifier's");
+                let selector: [u8; 4] = input[..4].try_into().unwrap();
+                if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
+                    Ok(hex_value(&root.abi_encode()))
+                } else if selector == IFigaroBatchVerifier::programVKeyCall::SELECTOR {
+                    Ok(hex_value(&vkey.abi_encode()))
+                } else {
+                    unserved("this eth_call")
+                }
+            }
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(read_chain_timestamp(&node.url).await, Ok(1234));
+        assert_eq!(read_block_gas_limit(&node.url).await, Ok(30_000_000));
+        assert_eq!(read_state_root(&node.url, VERIFIER).await, Ok(root));
+        assert_eq!(read_program_vkey(&node.url, VERIFIER).await, Ok(vkey));
+
+        let refusing = serve(|_, _| Err((-32000, "header not found".to_string()))).await;
+        let url = refusing.url.clone();
+        for (why, read) in [
+            (
+                read_chain_timestamp(&url).await.unwrap_err(),
+                "latest block read failed: ",
+            ),
+            (
+                read_block_gas_limit(&url).await.unwrap_err(),
+                "latest block read failed: ",
+            ),
+            (
+                read_state_root(&url, VERIFIER).await.unwrap_err(),
+                "stateRoot() call failed: ",
+            ),
+            (
+                read_program_vkey(&url, VERIFIER).await.unwrap_err(),
+                "programVKey() call failed: ",
+            ),
+        ] {
+            assert!(
+                why.starts_with(read) && why.contains("header not found"),
+                "{why}"
+            );
+            assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
+        }
+
+        let blockless = serve(|method, _| match method {
+            "eth_getBlockByNumber" => Ok(serde_json::Value::Null),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            read_chain_timestamp(&blockless.url).await,
+            Err("the node returned no latest block".to_string())
         );
     }
 

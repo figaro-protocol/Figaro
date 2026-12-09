@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import Link from "@/components/shared/Link";
-import { listRateQuantitySources } from "@figaro-protocol/sdk";
+import { isDecimalAmountString, listRateQuantitySources } from "@figaro-protocol/sdk";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormField } from "@/components/ui/FormField";
@@ -17,7 +17,7 @@ import {
     onboardingPrevHref,
     onboardingStepLabel,
 } from "@/lib/registries/onboardingState";
-import { parseCatalogCsv } from "@/lib/registries/parseCatalogCsv";
+import { PRICE_FORMAT_REASON, parseCatalogCsv } from "@/lib/registries/parseCatalogCsv";
 import type {
     CatalogItemMetadata,
     UnitSystem,
@@ -319,6 +319,15 @@ export function OnboardingCatalogForm({
             setSubmitError("Give the item a name and a price, or remove it.");
             return;
         }
+        // A price no buyer could sign is refused here, before the catalog
+        // is pinned, naming the item.
+        const unpriceable = completeItems.filter((it) => !isDecimalAmountString(it.price.trim()));
+        if (unpriceable.length > 0) {
+            setSubmitError(unpriceable
+                .map((it) => `"${it.name.trim()}": the ${PRICE_FORMAT_REASON} (got "${it.price.trim()}").`)
+                .join(" "));
+            return;
+        }
         const savedItems = completeItems.map((it) => toItem(it, unitSystem));
         // Off-chain validation gate: catalog-sourced clause values must conform to each
         // clause's registered spec before publish (reuses the sign/attest validator).
@@ -525,7 +534,12 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
             </FormField>
 
             <div className="grid grid-cols-2 gap-4">
-                <FormField label={`Price${priceSymbol ? ` (${priceSymbol})` : ""}`} inputId={`${idPrefix}-price`} required>
+                <FormField
+                    label={`Price${priceSymbol ? ` (${priceSymbol})` : ""}`}
+                    inputId={`${idPrefix}-price`}
+                    required
+                    error={item.price.trim() && !isDecimalAmountString(item.price.trim()) ? `The ${PRICE_FORMAT_REASON}.` : null}
+                >
                     <Input
                         id={`${idPrefix}-price`}
                         type="text"

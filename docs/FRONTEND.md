@@ -39,7 +39,7 @@ writes via `WalletGate`.**
 |---|---|
 | `/processes/designer` + `/new`, `/edit?slug=`, `/view?slug=` | In `(tools)/`; drafts in localStorage. |
 | `/clauses/register` | In `(tools)/`; paste a spec, validate it off-chain, register on the list of keys under the clause kind, reclaim a registered clause's stake. Reads walletlessly: the list of registered clauses is the connected wallet's or the address `?wallet=0x…` names, and with neither its place says so and links `/registries`. Register is `WalletGate`-gated; the reclaim is offered only to the connected wallet that registered the clause. |
-| `/discover` | Member directory. |
+| `/discover` | Member directory. A member is a wallet with a live stake in the members registry; buyer and seller are the sides it takes in a trade. A profile has a seller side (`processBindings`) and a buyer side (`buyerAssemblies`), each optional, and the wizard refuses a profile that names a process design on neither (`buildDraft`, `components/members/OnboardingReview.tsx`). The page shows one card per member with a live stake, whatever sides its profile has (`lib/registries/useMemberListings.ts`); a card shows only the seller side's process designs the list of keys holds. The live stake is the one surfacing condition, and the members registry and the list of keys do not read each other. An order is still offered to a member only under a process design its profile binds (`bindsAssembly`, `lib/registries/memberListing.ts`). |
 | `/endpoints` | This browser's own endpoints, for any visitor, with no wallet and no registration: the chain RPC its reads go through, the IPFS node or pinning service it publishes to, the gateway, an analyst. Device configuration via `lib/shared/userEndpoints.ts`, never pinned or published. The footer of every page that loads a wallet links it (`Footer`'s `ownEndpoints`, passed by the `(app)` and `(tools)` layouts); the member wizard keeps the same form as its Endpoints step. |
 | `/audit`, `/audit/view?process=` | Forensics, and a SPECTATOR surface: no account hook anywhere in the tree, so a walletless visitor reads all of it. |
 | `/data/explore` | The graph-query surface `DATA_LAYER.md` describes; in `(app)/` but spectator-capable like `/audit`. One layer at a time, each carrying its own truth boundary. Views and the wallet subject ride query params (`lib/data/explorer.ts`); graphs are projected in the browser (`lib/data/graphCorpus.ts`) over the existing event caches; the prompt box renders ONLY when an analyst endpoint resolves. |
@@ -481,14 +481,19 @@ Y", not as an open-ended build.)
   fill through `presets` — the checkout offers the seller's declared locality,
   keyed by format, so a buyer collecting at the counter states origin and
   destination without a device read; `bytes32-hex` → `ContentAnchorFieldInput`, the AFFIX — pick a
-  file, pin it, keccak256 fills the field, and the pinned locator rides the
-  companion channel to the first sibling declaring `format: "uri"`; pasting
-  raw hex is used nowhere as a content fill;
+  file and keccak256 fills the field; for a public field the file is pinned
+  and its locator rides the companion channel to the first sibling declaring
+  `format: "uri"`, and for a withheld field (`fieldValueIsWithheld`,
+  `components/runtime/fieldPublication.ts`: the field, a field enclosing it or
+  that sibling is private) nothing is uploaded and the document stays with the
+  party; pasting raw hex is used nowhere as a content fill;
   `evidence-capture` → `EvidenceCaptureInput`, the device-layer witness
   capture — the device's OWN capabilities detected at runtime (geolocation
   cross-check everywhere, NFC tap on Android Chrome, BLE sighting on
   Chromium; browser and mobile, one surface — `lib/shared/deviceEvidence.ts`),
-  capture pins the artifact and the URI fills the field, manual URI entry
+  a capture of a public field pins the artifact and its URI fills the field; a
+  withheld field pins nothing and is filled with the artifact's keccak-256
+  content address, computed without publishing; manual URI entry
   stays; richer ranging arrives via the wallet-operator agent seam, never the page).
   The format key may be VALUE-DRIVEN: a field declaring `formatFromField`
   resolves its input from the committed VALUE of a named sibling

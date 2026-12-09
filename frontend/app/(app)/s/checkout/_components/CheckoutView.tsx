@@ -34,7 +34,7 @@ import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { useCommerce, useCheckout } from "@/lib/checkout";
 import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
-import { processDesignHashOf, planSubOrderSellers, rootAgreementOf, readUtilityTokenPin, resolveSubOrderPricing, agreementClauses, acceptedPaths, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import { processDesignHashOf, planSubOrderSellers, rootAgreementOf, readUtilityTokenPin, resolveSubOrderPricing, agreementClauses, acceptedPaths, isDecimalAmountString, listedPriceInSmallestUnit, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
@@ -49,6 +49,7 @@ import {
     deriveKitBreakdown,
     unfilledRequiredFills,
     mergeAssemblyTermFills,
+    unpriceablePriceRefusal,
 } from "@/lib/checkout/checkoutDerivations";
 import { postToAgentEndpoint, useDispatchRace } from "@/lib/checkout/dispatchRace";
 import { DispatchRacePanel, type RaceStartPolicy } from "@/components/runtime/DispatchRacePanel";
@@ -476,7 +477,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 label: item.name,
                 seller: memberCatalog.address as `0x${string}`,
                 listedToken: sellerDefault,
-                listedPrice: item.price || "0",
+                listedPrice: item.price,
                 quantity: item.quantity,
             })),
             ...subOrderPlan.flatMap(({ node, seller }): ListedPrice[] => {
@@ -566,9 +567,18 @@ export function CheckoutView({ sellerAddress }: Props) {
     const translatedAmount = (key: string): bigint | null =>
         translationEdits[key] !== undefined ? editedAmount(key) : currentTranslations?.[key]?.result?.amount ?? null;
     // One listed price as the amount per unit the buyer signs, in the
-    // denomination: listed in the denomination, it is the price itself.
+    // denomination: listed in the denomination, it is the price itself,
+    // exactly (`listedPriceInSmallestUnit`), or null when it is no amount the
+    // token carries; a missing price is never read as zero.
     const unitAmountFor = (key: string, listedPrice: string): bigint | null =>
-        translated.some((l) => l.key === key) ? translatedAmount(key) : tokenDecimals === undefined ? null : parseToken(listedPrice || "0", tokenDecimals);
+        translated.some((l) => l.key === key) ? translatedAmount(key) : tokenDecimals === undefined ? null : listedPriceInSmallestUnit(listedPrice, tokenDecimals);
+    // The listed prices no buyer can sign exactly: one outside the amount
+    // grammar in any token, or, listed in the denomination, one finer than
+    // its decimals. Each is refused with its item named, and holds the order.
+    const unpriceableRefusals = listedPrices
+        .filter((l) => !isDecimalAmountString(l.listedPrice)
+            || (tokenDecimals !== undefined && !translated.includes(l) && listedPriceInSmallestUnit(l.listedPrice, tokenDecimals) === null))
+        .map((l) => unpriceablePriceRefusal(displayNameForAddress(sellerCatalogs, l.seller), l.label, l.listedPrice));
     const translationHeld = translated.some((l) => translatedAmount(l.key) === null);
     // The sub-orders whose amount per unit the buyer translated — the commit
     // walk and the breakdown read the SAME map, so shown = committed.
@@ -783,13 +793,16 @@ export function CheckoutView({ sellerAddress }: Props) {
         outcome: typeof raceOutcome,
     ): Omit<AssemblyCheckoutParams, "buyer"> | null => {
         if (!pickedAssembly || !currency || tokenDecimals === undefined || cartTotal === null) return null;
-        const manualSelections = buyerChoosesCoSeller && sellerSelection
+        // A pick whose amount does not stand (unpriceable, or its translation
+        // not yet known) leaves nothing to walk.
+        if (buyerChoosesCoSeller && sellerSelection && !pickedSelection) return null;
+        const manualSelections = buyerChoosesCoSeller && pickedSelection
             ? Object.fromEntries(buyerPickSubOrders.map(({ node }) => [
                 node.nodeId,
                 {
-                    seller: sellerSelection.seller,
-                    price: pickedSelection!.price,
-                    item: { id: sellerSelection.item.id, name: sellerSelection.item.name },
+                    seller: pickedSelection.seller,
+                    price: pickedSelection.price,
+                    item: { id: pickedSelection.item.id, name: pickedSelection.item.name },
                 },
             ]))
             : {};
@@ -858,6 +871,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     const walkInputsNow = walkInputs();
     const checkoutRefusals = [
         ...blindingRefusals,
+        ...unpriceableRefusals,
         ...(kitBreakdown?.refusals ?? []),
         ...(walkInputsNow ? checkoutMeasureRefusals(walkInputsNow) : []),
     ];

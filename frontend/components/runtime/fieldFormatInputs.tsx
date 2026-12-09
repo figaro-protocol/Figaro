@@ -33,8 +33,19 @@ export interface FieldFormatInputProps {
     pattern?: string;
     /** The field's public/private disposition, so an input can apply
      *  disposition-keyed policy (e.g. the geohash grain cap — coarse when
-     *  public, fine when private). Absent ⇒ public (the default). */
+     *  public, fine when private). Absent ⇒ public, the published format's
+     *  default. An input that publishes reads it through
+     *  `fieldValueIsWithheld` (`fieldPublication.ts`). */
     disposition?: FieldDisposition;
+    /** True when an enclosing object or array field declares "private": the
+     *  value then sits inside a private value and is withheld with it, whatever
+     *  its own disposition. Absent outside such a field. */
+    enclosingPrivate?: boolean;
+    /** Whether the sibling a companion of this format lands on is withheld:
+     *  it, or a field enclosing it, declares "private". An input checks it
+     *  before it publishes anything whose address that companion would carry.
+     *  Absent outside an object context, where no companion lands. */
+    companionWithheld?: (format: string) => boolean;
     /** Companion channel — a format input that DERIVES sibling values reports
      *  them keyed by the SIBLING's declared format (e.g. the content-anchor
      *  input pins the artifact and emits its locator under `"uri"`).
@@ -64,14 +75,16 @@ export interface FormatPreset {
 const REGISTRY = new Map<string, ComponentType<FieldFormatInputProps>>([
     ["geohash", GeohashFieldInput],
     // bytes32-hex = a CONTENT ANCHOR (keccak256 of a canonical artifact). The
-    // ONLY fill path is affix → pin → hash — pasting raw hex is used nowhere
+    // ONLY fill path is affix → hash, with a pin for a public field only
+    // (`fieldValueIsWithheld`) — pasting raw hex is used nowhere
     // as a content fill, so the anchor input replaces the
     // plain text input for every bytes32-hex content field, including on
     // clauses this codebase has never seen.
     ["bytes32-hex", ContentAnchorFieldInput],
     // evidence-capture = a runtime witness's evidence pointer. The device's
     // OWN capture capabilities (geolocation / NFC / BLE, detected at runtime
-    // — browser and mobile, one surface) pin the artifact and fill the URI;
+    // — browser and mobile, one surface) fill the URI; the artifact is pinned
+    // for a public field only (`fieldValueIsWithheld`);
     // manual URI entry stays (the field is an open pointer).
     ["evidence-capture", EvidenceCaptureInput],
     // iso-datetime = an absolute instant (a booked window bound, a reporting

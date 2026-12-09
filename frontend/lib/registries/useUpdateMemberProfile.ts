@@ -12,7 +12,8 @@
  *      unchanged fields (catalogURI, processBindings,
  *      services, branding, etc.) survive the round-trip.
  *   3. Validate the merged document via `parseMemberProfileDocument`
- *      so a malformed update fails before it leaves the browser.
+ *      so a malformed update fails before it leaves the browser, and
+ *      refuse a value of a private field (`assertPublicClauseValues`).
  *   4. Pin the new JSON to IPFS.
  *   5. Call `updateProfile(newURI)` on the registry. Stake and
  *      lock period are not touched (`updateProfile` is the
@@ -39,6 +40,8 @@ import {
     type MemberProfileMetadata,
 } from "@/lib/registries/memberProfileMetadata";
 import { useUpdateProfile } from "@/lib/registries/useMembersRegistry";
+import { specSource } from "@/lib/shared/clauseSpecSource";
+import { assertPublicClauseValues } from "@figaro-protocol/sdk";
 
 type MemberProfilePatch = Partial<MemberProfileMetadata>;
 
@@ -124,6 +127,9 @@ export function useUpdateMemberProfile(
             merged = mergeProfile(existingProfile, patch, options?.clear);
             // Round-trip validation — throws if the document doesn't parse.
             parseMemberProfileDocument(merged, "edit-profile");
+            // The profile is pinned in public: no value of a private field,
+            // and no value of a clause whose spec cannot be read, goes into it.
+            assertPublicClauseValues(merged.profileClauseValues ?? {}, specSource(), "the member profile");
         } catch (err) {
             const e = toError(err);
             setPinError(e);
