@@ -30,9 +30,11 @@
  * provenance — the list of keys' withdrawDeposit's own NatSpec): VERIFIED
  * in-flight trades disable the button with the count; agreements this
  * browser context never witnessed are party-private → surfaced as the
- * caveat strip, never blocking. The buyer's checkout runs in THIS context,
- * so its committed agreement is witnessed (localStorage URI) and the gate
- * verifies it.
+ * caveat strip, never blocking. The registering wallet itself buys: one
+ * wallet may hold every role, and the pointer to a committed agreement is the
+ * witnessing wallet's own, kept under its chain and address
+ * (`agreementFetch.ts`), so the gate verifies only an order its own wallet
+ * took part in.
  *
  * VALUE LEGS (the chain is the point):
  *   commit  — buyer ↓ buyerBond, seller ↓ sellerBond, FigaroCore escrow ↑ both
@@ -45,7 +47,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
 import { calculateBonds, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -54,11 +56,12 @@ import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
-// anvil[0] — the fixture's default buyer (serial project: no cross-spec races).
-const BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
 // anvil[18] — the assembly REGISTERED_BY, used by no other spec: each run leaves a
 // fresh binding of theirs withdrawn.
 const REGISTERED_BY = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 18 }).address as Hex;
+// The registering wallet is the buyer: the gate verifies only an order its own
+// wallet took part in (the agreement pointer is that wallet's own).
+const BUYER = REGISTERED_BY;
 // anvil[19] — the seller bound to the per-run probe assembly, shared with
 // clause-authoring and content-delivery (its profile binding is rewritten every run).
 const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
@@ -76,6 +79,8 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) =>
             publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        // The registering wallet also bonds as the buyer, so it holds the token.
+        await fundDevnetWallets([REGISTERED_BY]);
 
         // ── PUBLISH (the registeredBy's staked intent): the registeredBy registers a
         //    per-run probe clause and publishes a single-node assembly carrying
