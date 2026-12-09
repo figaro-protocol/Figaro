@@ -11,7 +11,7 @@
     },
     "scripts": {
         "test": "node --test $(find tests -maxdepth 1 -name '*.test.mjs' ! -name 'sandbox.test.mjs' ! -name '*.live.test.mjs' | sort)",
-        "test:macos": "node --test tests/sandbox.test.mjs",
+        "test:macos": "node --test --test-timeout=120000 tests/sandbox.test.mjs",
         "test:live": "node --test tests/analyst.live.test.mjs"
     },
     "dependencies": {

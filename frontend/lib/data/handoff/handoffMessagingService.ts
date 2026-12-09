@@ -1,5 +1,27 @@
+/**
+ * handoffMessagingService — the one seam every page sends an order through
+ * and reads the orders that reach the connected wallet from.
+ *
+ * A send goes out sealed, as `sendOrder` (`./sealedOrders`) prepared it
+ * (`sendSealedOrder`); this seam has no unsealed send. A subscription hands
+ * its callback the order as text, whichever form it traveled in, since
+ * another builder's sender may send one unsealed: a sealed order is opened here, with
+ * the sealing keys the wallet keeps in this browser and the reply keys this
+ * tab drew (`openInbound`), and handed over under its order id, or under the
+ * order id the answer's listener waits on. A sealed order that is not
+ * opened is reported to `onSealedUnopened`, by its thread id and the reason
+ * (`SealedUnopenedReason`); none is dropped in silence.
+ */
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
-import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
+import type { SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
+import { openInbound, type FigaroHandoffChannel, type SealedUnopenedReason } from "./sealedOrders";
+
+export type { SealedUnopenedReason };
+
+/** The sender identity `subscribeCommitmentPayload` hands its callback for
+ *  an order that traveled sealed and was opened here; an unsealed order
+ *  carries the carrier's own identity of its sender. */
+export const SEALED_SENDER_IDENTITY = "sealed";
 
 /** The one wallet-signer shape the handoff surfaces need — exported so
  *  consumers do not re-declare it locally. */
@@ -12,24 +34,32 @@ interface HandoffMessagingContext {
     walletClient?: WalletMessageSigner | null;
 }
 
+/** What a subscription needs to open a sealed order: the chain the page
+ *  shows, read when the order arrives. Without one no sealed order is opened,
+ *  and each is reported as `no-chain`. */
+interface OpeningContext {
+    chainId?: () => number | undefined;
+}
+
 export interface HandoffMessagingService {
-    getChannel(context: HandoffMessagingContext): Promise<HandoffChannel>;
-    sendCommitmentPayload(
+    getChannel(context: HandoffMessagingContext): Promise<FigaroHandoffChannel>;
+    sendSealedOrder(
         params: HandoffMessagingContext & {
             recipientAddress: string;
-            orderId: string;
-            payload: string;
+            message: SealedCommitmentPayloadMessage;
         },
     ): Promise<void>;
     subscribeCommitmentPayload(
-        params: HandoffMessagingContext & {
+        params: HandoffMessagingContext & OpeningContext & {
             orderId: string;
             callback: (payload: string, senderIdentity: string) => void;
         },
     ): Promise<() => void>;
     subscribeAnyCommitmentPayload(
-        params: HandoffMessagingContext & {
+        params: HandoffMessagingContext & OpeningContext & {
             callback: (payload: string, orderId: string) => void;
+            /** A sealed order reached this wallet and was not opened. */
+            onSealedUnopened?: (threadId: string, reason: SealedUnopenedReason) => void;
         },
     ): Promise<() => void>;
 }
@@ -42,33 +72,73 @@ function resolveWalletMessageSigner(walletClient?: WalletMessageSigner | null) {
     return (message: string) => walletClient.signMessage({ message });
 }
 
+/** Hand every sealed order addressed to `address` to `onOpened` once opened,
+ *  and every other one to `onUnopened` with its reason. The opening never
+ *  rejects unhandled. */
+function listenSealed(
+    channel: FigaroHandoffChannel,
+    address: string,
+    chainId: OpeningContext["chainId"],
+    onOpened: (orderId: string, payload: string) => void,
+    onUnopened?: (threadId: string, reason: SealedUnopenedReason) => void,
+): () => void {
+    return channel.onAnySealedOrder((message) => {
+        const cid = chainId?.();
+        if (!cid) {
+            onUnopened?.(message.threadId, "no-chain");
+            return;
+        }
+        void openInbound(message, { address, chainId: cid })
+            .then((result) => {
+                if (result.status === "opened") onOpened(result.orderId, result.payload);
+                else onUnopened?.(message.threadId, result.status);
+            })
+            .catch((err: unknown) => {
+                console.warn("[handoffMessaging] a sealed order could not be opened:", err);
+                onUnopened?.(message.threadId, "failed");
+            });
+    });
+}
+
 class DefaultHandoffMessagingService implements HandoffMessagingService {
-    async getChannel({ address, walletClient }: HandoffMessagingContext): Promise<HandoffChannel> {
+    async getChannel({ address, walletClient }: HandoffMessagingContext): Promise<FigaroHandoffChannel> {
         return getHandoffChannel(address, resolveWalletMessageSigner(walletClient));
     }
 
-    async sendCommitmentPayload({ recipientAddress, orderId, payload, ...context }: HandoffMessagingContext & {
+    async sendSealedOrder({ recipientAddress, message, ...context }: HandoffMessagingContext & {
         recipientAddress: string;
-        orderId: string;
-        payload: string;
+        message: SealedCommitmentPayloadMessage;
     }): Promise<void> {
         const channel = await this.getChannel(context);
-        await channel.sendCommitmentPayload({ recipientAddress, orderId, payload });
+        await channel.sendSealedOrder({ recipientAddress, message });
     }
 
-    async subscribeCommitmentPayload({ orderId, callback, ...context }: HandoffMessagingContext & {
+    async subscribeCommitmentPayload({ orderId, callback, chainId, ...context }: HandoffMessagingContext & OpeningContext & {
         orderId: string;
         callback: (payload: string, senderIdentity: string) => void;
     }): Promise<() => void> {
         const channel = await this.getChannel(context);
-        return channel.onCommitmentPayload(orderId, callback);
+        const readable = channel.onCommitmentPayload(orderId, callback);
+        const sealed = listenSealed(channel, context.address, chainId, (openedId, payload) => {
+            if (openedId.toLowerCase() === orderId.toLowerCase()) callback(payload, SEALED_SENDER_IDENTITY);
+        });
+        return () => {
+            readable();
+            sealed();
+        };
     }
 
-    async subscribeAnyCommitmentPayload({ callback, ...context }: HandoffMessagingContext & {
+    async subscribeAnyCommitmentPayload({ callback, chainId, onSealedUnopened, ...context }: HandoffMessagingContext & OpeningContext & {
         callback: (payload: string, orderId: string) => void;
+        onSealedUnopened?: (threadId: string, reason: SealedUnopenedReason) => void;
     }): Promise<() => void> {
         const channel = await this.getChannel(context);
-        return channel.onAnyCommitmentPayload(callback);
+        const readable = channel.onAnyCommitmentPayload(callback);
+        const sealed = listenSealed(channel, context.address, chainId, (orderId, payload) => callback(payload, orderId), onSealedUnopened);
+        return () => {
+            readable();
+            sealed();
+        };
     }
 
 }

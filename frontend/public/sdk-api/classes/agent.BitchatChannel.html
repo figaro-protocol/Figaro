@@ -13,12 +13,15 @@
 <h1>Class BitchatChannel</h1></div>
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>A <code>CoordinationChannel</code> over a Bitchat mesh. <code>sendOffer</code> maps the seller's
-address to its peer ID, sends the serialized offer, and waits for the reply
-that carries the same request ID from that peer:</p>
+address to its peer ID, prepares the offer (<code>prepareOffer</code>: sealed to the
+seller's published key; a seller with none draws <code>NoSealingKeyError</code>
+before any frame is sent), sends it, and waits
+for the reply that carries the same request ID from that peer:</p>
 <ul>
-<li>counter-signed → the deserialized envelope;</li>
+<li>counter-signed → the opened answer;</li>
 <li>declined → <code>null</code>;</li>
-<li>rejected (the seller's anti-tamper gate threw) → THROW;</li>
+<li>rejected (the seller's anti-tamper gate threw, the offer was not
+opened, or no key to seal the answer to) → THROW;</li>
 <li>no peer for the address, or no reply in time → <code>null</code> (absence).</li>
 </ul>
 </div></section>
@@ -27,7 +30,7 @@ that carries the same request ID from that peer:</p>
 <ul class="tsd-hierarchy">
 <li><a href="../interfaces/agent.CoordinationChannel.html" class="tsd-signature-type tsd-kind-interface">CoordinationChannel</a></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L554">agent/bitchatChannel.ts:554</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L574">agent/bitchatChannel.ts:574</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -56,7 +59,7 @@ that carries the same request ID from that peer:</p>
 <li><span><span class="tsd-kind-parameter">opts</span>: <a href="../interfaces/agent.BitchatChannelOptions.html" class="tsd-signature-type tsd-kind-interface">BitchatChannelOptions</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">BitchatChannel</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L560">agent/bitchatChannel.ts:560</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L581">agent/bitchatChannel.ts:581</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -80,7 +83,7 @@ answered unsigned, with <code>available</code> set (<code>CommitmentPayload.avai
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/agent.CoordinationChannel.html">CoordinationChannel</a>.<a href="../interfaces/agent.CoordinationChannel.html#sendoffer">sendOffer</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L565">agent/bitchatChannel.ts:565</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L587">agent/bitchatChannel.ts:587</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

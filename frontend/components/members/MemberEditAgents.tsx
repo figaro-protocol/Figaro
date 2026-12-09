@@ -19,12 +19,16 @@
  * discoverability convention. They declare REACHABILITY, not what
  * runs the wallet — saving with no endpoints is a normal state, and
  * leaves the wallet simply unreachable for inbound coordination.
+ *
+ * Below the endpoints, the member's sealing key (`MemberSealingKeyPanel`):
+ * made and kept in this browser, published through the same profile save.
  */
 
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import type { MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
 import { OnboardingAgentsForm } from "@/components/members/OnboardingAgentsForm";
+import { MemberSealingKeyPanel } from "@/components/members/MemberSealingKeyPanel";
 
 async function saveServices(editor: UseMemberProfileEditorResult, services: MemberAgentServices | undefined): Promise<void> {
     if (services === undefined) {
@@ -41,7 +45,15 @@ export function MemberEditAgents() {
     return (
         <MemberEditStep seed={(existingProfile, update) => update({ services: existingProfile.services })}>
             {(editor, chrome) => (
-                <OnboardingAgentsForm {...chrome} onSave={(services) => saveServices(editor, services)} />
+                <div className="space-y-10">
+                    <OnboardingAgentsForm {...chrome} onSave={(services) => saveServices(editor, services)} />
+                    <MemberSealingKeyPanel
+                        address={editor.address}
+                        existingProfile={editor.existingProfile}
+                        save={(patch) => editor.updater.save(patch)}
+                        saving={editor.saveInFlight}
+                    />
+                </div>
             )}
         </MemberEditStep>
     );

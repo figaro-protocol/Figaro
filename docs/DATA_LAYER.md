@@ -539,14 +539,313 @@ Four limits, stated plainly:
 3. Both parties must read the same path for the order. A receiver that reads
    the other contract refuses every message, and the exchange waits until its
    reading is right.
-4. An agent behind the SDK's policy signer cannot take part. The signer
-   refuses `personal_sign` always (`sdk/src/signer/daemon.ts`), and a typed
-   signature passes its domain check, since the policy's `verifyingContracts`
-   name FigaroCore and the batch verifier (`sdk/src/signer/policy.ts`). The
-   gate then refuses every type it does not name (`evaluateTypedData` in
-   `sdk/src/signer/gate.ts`), and `HandoffMessage` is not named. A handoff
-   message moves no value, so naming it among the types that put nothing at
-   risk is the one change the gate needs.
+4. An agent behind the SDK's policy signer cannot take part in this
+   exchange. The signer refuses `personal_sign` always
+   (`sdk/src/signer/daemon.ts`), and a typed signature passes its domain
+   check, since the policy's `verifyingContracts` name FigaroCore and the
+   batch verifier (`sdk/src/signer/policy.ts`). The gate then refuses every
+   type it does not name (`evaluateTypedData` in `sdk/src/signer/gate.ts`),
+   and `HandoffMessage` is not named. The gate stays as it is. The same
+   refusal keeps such an agent from signing a reply key for a sealed order;
+   the SDK's agent channels then seal the answer to the agent's own published
+   sealing key, which its principal signs once outside the agent (§ "Sealing
+   an order to a published key").
+
+### Sealing an order to a published key
+
+The order a party sends for signature holds the whole agreement, the private
+sets and their blinding values among it. The SDK seals such a payload to the
+recipient's public key before any carrier takes it (`sealToKey` and
+`openSealed` in `sdk/src/handoff/ecdh.ts`). The sender draws a fresh temporary
+keypair for each message, derives the secret with the same key agreement as
+the exchange above under an HKDF label of its own (`figaro:sealed-message:v1`),
+so no secret of one is a secret of the other, and encrypts under AES-256-GCM.
+Only the temporary public key travels beside the sealed bytes, compressed, in
+the one spelling the recipient accepts. Inside them are the format version, the
+recipient's address, the recipient's public key as the sender read it, the
+thread id the message travels on, the payload, and, when the sender wants a
+sealed answer, a reply key with its sender's wallet signature. The recipient
+refuses a message that names another address or another key, and one whose
+sealed thread id is not the thread id it arrived on (`wrong-thread`). The
+format version is 2 (`SEALED_MESSAGE_VERSION`). The plaintext is padded to a power-of-two length of
+at least 1 KiB.
+
+On a carrier the order is a `SEALED_COMMITMENT_PAYLOAD` message (`sealOrder`
+and `openSealedOrder` in `sdk/src/handoff/sealedOrder.ts`): a thread id of 32
+random bytes, the temporary public key and the sealed bytes. `sealOrder` draws
+a random thread id unless its caller passes one, so the message itself names
+no order. The reference frontend passes one in one case: a sealed answer to an
+order that came unsealed, from another builder's sender, travels on that
+order's hash (or a quote request's) as its thread id, since the sender of an
+unsealed order awaits its answer there; that message names the order its
+answer is to. A carrier that
+knows which wallets wrote to each other, and when, can still join the message
+to an `OrderCommitted` event between the same two wallets soon after. The
+answer carries the same thread id. The thread id travels beside the sealed
+bytes and is also sealed inside them, so the AES-GCM tag covers it: sealed
+bytes moved onto another thread id are refused, and an old answer from the
+same sender cannot be put on a new order's thread. A receiver refuses a message
+longer than `MAX_SEALED_ORDER_MESSAGE_BYTES` before it parses, decodes or
+decrypts it (`parseSealedOrderMessage`), and an opened order longer than
+`MAX_COMMITMENT_PAYLOAD_BYTES`; the sender seals no order above that length. It refuses
+an opened payload that is not an order (`not-an-order`), and an order that
+names it as neither buyer nor seller (`not-a-party`).
+
+Sealing proves nothing about the sender, since anyone can seal to a public
+key. The recipient reads the sender from the commitment's signatures inside
+the opened order. The reply key carries a signature of its own, because those
+signatures do not cover it. It is EIP-712 `HandoffMessage` typed data
+(`sealedReplyKeyTypedData` in `sdk/src/handoff/auth.ts`) under the domain of
+the deployment the recipient reads the order on (`HandoffDeployment`), of kind
+`SEALED_REPLY_KEY`. Its ceremony is the order hash, its
+recipient is the wallet asked to answer, and its body is the reply key. The
+recipient answers to a reply key only when that signature recovers to the
+order's other party, as the commitment names it (`verifySealedReplyKey`).
+`sealAnswer` refuses to seal an answer to any other key. The signed time `ts`
+is not compared with anything: a reply key signed once stays good for that
+order, that recipient and that deployment, so a carrier that delivers the
+same sealed order again draws a second answer sealed to the same key. So whoever holds a
+copy of a signed order, for one another builder's tool sent unsealed, can seal
+it again but draws no answer: it cannot sign for the order's party. The sender
+seals only to a published key its recipient's wallet signed, as the next
+paragraphs state. A carrier still learns who wrote
+to whom, when, and the size: at most 1 KiB, or else to within a factor of
+two. It never learns the terms.
+
+A member publishes its sealing key in its profile, as `handoffSealingKey`:
+`{ scheme: "figaro:sealed-message:v1", publicKeyHex, signature }`, with the
+key compressed, in unprefixed lowercase hex (`MemberSealingKey` in
+`sdk/src/memberProfile.ts`). A key under that scheme in any other spelling, or
+a signature that is not 65 bytes of 0x hex, fails the whole profile:
+`parseMemberProfileDocument` throws, and `tryParseMemberProfileDocument`
+returns null for the profile. The parser never rewrites a key, and leaves out
+a key under a scheme it does not know.
+
+The signature binds the key to the wallet. It is the wallet's EIP-712
+signature over one `HandoffMessage` (`sealingKeyTypedData` in
+`sdk/src/handoff/auth.ts`, the type of the reply key): `kind` is
+`SEALING_KEY`, `ceremony` is the scheme, `sender` and `recipient` are both the
+member, `ts` is 0, and `bodyHash` is the keccak-256 hash of the public key's
+hex. Its domain is `{ name: "Figaro sealing key", version: "1", chainId }`
+and names no contract, since one key serves orders on both paths.
+`signedSealingKey` asks the wallet for it and checks that it recovers to the
+member before it returns the field. `verifyPublishedSealingKey`, and
+`profileSealingKey` over a profile, check it for a member and a chain: a key
+whose signature does not recover to that member is `unbound`, a refusal of its
+own, never a key. The check is made inside the SDK at the one place a key is
+accepted for sealing: `prepareForCarrier`, and the agent channels'
+`prepareOffer` and `answerOffer`. So a lying endpoint, a poisoned event cache
+or a reader that serves another profile cannot have an order sealed to a key
+the recipient did not sign, whatever the caller's reader does.
+
+What the signature leaves open. It is ECDSA, recovered with no call to the
+chain, so a wallet with code and no key of its own (a contract account) has no
+key a sender accepts, and is sent nothing; the Core's `commit` needs an ECDSA
+signature from each party anyway. A binding never expires and is never
+revoked: a profile the member published before names a key the member once
+signed, and a reader served that older profile seals to that older key. Only
+reading the members registry's latest `MemberRegistered` or
+`MemberProfileUpdated` event for the wallet, which only the wallet emits, and
+checking an `ipfs://` profile's bytes against its CID, finds the latest key.
+The reference frontend does both and reads no `https://` profile
+(`createUriFetcher` in `frontend/lib/registries/uriFetcher.ts`).
+
+A recipient with no public key cannot be sealed to, and is sent nothing:
+`prepareForCarrier` throws `NoSealingKeyError` before any carrier holds the
+order, and the recipient must publish its key first. A recipient whose key its
+wallet did not sign is sent nothing either: `UnboundSealingKeyError`, a
+subclass of `NoSealingKeyError` whose `reason` is `unsigned` or
+`bad-signature`. No option sends an order
+unsealed. An order carries its private sets and their blinding values, and
+whether a field is private is its clause spec's `disposition`, never an act at
+send time; so the whole order waits for the key. A recipient with a key is
+always sealed to.
+
+The SDK's agent channels carry the offer this way (`prepareOffer` and
+`answerOffer` in `sdk/src/agent/sealedOffer.ts`, used by `HttpChannel`,
+`A2aChannel`, `BitchatChannel` and their responders). Each side is handed a
+`MemberProfileReader`, `(member) => profile | null`, and reads the other
+party's key through it with `profileSealingKey`, which checks the wallet's
+signature over the key for that party and the chain. The reader is the
+caller's, and the signature check does not rest on it. It finds the latest
+profile through the members registry's event for the wallet and checks the
+bytes against the content address, as above. It
+returns null only when the member publishes no profile, and throws when the
+read reaches no answer, so a failed read is never taken for a profile with no
+key. The SDK fetches no profile inside a channel, `https://` or otherwise. The
+buyer's side runs in this order:
+
+1. It reads the seller's sealing key. With none, it throws
+   `NoSealingKeyError` before the carrier holds anything, whatever option the
+   caller passes; with a key the seller's wallet did not sign, it throws
+   `UnboundSealingKeyError`. A reader that throws stops the offer, with nothing sent, and
+   so does a missing reader.
+2. With a key, it draws a fresh reply keypair, and its wallet signs the reply
+   key for this order and this seller (`signReplyKey`, over
+   `sealedReplyKeyTypedData`). It draws a random thread id and seals the
+   offer with the thread id and the reply key inside.
+3. When it cannot sign, its answer comes sealed to its own published sealing
+   key, which it opens with the private half it holds (`openingKeyHex`). It
+   refuses to send a sealed offer when it holds neither key, since it could
+   open no answer.
+4. It opens the answer with the reply key or with its own key. It refuses an
+   answer whose sealed thread id is not the one it arrived on
+   (`wrong-thread`), an answer on another thread id than the offer's, one
+   whose order names another seller, and any answer that is not sealed. Since the thread id is sealed inside, a carrier cannot put an old
+   answer from the same seller on the new thread id. The caller still checks
+   that the answer is the offer it sent (`verifyRaceReply`).
+
+The seller's side runs in this order:
+
+1. It refuses a message longer than `MAX_SEALED_ORDER_MESSAGE_BYTES` before
+   it decodes or parses it. It opens a sealed offer with its own sealing key,
+   and refuses one whose commitment names another wallet as its seller.
+2. It picks where the answer goes before it runs its handler, so it signs
+   nothing it could not deliver. The first of these that exists wins: the
+   reply key the order's buyer signed; the buyer's own published sealing key,
+   read through its own `MemberProfileReader` and taken only when the buyer's
+   wallet signed it, on the chain the seller's `sealing` option names. This holds for an offer that
+   came unsealed from another builder's sender too. No offer draws an
+   unsealed answer, whatever option the caller passes.
+3. With none of these, its result is `no-answer-key`, its handler does not
+   run, and the HTTP responder answers `412`. So a party that seals a copy of
+   a signed order again, with or without a reply key of its own, draws an
+   answer sealed to the buyer, or no answer. A party that sends a copy
+   unsealed draws an answer sealed to the buyer, or no answer.
+4. Whoever holds a copy of the offer can deliver it again, and the seller's
+   handler runs each time. The carrier learns its decision from the status:
+   signed, declined, rejected or no key to answer to.
+5. A rejection's reason stays with the seller, whether the offer came sealed
+   or not: the carrier is told only "offer rejected", and the handler's own
+   text never leaves the seller.
+
+The carrier of an exchange sees two sealed messages, their thread id and
+temporary keys, and what its own delivery needs: the endpoint's URL, or the
+two Bitchat peer IDs. It sees neither party's address, the order hash nor any
+term.
+
+An agent behind the SDK's policy signer can open an order sealed to its own
+key, which it holds in its own process, and check a reply key's signature and
+answer to it: none of these asks its wallet to sign. It cannot sign a reply
+key, since its gate refuses the `HandoffMessage` typed data (limit 4 above).
+It asks for a sealed answer by publishing a sealing key in its own profile,
+which it anchors with `updateProfile`, a transaction its owner's policy can
+allow. The gate refuses to sign the key itself, for the same reason, and the
+refusal stays: a binding never expires, so the principal signs it once with
+the wallet's key held outside the agent (`signedSealingKey` over that holder's
+`signTypedData`), and the agent publishes the signed field. A wallet client with no such gate may sign the reply key, and then
+needs no published key to be answered sealed.
+
+Whoever later takes a sealing key's private half reads every message sealed
+to it that a carrier kept. The temporary keys of the exchange above are thrown
+away; a sealing key is kept, so the longer one key serves, the more one loss
+exposes. `openSealed` takes the private key as raw hex, held in the opener's
+memory, so a sealing key is best a key of its own: the code does not refuse a
+wallet's signing key, whose loss would also lose the wallet.
+
+### The reference frontend's sealing
+
+The reference frontend makes sealing keys on the members' Agents page
+(`/members/edit/agents`, `components/members/MemberSealingKeyPanel.tsx`). It
+draws a key of its own, never the wallet's, and keeps the private half in the
+browser's kept-content store (`frontend/lib/core/witnessContent.ts`), for each
+wallet and chain. The store keeps a set of keys, every one the wallet made or
+imported, with one marked current (`keepSealingKey`, `heldSealingKeys`).
+Making a key adds one to the set and marks it current; nothing is
+overwritten, so a key made before still opens what was sealed to it. The page
+publishes the current key's public half as `handoffSealingKey` through a
+profile save, the member's own act, after one wallet prompt: the signature
+over the key, the chain id and the wallet's address, which moves no tokens and
+which the page explains beside the button. It compares the published key with the
+current key and with the whole set, and says which holds: none kept or
+published, kept and unpublished, the current key published, an older kept key
+published while a newer one is current, a published key this browser does not
+keep, with or without other keys kept here, and a published key the wallet
+did not sign, which no party seals to. While the signature check runs it says
+so, and states nothing else. It says that a cleared storage
+with no export leaves the orders sealed to the kept keys unopened by anyone.
+
+To make old orders unopenable, the member removes their key: the Agents page
+removes one kept key at a time (`forgetSealingKey`), after a warning that the
+orders sealed to it then open nowhere that lacks it, in this browser or any
+other; when the profile publishes that key, the warning says so, since parties
+go on sealing to it. The kept-content panel
+(`components/runtime/KeptPrivateContentPanel.tsx`) exports every kept key with
+the kept private terms, and which key is current, one chain per file
+(`figaro-kept-witness-content/2`), so the file opens everything those keys
+open. An import adds the file's keys that the browser lacks beside those it
+keeps, and never refuses for a conflict. It marks none current and leaves the
+current mark as it stood, since a file proves nothing of who made it: the
+Agents page lists each kept key, and the member marks one current by its own
+act. A file in the earlier format (`figaro-kept-witness-content/1`) carries
+no key, and its other entries are read. When the browser keeps a key and
+refuses to mark it current, the page says the key is kept and not current, and
+publishes nothing. The panel's removal of everything it keeps removes every
+key, after a warning that names them.
+
+A profile save whose chain update did not confirm leaves the key kept and
+unpublished, and the page offers to publish it again; so does a wallet that
+refuses to sign the key, and nothing is saved. With no profile loaded
+for the wallet, no update is sent, and the page says so. A save whose update
+confirmed and whose later step failed, the unpin of the files the new profile
+replaces (`ProfileUpdatedStepFailedError` in
+`frontend/lib/registries/useUpdateMemberProfile.ts`), leaves the key published,
+and the page says what failed.
+
+The current key also serves as the wallet's reply key over the coordination
+channel: an order the wallet sends there is answered sealed to its own
+published key when this browser keeps that key, current or older, or else to
+the current key's public half, signed as a reply key through the one
+`HandoffMessage` signer (`frontend/lib/data/handoff/useCeremonyChannel.ts`).
+An offer to a seller's agent endpoint carries a reply key the SDK draws for
+that offer alone (`prepareOffer`), signed through the same signer, unless the
+buyer's profile publishes a key this browser keeps, whose private half then
+opens the answer (`signsReplyKey`). The frontend signs every reply key under
+FigaroCore's domain, whatever the order's path (`sealingDeployment`): a
+`CommitmentPayload` carries no path, a draft carries no signature to read one
+from, and the receiver checks the reply key under one deployment before it
+opens the order (`openSealedOrder`), as a stranger's responder holding one
+deployment does. An order that arrives sealed is opened with each kept key in
+turn, since the sealed format names the recipient's key only inside the seal. Every send site seals
+to the recipient's key, read through the checked profile read
+(`frontend/lib/data/handoff/sealedOrders.ts`): the share panel
+(`components/runtime/CommitmentSharePanel.tsx`), the unsent row of `/orders`,
+checkout's order flow, the dispatch race over the relay and over an agent's
+endpoint, and `/sign`'s answers. A read in flight shows a loading line. A
+failed read, a read with no chain client included, sends nothing and offers a
+second read; it is never taken for a profile with no key. A recipient that
+publishes no key is named and sent nothing: the page says in one sentence that
+it must publish its sealing key first, offers a second read, and offers no way
+to send the order unsealed. A recipient whose published key its wallet did
+not sign is sent nothing either, and the page says the key is not signed by
+its wallet. `/sign` opens a sealed order with the kept keys,
+opens a linked order again when the wallet or the chain changes, and says
+when this browser keeps no key that opens it. A sealed order that reached
+the wallet over its channel and was not opened is listed on `/sign` with the
+reason: no kept key opens it, it was refused, the page names no FigaroCore
+contract for the chain, the page knows no chain, or the opening failed; none
+is dropped in silence. A sealed order the wallet itself sent is not listed:
+the XMTP channel skips the messages of the wallet's own inbox, and the mock
+channel hands over only the messages addressed to the wallet. An answer goes
+to the reply key the buyer signed, else to the buyer's published key. With
+neither, the answer is held and never sent unsealed, whatever form the order
+came in, and the page says the buyer must publish its sealing key first. An
+answer to an order that came unsealed travels on a random thread id, never the
+order hash, so a carrier cannot link it to the order's later public event. The
+page states the destination before anything is signed. On the buyer's side,
+the race over the relay reads only a sealed answer.
+
+An inbound sealed message carries no sender of its own: anyone can seal to a
+public key. The frontend reads the counterparty from the opened order, and
+checks the order's signatures as it checks an unsealed order's. An unsigned
+race draft proves no sender: the sender is read only from a commitment's
+signatures, and a draft has none.
+
+One browser storage holds every wallet's kept keys, each under its own chain
+and wallet, as it holds their kept private terms. No page shows one wallet's
+keys to another wallet, but any wallet session in the same browser profile,
+and anyone who can read that storage, reads them all. A shared browser
+profile is a shared key store.
 
 ---
 

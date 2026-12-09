@@ -324,8 +324,10 @@ definition) and `RPGF_*` constant is a **root** export.
 
 | Export | Entry point | What it does |
 |---|---|---|
-| `A2aChannel` | `/agent` | Coordination channel over the A2A JSON-RPC wire; a declining seller comes back as `null`. |
-| `a2aMessageFromOffer` | `/agent` | Wrap a commitment payload as an A2A message for the wire. |
+| `A2aChannel` | `/agent` | Coordination channel over the A2A JSON-RPC wire, the offer sealed as `prepareOffer` gives it; a declining seller comes back as `null`. |
+| `a2aMessageFromWire` | `/agent` | Wrap the string a carrier takes (a sealed offer or a sealed answer) as the data part of an A2A message. |
+| `answerOffer` | `/agent` | The responder's whole step for one message: refuse one over `MAX_SEALED_ORDER_MESSAGE_BYTES` before decoding it, open a sealed offer with the seller's own sealing key, refuse a sealed offer whose commitment names another seller, pick where the answer goes (the buyer's signed reply key, else the buyer's published key read through the caller's `MemberProfileReader` and taken only when the buyer's wallet signed it on the chain `sealing` names; with neither, a key the buyer's wallet did not sign, a reader that throws, or none, it gives `no-answer-key`, whose `buyerProfile` says why) before running the handler, and seal the answer. No answer goes unsealed, whatever form the offer came in. Never throws; the result says what happened (`signed`, `declined`, `rejected`, `refused`, `no-answer-key`). |
+| `answerRefusalText` | `/agent` | The text a responder hands the carrier for a result it does not seal: a fixed sentence for each result, never the handler's own text; a rejection is "offer rejected" whether the offer came sealed or not, and its reason stays with the seller. |
 | `ActionQueue` | `/agent` | Typed queue holding proposed actions for human approval before execution. |
 | `addressesFromDeploymentRecord` | root | Map a published deployment record's keys onto `FigaroAddresses` — never spread the record. |
 | `anchorAgreement` | root | An agreement as `Anchored<Agreement>` when its merkle root is the commitment's `checkoutHash`; null otherwise. |
@@ -340,8 +342,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `assertApprovalCoversBond` | root | Throws when an approval is short of the full per-order bond `FigaroCore` will pull. |
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
 | `attestAsSeller` | `/agent` | Submit a seller attestation for one clause of a committed order. |
-| `BitchatChannel` | `/agent` | Coordination channel over Bitchat's binary packet format, through a transport you back with a Bitchat client; fragments above the link's frame limit. |
-| `serveBitchatOffers` | `/agent` | The seller's end of `BitchatChannel`: answers each offer that arrives on the transport through your handler; returns the function that stops it. |
+| `BitchatChannel` | `/agent` | Coordination channel over Bitchat's binary packet format, through a transport you back with a Bitchat client, the offer sealed as `prepareOffer` gives it; fragments above the link's frame limit. |
+| `serveBitchatOffers` | `/agent` | The seller's end of `BitchatChannel`: answers each offer that arrives on the transport as `answerOffer` does, and tells `onAnswer` each result; returns the function that stops it. |
 | `batchAttestationTypedData` | `/agent` | The typed data of a batch-path attestation, `AttestSeller` or `AttestBuyer`, under the batch verifier's domain; the wallet signs it and `SequencerClient.submitSignedAttestation` sends it. |
 | `buildChainOffers` | `/agent` | Buyer-sign a whole chain's offers, in commit order, through the one process design walk. |
 | `buildCommitment` | root | Build the `Commitment` struct and the EIP-712 typed data to sign. |
@@ -350,6 +352,24 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
 | `handoffMessageTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs for one ECDH message, under the domain of the contract the order lives in: the kind, the ceremony, the sender, the recipient, the sender's time and the body's hash (`HANDOFF_MESSAGE_TYPES`). |
 | `verifyHandoffMessage` | `/handoff` | The receiver's checks on one ECDH message: this ceremony, the order's counterparty as sender, a signed time later than the last accepted of its kind, and a signature over typed data rebuilt with the receiver as recipient and its own view of the order's chain and contract. Returns `{ accepted: true }` or the refusal; never throws. |
+| `sealedReplyKeyTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs to ask for an answer sealed to a reply key: a `HandoffMessage` of kind `SEALED_REPLY_KEY` under the order's domain, its ceremony the order hash, its recipient the wallet asked to answer, its body the reply key; a key in any spelling but compressed, unprefixed lowercase hex throws. |
+| `verifySealedReplyKey` | `/handoff` | Is a sealed reply key signed by the order's other party, for this order hash, this recipient and this deployment? Returns `{ accepted: true }` or the refusal; never throws. |
+| `sealOrder` | `/handoff` | Seal a serialized order to the recipient's published key as a `SEALED_COMMITMENT_PAYLOAD` message: a new random thread id (or the one given, for an answer), the temporary public key, the sealed bytes, and inside them an optional signed reply key. Throws for an order over `MAX_COMMITMENT_PAYLOAD_BYTES` or a message over `MAX_SEALED_ORDER_MESSAGE_BYTES`. |
+| `openSealedOrder` | `/handoff` | Open a sealed order with the recipient's sealing key: the order, its other party, and `replyTo`, the reply key only when that party signed it for this order and recipient. Throws `SealedOpenError` with `openSealed`'s refusals and `too-large`, `not-an-order`, `not-a-party`. |
+| `sealAnswer` | `/handoff` | Seal the answer to an opened order on its thread id, to the reply key its other party signed; throws `ReplyKeyRefusedError` and seals nothing when there is none. |
+| `ReplyKeyRefusedError` | `/handoff` | What `sealAnswer` throws when an opened order carries no reply key its other party signed: `refusal` is `absent` or the signature's refusal. |
+| `parseSealedOrderMessage` | `/handoff` | Read a sealed order message as a transport hands it in, text or bytes: refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` as `too-large` before it decodes or parses it, and one not in its one spelling as `malformed`. |
+| `serializeSealedOrderMessage` | `/handoff` | A sealed order message as compact JSON, the form a carrier takes. |
+| `MAX_SEALED_ORDER_MESSAGE_BYTES` | `/handoff` | The most bytes a serialized sealed order message takes: the base64url of the IV, a padded plaintext of at most 1 MiB and the tag, and 1 KiB for the envelope. |
+| `newThreadId` | `/handoff` | 32 random bytes as `0x` and 64 lowercase hex characters: a sealed order's thread id. |
+| `isCanonicalPublicKey` | `/handoff` | Is a value a secp256k1 public key in the one spelling sealed messages and profiles accept: compressed, unprefixed lowercase hex, a point of the curve? |
+| `SEALING_KEY_SCHEME` | `/handoff` | `figaro:sealed-message:v1`: the scheme of a profile's sealing key, and the HKDF `info` of a sealed message. |
+| `profileSealingKey` | root | The sealing key a member profile publishes (`handoffSealingKey`), checked for a member and a chain: `present` with the key only when the member's wallet signed it (`verifyPublishedSealingKey`); `absent` when the profile publishes none, one under another scheme, or one in any spelling but the canonical one; `unbound` with `unsigned` or `bad-signature` otherwise. Never rewritten. |
+| `signedSealingKey` | `/handoff` | The `handoffSealingKey` field a member publishes: the key under the member wallet's EIP-712 signature (`sealingKeyTypedData`), asked through the caller's `sign` and checked to recover to the member before it is returned. The policy signer's gate refuses it: a principal signs it once with the wallet's key held outside the agent. |
+| `sealingKeyTypedData` | `/handoff` | The typed data a member's wallet signs over its sealing key: one `HandoffMessage` of kind `SEALING_KEY`, sender and recipient the member, `ts` 0, `bodyHash` the keccak-256 hash of the key, under `sealingKeyDomain(chainId)`, `{ name: "Figaro sealing key", version: "1", chainId }`, which names no contract. |
+| `sealingKeyDomain` | `/handoff` | The EIP-712 domain of a sealing key's signature: the chain id and no contract, since one key serves orders on both paths. |
+| `verifyPublishedSealingKey` | `/handoff` | Is a published sealing key signed by this member for this chain? `present`, `absent`, or `unbound` with `unsigned` or `bad-signature`; ECDSA only, so a contract account is never `present`; never throws. |
+| `UnboundSealingKeyError` | `/handoff` | What `prepareForCarrier` and `prepareOffer` throw, with nothing sent, for a published key its recipient's wallet did not sign; a `NoSealingKeyError`, with `reason` `unsigned` or `bad-signature`. |
 | `withClauseBlinding` | root | One clause's committed values with the blinding value of its private set drawn (`blinding: true` in the spec), read by the clause key from a `SpecSource`; it always draws, over any value the data already carries, so no seed is carried into a second commitment; call it once per draft and keep the result; a public clause, a process-log clause and an unloaded spec pass unchanged. It takes no parameter for the caller's own blinding value, and a value the caller's data carries is not kept, so a caller that rebuilds a draft by filling it again gets another `checkoutHash`. `buildBuyerOffer`, `buildQuoteRequest` and `buildChainOffers` likewise draw over a blinding value their `overrides` carry (`withAgreementBlinding`, which `sdk/src/agent/originate.ts` exports for the SDK's own modules and which neither the package root nor its `/agent` entry re-exports, takes no such parameter either). |
 | `withFreshBlinding` | root | One set of fields' values (a clause's `fields` or one `stages[N]`) with its blinding value drawn where absent; given the party's own data, it keeps only the value that data carries and draws over any other (one a design carried). |
 | `prepareAttestationContent` | `/agent` | A witness's content checked against its spec (the private set's rules re-checked), its blinding value drawn (a zero one, or the committed set's own, refused), encoded: `{ content, contentRef, values }`; keep `content` and `values` before sending a private one. |
@@ -381,6 +401,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
 | `clauseKeyPreimage` | root | The bytes a clause key hashes: `canonicalize` of the spec without its top-level `block`. |
+| `computeOrderHash` | root | An order's on-chain hash, `keccak256(processId ‖ hashStruct(commitment))`, as `FigaroCore` derives it; a root order's process id is its EIP-712 digest under the chain and contract given. |
 | `computeDeadline` | root | A deadline from CHAIN time; pair with `readChainTimestamp` — there is no wall-clock fallback. |
 | `computeRpgfAllocations` | root | Off-chain mirror of `RpgfMinter.claim`: each designer's share, `alloc · tally / total`, of a period's allocation. |
 | `finalizeRpgfPeriods` | root | Off-chain mirror of `RpgfMinter`'s finalization: each period's release, `(reserve − released) / divisor` with use and nothing without, and the sum released through it. |
@@ -398,6 +419,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `deriveSharedSecretAsReceiver` | `/handoff` | ECDH shared secret from the sender's public key and your private key. |
 | `deriveSharedSecretAsSender` | `/handoff` | ECDH shared secret from your private key and the receiver's public key. |
 | `deserializeCommitmentPayload` | `/agent` | Parse a wire envelope back into a `CommitmentPayload`. |
+| `serializeCommitmentPayload` | `/agent` | Serialize a `CommitmentPayload` to its wire JSON (bigints as hex strings). |
 | `didDocumentMatchesAddress` | `/agent` | Does this DID document name this wallet? A consistency check, never proof of control. |
 | `didWebEndpointResolver` | `/agent` | Resolve a seller's coordination endpoint through `did:web`, address-checked. |
 | `DISABLED_SWAP_FUNDING_LEG` | root | The inert swap-funding leg — pass it for the party that is not swapping. |
@@ -431,7 +453,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `geohashesMatch` | `/derive` | Do two geohashes agree at a given precision? Default 6 characters. |
 | `getRateQuantityResolver` | root | Look up a registered rate-quantity resolver by its source name. |
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
-| `HttpChannel` | `/agent` | Coordination channel over plain HTTP; `204` is the seller declining, not an error. |
+| `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
 | `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
@@ -440,15 +462,17 @@ definition) and `RPGF_*` constant is a **root** export.
 | `isDecimalAmountString` | root | Is this value an amount in whole token units, digits with an optional fraction (`"180"`, `"0.25"`)? The grammar of a catalog item's `price`; the shape only, never the token's decimals. |
 | `isProcessRoot` | root | Whether a committed order is its process's root, from its `OrderCommitted` fields: `runningTotal == payment`. Reads no agreement, so an absent or unread topology leaf never decides it. |
 | `listedPriceInSmallestUnit` | root | A catalog item's listed `price` in the token's smallest unit, exactly; null when it is not in the amount grammar or is finer than the token's decimals. Never rounds. |
-| `makeA2aOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic A2A responder. |
-| `makeHttpOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic HTTP responder: request body in, status and body out. |
+| `makeA2aOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic A2A responder, with `answerOffer`'s options and its result beside the body. |
+| `makeHttpOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic HTTP responder: request body in, status, body and `answerOffer`'s result out. |
+| `MAX_OFFER_WIRE_BYTES` | `/agent` | The longest string an offer or an answer takes on a carrier: a sealed order message. Each channel reads a response up to it. |
 | `makeSellerOfferHandler` | `/agent` | SELLER LOOP: validate, apply both refusal floors, approve the bond, counter-sign. |
 | `makeSellerQuoteHandler` | `/agent` | Mountable seller responder for the RFQ quote leg. |
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
 | `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget. |
-| `offerFromA2aMessage` | `/agent` | Read a commitment payload back out of an A2A message; `null` when the message is not an offer. |
+| `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
+| `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |
 | `parseClauseSpec` | `/clauses` | Parse and validate an unknown value as a `ClauseSpec` (the spec's own structure, not its content). |
 | `parseFieldSpec` | `/clauses` | Parse ONE field spec — for fields declared outside a clause's content `fields`. |
@@ -471,6 +495,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `quoteExactOutputFromPools` | `/uniswap-v3` | The input that buys an exact output through a Uniswap v3 router, at the cheapest tier, computed from the pools its factory names, every read at one block; `null` when no tier answers (no pool, a pool never priced, liquidity runs out, the read cap is reached, a read fails). |
 | `proposeActions` | `/agent` | Every action a wallet may take on a process it is already in, each carrying the process's `path`. |
 | `proposeInitiations` | `/agent` | Every process a wallet could START — one per live-staked process design. |
+| `prepareOffer` | `/agent` | The sender's step before any carrier holds an offer: read the seller's sealing key through the caller's `MemberProfileReader` and seal to it, with a reply key the buyer's wallet signs (`signReplyKey`) or, when it cannot sign, an answer to the buyer's own published key (`openingKeyHex`); to a seller that publishes no key it throws `NoSealingKeyError`, and to one whose key its wallet did not sign `UnboundSealingKeyError`, with nothing sent; no option sends an offer unsealed. Throws, with nothing sent, when the commitment names another seller, when no reader is given, or when the reader throws. Returns the carrier's string and `readAnswer`, which opens the answer, checks its thread id and seller, and refuses any answer that is not sealed. |
+| `prepareForCarrier` | `/handoff` | The form an order takes before any carrier holds it: sealed to the recipient's published key (`recipientKey`, the profile's `handoffSealingKey`) once its signature recovers to the recipient on `chainId`. With no key it throws `NoSealingKeyError`, with an unsigned or foreign signature `UnboundSealingKeyError`, and nothing is sent; no option sends the order unsealed. |
 | `readChainTimestamp` | root | The chain's `block.timestamp`: the only clock a protocol deadline may be computed from. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
 | `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
@@ -510,6 +536,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `verifyClauseFieldDisclosure` | root | Does a disclosed field open, at its name's place, to this data hash? Given the spec, also: the name is a declared field and not the blinding field, and the value fits it. |
 | `verifyClauseFieldInAgreement` | root | The same, through the clause leaf, to this `checkoutHash`. |
 | `selectRaceWinner` | `/agent` | Cheapest verified countersigner wins; ties break by arrival order. |
+| `sealToKey` | `/handoff` | Seal a payload to a recipient's public key with a fresh temporary key (secp256k1 ECDH, HKDF-SHA256 with the info `figaro:sealed-message:v1`, AES-256-GCM); the recipient's address and key, the thread id the message travels on, an optional reply key with its sender's signature, and the payload are sealed inside, padded to a power-of-two length of at least 1 KiB. |
 | `SequencerClient` | `/agent` | HTTP client for a sequencer relay — submission (the batch path's entry point) and the relay's own status. |
 | `socketSignerAccount` | `/signer` | A viem account backed by the policy-signer daemon's socket. |
 | `signerHealth` | `/signer` | Ask a running policy-signer daemon which address it operates. |
@@ -1208,13 +1235,54 @@ const tx = await originateProcess(buyerWallet, publicClient, addresses, {
 // changes: the handshake, the anti-tamper gate, and the refuse-all floor are
 // the same object underneath, and the SDK never fabricates the counterparty
 // signature on any of them.
+//
+// SEALED ON EVERY NETWORK CHANNEL. The offer holds the whole agreement, so the
+// three network channels hand their carrier the offer sealed to the seller's
+// published sealing key (`handoffSealingKey` in its member profile), and the
+// answer sealed back (`prepareOffer` / `answerOffer`). Each side takes a key
+// only when the member's wallet signed it for this chain, so a reader that is
+// served a wrong profile cannot have an offer sealed to a stranger's key.
+// The SDK finds no profile:
+// you hand each side a `MemberProfileReader`, the same `readProfile` the seller
+// handlers take — MembersRegistry's latest metadataURI for the member, the
+// document fetched and checked against its content address (only an
+// `ipfs://` profile carries one). It returns null only when the member
+// publishes no profile, and THROWS when the read fails: a failed read is
+// never "no key" (docs/DATA_LAYER.md § "Sealing an order to a published key").
+const sealing = {
+    readProfile,                         // reads the SELLER's profile for its key
+    deployment: { chainId, contract: core },
+    // A plain wallet client signs a reply key for this offer; the answer is
+    // sealed to it. An agent behind the policy signer cannot (its gate refuses
+    // `HandoffMessage` typed data): omit signReplyKey, publish a sealing key in
+    // your own profile, and pass its private half here — the answer is sealed
+    // to it instead.
+    signReplyKey: (typedData) => buyerWallet.signTypedData({ account: buyerWallet.account, ...typedData }),
+    openingKeyHex: myProfileSealingPrivateKeyHex, // optional with signReplyKey
+};
+const sealedHttp = new HttpChannel({ resolveEndpoint, sealing });
+// A seller that publishes no key: sendOffer THROWS NoSealingKeyError and
+// nothing is sent; it must publish its key first. A key the seller's wallet
+// did not sign throws UnboundSealingKeyError, a NoSealingKeyError. With no `sealing` (no
+// reader), nothing is sent at all. No option sends an offer unsealed.
+// SELLER: open with your own sealing key, answer through the buyer's.
+const sellerSealing = { address: sellerAddress, sealingPrivateKeyHex: mySealingPrivateKeyHex, deployment: { chainId, contract: core } };
+const respondHttp = makeHttpOfferResponder(sellerHandler, {
+    sealing: sellerSealing,
+    readProfile,                         // reads the BUYER's profile, for its key
+    // A buyer with no signed reply key and no published key gets 412 and your
+    // handler never runs (`out.answer.outcome === "no-answer-key"`); no option
+    // answers unsealed.
+});
+const out = await respondHttp(rawRequestBody); // { status, body, answer }
 
 // A2A — reach for it when the counterparty already speaks Agent2Agent (use
-// HttpChannel when it just exposes an offer URL). The offer envelope rides as
+// HttpChannel when it just exposes an offer URL). The sealed offer rides as
 // the `data` part of an A2A message, and the JSON-RPC `message/send`
 // request/response IS the handshake's request/response — so a third-party A2A
-// agent interoperates WITHOUT importing this SDK: it sees an ordinary message
-// whose data part carries the envelope, counter-signs, and replies in kind.
+// agent interoperates WITHOUT importing this SDK: it opens the data part with
+// its sealing key (the format is docs/DATA_LAYER.md § "Sealing an order to a
+// published key"), counter-signs, and replies in kind.
 import { A2aChannel, makeA2aOfferResponder, didWebEndpointResolver } from "@figaro-protocol/sdk/agent";
 // BUYER: resolve the seller's A2A endpoint — a did:web service entry of type
 // "A2AEndpoint", a static map, or a read of the seller's published profile
@@ -1222,6 +1290,7 @@ import { A2aChannel, makeA2aOfferResponder, didWebEndpointResolver } from "@figa
 // over it exactly as above.
 const a2a = new A2aChannel({
     resolveEndpoint: didWebEndpointResolver(sellerToDid, { serviceType: "A2AEndpoint", chainId }),
+    sealing,                             // as above
 });
 const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
     { channel: a2a, assembly, buyer, seller, currency, payment, chainId, core, overrides,
@@ -1232,20 +1301,22 @@ const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
 // refuse-all floor is unchanged: no `accept` OR no `policy` declines everything.
 const respond = makeA2aOfferResponder(
     makeSellerOfferHandler(sellerWallet, publicClient, addresses, { accept, policy, specs, readDesign, readProfile }), // the two floors + the sign gate + the bound process design
+    { sealing: sellerSealing, readProfile }, // the same responder options as makeHttpOfferResponder
 );
-const { status, body } = await respond(rawRequestBody); // status is always 200 — JSON-RPC carries the outcome
-// The three handshake outcomes on the wire, mirroring HttpChannel's 200/204/422:
-//   • result message WITH a data part  → counter-signed (sendOffer returns the envelope);
+const { status, body, answer } = await respond(rawRequestBody); // status is always 200 — JSON-RPC carries the outcome
+// The handshake outcomes on the wire, mirroring HttpChannel's 200/204/4xx:
+//   • result message WITH a data part  → counter-signed (sendOffer opens and returns it);
 //   • result message with NO data part → policy DECLINE (sendOffer returns null);
 //   • JSON-RPC error → sendOffer THROWS — `-32002` when the seller's anti-tamper
-//     gate rejected the offer, `-32602`/`-32700` for a malformed request. A
+//     gate rejected the offer, the sealed offer was not opened, or no key to seal
+//     the answer to; `-32602`/`-32700` for a malformed or oversize request. A
 //     rejection is never a silent decline.
 // An unresolvable endpoint is ABSENCE, not a decline: sendOffer returns null.
 // Hand-rolling either side (a non-SDK A2A agent, a custom server)? The codec is
-// exported: `a2aMessageFromOffer(offer, "user" | "agent", messageId)` and
-// `offerFromA2aMessage(message)` — null when the message carries no data part,
-// THROWS on a malformed one (malformed is not absence). `messageId` is
-// correlation metadata only; the envelope's own signatures authenticate.
+// exported: `a2aMessageFromWire(wire, "user" | "agent", messageId)` and
+// `wireFromA2aMessage(message)` — null when the message carries no data part;
+// `answerOffer` and `prepareOffer(...).readAnswer` read the string. `messageId`
+// is correlation metadata only; what authenticates is inside the sealed offer.
 
 // Bitchat — reach for it when the two agents meet over a Bitchat mesh
 // (Bluetooth Low Energy, with no internet). The SDK has no Bluetooth: you pass
@@ -1255,11 +1326,12 @@ const { status, body } = await respond(rawRequestBody); // status is always 200 
 // packet, fragments it above `maxFrameBytes`, reassembles what comes back, and
 // refuses a malformed, compressed or oversized frame and a sender the
 // directory does not map. Both ends name the same packet type, one Bitchat
-// does not assign. The SDK adds no encryption: seal each frame inside the
-// peer's Noise session in your transport, as Bitchat does for private traffic.
+// does not assign. The offer and the answer are sealed before they reach the
+// transport, so a relay that reassembles the frames reads the two peer IDs and
+// nothing of the order.
 import { BitchatChannel, serveBitchatOffers } from "@figaro-protocol/sdk/agent";
 const bitchat = new BitchatChannel({
-    transport, localPeerId: myPeerId, messageType: 0x7f, peers, replyTimeoutMs: 60_000,
+    transport, localPeerId: myPeerId, messageType: 0x7f, peers, replyTimeoutMs: 60_000, sealing,
 });
 const bitchatTx = await originateProcess(buyerWallet, publicClient, addresses,
     { channel: bitchat, assembly, buyer, seller, currency, payment, chainId, core, overrides,
@@ -1268,10 +1340,12 @@ const bitchatTx = await originateProcess(buyerWallet, publicClient, addresses,
 const stopServing = serveBitchatOffers({
     transport: sellerTransport, localPeerId: sellerPeerId, messageType: 0x7f, peers,
     handler: makeSellerOfferHandler(sellerWallet, publicClient, addresses, { accept, policy, specs, readDesign, readProfile }),
+    sealing: sellerSealing, readProfile, onAnswer: (answer) => log(answer.outcome),
 });
-// Outcomes mirror HttpChannel: counter-signed → the envelope; declined → null;
-// rejected by the anti-tamper gate → sendOffer THROWS; no peer for the address
-// or no reply within replyTimeoutMs → null (absence).
+// Outcomes mirror HttpChannel: counter-signed → the opened answer; declined →
+// null; rejected by the anti-tamper gate, not opened, or no key to seal the
+// answer to → sendOffer THROWS; no peer for the address or no reply within
+// replyTimeoutMs → null (absence).
 
 // The dispatch race — market formation with zero contracts, the seller-signs-
 // first INVERSE of the handshake above: a buyer relays the SAME unsigned draft
@@ -1995,11 +2069,91 @@ channel.onWrappedKey(orderId, async (msg) => {
 });
 ```
 
+An order can travel sealed to the recipient's public key, so the carrier reads
+none of its terms. A member publishes that key in its profile
+(`handoffSealingKey`) under its wallet's EIP-712 signature over the key, the
+chain id and its own address (`signedSealingKey`). `profileSealingKey`, from
+the package root, takes the key only when that signature recovers to the
+member, so no reader can be handed a key the member did not sign. The
+signature does not say which profile is the latest: an older profile names a
+key the member once signed. Finding the profile through the members
+registry's latest event for the wallet, checked against the CID of its
+`ipfs://` URI, is the caller's.
+
+```ts
+import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
+
+// The member publishes its key: one wallet signature, which moves no tokens.
+const handoffSealingKey = await signedSealingKey({
+  member, chainId, publicKeyHex: myKeypair.publicKeyHex,
+  sign: (typedData) => walletClient.signTypedData({ account: member, ...typedData }),
+});
+// … then save the profile with { handoffSealingKey } and anchor it (updateProfile).
+```
+On a carrier the order is a `SEALED_COMMITMENT_PAYLOAD` message: a random
+thread id, the sender's temporary public key and the sealed bytes. The thread
+id is also sealed inside the bytes, and `openSealed` refuses bytes whose
+sealed thread id is not the one they arrived on (`wrong-thread`): an old
+answer moved onto a later offer's thread id does not open. A receiver
+refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` before it decodes it.
+
+Sealing proves nothing about the sender: the recipient checks the commitment's
+signatures inside the order after opening it. Those signatures do not cover
+the reply key, so the sender's wallet signs the reply key for this order and
+this recipient (`sealedReplyKeyTypedData`), and the recipient answers only to
+a reply key the order's other party signed. A copy of a signed order sealed
+again with someone else's reply key draws no answer. A recipient with no
+public key is sent nothing (`prepareForCarrier` throws `NoSealingKeyError`),
+nor is one whose key its wallet did not sign (`UnboundSealingKeyError`), and
+no option sends an order unsealed.
+
+```ts
+import {
+  computeOrderHash, profileSealingKey,
+} from "@figaro-protocol/sdk";
+import {
+  generateOrderKeypair, sealedReplyKeyTypedData, sealOrder, serializeSealedOrderMessage,
+  parseSealedOrderMessage, openSealedOrder, sealAnswer,
+} from "@figaro-protocol/sdk/handoff";
+import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
+
+// BUYER: seal the signed offer to the seller's published key, with a reply key
+// its own wallet signs for this order and this seller.
+const deployment = { chainId, contract: orderContract }; // FigaroCore, or the batch verifier
+const sellerRead = await profileSealingKey(sellerProfile, { member: seller, chainId });
+if (sellerRead.status !== "present") throw new Error(`no key to seal to: ${sellerRead.status}`); // nothing is sent
+const sellerKey = sellerRead.publicKeyHex;
+const replyKp = generateOrderKeypair();
+const ts = Date.now();
+const sig = await walletClient.signTypedData({
+  account: buyer,
+  ...sealedReplyKeyTypedData({
+    orderHash: computeOrderHash(offer.commitment, chainId, orderContract),
+    sender: buyer, recipient: seller, ts, replyPublicKeyHex: replyKp.publicKeyHex,
+  }, deployment),
+});
+const message = await sealOrder({
+  recipientAddress: seller, recipientPublicKeyHex: sellerKey, payload: serializeCommitmentPayload(offer),
+  reply: { publicKeyHex: replyKp.publicKeyHex, senderAddress: buyer, ts, sig },
+});
+carrier.send(serializeSealedOrderMessage(message));
+
+// SELLER: bound first, then open; `replyTo` is set only when the order's other
+// party signed the reply key. Check the commitment's signatures as before.
+const opened = await openSealedOrder({
+  message: parseSealedOrderMessage(wireText), recipientAddress: seller,
+  recipientPrivateKeyHex: mySealingKey.privateKeyHex, deployment,
+});
+const answer = await sealAnswer({ opened, payload: serializeCommitmentPayload(countersigned) });
+// Throws ReplyKeyRefusedError, and seals nothing, when no signed reply key is there.
+```
+
 A `HandoffChannel` implementation carries each `ChannelMessage` shape between two
 wallet addresses with matched `send*`/`on*` pairs (`sendEcdhPubkey`/`onEcdhPubkey`,
-`sendWrappedKey`/`onWrappedKey`, `sendCommitmentPayload`/`onCommitmentPayload`
-plus `onAnyCommitmentPayload` for the connected wallet), and a `destroy()`
-teardown. Each ECDH send carries the `ts` its sender signed, and the channel
+`sendWrappedKey`/`onWrappedKey`), the receivers `onCommitmentPayload` and
+`onAnyCommitmentPayload` for an unsealed order another builder's sender sent,
+and a `destroy()` teardown. It has no unsealed send: an order goes sealed
+(`prepareForCarrier`) over a send of the implementation's own. Each ECDH send carries the `ts` its sender signed, and the channel
 sends it unchanged. `senderIdentity`
 in each callback is transport-specific (an XMTP inbox id, a wallet address) — the
 SDK does not constrain it. Full signatures: `dist/handoff/messages.d.ts` +
@@ -2727,7 +2881,7 @@ registration at all.
   else is optional (`subjectAddress`, `description`, `specialty`, `location`,
   `branding`, `assets`, `acceptedTokens`, `defaultTokenAddress`,
   `profileClauseValues`, `processBindings`, `buyerAssemblies`,
-  `services`, and `catalogURI` — the pointer to the
+  `services`, `handoffSealingKey`, and `catalogURI` — the pointer to the
   catalog). Token
   acceptance is an identity declaration, not a market position. Carries no
   role / archetype / category taxonomy — what a seller does is inferred from the
@@ -2773,6 +2927,17 @@ registration at all.
     `relay` (`RELAY_SERVICE_KEY`) names a relay for the batch path, read with
     `profileRelayUrl`: a URL, never a verdict. Check it against the chain
     (§ "The relay wire") before you send it anything.
+  - `handoffSealingKey` is `MemberSealingKey`, `{ scheme, publicKeyHex, signature }`:
+    the public key an order is sealed to (`@figaro-protocol/sdk/handoff`,
+    § "Runtime Handoff Wire Protocol"), under the member wallet's signature
+    (`signedSealingKey`), read and checked with `profileSealingKey`. The
+    strict parser throws and the lenient one returns null on a malformed key
+    or signature of the scheme `figaro:sealed-message:v1`; a key of an
+    unknown scheme is dropped. `docs/DATA_LAYER.md` § "Sealing an order to a
+    published key" owns the key's format and what ties it to its wallet: the
+    signature, which every sealing step checks, and the registry event and
+    the content-address check, which find the latest profile and are the
+    reader's work.
   - `branding` is `MemberBrandingMetadata`: `logoURI`, and the member's
     cover image, `coverImageURI` with `coverImageAlt` (the member's words for
     a reader who cannot see it). Each is optional and a locator as

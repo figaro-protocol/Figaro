@@ -56,6 +56,7 @@ import {
     RPC_URL,
     waitForConnected,
     swapCoordinatorStated,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -145,6 +146,9 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
      *  symbol. Leaves the page on the checkout with the pick applied; returns
      *  the catalog item id it put in the cart (quantity 1). */
     async function buyerPicksPayment(page: Page, symbol: 'MOCK' | 'MPMT'): Promise<string> {
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

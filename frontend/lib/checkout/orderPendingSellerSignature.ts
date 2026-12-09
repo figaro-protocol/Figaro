@@ -20,6 +20,11 @@
  * reads single-signed after its order is committed, so the pending view also
  * drops every payload whose order is already on-chain (`useIsUncommitted`):
  * both pending surfaces count the same orders.
+ *
+ * An order sealed to this wallet's sealing key is opened by the messaging
+ * service with the keys this browser keeps for the wallet, and enters the
+ * inbox as the order it holds; a sealed order that is not opened is listed
+ * with the reason (`unopenedSealed`) and never read.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
@@ -42,7 +47,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
-import type { WalletMessageSigner } from "@/lib/data/handoff/handoffMessagingService";
+import type { SealedUnopenedReason, WalletMessageSigner } from "@/lib/data/handoff/handoffMessagingService";
 import { MAX_COMMITMENT_PAYLOAD_BYTES } from "@figaro-protocol/sdk/agent";
 import type { Hex } from "viem";
 
@@ -216,15 +221,24 @@ export interface InboxEntry {
     witnessed: boolean;
 }
 
+/** A sealed order that reached the wallet and was not opened. */
+interface UnopenedSealed {
+    threadId: string;
+    reason: SealedUnopenedReason;
+}
+
 interface InboxState {
     entries: readonly InboxEntry[];
     /** `listening` once a consumer opened the channel; `error` when it could
      *  not be opened, with the reason in `error`. */
     status: "idle" | "listening" | "error";
     error: string | null;
+    /** Sealed orders that reached this wallet and were not opened, by
+     *  thread id, each with why (`SealedUnopenedReason`). */
+    unopenedSealed: readonly UnopenedSealed[];
 }
 
-const IDLE_INBOX: InboxState = { entries: [], status: "idle", error: null };
+const IDLE_INBOX: InboxState = { entries: [], status: "idle", error: null, unopenedSealed: [] };
 const useInboxStore = create<InboxState>(() => IDLE_INBOX);
 
 /** The one open subscription: its identity (wallet, wallet-client presence,
@@ -305,13 +319,24 @@ function open(address: string, walletClient: WalletMessageSigner | null, service
         .subscribeAnyCommitmentPayload({
             address,
             walletClient,
+            // A sealed order is opened under the chain the page is on.
+            chainId: () => liveChainId,
+            onSealedUnopened: (threadId, reason) => {
+                if (canceled) return;
+                const { unopenedSealed } = useInboxStore.getState();
+                // One entry per message, with the reason it was not opened.
+                const others = unopenedSealed.filter((u) => u.threadId !== threadId);
+                useInboxStore.setState({ unopenedSealed: [...others, { threadId, reason }] });
+            },
             callback: async (payloadJson, orderId) => {
                 if (canceled) return;
                 try {
-                    // The payload arrives INLINE over the E2E-encrypted
-                    // coordination channel (audit F Arm 2), not IPFS — no
-                    // fetch. Cap its size defensively: a counterparty's inbox
-                    // can deliver an oversize message; oversize → ignored.
+                    // The payload arrives inline over the coordination channel
+                    // (an XMTP direct message, encrypted between the two
+                    // wallets, and sealed to this wallet's key when the sender
+                    // read one), not IPFS — no fetch. Cap its size
+                    // defensively: a counterparty's inbox can deliver an
+                    // oversize message; oversize → ignored.
                     if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
                     const payload = deserializeCommitmentPayload(payloadJson);
                     // The subscription is wallet-wide and the transport may not
@@ -359,7 +384,7 @@ function hold(address: string, walletClient: WalletMessageSigner | null, service
     } else {
         if (active) {
             active.close();
-            if (!hexEqual(active.address, address)) useInboxStore.setState({ entries: [] });
+            if (!hexEqual(active.address, address)) useInboxStore.setState({ entries: [], unopenedSealed: [] });
         }
         active = { key, address, holders: 1, close: open(address, walletClient, services) };
     }

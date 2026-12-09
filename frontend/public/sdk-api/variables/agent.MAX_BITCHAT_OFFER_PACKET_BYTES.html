@@ -12,11 +12,13 @@
 <li><a href="" aria-current="page">MAX_BITCHAT_OFFER_PACKET_BYTES</a></li></ul>
 <h1>Variable MAX_BITCHAT_OFFER_PACKET_BYTES<code class="tsd-tag">Const</code></h1></div>
 <div class="tsd-signature"><span class="tsd-kind-variable">MAX_BITCHAT_OFFER_PACKET_BYTES</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = ...</span></div>
-<div class="tsd-comment tsd-typography"><p>The largest packet this channel sends or reassembles: an offer envelope at
-<code>MAX_COMMITMENT_PAYLOAD_BYTES</code> in a version 2 packet with every field.</p>
+<div class="tsd-comment tsd-typography"><p>The largest packet this channel sends or reassembles: an offer or an
+answer at the carrier ceiling <code>MAX_OFFER_WIRE_BYTES</code> (a sealed order
+message) in a version 2 packet with every field. A longer assembly is
+refused before its body is decoded.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L397">agent/bitchatChannel.ts:397</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/bitchatChannel.ts#L414">agent/bitchatChannel.ts:414</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -62,7 +62,7 @@ const NO_WALLET: Record<string, Coverage> = {
     "/rewards": { kind: "case", file: "tests/components/RewardsViewNoWallet.test.tsx", title: "no wallet, read present: each period's minted figure, total count and phase show" },
     "/s/checkout": { kind: "case", file: "tests/components/CheckoutViewRefusedRow.test.tsx", title: "no wallet, read present: the cart, each order's seller and payment and the totals show" },
     "/s/view": { kind: "case", file: "tests/components/MemberDetailViewCartFigures.test.tsx", title: "no wallet, read present: the seller's name and catalog show" },
-    "/sign": { kind: "case", file: "tests/components/SignPageFlow.test.tsx", title: "no wallet, read present: the linked order's token, payment and terms check show" },
+    "/sign": { kind: "case", file: "tests/components/SignPageFlow.test.tsx", title: "no wallet, read present: a pasted order's token, payment and terms check show" },
     "/processes/designer": { kind: "case", file: "tests/components/RegistryListStateNoWallet.test.tsx", title: "%s, a named address: its rows show, read-only, and no hint to connect stands in for them" },
     "/processes/designer/edit": { kind: "case", file: "tests/components/DesignerCanvasReload.test.tsx", title: "/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them" },
     "/processes/designer/new": { kind: "case", file: "tests/components/DesignerCanvasReload.test.tsx", title: "/processes/designer/new — no wallet, read present: the canvas, its editorial inputs and Save show, and no prompt to connect stands in for them" },

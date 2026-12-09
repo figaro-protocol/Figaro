@@ -47,7 +47,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
 import { calculateBonds, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -146,6 +146,9 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
             balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

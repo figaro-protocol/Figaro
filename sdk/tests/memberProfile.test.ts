@@ -5,11 +5,14 @@ import {
     checkSellerBindsProcess,
     parseMemberProfileDocument,
     profileRelayUrl,
+    profileSealingKey,
     projectAgentServices,
     tryParseMemberProfileDocument,
     type MemberProfileMetadata,
 } from "../src/memberProfile.js";
 import { deriveProcessDesignSlug } from "../src/assembly.js";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { bytesToHex } from "@noble/hashes/utils";
 import type { Agreement } from "../src/agreement.js";
 
 describe("member profile metadata parser", () => {
@@ -256,6 +259,51 @@ describe("member profile metadata parser", () => {
         });
     });
 
+    describe("the published sealing key", () => {
+        const SCHEME = "figaro:sealed-message:v1";
+        // A key computed outside the module: the compressed public key of private key 1.
+        const KEY = bytesToHex(secp256k1.getPublicKey(new Uint8Array(32).fill(0).map((_, i) => (i === 31 ? 1 : 0)), true));
+        const withKey = (handoffSealingKey: unknown) => ({ name: "Bob", handoffSealingKey });
+        const EXPECT = { member: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 31337 };
+
+        it("a compressed key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
+            expect(KEY).toBe("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
+            const profile = parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY }));
+            expect(profile.handoffSealingKey).toEqual({ scheme: SCHEME, publicKeyHex: KEY });
+            expect(await profileSealingKey(profile, EXPECT)).toEqual({ status: "unbound", reason: "unsigned" });
+        });
+
+        it("a signature that is not 65 bytes of hex is refused, never rewritten", () => {
+            for (const signature of ["0x" + "ab".repeat(64), "ab".repeat(65), 7]) {
+                expect(() => parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY, signature }))).toThrow(/handoffSealingKey\.signature/);
+            }
+        });
+
+        it("any other spelling of the key is refused, never rewritten", async () => {
+            const uncompressed = bytesToHex(secp256k1.ProjectivePoint.fromHex(KEY).toRawBytes(false));
+            const offCurve = "02" + "00".repeat(32);
+            for (const spelling of ["0x" + KEY, KEY.toUpperCase(), uncompressed, offCurve, KEY.slice(0, 64), 7, undefined]) {
+                expect(() => parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toThrow(/handoffSealingKey\.publicKeyHex/);
+                expect(tryParseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toBeNull();
+                // A profile built by hand with that spelling yields no key.
+                expect(await profileSealingKey({ handoffSealingKey: { scheme: SCHEME, publicKeyHex: spelling as string } }, EXPECT)).toEqual({ status: "absent" });
+            }
+        });
+
+        it("a key under a scheme this reader does not know is left out, and the profile still parses", async () => {
+            const profile = parseMemberProfileDocument(withKey({ scheme: "x25519-later", publicKeyHex: "anything" }));
+            expect(profile.handoffSealingKey).toBeUndefined();
+            expect(await profileSealingKey(profile, EXPECT)).toEqual({ status: "absent" });
+            expect(await profileSealingKey({ handoffSealingKey: { scheme: "x25519-later", publicKeyHex: KEY } }, EXPECT)).toEqual({ status: "absent" });
+        });
+
+        it("a profile with no key has none, and a field that is not an object is refused", async () => {
+            expect(await profileSealingKey(parseMemberProfileDocument({ name: "Bob" }), EXPECT)).toEqual({ status: "absent" });
+            expect(() => parseMemberProfileDocument(withKey(KEY))).toThrow();
+            expect(() => parseMemberProfileDocument(withKey({ publicKeyHex: KEY }))).toThrow(/scheme/);
+        });
+    });
+
     describe("tryParseMemberProfileDocument (lenient)", () => {
         it("returns null on a missing name", () => {
             expect(tryParseMemberProfileDocument({})).toBeNull();
@@ -488,10 +536,10 @@ describe("checkSellerBindsProcess — the seller's own bound assemblies, read at
         expect(check.reason).toMatch(/no member-profile reader/);
     });
 
-    it("refuses when the seller's profile cannot be read (null or a throw)", async () => {
+    it("refuses when the seller publishes no profile (null) or its profile cannot be read (a throw)", async () => {
         const absent = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => null);
         expect(absent.ok).toBe(false);
-        expect(absent.reason).toMatch(/could not be read/);
+        expect(absent.reason).toMatch(/publishes no member profile/);
         expect(absent.reason).toContain(BOUND);
         const thrown = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => { throw new Error("gateway down"); });
         expect(thrown.ok).toBe(false);

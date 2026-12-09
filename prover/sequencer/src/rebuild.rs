@@ -193,9 +193,22 @@ mod tests {
     }
 
     /// A JSON-RPC double for the verifier's history: the chain head, the
-    /// listed logs (served by the block range each query names) and the
-    /// root `stateRoot()` answers.
+    /// listed logs and the root `stateRoot()` answers. The logs are the
+    /// verifier's own.
     async fn verifier_double(head: u64, logs: Vec<Logged>, state_root: B256) -> RpcDouble {
+        let logs = logs.into_iter().map(|l| (CORE, l)).collect();
+        chain_logs_double(head, logs, state_root).await
+    }
+
+    /// The same double over logs of any address. As a node does, it serves
+    /// the logs a query's filter selects: within its block range, from the
+    /// address it names, and with a first topic among those it names; a
+    /// query that names no address or no topic selects every one.
+    async fn chain_logs_double(
+        head: u64,
+        logs: Vec<(Address, Logged)>,
+        state_root: B256,
+    ) -> RpcDouble {
         serve(move |method, params| match method {
             "eth_chainId" => Ok(serde_json::json!(format!("0x{CHAIN_ID:x}"))),
             "eth_blockNumber" => Ok(serde_json::json!(format!("0x{head:x}"))),
@@ -205,13 +218,40 @@ mod tests {
                         .unwrap()
                 };
                 let (from, to) = (block("fromBlock"), block("toBlock"));
+                // A filter field is one value or a list of them.
+                let one_of = |v: &serde_json::Value| -> Option<Vec<String>> {
+                    match v {
+                        serde_json::Value::Null => None,
+                        serde_json::Value::Array(a) => Some(
+                            a.iter()
+                                .map(|x| x.as_str().unwrap().to_lowercase())
+                                .collect(),
+                        ),
+                        x => Some(vec![x.as_str().unwrap().to_lowercase()]),
+                    }
+                };
+                let addresses = one_of(&params[0]["address"]);
+                let first_topics = one_of(&params[0]["topics"][0]);
                 let served: Vec<serde_json::Value> = logs
                     .iter()
                     .enumerate()
-                    .filter(|(_, l)| (from..=to).contains(&l.block))
-                    .map(|(i, l)| {
+                    .filter(|(_, (_, l))| (from..=to).contains(&l.block))
+                    .filter(|(_, (address, _))| {
+                        addresses
+                            .as_ref()
+                            .map_or(true, |a| a.contains(&format!("{address:#x}")))
+                    })
+                    .filter(|(_, (_, l))| {
+                        first_topics.as_ref().map_or(true, |t| {
+                            l.data
+                                .topics()
+                                .first()
+                                .is_some_and(|topic| t.contains(&format!("{topic:#x}")))
+                        })
+                    })
+                    .map(|(i, (address, l))| {
                         serde_json::json!({
-                            "address": CORE,
+                            "address": address,
                             "topics": l.data.topics(),
                             "data": hex_value(&l.data.data),
                             "blockNumber": format!("0x{:x}", l.block),
@@ -313,6 +353,53 @@ mod tests {
             2,
             "the history is read in chunks"
         );
+    }
+
+    // The query selects the verifier's two events and nothing else: in the
+    // same block another contract logs a `BatchOperations` of its own and
+    // the verifier logs a third event. A node serves what the filter names,
+    // so a query that dropped its address would replay the other contract's
+    // stream, and one that dropped its topics would read the third event as a
+    // `BatchSettled`; either fails the rebuild.
+    #[tokio::test]
+    async fn the_query_reads_only_the_verifier_s_two_events() {
+        let block = 9;
+        let tx = B256::repeat_byte(0x7a);
+        let (logs, _, reached) = landed_canonical_batch(block, tx);
+        let impostor = Address::repeat_byte(0xEE);
+        let foreign = IFigaroBatchVerifier::BatchOperations {
+            batchId: 1,
+            blockTimestamp: 1,
+            usagePeriod: 0,
+            provenanceLeaf: B256::ZERO,
+            operations: vec![0xFFu8; 3].into(),
+        };
+        let other_event =
+            LogData::new_unchecked(vec![B256::repeat_byte(0xAB)], vec![0u8; 32].into());
+        let mut served = vec![(
+            impostor,
+            Logged {
+                block,
+                tx,
+                data: foreign.encode_log_data(),
+            },
+        )];
+        served.extend(logs.into_iter().map(|l| (CORE, l)));
+        served.push((
+            CORE,
+            Logged {
+                block,
+                tx,
+                data: other_event,
+            },
+        ));
+        let double = chain_logs_double(block + 1, served, reached).await;
+
+        let rebuilt = rebuild_from_chain(&double.url, CORE, 0, CHAIN_ID)
+            .await
+            .expect("the replay reads the verifier's two events alone");
+        assert_eq!(rebuilt.batches, 1);
+        assert_eq!(rebuilt.root, reached);
     }
 
     // The stream's resolve entry carries no word for the signed cumulative

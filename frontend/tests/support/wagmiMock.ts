@@ -1,6 +1,7 @@
 /**
  * The one stand-in for `wagmi` the unit tests share: the connected wallet,
- * the chain id and the public client, each answered as wagmi answers them.
+ * the chain id, the public client and (none) the wallet client, each answered
+ * as wagmi answers them.
  *
  * Vitest hoists `vi.mock` above the imports, so a test reaches this module
  * from an async factory:
@@ -42,6 +43,9 @@ export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, 
         usePublicClient: () => (options.client ? options.client() : { chain: { id: chainId } }),
         useConnectors: () => NO_CONNECTORS,
         useConnect: () => ({ connect: () => undefined }),
+        // No wallet client unless a test stands one in (`extra`): what wagmi
+        // answers before the wallet's client is ready.
+        useWalletClient: () => ({ data: undefined }),
         ...extra,
     };
 }

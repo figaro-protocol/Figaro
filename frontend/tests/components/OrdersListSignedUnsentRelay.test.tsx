@@ -2,11 +2,13 @@
  * A signed order between SIGN and SEND, carried whole: the payload the buyer
  * signed is kept in the tab's store the way the checkout keeps it
  * (`rememberSignedUnsent`), /orders lists it from that store under "Signed,
- * not yet sent", and Send hands the channel that same payload for its seller,
- * keyed by the order's on-chain hash, then forgets the tab's copy. The
+ * not yet sent", and Send hands the channel that same payload sealed to its
+ * seller's published sealing key, then forgets the tab's copy. The seller,
+ * opening it with its key, reads the order under the same on-chain hash. The
  * payload is real: an agreement, the commitment over its root, and the
  * buyer's EIP-712 signature under the Core's domain. Only the channel, the
- * chain's order history and the agreement's public pin are stood in for.
+ * chain's order history, the seller's profile read and the agreement's public
+ * pin are stood in for.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -21,16 +23,27 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { generateOrderKeypair, openSealedOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 
 const BUYER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
+const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
 const CORE = "0x00000000000000000000000000000000000000c0" as const;
 const CHAIN_ID = 31337;
 
 const m = vi.hoisted(() => ({
     address: "" as string,
     client: { chain: { id: 31337 } },
-    sent: [] as Array<{ recipientAddress: string; orderId: string; payload: string }>,
+    sent: [] as Array<{ recipientAddress: string; message: SealedCommitmentPayloadMessage }>,
+    sellerKey: "",
+}));
+// The seller's member profile publishes its sealing key.
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => "ipfs://bafyprofile",
+}));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
+    fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", m.sellerKey) }),
 }));
 
 vi.mock("wagmi", () => ({
@@ -69,8 +82,8 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
 vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({
         handoffMessaging: {
-            sendCommitmentPayload: async ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => {
-                m.sent.push({ recipientAddress, orderId, payload });
+            sendSealedOrder: async ({ recipientAddress, message }: { recipientAddress: string; message: SealedCommitmentPayloadMessage }) => {
+                m.sent.push({ recipientAddress, message });
             },
         },
         evidenceTransport: {},
@@ -109,14 +122,17 @@ async function signedPayload(): Promise<CommitmentPayload> {
     return { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig };
 }
 
+const SELLER_SEALING = generateOrderKeypair();
+
 beforeEach(() => {
     sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
+    m.sellerKey = SELLER_SEALING.publicKeyHex;
     m.address = BUYER.address;
     m.sent = [];
 });
 
 describe("/orders — a signed order from the tab's store to the channel", () => {
-    it("lists the order the checkout kept, sends that same signed payload to its seller under its order hash, and forgets it", async () => {
+    it("lists the order the checkout kept, sends that same signed payload sealed to its seller, and forgets it", async () => {
         const payload = await signedPayload();
         const kept = rememberSignedUnsent({ address: BUYER.address, chainId: CHAIN_ID, payload });
         expect(kept).toBe(computeOrderHash(COMMITMENT, CHAIN_ID, CORE));
@@ -129,9 +145,15 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         await waitFor(() => expect(m.sent).toHaveLength(1));
         const [message] = m.sent;
         expect(message.recipientAddress).toBe(SELLER);
-        expect(message.orderId).toBe(kept);
-        // What reaches the seller is the payload the buyer signed, and its signature still recovers the buyer.
-        const received = deserializeCommitmentPayload(message.payload);
+        expect(JSON.stringify(message.message)).not.toContain("deliver by noon");
+        // What the seller opens is the payload the buyer signed, under the order hash the tab kept it by,
+        // and its signature still recovers the buyer.
+        const opened = await openSealedOrder({
+            message: message.message, recipientAddress: SELLER, recipientPrivateKeyHex: SELLER_SEALING.privateKeyHex,
+            deployment: { chainId: CHAIN_ID, contract: CORE },
+        });
+        const received = deserializeCommitmentPayload(opened.payload);
+        expect(computeOrderHash(received.commitment, CHAIN_ID, CORE)).toBe(kept);
         expect(received.commitment).toEqual(COMMITMENT);
         expect(received.agreement).toEqual(AGREEMENT);
         expect(received.buyerSig).toBe(payload.buyerSig);

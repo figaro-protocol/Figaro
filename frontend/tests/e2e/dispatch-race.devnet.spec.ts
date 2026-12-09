@@ -64,6 +64,7 @@ import {
     isBindingOf,
     RPC_URL,
     LOCAL_ANVIL,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -188,6 +189,9 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → RACE (never the picker). ──
         await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

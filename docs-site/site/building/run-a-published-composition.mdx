@@ -45,7 +45,7 @@ import { createPublicClient, createWalletClient, http } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import {
     addressesFromDeploymentRecord, anchorProcessDesign, hydrateProcessDesign, parseProjectionHints,
-    tryParseMemberProfileDocument, ERC20_ABI,
+    parseMemberProfileDocument, ERC20_ABI,
 } from "@figaro-protocol/sdk";
 import { FigaroContext } from "@figaro-protocol/sdk/agent";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
@@ -84,20 +84,18 @@ export const ctx = new FigaroContext(pub, addresses);
 await ctx.sync();
 
 // The SpecSource: every registered clause spec, read chain → IPFS and parsed.
+// `hints` are the collection marks of the spec's `block`; `ladder` is its
+// `block.runtime.ladder`, which only the runtime scripts read.
 const views = [];
 for (const c of ctx.getClauses()) {
     const raw = await readIpfs(c.contentURI);
     const parsed = raw && parseClauseSpec(raw);
-    if (parsed?.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw) });
+    if (parsed?.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw), ladder: raw?.block?.runtime?.ladder });
 }
 export const specs = {
     get: (key) => views.find((v) => v.clauseKey.toLowerCase() === key.toLowerCase()),
     list: () => views,
 };
-
-// The clause among `clauses` whose spec declares `field`: found by the spec, never by a name.
-export const clauseDeclaring = (clauses, field) =>
-    Object.keys(clauses).find((key) => (specs.get(key)?.fields ?? []).some((f) => f.name === field));
 
 // A process design is used only when its document hashes to its processDesignHash and
 // every registered agreement it binds verifies against its key.
@@ -118,10 +116,15 @@ export async function findAssembly(name) {
 }
 
 // A member's own profile, read at the moment it is needed: MembersRegistry → IPFS.
+// Null only for a member with no profile; a read that fails throws, so it is
+// never taken for a profile that publishes no sealing key.
 export async function readProfile(member) {
     await ctx.sync();
     const m = ctx.getMembers().find((x) => x.member.toLowerCase() === member.toLowerCase());
-    return m?.metadataURI ? tryParseMemberProfileDocument(await readIpfs(m.metadataURI)) : null;
+    if (!m?.metadataURI) return null;
+    const doc = await readIpfs(m.metadataURI);
+    if (doc === null) throw new Error(`the profile at ${m.metadataURI} could not be fetched`);
+    return parseMemberProfileDocument(doc);
 }
 
 export const balanceOf = (who) => pub.readContract({ address: TOKEN, abi: ERC20_ABI, functionName: "balanceOf", args: [who] });
@@ -175,20 +178,22 @@ for i in 30 31 32 33 34 35 36; do
 done
 ```
 
-Each wallet also needs the chain's gas token, which Anvil gives indices 0 to 38 at launch.
+Each wallet also needs the chain's gas token, which the Anvil `devup.sh` starts gives indices 0 to 46 at launch.
 
 ## 5. Register the sellers as members and bind the process design
 
-A seller accepts an order only under a process design its own profile binds, and every seller in a process must bind it. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the process-log clause the sub-order carries: the checkout reads a sub-order's seller from these designations (`coSellerBindings`).
+A seller accepts an order only under a process design its own profile binds, and every seller in a process must bind it. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the one clause of that sub-order whose spec answers `DESIGNATE_BY`: here `specIsProcessLog`, true for a spec whose `block.design.article` is `attestations`. The checkout reads a sub-order's seller from these designations (`coSellerBindings`).
 
 ```js title="sellers.mjs"
 // sellers.mjs — the six sellers, one per agreement of the process design, and what each lists.
+import { specIsProcessLog } from "@figaro-protocol/sdk";
 import { account } from "./figaro.mjs";
 
 export const ASSEMBLY_NAME = "Containerized import chain";
-// The shipper designates its sub-order sellers by the process-log clause each
-// sub-order carries: the clause whose spec declares this field.
-export const DESIGNATE_BY = "eventType";
+// The shipper designates its sub-order sellers by the clause of each sub-order
+// whose spec this predicate accepts: the process log (`block.design.article`
+// is `attestations`), one in each sub-order of this design.
+export const DESIGNATE_BY = specIsProcessLog;
 // Prices are whole tokens: a catalog price is a human decimal.
 export const SELLERS = [
     { agreement: "agreement-0", key: account(31), name: "Meridian Exports",   item: "Containerized cargo (invoice)", price: "700",
@@ -210,7 +215,7 @@ import {
     agreementClauses, canonicalize, planSubOrderSellers, parseMemberCatalogDocument, parseMemberProfileDocument,
     MEMBERS_REGISTRY_ABI,
 } from "@figaro-protocol/sdk";
-import { addresses, pub, walletOf, pin, specs, TOKEN, clauseDeclaring, findAssembly, readProfile } from "./figaro.mjs";
+import { addresses, pub, walletOf, pin, specs, TOKEN, findAssembly, readProfile } from "./figaro.mjs";
 import { ASSEMBLY_NAME, DESIGNATE_BY, SELLERS } from "./sellers.mjs";
 
 const { registered, hydrated } = await findAssembly(ASSEMBLY_NAME);
@@ -218,10 +223,15 @@ const processDesignHash = registered.processDesignHash;
 console.log("processDesignHash", processDesignHash);
 const clausesOf = (id) => agreementClauses(hydrated, hydrated.assembly.agreements.find((a) => a.id === id));
 
-// The root seller designates who serves each sub-order, per clause the
-// sub-order carries (the clause declaring DESIGNATE_BY), in commit order.
+// The root seller designates who serves each sub-order, in commit order, by the
+// one clause of the sub-order whose spec DESIGNATE_BY accepts. None, or more
+// than one, and the script stops: the designation would be a guess.
 const designations = {};
-for (const s of SELLERS.slice(1)) (designations[clauseDeclaring(clausesOf(s.agreement), DESIGNATE_BY)] ??= []).push(s.key.address);
+for (const s of SELLERS.slice(1)) {
+    const keys = Object.keys(clausesOf(s.agreement)).filter((key) => specs.get(key) && DESIGNATE_BY(specs.get(key)));
+    if (keys.length !== 1) throw new Error(`${s.agreement} composes ${keys.length} clauses DESIGNATE_BY accepts; designate by exactly one`);
+    (designations[keys[0]] ??= []).push(s.key.address);
+}
 const coSellerBindings = Object.entries(designations).map(([clauseKey, list]) => ({ clauseKey, addresses: list }));
 
 const stake = await pub.readContract({ address: addresses.membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: "registrationDeposit" });
@@ -285,25 +295,28 @@ cast call "$(jq -r .membersRegistry "$DEPLOYMENT_FILE")" "registered(address)(bo
 
 The importer knows the shipper; everything else it reads. The shipper's profile names the five sub-order sellers, each seller's catalog names its item and price, and the importer fills its particulars by the field each spec declares — never by a clause's name. `fillDerivedClauses` folds the catalog-sourced values (the cargo's mass and volume from the shipper's item, the cold-chain window from the carrier's, the freight class from the drayage carrier's). `originateChain` then walks the process design (`reconstructOrdersFromProcessDesign`), signs all six orders, sends each to its seller over the channel, and commits root first only once every seller has counter-signed; each seller's handler runs the same spec gate before it signs and approves its own bond.
 
-The importer's particulars sit in their own module, keyed by field; a field no composed spec declares is ignored. The six sellers' agents run in this one process because you hold all seven keys; across machines the channel is `HttpChannel` or `A2aChannel`, with the same envelope.
+The importer's particulars sit in their own module, in the shape the SDK's `fillBuyerFields` takes: `all` for every order, `byOrder` by node id, each a set of values by the field name a spec declares. `fillBuyerFields` writes each value into the one composed clause whose spec makes that field the buyer's, and refuses a value for a field that no composed clause makes the buyer's, or a required buyer field left empty; its reference is in the [SDK manual](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md). The six sellers' agents run in this one process because you hold all seven keys; across machines the channel is `HttpChannel` or `A2aChannel`, with the same envelope.
 
 ```js title="particulars.mjs"
-// particulars.mjs — what the importer fills at checkout, keyed by field.
-// Keyed by the FIELD each spec declares; a field no composed spec declares is ignored.
+// particulars.mjs — what the importer fills at checkout, by the field each spec declares.
+// The shape fillBuyerFields takes: `all` for every order, `byOrder` by node id.
 export const PARTICULARS = {
-    incotermsRule: "CIF", incotermsNamedPlace: "Port of Rotterdam",
-    custodyScheme: "ISO 17712 high-security bolt seal on ISO 6346 container", unitIdentifier: "MSKU1234565",
-    acceptanceBasis: "AQL 2.5 per ISO 2859-1 against PO 4711",
-    standard: "EN 16258",
-    handoff: ["face-to-face"], bands: ["zone-wifi"],
-    applicableLaw: "England-Wales", forum: "LCIA-arbitration", klerosCourt: "general",
-};
-// Each leg's route, as geohash cells (the geolocation spec's default standard).
-export const ROUTES = {
-    "agreement-0": { origin: "wtw3sjq", destination: "u15pmus" },
-    "agreement-2": { origin: "wtw3sjq", destination: "wtw1kqc" },
-    "agreement-3": { origin: "wtw1kqc", destination: "u15pmus" },
-    "agreement-5": { origin: "u15pmus", destination: "u173zqh" },
+    all: { fields: {
+        incotermsRule: "CIF", incotermsNamedPlace: "Port of Rotterdam",
+        custodyScheme: "ISO 17712 high-security bolt seal on ISO 6346 container", unitIdentifier: "MSKU1234565",
+        acceptanceBasis: "AQL 2.5 per ISO 2859-1 against PO 4711",
+        standard: "EN 16258",
+        handoff: ["face-to-face"], bands: ["zone-wifi"],
+        applicableLaw: "England-Wales", forum: "LCIA-arbitration", klerosCourt: "general",
+    } },
+    // Each leg's route, as geohash cells (the geolocation spec's default standard), at most
+    // six characters: a public cell no finer than a neighborhood.
+    byOrder: {
+        "agreement-0": { fields: { origin: "wtw3sj", destination: "u15pmu" } },
+        "agreement-2": { fields: { origin: "wtw3sj", destination: "wtw1kq" } },
+        "agreement-3": { fields: { origin: "wtw1kq", destination: "u15pmu" } },
+        "agreement-5": { fields: { origin: "u15pmu", destination: "u173zq" } },
+    },
 };
 ```
 
@@ -312,16 +325,16 @@ export const ROUTES = {
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseEther } from "viem";
 import {
-    planProcessOrders, planSubOrderSellers, fillDerivedClauses, fillPricedLines, specPricedLines,
+    planProcessOrders, planSubOrderSellers, fillBuyerFields, fillDerivedClauses, fillPricedLines, specPricedLines,
     parseMemberCatalogDocument, computeDeadline, readChainTimestamp, calculateBonds, CORE_ABI,
 } from "@figaro-protocol/sdk";
 import { InProcessChannel, makeSellerOfferHandler, originateChain, serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
-    addresses, ctx, pub, walletOf, readIpfs, specs, hydrate, findAssembly, readProfile, clauseDeclaring,
+    addresses, ctx, pub, walletOf, readIpfs, specs, hydrate, findAssembly, readProfile,
     snapshot, printDeltas, TOKEN, BUYER,
 } from "./figaro.mjs";
 import { ASSEMBLY_NAME, SELLERS } from "./sellers.mjs";
-import { PARTICULARS, ROUTES } from "./particulars.mjs";
+import { PARTICULARS } from "./particulars.mjs";
 
 const { registered, hydrated } = await findAssembly(ASSEMBLY_NAME);
 
@@ -356,8 +369,13 @@ const sellerOf = { [hydrated.assembly.agreements[0].id]: ROOT_SELLER };
 for (const { node, seller } of planSubOrderSellers({ hydratedAssembly: hydrated, coSellerBindings: binding.coSellerBindings }))
     sellerOf[node.nodeId] = seller;
 
+// The importer's fields, in every order at once: each value goes to the one
+// composed clause whose spec makes that field the buyer's (fillBuyerFields).
+const plannedOrders = planProcessOrders(hydrated);
+const buyerFills = fillBuyerFields(plannedOrders, specs, PARTICULARS);
+
 const nodes = [];
-for (const planned of planProcessOrders(hydrated)) {
+for (const planned of plannedOrders) {
     const seller = sellerOf[planned.nodeId];
     // What the seller lists, read from its own published catalog.
     const profile = await readProfile(seller);
@@ -367,19 +385,14 @@ for (const planned of planProcessOrders(hydrated)) {
                    catalogItem: item, clauseValues: item.clauseValues };
     // Catalog-sourced and derived values (cargo measures, the cold-chain window,
     // the freight class) fold from the item, profile-sourced ones from the
-    // seller's profile; the buyer adds its particulars
-    // to every field still empty. The designer's fills stay as composed; the walk writes the topology leaf.
+    // seller's profile; the importer's own fields come from fillBuyerFields above.
+    // The designer's fills stay as composed; the walk writes the topology leaf.
     const base = planned.clauses;
     const derived = fillDerivedClauses(base, [line], specs, profile.profileClauseValues);
     const overrides = {};
     for (const key of Object.keys(base)) {
-        const fill = {};
+        const fill = { ...buyerFills[planned.nodeId][key] };
         for (const [f, v] of Object.entries(derived[key] ?? {})) if (base[key]?.[f] !== v) fill[f] = v;
-        for (const f of specs.get(key)?.fields ?? []) {
-            if (base[key]?.[f.name] !== undefined || fill[f.name] !== undefined) continue;
-            const value = ROUTES[planned.nodeId]?.[f.name] ?? PARTICULARS[f.name];
-            if (value !== undefined) fill[f.name] = value;
-        }
         if (Object.keys(fill).length) overrides[key] = fill;
     }
     // The payment and the token are the commitment's; the clause carries the line only.
@@ -447,7 +460,7 @@ The importer keeps its copy of the six signed orders in `process.json`, and each
 
 ## 7. Attest each leg while the process is open
 
-An attestation is a party's signed statement about a clause of its own order, filed while the process is open. `AttestationCoordinator` accepts one from the order's seller (`attestAsSeller`) or the process's buyer (`attestAsBuyer`), only once the clause's merkle proof opens against the order's `checkoutHash`, and keeps the content's fingerprint (`contentRef`), never the content. `prepareAttestationContent` validates the content against the spec first: on the direct path the chain checks who signed and what the statement is bound to, never its shape. A witness stage is a shape the spec declares (`stages["1"]`); a process-log clause is a ladder whose event is the content and whose index in the enum is the stage.
+An attestation is a party's signed statement about a clause of its own order, filed while the process is open. `AttestationCoordinator` accepts one from the order's seller (`attestAsSeller`) or the process's buyer (`attestAsBuyer`), only once the clause's merkle proof opens against the order's `checkoutHash`, and keeps the content's fingerprint (`contentRef`), never the content. `prepareAttestationContent` validates the content against the spec first: on the direct path the chain checks who signed and what the statement is bound to, never its shape. A witness stage is a shape the spec declares (`stages["1"]`), and the script files a statement on the one clause of the seller's order whose declared stage names every field of it (`declaredStageFields`). A ladder is the enum field a spec's `block.runtime.ladder` names: the script files each of its declared values in order, the value's index the stage. No clause is found by its name, its id or the name of one of its fields.
 
 | Seller | Clause | What it files |
 |---|---|---|
@@ -468,50 +481,68 @@ import {
     ATTESTATION_COORDINATOR_ABI,
 } from "@figaro-protocol/sdk";
 import { attestAsSeller, attestAsBuyer, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { addresses, pub, walletOf, specs, clauseDeclaring, BUYER } from "./figaro.mjs";
+import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
+import { addresses, pub, walletOf, specs, BUYER } from "./figaro.mjs";
 import { SELLERS } from "./sellers.mjs";
 
 const { processId, orders } = JSON.parse(readFileSync("process.json", "utf8"));
 const now = await readChainTimestamp(pub);
 const at = (hours) => new Date(Number(now + BigInt(hours * 3600)) * 1000).toISOString();   // chain time, never the machine clock
 
-// One seller attestation: its own order, the clause found by a field its spec
-// declares, the content validated against the spec. The chain takes the
-// content's fingerprint; the content stays with the party.
-async function attest(seller, field, values, stage) {
-    const { commitment, agreement } = deserializeCommitmentPayload(readFileSync(`orders/${seller.address}.json`, "utf8"));
-    const clauseKey = clauseDeclaring(Object.fromEntries(agreement.clauses.map((c) => [c.clause, c.data])), field);
-    const spec = specs.get(clauseKey);
-    let content, contentRef;
-    if (stage === undefined) {
-        // A process-log ladder: the event is the content, its index in the enum the stage.
-        ({ content, contentRef } = prepareAttestationContent(spec, values));
-        stage = spec.fields.find((f) => f.name === field).values.indexOf(values[field]);
-    } else {
-        ({ content, contentRef } = prepareAttestationContent(spec, values, { stage }));
-    }
+// A seller's own order, and each clause it composes with the spec the network holds for it.
+const orderOf = (seller) => deserializeCommitmentPayload(readFileSync(`orders/${seller.address}.json`, "utf8"));
+const composed = (agreement) => agreement.clauses.map(({ clause }) => [clause, specs.get(clause)]).filter(([, spec]) => spec);
+
+// One seller attestation on its own order: the clause proven against the signed
+// checkoutHash, the content's fingerprint to the chain, the content kept by the party.
+async function file(seller, { commitment, agreement }, clauseKey, stage, contentRef) {
     const { proof } = buildSignedClauseInclusionProof(agreement, clauseKey);
     const clauseDataHash = hashClauseData(agreement.clauses.find((c) => c.clause === clauseKey));
     const { hash } = await attestAsSeller(walletOf(seller), addresses.attestationCoordinator, commitment,
         clauseKey, stage, clauseDataHash, proof, contentRef);
-    console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${spec.clauseId.padEnd(26)} stage ${stage}  ${seller.address}`);
+    console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${specs.get(clauseKey).clauseId.padEnd(26)} stage ${stage}  ${seller.address}`);
 }
-const walk = async (seller, events) => { for (const eventType of events) await attest(seller, "eventType", { eventType }); };
+
+// A witness statement: the one clause of the seller's order whose declared stage
+// names every field of `values`. None, or more than one, and the script stops.
+async function witness(seller, values, stage = 1) {
+    const order = orderOf(seller);
+    const fits = composed(order.agreement).filter(([, spec]) => {
+        const declared = (declaredStageFields(spec, stage) ?? []).map((f) => f.name);
+        return declared.length > 0 && Object.keys(values).every((name) => declared.includes(name));
+    });
+    if (fits.length !== 1) throw new Error(`${seller.address}: ${fits.length} clauses declare stage ${stage} with fields ${Object.keys(values)}`);
+    const [[clauseKey, spec]] = fits;
+    const { contentRef } = prepareAttestationContent(spec, values, { stage });
+    await file(seller, order, clauseKey, stage, contentRef);
+}
+
+// The ladders of a seller's order: each clause whose `block.runtime.ladder` names
+// an enum field it declares. Every value of that enum is filed in order, its index
+// the stage. A mark that names no declared enum field is no ladder.
+async function walkLadders(seller) {
+    const order = orderOf(seller);
+    for (const [clauseKey, spec] of composed(order.agreement)) {
+        const field = spec.fields.find((f) => f.name === spec.ladder && f.type === "enum");
+        if (!field) continue;
+        for (const [stage, event] of field.values.entries()) {
+            await file(seller, order, clauseKey, stage, prepareAttestationContent(spec, { [field.name]: event }).contentRef);
+        }
+    }
+}
 
 const [shipper, inspector, forwarder, carrier, customs, drayage] = SELLERS.map((s) => s.key);
-const MERCHANT = ["prep-started", "ready-for-pickup", "handed-off"];
-const COURIER = ["en-route-pickup", "arrived-pickup", "in-transit", "arrived-dropoff", "completed"];
 
-await attest(shipper, "custodyScheme", { event: "applied", unitIdentifier: "MSKU1234565", sealIdentifier: "SL-778899", occurredAt: at(1) }, 1);
-await attest(inspector, "acceptanceBasis", { outcome: "conforming", occurredAt: at(2) }, 1);
-await walk(forwarder, MERCHANT);
-await attest(carrier, "custodyScheme", { event: "transferred", unitIdentifier: "MSKU1234565", occurredAt: at(3) }, 1);
-await attest(carrier, "tempClass", { periodStart: at(3), periodEnd: at(700), observedMinC: 3, observedMaxC: 6 }, 1);
-await attest(carrier, "standard", { gramsCO2e: 480000 }, 1);
-await walk(carrier, COURIER);
-await walk(customs, MERCHANT);
-await walk(drayage, COURIER);
-await attest(drayage, "bands", { band: "zone-wifi" }, 1);
+await witness(shipper, { event: "applied", unitIdentifier: "MSKU1234565", sealIdentifier: "SL-778899", occurredAt: at(1) });
+await witness(inspector, { outcome: "conforming", occurredAt: at(2) });
+await walkLadders(forwarder);
+await witness(carrier, { event: "transferred", unitIdentifier: "MSKU1234565", occurredAt: at(3) });
+await witness(carrier, { periodStart: at(3), periodEnd: at(700), observedMinC: 3, observedMaxC: 6 });
+await witness(carrier, { gramsCO2e: 480000 });
+await walkLadders(carrier);
+await walkLadders(customs);
+await walkLadders(drayage);
+await witness(drayage, { band: "zone-wifi" });
 
 // The importer attests each order's provenance leaf: its declaration that the
 // order runs this registered agreement and the process design it instantiated.
@@ -604,7 +635,7 @@ node usage.mjs
 The counter counts a seller only once the process design's registration and the seller's member stake have each stood for `seasoning()`, which the deployment sets (read it with `cast call "$(jq -r .usageCounter "$DEPLOYMENT_FILE")" "seasoning()(uint64)" --rpc-url "$RPC_URL"`). On a deployment younger than that, the process design is not seasoned yet, so the report carries `attributed` (the process design's hash: the first order's call landed and its attribution stands), `recorded: []`, six `deferred` entries with the reason `process-design-not-seasoned` and their `countableAt`, and `failures: []`. The SDK sends no call for the five other sellers, since the counter would refuse each today. On your own Anvil, move the clock past the seasoning time and send the usage calls again:
 
 ```bash
-cast rpc evm_increaseTime "$(cast call "$(jq -r .usageCounter "$DEPLOYMENT_FILE")" "seasoning()(uint64)" --rpc-url "$RPC_URL")" --rpc-url "$RPC_URL"
+cast rpc evm_increaseTime "$(cast call "$(jq -r .usageCounter "$DEPLOYMENT_FILE")" "seasoning()(uint64)" --json --rpc-url "$RPC_URL" | jq -r '.[0]')" --rpc-url "$RPC_URL"
 cast rpc evm_mine --rpc-url "$RPC_URL"
 node usage.mjs
 ```

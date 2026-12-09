@@ -1,11 +1,18 @@
 /**
- * CommitmentSharePanel — displays the buyer-signed EIP-712 commitment and the
- * transports for relaying it to the seller (XMTP send + QR/copy fallback).
+ * CommitmentSharePanel — displays a signed EIP-712 commitment and the ways to
+ * hand it to the counterparty (an XMTP send, or the text a party copies or
+ * shows as a QR code, which `/sign` reads).
  *
  * Flow:
- *   1. The buyer signs the order → the panel shows its details.
- *   2. The buyer relays it to the seller (XMTP, or QR/copy for the /sign page).
- *   3. The seller counter-signs and commits on-chain (in their /orders list).
+ *   1. A party signs the order → the panel shows its details.
+ *   2. The panel reads the counterparty's member profile for its sealing key
+ *      (`lib/data/handoff/sealedOrders.ts`). With a key, every way out carries
+ *      the order sealed to it: the XMTP send, the copied text and the QR code.
+ *      With none, nothing leaves: the panel says that the counterparty must
+ *      publish its sealing key first, and offers a read again. A read that
+ *      failed says so and offers a retry. No way out carries the order
+ *      unsealed.
+ *   3. The counterparty counter-signs and commits on-chain (in its /orders list).
  */
 
 "use client";
@@ -13,7 +20,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
-import { useAccount, useChainId, useWalletClient } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { tokenFigure } from "@/lib/shared/utils";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -21,16 +28,22 @@ import {
     shareSignedOrder,
 } from "@/lib/checkout/orderSignedAndShared";
 import { forgetSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
-import {
-    serializeCommitmentPayload,
-    type CommitmentPayload,
-} from "@figaro-protocol/sdk/agent";
+import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { copyToClipboard } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { truncateHex } from "@/lib/shared/formatHex";
+import {
+    checkedSealingKey,
+    orderLinkText,
+    prepareOrder,
+    sealingKeyReaderFor,
+} from "@/lib/data/handoff/sealedOrders";
+import type { MemberSealingKey } from "@figaro-protocol/sdk";
+import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 
 /** Send state machine for the outbound share: idle → sending → sent | error. */
 type TransportStatus = "idle" | "sending" | "sent" | "error";
@@ -95,6 +108,7 @@ export function CommitmentSharePanel({
     const { address } = useAccount();
     const { data: walletClient } = useWalletClient();
     const chainId = useChainId();
+    const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
     const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
     const [qrUnavailable, setQrUnavailable] = useState(false);
@@ -103,8 +117,64 @@ export function CommitmentSharePanel({
     const [transportError, setTransportError] = useState<string | null>(null);
     const [transportRecipient, setTransportRecipient] = useState<string | null>(null);
 
-    const serialized = payload ? serializeCommitmentPayload(payload) : null;
     const recipientAddress = payload ? resolveRecipientAddress(payload, address) : null;
+
+    // The counterparty's sealing key, read from its own member profile while
+    // the order waits for it; `failed` is never read as "no key". A key
+    // its wallet did not sign is `unbound`, and nothing is sealed to it.
+    const [keyRead, setKeyRead] = useState<NetworkRead<string> | { status: "unbound" }>(PENDING);
+    // The key as published, signature and all: what the SDK checks again
+    // where it seals (`prepareForCarrier`).
+    const [publishedKey, setPublishedKey] = useState<MemberSealingKey | null>(null);
+    const [keyReadRound, setKeyReadRound] = useState(0);
+    // What leaves the page: the sealed message. Null until it can go.
+    const [linkText, setLinkText] = useState<string | null>(null);
+    const awaiting = step === "awaiting-seller";
+    const keyInputsChanged = useDepsChanged([payload, recipientAddress, awaiting, chainId, keyReadRound]);
+    if (keyInputsChanged) {
+        setKeyRead(PENDING);
+        setPublishedKey(null);
+        setLinkText(null);
+    }
+    useEffect(() => {
+        if (!awaiting || !recipientAddress) return;
+        let canceled = false;
+        void sealingKeyReaderFor(publicClient, chainId)(recipientAddress).then(async (read) => {
+            const checked = await checkedSealingKey(read, recipientAddress, chainId);
+            if (canceled) return;
+            setPublishedKey(read.status === "present" ? read.value : null);
+            setKeyRead(checked);
+        });
+        return () => { canceled = true; };
+        // publicClient is read once per round: a fresh client object for the
+        // same chain must not start another read.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [awaiting, recipientAddress, chainId, keyReadRound]);
+    const canSend = keyRead.status === "present";
+    useEffect(() => {
+        if (!payload || !recipientAddress || !canSend) return;
+        let canceled = false;
+        const known = publishedKey;
+        // Inside the try: an order hash that cannot be derived leaves
+        // nothing to copy, and never breaks the page.
+        const prepare = async (): Promise<void> => {
+            try {
+                const form = await prepareOrder({
+                    payload,
+                    recipientAddress,
+                    readKey: async () => (known ? { status: "present", value: known } : { status: "absent" }),
+                    chainId,
+                    orderId: commitmentOrderHash(payload.commitment, chainId),
+                });
+                if (!canceled) setLinkText(orderLinkText(form));
+            } catch {
+                if (!canceled) setLinkText(null);
+            }
+        };
+        void prepare();
+        return () => { canceled = true; };
+    }, [payload, recipientAddress, canSend, publishedKey, chainId]);
+    const serialized = linkText;
 
     // A new payload or recipient starts the transport afresh, reset during
     // render on the render it changes (`useDepsChanged`).
@@ -119,6 +189,9 @@ export function CommitmentSharePanel({
     // nothing to show, the QR is cleared during render on the render the
     // inputs change (`useDepsChanged`); the effect generates only.
     const qrInputsChanged = useDepsChanged([serialized, step, qrSize]);
+    // The QR code encodes what the copy button copies: the sealed message.
+    // A sealed order is usually past the
+    // code's capacity; the copy button then stands in for it.
     if (qrInputsChanged && (!serialized || step !== "awaiting-seller")) {
         setQrDataUrl(null);
         setQrUnavailable(false);
@@ -170,6 +243,7 @@ export function CommitmentSharePanel({
                 chainId,
                 handoffMessaging,
                 evidenceTransport,
+                readKey: sealingKeyReaderFor(publicClient, chainId),
             });
             // Relayed: the channel is the source from here; the tab's copy goes.
             forgetSignedUnsent({ address, chainId, orderId });
@@ -179,7 +253,7 @@ export function CommitmentSharePanel({
             setTransportStatus("error");
             setTransportError(extractErrorMessage(error, "Failed to send the commitment payload over XMTP."));
         }
-    }, [address, chainId, handoffMessaging, evidenceTransport, payload, recipientAddress, walletClient]);
+    }, [address, chainId, handoffMessaging, evidenceTransport, payload, recipientAddress, walletClient, publicClient]);
 
     if (!payload) return null;
 
@@ -237,10 +311,53 @@ export function CommitmentSharePanel({
                 <div className="flex flex-col items-center gap-2">
                     <p className="text-xs text-ink-muted">
                         Share with the counter-party to collect their signature.
-                        Send it over XMTP or copy the payload as a fallback for the{" "}
+                        Send it over XMTP or copy the order for the{" "}
                         <a href="/sign" target="_blank" rel="noopener noreferrer" className="text-ink-heading hover:text-ink-body underline">/sign</a>{" "}
                         page.
                     </p>
+                    {recipientAddress && keyRead.status === "pending" && (
+                        <p className="text-xs text-ink-muted text-center max-w-sm" role="status" data-testid="commitment-sealing-pending">
+                            Reading {truncateHex(recipientAddress)}&apos;s member profile for its sealing key.
+                        </p>
+                    )}
+                    {recipientAddress && keyRead.status === "present" && (
+                        <p className="text-xs text-ink-body text-center max-w-sm" data-testid="commitment-sealing-sealed">
+                            The order is sealed to {truncateHex(recipientAddress)}&apos;s published key. Whoever carries it,
+                            or holds the copied text, reads none of its terms.
+                        </p>
+                    )}
+                    {recipientAddress && keyRead.status === "failed" && (
+                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-failed">
+                            <p className="text-xs text-warning-fg text-center max-w-sm">
+                                {truncateHex(recipientAddress)}&apos;s member profile could not be read, so it is not known
+                                whether it publishes a sealing key. Nothing is sent until it is read.
+                            </p>
+                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
+                                Read again
+                            </Button>
+                        </div>
+                    )}
+                    {recipientAddress && keyRead.status === "unbound" && (
+                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-unbound">
+                            <p className="text-xs text-warning-fg text-center max-w-sm">
+                                This order is not sent: the sealing key in {truncateHex(recipientAddress)}&apos;s member profile is not
+                                signed by its wallet, so it may not be theirs. They must publish it again from their member profile&apos;s Agents page.
+                            </p>
+                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
+                                Read again
+                            </Button>
+                        </div>
+                    )}
+                    {recipientAddress && keyRead.status === "absent" && (
+                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-absent">
+                            <p className="text-xs text-warning-fg text-center max-w-sm">
+                                This order is not sent: {truncateHex(recipientAddress)} must publish its sealing key in its member profile first.
+                            </p>
+                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
+                                Read again
+                            </Button>
+                        </div>
+                    )}
                     {qrDataUrl && (
                         <Image
                             src={qrDataUrl}
@@ -261,9 +378,10 @@ export function CommitmentSharePanel({
                             size="sm"
                             variant="secondary"
                             onClick={handleCopy}
+                            disabled={!serialized}
                             data-testid="copy-commitment-link"
                         >
-                            {copied ? "Copied!" : "Copy Payload"}
+                            {copied ? "Copied!" : "Copy the order"}
                         </Button>
                         <Button
                             size="sm"
@@ -273,7 +391,7 @@ export function CommitmentSharePanel({
                             }}
                             // Closed while the channel holds the send: a second
                             // click would relay the same order twice.
-                            disabled={transportStatus === "sending"}
+                            disabled={transportStatus === "sending" || !canSend}
                             data-testid="send-commitment-xmtp"
                         >
                             {transportStatus === "sending" ? "Sending…" : "Send via XMTP"}

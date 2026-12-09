@@ -50,6 +50,7 @@ import {
     readLocalDeploymentConfig,
     seedRegisteredMember,
     waitForConnected,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
@@ -164,6 +165,9 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 address, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
             });
 
+            // Every order goes sealed to its recipient's published key: each wallet
+            // this run sends an order to publishes one first, in this context.
+            await publishSealingKeys(page, [seller.address]);
             // ── CHECKOUT: the buyer is offered both paths and picks the batch path. ──
             await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

@@ -34,12 +34,13 @@ import { deriveOrderDepths } from "@/lib/shared/orderTopology";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { OrderNode, type OrderNodeData } from "./topology/OrderNode";
 // React Flow paints edges, arrowheads and the minimap through SVG `stroke` /
-// `color` props, which take a literal — not a Tailwind class. The literals come
-// from the single palette source so the canvas cannot drift from the theme.
-import { colorTokens } from "@/lib/shared/designTokenValues";
+// `color` props, which take a CSS color — not a Tailwind class. `colorVar`
+// gives each token as its theme variable, so the canvas follows the light or
+// the dark theme and cannot drift from the palette.
+import { colorVar } from "@/lib/shared/designTokenValues";
 
 /** Edge, arrowhead and minimap chrome — the neutral ink the graph is drawn in. */
-const EDGE_INK = colorTokens.ink.body;
+const EDGE_INK = colorVar.ink.body;
 
 
 // ── Layout constants ────────────────────────────────────────────────────────
@@ -228,7 +229,7 @@ export function TopologyCanvas({
                     animated: order.state === OrderState.Active,
                     markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_INK },
                     style: {
-                        stroke: order.state === OrderState.Active ? colorTokens.success : EDGE_INK,
+                        stroke: order.state === OrderState.Active ? colorVar.success : EDGE_INK,
                         strokeWidth: 2,
                     },
                 });

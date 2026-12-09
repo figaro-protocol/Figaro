@@ -22,6 +22,13 @@
  *     from that payload — no browser ever acts for the agent wallet. No SDK
  *     agent code sends this commit.
  *
+ * Every order and every answer travels sealed. The merchant and the human
+ * courier each make a sealing key on their profile's Agents page, in the
+ * browser context their tabs share, and publish it; the agent's profile
+ * publishes the key its service opens drafts with. The buyer publishes none:
+ * its wallet signs a reply key into each draft, and each answer is sealed to
+ * it. No party is offered a way to send an order unsealed.
+ *
  * Value legs from chain: agent nets exactly its posted price, the human
  * courier (who counter-signed and lost) nets exactly zero, escrow to
  * baseline.
@@ -49,6 +56,7 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     chainProfileReader,
+    publishSealingKeys,
     chainDesignReader,
     RPC_URL,
     LOCAL_ANVIL,
@@ -57,6 +65,9 @@ import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
+import { generateOrderKeypair, openSealedOrder, parseSealedOrderMessage, signedSealingKey } from '@figaro-protocol/sdk/handoff';
+import type { MemberSealingKey } from '@figaro-protocol/sdk';
+import type { Page } from '@playwright/test';
 import {
     makeHttpOfferResponder,
     makeSellerRaceHandler,
@@ -77,6 +88,8 @@ const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address 
 const HUMAN_COURIER = privateKeyToAccount(ANVIL_KEYS[29]).address as Hex;  // posted 2, countersigns in a tab
 const AGENT_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[30]);                 // posted 1.5, answers over HTTP
 const AGENT_COURIER = AGENT_ACCOUNT.address as Hex;
+/** The sealing key the agent's service opens drafts with; its profile publishes the public half. */
+const AGENT_SEALING = generateOrderKeypair();
 const AGENT_PORT = 8993;
 const AGENT_ENDPOINT = `http://127.0.0.1:${AGENT_PORT}`;
 
@@ -117,6 +130,12 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             makeSellerRaceHandler(agentWallet, { chainId: 31337, core }, {
                 chainClient: publicClient, accept: () => true, policy, specs: specSource(), readDesign: chainDesignReader(), readProfile: chainProfileReader(),
             }),
+            // The agent opens each draft sealed to its published key and seals
+            // its answer to the reply key the buyer signed into the draft.
+            {
+                sealing: { address: AGENT_COURIER, sealingPrivateKeyHex: AGENT_SEALING.privateKeyHex, deployment: { chainId: 31337, contract: core } },
+                readProfile: chainProfileReader(),
+            },
         );
         let commitReady: CommitmentPayload | null = null;
         const agentServer: Server = createServer((req, res) => {
@@ -130,7 +149,14 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             req.on('end', () => {
                 void (async () => {
                     try {
-                        const payload = deserializeCommitmentPayload(body);
+                        // Every delivery arrives sealed to the agent's key.
+                        const opened = await openSealedOrder({
+                            message: parseSealedOrderMessage(body),
+                            recipientAddress: AGENT_COURIER,
+                            recipientPrivateKeyHex: AGENT_SEALING.privateKeyHex,
+                            deployment: { chainId: 31337, contract: core },
+                        });
+                        const payload = deserializeCommitmentPayload(opened.payload);
                         if (payload.buyerSig && payload.sellerSig) {
                             // The winner's commit-ready delivery.
                             commitReady = payload;
@@ -170,6 +196,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             const seedCourier = async (
                 walletKey: `0x${string}`, address: Hex, name: string, price: string,
                 services?: { rest: string },
+                handoffSealingKey?: MemberSealingKey,
             ) => {
                 const { uri: catalogURI } = await pinJSONToIPFS({
                     subjectAddress: address,
@@ -200,11 +227,16 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
                             coSellerBindings: [],
                         }],
                         ...(services ? { services } : {}),
+                        ...(handoffSealingKey ? { handoffSealingKey } : {}),
                     },
                 });
             };
             await seedCourier(ANVIL_KEYS[29], HUMAN_COURIER, 'Race Courier (cheap)', '2');
-            await seedCourier(ANVIL_KEYS[30], AGENT_COURIER, 'Race Courier (agent)', '1.5', { rest: AGENT_ENDPOINT });
+            await seedCourier(ANVIL_KEYS[30], AGENT_COURIER, 'Race Courier (agent)', '1.5', { rest: AGENT_ENDPOINT },
+                await signedSealingKey({
+                    member: AGENT_COURIER, chainId: 31337, publicKeyHex: AGENT_SEALING.publicKeyHex,
+                    sign: (typedData) => AGENT_ACCOUNT.signTypedData(typedData),
+                }));
             const minter = createWalletClient({
                 account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL),
             });
@@ -214,6 +246,11 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
                 });
                 await publicClient.waitForTransactionReceipt({ hash });
             }
+
+            // ── SEALING KEYS: the merchant and the human courier publish
+            //    theirs from their own Agents page, in this browser context,
+            //    which keeps the private halves their tabs open orders with. ──
+            await publishSealingKeys(page, [MERCHANT, HUMAN_COURIER]);
 
             const queryCommitted = () => publicClient.getContractEvents({
                 address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
@@ -240,6 +277,9 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             }
             await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
             await fillDeliveryCheckout(page);
+            // Each courier publishes a sealing key: every draft goes sealed,
+            // and the panel offers no other way.
+            await expect(page.getByTestId('race-panel').getByRole('checkbox')).toHaveCount(0);
             await page.getByTestId('race-start').click();
 
             const agentRow = page.getByTestId(`race-candidate-${AGENT_COURIER.toLowerCase()}`);
@@ -267,6 +307,9 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
                 await approveBond.click();
             }
             await returnBtn.waitFor({ state: 'visible', timeout: 60000 });
+            // The buyer signed a reply key into its sealed draft: the answer
+            // goes sealed to it.
+            await expect(humanTab.getByTestId('answer-destination')).toHaveAttribute('data-destination', 'reply-key', { timeout: 30000 });
             await returnBtn.click();
             await humanTab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
             await humanTab.getByTestId('preview-confirm').click();
@@ -288,6 +331,8 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             await expect(place).toHaveText(/Place order/, { timeout: 20000 });
             await place.click();
             await confirmAgreementPreviews(page, 2);
+            // The merchant publishes a sealing key: the root order goes sealed over XMTP.
+            await page.getByTestId('commitment-sealing-sealed').waitFor({ state: 'visible', timeout: 30000 });
             await page.getByTestId('send-commitment-xmtp').click();
             await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
             await expect.poll(() => commitReady !== null, {

@@ -85,6 +85,7 @@ import {
     witnessedAgreementLocator,
     latestMemberProfileURI,
     resolveIpfsURI,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -319,6 +320,9 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D]);
         // ── CHECKOUT: one place signs all FOUR orders through the confirm gate. ──
         await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

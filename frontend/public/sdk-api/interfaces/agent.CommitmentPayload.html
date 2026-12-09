@@ -20,14 +20,14 @@ routes through <code>WitnessSwapAndCommitCoordinator.swapAndCommit</code> instea
 FigaroCore's <code>commit</code> — relayer-agnostic by construction, because the swap
 route is bound into the buyer's Permit2 witness signature.</p>
 <p>PRIVACY POSTURE: the envelope carries the FULL plaintext <code>agreement</code> — the
-counterparty must read the terms to sign them, so this is by design — but
-the shipped transports give it point-to-point TLS to the counterparty's
-own endpoint, NOT the end-to-end property the frontend's XMTP relay has.
-Route the envelope only to the counterparty; a third-party relay or queue
-in between needs its own E2E layer, or it reads every term. A race asks
-several candidates and only one becomes the counterparty, so each
-candidate receives the agreement in its public form, and the winner alone
-receives it whole (<code>startRace</code>).</p>
+counterparty must read the terms to sign them, so this is by design. The
+network channels (<code>HttpChannel</code>, <code>A2aChannel</code>, <code>BitchatChannel</code>) never
+hand it to a carrier as it is: they seal it to the counterparty's
+published sealing key (<code>./sealedOffer.js</code>), and send nothing to a
+counterparty that publishes none. <code>InProcessChannel</code> has no carrier. A
+race asks several candidates and only one becomes the counterparty, so
+each candidate receives the agreement in its public form, and the winner
+alone receives it whole (<code>startRace</code>); both go sealed.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">CommitmentPayload</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#agreement">agreement</a><span class="tsd-signature-symbol">:</span> <a href="index.Agreement.html" class="tsd-signature-type tsd-kind-interface">Agreement</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#available">available</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">true</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#buyerfunding">buyerFunding</a><span class="tsd-signature-symbol">?:</span> <a href="index.SwapFundingLeg.html" class="tsd-signature-type tsd-kind-interface">SwapFundingLeg</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#buyersig">buyerSig</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#commitment">commitment</a><span class="tsd-signature-symbol">:</span> <a href="index.Commitment.html" class="tsd-signature-type tsd-kind-interface">Commitment</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#followed">followed</a><span class="tsd-signature-symbol">?:</span> <a href="index.Agreement.html" class="tsd-signature-type tsd-kind-interface">Agreement</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#quoterequest">quoteRequest</a><span class="tsd-signature-symbol">?:</span> <a href="agent.QuoteRequestTerms.html" class="tsd-signature-type tsd-kind-interface">QuoteRequestTerms</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#sellersig">sellerSig</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>

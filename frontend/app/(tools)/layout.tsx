@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Providers } from "../providers";
+import { ThemeScript } from "@/components/ui/ThemeScript";
 import { ToolsHeader } from "@/components/shared/ToolsHeader";
 import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 
@@ -36,12 +37,17 @@ export const metadata: Metadata = {
  */
 export default function BuildLayout({ children }: { children: React.ReactNode }) {
     return (
-        <Providers>
-            <div className="min-h-screen flex flex-col">
-                <ToolsHeader />
-                <main id="main-content" className="flex-1 min-h-0 flex flex-col">{children}</main>
-                <WalletTierFooter />
-            </div>
-        </Providers>
+        <>
+            {/* The stored theme on <html> before first paint (lib/shared/theme.ts),
+                outside the providers so the prerendered page carries it. */}
+            <ThemeScript />
+            <Providers>
+                <div className="min-h-screen flex flex-col">
+                    <ToolsHeader />
+                    <main id="main-content" className="flex-1 min-h-0 flex flex-col">{children}</main>
+                    <WalletTierFooter />
+                </div>
+            </Providers>
+        </>
     );
 }

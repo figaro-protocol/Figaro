@@ -52,6 +52,7 @@ import {
     seedRegisteredMember,
     usageGates,
     waitForConnected,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
@@ -162,6 +163,9 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
             });
             const committedBefore = (await committed()).length;
 
+            // Every order goes sealed to its recipient's published key: each wallet
+            // this run sends an order to publishes one first, in this context.
+            await publishSealingKeys(page, [lead.address, coSeller.address]);
             // ── CHECKOUT: the batch path, two orders signed. ──
             await gotoAsWallet(page, buyer.address, `/s/view?seller=${lead.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

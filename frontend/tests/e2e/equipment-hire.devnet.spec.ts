@@ -59,6 +59,7 @@ import {
     waitForConnected,
     witnessedAgreementLocator,
     swapCoordinatorStated,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -182,8 +183,12 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
             balanceOf(mockToken, BUYER), balanceOf(mockToken, SELLER_ADDR), balanceOf(mockToken, core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER_ADDR]);
+
         // ── Buyer — browse → cart → checkout ──
-        await page.goto(`/s/view?seller=${SELLER_ADDR}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER_ADDR}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         // The seller's own catalog item, by its id on the pinned catalog.

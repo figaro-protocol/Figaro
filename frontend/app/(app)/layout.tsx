@@ -1,4 +1,5 @@
 import { Providers } from "../providers";
+import { ThemeScript } from "@/components/ui/ThemeScript";
 import { Header } from "@/components/shared/Header";
 import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 
@@ -36,12 +37,17 @@ import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
-        <Providers>
-            <div className="min-h-screen flex flex-col">
-                <Header />
-                <main id="main-content" className="flex-1">{children}</main>
-                <WalletTierFooter />
-            </div>
-        </Providers>
+        <>
+            {/* The stored theme on <html> before first paint (lib/shared/theme.ts),
+                outside the providers so the prerendered page carries it. */}
+            <ThemeScript />
+            <Providers>
+                <div className="min-h-screen flex flex-col">
+                    <Header />
+                    <main id="main-content" className="flex-1">{children}</main>
+                    <WalletTierFooter />
+                </div>
+            </Providers>
+        </>
     );
 }

@@ -74,6 +74,26 @@ export {
 } from "./coordination.js";
 export type { CommitmentPayload, CoordinationChannel, OfferHandler, PricedField, QuoteRequestTerms } from "./coordination.js";
 
+// The offer sealed on every channel below: sealed to the seller's published
+// key, the answer sealed to the buyer's reply key or published key, and
+// nothing sent to a counterparty that publishes no key.
+export {
+    prepareOffer,
+    answerOffer,
+    answerRefusalText,
+    MAX_OFFER_WIRE_BYTES,
+} from "./sealedOffer.js";
+export type {
+    AnswerKey,
+    BuyerProfileRefusal,
+    OfferAnswer,
+    OfferResponderOptions,
+    OfferSealing,
+    OfferSendOptions,
+    PreparedOffer,
+    ReplyKeyTypedData,
+} from "./sealedOffer.js";
+
 // HTTP transport — the first real (off-process) CoordinationChannel
 export {
     HttpChannel,
@@ -91,12 +111,12 @@ export type {
 } from "./httpChannel.js";
 
 // A2A transport — the Agent2Agent-shaped CoordinationChannel (same seam,
-// A2A wire): the offer envelope rides as an A2A message's data part.
+// A2A wire): the offer, sealed, rides as an A2A message's data part.
 export {
     A2aChannel,
     makeA2aOfferResponder,
-    a2aMessageFromOffer,
-    offerFromA2aMessage,
+    a2aMessageFromWire,
+    wireFromA2aMessage,
 } from "./a2aChannel.js";
 export type {
     A2aChannelOptions,

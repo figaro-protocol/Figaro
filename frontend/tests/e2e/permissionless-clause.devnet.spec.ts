@@ -42,7 +42,7 @@ import {
     createPublicClient, http, type Hex,
 } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -215,6 +215,9 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
             balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
         ]);
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         // Switch the active wallet BACK to the buyer. The member onboarding above
         // left a persistent `__FIGARO_SWITCH_ACCOUNT__(SELLER)` init script (gotoAsWallet
         // registers one that re-fires on EVERY navigation) — a plain goto here would

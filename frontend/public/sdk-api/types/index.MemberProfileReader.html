@@ -13,8 +13,12 @@
 <h1>Type Alias MemberProfileReader</h1></div>
 <div class="tsd-signature"><span class="tsd-kind-type-alias">MemberProfileReader</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">member</span><span class="tsd-signature-symbol">:</span> <a href="index.Address.html" class="tsd-signature-type tsd-kind-type-alias">Address</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/index.MemberProfileMetadata.html" class="tsd-signature-type tsd-kind-interface">MemberProfileMetadata</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>Reads a member's OWN profile document at the edge: MembersRegistry →
-the member's current metadataURI → the pinned document, parsed. Null when
-the member has no live profile or the read fails.</p>
+the member's current metadataURI → the pinned document, parsed. Null only
+when the chain answers that the member publishes no live profile. A read
+that reaches no answer (no chain connection, a fetch that fails, bytes
+that are not the content address's, a document the parser refuses)
+throws: a failed read is never a profile that publishes nothing, since a
+caller reads &quot;no profile&quot; as &quot;no sealing key&quot;.</p>
 </div>
 <div class="tsd-type-declaration">
 <h4>Type Declaration</h4>
@@ -29,7 +33,7 @@ the member has no live profile or the read fails.</p>
 <li><span><span class="tsd-kind-parameter">member</span>: <a href="index.Address.html" class="tsd-signature-type tsd-kind-type-alias">Address</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/index.MemberProfileMetadata.html" class="tsd-signature-type tsd-kind-interface">MemberProfileMetadata</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4></li></ul></li></ul></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/memberProfile.ts#L583">memberProfile.ts:583</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/memberProfile.ts#L661">memberProfile.ts:661</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

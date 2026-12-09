@@ -52,13 +52,15 @@ import {
     mergeAssemblyTermFills,
     unpriceablePriceRefusal,
 } from "@/lib/checkout/checkoutDerivations";
-import { postToAgentEndpoint, useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { AGENT_DELIVERY_SIGNATURE_LINE, agentDeliveryFailureLine, postToAgentEndpoint, useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { readCheckedMemberProfile } from "@/lib/data/handoff/sealedOrders";
+import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import { DispatchRacePanel, type RaceStartPolicy } from "@/components/runtime/DispatchRacePanel";
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
 import { SellerCatalogPicker, type SellerSelection } from "@/components/runtime/SellerCatalogPicker";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { useHeldValues } from "@/lib/composability/heldValues";
-import type { BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
+import type { BuyerFundingRequest, NotSentReason } from "@/lib/checkout/orderCommitmentFlow";
 import {
     translateListedPrice,
     type ListedPriceTranslation,
@@ -113,11 +115,32 @@ interface UnperformedComposition {
     interface: string;
 }
 
+/** Why a signed sub-order was not sent, and what the buyer does next, as the
+ *  checkout says it (`NotSentReason`). */
+const NOT_SENT_LINES: Record<NotSentReason, { testId: string; why: string; next: string }> = {
+    "no-push-channel": {
+        testId: "checkout-sub-orders-not-sent",
+        why: "no push channel is open for this wallet.",
+        next: "copy each one there and hand it to its seller.",
+    },
+    "no-sealing-key": {
+        testId: "checkout-sub-orders-no-sealing-key",
+        why: "its seller publishes no sealing key signed by its wallet, and an order goes only sealed.",
+        next: "send each one from there once its seller publishes its sealing key from its wallet.",
+    },
+    "key-read-failed": {
+        testId: "checkout-sub-orders-key-read-failed",
+        why: "its seller's member profile could not be read, so it is not known whether it publishes a sealing key.",
+        next: "send each one from there once the profile reads.",
+    },
+};
+
 export function CheckoutView({ sellerAddress }: Props) {
     const { lower: sellerAddressLower, typed: sellerAddressTyped } = normalizeAddressParam(sellerAddress);
 
     const chainId = useChainId();
     const publicClient = usePublicClient();
+    const handoffSigner = useHandoffMessageSigner();
     // A tamper-check for the buyer: the sha256 of the on-chain address set this
     // build was made with, recomputable from the canonical deployment record.
     // Shown off the local development chain only, whose per-run addresses have
@@ -363,9 +386,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     const isApproving = isApprovePending || isApproveConfirming;
     const { runWithApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
     const [checkoutError, setCheckoutError] = useState<string | null>(null);
-    // Sub-orders this attempt signed and kept for the tab, not sent: no push
-    // channel is open for this wallet (`signAndShare`'s `onNotSent`).
-    const [notSentSubOrders, setNotSentSubOrders] = useState(0);
+    // Sub-orders this attempt signed and kept for the tab, not sent, by why
+    // (`signAndShare`'s `onNotSent`).
+    const [notSentSubOrders, setNotSentSubOrders] = useState<Partial<Record<NotSentReason, number>>>({});
+    // The delivery of the signed order to an agent winner's endpoint: the
+    // signature it is about to ask, or why it was not delivered.
+    const [agentDelivery, setAgentDelivery] = useState<{ kind: "asking" | "failed"; line: string } | null>(null);
     // The dispatch race — the OTHER way to fill the same unbound sub-order:
     // candidates countersign unsigned drafts, cheapest valid reply wins, the
     // winner's countersignature rides the commit walk. `race.result` holds
@@ -944,7 +970,8 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
         try {
             setCheckoutError(null);
-            setNotSentSubOrders(0);
+            setNotSentSubOrders({});
+            setAgentDelivery(null);
             // No declared denomination ⇒ no order (resolved-empty = absence).
             // orderReady already gates the button; this guards the path + narrows the type.
             if (!currency) { setCheckoutError("This seller hasn't set a denomination."); return; }
@@ -993,14 +1020,29 @@ export function CheckoutView({ sellerAddress }: Props) {
                     // commit-ready payload at its endpoint — a wallet with no
                     // browser open still gets its order and broadcasts itself.
                     // The channel relay still goes out; dual delivery is
-                    // harmless and the endpoint failing never blocks checkout.
+                    // harmless and the endpoint failing never blocks checkout,
+                    // but the page says why it failed.
                     signAndShare: async (p, opts) => {
                         const payload = await signAndShare(p, attemptFunding, {
                             ...opts,
-                            onNotSent: () => setNotSentSubOrders((n) => n + 1),
+                            onNotSent: (_p, reason) => setNotSentSubOrders((n) => ({ ...n, [reason]: (n[reason] ?? 0) + 1 })),
                         });
+                        // Sealed to the winner's published key; a winner with
+                        // none is sent nothing.
                         if (opts?.sellerSig && raceOutcome?.endpoint && hexEqual(p.commitment.seller, raceOutcome.selection.seller)) {
-                            await postToAgentEndpoint(raceOutcome.endpoint, payload).catch(() => undefined);
+                            await postToAgentEndpoint(raceOutcome.endpoint, payload, {
+                                readProfile: (member) => readCheckedMemberProfile(publicClient, chainId, member),
+                                holder: { address: p.commitment.buyer, chainId },
+                                signer: handoffSigner,
+                                // Stated before the wallet asks.
+                                beforeReplyKeySignature: async () => {
+                                    setAgentDelivery({ kind: "asking", line: AGENT_DELIVERY_SIGNATURE_LINE });
+                                    await new Promise((r) => setTimeout(r, 0));
+                                },
+                            }).then(
+                                () => setAgentDelivery(null),
+                                (cause: unknown) => setAgentDelivery({ kind: "failed", line: agentDeliveryFailureLine(cause) }),
+                            );
                         }
                         return payload;
                     },
@@ -1664,14 +1706,26 @@ export function CheckoutView({ sellerAddress }: Props) {
                             </p>
                         )}
 
-                        {notSentSubOrders > 0 && (
-                            <p className="text-sm text-warning-fg" data-testid="checkout-sub-orders-not-sent">
-                                {notSentSubOrders === 1 ? "One sub-order was" : `${notSentSubOrders} sub-orders were`} signed
-                                and not sent: no push channel is open for this wallet. Your Orders page lists{" "}
-                                {notSentSubOrders === 1 ? "it" : "them"} under &ldquo;Signed, not yet sent&rdquo;; copy each
-                                one there and hand it to its seller.
+                        {agentDelivery && (
+                            <p
+                                className={agentDelivery.kind === "failed" ? "text-sm text-warning-fg" : "text-sm text-ink-body"}
+                                data-testid="checkout-agent-delivery"
+                                data-kind={agentDelivery.kind}
+                            >
+                                {agentDelivery.line}
                             </p>
                         )}
+
+                        {(Object.keys(NOT_SENT_LINES) as NotSentReason[]).map((reason) => {
+                            const n = notSentSubOrders[reason] ?? 0;
+                            if (n === 0) return null;
+                            return (
+                                <p key={reason} className="text-sm text-warning-fg" data-testid={NOT_SENT_LINES[reason].testId}>
+                                    {n === 1 ? "One sub-order was" : `${n} sub-orders were`} signed and not sent: {NOT_SENT_LINES[reason].why}
+                                    {" "}Your Orders page lists {n === 1 ? "it" : "them"} under &ldquo;Signed, not yet sent&rdquo;; {NOT_SENT_LINES[reason].next}
+                                </p>
+                            );
+                        })}
 
                         {commitStep === "awaiting-seller" && payload && (
                             <div className="pt-2" data-testid="buyer-share-panel">

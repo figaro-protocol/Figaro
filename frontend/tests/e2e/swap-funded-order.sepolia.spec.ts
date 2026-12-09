@@ -31,7 +31,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
 import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
@@ -151,7 +151,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const page: Page = ctx.pages()[0] ?? await ctx.newPage();
             page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
             await page.goto('/', { waitUntil: 'domcontentloaded' });
-            await page.evaluate(() => window.localStorage.clear());
+            await clearStorageKeepingSealingKeys(page);
             const switchTo = async (address: Hex, url: string) => { await gotoAsWallet(page, address, url); await waitForConnected(page); };
 
             // ═══ 0. SELLER — accept the funding token (idempotent) ═══════════
@@ -183,6 +183,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const coreCurrencyBefore = await balanceOf(currency, core);
             const committedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } })).length;
 
+            // Every order goes sealed to its recipient's published key: each wallet
+            // this run sends an order to publishes one first, in this context.
+            await publishSealingKeys(page, [seller.address], { onlyWhenUnpublished: true });
             await switchTo(buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 120_000 });
             const addBtn = page.locator('[data-testid^="btn-add-"]').first();

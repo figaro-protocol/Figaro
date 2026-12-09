@@ -5,8 +5,8 @@ import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
  * handoffPersistenceService — the resolution-path PURGE choreography for
  * per-order ceremony key material.
  *
- * GDPR posture: key material is EPHEMERAL by
- * construction — the only key store is the ecdh sessionStorage store
+ * GDPR posture: the per-order ceremony keys are EPHEMERAL by construction —
+ * their one store is the ecdh sessionStorage store
  * (`lib/data/handoff/ecdh.ts`: per-order keypairs, tab-close clearing, its own
  * abandoned-ceremony age sweep). This service adds the resolution-path purge:
  * when an order resolves (`useHandoffCleanup` watching OrderResolved), the
@@ -16,9 +16,14 @@ import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
  * layered-evidence pattern promises. It reaches the sealed blobs only: a copy
  * the receiver opened and kept is the receiver's own (`lib/core/witnessContent.ts`).
  *
- * Nothing durable holds a key: durable key persistence runs against the
- * crypto-shredding posture. The only thing in localStorage is the purge QUEUE —
- * pseudonymous order references plus timestamps, never key material.
+ * One key outlives the tab, and it is no ceremony key: the wallet's own
+ * sealing key, whose public half a member publishes and whose private half
+ * opens the orders sealed to it (`lib/core/witnessContent.ts`, beside the
+ * kept copies, one per wallet and chain). It is the holder's to export and
+ * remove, as the kept copies are, and no resolution purges it, since it opens
+ * every order sealed to the wallet. The only thing this service keeps in
+ * localStorage is the purge QUEUE — pseudonymous order references plus
+ * timestamps, never key material.
  */
 
 interface PurgeEntry {

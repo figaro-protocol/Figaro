@@ -17,6 +17,9 @@ export default function EditAgentsPage() {
                 <p className="text-body-lead text-ink-body">
                     Optional ERC-8004-compatible endpoints for cross-protocol discoverability. Figaro doesn&apos;t depend on ERC-8004 — these are pure interop. Saving re-pins the profile and dispatches <code>updateProfile</code>; clearing every field strips the <code>services</code> object from the profile entirely.
                 </p>
+                <p className="text-body-lead text-ink-body mt-4">
+                    Your sealing key is made and published here too: the key a party seals the orders it sends you to.
+                </p>
             </div>
             <MemberEditAgents />
         </section>

@@ -44,6 +44,7 @@ import {
     type HandoffChannel,
 } from "@figaro-protocol/sdk/handoff";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+import type { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
@@ -56,6 +57,42 @@ import { hexEqual } from "@/lib/shared/evm";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import type { HandoffMessageSigner } from "@/lib/data/handoff/sealedOrders";
+
+/**
+ * The one signer of a `HandoffMessage`: the connected wallet's typed-data
+ * signature over a ceremony message (`handoffMessageTypedData`) or over the
+ * reply key a party signs into an order it sends (`sealedReplyKeyTypedData`,
+ * the same type). Either names its sender to the counterparty under the
+ * order's domain; no contract accepts it, and it moves no token. Null while
+ * no wallet client is connected.
+ */
+// lint-allow-duplicate-symbol: the hook that returns the one HandoffMessageSigner; the other name is its type
+export function useHandoffMessageSigner(): HandoffMessageSigner | null {
+    const { data: walletClient } = useWalletClient();
+    return useMemo(
+        () => (walletClient ? { sign: (typedData) => walletClient.signTypedData(typedData) } : null),
+        [walletClient],
+    );
+}
+
+/** What `signedSealingKey` asks of a wallet: one typed-data signature. */
+type SealingKeySign = Parameters<typeof signedSealingKey>[0]["sign"];
+
+/**
+ * The signer of a member's sealing key: the connected wallet's typed-data
+ * signature over the key, the chain id and its own address (the SDK's
+ * `sealingKeyTypedData`, a `HandoffMessage` under a domain that names no
+ * contract). It binds the key to the wallet and moves no token. Null while no
+ * wallet client is connected.
+ */
+export function useSealingKeySigner(): SealingKeySign | null {
+    const { data: walletClient } = useWalletClient();
+    return useMemo<SealingKeySign | null>(
+        () => (walletClient ? (typedData) => walletClient.signTypedData(typedData) : null),
+        [walletClient],
+    );
+}
 
 export interface UseCeremonyChannelOptions<T> {
     /** The connected wallet; the ceremony idles while undefined. */
@@ -335,11 +372,12 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     });
     // Every message is signed under the order's own domain: this chain and
     // the contract the order lives in.
+    const handoffSigner = useHandoffMessageSigner();
     const signAuth = useMemo<SignAuth | undefined>(
-        () => (walletClient && contract
-            ? (fields) => walletClient.signTypedData(handoffMessageTypedData(fields, { chainId, contract }))
+        () => (handoffSigner && contract
+            ? (fields) => handoffSigner.sign(handoffMessageTypedData(fields, { chainId, contract }))
             : undefined),
-        [walletClient, chainId, contract],
+        [handoffSigner, chainId, contract],
     );
     const { channel, peerPubKey, markRequested } = ceremony;
 

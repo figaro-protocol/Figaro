@@ -52,6 +52,7 @@ import {
     keyOf,
     primeRegisteredClauseSpecs,
     witnessedAgreementLocator,
+    publishSealingKeys, clearStorageKeepingSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
@@ -131,7 +132,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const page: Page = ctx.pages()[0] ?? await ctx.newPage();
             page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
             await page.goto('/', { waitUntil: 'domcontentloaded' });
-            await page.evaluate(() => window.localStorage.clear());
+            await clearStorageKeepingSealingKeys(page);
             // The switch rides an init script (gotoAsWallet), so it survives
             // every navigation — a post-load switch is undone by the next load.
             const switchTo = async (address: Hex, url: string) => {
@@ -238,6 +239,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             // ═══ 2. DISCOVER — the buyer's surface lists the seller ═══════════
             // Poll with reloads: a profile read that 504'd before propagation
             // is not cached, so the next load picks it up.
+            // Every order goes sealed to its recipient's published key: each wallet
+            // this run sends an order to publishes one first, in this context.
+            await publishSealingKeys(page, [seller.address], { onlyWhenUnpublished: true });
             await switchTo(buyer.address, '/discover?e2e=devnet');
             await expect.poll(async () => {
                 // optional-ui: a read polled by expect.poll, which retries until true

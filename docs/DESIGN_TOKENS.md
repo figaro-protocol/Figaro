@@ -2,7 +2,7 @@
 
 This document is the canonical token reference for `frontend/tailwind.config.ts` and `frontend/app/globals.css`. The Tailwind config is the implementation; this spec is the contract. When the two disagree, fix the disagreement — do not adjudicate by precedence. Every token below is grep-verifiable in the config.
 
-**Where the color hexes live.** Every hex in §1 is declared exactly once, in `frontend/lib/shared/designTokenValues.ts` (`colorTokens`); `tailwind.config.ts` imports that object as its `theme.extend.colors`. The module exists because some consumers cannot take a Tailwind class — SVG canvases (React Flow edge `stroke` / marker `color`), `<canvas>` painters, QR encoders, `next/og` image routes — and they must not keep private copies. It is dependency-free by contract: the Tailwind config loads it before any path alias or bundler exists, so it may never import anything. Edit a hex there; the utilities and the raw-hex consumers move together.
+**Where the color hexes live.** Every hex in §1 is declared exactly once, in `frontend/lib/shared/designTokenValues.ts`: `colorTokens` for the light theme and `darkColorTokens` for the dark one, with the same keys. `tailwind.config.ts` writes each theme as CSS custom properties (`themeVariables`: `--color-canvas` and the rest, light on `:root`, dark on `.dark`) and points every color utility at its property (`colorUtilities`, `rgb(var(--color-canvas) / <alpha-value>)`), so an alpha modifier such as `bg-warning/10` still applies. The module exists because some consumers cannot take a Tailwind class — SVG canvases (React Flow edge `stroke` / marker `color`), `<canvas>` painters, QR encoders, `next/og` image routes — and they must not keep private copies. It is dependency-free by contract: the Tailwind config loads it before any path alias or bundler exists, so it may never import anything. A consumer that takes a CSS color in a `style` object (a React Flow stroke, marker or handle) takes `colorVar`, the token as `rgb(var(--color-…))`, which follows the theme; one that reads no CSS at all (`next/og`, a QR encoder) takes the light hex from `colorTokens`. Edit a hex there; the utilities, the raw-hex consumers and both themes move together.
 
 ---
 
@@ -100,9 +100,43 @@ Intent: `success` muted moss green, `warning` muted ocher, `error` muted terraco
 
 **Status-surface alpha convention.** A status surface is fill + border + foreground acting as one unit, each channel at its own weight: fills tint at `bg-<status>/10` or `/20`; hairline borders tint at `border-<status>/30`–`/40` when the border merely frames a card whose state is already carried by its text; the **bare** `border-<status>` is reserved for the case where the border is the SOLE carrier of the state (an invalid input with nothing but `aria-invalid` beside it) — that is §"Borders"' ≥3:1 sole-carrier rule applied to status. A `fixed`-position banner never tints — an alpha fill composites over scrolling content — it takes an opaque surface plus a status border rule and `-fg` text (`RpcBanner` is the exemplar).
 
-### Dark mode
+### Scrim
 
-`darkMode: 'class'` is registered in `tailwind.config.ts`. No `<html class="dark">` toggle exists yet. Reserved for any future opt-in dark theme. The site-wide light palette is the default.
+| Token   | Light     | Dark      | Tailwind utility | Use |
+|---------|-----------|-----------|------------------|-----|
+| `scrim` | `#3a322a` | `#000000` | `bg-scrim/40`    | The veil behind a modal (`ModalChrome`) and the mobile drawer (`MobileNav`), always at 40%. |
+
+Light, it is the primary ink, so the veil is tinted from ink and not pure black. Dark, the primary ink is light and would fog the page, so the veil is black.
+
+### Dark theme
+
+The light palette is canonical: the marketing pages are drawn in it alone. The `(app)` and `(tools)` pages offer three choices, the system's (the default, which follows `prefers-color-scheme`), light and dark, through `<ThemeControl>` (`frontend/components/ui/ThemeControl.tsx`, a `<Select>` in `Header` and `ToolsHeader`). The choice is kept in the visitor's own browser, in localStorage under `figaro.theme` through `lib/shared/storage.ts`, and is sent nowhere (`frontend/lib/shared/theme.ts`).
+
+`darkMode: 'class'` (`tailwind.config.ts`): `dark` on `<html>` swaps every `--color-*` property to the dark value. `<ThemeScript>` (`frontend/components/ui/ThemeScript.tsx`), an inline script the `(app)` and `(tools)` layouts render before their providers, sets the class before first paint, so the page never flashes the other theme. The static export's post-build pass lists the script's SHA-256 in each page's Content-Security-Policy `<meta>` (`frontend/scripts/csp-inline-hashes.mjs`), so it runs where an injected script does not. The control takes the class off `<html>` when it unmounts, so a marketing page reached by a client navigation is drawn light.
+
+The dark values keep each role's hue and turn the lightness ramp over. Measured with the WCAG relative-luminance formula; `frontend/tests/components/DesignTokenConformance.test.tsx` holds every pair below.
+
+| Token | Dark | On `canvas` | On `paper` | On `subtle` |
+|---|---|---|---|---|
+| `canvas` | `#1b1916` | | | |
+| `paper`, `surface` | `#23201c` | | | |
+| `subtle` | `#2c2823` | | | |
+| `subtle-hover` | `#36312a` | | | |
+| `default` | `#3e382f` | 1.51:1 | | |
+| `default-strong` | `#6e6554` | 3.05:1 | | |
+| `ink.heading` | `#d9a066` | 7.66:1 | 7.08:1 | 6.39:1 |
+| `ink.primary` | `#ede7dc` | 14.25:1 | 13.18:1 | 11.89:1 |
+| `ink.body` | `#d2c9ba` | 10.69:1 | 9.89:1 | 8.92:1 |
+| `ink.muted`, `info-fg` | `#b3aa9b` | 7.63:1 | 7.06:1 | 6.37:1 |
+| `ink.faint` | `#6c6457` | 3.01:1 | | |
+| `focus` | `#a99c7c` | 6.46:1 | 5.97:1 | 5.39:1 (`subtle-hover` 4.75:1) |
+| `accent` | `#8fb2e0` | 8.03:1 | 7.42:1 | |
+| `success` / `success-fg` | `#8c9e62` / `#a9b97f` | 6.00 / 8.30:1 | 5.55 / 7.67:1 | — / 6.92:1 |
+| `warning` / `warning-fg` | `#c4923f` / `#ddb06a` | 6.29 / 8.76:1 | 5.82 / 8.10:1 | — / 7.31:1 |
+| `error` / `error-fg` | `#d27b6a` / `#e19484` | 5.66 / 7.33:1 | 5.24 / 6.77:1 | — / 6.11:1 |
+| `info` | `#9a917f` | 5.62:1 | 5.20:1 | |
+
+Each `-fg` also clears 4.5:1 on its own `/10` and `/20` tint over canvas, paper and subtle; the closest are `error-fg` on `bg-error/20` over subtle (4.51:1) and `info-fg` on `bg-info/20` over subtle (4.69:1). `text-paper` on a dark fill turns over with it: on `ink.primary` 13.18:1, on `ink.body` 9.89:1, on `error` 5.24:1 (on `error/90` over paper 4.52:1), on `accent` 7.42:1. `error-fg` is not an alias of `error` in the dark theme: the terracotta fill is held at 5.24:1 against paper text, and the text channel is lighter.
 
 ---
 
@@ -308,7 +342,7 @@ The same three values the `.card` / `.section-card` class applies, so the compon
 
 ### Modal / dialog (`components/ui/ModalChrome.tsx`)
 
-Section-card shape lifted off the page. `ModalChrome` is the owning primitive — backdrop with click-to-dismiss, escape-to-dismiss, tab focus trap, initial focus + restoration, body scroll lock, `role="dialog"`/`aria-modal` ARIA — with panel styling caller-supplied (`panelClassName`); do not re-inline any of those concerns in a modal. Backdrop `rgba(58, 50, 42, 0.4)` (40% `ink.primary`) — tinted from ink, not pure black.
+Section-card shape lifted off the page. `ModalChrome` is the owning primitive — backdrop with click-to-dismiss, escape-to-dismiss, tab focus trap, initial focus + restoration, body scroll lock, `role="dialog"`/`aria-modal` ARIA — with panel styling caller-supplied (`panelClassName`); do not re-inline any of those concerns in a modal. Backdrop `bg-scrim/40` (§1 Scrim): 40% of the primary ink in the light theme, 40% black in the dark one.
 
 ### Nav current state ("you are here")
 
@@ -360,7 +394,7 @@ Two channels, per §1. The bare token carries the fill, border, ring, or icon (`
 
 ## 8. Anti-patterns
 
-- Hardcoded hex anywhere outside `lib/shared/designTokenValues.ts` and `globals.css`. Use a token class, or `@apply` against tokens. A consumer that genuinely cannot take a class (SVG stroke, canvas, QR, `next/og`) imports `colorTokens` from the values module — it never re-types the hex. One exception: the print palette in `lib/data/audit/pdfBundle.tsx` is deliberately outside the screen palette — print is a second medium (the evidence bundle must survive photocopying and black-and-white laser output, where the MUJI warm-neutral ramp collapses into indistinguishable mid-grays); do not "fix" it onto `colorTokens` — the code comment there is the ruling. Note also the QR encoders (`CommitmentSharePanel.tsx`, `QrChallengePanel.tsx`) pass `#000000`/`#ffffff` to the QR library: maximum-contrast module colors for scanner reliability, not palette members.
+- Hardcoded hex anywhere outside `lib/shared/designTokenValues.ts` and `globals.css`. Use a token class, or `@apply` against tokens. A consumer that genuinely cannot take a class imports from the values module and never re-types the hex: `colorVar` where it takes a CSS color (an SVG stroke in a `style`), `colorTokens` where it reads no CSS (QR, `next/og`). One exception: the print palette in `lib/data/audit/pdfBundle.tsx` is deliberately outside the screen palette — print is a second medium (the evidence bundle must survive photocopying and black-and-white laser output, where the MUJI warm-neutral ramp collapses into indistinguishable mid-grays); do not "fix" it onto `colorTokens` — the code comment there is the ruling. Note also the QR encoders (`CommitmentSharePanel.tsx`, `QrChallengePanel.tsx`) pass `#000000`/`#ffffff` to the QR library: maximum-contrast module colors for scanner reliability, not palette members.
 - A second copy of the palette in any form — a `colors.ts`, a CSS custom-property block duplicating §1, a per-component hex map. One source (§ intro), derived downstream.
 - Arbitrary-value Tailwind classes (`bg-[#...]`, `text-[14px]`, `rounded-[7px]`) — each is a token-drift risk.
 - Bare `text-success` / `text-warning` / `text-error` / `text-info` on **prose** — those are the fill/icon channel. Status text uses the `-fg` companion (§1).
@@ -381,8 +415,8 @@ Each route group's layout supplies the chrome; a page composes only what sits in
 | Route group | Layout | Header | Wallet provider |
 |---|---|---|---|
 | `(marketing)` | `frontend/app/(marketing)/layout.tsx` | `MarketingHeader` (`HeaderShell`, no right cluster) | none |
-| `(app)` | `frontend/app/(app)/layout.tsx` | `Header` (`HeaderShell` + `YourTurnBadge` when connected + `ConnectWallet`) | `<Providers>` |
-| `(tools)` | `frontend/app/(tools)/layout.tsx` | `ToolsHeader` (`HeaderShell` + `YourTurnBadge` + `ConnectWallet`) | `<Providers>` |
+| `(app)` | `frontend/app/(app)/layout.tsx` | `Header` (`HeaderShell` + `ThemeControl` + `YourTurnBadge` when connected + `ConnectWallet`) | `<Providers>` |
+| `(tools)` | `frontend/app/(tools)/layout.tsx` | `ToolsHeader` (`HeaderShell` + `ThemeControl` + `YourTurnBadge` + `ConnectWallet`) | `<Providers>` |
 
 All three close with `Footer` (`frontend/components/shared/Footer.tsx`). Every page type below reads in one column, `container mx-auto px-6`, at `max-w-3xl`; the paper column is `max-w-paper` (§3).
 

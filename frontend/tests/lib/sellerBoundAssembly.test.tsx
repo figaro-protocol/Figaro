@@ -30,6 +30,7 @@ import {
     type RegisteredAgreement,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
@@ -97,10 +98,18 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
 // a test sees WHOSE profile the accept path read.
 const profiles = new Map<string, MemberProfileMetadata | "fails">();
 const profileReads: string[] = [];
+// The buyer's member profile, read for where an answer goes: it publishes a
+// sealing key, so a countersigned draft or a quote goes sealed to it.
+const BUYER_SEALING_KEY = generateOrderKeypair().publicKeyHex;
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => "ipfs://buyer-profile",
+}));
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/profileFetcher")>();
     return {
         ...actual,
+        fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", BUYER_SEALING_KEY) }),
         profileReaderForChain: () => async (member: string) => {
             profileReads.push(member.toLowerCase());
             const p = profiles.get(member.toLowerCase());
@@ -247,13 +256,13 @@ describe("every seller accept path reads the seller's own bound assemblies", () 
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 
-    it("acceptOrder refuses while the seller's profile cannot be read", async () => {
+    it("acceptOrder refuses while the seller's profile cannot be read, and refuses a seller that publishes no profile for that reason", async () => {
         const d = design();
         profiles.set(SELLER.toLowerCase(), "fails");
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(payloadUnder(d))).rejects.toThrow(/could not be read/);
         profiles.delete(SELLER.toLowerCase());
-        await expect(result.current.acceptOrder(payloadUnder(d))).rejects.toThrow(/could not be read/);
+        await expect(result.current.acceptOrder(payloadUnder(d))).rejects.toThrow(/publishes no member profile/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 

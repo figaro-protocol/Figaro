@@ -81,6 +81,26 @@ give the detail of each change.
   record that carries them. Read the swap coordinator's Permit2 and router from the coordinator
   with `readSwapCoordinatorContracts(client, coordinator)`; choose the payout-splitting contract
   and the JSON-RPC endpoint yourself.
+- **`/agent`: the offer travels sealed.** `HttpChannel`, `A2aChannel`, `BitchatChannel` and
+  `postOffer` seal the offer to the seller's published sealing key, read through the
+  `MemberProfileReader` the caller hands them (`sealing`), and taken only when the seller's wallet
+  signed it. A seller that publishes no key is sent nothing: they throw `NoSealingKeyError`, or
+  `UnboundSealingKeyError` for a key its wallet did not sign, and no option sends an offer unsealed.
+  `makeHttpOfferResponder`, `makeA2aOfferResponder` and `serveBitchatOffers` take the seller's own
+  sealing key and a reader for the buyer's, and answer sealed, to the reply key the buyer signed
+  or to the buyer's published key its wallet signed, whatever form the offer came in. A buyer with
+  neither draws no answer (HTTP `412`), the handler does not run, and no option answers unsealed. A
+  rejection's text to the carrier is the fixed "offer rejected", for an offer that came unsealed
+  too; the handler's own text stays with the seller. An unsealed answer
+  is never read as the seller's. A responder refuses a sealed offer whose commitment names another seller. The two
+  responders return the result beside the body (`answer`). `a2aMessageFromOffer` and
+  `offerFromA2aMessage` are removed; `a2aMessageFromWire` and `wireFromA2aMessage` carry the
+  sealed string. `MAX_BITCHAT_OFFER_PACKET_BYTES` grows to hold a sealed message. A race
+  (`startRace`) seals both of its steps: each candidate's ask, in the agreement's public form, and
+  the whole order the winner alone receives.
+- **`/handoff`: no unsealed send.** `HandoffChannel` no longer has `sendCommitmentPayload`. An
+  order goes sealed to its recipient's published key (`prepareForCarrier`); `onCommitmentPayload`
+  and `onAnyCommitmentPayload` still receive an unsealed order another builder's sender sent.
 
 #### Added
 
@@ -93,6 +113,39 @@ give the detail of each change.
   `isProcessRoot` and `fetchLogsChunked`.
 - In `/agent`, the batch-path attestation (`batchAttestationTypedData`, `ATTEST_SELLER_TYPES`,
   `ATTEST_BUYER_TYPES`) and the deadline cap (`checkDeadlineCap`, `DEFAULT_MAX_DEADLINE_SECONDS`).
+- In `/handoff`, sealing to a recipient's public key: `sealToKey`, `openSealed`, `prepareForCarrier`,
+  `SEALED_MESSAGE_VERSION`, `SealedOpenError`, `NoSealingKeyError` and the types `SealedMessage`,
+  `SealedContents`, `SealedOpenRefusal` and `CarrierForm`. A fresh temporary key seals each message;
+  the recipient's address, its key, the thread id and the payload, and an optional reply key with its
+  sender's signature (`SealedReplyKey`), travel inside, padded to a power-of-two length.
+  `SEALED_MESSAGE_VERSION` is 2; `openSealed` and `prepareForCarrier` take the thread id, and
+  `openSealed` refuses bytes whose sealed thread id is not the one they arrived on (`wrong-thread`).
+  `prepareForCarrier` takes the recipient's published key field and the chain id, throws
+  `NoSealingKeyError` for a recipient with no key and `UnboundSealingKeyError` for a key its wallet did
+  not sign, and has no option that sends the payload unsealed. `isSealingKeyPair` checks that a private key is the one behind a public key.
+- In `/handoff`, the sealed order on a carrier: `sealOrder`, `openSealedOrder`, `sealAnswer`,
+  `parseSealedOrderMessage`, `serializeSealedOrderMessage`, `newThreadId`,
+  `MAX_SEALED_ORDER_MESSAGE_BYTES`, `ReplyKeyRefusedError` and the types
+  `SealedCommitmentPayloadMessage` and `OpenedOrder`. The message carries a random thread id; a
+  receiver refuses one over the bound before it decodes it. A reply key is signed by its sender's
+  wallet (`sealedReplyKeyTypedData`, `verifySealedReplyKey`, kind `SEALED_REPLY_KEY` of
+  `HandoffMessage`), and the recipient answers only to one the order's other party signed for that
+  order and that recipient. Also `isCanonicalPublicKey`, `SEALING_KEY_SCHEME` and the types
+  `HandoffMessageKind` and `SealedReplyKeyFields`.
+- At the package root, the member profile's sealing key: the field `handoffSealingKey`
+  (`MemberSealingKey`), parsed strictly, and its reader `profileSealingKey`, which takes the key for a
+  member and a chain only under that member wallet's signature. In `/handoff`, that signature:
+  `signedSealingKey`, `sealingKeyTypedData`, `sealingKeyDomain`, `verifyPublishedSealingKey`,
+  `UnboundSealingKeyError` and the types `SealingKeyFields`, `PublishedSealingKey`,
+  `PublishedSealingKeyField` and `UnboundSealingKeyReason`. The wallet signs one `HandoffMessage` of
+  kind `SEALING_KEY` over the key's hash, under a domain that names the chain and no contract. A
+  profile, an endpoint or a reader that names another key cannot have an order sealed to it.
+- In `/agent`, the offer sealed on every channel: `prepareOffer`, `answerOffer`,
+  `answerRefusalText`, `MAX_OFFER_WIRE_BYTES` and the types `BuyerProfileRefusal`, `OfferSealing`, `OfferSendOptions`,
+  `PreparedOffer`, `OfferResponderOptions`, `OfferAnswer`, `AnswerKey` and `ReplyKeyTypedData`.
+  The buyer's answer comes sealed to a reply key its wallet signs, or, when its signer refuses that
+  signature, to its own published sealing key. A responder refuses a message over the bound before
+  it decodes it, and picks where its answer goes before its handler runs.
 - In `/signer`, a key held on a Ledger device (`ledgerCustody`) and a policy checked against the
   deployment record (`checkPolicyCalls`, `policyCallsFromRecord`).
 - In `/clauses`, the grain cap over geohash, H3, S2 and Open Location Code (`grainCapOf`,
@@ -133,6 +186,13 @@ give the detail of each change.
   `MAX_BITCHAT_OFFER_PACKET_BYTES`. The SDK adds no Bluetooth and no package dependency.
 
 ### Changed
+
+- **A published sealing key is signed by its wallet.** The members' Agents page asks the wallet for
+  one signature when it publishes a sealing key, over the key, the chain id and the wallet's
+  address; it moves no tokens. Every send site of the frontend seals only to a key whose signature
+  recovers to its recipient, and names a key that is not signed as such, with nothing sent. A
+  profile that names an unsigned key is told on the Agents page as not published to anyone. An
+  answer to an order that came unsealed travels on a random thread id, never the order hash.
 
 - **The policy signer refuses when its trace fails.** The daemon sends its own `eth_simulateV1`
   request: the wallet's balance of the policy's token before and after the transaction. Only a node

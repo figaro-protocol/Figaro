@@ -46,6 +46,7 @@ import {
     RPC_URL,
     keyOf,
     primeRegisteredClauseSpecs,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -272,6 +273,9 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [DATA_SELLER]);
         // ── DISCOVERY: the data product is an item on the seller's page ──
         await gotoAsWallet(page, DATA_BUYER, `/s/view?seller=${DATA_SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

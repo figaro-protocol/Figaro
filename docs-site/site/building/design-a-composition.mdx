@@ -81,7 +81,7 @@ Three terms the design leaves out, each for a reason the Core states. A clause t
 
 ## 4. Publish the clause the set lacks
 
-The air service's operating events are a process-log clause: the `attestations` article, one required enum whose values are the events in order, an optional evidence pointer, and no content at signing. Write the spec:
+The air service's operating events are a process-log clause: the `attestations` article, one required enum whose values are the events in order, an optional evidence pointer, and no content at signing: `emptyAnchor: true` declares that the parties sign the empty anchor `{}` for it, so its fields are the shape of what is attested while the process is open and none of them is the passenger's at checkout. Write the spec:
 
 ```json title="air-service-events.json"
 {
@@ -116,6 +116,7 @@ The air service's operating events are a process-log clause: the `attestations` 
         }
     ],
     "stages": {},
+    "emptyAnchor": true,
     "block": {
         "design": { "article": "attestations", "scope": "agreement", "nestsUnder": null, "fills": [], "composes": null },
         "checkout": { "catalogueFills": [], "profileFills": [], "catalogueMeasures": {}, "pricedLines": null, "derives": {}, "timeWindow": null, "endpoints": null, "registerLink": null, "dataSources": null, "heldValues": {}, "compositionFields": [] },
@@ -246,16 +247,16 @@ Seven `agreement … success` lines, one `assembly … success` line and `hydrat
 
 ## 6. Bind sellers and run it
 
-The run is the previous tutorial's, with the composition swapped. In its project, keep **figaro.mjs**, **register.mjs**, **open.mjs** and **resolve.mjs** unchanged, and replace **sellers.mjs** and **particulars.mjs** with these. The aircraft wallet sells the root order and designates the nine other providers by the clause every sub-order carries, the schedule (DESIGNATE_BY, the field its spec declares). Each credentialed provider declares on its profile the register of the institution that issued its credential, the credential's name and its identifier there, and the caterer lists its cold-chain window on its catalog item.
+The run is the previous tutorial's, with the composition swapped. In its project, keep **figaro.mjs**, **register.mjs**, **open.mjs** and **resolve.mjs** unchanged, and replace **sellers.mjs** and **particulars.mjs** with these. The aircraft wallet sells the root order and designates the nine other providers by the clause every sub-order carries whose spec marks a time window (`block.checkout.timeWindow`): the schedule, and in this design no other (`DESIGNATE_BY`, a predicate on the spec). Each credentialed provider declares on its profile the register of the institution that issued its credential, the credential's name and its identifier there, and the caterer lists its cold-chain window on its catalog item.
 
 ```js title="sellers.mjs"
 // sellers.mjs (the journey) — ten providers, one per agreement, in commit order.
 import { account } from "./figaro.mjs";
 
 export const ASSEMBLY_NAME = "Domestic short-haul journey";
-// Every sub-order carries the schedule clause: the aircraft wallet designates
-// the nine other providers by it, in commit order.
-export const DESIGNATE_BY = "windowStart";
+// Every sub-order carries one clause whose spec marks a time window (the schedule):
+// the aircraft wallet designates the nine other providers by it, in commit order.
+export const DESIGNATE_BY = (spec) => spec.hints?.timeWindow !== undefined;
 // A credentialed provider names the issuer of its own credential: the
 // institution's register (a URI template), the credential's name, its identifier.
 const credential = (credentialTitle, credentialRegisterUri, credentialId) => ({ credentialRegisterUri, credentialTitle, credentialId });
@@ -276,44 +277,51 @@ export const SELLERS = [
 ```
 
 ```js title="particulars.mjs"
-// particulars.mjs (the journey) — what the passenger fills at checkout, keyed by field.
+// particulars.mjs (the journey) — what the passenger fills at checkout, by the field each spec declares.
+// The shape fillBuyerFields takes: `all` for every order, `byOrder` by node id.
 import { readChainTimestamp } from "@figaro-protocol/sdk";
 import { pub } from "./figaro.mjs";
 
 const now = await readChainTimestamp(pub);
 const at = (hours) => new Date(Number(now + BigInt(hours * 3600)) * 1000).toISOString();   // chain time
 export const PARTICULARS = {
-    windowStart: at(24), windowEnd: at(26.5),                      // the journey's window
-    standard: "ICAO CORSIA", acceptanceBasis: "Release to service under the approved maintenance program",
-    handoff: ["face-to-face"], bands: ["nearby-ble"],
-    applicableLaw: "US-NY", forum: "AAA-ICDR", klerosCourt: "general",
+    all: { fields: {
+        windowStart: at(24), windowEnd: at(26.5),                  // the journey's window
+        standard: "ICAO CORSIA", acceptanceBasis: "Release to service under the approved maintenance program",
+        handoff: ["face-to-face"], bands: ["nearby-ble"],
+        applicableLaw: "US-NY", forum: "AAA-ICDR", klerosCourt: "general",
+    } },
+    byOrder: { "agreement-0": { fields: { origin: "9q9p3", destination: "9mudd" } } },
 };
-export const ROUTES = { "agreement-0": { origin: "9q9p3", destination: "9mudd" } };
 ```
 
-The aircraft wallet then files the flight's operating events on its own order, the ladder of the clause you published:
+The aircraft wallet then files the flight's operating events on its own order, the ladder of the clause you published. The script finds the ladder by the mark the clause's registered document carries under `block.runtime.ladder`, which **figaro.mjs** keeps on each spec it read, and stops unless its order composes exactly one clause whose mark names a declared enum field:
 
 ```js title="attest-journey.mjs"
 // attest-journey.mjs — the aircraft wallet files the flight's operating events.
 import { readFileSync } from "node:fs";
 import { buildSignedClauseInclusionProof, hashClauseData } from "@figaro-protocol/sdk";
 import { attestAsSeller, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { addresses, pub, walletOf, specs, clauseDeclaring } from "./figaro.mjs";
+import { addresses, pub, walletOf, specs } from "./figaro.mjs";
 import { SELLERS } from "./sellers.mjs";
 
 const aircraft = SELLERS[0].key;
 const { commitment, agreement } = deserializeCommitmentPayload(readFileSync(`orders/${aircraft.address}.json`, "utf8"));
-const clauses = Object.fromEntries(agreement.clauses.map((c) => [c.clause, c.data]));
-// The ladder is found by a field only the air-service event log declares here.
-const clauseKey = Object.keys(clauses).find((k) => specs.get(k)?.fields.some((f) => f.name === "eventType" && f.values.includes("takeoff")));
-const spec = specs.get(clauseKey);
+// `block.runtime.ladder` is the mark the published clause format carries for a frontend: the enum field
+// whose values are the events in order, each value's index its stage. A clause with no such mark, or a mark
+// that names no declared enum field, declares no ladder.
+const marked = agreement.clauses.map(({ clause }) => [clause, specs.get(clause)])
+    .filter(([, spec]) => spec?.fields.some((f) => f.name === spec.ladder && f.type === "enum"));
+if (marked.length !== 1) { console.error(`The aircraft's order composes ${marked.length} clauses that mark a ladder; this script files exactly one.`); process.exit(1); }
+const [[clauseKey, spec]] = marked;
+const mark = spec.ladder;
 const { proof } = buildSignedClauseInclusionProof(agreement, clauseKey);
 const clauseDataHash = hashClauseData(agreement.clauses.find((c) => c.clause === clauseKey));
-for (const [stage, eventType] of spec.fields.find((f) => f.name === "eventType").values.entries()) {
-    const { contentRef } = prepareAttestationContent(spec, { eventType });
+for (const [stage, event] of spec.fields.find((f) => f.name === mark).values.entries()) {
+    const { contentRef } = prepareAttestationContent(spec, { [mark]: event });
     const { hash } = await attestAsSeller(walletOf(aircraft), addresses.attestationCoordinator, commitment,
         clauseKey, stage, clauseDataHash, proof, contentRef);
-    console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${spec.clauseId} stage ${stage} ${eventType}`);
+    console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${spec.clauseId} stage ${stage} ${event}`);
 }
 ```
 

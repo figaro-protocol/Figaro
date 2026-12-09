@@ -57,6 +57,7 @@ import {
     readLocalDeploymentConfig,
     seedRegisteredMember,
     waitForConnected,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -168,6 +169,9 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         });
         const committedBefore = (await queryCommitted()).length;
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [...SELLERS.map((s) => s.address)]);
         // ── CHECKOUT: the buyer orders the lead's item. ──
         await gotoAsWallet(page, buyer.address, `/s/view?seller=${lead.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

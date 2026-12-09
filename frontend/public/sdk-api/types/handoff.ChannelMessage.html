@@ -14,12 +14,14 @@
 <div class="tsd-signature"><span class="tsd-kind-type-alias">ChannelMessage</span><span class="tsd-signature-symbol">:</span><br/>    <span class="tsd-signature-symbol">|</span> <a href="../interfaces/handoff.EcdhPubkeyMessage.html" class="tsd-signature-type tsd-kind-interface">EcdhPubkeyMessage</a><br/>    <span class="tsd-signature-symbol">|</span> <a href="../interfaces/handoff.EcdhWrappedKeyMessage.html" class="tsd-signature-type tsd-kind-interface">EcdhWrappedKeyMessage</a><br/>    <span class="tsd-signature-symbol">|</span> <a href="../interfaces/handoff.CommitmentSignatureMessage.html" class="tsd-signature-type tsd-kind-interface">CommitmentSignatureMessage</a></div>
 <div class="tsd-comment tsd-typography"><p>@figaro-protocol/sdk/handoff — the runtime handoff wire protocol.</p>
 <p>Message shapes + the <code>HandoffChannel</code> transport seam (<code>./messages.js</code>) and
-the ECDH key agreement + AES-GCM wrapping they carry (<code>./ecdh.js</code>). A
-second frontend implements a transport against <code>HandoffChannel</code> and
-reproduces the exact key-exchange bytes from this entry point alone.</p>
+the ECDH key agreement + AES-GCM wrapping they carry, with sealing to a
+recipient's published key (<code>./ecdh.js</code>) and the sealed order with its
+signed reply key (<code>./sealedOrder.js</code>, <code>./auth.js</code>). A second frontend
+implements a transport against <code>HandoffChannel</code> and reproduces the exact
+key-exchange bytes from this entry point alone.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/handoff/messages.ts#L92">handoff/messages.ts:92</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/handoff/messages.ts#L112">handoff/messages.ts:112</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

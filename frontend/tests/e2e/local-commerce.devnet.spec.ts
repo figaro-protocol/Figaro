@@ -107,6 +107,7 @@ import {
     deployPayoutRoutingStandIn,
     namePayoutRoutingContract,
     witnessedAgreementLocator,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -259,6 +260,9 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [MERCHANT, COURIER]);
         // ── CHECKOUT: the buyer orders the paperback with delivery. One bound
         //    assembly → the static method line names it; the breakdown prices
         //    the courier live from the courier's own catalog. ──

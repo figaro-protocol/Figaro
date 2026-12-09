@@ -202,7 +202,7 @@ export function MobileNav({ links }: MobileNavProps) {
                     {/* Backdrop */}
                     <div
                         data-testid="mobile-nav-backdrop"
-                        className="fixed inset-0 z-40 md:hidden bg-ink-primary/40"
+                        className="fixed inset-0 z-40 md:hidden bg-scrim/40"
                         onClick={close}
                         aria-hidden="true"
                     />

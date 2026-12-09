@@ -57,6 +57,8 @@ vi.mock("wagmi", () => ({
     useAccount: () => ({ address: undefined }),
     useChainId: () => 31337,
     usePublicClient: () => net.client,
+    // No wallet client: the order flow's HandoffMessage signer is then null.
+    useWalletClient: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => {
     const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string }) =>

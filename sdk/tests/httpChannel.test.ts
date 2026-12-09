@@ -1,4 +1,7 @@
+import { generateOrderKeypair } from "../src/handoff/index.js";
+import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { describe, it, expect } from "vitest";
+import type { MemberProfileReader } from "../src/memberProfile.js";
 import { createServer, type Server } from "node:http";
 import { privateKeyToAccount } from "viem/accounts";
 import { createWalletClient, http, verifyTypedData } from "viem";
@@ -6,6 +9,7 @@ import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
 import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver } from "../src/agent/httpChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
+import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -20,6 +24,31 @@ const PAYMENT = 1000n;
 const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
 const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
 
+/** Both wallets publish a sealing key in their member profiles: the offer
+ *  goes sealed to the seller's key and the answer to the reply key the
+ *  buyer signs. No offer and no answer ever goes unsealed. The exchange's
+ *  refusals are tests/agentSealedOffer.test.ts. */
+const SELLER_KEY = generateOrderKeypair();
+const BUYER_KEY = generateOrderKeypair();
+const PUBLISHED: MemberProfileReader = async (member) => {
+    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
+        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
+        : null;
+    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
+};
+const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
+const SEALED_SEND = {
+    sealing: {
+        readProfile: PUBLISHED,
+        deployment: DEPLOYMENT,
+        signReplyKey: (td: Parameters<typeof BUYER.signTypedData>[0]) => BUYER.signTypedData(td),
+    },
+};
+const SEALED_ANSWER: OfferResponderOptions = {
+    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_KEY.privateKeyHex, deployment: DEPLOYMENT },
+    readProfile: PUBLISHED,
+};
+
 const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
 const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
 
@@ -31,6 +60,7 @@ const assembly = hydrateAuthored({
 });
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
+
 
 async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
@@ -75,9 +105,9 @@ async function startSellerServer(
 
 describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
     it("carries a buyer offer to the seller and returns a verifiable counter-signature", async () => {
-        const { url, stop } = await startSellerServer(makeHttpOfferResponder(sellerHandler));
+        const { url, stop } = await startSellerServer(makeHttpOfferResponder(sellerHandler, SEALED_ANSWER));
         try {
-            const channel = new HttpChannel({ resolveEndpoint: async () => url });
+            const channel = new HttpChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
 
@@ -100,9 +130,9 @@ describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
 
     it("returns null when the seller declines a clean offer (204)", async () => {
         const declineAll: OfferHandler = async () => null;
-        const { url, stop } = await startSellerServer(makeHttpOfferResponder(declineAll));
+        const { url, stop } = await startSellerServer(makeHttpOfferResponder(declineAll, SEALED_ANSWER));
         try {
-            const channel = new HttpChannel({ resolveEndpoint: async () => url });
+            const channel = new HttpChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
         } finally {
             await stop();
@@ -110,9 +140,9 @@ describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
     });
 
     it("throws (not declines) when the seller rejects a tampered offer (422)", async () => {
-        const { url, stop } = await startSellerServer(makeHttpOfferResponder(sellerHandler));
+        const { url, stop } = await startSellerServer(makeHttpOfferResponder(sellerHandler, SEALED_ANSWER));
         try {
-            const channel = new HttpChannel({ resolveEndpoint: async () => url });
+            const channel = new HttpChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             const offer = await buildOffer();
             // Mutate the agreement after signing → it no longer hashes to the committed
             // checkoutHash → the anti-tamper gate throws → 422, not a silent decline.
@@ -139,15 +169,15 @@ describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
 
 describe("makeHttpOfferResponder", () => {
     it("maps a malformed body to 400", async () => {
-        const out = await makeHttpOfferResponder(sellerHandler)("not-json{");
+        const out = await makeHttpOfferResponder(sellerHandler, SEALED_ANSWER)("not-json{");
         expect(out.status).toBe(400);
     });
 
     it("maps a policy decline to 204 and an acceptance to 200", async () => {
-        const accepted = await makeHttpOfferResponder(sellerHandler)(serializeCommitmentPayload(await buildOffer()));
+        const accepted = await makeHttpOfferResponder(sellerHandler, SEALED_ANSWER)(serializeCommitmentPayload(await buildOffer()));
         expect(accepted.status).toBe(200);
 
-        const declined = await makeHttpOfferResponder(async () => null)(serializeCommitmentPayload(await buildOffer()));
+        const declined = await makeHttpOfferResponder(async () => null, SEALED_ANSWER)(serializeCommitmentPayload(await buildOffer()));
         expect(declined.status).toBe(204);
     });
 });

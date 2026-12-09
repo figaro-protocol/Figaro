@@ -26,7 +26,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { calculateBonds, MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
-import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 
@@ -178,19 +178,17 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
             balanceOf(BUYER), balanceOf(SELLER.address), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER.address]);
+
         // ── Buyer (anvil[0], the fixture's default) — cart → checkout ──
         // gotoAsWallet's init script PERSISTS across navigations, so after the
-        // wizard every plain goto still mounts as the SELLER — the buyer flow
-        // must register a later switch back to anvil[0] (attempt-1 of this
-        // spec once placed the order as the seller wallet and the accept then
-        // re-signed as "buyer", leaving sellerSig absent). On the skip path
-        // there is no prior switch, and switch-to-default is the documented
-        // no-op that leaves wagmi unconnected — plain goto is required there.
-        if (wizardRan) {
-            await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER.address}&e2e=devnet`);
-        } else {
-            await page.goto(`/s/view?seller=${SELLER.address}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        }
+        // seller's own pages every plain goto still mounts as the SELLER — the
+        // buyer flow registers a later switch back to anvil[0] (attempt-1 of
+        // this spec once placed the order as the seller wallet and the accept
+        // then re-signed as "buyer", leaving sellerSig absent).
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();
