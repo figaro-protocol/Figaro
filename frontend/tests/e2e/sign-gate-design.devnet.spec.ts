@@ -3,7 +3,8 @@
  *
  * The sign gate reads the design an agreement names and refuses what it
  * cannot read or what changes the designer's values — on the counter-party's
- * sign (`/sign` → counter-sign → `acceptOrder` → `signAs`) and on the
+ * review (`/sign` names the refusal, asks for no bond approval and offers no
+ * counter-signature) and on the
  * broadcast of a fully signed payload (`/sign` → submit → `commitOrder`).
  *
  * A party hands the connected wallet a payload built and signed out of band —
@@ -17,7 +18,7 @@
  *     registered agreement it names: the gate refuses, naming the clause and
  *     the assembly by slug and full hash.
  * The seller's own profile binds both assemblies the payloads name, so each
- * counter-sign reaches the design gate (a seller refuses an order under an
+ * review reaches the design gate (a seller refuses an order under an
  * assembly it has not bound before any design is read —
  * `seller-binding.devnet.spec.ts`).
  * Each refusal is read on the screen (the review's verdict, then the error
@@ -194,7 +195,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         expect(unread.provenance?.processDesignHash).toBe(forgedCase!.found.processDesignHash);
 
         // The seller binds both assemblies the payloads name — its own act,
-        // through its own registry entry — so the counter-sign reaches the
+        // through its own registry entry — so the review reaches the
         // design gate this spec is about.
         await seedRegisteredMember({
             walletKey: SELLER_KEY,
@@ -210,8 +211,23 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         const committedBefore = await committedForBuyer();
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER.address), balanceOf(core)]);
 
+        /** Refused terms are offered no bond approval, and the
+         *  counter-signature waits on that approval: neither shows. */
+        const notOffered = async () => {
+            await expect(page.getByRole('button', { name: /Authorize Payment/ }), 'no bond approval is asked for refused terms').toHaveCount(0);
+            await expect(page.getByTestId('btn-counter-sign'), 'no counter-signature is offered for refused terms').toHaveCount(0);
+        };
+        /** The broadcast of a fully signed payload raises the gate's refusal. */
+        const raised = async (expected: RegExp) => {
+            const button = page.getByTestId('btn-broadcast');
+            await button.waitFor({ state: 'visible', timeout: 60000 });
+            await button.click();
+            await expect(page.getByTestId('sign-error'), 'the action raises the gate\'s refusal')
+                .toContainText(expected, { timeout: 60000 });
+        };
         /** Paste `payload` into /sign as `wallet`, read the review's verdict,
-         *  click `action`, and read the refusal it raises. An unread design is
+         *  and for a broadcast click it and read the refusal it raises; a
+         *  counter-signature is not offered at all. An unread design is
          *  named in the verdict's heading. Every payload here carries its own
          *  root as its checkoutHash and the gate compares no root while an
          *  issue stands, so no verdict says the terms do not match it: the
@@ -237,16 +253,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
                 .toHaveText('These terms are refused — do not proceed.');
             await expect(page.getByTestId('sign-agreement-invalid')).not.toContainText('do NOT match');
             await expect(page.getByTestId('sign-agreement-verified')).toHaveCount(0);
-            const button = page.getByTestId(action);
-            // A counter-signature may first ask to authorize the bond.
-            const authorize = page.getByRole('button', { name: /Authorize Payment/ });
-            const counterSigns = action === 'btn-counter-sign';
-            await expect(counterSigns ? button.or(authorize) : button).toBeVisible({ timeout: 60000 });
-            if (counterSigns && await authorize.isVisible()) await authorize.click();
-            await button.waitFor({ state: 'visible', timeout: 60000 });
-            await button.click();
-            await expect(page.getByTestId('sign-error'), 'the action raises the gate\'s refusal')
-                .toContainText(expected, { timeout: 60000 });
+            await (action === 'btn-counter-sign' ? notOffered() : raised(expected));
             await expect(page.getByTestId('agreement-preview-modal'), 'no confirm opens: nothing reaches a signature').toHaveCount(0);
         };
 
