@@ -4,7 +4,8 @@
 //
 // scripts/check-deployment.mjs compares the code at each record address with
 // the compiled code; scripts/emit-release-code.mjs writes the release's code
-// file a page reads to make the same comparison. The frontend holds its own
+// file a page reads to make the same comparison; scripts/verify-etherscan.mjs
+// verifies each contract of the map on Etherscan. The frontend holds its own
 // copy of the masking and the split in frontend/lib/shared/runtimeCode.ts,
 // and frontend/tests/lib/releaseCodeParity.test.ts holds the two to the same
 // bytes. This module imports nothing, so that test can load it as it is.
@@ -21,6 +22,14 @@ export const CONTRACTS = {
     rpgfMinter: "RpgfMinter",
     batchVerifier: "FigaroBatchVerifier",
     witnessSwapAndCommitCoordinator: "WitnessSwapAndCommitCoordinator",
+};
+
+/** The record keys of CONTRACTS that a deployment creates only where the
+ *  record names another key: script/DeployBase.s.sol deploys the swap
+ *  coordinator only where SWAP_ROUTER is set, so a record with neither the
+ *  coordinator nor `swapRouter` has none. Record key → the key it needs. */
+export const CREATED_ONLY_WITH = {
+    witnessSwapAndCommitCoordinator: "swapRouter",
 };
 
 /** The links the deploy wires: [record key, getter, record key it must read].

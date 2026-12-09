@@ -40,27 +40,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { CONTRACTS, CREATED_ONLY_WITH } from "./release-code-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The record key → the contract created for it. The record's `daoTreasury` is
- *  not among them: the treasury is a Safe that stood before the deployment, on
- *  every public chain, and is not this deployment's code. An entry with
- *  `onlyWith` is created only where the deployment names that record key:
- *  script/DeployBase.s.sol deploys the swap coordinator only where SWAP_ROUTER
- *  is set, so a record with neither the coordinator nor `swapRouter` has none
- *  to verify. */
-export const VERIFIED_CONTRACTS = [
-    { key: "figaroCore", name: "FigaroCore" },
-    { key: "attestationCoordinator", name: "AttestationCoordinator" },
-    { key: "keyRegistry", name: "KeyRegistry" },
-    { key: "membersRegistry", name: "MembersRegistry" },
-    { key: "florinToken", name: "FlorinToken" },
-    { key: "usageCounter", name: "UsageCounter" },
-    { key: "rpgfMinter", name: "RpgfMinter" },
-    { key: "batchVerifier", name: "FigaroBatchVerifier" },
-    { key: "witnessSwapAndCommitCoordinator", name: "WitnessSwapAndCommitCoordinator", onlyWith: "swapRouter" },
-];
+/** The record key → the contract created for it, read from CONTRACTS
+ *  (scripts/release-code-lib.mjs). The record's `daoTreasury` is not among
+ *  them: the treasury is a Safe that stood before the deployment, on every
+ *  public chain, and is not this deployment's code. An entry with `onlyWith`
+ *  is created only where the deployment names that record key
+ *  (CREATED_ONLY_WITH). */
+export const VERIFIED_CONTRACTS = Object.entries(CONTRACTS).map(([key, name]) =>
+    CREATED_ONLY_WITH[key] ? { key, name, onlyWith: CREATED_ONLY_WITH[key] } : { key, name });
 
 /** The entries of VERIFIED_CONTRACTS this record's deployment created. */
 export const contractsOf = (record) =>
