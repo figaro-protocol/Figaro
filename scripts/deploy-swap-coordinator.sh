@@ -14,7 +14,7 @@
 #      `--ledger --hd-paths --sender`, refused when PRIVATE_KEY is set or a
 #      .env forge loads defines it, when the device does not answer or holds
 #      another address, and when deployments/<chainId>.expected.json states
-#      no wallets.deployer or another one; on a loopback Anvil node,
+#      another wallets.deployer, or none while the deployer owns the Safe; on a loopback Anvil node,
 #      PRIVATE_KEY, or DEPLOYER_ADDRESS signed by the node (--unlocked);
 #   3. the router answers by BEHAVIOR (factory() + WETH9() are contracts) —
 #      re-checked in Solidity before broadcast;
@@ -46,7 +46,7 @@ export FIGARO_CORE
 FIGARO_CORE=$(jq -r '.figaroCore' "$RECORD")
 if [ "$FIGARO_CORE" = "null" ] || [ -z "$FIGARO_CORE" ]; then echo "❌ $RECORD has no figaroCore"; exit 1; fi
 ACTUAL_CHAIN_ID="$CHAIN_ID"
-# The expectations file names the deployer the Ledger must hold (confirm_signer).
+# The expectations file is what confirm_signer reads the deployer from, where it names one.
 EXPECTED_FILE="${EXPECTED_FILE:-$ROOT/deployments/${CHAIN_ID}.expected.json}"
 choose_signer "chain $CHAIN_ID"
 if jq -e '.witnessSwapAndCommitCoordinator' "$RECORD" >/dev/null 2>&1 && [ "${SKIP_VERIFY:-}" != "1" ]; then

@@ -237,11 +237,16 @@ choose_signer() {
 #   key           nothing to confirm.
 #   impersonated  the node is told to sign for the deployer.
 #   ledger        the device's account at DEPLOYER_LEDGER_HD_PATH is
-#                 DEPLOYER_ADDRESS, and the expectations file (EXPECTED_FILE)
-#                 names that address as `wallets.deployer`, the owner of the
-#                 treasury's Safe. A device that does not answer, another
-#                 address on it, an expectations file that is missing or names
-#                 no deployer, and another deployer there are each refused.
+#                 DEPLOYER_ADDRESS. Where the expectations file (EXPECTED_FILE)
+#                 states `wallets.deployer`, it is that address; where the
+#                 file lists the deployer among the owners of the treasury's
+#                 Safe (`treasurySafe.owners`), it must state it, since the
+#                 Safe's address is computed from its owners. A file that
+#                 names no deployer and no such owner asks nothing more: the
+#                 deployer then holds nothing once the deploy ends. A device
+#                 that does not answer, another address on it, a missing
+#                 expectations file, another deployer there, and a Safe owned
+#                 by a deployer the file does not state are each refused.
 #                 It asks the device for an address and signs nothing.
 confirm_signer() {
   case "$SIGNER_MODE" in
@@ -268,8 +273,16 @@ confirm_signer() {
     exit 1
   fi
   stated=$(jq -r '.wallets.deployer | strings' "$EXPECTED_FILE")
+  if [ -z "$stated" ]; then
+    if [ "$(jq -r '[.treasurySafe.owners[]?] | index("deployer") != null' "$EXPECTED_FILE")" = "true" ]; then
+      echo "❌ Refusing to deploy — $EXPECTED_FILE lists the deployer among the owners of the treasury's Safe and states no deployer address (wallets.deployer); write the Ledger's address there."
+      exit 1
+    fi
+    echo "   the Ledger's account at $DEPLOYER_LEDGER_HD_PATH is the deployer $DEPLOYER_ADDR; $EXPECTED_FILE names no deployer, and the treasury's Safe is not its to own"
+    return 0
+  fi
   if ! [[ "$stated" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
-    echo "❌ Refusing to deploy — $EXPECTED_FILE states no deployer address (wallets.deployer); write the Ledger's address there."
+    echo "❌ Refusing to deploy — $EXPECTED_FILE states a deployer that is no address (wallets.deployer: $stated)."
     exit 1
   fi
   if ! same_hex "$stated" "$DEPLOYER_ADDR"; then
