@@ -6,7 +6,7 @@
  * from events; nothing is stored, so the result is verifiable by anyone with
  * chain access.
  */
-import type { PublicClient } from "viem";
+import { openHistoryView } from "@/lib/core/eventCache";
 import {
     getStringArg,
     getOrderCommittedBySeller,
@@ -65,21 +65,23 @@ function getBigIntArg(log: IndexedLog, key: string): bigint {
  * order, each stream address-filtered; the attestation tallies read the
  * coordinator and the verifier's re-emissions the same way (SCALING_STRATEGY.md
  * § "A reader must fold BOTH"). No status or process passes from one path to
- * the other; the fold is the reader's.
+ * the other; the fold is the reader's. Every scan and the block read go
+ * through one view (`openHistoryView`), so the history is one endpoint's.
  */
 export async function getSellerResolutionHistory(
-    client: PublicClient,
     chainId: number,
     seller: string,
 ): Promise<MemberResolutionIndicators> {
+    const view = await openHistoryView();
+    const read = { view };
     const [sellerOrders, buyerOrders, resolved, registrations, attestations, batchAttestations] =
         await Promise.all([
-            getOrderCommittedBySeller(client, chainId, seller),
-            getOrderCommittedByBuyer(client, chainId, seller),
-            getAllOrderResolved(client, chainId),
-            getAllMemberRegistered(client, chainId),
-            getAllAttestations(client, chainId),
-            getAllBatchAttestations(client, chainId),
+            getOrderCommittedBySeller(chainId, seller, read),
+            getOrderCommittedByBuyer(chainId, seller, read),
+            getAllOrderResolved(chainId, read),
+            getAllMemberRegistered(chainId, read),
+            getAllAttestations(chainId, read),
+            getAllBatchAttestations(chainId, read),
         ]);
 
     const resolvedProcessIds = new Set(
@@ -120,7 +122,7 @@ export async function getSellerResolutionHistory(
     let operatingSinceTimestamp: bigint | null = null;
     if (operatingSinceBlock != null) {
         try {
-            operatingSinceTimestamp = (await client.getBlock({ blockNumber: operatingSinceBlock })).timestamp;
+            operatingSinceTimestamp = (await view.client.getBlock({ blockNumber: operatingSinceBlock })).timestamp;
         } catch {
             operatingSinceTimestamp = null;
         }

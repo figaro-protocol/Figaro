@@ -18,7 +18,6 @@ import { tryParseMemberProfileDocument } from "@/lib/registries/memberProfileMet
 import { createUriFetcher } from "@/lib/registries/uriFetcher";
 import { getMemberMetadataURI } from "@/lib/registries/membersRegistryIndexer";
 import type { MemberProfileReader } from "@figaro-protocol/sdk";
-import type { PublicClient } from "viem";
 
 const profileFetcher = createUriFetcher<MemberProfileMetadata>({
     parse: (doc) => tryParseMemberProfileDocument(doc),
@@ -36,13 +35,15 @@ export const fetchMemberProfile = profileFetcher.fetch;
  *  (`checkSellerBindsProcess`): MembersRegistry's current metadataURI for
  *  the member, folded from the registry's events on this read, then the
  *  pinned document through the cached parse above. Null when the member
- *  has no live profile, or when there is no chain connection; rejects when
- *  no gateway answered with the document, which the gate reports as a
- *  profile that could not be read. */
-export function profileReaderForChain(client: PublicClient | undefined, chainId: number): MemberProfileReader {
+ *  has no live profile; rejects when the registry's events could not be
+ *  read or no gateway answered with the document, which the gate reports as
+ *  a profile that could not be read. The registry's events are compared with
+ *  a second reading, and a disagreement rejects: the chain never checks a
+ *  seller's binding again, and a dropped profile update would pass a process
+ *  design the seller has unbound. */
+export function profileReaderForChain(chainId: number): MemberProfileReader {
     return async (member) => {
-        if (!client) return null;
-        const metadataURI = await getMemberMetadataURI(client, chainId, member);
+        const metadataURI = await getMemberMetadataURI(chainId, member);
         return metadataURI ? fetchMemberProfile(metadataURI) : null;
     };
 }

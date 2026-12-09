@@ -31,7 +31,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({}),
     useWaitForTransactionReceipt: () => ({}),
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
@@ -82,7 +83,7 @@ function chainHolds(kind: Hex, registered: unknown[], withdrawn: unknown[], regi
     const foreignWithdrawn = otherKinds(kind).map((k) =>
         rawLog(abi, "DepositWithdrawn", { kind: k, key: KEY_LIVE, registeredBy: REGISTRANT, amount: 1n }, 7n));
     mocks.cachedGetContractEvents.mockImplementation(
-        async (_client: unknown, _chainId: number, q: { eventName: string }) =>
+        async (_chainId: number, q: { eventName: string }) =>
             q.eventName === registeredEvent ? [...foreignRegistered, ...registered] : [...foreignWithdrawn, ...withdrawn],
     );
 }

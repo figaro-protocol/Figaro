@@ -33,7 +33,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({}),
     useWaitForTransactionReceipt: () => ({}),
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
@@ -92,7 +93,7 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
         ];
         mocks.cachedGetContractEvents.mockReset();
         mocks.cachedGetContractEvents.mockImplementation(
-            async (_client: unknown, _chainId: number, q: { eventName: string }) => (q.eventName === "Registered" ? registered : withdrawn),
+            async (_chainId: number, q: { eventName: string }) => (q.eventName === "Registered" ? registered : withdrawn),
         );
     });
     afterEach(() => { _resetClauseSpecCache_TESTING_ONLY(); });

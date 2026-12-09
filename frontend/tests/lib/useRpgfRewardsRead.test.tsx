@@ -32,10 +32,13 @@ const w = vi.hoisted(() => {
         /** The `PeriodFinalized` read throws. */
         failFinalizedEvent: false,
         client: {} as Record<string, unknown>,
+        /** The wallet library's client, when a test sets one apart from the
+         *  scan client; unset, the two are one client. */
+        walletClient: null as Record<string, unknown> | null,
     };
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.walletClient ?? w.client }, {
     useWriteContract: () => ({ writeContractAsync: vi.fn() }),
 }));
 vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
@@ -43,8 +46,10 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
     getRpgfMinter: () => "0x00000000000000000000000000000000000f1001",
     getUsageCounter: () => "0x00000000000000000000000000000000000c0c01",
 }));
-vi.mock("@/lib/core/eventCache", () => ({
-    cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => w.client),
+    scanClient: () => w.client,
+    cachedGetContractEvents: async (_chainId: number, { eventName }: { eventName: string }) => {
         const keys = w.twoKeys ? [w.key, w.key2] : [w.key];
         // The list's entries of the process design kind, keccak256("figaro:process-design").
         if (eventName === "Registered") return keys.map((k) => ({ args: { kind: "0xe1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617", registeredBy: w.address, key: k } }));
@@ -91,6 +96,7 @@ const READS: Record<string, unknown> = {
 };
 
 beforeEach(() => {
+    w.walletClient = null;
     w.twoKeys = false;
     w.claimedKeys = new Set();
     w.failClaimed = false;
@@ -295,6 +301,42 @@ describe("the period's end, as the chain holds it", () => {
             const read = result.current.read;
             expect(read.status === "present" && read.value.periods.map((p) => p.periodClosed)).toEqual([true, false]);
         });
+    });
+
+    it("the clock reads the scan client's blocks, never the wallet's; a clock that cannot read leaves the read failed until a block is read again", async () => {
+        // The wallet library's client is another client, with blocks of its own.
+        const walletWatch = vi.fn(() => () => undefined);
+        w.walletClient = { ...w.client, watchBlocks: walletWatch };
+        let onBlock: ((block: { timestamp: bigint }) => void) | undefined;
+        let onError: ((err: Error) => void) | undefined;
+        w.client.watchBlocks = vi.fn((params: { onBlock: (block: { timestamp: bigint }) => void; onError: (err: Error) => void }) => {
+            onBlock = params.onBlock;
+            onError = params.onError;
+            return () => { onBlock = undefined; onError = undefined; };
+        });
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        // Period 0 is open: the clock waits on its end.
+        const readContract = w.client.readContract as ReturnType<typeof vi.fn>;
+        type ReadCall = { functionName: string; args?: readonly unknown[] };
+        const answer = readContract.getMockImplementation() as (call: ReadCall) => Promise<unknown>;
+        readContract.mockImplementation(async (call: ReadCall) => (call.functionName === "periodClosed" ? false : answer(call)));
+        const genesisReads = () => readContract.mock.calls.filter(([c]) => c.functionName === "genesis").length;
+
+        const { result } = renderHook(() => useRpgfRewards());
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
+        await waitFor(() => expect(onError).toBeDefined());
+        expect(walletWatch).not.toHaveBeenCalled();
+        const readsBefore = genesisReads();
+
+        // The block poll reaches no answer: the page cannot tell whether the
+        // period closed, so the read is failed, and nothing stands in for it.
+        act(() => onError!(new Error("HTTP request failed")));
+        expect(result.current.read).toEqual({ status: "failed" });
+
+        // A block is read again, still before the end: the page reads again.
+        act(() => onBlock!({ timestamp: END_0 - 50n }));
+        await waitFor(() => expect(genesisReads()).toBe(readsBefore + 1));
+        await waitFor(() => expect(result.current.read.status).toBe("present"));
     });
 
     it("the sum released through each period: the minter's present sum, walked forward by its rule", async () => {

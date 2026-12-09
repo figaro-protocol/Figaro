@@ -57,6 +57,8 @@ import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
+import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 
 type Tone = "neutral" | "blue" | "green";
 
@@ -325,6 +327,15 @@ export function OrderTimelineView({ processId }: Props) {
                 the clause's own spec (clauseId comes from the event data). */}
             <section className="space-y-3">
                 <p className="text-xs font-semibold text-ink-muted">Timeline</p>
+                {/* The attestations decide nothing the chain checks, and a
+                    party may resolve on them: they stay on screen, and this
+                    line says that the two services disagree on them. */}
+                <HistoryDisagreementNotice
+                    lead="The attestations below are shown as this page's endpoint returned them."
+                    eventNames={["Attestation"]}
+                    contracts={[getAttestationCoordinator(), getBatchVerifier()]}
+                    testId="order-timeline-attestations-disagreement"
+                />
                 <ol className="space-y-2" data-testid="order-timeline">
                     <li className="flex items-start gap-3 rounded-tile border border-default bg-paper p-3" data-testid="timeline-placed">
                         <span className="mt-1 inline-block h-3 w-3 rounded-full border bg-success border-success" />

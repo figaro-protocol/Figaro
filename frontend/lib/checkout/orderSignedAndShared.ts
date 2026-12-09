@@ -69,7 +69,7 @@ export async function shareSignedOrder(params: {
     // pointer, so the SENDER's own order/audit pages hydrate its PUBLIC shape by
     // hash after a fresh navigation, and anyone can verify the root. The private
     // plaintext is NOT here; it rides the channel below.
-    await publishAgreement(payload.agreement, { evidenceTransport });
+    await publishAgreement(payload.agreement, { evidenceTransport, holder: { address: senderAddress, chainId } });
 
     const orderId = commitmentOrderHash(payload.commitment, chainId);
     const serialized = serializeCommitmentPayload(payload);

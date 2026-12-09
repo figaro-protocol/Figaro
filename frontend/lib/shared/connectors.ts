@@ -8,7 +8,7 @@ import type { HttpTransportConfig, Transport } from "viem";
 // `wagmi/connectors/injected` is isolated (re-exports `injected` from
 // `@wagmi/core` only).
 import { injected } from "wagmi/connectors/injected";
-import { mockAwareHttp } from "./mockTransport";
+import { mockAwareHttpInOrder } from "./mockTransport";
 import { isE2EMockSession, isE2EDevnetSession } from "./e2e";
 
 /**
@@ -75,16 +75,21 @@ export function findInjectedConnector(
  * wagmi connector transport.
  */
 export function connectorFirstTransport(
-    url: string | undefined,
+    url: string | readonly string[] | undefined,
     config?: HttpTransportConfig,
     walletTransport: Transport = unstable_connector(injected, { retryCount: 0 }),
 ): Transport {
-    const viaHttp = mockAwareHttp(url, config);
+    // The page's endpoints, tried in order after the wallet (`mockAwareHttpInOrder`).
+    const viaHttp = mockAwareHttpInOrder(typeof url === "string" ? [url] : (url ?? []), config);
     return (opts) => {
         const walletInstance = walletTransport(opts);
         const httpInstance = viaHttp(opts);
         return {
             ...httpInstance,
+            // The wallet's provider answers first, so no one endpoint serves
+            // the reads: the key says so, and the event cache keeps nothing
+            // for a client of this transport (`scanService`).
+            config: { ...httpInstance.config, key: "connector-first" },
             request: async (args) => {
                 if (isE2EMockSession() || isE2EDevnetSession()) {
                     return httpInstance.request(args);

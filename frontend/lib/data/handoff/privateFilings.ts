@@ -42,8 +42,8 @@ import {
     keepReceivedWitnessContent,
     readHeldWitness,
     readKeptWitnessContent,
-    type WitnessHolder,
 } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import type { AnchorExpectation } from "./handoffAnchorState";
 import {
     openCeremonyBlob,

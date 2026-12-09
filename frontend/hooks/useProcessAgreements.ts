@@ -12,28 +12,37 @@
  * per checkoutHash, for a surface that tells a load in flight from a failed
  * one.
  *
- * The cache is module-level + singleton: every call shares the same Map.
+ * The cache is module-level, one store per holder: every call made for the
+ * same wallet on the same chain (`useWitnessHolder`) shares the same Map.
  * Each render subscribes to mutations; when any instance finishes hydration,
  * every consumer re-renders, so two surfaces on one page (`OrderTimelineView`
  * and a nested workflow panel, both through `useSemanticProcessWorkspace`)
- * never hold different views of the same agreements.
+ * never hold different views of the same agreements. An agreement is read at
+ * the address its holder witnessed (`fetchAgreement`), so a second wallet in
+ * the same browser reads none of the first wallet's agreements, and with no
+ * wallet connected none is read.
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
+import { holderPrefix, type WitnessHolder } from "@/lib/shared/holderStorage";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, PENDING, present, type NetworkRead, type UnreadState } from "@/lib/shared/networkRead";
 import type { Agreement } from "@figaro-protocol/sdk";
 
-// Singleton cache shared by every consumer. localStorage is the cache's
-// own write surface (via hydrateAgreement); this Map gives React a reactive
-// in-memory view of it. Anchored on `window` to survive Next.js dev-mode
-// HMR module duplication — without that, parallel module copies would each
-// keep their own Map, defeating the singleton. `failed` holds each hash whose
+// One cache per holder, shared by every consumer for that holder. This Map
+// gives React a reactive in-memory view of the agreements read. Anchored on
+// `window` to survive Next.js dev-mode HMR module duplication — without that,
+// parallel module copies would each keep their own Map, defeating the
+// sharing. `failed` holds each hash whose
 // last fetch came back without an agreement, as `absent` or `failed`, so a
 // reader tells it from one in flight, and a failed read from an empty one.
 type CacheStore = {
+    /** The wallet, on its chain, whose witnessed addresses this store reads;
+     *  null where no wallet is connected. */
+    holder: WitnessHolder | null;
     cache: Map<string, Agreement>;
     inflight: Set<string>;
     failed: Map<string, UnreadState>;
@@ -47,19 +56,24 @@ type CacheStore = {
      *  against the store it subscribes to (`useSyncExternalStore`). */
     revision: number;
 };
-function newStore(): CacheStore {
+function newStore(holder: WitnessHolder | null): CacheStore {
     return {
-        cache: new Map(), inflight: new Set(), failed: new Map(), subscribers: new Set(),
+        holder, cache: new Map(), inflight: new Set(), failed: new Map(), subscribers: new Set(),
         wanted: new Map(), retries: new Map(), revision: 0,
     };
 }
-function getStore(): CacheStore {
-    if (typeof window === "undefined") return newStore();
-    const w = window as unknown as { __FIGARO_AGREEMENT_STORE__?: CacheStore };
-    if (!w.__FIGARO_AGREEMENT_STORE__) w.__FIGARO_AGREEMENT_STORE__ = newStore();
-    // A store kept across a dev-mode reload from before `revision` existed.
-    w.__FIGARO_AGREEMENT_STORE__.revision ??= 0;
-    return w.__FIGARO_AGREEMENT_STORE__;
+/** The holder's store; one per wallet and chain, and one for no wallet. */
+function getStore(holder: WitnessHolder | null): CacheStore {
+    if (typeof window === "undefined") return newStore(holder);
+    const key = holder ? holderPrefix("", holder) : "";
+    const w = window as unknown as { __FIGARO_AGREEMENT_STORES__?: Map<string, CacheStore> };
+    w.__FIGARO_AGREEMENT_STORES__ ??= new Map();
+    let store = w.__FIGARO_AGREEMENT_STORES__.get(key);
+    if (!store) {
+        store = newStore(holder);
+        w.__FIGARO_AGREEMENT_STORES__.set(key, store);
+    }
+    return store;
 }
 
 /** Tell every consumer the store changed. */
@@ -81,7 +95,7 @@ function readAgreement(store: CacheStore, hash: string, attempt: number): void {
     store.inflight.add(hash);
     store.failed.delete(hash);
     notify(store);
-    void fetchAgreement(hash).then((result) => {
+    void fetchAgreement(hash, null, { holder: store.holder }).then((result) => {
         store.inflight.delete(hash);
         if (result.status === "present") store.cache.set(hash, result.value);
         else store.failed.set(hash, result);
@@ -108,7 +122,8 @@ function namesAnAgreement(hash: string): boolean {
  *  a hash that failed before is about to be fetched again. */
 function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; version: number; asked: boolean } {
     const [askedKey, setAskedKey] = useState<string | null>(null);
-    const store = getStore();
+    const holder = useWitnessHolder();
+    const store = getStore(holder);
 
     // Subscribe to cache mutations — any consumer's hydration completing
     // triggers a re-render here too. The store's revision is the snapshot:

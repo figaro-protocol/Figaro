@@ -31,7 +31,10 @@ const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
     VERIFIER: "0x2222222222222222222222222222222222222222",
 }));
 
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => ({ readContract: async () => 18 })),
+    // The page's node answers the token's decimals() with 18.
+    scanClient: () => ({ readContract: async () => 18 }),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -72,7 +75,7 @@ const agreements = new Map<string, Agreement>([
 
 /** The batched process's orders, read and folded as the order page reads them. */
 async function batchedOrders(): Promise<Order[]> {
-    const { events } = await getCoreEvents({ chain: { id: CHAIN_ID } } as never, CHAIN_ID);
+    const { events } = await getCoreEvents(CHAIN_ID);
     const topology = new Topology();
     topology.applyEvents(events);
     const process = topology.getProcess(PROCESS);
@@ -83,7 +86,7 @@ describe("the readers of a process's edges read a batched trade's topology leaf"
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
         // The verifier emits both commits; the Core emits nothing.
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === VERIFIER && opts.eventName === "OrderCommitted" ? committed : [],
         );
     });
@@ -103,7 +106,7 @@ describe("the readers of a process's edges read a batched trade's topology leaf"
 
     it("the evidence file's contract section: each order states the edges its leaf names", async () => {
         const orders = await batchedOrders();
-        const data = await buildAuditBundleData(PROCESS, orders, undefined, CHAIN_ID, agreements, { includeTimeline: false });
+        const data = await buildAuditBundleData(PROCESS, orders, CHAIN_ID, agreements, { includeTimeline: false });
         expect(data.perOrderBundles.map((b) => [b.contract.orderHash, b.contract.topology]).sort()).toEqual([
             [ROOT, { position: "root", composed: true, follows: [] }],
             [SUB, { position: "sub-order", composed: true, follows: [ROOT] }],

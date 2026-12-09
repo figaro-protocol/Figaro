@@ -74,7 +74,7 @@ vi.mock("wagmi", () => {
 });
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => {
-    const logsOf = async (_client: unknown, _chainId: unknown, opts: { address: string; eventName: string }) =>
+    const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string }) =>
         net.logs.get(`${opts.address.toLowerCase()}:${opts.eventName}`) ?? [];
     return {
         ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),

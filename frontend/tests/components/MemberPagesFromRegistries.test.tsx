@@ -73,7 +73,7 @@ vi.mock("wagmi", () => ({
 }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => {
     const { decodeEventLog: decode } = await import("viem");
-    const logsOf = async (_client: unknown, _chainId: unknown, opts: { address: string; eventName: string; event?: unknown }) => {
+    const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string; event?: unknown }) => {
         if (net.logsFail) throw new Error("the node refused the log read");
         const rows = (net.logs.get(`${opts.address.toLowerCase()}:${opts.eventName}`) ?? []) as Array<Record<string, unknown>>;
         // A node client decodes each log by the event it was asked for.

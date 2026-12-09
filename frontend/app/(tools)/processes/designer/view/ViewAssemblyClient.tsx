@@ -63,7 +63,9 @@ import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
 import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { readNetwork } from "@/lib/shared/networkRead";
-import { useWithdrawGate, withdrawBlockedReason, withdrawGateOpen, withdrawUnverifiedCaveat } from "@/lib/registries/withdrawGate";
+import { WITHDRAW_GATE_EVENTS, WITHDRAW_GATE_UNDECIDED, useWithdrawGate, withdrawBlockedReason, withdrawGateOpen, withdrawUnverifiedCaveat } from "@/lib/registries/withdrawGate";
+import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
+import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { assemblyToOrders } from "@/lib/designer/assemblyToDraft";
 import {
@@ -847,6 +849,16 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     <p className="text-sm text-error-fg" role="alert" data-testid="withdraw-error">
                         Reclaim failed: {withdrawError}
                     </p>
+                </div>
+            )}
+            {isAuthor && !stakeWithdrawn && withdrawGate.status === "failed" && (
+                <div className="px-6 py-3 border-b border-default bg-subtle">
+                    <HistoryDisagreementNotice
+                        lead={WITHDRAW_GATE_UNDECIDED}
+                        eventNames={WITHDRAW_GATE_EVENTS}
+                        contracts={[CONTRACTS.core, getBatchVerifier()]}
+                        testId="withdraw-gate-disagreement"
+                    />
                 </div>
             )}
             {withdrawCaveat && (

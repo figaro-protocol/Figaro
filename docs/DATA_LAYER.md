@@ -127,11 +127,11 @@ each reader cell's pointer on the line of its symbol; no test checks that the li
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 4 | `token` | `address` | A forum's evidence file names the token the chain moved (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`); the resolution graph's denomination (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The token's address |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`marketShape` `sdk/src/derive/queries.ts:123`) and the bonds locked (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The exact amount, in the token's smallest unit |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 6 | `runningTotal` | `uint256` | Any reader derives each seller's bond from it (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`); a software agent of a party reads it to know a seller's bond (`sellerBond` `sdk/src/agent/proposer.ts:145`) | The exact amount |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`buildHashAppendix` `frontend/lib/data/audit/hashAppendix.ts:120`) and looks the agreement up by it (`cleartextAgreement` `frontend/lib/data/audit/auditBundlePdf.ts:144`) | A fingerprint: the agreement's merkle root |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`buildHashAppendix` `frontend/lib/data/audit/hashAppendix.ts:120`) and looks the agreement up by it (`cleartextAgreement` `frontend/lib/data/audit/auditBundlePdf.ts:143`) | A fingerprint: the agreement's merkle root |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 8 | `salt` | `uint256` | Whoever rebuilds the signed commitment from events alone: the buyer's resolution (`orderToCommitment` `sdk/src/commitments.ts:270`, called by `orderToCommitment` `sdk/src/agent/proposer.ts:168`) and a forum's evidence file (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`) | A random 256-bit number (`generateSalt` `sdk/src/commitments.ts:308`), no party's data |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 9 | `commitDeadline` | `uint256` | The same readers (`orderToCommitment` `sdk/src/commitments.ts:270`, `extractContract` `frontend/lib/data/audit/contractExtract.ts:113`) | A time in seconds |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 0 | `orderHash` | `bytes32 indexed` | A reader listing the orders a wallet sold, the seller itself among them (`getOrderCommittedBySeller` `frontend/lib/core/indexer.ts:258`) | A fingerprint, repeated from `OrderCommitted` |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 1 | `seller` | `address indexed` | The same reader (`getOrderCommittedBySeller` `frontend/lib/core/indexer.ts:258`) | The wallet's address, repeated from `OrderCommitted` so it can be indexed |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 0 | `orderHash` | `bytes32 indexed` | A reader listing the orders a wallet sold, the seller itself among them (`getOrderCommittedBySeller` `frontend/lib/core/indexer.ts:280`) | A fingerprint, repeated from `OrderCommitted` |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 1 | `seller` | `address indexed` | The same reader (`getOrderCommittedBySeller` `frontend/lib/core/indexer.ts:280`) | The wallet's address, repeated from `OrderCommitted` so it can be indexed |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 0 | `orderHash` | `bytes32 indexed` | Any reader marks the order resolved (`applyOrderResolved` `sdk/src/state.ts:195`); a forum's timeline (`buildProcessTimeline` `frontend/lib/data/audit/processTimeline.ts:129`) | A fingerprint |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 1 | `processId` | `bytes32 indexed` | Only the order's own parties: a party purges its sealed-channel keys for the process (`useHandoffCleanup` `frontend/lib/data/handoff/useHandoffCleanup.ts:49`) | A fingerprint |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 2 | `sellerPayout` | `uint256` | Any reader of the resolution graph (`applyOrderResolved` `sdk/src/state.ts:195`); a forum's timeline (`buildProcessTimeline` `frontend/lib/data/audit/processTimeline.ts:129`) | The exact amount |
@@ -145,7 +145,7 @@ each reader cell's pointer on the line of its symbol; no test checks that the li
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:364`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | A small number |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:312`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:314`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
 | `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`) | A counter |
 | `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A time in seconds |
 | `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`) | A period number |
@@ -347,7 +347,16 @@ Four limits, stated plainly:
    anyone who opens that storage directly, outside the pages, reads them. A
    party on a shared device exports its copies and removes them from the
    browser, or attests from a browser profile of its own that no one else
-   opens.
+   opens. Two more stores of the reference frontend are kept the same way,
+   under the chain and the wallet (`holderPrefix` in
+   `frontend/lib/shared/holderStorage.ts`): the raw device captures behind
+   a capture's public artifact (`frontend/lib/shared/deviceEvidence.ts`),
+   which the export, the import and the removal carry with the copies, and
+   the address of each agreement a wallet witnessed
+   (`frontend/lib/core/agreementFetch.ts`), whose presence says the wallet
+   took part in the order. A second wallet in the same browser reads neither.
+   An entry kept under an earlier key that names no wallet is read as no
+   one's, and stays in the browser until its storage is cleared.
 
    A party also keeps a copy of its own order's agreement with its private
    committed clauses. The agreement's public pin withholds each such clause

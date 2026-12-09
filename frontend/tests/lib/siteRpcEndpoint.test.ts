@@ -9,7 +9,9 @@
  * entry for the page's chain, every read is refused and no request leaves the
  * browser, so no library's default endpoint is asked; on such a chain the
  * visitor's own endpoint still serves, and a connected wallet still serves the
- * reads that go through it. Does not prove: what an endpoint answers.
+ * reads that go through it; a chain's entry may be a list, read in its order,
+ * a point read moving to the next when one refuses, and the visitor's own
+ * endpoint is never mixed with it. Does not prove: what an endpoint answers.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transport } from "viem";
@@ -18,6 +20,7 @@ import { PUBLISHED_RECORDS } from "@/lib/shared/deploymentRecords";
 const SEPOLIA = 11155111;
 const MAP_SEPOLIA = "https://sepolia-from-the-map.example";
 const OWN = "https://visitors-own.example";
+const SECOND = "https://second-from-the-map.example";
 
 function answeringFetch() {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -51,24 +54,32 @@ afterEach(() => {
     window.history.replaceState({}, "", "/");
 });
 
-describe("siteRpcUrlFor — the build's map, by chain", () => {
+describe("siteRpcUrlsFor — the build's map, by chain", () => {
     it("names the map's entry for the chain, and nothing for a chain the map leaves out", async () => {
-        const { siteRpcUrlFor } = await import("@/lib/shared/publicClient");
+        const { siteRpcUrlsFor } = await import("@/lib/shared/publicClient");
         const map = JSON.stringify({ [SEPOLIA]: `${MAP_SEPOLIA}/` });
-        expect(siteRpcUrlFor(SEPOLIA, map)).toBe(MAP_SEPOLIA);
-        expect(siteRpcUrlFor(1, map)).toBeUndefined();
-        expect(siteRpcUrlFor(1, undefined)).toBeUndefined();
+        expect(siteRpcUrlsFor(SEPOLIA, map)).toEqual([MAP_SEPOLIA]);
+        expect(siteRpcUrlsFor(1, map)).toEqual([]);
+        expect(siteRpcUrlsFor(1, undefined)).toEqual([]);
+    });
+
+    it("names a list in its order", async () => {
+        const { siteRpcUrlsFor } = await import("@/lib/shared/publicClient");
+        const map = JSON.stringify({ [SEPOLIA]: [MAP_SEPOLIA, SECOND] });
+        expect(siteRpcUrlsFor(SEPOLIA, map)).toEqual([MAP_SEPOLIA, SECOND]);
+        expect(siteRpcUrlsFor(SEPOLIA, JSON.stringify({ [SEPOLIA]: MAP_SEPOLIA }))).toEqual([MAP_SEPOLIA]);
+        expect(siteRpcUrlsFor(1, map)).toEqual([]);
     });
 
     it("names the local chain's endpoint from the project's own definition of it", async () => {
-        const { siteRpcUrlFor } = await import("@/lib/shared/publicClient");
-        expect(siteRpcUrlFor(31337, undefined)).toBe("http://127.0.0.1:8545");
+        const { siteRpcUrlsFor } = await import("@/lib/shared/publicClient");
+        expect(siteRpcUrlsFor(31337, undefined)).toEqual(["http://127.0.0.1:8545"]);
     });
 
     it("names nothing that is not an http(s) address, and nothing from a map it cannot read", async () => {
-        const { siteRpcUrlFor } = await import("@/lib/shared/publicClient");
-        expect(siteRpcUrlFor(SEPOLIA, JSON.stringify({ [SEPOLIA]: "ws://x.example" }))).toBeUndefined();
-        expect(siteRpcUrlFor(SEPOLIA, "not json")).toBeUndefined();
+        const { siteRpcUrlsFor } = await import("@/lib/shared/publicClient");
+        expect(siteRpcUrlsFor(SEPOLIA, JSON.stringify({ [SEPOLIA]: "ws://x.example" }))).toEqual([]);
+        expect(siteRpcUrlsFor(SEPOLIA, "not json")).toEqual([]);
     });
 });
 
@@ -76,7 +87,7 @@ describe("a chain the map leaves out", () => {
     it("refuses every read, and no request leaves the browser for a library's default", async () => {
         const fetchMock = answeringFetch();
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ 1: "https://mainnet.example" }) });
-        expect(page.siteRpcUrl).toBeUndefined();
+        expect(page.pageRpcUrls).toEqual([]);
         expect(page.pageRpcUrl).toBeUndefined();
         await expect(page.publicClient.getBlockNumber()).rejects.toThrow(/No chain endpoint/);
         expect(fetchMock).not.toHaveBeenCalled();
@@ -86,7 +97,7 @@ describe("a chain the map leaves out", () => {
         const fetchMock = answeringFetch();
         window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrls: { [SEPOLIA]: OWN } }));
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: "" });
-        expect(page.siteRpcUrl).toBeUndefined();
+        expect(page.pageRpcUrls).toEqual([OWN]);
         expect(page.pageRpcUrl).toBe(OWN);
         await expect(page.publicClient.getBlockNumber()).resolves.toBe(42n);
         expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(OWN).origin]);
@@ -118,6 +129,32 @@ describe("a chain the map names", () => {
         expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
         await page.publicClient.getBlockNumber();
         expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(MAP_SEPOLIA).origin]);
+    });
+
+    it("with a list, answers a point read from the second when the first refuses it", async () => {
+        const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+            new URL(String(input)).origin === new URL(MAP_SEPOLIA).origin
+                ? new Response("unavailable", { status: 503 })
+                : new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x2a" }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ [SEPOLIA]: [MAP_SEPOLIA, SECOND] }) });
+        expect(page.pageRpcUrls).toEqual([MAP_SEPOLIA, SECOND]);
+        expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
+        await expect(page.publicClient.getBlockNumber()).resolves.toBe(42n);
+        const origins = fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin);
+        expect(origins[0]).toBe(new URL(MAP_SEPOLIA).origin);
+        expect(origins.at(-1)).toBe(new URL(SECOND).origin);
+    });
+
+    it("never mixes the visitor's own endpoint with the site's list", async () => {
+        answeringFetch();
+        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrls: { [SEPOLIA]: OWN } }));
+        const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ [SEPOLIA]: [MAP_SEPOLIA, SECOND] }) });
+        expect(page.pageRpcUrls).toEqual([OWN]);
     });
 
     it("reads a published deployment on another chain through the map's entry for that chain, never the record's", async () => {

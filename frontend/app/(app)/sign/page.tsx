@@ -12,7 +12,7 @@
 import { Suspense, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
-import { useAccount, useChainId, usePublicClient } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -318,7 +318,6 @@ function SignPageContent() {
     // specs through the registry, then the design it names. The check waits
     // for both, and runs again once they have landed, so a spec that loads is
     // never reported as unloaded.
-    const publicClient = usePublicClient();
     const chainId = useChainId();
     const [designRead, setDesignRead] = useState<{ agreement: unknown; design: HydratedProcessDesign | null; followed: FollowedOrderRead[] } | null>(null);
     useEffect(() => {
@@ -326,13 +325,13 @@ function SignPageContent() {
         if (!parsed || !agreement) return;
         let live = true;
         void Promise.all([
-            readSigningInputs(agreement, publicClient, chainId),
-            readFollowedOrders(parsed, publicClient, chainId),
+            readSigningInputs(agreement, chainId),
+            readFollowedOrders(parsed, chainId, address ? { address, chainId } : null),
         ]).then(([design, followed]) => {
             if (live) setDesignRead({ agreement, design, followed });
         });
         return () => { live = false; };
-    }, [parsed, publicClient, chainId]);
+    }, [parsed, chainId, address]);
     const agreementCheck = useMemo(() => {
         if (!parsed?.agreement || !commitment) return null;
         if (designRead?.agreement !== parsed.agreement) return null;

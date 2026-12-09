@@ -68,10 +68,26 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({ writeContractAsync: writeContractMock, data: undefined, isPending: false }),
     useSignTypedData: () => ({ signTypedDataAsync: signTypedDataMock }),
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
+    // No new head arrives: the order watcher scans once, at mount.
+    watchScanHead: () => () => undefined,
 }));
+// The order hashes here are labels, not the hashes of the rows' fields; the
+// check that a row hashes to its order hash is `committedRowCommitment.test.ts`'s.
+vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/core/signedCommitment")>();
+    return {
+        ...actual,
+        committedRowCommitment: (
+            { orderHash: _orderHash, ...c }: Parameters<typeof actual.committedRowCommitment>[0],
+            chainId: number,
+            path: Parameters<typeof actual.committedRowCommitment>[2],
+        ) => actual.restoreSignedProcessId(c, chainId, path),
+    };
+});
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: contracts, batchVerifier: () => (contracts.batchVerifier || null), coordinator: () => "0x3333333333333333333333333333333333333333" }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
@@ -159,7 +175,7 @@ function decoded(log: FixtureLog): FixtureLog & { args: Record<string, unknown> 
 
 /** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
 function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
     );
 }

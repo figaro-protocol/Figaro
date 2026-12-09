@@ -1,8 +1,8 @@
 /**
- * useAttestationCoordinatorActions — a signed commitment is restored under
- * the connected chain's id, the domain it was signed in. With no connected
- * chain there is no domain to restore under: no order read, no restore, no
- * write — never a devnet id standing in.
+ * useAttestationCoordinatorActions — a signed commitment is read and restored
+ * under the page's chain id, the domain it was signed in. The chain a wallet's
+ * client reports plays no part: the order is read through the page's scan
+ * client, never through the wallet.
  */
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -15,21 +15,23 @@ const w = vi.hoisted(() => ({
     restores: [] as number[],
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client, chainId: 11155111 }, {
     useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false }),
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
 vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async (_client: unknown, chainId: number) => {
+    getAllOrderCommitted: async (chainId: number) => {
         w.orderReads.push(chainId);
         return [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }];
     },
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({
-    restoreSignedProcessId: (c: unknown, chainId: number) => { w.restores.push(chainId); return c; },
+    // The row the page's endpoint returned is taken as it hashes; the chain id
+    // it is hashed under is the one recorded.
+    committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>, chainId: number) => { w.restores.push(chainId); return c; },
 }));
 
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
@@ -47,21 +49,18 @@ async function attestCaught(): Promise<unknown> {
     return caught;
 }
 
-describe("useAttestationCoordinatorActions — the chain id is the connected chain's", () => {
-    it("a client with no chain: nothing is read, restored or written", async () => {
+describe("useAttestationCoordinatorActions — the chain id is the page's", () => {
+    it("a wallet client that reports no chain: the order is read and restored under the page's chain id", async () => {
         w.client = { readContract: vi.fn(), simulateContract: vi.fn() };
         w.orderReads = [];
         w.restores = [];
-        const caught = await attestCaught();
-        expect(caught).toBeInstanceOf(Error);
-        expect((caught as Error).message).toMatch(/chain/i);
-        expect(w.orderReads).toEqual([]);
-        expect(w.restores).toEqual([]);
-        expect(w.write).not.toHaveBeenCalled();
+        await attestCaught();
+        expect(w.orderReads).toEqual([11155111]);
+        expect(w.restores).toEqual([11155111]);
     });
 
-    it("a connected chain: the restore runs under its id", async () => {
-        w.client = { chain: { id: 11155111 }, readContract: vi.fn(), simulateContract: vi.fn() };
+    it("a wallet client on another chain: the order is still read and restored under the page's chain id", async () => {
+        w.client = { chain: { id: 1 }, readContract: vi.fn(), simulateContract: vi.fn() };
         w.orderReads = [];
         w.restores = [];
         await attestCaught();

@@ -40,6 +40,9 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => {
     };
 });
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
+// The live watcher reads the same cache on each new head
+// (`tests/lib/orderEventWatch.test.tsx`); here it has not answered yet.
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));

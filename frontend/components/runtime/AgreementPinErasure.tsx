@@ -1,6 +1,8 @@
 "use client";
 
+import { useCallback } from "react";
 import { unpinAgreement } from "@/lib/core/agreementFetch";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { PinErasureControl } from "@/components/runtime/PinErasureControl";
 
 /**
@@ -14,15 +16,19 @@ import { PinErasureControl } from "@/components/runtime/PinErasureControl";
  * outlive `resolveProcess`.
  *
  * Best-effort by construction: content addressing means this erases only THIS
- * wallet's copies; a counterparty node or a gateway may still hold them. Mirrors
+ * wallet's copies; a counterparty node or a gateway may still hold them. It
+ * reaches the pins the connected wallet witnessed on this chain, and forgets
+ * that wallet's pointers only. Mirrors
  * the evidence-bundle "Unpin from IPFS" affordance it sits beside.
  */
 export function AgreementPinErasure({ checkoutHashes }: { checkoutHashes: string[] }) {
+    const holder = useWitnessHolder();
+    const unpinOne = useCallback((checkoutHash: string) => unpinAgreement(holder, checkoutHash), [holder]);
     return (
         <PinErasureControl
             hashes={checkoutHashes}
             testidPrefix="agreement-pin-erasure"
-            unpinOne={unpinAgreement}
+            unpinOne={unpinOne}
             buttonLabel="Unpin agreement copies from IPFS"
             erasingLabel="Unpinning…"
             doneLabel={

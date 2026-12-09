@@ -56,7 +56,8 @@
  * only for that holder, and only where the entry hashes to that data hash
  * (`readHeldAgreement`, which the evidence file built for the party reads).
  * The export, the import and the removal above take these entries with the
- * witnesses.
+ * witnesses, and with the raw device captures the holder made, which
+ * `lib/shared/deviceEvidence.ts` keeps under the same holder.
  *
  * Erasure mirrors `profileErasure`/`unpinAgreement` (wallet pins → wallet
  * erases): best-effort unpin of the derived CID, idempotent, never throwing —
@@ -71,7 +72,6 @@ import {
     computeCheckoutHash,
     decodeProvenanceContent,
     hashClauseData,
-    isAddressHex,
     publicForm,
     type Agreement,
     type AgreementClause,
@@ -89,6 +89,14 @@ import {
 import { attestationContentFields, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual, isBytes32Hex, isEmptyHex } from "@/lib/shared/evm";
 import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
+import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder } from "@/lib/shared/holderStorage";
+import {
+    findRetainedRawCapture,
+    forgetHeldRawCaptures,
+    heldRawCaptures,
+    retainRawCapture,
+    type RetainedRawCapture,
+} from "@/lib/shared/deviceEvidence";
 
 export interface PublishWitnessContentParams {
     /** The clause attested — its clause key, the hash of the canonical spec
@@ -215,17 +223,9 @@ export interface WitnessPlace {
     contentRef: Hex | string;
 }
 
-/** Whose copies a read or a write touches: the wallet connected, on the
- *  chain the page shows. Null or undefined where no wallet is connected:
- *  nothing is read then, and nothing is kept. */
-export interface WitnessHolder {
-    address: string;
-    chainId: number;
-}
-
-/** The holder's part of a storage key: the prefix, the chain, the wallet. */
-function holderPrefix(holder: WitnessHolder): string {
-    return [KEPT_WITNESS_STORAGE_KEY, holder.chainId, holder.address.toLowerCase(), ""].join(":");
+/** The holder's part of a kept witness's storage key (`holderPrefix`). */
+function keptPrefix(holder: WitnessHolder): string {
+    return holderPrefix(KEPT_WITNESS_STORAGE_KEY, holder);
 }
 
 /** The storage key of one kept witness: the holder, then its place. Every
@@ -233,13 +233,7 @@ function holderPrefix(holder: WitnessHolder): string {
  *  entry left by a rejected or reverted transaction is never shown:
  *  no event names its place. */
 function keptKey(holder: WitnessHolder, place: WitnessPlace): string {
-    return holderPrefix(holder) + [place.orderHash, place.clauseId, place.stage, place.contentRef].map((p) => String(p).toLowerCase()).join(":");
-}
-
-/** A holder with a usable address and chain id; null otherwise. */
-function usableHolder(holder: WitnessHolder | null | undefined): WitnessHolder | null {
-    if (!holder || !isAddressHex(holder.address)) return null;
-    return Number.isSafeInteger(holder.chainId) && holder.chainId > 0 ? holder : null;
+    return keptPrefix(holder) + [place.orderHash, place.clauseId, place.stage, place.contentRef].map((p) => String(p).toLowerCase()).join(":");
 }
 
 /** Whether the set a witness's content is encoded from holds a private
@@ -398,7 +392,7 @@ interface CommittedPlace {
 }
 
 function committedKey(holder: WitnessHolder, place: CommittedPlace): string {
-    return holderPrefix(holder) + [COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash].map((p) => String(p).toLowerCase()).join(":");
+    return keptPrefix(holder) + [COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash].map((p) => String(p).toLowerCase()).join(":");
 }
 
 /** One kept committed clause's stored value, checked: a clause entry under
@@ -493,7 +487,7 @@ interface ExportedWitness extends WitnessPlace {
 
 /** Every entry the holder keeps whose bytes check against its reference. */
 function heldEntries(holder: WitnessHolder): ExportedWitness[] {
-    const prefix = holderPrefix(holder);
+    const prefix = keptPrefix(holder);
     const out: ExportedWitness[] = [];
     for (const key of listStorageKeys(prefix)) {
         const [orderHash, clauseId, stage, contentRef] = key.slice(prefix.length).split(":");
@@ -511,7 +505,7 @@ interface ExportedCommittedClause extends CommittedPlace {
 
 /** Every committed clause the holder keeps whose entry checks. */
 function heldCommittedClauses(holder: WitnessHolder): ExportedCommittedClause[] {
-    const prefix = holderPrefix(holder) + COMMITTED_PLACE + ":";
+    const prefix = keptPrefix(holder) + COMMITTED_PLACE + ":";
     const out: ExportedCommittedClause[] = [];
     for (const key of listStorageKeys(prefix)) {
         const [checkoutHash, clauseKey, dataHash] = key.slice(prefix.length).split(":");
@@ -523,33 +517,36 @@ function heldCommittedClauses(holder: WitnessHolder): ExportedCommittedClause[] 
 }
 
 /** How many private entries the holder keeps in this browser: its private
- *  witnesses and its private committed clauses. */
+ *  witnesses, its private committed clauses and its raw device captures. */
 export function countHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
     const owner = usableHolder(holder);
-    return owner ? heldEntries(owner).length + heldCommittedClauses(owner).length : 0;
+    return owner ? heldEntries(owner).length + heldCommittedClauses(owner).length + heldRawCaptures(owner).length : 0;
 }
 
 /**
  * The holder's own export of every private entry it keeps in this browser,
  * as JSON text: the chain, the wallet, each witness's place, bytes and
- * `received` mark (`entries`), and each committed clause's place and clause
- * entry (`committed`). Null where no wallet is connected or it keeps none.
- * The file holds the content and its blinding values in plaintext: it is
- * the holder's to keep.
+ * `received` mark (`entries`), each committed clause's place and clause
+ * entry (`committed`), and each raw device capture with the URI of its
+ * pinned artifact (`captures`, `lib/shared/deviceEvidence.ts`). Null where no
+ * wallet is connected or it keeps none. The file holds the content, the raw
+ * captures and their blinding values in plaintext: it is the holder's to keep.
  */
 export function exportKeptWitnessContent(holder: WitnessHolder | null | undefined): string | null {
     const owner = usableHolder(holder);
     const entries = owner ? heldEntries(owner) : [];
     const committed = owner ? heldCommittedClauses(owner) : [];
-    if (!owner || entries.length + committed.length === 0) return null;
-    return JSON.stringify({ format: KEPT_WITNESS_EXPORT_FORMAT, chainId: owner.chainId, address: owner.address.toLowerCase(), entries, committed }, null, 2);
+    const captures = owner ? heldRawCaptures(owner) : [];
+    if (!owner || entries.length + committed.length + captures.length === 0) return null;
+    return JSON.stringify({ format: KEPT_WITNESS_EXPORT_FORMAT, chainId: owner.chainId, address: owner.address.toLowerCase(), entries, committed, captures }, null, 2);
 }
 
 /**
  * Bring an export back into this browser for the holder that made it. The
  * file must name this format, this chain and this wallet; each entry is
- * checked again (its place, and its bytes against its reference) and kept
- * with its `received` mark. A copy the holder already keeps is never
+ * checked again (its place, and its bytes against its reference; a raw
+ * capture against the hash it names) and kept with its `received` mark.
+ * A copy the holder already keeps is never
  * overwritten. Returns how many entries the holder now keeps from the file,
  * how many it leaves out, and the refusal of a file that is not this
  * holder's (no entry is read then).
@@ -566,7 +563,7 @@ export function importKeptWitnessContent(
     } catch {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
-    const file = (parsed && typeof parsed === "object" ? parsed : {}) as { format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown };
+    const file = (parsed && typeof parsed === "object" ? parsed : {}) as { format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; captures?: unknown };
     if (file.format !== KEPT_WITNESS_EXPORT_FORMAT || !Array.isArray(file.entries)) {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
@@ -595,18 +592,21 @@ export function importKeptWitnessContent(
         if (checkedClause(readJsonStorage<unknown>(committedKey(owner, place), null), place)) { kept += 1; continue; }
         if (writeJsonStorage(committedKey(owner, place), { clauseEntry })) kept += 1;
     }
-    return { kept, dropped: file.entries.length + committed.length - kept, refusal: null };
+    const captures = Array.isArray(file.captures) ? file.captures : [];
+    for (const raw of captures) {
+        const uri = raw && typeof raw === "object" ? (raw as { uri?: unknown }).uri : undefined;
+        if (typeof uri === "string" && findRetainedRawCapture(owner, uri)) { kept += 1; continue; }
+        if (retainRawCapture(owner, raw as RetainedRawCapture)) kept += 1;
+    }
+    return { kept, dropped: file.entries.length + committed.length + captures.length - kept, refusal: null };
 }
 
 /** Remove from this browser every private entry the holder keeps, its
- *  witnesses and its committed clauses. Returns how many entries it deletes. The content is then gone from this
- *  browser: its export, where the holder made one, is the copy left. */
+ *  witnesses, its committed clauses and its raw device captures. Returns how
+ *  many entries it deletes. The content is then gone from this browser: its
+ *  export, where the holder made one, is the copy left. */
 export function forgetHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
-    const owner = usableHolder(holder);
-    if (!owner) return 0;
-    const keys = listStorageKeys(holderPrefix(owner));
-    for (const key of keys) removeStorage(key);
-    return keys.length;
+    return forgetHolderEntries(KEPT_WITNESS_STORAGE_KEY, holder) + forgetHeldRawCaptures(holder);
 }
 
 /** The content a party holds for one attestation, checked against its

@@ -129,11 +129,14 @@ const useProcessRegistryScan = createRegistryEventScan<PublishedAssembly>({
     },
 });
 
+/** `opts.ownAct`: the caller acts on the list (checkout's choice of a process
+ *  design), and a disagreement with a second reading never fails the scan
+ *  (`RegistryEventScanOptions.ownAct`). */
 export function usePublishedAssemblies(
     registeredBy: `0x${string}` | undefined,
-    opts?: { includeWithdrawn?: boolean },
+    opts?: { includeWithdrawn?: boolean; ownAct?: boolean },
 ) {
-    return useDesurfaced(useProcessRegistryScan({ registeredBy }), registeredBy, opts);
+    return useDesurfaced(useProcessRegistryScan({ registeredBy, ownAct: opts?.ownAct }), registeredBy, opts);
 }
 
 /**
@@ -141,8 +144,8 @@ export function usePublishedAssemblies(
  * Used by surfaces like the onboarding assembly-picker that need every
  * registered assembly regardless of who registered it.
  */
-export function useAllPublishedAssemblies() {
-    return usePublishedAssemblies(undefined);
+export function useAllPublishedAssemblies(opts?: { ownAct?: boolean }) {
+    return usePublishedAssemblies(undefined, opts);
 }
 
 /**

@@ -6,8 +6,8 @@
  * both build on the same event-cache primitives. Reads are clause-agnostic —
  * clauseId is DATA off the event, never hardcoded.
  */
-import { getAbiItem, type Log, type PublicClient } from "viem";
-import { cachedGetLogs } from "@/lib/core/eventCache";
+import { getAbiItem, type Log } from "viem";
+import { cachedGetLogs, historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
 import { cachedGetLogsMulti, getStringArg, type IndexedLog } from "@/lib/core/indexer";
 import { hexEqual, isEmptyHex } from "@/lib/shared/evm";
 import {
@@ -40,14 +40,14 @@ export type AttestationRecord = {
 
 /** `Attestation` logs emitted BY THE COORDINATOR (the direct path). Empty when
  *  no coordinator address is configured — absence, not "not resolved". */
-export async function getAllAttestations(client: PublicClient, chainId: number): Promise<IndexedLog[]> {
+export async function getAllAttestations(chainId: number, read: HistoryReadOptions = {}): Promise<IndexedLog[]> {
     const coordinator = getAttestationCoordinator();
     if (!coordinator) return [];
     return cachedGetLogsMulti(
-        client,
         chainId,
         [coordinator],
         { event: EV_ATTESTATION, eventName: "Attestation" },
+        read,
     );
 }
 
@@ -64,37 +64,37 @@ export async function getAllAttestations(client: PublicClient, chainId: number):
 
 /** `Attestation` logs re-emitted BY THE BATCH VERIFIER (never the coordinator's).
  *  Empty when no verifier address is configured — absence, not "not resolved". */
-export async function getAllBatchAttestations(client: PublicClient, chainId: number): Promise<IndexedLog[]> {
+export async function getAllBatchAttestations(chainId: number, read: HistoryReadOptions = {}): Promise<IndexedLog[]> {
     const verifier = getBatchVerifier();
     if (!verifier) return [];
-    return cachedGetLogs(client, chainId, {
+    return cachedGetLogs(chainId, {
         address: verifier,
         event: EV_ATTESTATION,
         eventName: "Attestation",
-    });
+    }, await historyRead(read));
 }
 
 /** Verifier-re-emitted `Attestation` logs for one order (hex case never matters). */
 export async function getBatchAttestationsByOrder(
-    client: PublicClient,
     chainId: number,
     orderHash: string,
+    read: HistoryReadOptions = {},
 ): Promise<IndexedLog[]> {
-    const all = await getAllBatchAttestations(client, chainId);
+    const all = await getAllBatchAttestations(chainId, read);
     return all.filter((log) => hexEqual(getStringArg(log, "orderHash"), orderHash));
 }
 
 /** `BatchSettled` logs from the verifier. The event item comes off the SDK's
  *  `BATCH_VERIFIER_ABI` rather than a new `EV_*` constant — the same pattern
  *  the SDK README documents for outside integrators. */
-export async function getAllBatchSettled(client: PublicClient, chainId: number): Promise<IndexedLog[]> {
+export async function getAllBatchSettled(chainId: number, read: HistoryReadOptions = {}): Promise<IndexedLog[]> {
     const verifier = getBatchVerifier();
     if (!verifier) return [];
-    return cachedGetLogs(client, chainId, {
+    return cachedGetLogs(chainId, {
         address: verifier,
         event: getAbiItem({ abi: BATCH_VERIFIER_ABI, name: "BatchSettled" }),
         eventName: "BatchSettled",
-    });
+    }, await historyRead(read));
 }
 
 /**
@@ -110,12 +110,13 @@ export async function getAllBatchSettled(client: PublicClient, chainId: number):
  * unconfigured — absence of a reader, never "no attestations".
  */
 export async function getAllAttestationRecords(
-    client: PublicClient,
     chainId: number,
+    read: HistoryReadOptions = {},
 ): Promise<UniverseAttestationEvent[]> {
+    const one = await historyRead(read);
     const [direct, batch] = await Promise.all([
-        getAllAttestations(client, chainId),
-        getAllBatchAttestations(client, chainId),
+        getAllAttestations(chainId, one),
+        getAllBatchAttestations(chainId, one),
     ]);
     // The pure fold is the SDK's — tag each address-filtered stream and merge
     // in (blockNumber) order.
@@ -127,11 +128,11 @@ export async function getAllAttestationRecords(
  *  coordinator's; "batch": the verifier's re-emission). Empty from a stream whose
  *  contract is unconfigured: absence of a reader, never "no attestations". */
 export async function getAttestationsByOrder(
-    client: PublicClient,
     chainId: number,
     orderHash: string,
+    read: HistoryReadOptions = {},
 ): Promise<UniverseAttestationEvent[]> {
-    const all = await getAllAttestationRecords(client, chainId);
+    const all = await getAllAttestationRecords(chainId, read);
     return all.filter((row) => hexEqual(row.orderHash, orderHash));
 }
 
@@ -152,13 +153,14 @@ export interface RuntimeAttestation {
 
 /** All attestations on a process, from both paths, clause-agnostic. The semantic builder buckets
  *  these by clause to gate capabilities; the order page renders them as a
- *  generic timeline (clause + stage straight from data). */
+ *  generic timeline (clause + stage straight from data). `read`: the call's
+ *  view and whether it serves a party's own act (`HistoryReadOptions`). */
 export async function getAttestationsByProcess(
-    client: PublicClient,
     chainId: number,
     processId: string,
+    read: HistoryReadOptions = {},
 ): Promise<RuntimeAttestation[]> {
-    const all = await getAllAttestationRecords(client, chainId);
+    const all = await getAllAttestationRecords(chainId, read);
     return all
         .filter((row) => hexEqual(row.processId, processId))
         .map(({ clauseId, orderHash, stage, attester, contentRef, blockNumber, universe }) => ({

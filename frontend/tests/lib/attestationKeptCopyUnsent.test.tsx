@@ -37,7 +37,7 @@ vi.mock("@/lib/core/indexer", () => ({
     getAllOrderCommitted: async () => [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }],
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
-vi.mock("@/lib/core/signedCommitment", () => ({ restoreSignedProcessId: (c: unknown) => c }));
+vi.mock("@/lib/core/signedCommitment", () => ({ committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c }));
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async () => ({
         status: "present",

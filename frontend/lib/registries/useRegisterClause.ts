@@ -12,7 +12,6 @@ import { type Abi } from "viem";
 import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
-import type { publicClient } from "@/lib/shared/publicClient";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import {
@@ -22,12 +21,11 @@ import {
 
 /** Read all `Registered` events filtered by the registering wallet. Sorts
  *  most-recent block first. Call `refetch` to pick up newly registered clauses. */
-export function useRegisteredClausesByWallet(registeredBy: `0x${string}` | undefined) {
-    const client = usePublicClient();
+export function useRegisteredClausesByWallet(registeredBy: `0x${string}` | undefined, opts?: { ownAct?: boolean }) {
     return useClauseRegistryScan({
         registeredBy,
-        enabled: !!client && !!registeredBy,
-        client: client as typeof publicClient | undefined,
+        enabled: !!registeredBy,
+        ownAct: opts?.ownAct,
     });
 }
 

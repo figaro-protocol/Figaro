@@ -81,7 +81,7 @@ async function loadSpec(): Promise<void> {
 async function reload(): Promise<void> {
     vi.resetModules();
     window.sessionStorage.clear();
-    delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
     await loadSpec();
 }
 
@@ -118,7 +118,7 @@ beforeAll(async () => {
     // What the checkout does with a signed payload before it is sent: kept
     // for the tab, and its agreement pinned in public form.
     rememberSignedUnsent({ address: BUYER, chainId: CHAIN_ID, payload: payload! });
-    await publishAgreement(payload!.agreement, { evidenceTransport: transport });
+    await publishAgreement(payload!.agreement, { evidenceTransport: transport, holder: { address: BUYER, chainId: CHAIN_ID } });
     expect(JSON.stringify([...pinned.values()])).not.toContain(String(signedBlinding).slice(2));
 });
 
@@ -129,7 +129,9 @@ async function evidenceFor(holder: { address: string; chainId: number } | null, 
     const { fetchAgreement } = await import("@/lib/core/agreementFetch");
     const { buildAuditBundleData } = await import("@/lib/data/audit/auditBundlePdf");
     const { OrderState } = await import("@/lib/core/store");
-    const read = await fetchAgreement(checkoutHash, undefined, { evidenceTransport: transport });
+    // The agreement is read at the address the buyer witnessed, whoever the
+    // evidence file is then built for.
+    const read = await fetchAgreement(checkoutHash, undefined, { evidenceTransport: transport, holder: { address: BUYER, chainId: CHAIN_ID } });
     expect(read.status).toBe("present");
     const agreement = (read as { value: import("@figaro-protocol/sdk").Agreement }).value;
     // The agreement read back from the pin carries the private clause withheld.
@@ -139,7 +141,7 @@ async function evidenceFor(holder: { address: string; chainId: number } | null, 
         checkoutHash, payment: 100n, runningTotal: 100n, state: OrderState.Active,
         sellerBond: 0n, buyerBond: 0n, salt: 9n, commitDeadline: 9_999_999_999n,
     } as unknown as import("@/lib/core/store").Order;
-    const data = await buildAuditBundleData(order.processId, [order], undefined, CHAIN_ID, new Map([[checkoutHash, agreement]]), { holder, forPublicPin });
+    const data = await buildAuditBundleData(order.processId, [order], CHAIN_ID, new Map([[checkoutHash, agreement]]), { holder, forPublicPin });
     return data.perOrderBundles[0].clauseData;
 }
 

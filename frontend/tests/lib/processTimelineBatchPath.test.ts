@@ -22,8 +22,12 @@ const { cachedMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/historyViewMock")).historyViewMock(() => client()),
     cachedGetContractEvents: (...a: unknown[]) => cachedMock(...a),
     deploymentBlock: () => 0n,
+    // The page's scan client: the timeline's point reads (the chain id, a
+    // block's time, the token's decimals) go through it beside the scans.
+    scanClient: () => client(),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
@@ -59,7 +63,7 @@ function client() {
 describe("buildProcessTimeline folds both paths", () => {
     beforeEach(() => {
         cachedMock.mockReset();
-        cachedMock.mockImplementation(async (_c: unknown, _id: number, p: { address: string; eventName: string }) => {
+        cachedMock.mockImplementation(async (_id: number, p: { address: string; eventName: string }) => {
             if (p.address !== VERIFIER) return [];
             return [commit, resolved, attested].filter((l) => l.topics[0] && (
                 (p.eventName === "OrderCommitted" && l === commit) ||
@@ -70,7 +74,7 @@ describe("buildProcessTimeline folds both paths", () => {
     });
 
     it("shows a batched commit, resolution and attestation, each tagged batch, with the amounts in the token's decimals", async () => {
-        const tl = await buildProcessTimeline(client() as never, PROCESS);
+        const tl = await buildProcessTimeline(PROCESS);
         expect(tl.events.map((e) => [e.eventName, e.universe])).toEqual([
             ["OrderCommitted", "batch"],
             ["Attestation", "batch"],
@@ -83,8 +87,8 @@ describe("buildProcessTimeline folds both paths", () => {
     });
 
     it("never scans the site's verifier for a core other than the page's deployment's", async () => {
-        await buildProcessTimeline(client() as never, PROCESS, "0x992f81049444A5275b4F92e69805a2F8c88B6386");
-        const asked = cachedMock.mock.calls.map((c) => (c[2] as { address: string }).address.toLowerCase());
+        await buildProcessTimeline(PROCESS, "0x992f81049444A5275b4F92e69805a2F8c88B6386");
+        const asked = cachedMock.mock.calls.map((c) => (c[1] as { address: string }).address.toLowerCase());
         expect(asked).not.toContain(VERIFIER.toLowerCase());
     });
 });

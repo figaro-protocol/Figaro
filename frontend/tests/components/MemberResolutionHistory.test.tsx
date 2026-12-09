@@ -8,7 +8,8 @@ const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
     VERIFIER: "0x2222222222222222222222222222222222222222",
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -83,9 +84,9 @@ describe("MemberResolutionHistory", () => {
             OrderResolved: [at(11n, { orderHash: ORDER, processId: PROCESS })],
             Attestation: [at(11n, { orderHash: ORDER, processId: PROCESS, attester: SELLER, clauseId: `0x${"dd".repeat(32)}`, stage: 0, contentRef: `0x${"00".repeat(32)}` })],
         };
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === VERIFIER ? verifierRows[opts.eventName] ?? [] : []);
-        const record = await getSellerResolutionHistory({} as never, 31337, SELLER);
+        const record = await getSellerResolutionHistory(31337, SELLER);
         render(<MemberResolutionHistory record={record} isLoading={false} />);
         expect(screen.queryByTestId("track-record-empty")).toBeNull();
         expect(screen.getByTestId("track-stat-completed")).toHaveTextContent("1");

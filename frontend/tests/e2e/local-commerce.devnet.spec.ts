@@ -103,6 +103,7 @@ import {
     LOCAL_ANVIL,
     deployPayoutRoutingStandIn,
     namePayoutRoutingContract,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -805,10 +806,7 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
             [courierEvent, 'delivery', [COMMERCE_CLAUSE, COURIER_CLAUSE, HANDOFF_CLAUSE, GEO_CLAUSE, PROXIMITY_CLAUSE]],
         ] as const) {
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementUri = await page.evaluate(
-                (key) => window.localStorage.getItem(key),
-                `figaro:agreement-uri:${checkoutHash}`,
-            );
+            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, MERCHANT, COURIER]);
             expect(agreementUri, `the ${label} agreement has a network (IPFS) locator`).toMatch(/^ipfs:\/\//);
             const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
             await assertPinnedInIpfs(agreementCid);

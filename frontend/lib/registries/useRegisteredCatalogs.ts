@@ -27,6 +27,10 @@ import type { NetworkRead } from "@/lib/shared/networkRead";
 
 export interface UseRegisteredCatalogsOptions {
     service?: DiscoveryService;
+    /** The caller acts on the list (checkout's choice of a member), and a
+     *  disagreement with a second reading never fails the read
+     *  (`HistoryReadOptions`). */
+    ownAct?: boolean;
 }
 
 export function useRegisteredCatalogs(
@@ -41,8 +45,9 @@ export function useRegisteredCatalogs(
     const read = usePublishedCheckedRead(
         "useRegisteredCatalogs",
         service.isRegistryConfigured(),
-        async (client, chainId, publishedHashes) => (await service.listCatalogs(client, chainId, publishedHashes)).catalogs,
+        async (chainId, publishedHashes, history) => (await service.listCatalogs(chainId, publishedHashes, history)).catalogs,
         [service, generation],
+        { ownAct: options.ownAct },
     );
 
     // A long-open tab's catalog goes stale as members register/de-surface.

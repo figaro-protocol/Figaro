@@ -24,6 +24,7 @@ import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource"
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { PENDING, present, queryRead, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import {
     AgentServiceInfo,
     MemberAgentServices,
@@ -65,32 +66,37 @@ const NOT_REGISTERED: MemberRegistration = Object.freeze({ registered: false as 
 
 /**
  * The wallet's registration, read from indexed events as a `NetworkRead`:
- * `pending` until the scan completes (including while the wallet or client
- * is still hydrating — an unscanned wallet never reads as unregistered),
+ * `pending` until the scan completes (including while the wallet is still
+ * hydrating — an unscanned wallet never reads as unregistered),
  * `present` with the chain's answer, `failed` when the read failed — which a
  * consumer never takes for "unregistered" (no redirect, no register button).
  */
-export function useMemberProfile(address: `0x${string}` | undefined): {
+/** `opts.ownAct`: the caller acts on the profile (checkout orders from the
+ *  member), and a disagreement with a second reading never fails the read
+ *  (`HistoryReadOptions`). Without it the profile is display, read again
+ *  when a disagreement is found. */
+export function useMemberProfile(address: `0x${string}` | undefined, opts: { ownAct?: boolean } = {}): {
     read: NetworkRead<MemberRegistration>;
     refetch: () => void;
 } {
-    const client = usePublicClient();
+    const ownAct = opts.ownAct === true;
+    const disagreed = useHistoryDisagreements();
+    const rereadOn = ownAct ? null : disagreed;
     const chainId = useChainId();
     const [read, setRead] = useState<NetworkRead<MemberRegistration>>(PENDING);
     const { generation, refetch } = useRefetchGeneration();
 
-    // A wallet or client still hydrating reads as pending, set during render
-    // on the render the inputs change (`useDepsChanged`); the effect fetches only.
-    // The reset reads only whether a client is there, so it is keyed on that.
-    const inputsChanged = useDepsChanged([!!client, chainId, address, generation]);
-    if (inputsChanged && (!client || !address)) setRead(PENDING);
+    // A wallet still hydrating reads as pending, set during render on the
+    // render the inputs change (`useDepsChanged`); the effect fetches only.
+    const inputsChanged = useDepsChanged([chainId, address, generation]);
+    if (inputsChanged && !address) setRead(PENDING);
 
     useEffect(() => {
-        if (!client || !address) return;
+        if (!address) return;
 
         let canceled = false;
 
-        void readNetwork("useMemberProfile", () => getMemberState(client, chainId, address)).then((next) => {
+        void readNetwork("useMemberProfile", () => getMemberState(chainId, address, { ownAct })).then((next) => {
             if (canceled) return;
             if (next.status !== "present") {
                 setRead(next);
@@ -116,7 +122,7 @@ export function useMemberProfile(address: `0x${string}` | undefined): {
         });
 
         return () => { canceled = true; };
-    }, [client, chainId, address, generation]);
+    }, [chainId, address, generation, ownAct, rereadOn]);
 
     return { read, refetch };
 }

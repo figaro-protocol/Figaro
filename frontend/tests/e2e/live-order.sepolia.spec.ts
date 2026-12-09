@@ -51,6 +51,7 @@ import {
     E2E_CHAIN, LOCAL_ANVIL, RPC_URL, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceAssemblySlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents, waitForConnected,
     keyOf,
     primeRegisteredClauseSpecs,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
@@ -320,7 +321,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             // commitment's checkoutHash; its provenance leaf is one of the
             // tree's leaves, and the leaf's bytes decode back to both keys.
             const checkoutHash = event.args.checkoutHash as Hex;
-            const agreementUri = await page.evaluate((key) => window.localStorage.getItem(key), `figaro:agreement-uri:${checkoutHash}`);
+            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [buyer.address, seller.address]);
             expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
             const committedAgreement = anchorAgreement(await (await fetch(resolveIpfsURI(agreementUri!))).json(), checkoutHash);
             expect(committedAgreement, 'the pinned agreement hashes to the committed checkoutHash').not.toBeNull();

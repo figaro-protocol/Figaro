@@ -9,7 +9,7 @@
  * deterministic state machine and this surface is a reader; there are no
  * redacted distribution forms.
  */
-import { useChainId, usePublicClient } from "wagmi";
+import { useChainId } from "wagmi";
 import type { Order } from "@/lib/core/store";
 import { buildAuditBundlePdfBlob } from "@/lib/data/audit/auditBundlePdf";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
@@ -24,7 +24,6 @@ interface DownloadAuditBundleButtonProps {
 }
 
 export function DownloadAuditBundleButton({ processId, orders }: DownloadAuditBundleButtonProps) {
-    const publicClient = usePublicClient();
     const chainId = useChainId();
     const holder = useWitnessHolder();
     const agreements = useAgreementsOfOrders(orders);
@@ -39,7 +38,7 @@ export function DownloadAuditBundleButton({ processId, orders }: DownloadAuditBu
                 variant={disabled ? "secondary" : "default"}
                 size="compact"
                 onClick={() => run("PDF generation failed.", async () => {
-                    const blob = await buildAuditBundlePdfBlob(processId, orders, publicClient, chainId, agreements, { holder });
+                    const blob = await buildAuditBundlePdfBlob(processId, orders, chainId, agreements, { holder });
                     saveBlob(blob, `audit-bundle-${processId.slice(0, 10)}.pdf`);
                 })}
                 disabled={disabled}

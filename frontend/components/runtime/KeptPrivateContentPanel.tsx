@@ -4,7 +4,8 @@
  * KeptPrivateContentPanel — the connected wallet's own copies of private
  * content, as this browser keeps them for it on this chain
  * (`lib/core/witnessContent.ts`): the private terms it signed, the content
- * of its private filings, and the copies it received from a counterparty. Three controls, each the
+ * of its private filings, the copies it received from a counterparty, and
+ * the raw device captures behind its evidence (`lib/shared/deviceEvidence.ts`). Three controls, each the
  * holder's own act: export them to a file it keeps, import such a file back
  * (each entry checked again against its fingerprint), and remove them from
  * this browser. No page shows these copies to another wallet; the bytes
@@ -20,8 +21,8 @@ import {
     exportKeptWitnessContent,
     forgetHeldWitnessContent,
     importKeptWitnessContent,
-    type WitnessHolder,
 } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
 
@@ -75,7 +76,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
         <CeremonyPanelFrame testId="kept-private-content-panel" title="Your private content in this browser">
             <p className="text-xs text-ink-body" data-testid="kept-private-content-count">
                 This browser keeps {plural(count, "private entry", "private entries")} for your wallet on this chain:
-                the private terms you signed and the content of your private filings, behind the fingerprints on the chain,
+                the private terms you signed, the content of your private filings and the raw device captures behind your evidence, behind the fingerprints on the chain,
                 which you need to show a forum what you agreed and what you attested.
                 No page shows it to another wallet. Export it to keep it; remove it from a browser others use.
             </p>

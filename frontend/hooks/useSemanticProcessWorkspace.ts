@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAccount, usePublicClient, useWaitForTransactionReceipt } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt } from "wagmi";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
@@ -77,11 +77,16 @@ interface Options {
 export function useSemanticProcessWorkspace({ processId }: Options) {
     const { address } = useAccount();
     const publicClient = usePublicClient();
+    const chainId = useChainId();
     const isE2EMock = isE2EMockSession();
     const bumpProcessReload = useOrderStore((state) => state.bumpProcessReload);
-    const walletProcesses = useWalletProcessIds(address);
+    // The wallet's first process is the one the workspace acts in.
+    const walletProcesses = useWalletProcessIds(address, { ownAct: true });
     const effectiveProcessId = processId ?? walletProcesses[0]?.processId ?? null;
-    const ordersRead = useProcessOrders(effectiveProcessId);
+    // The workspace offers the party's own acts (attest, resolve), which the
+    // chain refuses when they are wrong: a disagreement with a second reading
+    // never fails its reads (`HistoryReadOptions`).
+    const ordersRead = useProcessOrders(effectiveProcessId, { ownAct: true });
     // The orders the model is derived from — read only through `ordersRead`;
     // no model exists until the read is present (see `processModel`).
     const processOrders = ordersRead.status === "present" ? ordersRead.value : NO_ORDERS;
@@ -190,20 +195,21 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // action lands (processReloadKey bumps). A failed read is `failed`: never
     // `[]`, which would show every stage unattested and offer attest/resolve.
     const [attestationsRead, setAttestationsRead] = useState<NetworkRead<RuntimeAttestation[]>>(PENDING);
-    // No client or process yet reads as pending, set during render on the
-    // render the inputs change (`useDepsChanged`); the effect reads only.
-    // The reset reads only whether a client is there, so it is keyed on that.
-    const attestationInputsChanged = useDepsChanged([!!publicClient, effectiveProcessId, processReloadKey]);
-    if (attestationInputsChanged && (!publicClient || !effectiveProcessId)) setAttestationsRead(PENDING);
+    // No process yet reads as pending, set during render on the render the
+    // inputs change (`useDepsChanged`); the effect reads only.
+    const attestationInputsChanged = useDepsChanged([chainId, effectiveProcessId, processReloadKey]);
+    if (attestationInputsChanged && !effectiveProcessId) setAttestationsRead(PENDING);
     useEffect(() => {
-        if (!publicClient || !effectiveProcessId) return;
+        if (!effectiveProcessId) return;
         let canceled = false;
-        const chainId = publicClient.chain?.id ?? 0;
+        // A disagreement never fails this read, since it would hold back the
+        // resolve; the page says beside the attestations that the two
+        // services disagree on them (`HistoryDisagreementNotice`).
         void readNetwork("useSemanticProcessWorkspace.attestations", () =>
-            getAttestationsByProcess(publicClient, chainId, effectiveProcessId),
+            getAttestationsByProcess(chainId, effectiveProcessId, { ownAct: true }),
         ).then((next) => { if (!canceled) setAttestationsRead(next); });
         return () => { canceled = true; };
-    }, [publicClient, effectiveProcessId, processReloadKey]);
+    }, [chainId, effectiveProcessId, processReloadKey]);
     const processAttestations = attestationsRead.status === "present" ? attestationsRead.value : null;
 
     // `clauseSpecsVersion` is read so this inline derivation re-runs once a
