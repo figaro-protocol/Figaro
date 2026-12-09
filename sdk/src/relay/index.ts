@@ -13,8 +13,9 @@
  * Node only: it starts a program. The relay program must be the build whose
  * guest fingerprint the verifier pins — the relay refuses to start otherwise —
  * and it proves with the backend its settings name (`SP1_PROVER`: a local CPU
- * or GPU, or the Succinct Prover Network; a devnet verifier accepts the mock
- * prover). Its settings are documented in `prover/sequencer/README.md`.
+ * or GPU, or the Succinct Prover Network; a batch verifier bound to
+ * `MockSP1Verifier`, which accepts any proof, is served by the mock prover).
+ * Its settings are documented in `prover/sequencer/README.md`.
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -23,7 +24,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createPublicClient, http, type Address, type Hex } from "viem";
 import { BATCH_VERIFIER_ABI } from "../abis.js";
-import { SequencerClient } from "../agent/sequencer.js";
+import { SequencerClient, type SequencerStatus } from "../agent/sequencer.js";
 import type { Commitment } from "../types.js";
 
 /** Where the relay runs and what it proves with. */
@@ -84,6 +85,25 @@ async function freePort(): Promise<number> {
     });
 }
 
+/**
+ * What a relay that reports dropped operations says of this party's resolve. The
+ * relay's `dropped_ops` lists the latest dropped operations, each by the id `/submit`
+ * answered and with its own reason, so an entry under `id` is this party's. Without the
+ * list (a relay that does not serve it) or without the id in it (the list keeps only the
+ * latest, and the ids count from 1 at each start of the relay), the one reason left is
+ * `last_settle_error`, the relay's last reason for any operation, which can be another
+ * party's; it is labeled so.
+ */
+function droppedMessage(status: SequencerStatus, id: number): string {
+    const own = status.dropped_ops?.find((op) => op.id === id);
+    if (own) return `the relay refused the resolve (operation ${id}): ${own.reason}`;
+    const last = status.last_settle_error ?? "none served";
+    const why = status.dropped_ops === undefined
+        ? "the relay serves no list of its dropped operations"
+        : `the relay's list of dropped operations does not hold operation ${id}`;
+    return `the relay dropped an operation, and ${why}, so it cannot say if the resolve is the one; the relay's last reason, which can be another party's: ${last}`;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -136,11 +156,9 @@ export async function proveAndSettle(config: ProveAndSettleConfig, resolve: Buye
             await sleep(POLL_MS);
         }
 
-        if ("buyerSignature" in resolve) {
-            await relay.submitResolve(resolve.processId, resolve.runningTotal, resolve.commitments, resolve.buyerSignature);
-        } else {
-            await relay.submitResolveByWalletCode(resolve.processId, resolve.runningTotal, resolve.commitments, resolve.walletAuthorization);
-        }
+        const { id: operationId } = "buyerSignature" in resolve
+            ? await relay.submitResolve(resolve.processId, resolve.runningTotal, resolve.commitments, resolve.buyerSignature)
+            : await relay.submitResolveByWalletCode(resolve.processId, resolve.runningTotal, resolve.commitments, resolve.walletAuthorization);
 
         for (;;) {
             const [resolved] = await client.getContractEvents({
@@ -170,7 +188,7 @@ export async function proveAndSettle(config: ProveAndSettleConfig, resolve: Buye
             if (exited !== undefined) throw failure(`the relay exited with ${exited} before the batch landed`);
             const status = await relay.status().catch(() => null);
             if ((status?.dead_lettered_ops ?? 0) > 0) {
-                throw failure(`the relay refused the resolve: ${status?.last_settle_error ?? "dead-lettered"}`);
+                throw failure(droppedMessage(status as SequencerStatus, operationId));
             }
             if (status?.last_settle_error?.includes(OUT_OF_STEP)) {
                 throw failure(
