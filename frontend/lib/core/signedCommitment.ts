@@ -18,6 +18,7 @@ import {
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { hexEqual } from "@/lib/shared/evm";
 
 function configuredCore(): `0x${string}` {
     if (!CONTRACTS.core) {
@@ -75,4 +76,29 @@ export function namedPathContract(path: ResolutionUniverse): `0x${string}` | und
  *  path's domain, so a batched order is restored under the verifier's. */
 export function restoreSignedProcessId(c: Commitment, chainId: number, path: ResolutionUniverse = "direct"): Commitment {
     return sdkRestoreSignedProcessId(c, chainId, pathContract(path));
+}
+
+/** The signed commitment an `OrderCommitted` row of `path` carries, when the
+ *  row's own fields hash to the order hash it names (`computeOrderHash` under
+ *  the path's domain, the root's id restored); null when they do not. The
+ *  event carries the whole commitment, so a row an endpoint altered or made
+ *  up is refused here before an act is built on it. */
+export function committedRowCommitment(
+    row: Commitment & { readonly orderHash: string },
+    chainId: number,
+    path: ResolutionUniverse,
+): Commitment | null {
+    const c: Commitment = {
+        processId: row.processId,
+        buyer: row.buyer,
+        seller: row.seller,
+        token: row.token,
+        payment: row.payment,
+        runningTotal: row.runningTotal,
+        checkoutHash: row.checkoutHash,
+        salt: row.salt,
+        commitDeadline: row.commitDeadline,
+    };
+    const signed = restoreSignedProcessId(c, chainId, path);
+    return hexEqual(computeOrderHash(signed, chainId, pathContract(path)), row.orderHash) ? signed : null;
 }

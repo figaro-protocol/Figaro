@@ -39,10 +39,13 @@ const SERVICES = {
 };
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/core/eventCache", () => ({
-    cachedGetLogs: async (_client: unknown, _chainId: number, opts: { address: string; event: unknown }) =>
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
+    cachedGetLogs: async (_chainId: number, opts: { address: string; event: unknown }) =>
         chain.logs.filter((l) => l.address.toLowerCase() === opts.address.toLowerCase() && l.topics[0] === selectorOf(opts.event)),
     cachedGetReceiptLogs: async () => [],
+    // No new head arrives: the order watcher scans once, at mount.
+    watchScanHead: () => () => undefined,
 }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),

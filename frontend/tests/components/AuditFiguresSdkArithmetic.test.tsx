@@ -104,7 +104,7 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
  *  the ones the PDF is given. */
 describe("the evidence file — its financial statements carry the SDK's bonds and payouts", () => {
     async function statement(state: OrderState, which: (d: RenderedDocument) => boolean): Promise<HTMLElement> {
-        const data = await buildAuditBundleData(PROCESS, orders(state), undefined, 31337, new Map(), { includeTimeline: false });
+        const data = await buildAuditBundleData(PROCESS, orders(state), 31337, new Map(), { includeTimeline: false });
         const doc = data.documents.find(which);
         expect(doc).toBeDefined();
         return render(<DocumentView document={doc!} backing={{ boundary: "protocol-enforced", source: "derived at read time from the order events" }} />).container;

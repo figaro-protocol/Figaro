@@ -45,7 +45,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
@@ -223,10 +223,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         //    FOLDED physical values — mass + volume summed from the cart, the packaged
         //    dimensions written straight through (single parcel). The leaf is found by
         //    its committed clause key; the values are what the fold derived, not authored. ──
-        const agreementUri = await page.evaluate(
-            (key) => window.localStorage.getItem(key),
-            `figaro:agreement-uri:${checkoutHash}`,
-        );
+        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
         expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
         const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
         await assertPinnedInIpfs(agreementCid);

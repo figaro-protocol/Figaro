@@ -22,7 +22,7 @@ import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 describe("useProcessAgreements — a failed read is read again", () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
         fetchAgreement.mockReset();
     });
     afterEach(() => vi.useRealTimers());

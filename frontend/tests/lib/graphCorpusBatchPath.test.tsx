@@ -39,7 +39,9 @@ const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, NO_ASSEMBLIES, SPECS } = vi.h
     SPECS: { version: 0, loaded: true },
 }));
 
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
+    scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -69,7 +71,7 @@ const processClosed = processResolvedLog({ address: VERIFIER, blockNumber: 9n, p
 
 /** The verifier emits `logs`, each under its own event name; the Core emits nothing. */
 function verifierEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address === VERIFIER ? (logs[opts.eventName] ?? []) : [],
     );
 }

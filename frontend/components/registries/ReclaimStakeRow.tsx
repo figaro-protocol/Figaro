@@ -26,6 +26,8 @@ import { useState, type ReactNode } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { Button } from "@/components/ui/Button";
 import {
+    WITHDRAW_GATE_EVENTS,
+    WITHDRAW_GATE_UNDECIDED,
     useWithdrawGate,
     withdrawGateOpen,
     withdrawBlockedReason,
@@ -33,6 +35,8 @@ import {
     type WithdrawClauseOrAssembly,
 } from "@/lib/registries/withdrawGate";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
+import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 
 export function ReclaimStakeRow({
     family,
@@ -126,6 +130,14 @@ export function ReclaimStakeRow({
                     {withdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}
                 </Button>}
             </div>
+            {signerIsRegistrant && !withdrawn && gate.status === "failed" && (
+                <HistoryDisagreementNotice
+                    lead={WITHDRAW_GATE_UNDECIDED}
+                    eventNames={WITHDRAW_GATE_EVENTS}
+                    contracts={[CONTRACTS.core, getBatchVerifier()]}
+                    testId={`${family}-withdraw-gate-disagreement`}
+                />
+            )}
             {caveat && (
                 <p className="text-xs text-ink-muted" role="status" data-testid={`${family}-withdraw-caveat`}>
                     {caveat}

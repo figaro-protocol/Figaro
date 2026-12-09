@@ -41,7 +41,9 @@ export function RegisteredClausesReclaim() {
 }
 
 function ClauseReclaimRows({ subject, signer }: ListedAddress) {
-    const { read, refetch } = useRegisteredClausesByWallet(subject);
+    // The connected wallet's own list is what it reclaims from: a disagreement
+    // with the wallet's service never fails it (`HistoryReadOptions`).
+    const { read, refetch } = useRegisteredClausesByWallet(subject, { ownAct: !!signer });
     const { withdraw } = useWithdrawClause();
     // A registration confirmed by the form above is a write this scan ran
     // before: read the events again when the write signal changes.

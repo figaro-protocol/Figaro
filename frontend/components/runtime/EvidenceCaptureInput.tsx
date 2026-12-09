@@ -13,8 +13,10 @@
  * capture + rawCaptureHash —
  * evidence nobody can fetch is not shared evidence, but raw coordinates
  * never leave the device) and its URI fills the field; the full-fidelity
- * raw capture is retained locally for dispute-time revelation, purgeable
- * here (unpin + forget — the same erasure symmetry as the profile). The
+ * raw capture is retained locally, under the connected wallet on this chain
+ * (`useWitnessHolder`), for dispute-time revelation, purgeable here (unpin +
+ * forget — the same erasure symmetry as the profile). With no wallet
+ * connected nothing is captured, since no wallet would hold the raw. The
  * plain URI input stays alongside: the field is an OPEN pointer (a ranging
  * report from a device daemon, a counterparty co-signature, any artifact)
  * and capture is an affordance, never the only path.
@@ -39,14 +41,20 @@ import {
     type DeviceEvidenceKind,
 } from "@/lib/shared/deviceEvidence";
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 
 export function EvidenceCaptureInput({ value, onChange, testId }: FieldFormatInputProps) {
     const [capturing, setCapturing] = useState<DeviceEvidenceKind | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const holder = useWitnessHolder();
     const kinds = availableCaptures();
-    const retained = value ? findRetainedRawCapture(value) : null;
+    const retained = value ? findRetainedRawCapture(holder, value) : null;
 
     async function capture(kind: DeviceEvidenceKind) {
+        if (!holder) {
+            setError("Connect your wallet to capture: the raw capture is kept for the wallet that made it.");
+            return;
+        }
         setCapturing(kind);
         setError(null);
         try {
@@ -54,7 +62,7 @@ export function EvidenceCaptureInput({ value, onChange, testId }: FieldFormatInp
             const artifact = toPublicEvidence(raw);
             const cid = await DEFAULT_IPFS_SERVICE.pinJSON(artifact);
             const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
-            retainRawCapture({ uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw });
+            retainRawCapture(holder, { uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw });
             onChange(uri);
         } catch (err) {
             setError(extractErrorMessage(err, "Evidence capture failed."));
@@ -68,7 +76,7 @@ export function EvidenceCaptureInput({ value, onChange, testId }: FieldFormatInp
         setError(null);
         try {
             await DEFAULT_IPFS_SERVICE.unpin(retained.cid);
-            forgetRetainedRawCapture(retained.uri);
+            forgetRetainedRawCapture(holder, retained.uri);
             onChange(undefined);
         } catch (err) {
             setError(extractErrorMessage(err, "Purging the evidence failed."));

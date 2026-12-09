@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
-import { usePublicClient } from "wagmi";
+import { useChainId } from "wagmi";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import { extractClauseData } from "@/lib/data/audit/clauseDataExtract";
-import { heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent, type WitnessHolder } from "@/lib/core/witnessContent";
+import { heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { WitnessPinErasure } from "@/components/runtime/WitnessPinErasure";
@@ -156,8 +157,7 @@ export function ProcessClauseEvidence({ processId }: { processId: string }) {
 }
 
 function ClauseEvidence({ orders }: { orders: Order[] }) {
-    const publicClient = usePublicClient();
-    const chainId = publicClient?.chain?.id ?? 0;
+    const chainId = useChainId();
     // Warm the chain→IPFS clause-spec cache at this surface's boundary, so the
     // generic extractors (`clauseIsProcessLog`, `describeClause`,
     // `describeAttestation`) resolve every clause's spec — INCLUDING a clause this
@@ -186,24 +186,23 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // A failed attestation read is `failed` — never `[]`, which would read as
     // "no evidence recorded".
     const [attestationsRead, setAttestationsRead] = useState<NetworkRead<Map<string, AttestationRecord[]>>>(PENDING);
-    // With no client or chain the reads are reset during render, on the render
-    // the inputs change (`useDepsChanged`); the effects below fetch only.
-    // The resets read only whether a client is there, so they are keyed on that.
-    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId, !!publicClient]);
-    if (evidenceInputsChanged && (!publicClient || !chainId)) setAttestationsRead(PENDING);
+    // With no chain the reads are reset during render, on the render the
+    // inputs change (`useDepsChanged`); the effects below fetch only.
+    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId]);
+    if (evidenceInputsChanged && !chainId) setAttestationsRead(PENDING);
     useEffect(() => {
-        if (!publicClient || !chainId) return;
+        if (!chainId) return;
         let canceled = false;
         void readNetwork("ProcessClauseEvidence.attestations", async () => {
             const next = new Map<string, AttestationRecord[]>();
             await Promise.all(orders.map(async (order) => {
-                next.set(order.orderHash, await getAttestationsByOrder(publicClient, chainId, order.orderHash));
+                next.set(order.orderHash, await getAttestationsByOrder(chainId, order.orderHash));
             }));
             return next;
         }).then((next) => { if (!canceled) setAttestationsRead(next); });
         return () => { canceled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ordersKey, chainId, publicClient]);
+    }, [ordersKey, chainId]);
     const attestationsByOrder = useMemo(
         () => (attestationsRead.status === "present" ? attestationsRead.value : new Map<string, AttestationRecord[]>()),
         [attestationsRead],
@@ -215,23 +214,23 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // failed is `failed`: the order shows no rows, and the list of what the
     // evidence lacks names it.
     const [signaturesByOrder, setSignaturesByOrder] = useState<Map<string, NetworkRead<OrderSignatureVerdicts>>>(new Map());
-    if (evidenceInputsChanged && (!publicClient || !chainId || orders.length === 0)) setSignaturesByOrder(new Map());
+    if (evidenceInputsChanged && (!chainId || orders.length === 0)) setSignaturesByOrder(new Map());
     useEffect(() => {
-        if (!publicClient || !chainId || orders.length === 0) return;
+        if (!chainId || orders.length === 0) return;
         let canceled = false;
         (async () => {
             const next = new Map<string, NetworkRead<OrderSignatureVerdicts>>();
             await Promise.all(orders.map(async (order) => {
                 next.set(order.orderHash, await readNetwork(
                     "ProcessClauseEvidence.signatures",
-                    () => verifyOrderCommitSignatures(publicClient, chainId, order.orderHash),
+                    () => verifyOrderCommitSignatures(chainId, order.orderHash),
                 ));
             }));
             if (!canceled) setSignaturesByOrder(next);
         })();
         return () => { canceled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ordersKey, chainId, publicClient]);
+    }, [ordersKey, chainId]);
 
     // Witness content, resolved from the fingerprint the chain carries: the
     // event's `contentRef` IS the keccak-CID of the published preimage (the

@@ -47,7 +47,8 @@ vi.mock("next/link", async () => {
 });
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -65,7 +66,7 @@ vi.mock("@/lib/registries/useWithdrawStake", () => ({
     useWithdrawAgreement: () => ({ withdraw: vi.fn(), isPending: false }),
 }));
 vi.mock("@/lib/core/agreementFetch", () => ({
-    witnessedAgreementUri: (checkoutHash: string) => (bodies.has(checkoutHash.toLowerCase()) ? `ipfs://witnessed-${checkoutHash.slice(2, 10)}` : null),
+    witnessedAgreementUri: (_holder: unknown, checkoutHash: string) => (bodies.has(checkoutHash.toLowerCase()) ? `ipfs://witnessed-${checkoutHash.slice(2, 10)}` : null),
     fetchAgreement: async (checkoutHash: string) => {
         const body = bodies.get(checkoutHash.toLowerCase());
         return body ? { status: "present", value: body } : { status: "absent" };
@@ -84,7 +85,7 @@ const OTHER_AGREEMENT = `0x${"b2".repeat(32)}`;
 
 /** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
 function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
     );
 }

@@ -108,6 +108,22 @@ export const LOCAL_ANVIL = defineChain({
     },
 });
 
+/** The key under which a party's browser keeps the address of an agreement
+ *  it witnessed (`lib/core/agreementFetch.ts`): the store, the chain, the
+ *  wallet in lowercase, then the checkoutHash in lowercase. */
+export function agreementUriKey(wallet: string, checkoutHash: string, chainId: number = LOCAL_ANVIL.id): string {
+    return `figaro:agreement-uri:${chainId}:${wallet.toLowerCase()}:${checkoutHash.toLowerCase()}`;
+}
+
+/** The agreement address the page's browser keeps for `checkoutHash`, under
+ *  the first of `wallets` that witnessed it; null when none did. */
+export async function witnessedAgreementLocator(page: Page, checkoutHash: string, wallets: readonly string[]): Promise<string | null> {
+    return page.evaluate(
+        (keys) => keys.map((k) => window.localStorage.getItem(k)).find((v) => v !== null) ?? null,
+        wallets.map((w) => agreementUriKey(w, checkoutHash)),
+    );
+}
+
 // ── Shared devnet preamble ───────────────────────────────────────────────────
 // The chain, a read client, the common ABI fragments, and the per-test snapshot
 // wiring that every spec was re-declaring (the bulk of the e2e clone %). Import

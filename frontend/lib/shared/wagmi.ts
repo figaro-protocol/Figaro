@@ -13,7 +13,7 @@ import { createConfig } from "wagmi";
 import { activeChain } from "./chains";
 import { connectors, connectorFirstTransport } from "./connectors";
 import { mockAwareHttp } from "./mockTransport";
-import { pageRpcUrl, userRpcOverride } from "./publicClient";
+import { pageRpcUrl, pageRpcUrls, userRpcOverride } from "./publicClient";
 import { attachDevProvider, attachTestSigner } from "./devShims";
 
 // ---------------------------------------------------------------------------
@@ -31,13 +31,14 @@ export const config = createConfig({
         // Read-cost precedence: an EXPLICIT user RPC override is the
         // user's deliberate pick and wins outright; otherwise a CONNECTED
         // wallet's own EIP-1193 provider serves reads first (the wallet's
-        // infrastructure, not the site's endpoint), with the site's endpoint
-        // as fallback; where the site names none, that fallback refuses.
+        // infrastructure, not the site's endpoint), with the site's endpoints,
+        // tried in order, as fallback; where the site names none, that
+        // fallback refuses.
         // e2e sessions short-circuit to the http/mock leg inside the
         // transport — the devnet suite never touches the wallet leg.
         [activeChain.id]: userRpcOverride
             ? mockAwareHttp(pageRpcUrl, { batch: false })
-            : connectorFirstTransport(pageRpcUrl, { batch: false }),
+            : connectorFirstTransport(pageRpcUrls, { batch: false }),
     } as Record<number, ReturnType<typeof mockAwareHttp>>,
     connectors,
     // EIP-6963 multi-injected-provider discovery. Default in wagmi v2 is `true`;

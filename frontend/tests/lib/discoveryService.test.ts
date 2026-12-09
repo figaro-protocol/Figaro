@@ -65,7 +65,7 @@ describe('discoveryService', () => {
     it('returns an empty result when the registry has no members', async () => {
         getActiveMembersMock.mockResolvedValueOnce([]);
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
 
         expect(result.catalogs).toHaveLength(0);
     });
@@ -97,7 +97,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(catalogDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
         expect(result.catalogs[0]).toEqual(expect.objectContaining({
             name: 'Merchant A',
@@ -131,7 +131,7 @@ describe('discoveryService', () => {
         // Second fetch: catalog document
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(catalogDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs[0]).toEqual(expect.objectContaining({
             name: 'Street Tacos',
         }));
@@ -156,7 +156,7 @@ describe('discoveryService', () => {
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(badCatalogDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
         expect(result.catalogs[0].items).toHaveLength(0);
     });
@@ -171,7 +171,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs).toHaveLength(0);
     });
 
@@ -184,7 +184,7 @@ describe('discoveryService', () => {
             },
         ]);
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs).toHaveLength(0);
         expect(fetchDocumentMock).not.toHaveBeenCalled();
     });
@@ -200,7 +200,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs).toHaveLength(1);
         expect(result.catalogs[0].items).toHaveLength(0);
         expect(fetchDocumentMock).toHaveBeenCalledTimes(1);
@@ -217,7 +217,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
         expect(result.catalogs[0].name).toBe('Ghost Kitchen');
         expect(result.catalogs[0].items).toHaveLength(0);
         expect(fetchDocumentMock).toHaveBeenCalledTimes(1);
@@ -226,7 +226,7 @@ describe('discoveryService', () => {
     it('rejects when the members registry read fails, never an empty list of members', async () => {
         getActiveMembersMock.mockRejectedValueOnce(new Error('indexer offline'));
 
-        await expect(discoveryService.listCatalogs({} as never, 31337, ANCHORED)).rejects.toThrow('indexer offline');
+        await expect(discoveryService.listCatalogs(31337, ANCHORED)).rejects.toThrow('indexer offline');
     });
 
     it('leaves out a member whose catalog no gateway answered with, never listing it with no items', async () => {
@@ -243,7 +243,7 @@ describe('discoveryService', () => {
         fetchDocumentMock.mockImplementation(async (u: string) =>
             (u.includes('cdcdcd') ? new Response('', { status: 504 }) : makeJsonResponse(profileDoc)));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
 
         expect(result.catalogs).toHaveLength(0);
     });
@@ -266,7 +266,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
 
         expect(result.catalogs).toHaveLength(0);
     });
@@ -281,7 +281,7 @@ describe('discoveryService', () => {
         ]);
         fetchDocumentMock.mockResolvedValueOnce({ ok: false } as Response);
 
-        const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+        const result = await discoveryService.listCatalogs(31337, ANCHORED);
 
         expect(result.catalogs).toHaveLength(0);
     });
@@ -300,7 +300,7 @@ describe('discoveryService', () => {
                 { address: WALLET.toLowerCase(), role: 1, metadataURI: uriOf(doc) },
             ]);
             fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(doc));
-            const result = await discoveryService.listCatalogs({} as never, 31337, ANCHORED);
+            const result = await discoveryService.listCatalogs(31337, ANCHORED);
             return result.catalogs[0];
         }
 

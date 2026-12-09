@@ -4,7 +4,8 @@
  * Every registered member, read WALLETLESSLY — the members family's
  * counterpart of `useAllRegisteredClauses` / `usePublishedAssemblies`.
  *
- * Reads through the standalone `publicClient` (not wagmi's provider), so the
+ * Reads through the event cache's one client on the page's endpoint (never
+ * wagmi's provider), so the
  * marketing tier can render it: `MemberRegistered` + `MemberProfileUpdated`
  * + `MemberWithdrawalRequested` through the protocol-tier indexer
  * (`membersRegistryIndexer.ts`), then each profile document from IPFS. Unlike
@@ -20,7 +21,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
 import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { getActiveMembers, getAllMemberRegistered } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
@@ -59,9 +59,9 @@ export function useRegisteredMembers(): { read: NetworkRead<RegisteredMemberRow[
         if (!isMembersRegistryConfigured()) return;
         let canceled = false;
         const timers = new Set<ReturnType<typeof setTimeout>>();
-        const chainId = publicClient.chain?.id ?? activeChain.id;
+        const chainId = activeChain.id;
         void readNetwork("useRegisteredMembers", () =>
-            Promise.all([getAllMemberRegistered(publicClient, chainId), getActiveMembers(publicClient, chainId)]),
+            Promise.all([getAllMemberRegistered(chainId), getActiveMembers(chainId)]),
         ).then(async (scan) => {
             if (canceled) return;
             if (scan.status !== "present") {

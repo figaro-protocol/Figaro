@@ -90,9 +90,9 @@ const useAgreementRegistryScan = createRegistryEventScan<PublishedAgreement>({
 // lint-allow-duplicate-symbol: the hook that reads the PublishedAgreement rows from the list of keys' events
 export function usePublishedAgreements(
     registeredBy: `0x${string}` | undefined,
-    opts?: { includeWithdrawn?: boolean },
+    opts?: { includeWithdrawn?: boolean; ownAct?: boolean },
 ) {
-    return useDesurfaced(useAgreementRegistryScan({ registeredBy }), registeredBy, opts);
+    return useDesurfaced(useAgreementRegistryScan({ registeredBy, ownAct: opts?.ownAct }), registeredBy, opts);
 }
 
 /** The registry's binding for one key, read at the edge. Null when the key is

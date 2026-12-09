@@ -8,10 +8,14 @@ import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useMounted } from "@/lib/shared/useMounted";
 import { pageRpcUrl } from "@/lib/shared/publicClient";
 import { OWN_ENDPOINTS_HREF, isOwnEndpointsPath } from "@/lib/shared/userEndpoints";
+import type { HistoryDisagreement } from "@/lib/core/eventCache";
+import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
+import { useSecondHistoryReading } from "@/lib/core/useSecondHistoryReading";
+import { disagreedEventsLabel } from "@/lib/shared/historyDisagreementText";
 
 /**
  * The banner on the pages that load a wallet, about the endpoint the page
- * reads the chain through. Two messages, chosen from the settings and never
+ * reads the chain through. Three messages, chosen from the settings and never
  * from the test read, since a read that fails cannot tell "none named" from
  * "named and not answering":
  *
@@ -22,17 +26,37 @@ import { OWN_ENDPOINTS_HREF, isOwnEndpointsPath } from "@/lib/shared/userEndpoin
  *    members and the data explorer read through the page's endpoint. Not shown
  *    on the endpoints form itself, where it would link to the page it is on.
  *  - Unreachable: an endpoint is named and the test read fails.
+ *  - Disagreement: the connected wallet's own service, the event cache's
+ *    second reading (`useSecondHistoryReading`), returns other events than
+ *    the page's endpoint for the same blocks. It names each contract event
+ *    the two disagree on, says that the page cannot tell which is complete,
+ *    that a view that only displays those events does not display them, and
+ *    that what a party needs in order to act is shown as the page's endpoint
+ *    returned it; it names neither service as right, and names the way out
+ *    for each case. It claims nothing about point reads, which are never
+ *    compared. Not shown on `/evidence-display`, which reads the endpoint its
+ *    link names and is never compared. With no wallet connected, or with an
+ *    endpoint of the visitor's own, there is no second reading, and it never
+ *    shows.
  *
- * A mock session (`?e2e=mock`) answers every read itself, so neither shows.
+ * A mock session (`?e2e=mock`) answers every read itself, so none shows.
  */
 export function RpcBanner() {
+    useSecondHistoryReading();
+    const disagreements = useHistoryDisagreements();
     const mounted = useMounted();
     const pathname = usePathname() ?? "";
     const isE2EMock = isE2EMockSession();
     if (!mounted || isE2EMock) return null;
     if (!pageRpcUrl) return isOwnEndpointsPath(pathname) ? null : <NoEndpointBanner />;
+    if (disagreements.length > 0 && !isUncomparedPath(pathname)) return <DisagreementBanner disagreements={disagreements} />;
     return <UnreachableBanner />;
 }
+
+/** The route whose reads go to the endpoint its link names, outside the event
+ *  cache, so no second reading compares them (`buildProcessTimeline`'s
+ *  `outside`). */
+const isUncomparedPath = (pathname: string): boolean => pathname.replace(/\/+$/, "") === "/evidence-display";
 
 // Opaque `bg-canvas` rather than a `bg-warning/N` tint: the banner is
 // `fixed`, so a translucent fill would composite over whatever scrolls
@@ -49,6 +73,23 @@ function NoEndpointBanner() {
                 Enter your own endpoint
             </Link>
             .
+        </div>
+    );
+}
+
+function DisagreementBanner({ disagreements }: { disagreements: readonly HistoryDisagreement[] }) {
+    const named = disagreedEventsLabel(disagreements);
+    return (
+        <div className={BANNER_CLASS} data-testid="rpc-banner-disagreement">
+            Your wallet&apos;s service and this page&apos;s endpoint return different events from this chain&apos;s
+            history: {named}. This page cannot tell which of the two is complete. A view that only displays these
+            events does not display them. What you need in order to act on a process or an order is still shown as
+            this page&apos;s endpoint returned it. If this page&apos;s endpoint is the one that falls short,{" "}
+            <Link href={OWN_ENDPOINTS_HREF} className="underline">
+                enter your own endpoint
+            </Link>
+            . If your wallet&apos;s service is the one that falls short, change your wallet&apos;s network endpoint or
+            disconnect your wallet. Events in blocks newer than the last block both call final are not compared.
         </div>
     );
 }

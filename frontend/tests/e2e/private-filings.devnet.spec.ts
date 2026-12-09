@@ -58,6 +58,7 @@ import { CORE_ABI } from '@/lib/core/contracts';
 import {
     LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
     readLocalDeploymentConfig, waitForConnected,
+    agreementUriKey,
 } from './devnet-helpers';
 import { registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -175,9 +176,9 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
 
         // Both parties witnessed the agreement: its locator is in their browser.
         const { uri } = await pinJSONToIPFS(agreement);
-        await page.addInitScript(([key, value]) => {
-            try { window.localStorage.setItem(key, value); } catch { /* noop */ }
-        }, [`figaro:agreement-uri:${checkoutHash}`, uri] as const);
+        await page.addInitScript(([keys, value]) => {
+            try { for (const key of keys) window.localStorage.setItem(key, value); } catch { /* noop */ }
+        }, [[agreementUriKey(BUYER.address, checkoutHash), agreementUriKey(SELLER.address, checkoutHash)], uri] as const);
 
         // ── ATTEST, seller: the private stage through the order page's rail. ──
         await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);

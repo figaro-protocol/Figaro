@@ -72,6 +72,15 @@ vi.mock("@/lib/core/attestationIndexer", async (importOriginal) => {
     };
 });
 
+// The page's scan client: the reader takes its transaction and contract
+// reads from the client its scans read through, never one a caller hands in.
+const scan = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/historyViewMock")).historyViewMock(() => scan.client),
+    scanClient: () => scan.client,
+}));
+
 // Deterministic anvil test keys (devnet-only, publicly known).
 const buyerAccount = privateKeyToAccount(
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -104,6 +113,12 @@ const signCommitment = (account: typeof buyerAccount) =>
     });
 
 const orderHash = computeOrderHash(commitment, CHAIN_ID, CORE);
+
+/** The verdicts of the order, read with `client` as the page's scan client. */
+function verifyWith(client: PublicClient) {
+    scan.client = client;
+    return verifyOrderCommitSignatures(CHAIN_ID, orderHash);
+}
 const ctx = { chainId: CHAIN_ID, core: CORE };
 
 let buyerSig: Hex;
@@ -209,7 +224,7 @@ describe("verifyOrderCommitSignatures", () => {
             expect(hash).toBe(TX_HASH);
             return { input: commitInput, to: CORE };
         });
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
 
@@ -218,7 +233,7 @@ describe("verifyOrderCommitSignatures", () => {
         const client = clientWith(async () => {
             throw new Error("must not be called");
         });
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
     });
 
@@ -229,7 +244,7 @@ describe("verifyOrderCommitSignatures", () => {
         const client = clientWith(async () => {
             throw new Error("must not be called");
         });
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
     });
 
@@ -240,7 +255,7 @@ describe("verifyOrderCommitSignatures", () => {
         const client = clientWith(async () => {
             throw new Error("rpc down");
         });
-        await expect(verifyOrderCommitSignatures(client, CHAIN_ID, orderHash)).rejects.toThrow("rpc down");
+        await expect(verifyWith(client)).rejects.toThrow("rpc down");
     });
 
     it("reports unavailable (keeping the tx hash) for undecodable calldata", async () => {
@@ -248,7 +263,7 @@ describe("verifyOrderCommitSignatures", () => {
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
         const client = clientWith(async () => ({ input: "0xdeadbeef" as Hex, to: CORE }));
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "unavailable", seller: "unavailable", transactionHash: TX_HASH, batch: null });
     });
 
@@ -279,11 +294,7 @@ describe("verifyOrderCommitSignatures", () => {
         getAllOrderCommittedMock.mockResolvedValue([
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(
-            clientWith(async () => ({ input, to: WRAPPER })),
-            CHAIN_ID,
-            orderHash,
-        );
+        const verdicts = await verifyWith(clientWith(async () => ({ input, to: WRAPPER })));
         expect(verdicts).toEqual({ buyer: "indirect", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });
 
@@ -296,11 +307,7 @@ describe("verifyOrderCommitSignatures", () => {
             functionName: "swapAndCommit",
             args: [commitment, buyerSig, sellerSig, DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG],
         });
-        const verdicts = await verifyOrderCommitSignatures(
-            clientWith(async () => ({ input, to: COORDINATOR })),
-            CHAIN_ID,
-            orderHash,
-        );
+        const verdicts = await verifyWith(clientWith(async () => ({ input, to: COORDINATOR })));
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
 
@@ -309,11 +316,7 @@ describe("verifyOrderCommitSignatures", () => {
         getAllOrderCommittedMock.mockResolvedValue([
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(
-            clientWith(async () => ({ input: commitInput, to: COORDINATOR })),
-            CHAIN_ID,
-            orderHash,
-        );
+        const verdicts = await verifyWith(clientWith(async () => ({ input: commitInput, to: COORDINATOR })));
         expect(verdicts.buyer).toBe("indirect");
     });
 });
@@ -351,7 +354,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
         getAllBatchSettledMock.mockResolvedValue([
             { args: { batchId: 7n }, transactionHash: SETTLE_TX },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(batchClient(), CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(batchClient());
         expect(verdicts).toEqual({
             buyer: "proved",
             seller: "proved",
@@ -371,7 +374,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
         getAllBatchSettledMock.mockResolvedValue([
             { args: { batchId: 7n }, transactionHash: SETTLE_TX },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(batchClient(), CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(batchClient());
         expect(verdicts.buyer).toBe("proved");
         expect(verdicts.seller).toBe("proved");
         expect(verdicts.batch?.batchId).toBe(7n);
@@ -386,7 +389,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
         getAllBatchSettledMock.mockResolvedValue([
             { args: { batchId: 99n }, transactionHash: `0x${"33".repeat(32)}` },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(batchClient(), CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(batchClient());
         expect(verdicts.buyer).toBe("proved");
         expect(verdicts.batch).toEqual({
             batchId: null,
@@ -406,7 +409,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
         const client = batchClient(async () => {
             throw new Error("rpc down");
         });
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts.buyer).toBe("proved");
         expect(verdicts.batch?.batchId).toBe(3n);
         expect(verdicts.batch?.programVKey).toBeNull();
@@ -414,7 +417,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
 
     it("reports unavailable — never proved — for an order no batch attested", async () => {
         getBatchAttestationsByOrderMock.mockResolvedValue([]);
-        const verdicts = await verifyOrderCommitSignatures(batchClient(), CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(batchClient());
         expect(verdicts).toEqual({
             buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null,
         });
@@ -425,7 +428,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
         getBatchAttestationsByOrderMock.mockResolvedValue([
             { args: { orderHash }, transactionHash: SETTLE_TX },
         ]);
-        const verdicts = await verifyOrderCommitSignatures(batchClient(), CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(batchClient());
         expect(verdicts.buyer).toBe("unavailable");
         expect(verdicts.batch).toBeNull();
     });
@@ -443,7 +446,7 @@ describe("verifyOrderCommitSignatures — batch path", () => {
             readContract: async () => VKEY as unknown,
             getTransaction: async () => ({ input: commitInput, to: CORE }),
         } as unknown as PublicClient;
-        const verdicts = await verifyOrderCommitSignatures(client, CHAIN_ID, orderHash);
+        const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({
             buyer: "valid", seller: "valid", transactionHash: COMMIT_TX, batch: null,
         });

@@ -74,7 +74,8 @@ import {
     type IndexedLog,
 } from "@/lib/core/indexer";
 import { getAllAttestationRecords } from "@/lib/core/attestationIndexer";
-import { cachedGetContractEvents } from "@/lib/core/eventCache";
+import { cachedGetContractEvents, openHistoryView, type HistoryView } from "@/lib/core/eventCache";
+import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { fetchWitnessContent } from "@/lib/core/witnessContent";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { getUsageCounter } from "@/lib/rewards/contracts";
@@ -82,7 +83,6 @@ import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contract
 import { readSwapFundingContracts } from "@/lib/composability/swapFunding";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
@@ -172,8 +172,8 @@ const RECEIPT_READ_BATCH = 8;
  * cannot be read yields no legs and a logged absence for this pass.
  */
 async function readCommitFundingLegs(
-    client: PublicClient,
     chainId: number,
+    view: HistoryView,
     committedLogs: readonly IndexedLog[],
     orderCommitted: readonly OrderCommittedEvent[],
 ): Promise<VenueEvent<SwapLeg>[]> {
@@ -185,7 +185,7 @@ async function readCommitFundingLegs(
         client: {
             async getTransactionReceipt({ hash }) {
                 const log = logByTx.get(hash.toLowerCase());
-                const logs = log ? await getReceiptLogsOf(client, chainId, log) : null;
+                const logs = log ? await getReceiptLogsOf(chainId, log, { view }) : null;
                 if (!logs) throw new Error(`no receipt for ${hash}`);
                 return { logs: logs as unknown as readonly ReceiptLogInput[] };
             },
@@ -209,14 +209,14 @@ async function readCommitFundingLegs(
  * their provenance attestations give.
  */
 async function readCounterAttributions(
-    client: PublicClient,
     chainId: number,
+    view: HistoryView,
 ): Promise<{ processDesignHash: Hex; processId: Hex }[]> {
     const counter = getUsageCounter();
     if (!counter) return [];
     let logs: Awaited<ReturnType<typeof cachedGetContractEvents>>;
     try {
-        logs = await cachedGetContractEvents(client, chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "ProcessAttributed" });
+        logs = await cachedGetContractEvents(chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "ProcessAttributed" }, { view });
     } catch (err) {
         console.warn("[graphCorpus] ProcessAttributed is unreadable this pass; no process is attributed by the counter:", err);
         return [];
@@ -272,28 +272,30 @@ async function readTokenMeta(
 
 /**
  * One full pass. `deps` exist so the hook can hand in the assemblies it already
- * loaded (and so a caller can point the read at another client); with none it
- * uses the standalone public client, which is what makes this surface
- * walletless. Internal — `useGraphCorpus` is this module's contract.
+ * loaded. Every read of one pass, scans and point reads alike, goes through
+ * one view (`openHistoryView`): one of the page's endpoints, never a wallet's,
+ * which is what makes this surface walletless, and the same endpoint for
+ * every row the pass joins. Internal —
+ * `useGraphCorpus` is this module's contract.
  */
 async function readGraphCorpus(
     deps?: {
-        client?: PublicClient;
         chainId?: number;
         assemblies?: readonly CorpusAssembly[];
     },
     onChainProjection?: (corpus: GraphCorpus) => void,
 ): Promise<GraphCorpus> {
-    const client = deps?.client ?? (publicClient as unknown as PublicClient);
+    const view = await openHistoryView();
+    const client = view.client;
     const chainId = deps?.chainId ?? activeChain.id;
 
     // 1. FETCH — the order events and the attestations, each from both emitters.
     const [{ events: core, committedLogs }, attestations, counterAttributions] = await Promise.all([
-        getCoreEvents(client, chainId),
-        getAllAttestationRecords(client, chainId),
-        readCounterAttributions(client, chainId),
+        getCoreEvents(chainId, { view }),
+        getAllAttestationRecords(chainId, { view }),
+        readCounterAttributions(chainId, view),
     ]);
-    const fundingLegs = await readCommitFundingLegs(client, chainId, committedLogs, core.orderCommitted);
+    const fundingLegs = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
@@ -456,6 +458,9 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
     const choices = presentValue(choicesRead);
     const assembliesFailed = choicesRead.status === "absent" || choicesRead.status === "failed";
     const [corpus, setCorpus] = useState<NetworkRead<GraphCorpus>>(PENDING);
+    // Display: a disagreement found after the graphs were drawn reads them
+    // again, and that read fails.
+    const disagreed = useHistoryDisagreements();
 
     // The loaded assemblies, in the minimal shape the read needs: the
     // registered identity + name, and each agreement's composed clause values
@@ -498,7 +503,7 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
         };
         // `specVersion` bumps as clause specs resolve from IPFS: overlays
         // decode and provenance attributions appear without a reload.
-    }, [specsFailed, inputsLoaded, assemblies, specVersion]);
+    }, [specsFailed, inputsLoaded, assemblies, specVersion, disagreed]);
 
     return corpus;
 }

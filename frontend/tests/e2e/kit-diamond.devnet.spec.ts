@@ -81,6 +81,7 @@ import {
     openFreshDesigner,
     RPC_URL,
     LOCAL_ANVIL,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -393,10 +394,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         //    BOTH parents' REAL order hashes in its topology leaf. ──
         await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        const dAgreementUri = await page.evaluate(
-            (key) => window.localStorage.getItem(key),
-            `figaro:agreement-uri:${dEvent.args.checkoutHash}`,
-        );
+        const dAgreementUri = await witnessedAgreementLocator(page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D]);
         expect(dAgreementUri, "the leaf's committed agreement has a network (IPFS) locator").toMatch(/^ipfs:\/\//);
         const dCid = dAgreementUri!.replace(/^ipfs:\/\//, '');
         await assertPinnedInIpfs(dCid);

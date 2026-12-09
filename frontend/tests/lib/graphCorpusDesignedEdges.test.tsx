@@ -43,7 +43,9 @@ const { cachedGetLogsMock, usageEventsMock, CORE, COORDINATOR, VERIFIER, COUNTER
     params: { current: new URLSearchParams("view=market") },
 }));
 
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
+    scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetContractEvents: (...args: unknown[]) => usageEventsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
@@ -119,7 +121,7 @@ const provenance = attestationLog({
 
 /** Each address answers its own logs by event name; every other read answers nothing. */
 function chainAnswers(logs: { at: string; event: string; rows: FixtureLog[] }[]) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         logs.filter((l) => l.at === opts.address.toLowerCase() && l.event === opts.eventName).flatMap((l) => l.rows));
 }
 
@@ -180,7 +182,7 @@ describe("/data/explore — siblings committed out of the design's order, batch 
         designLoaded();
         // The verifier lands all four commits in one block; no provenance attestation is read.
         chainAnswers([{ at: VERIFIER, event: "OrderCommitted", rows: commits(VERIFIER, () => 9n) }]);
-        usageEventsMock.mockReset().mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        usageEventsMock.mockReset().mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === COUNTER && opts.eventName === "ProcessAttributed"
                 ? [{ args: { processId: PROCESS, processDesignHash: DESIGN } }]
                 : []);
@@ -199,7 +201,7 @@ describe("/data/explore — siblings committed out of the design's order, batch 
     });
 
     it("a count with no attribution links nothing: the corpus reads ProcessAttributed alone", async () => {
-        usageEventsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        usageEventsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === COUNTER && opts.eventName === "UsageRecorded"
                 ? [{ args: { processDesignHash: DESIGN, period: 0, processId: PROCESS } }]
                 : []);
@@ -277,7 +279,7 @@ describe("/data/explore — attribution: contested and counted", () => {
     });
 
     it("the counter's record wins over the attestations", async () => {
-        usageEventsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        usageEventsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === COUNTER && opts.eventName === "ProcessAttributed"
                 ? [{ args: { processId: PROCESS, processDesignHash: OTHER } }]
                 : []);

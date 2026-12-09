@@ -60,9 +60,11 @@ export interface BoundAssembly {
  */
 export function useMemberBoundAssemblies(
     sellerAddress: `0x${string}` | undefined,
+    opts: { ownAct?: boolean } = {},
 ): NetworkRead<BoundAssembly[]> {
-    const { read: registration } = useMemberProfile(sellerAddress);
-    const { read: published } = useAllPublishedAssemblies();
+    // `opts.ownAct`: checkout acts on the choice set (`HistoryReadOptions`).
+    const { read: registration } = useMemberProfile(sellerAddress, opts);
+    const { read: published } = useAllPublishedAssemblies(opts);
     const [result, setResult] = useState<NetworkRead<BoundAssembly[]>>(PENDING);
 
     // The reads that end without a fetch are set during render, on the

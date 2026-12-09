@@ -58,7 +58,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, decodeFunctionData, http, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -883,10 +883,7 @@ test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic p
             // audit resolves (IPFS, pinned), assert the target leaf's DATA, then
             // drive the hash verifier (Mode A) to tie every leaf to the chain.
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementUri = await page.evaluate(
-                (key) => window.localStorage.getItem(key),
-                `figaro:agreement-uri:${checkoutHash}`,
-            );
+            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
             expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
             const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
             await assertPinnedInIpfs(agreementCid);

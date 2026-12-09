@@ -64,7 +64,9 @@ export function RewardsView() {
     // The claim is signed by the connected wallet, for the address shown.
     const canClaim = !!connected && hexEqual(connected, account);
     const whose = connected ? "Your" : "This address's";
-    const rewards = useRpgfRewards(account);
+    // The read decides the claim only when the connected wallet may claim for
+    // the address shown; any other address is display.
+    const rewards = useRpgfRewards(account, { ownAct: canClaim });
     // The periods and the member gate once the chain has answered; a failed
     // read renders nothing below, a read in flight the loading line.
     const periods = rewards.read.status === "present" ? rewards.read.value.periods : [];

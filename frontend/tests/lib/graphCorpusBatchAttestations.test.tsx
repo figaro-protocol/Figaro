@@ -40,7 +40,9 @@ const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT, NO_ASSEMBLIES, A
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
+    scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -76,7 +78,7 @@ const batched = attestationLog({ address: VERIFIER, blockNumber: 8n, orderHash: 
 
 /** Each address answers its own `Attestation` logs; every other read answers nothing. */
 function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.eventName === "Attestation" ? (byAddress[opts.address.toLowerCase()] ?? []) : [],
     );
 }
@@ -191,7 +193,7 @@ function oneLoadedAssembly() {
 
 /** The verifier answers the batched commit and the batched provenance attestation; nothing else answers. */
 function verifierEmitsTheBatchedTrade() {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) => {
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) => {
         if (opts.address.toLowerCase() !== VERIFIER) return [];
         if (opts.eventName === "OrderCommitted") return [batchedCommit];
         if (opts.eventName === "Attestation") return [batchedProvenance];

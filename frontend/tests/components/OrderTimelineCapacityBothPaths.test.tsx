@@ -65,9 +65,12 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useSignTypedData: () => ({ signTypedDataAsync: vi.fn() }),
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
+    // No new head arrives: the order watcher scans once, at mount.
+    watchScanHead: () => () => undefined,
     deploymentBlock: () => 0n,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -113,7 +116,7 @@ function twoOrders(emitter: string): FixtureLog[] {
 
 /** The page's own reads: `emitter` emits the orders, the other emitter nothing. */
 function pageReads(emitter: string, logs: FixtureLog[]) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address.toLowerCase() === emitter.toLowerCase() && opts.eventName === "OrderCommitted" ? logs : [],
     );
 }

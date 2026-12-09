@@ -27,7 +27,7 @@ const CLIENT = { chain: { id: 31337 } };
 vi.mock("@/lib/core/indexer", () => ({
     getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
 }));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => undefined }));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 

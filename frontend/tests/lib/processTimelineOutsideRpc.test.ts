@@ -4,9 +4,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // through an RPC the link chose must never write into it (frontend invariant
 // S-3: a displayed view cannot be forged through a link).
 const cached = vi.hoisted(() => vi.fn(async () => []));
+/** The page's scan client, set by the test that reads through it. */
+const site = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => {
     const real = await importOriginal<typeof import("@/lib/core/eventCache")>();
-    return { ...real, cachedGetContractEvents: cached };
+    return { ...real, ...(await import("../support/historyViewMock")).historyViewMock(() => site.client), cachedGetContractEvents: cached, scanClient: () => site.client };
 });
 // The site's own coordinator: configured here so a read of ANOTHER core can be
 // shown never to scan it — the Core holds no pointer to its coordinator, so on
@@ -41,16 +43,18 @@ describe("buildProcessTimeline through an outside RPC", () => {
 
     it("reads the chain directly and leaves the shared event cache untouched", async () => {
         const { client, getLogs } = outsideRpc();
-        const tl = await buildProcessTimeline(client as never, PROCESS, CORE, { sharedCache: false });
+        const tl = await buildProcessTimeline(PROCESS, CORE, { outside: client as never });
         expect(cached).not.toHaveBeenCalled();
         expect(getLogs).toHaveBeenCalled();
         expect(tl.chainId).toBe(11155111);
     });
 
-    it("reads through the shared cache for the site's own client", async () => {
-        const { client } = outsideRpc();
-        await buildProcessTimeline(client as never, PROCESS, CORE);
+    it("reads through the shared cache, on the page's scan client, when the link names no endpoint", async () => {
+        const { client, getLogs } = outsideRpc();
+        site.client = client;
+        await buildProcessTimeline(PROCESS, CORE);
         expect(cached).toHaveBeenCalled();
+        expect(getLogs).not.toHaveBeenCalled();
     });
 });
 
@@ -60,7 +64,7 @@ describe("buildProcessTimeline on a core other than the page's deployment's — 
 
     it("never scans the site's coordinator for another core; with none named, reads FigaroCore alone from genesis", async () => {
         const { client, getLogs } = outsideRpc();
-        const tl = await buildProcessTimeline(client as never, PROCESS, CORE, { sharedCache: false });
+        const tl = await buildProcessTimeline(PROCESS, CORE, { outside: client as never });
         const calls = scanned(getLogs);
         expect(calls.length).toBeGreaterThan(0);
         expect(calls.every((c) => c.address.toLowerCase() === CORE.toLowerCase())).toBe(true);
@@ -72,8 +76,8 @@ describe("buildProcessTimeline on a core other than the page's deployment's — 
 
     it("scans the coordinator the link names, from the block the link names, and says so", async () => {
         const { client, getLogs } = outsideRpc();
-        const tl = await buildProcessTimeline(client as never, PROCESS, CORE, {
-            sharedCache: false, coordinatorAddress: LINK_COORD, fromBlock: 7n,
+        const tl = await buildProcessTimeline(PROCESS, CORE, {
+            outside: client as never, coordinatorAddress: LINK_COORD, fromBlock: 7n,
         });
         const calls = scanned(getLogs);
         expect(calls.some((c) => c.address.toLowerCase() === LINK_COORD.toLowerCase())).toBe(true);

@@ -1,7 +1,7 @@
 // Imports no wallet code: the standalone public client (`publicClient.ts`)
 // reads through `mockAwareHttp` on pages that load no wallet. The wallet-first
 // transport wagmi's config uses is `connectorFirstTransport` in `connectors.ts`.
-import { custom, http, type HttpTransportConfig, type Transport } from "viem";
+import { custom, fallback, http, type HttpTransportConfig, type Transport } from "viem";
 import { ZERO_ADDRESS, ZERO_BYTES32 } from "./evm";
 import { DEVNET_CHAIN_ID } from "./chains";
 import { isE2EMockSession } from "./e2e";
@@ -142,4 +142,21 @@ export function mockAwareHttp(
             },
         };
     };
+}
+
+/**
+ * The page's endpoints for its chain, tried in order: one `mockAwareHttp` leg
+ * for each, and a request goes to the next leg only when the one before it
+ * threw. An answer is an answer, an empty one included: the order never moves
+ * on because a leg answered with nothing. One address is `mockAwareHttp` over
+ * it alone, and none is the leg that refuses every request. Point reads ride
+ * this order; a scan never does, and stays on one endpoint from its start to
+ * its end (`lib/core/eventCache.ts`).
+ */
+export function mockAwareHttpInOrder(
+    urls: readonly string[],
+    config?: HttpTransportConfig,
+): Transport {
+    if (urls.length <= 1) return mockAwareHttp(urls[0], config);
+    return fallback(urls.map((url) => mockAwareHttp(url, config)), { rank: false, retryCount: 0 });
 }

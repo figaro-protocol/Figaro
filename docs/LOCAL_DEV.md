@@ -235,13 +235,20 @@ NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 # deployments/ (docs/FRONTEND.md § "One site, several deployments").
 # NEXT_PUBLIC_RPC_URL_BY_CHAIN is the site's own read endpoint for each chain
 # the build serves: a JSON object from the chain's number to a free public
-# endpoint, '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'. A
-# visitor's own endpoint for the chain wins (/endpoints), and a connected
-# wallet's provider serves first on the pages that load one.
+# endpoint, '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}', or to
+# a list of them, '{"11155111":["https://…","https://…"]}'. A point read tries a
+# list in order and moves on only when one refuses; a scan reads through the
+# first that answers when it starts and stays on it to its end
+# (lib/core/eventCache.ts scanStartClient). A visitor's own endpoint for the
+# chain wins (/endpoints) and is never mixed with the list, and a connected
+# wallet's provider serves first on the pages that load one, for every read
+# but an event scan: every scan reads through the page's endpoints, and the
+# wallet's service only reads the same history again to compare it
+# (docs/DESIGN_DECISIONS.md § 50).
 # No deployment record names it. A chain the map leaves out has no site endpoint: its reads
 # are refused, never sent to a library's default, and the banner on the pages
-# that load a wallet says so. The build refuses a malformed map, an entry
-# equal to RPC_URL, SEPOLIA_RPC_URL, MAINNET_RPC_URL or one of
+# that load a wallet says so. The build refuses a malformed map, an empty
+# list, an entry or a list element equal to RPC_URL, SEPOLIA_RPC_URL, MAINNET_RPC_URL or one of
 # FIGARO_ANALYST_CROSSCHECK_RPC_URLS (keyed endpoints), and a single
 # endpoint under this setting's name without its _BY_CHAIN ending
 # (next.config.mjs). NEXT_PUBLIC_DEPLOYMENT_BLOCK

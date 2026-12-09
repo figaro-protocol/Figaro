@@ -1,24 +1,120 @@
 /**
- * IndexedDB-backed event log cache with incremental sync.
+ * The visitor's own cache of event logs, in this browser's IndexedDB, filled
+ * by incremental scans over `eth_getLogs`.
  *
- * On first call for a given (chainId, contract, eventName), fetches ALL
- * historical logs from block 0 (or NEXT_PUBLIC_DEPLOYMENT_BLOCK) and caches
- * them. Subsequent calls only fetch from lastSyncedBlock + 1.
+ * No contract stores a history: each reader rebuilds it from the events,
+ * through an endpoint it chooses, and the project hosts and rents no indexer
+ * (docs/DESIGN_DECISIONS.md § 50). This file is that reader's store in the
+ * reference frontend. The first read of one contract's event, on one chain,
+ * through one endpoint, scans every log from the deployment's first block (its
+ * deployment record's `deploymentBlock`, else block 0) up to the chain's latest
+ * block and keeps the logs with that block as the cursor; each later read scans
+ * only from the cursor onward. A cursor above the chain's latest block is
+ * dropped and the scan starts again from the first block, as after a devnet
+ * restart.
  *
- * The cache is transparent to consumers — it returns the same viem Log
- * objects that publicClient.getLogs() would return. BigInt values survive
- * the IndexedDB round-trip via a tagged JSON encoding.
+ * The cache's key names the chain, the endpoint the scan reads through
+ * (`scanService`: a hash of the endpoint's address, so no address with a key
+ * in it is stored in the clear), the contract and the event. A scan through
+ * one endpoint never resumes from another endpoint's cursor: a node that
+ * dropped old receipts or answered a range empty leaves its gap in its own
+ * entry, and the same filter read through another endpoint scans again from
+ * the first block. A client whose endpoint the code cannot name (a wallet's
+ * own provider, which answers per request, or a transport with no address)
+ * is read directly over the whole range, and nothing is kept for it.
  *
- * This is the Level 0A indexer strategy: zero infrastructure, pure browser
- * storage, ~10–50× speedup over scanning from block 0 on every render.
- * Designed as a swap-point: replace cachedGetLogs() with a backend call
- * (Sequence, Envio, etc.) when the time comes.
+ * Every scan, and every cached receipt, reads through the page's standalone
+ * client on the page's endpoints (`publicClient`, on `pageRpcUrls`: the
+ * visitor's own endpoint, else the site's one or its list), never a wallet's
+ * provider. Every entry point takes a view (`HistoryRead`): the one endpoint a
+ * reader's call reads through, chosen once at the start of that call
+ * (`historyRead`, `openHistoryView`). Where the site names a list, that is the
+ * first endpoint that answers, and every scan, receipt and point read of the
+ * call goes through it, so no call mixes two endpoints at two heads. A
+ * receipt is refused when its block is not the one the caller's log names.
+ * The entry points take no client, only a view the cache made, so no caller
+ * hands in another; a reader whose endpoint is a link's own (the evidence
+ * page) scans through `getLogsAdaptive` and keeps nothing here.
+ *
+ * A second reading. When the visitor's connected wallet serves the page's
+ * chain and the visitor has entered no endpoint of its own, the wallet's own
+ * service reads the same history again (`setSecondHistoryReader`), and the
+ * SDK's pure check (`checkEndpointLogAgreement`) compares the two sets of
+ * logs, by block, transaction, log index and content, up to the lowest block
+ * both services call finalized (`compareWithSecondReader`); the rows after it
+ * are never compared, and no point read is. Where the two disagree, a read of
+ * that entry throws `HistoryDisagreementError`, so the reader's state is
+ * `failed` (`lib/shared/networkRead.ts`) and nothing stands in for it: the
+ * page never shows the wallet's rows, never the union of the two, and never
+ * says which service is right. A read whose result decides what the wallet
+ * may send, where the chain refuses the wrong act (`ownAct`), is compared all
+ * the same, and what is found reaches the page, but it never waits on the
+ * comparison and never fails for it: it returns the page's endpoint's rows. A
+ * second service that cannot answer leaves the range unchecked, to be
+ * compared on a later read. No wallet, no second reading, and nothing is said.
+ *
+ * The cache returns the logs `getLogs` returns. BigInt values survive the
+ * IndexedDB round-trip through a tagged JSON encoding. Receipts are kept
+ * beside the logs by transaction hash, checked against the block hash the
+ * caller holds (`cachedGetReceiptLogs`).
  */
 
-import { fetchLogsChunked, logReadRetry } from "@figaro-protocol/sdk";
-import { getAbiItem, type Abi, type Hex, type PublicClient } from "viem";
+import { checkEndpointLogAgreement, fetchLogsChunked, logReadRetry, type EndpointLogAgreementReport } from "@figaro-protocol/sdk";
+import { getAbiItem, keccak256, stringToHex, type Abi, type Hex, type PublicClient } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
+import { publicClient } from "@/lib/shared/publicClient";
+
+/** The page's standalone client on the page's endpoints, never a wallet's: the
+ *  client of every head the watchers follow, and of every point read that
+ *  joins no scan. Where the site names one endpoint, scans read through it
+ *  too. Where it names a list, its point reads try the list in order, and each
+ *  scan reads through one endpoint of it (`scanServiceClients`); a reader that
+ *  joins a scan's rows with point reads makes them through the scan's own
+ *  endpoint (`openHistoryView`). */
+export const scanClient = (): PublicClient => publicClient as unknown as PublicClient;
+
+/** The page's endpoints a scan may read through, in order, each its own
+ *  client: the `scanServices` the page's client carries when the site names a
+ *  list for the chain (`lib/shared/publicClient.ts`), else the page's client
+ *  alone. */
+export function scanServiceClients(): PublicClient[] {
+    const page = scanClient() as PublicClient & { scanServices?: readonly PublicClient[] };
+    return page.scanServices && page.scanServices.length > 0 ? [...page.scanServices] : [page];
+}
+
+/** The endpoint one scan reads through, from its start to its end: the first of
+ *  the page's endpoints that answers the chain's latest block when the scan
+ *  starts. The scan never moves to another endpoint part way: the cache is
+ *  kept for each endpoint, and a history is never made of two endpoints'
+ *  answers. A scan whose endpoint then fails fails, and the next read starts
+ *  again from the first. With no endpoint answering, the last refusal
+ *  propagates. */
+async function scanStartClient(): Promise<PublicClient> {
+    const clients = scanServiceClients();
+    if (clients.length === 1) return clients[0];
+    let refusal: unknown;
+    for (const client of clients) {
+        try {
+            await client.getBlockNumber({ cacheTime: 0 });
+            return client;
+        } catch (err) {
+            refusal = err;
+        }
+    }
+    throw refusal;
+}
+
+/** Every new head of the chain, as the scan client polls it
+ *  (`eth_blockNumber`, never a filter): `onHead` with each new block number,
+ *  `onError` with each poll that reached no answer. A watcher of new events
+ *  scans the cache from its cursor on each head, so a row it delivers is a row
+ *  the history holds, read from the one endpoint the history is read from.
+ *  Every caller passes the same options, so viem runs one poll for the page
+ *  however many watchers subscribe. Returns the unsubscribe. */
+export function watchScanHead(onHead: (head: bigint) => void, onError: (err: Error) => void): () => void {
+    return scanClient().watchBlockNumber({ poll: true, onBlockNumber: onHead, onError });
+}
 
 type PublicGetLogsParams = NonNullable<Parameters<PublicClient["getLogs"]>[0]>;
 
@@ -49,8 +145,20 @@ const inflight = new Map<string, Promise<CachedLog[]>>();
 // Key helpers
 // ---------------------------------------------------------------------------
 
-function cacheKey(chainId: number, contract: string, eventName: string): string {
-    return `${chainId}:${contract.toLowerCase()}:${eventName}`;
+/** The endpoint a scan reads through, as the client's transport names it:
+ *  the first 16 bytes of the keccak-256 hash of its http address, so a key
+ *  carried in the address is never stored. Null for a transport that names no
+ *  single endpoint: a wallet-first transport, whose wallet provider answers
+ *  each request (`connectorFirstTransport`), a transport with no address, and
+ *  a test double. */
+export function scanService(client: unknown): Hex | null {
+    const transport = (client as { transport?: { key?: unknown; url?: unknown } } | null)?.transport;
+    if (transport?.key !== "http" || typeof transport.url !== "string" || transport.url === "") return null;
+    return keccak256(stringToHex(transport.url)).slice(0, 34) as Hex;
+}
+
+function cacheKey(chainId: number, service: Hex, contract: string, eventName: string): string {
+    return `${chainId}:${service}:${contract.toLowerCase()}:${eventName}`;
 }
 
 /** The block the page's deployment starts at, from its deployment record; a scan of this deployment starts here. */
@@ -247,35 +355,97 @@ export async function getLogsAdaptive(
 // Public API
 // ---------------------------------------------------------------------------
 
+declare const historyViewBrand: unique symbol;
+
+/** One reader's view of the chain: one of the page's endpoints, which every
+ *  scan and every point read of that reader's call goes through, so a reader
+ *  never joins rows one endpoint returned with values another endpoint
+ *  returned at another head. Made only by `openHistoryView`, so it is always
+ *  one of the page's own clients, never a wallet's. */
+export type HistoryView = { readonly client: PublicClient; readonly [historyViewBrand]: true };
+
+/** A view on the endpoint a scan reads through when it starts now
+ *  (`scanStartClient`): the first of the page's endpoints that answers. With
+ *  no endpoint answering, the last refusal propagates. */
+export async function openHistoryView(): Promise<HistoryView> {
+    return { client: await scanStartClient() } as HistoryView;
+}
+
+/** How one reader's call reads the history.
+ *
+ *  `view`: the one endpoint the call reads through (`openHistoryView`). A
+ *  reader that makes several scans, or joins a scan's rows with point reads
+ *  (a contract call, a block, a transaction, a receipt), opens one view and
+ *  passes it to every scan, and makes its point reads through `view.client`.
+ *
+ *  `ownAct`: the read's result decides what the connected wallet may send, or
+ *  whether it may send, and the chain refuses the wrong act, so a wrong row
+ *  costs the party only gas. Such a read is still compared with the second
+ *  reading, and a disagreement still reaches the page
+ *  (`subscribeHistoryDisagreements`), but the comparison never delays the
+ *  read and a disagreement never fails it: the rows are the page's endpoint's.
+ *  A gate the chain never checks again is no such read. */
+export type HistoryReadOptions = { readonly ownAct?: boolean; readonly view?: HistoryView };
+
+/** A reader's call with its view chosen: what every scan of the cache takes. */
+export type HistoryRead = HistoryReadOptions & { readonly view: HistoryView };
+
+/** `read` with its view: the one it carries, else a view opened now. A reader
+ *  calls it once at the start of its call and passes the result to every scan
+ *  and point read of that call. */
+export async function historyRead(read: HistoryReadOptions = {}): Promise<HistoryRead> {
+    return read.view ? (read as HistoryRead) : { ...read, view: await openHistoryView() };
+}
+
 /**
- * Drop-in cached wrapper for publicClient.getLogs().
+ * Every log of one contract's event, read through the endpoint of
+ * `read.view`.
  *
  * Fetches ALL logs for the given (contract, event) — no arg-based filtering
  * at the RPC level. Callers filter client-side on the returned array. This
- * ensures a single cache per event type that serves all query shapes.
+ * ensures a single cache per event type and endpoint that serves all query
+ * shapes. A client whose endpoint `scanService` cannot name is scanned over
+ * the whole range from the deployment block, and nothing is cached for it.
  */
 export async function cachedGetLogs(
-    client: PublicClient,
     chainId: number,
     params: {
         address: `0x${string}`;
         event: unknown;
         eventName: string;
     },
+    read: HistoryRead,
 ): Promise<CachedLog[]> {
-    const key = cacheKey(chainId, params.address, params.eventName);
+    const client = read.view.client;
+    const service = scanService(client);
+    if (service === null) {
+        return getLogsAdaptive(client as unknown as LogScanClient, {
+            address: params.address,
+            event: params.event as PublicGetLogsParams["event"],
+            fromBlock: deploymentBlock(),
+        });
+    }
+    const key = cacheKey(chainId, service, params.address, params.eventName);
 
     // Coalesce concurrent requests for the same key
-    const existing = inflight.get(key);
-    if (existing) return existing;
-
-    const promise = _fetchAndCache(client, chainId, key, params);
-    inflight.set(key, promise);
-    try {
-        return await promise;
-    } finally {
-        inflight.delete(key);
+    let promise = inflight.get(key);
+    if (!promise) {
+        promise = _fetchAndCache(client, chainId, key, params);
+        inflight.set(key, promise);
+        const settled = () => inflight.delete(key);
+        promise.then(settled, settled);
     }
+    const rows = await promise;
+    const reader = secondReader;
+    if (reader === null) return rows;
+    const compared = compareWithSecondReader(reader, chainId, client, key, params, rows, mem.get(key)?.cursor ?? null);
+    if (read.ownAct) {
+        // The comparison runs on, and what it finds reaches the page; the act's read never waits on it.
+        compared.catch(() => { });
+        return rows;
+    }
+    await compared;
+    return rows;
 }
 
 /**
@@ -286,12 +456,12 @@ export async function cachedGetLogs(
  * per (contract, event) serves every query shape (see `cachedGetLogs`).
  */
 export async function cachedGetContractEvents(
-    client: PublicClient,
     chainId: number,
     params: { address: `0x${string}`; abi: Abi | readonly unknown[]; eventName: string },
+    read: HistoryRead,
 ): Promise<CachedLog[]> {
     const event = abiEvent(params.abi, params.eventName, "cachedGetContractEvents");
-    return cachedGetLogs(client, chainId, { address: params.address, event, eventName: params.eventName });
+    return cachedGetLogs(chainId, { address: params.address, event, eventName: params.eventName }, read);
 }
 
 /** The ABI item named `eventName`; throws, naming `reader`, when the ABI has none. */
@@ -318,12 +488,15 @@ async function _fetchAndCache(
 
     // 3. Chain-reset detection: if the chain's latest block is behind the
     //    cached cursor, the node was likely restarted (e.g. Anvil). Discard
-    //    the stale cache and re-scan from the deployment block.
+    //    the stale cache and re-scan from the deployment block, and forget
+    //    how far the entry was compared with a second reading: those blocks
+    //    belong to the chain before the reset.
     if (entry) {
         const latestBlock = await client.getBlockNumber({ cacheTime: 0 });
         if (latestBlock < entry.cursor) {
             entry = null;
             mem.delete(key);
+            forgetComparisons(key);
         }
     }
 
@@ -365,12 +538,280 @@ async function _fetchAndCache(
     const updated: CacheEntry = { logs: merged, cursor: newCursor };
     mem.set(key, updated);
 
-    // 8. Persist (non-blocking)
-    idbWrite(key, merged, newCursor).catch(() => { });
+    // 8. Persist (non-blocking), unless a second reading disagreed with this
+    //    entry in this session: its rows are then not kept for the next visit,
+    //    which reads the endpoint again from the deployment block.
+    if (!unpersisted.has(key)) idbWrite(key, merged, newCursor).catch(() => { });
 
     return merged;
 }
 
+
+// ---------------------------------------------------------------------------
+// A second reading: the connected wallet's own service
+// ---------------------------------------------------------------------------
+
+/** The calls the comparison makes of a second reader: the scan's two, and the
+ *  block the service calls finalized. */
+export type SecondHistoryReaderClient = LogScanClient & {
+    getBlock(args: { blockTag: "finalized" }): Promise<{ number: bigint | null }>;
+    getChainId(): Promise<number>;
+};
+
+/** A second service the visitor already has for the page's chain. `id` names
+ *  it among the services this browser has compared with (the wallet's
+ *  connector), never by an address: a wallet's service has none the page can
+ *  read. */
+export type SecondHistoryReader = { readonly id: string; readonly client: SecondHistoryReaderClient };
+
+/** One disagreement between the page's endpoint and the second reading over
+ *  one contract's event: the SDK's report, its endpoints labeled `page` and
+ *  `second`. */
+// lint-allow-duplicate-symbol: the type of one disagreement; `historyDisagreements` reads the list and `useHistoryDisagreements` is its React subscription
+export type HistoryDisagreement = {
+    readonly contract: `0x${string}`;
+    readonly eventName: string;
+    readonly report: EndpointLogAgreementReport;
+};
+
+/** The error a read of a disagreeing entry throws: the reader's state is then
+ *  `failed`, and nothing stands in for the rows. */
+export class HistoryDisagreementError extends Error {
+    readonly disagreement: HistoryDisagreement;
+    constructor(disagreement: HistoryDisagreement) {
+        super(
+            `The page's endpoint and the connected wallet's service return different ${disagreement.eventName} ` +
+            `events of ${disagreement.contract} in blocks ${disagreement.report.fromBlock} to ${disagreement.report.toBlock}.`,
+        );
+        this.name = "HistoryDisagreementError";
+        this.disagreement = disagreement;
+    }
+}
+
+let secondReader: SecondHistoryReader | null = null;
+/** Each disagreement found with the present second reader, by entry and reader. */
+const disagreements = new Map<string, HistoryDisagreement>();
+const comparisons = new Map<string, Promise<void>>();
+/** The last block of an entry compared with a second reader and found in agreement. */
+const comparedTo = new Map<string, bigint>();
+/** The entries a second reading disagreed with in this session: their rows are
+ *  not written to IndexedDB again, and the stored copy is removed, so a row the
+ *  cache kept from a block later reorganised away is not kept for good. */
+const unpersisted = new Set<string>();
+const disagreementListeners = new Set<() => void>();
+let disagreementSnapshot: readonly HistoryDisagreement[] = [];
+
+function disagreementsChanged(): void {
+    disagreementSnapshot = [...disagreements.values()];
+    for (const listener of disagreementListeners) listener();
+}
+
+/** The key under which one entry's comparison with one second reader is kept. */
+const comparisonKey = (key: string, readerId: string): string => `${key}:second:${readerId}`;
+
+/** Forget how far an entry was compared, with every second reader. It is
+ *  called when the entry's cached rows are dropped, so the next read compares
+ *  the whole range. */
+function forgetComparisons(key: string): void {
+    const prefix = `${key}:second:`;
+    for (const k of [...comparedTo.keys()]) if (k.startsWith(prefix)) comparedTo.delete(k);
+    if (secondReader !== null) idbDelete(comparisonKey(key, secondReader.id)).catch(() => { });
+}
+
+/** Set the second reader, or none. The same service under a new client keeps
+ *  what was found with it; another reader, or none, forgets every
+ *  disagreement found with the one before: each is compared on its own. */
+export function setSecondHistoryReader(next: SecondHistoryReader | null): void {
+    if (secondReader !== null && next !== null && secondReader.id === next.id) {
+        secondReader = next;
+        return;
+    }
+    if (secondReader === null && next === null) return;
+    secondReader = next;
+    comparisons.clear();
+    if (disagreements.size > 0) {
+        disagreements.clear();
+        disagreementsChanged();
+    }
+}
+
+/** Every disagreement found with the present second reader; the same array
+ *  until one is found or forgotten. */
+// lint-allow-duplicate-symbol: the cache's own getter; `useHistoryDisagreements` is the React subscription over it
+export function historyDisagreements(): readonly HistoryDisagreement[] {
+    return disagreementSnapshot;
+}
+
+/** Call `listener` whenever the disagreements change. Returns the unsubscribe. */
+export function subscribeHistoryDisagreements(listener: () => void): () => void {
+    disagreementListeners.add(listener);
+    return () => {
+        disagreementListeners.delete(listener);
+    };
+}
+
+/** A log's identity and content: its place (block, transaction, index), the
+ *  block's hash, and what it says (its emitter, topics and data), so two
+ *  services that place a log alike and give it other contents disagree. */
+const logKey = (l: CachedLog): string => {
+    const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : String(v));
+    const topics = Array.isArray(l.topics) ? (l.topics as unknown[]).map(lower).join(",") : "";
+    return [l.blockNumber, lower(l.blockHash), lower(l.transactionHash), l.logIndex, lower(l.address), topics, lower(l.data)].join(":");
+};
+
+/** True when `client` answers `eth_chainId` with `chainId`; false otherwise. */
+async function servesChain(client: SecondHistoryReaderClient, chainId: number): Promise<boolean> {
+    try {
+        return (await client.getChainId()) === chainId;
+    } catch {
+        return false;
+    }
+}
+
+async function idbDelete(key: string): Promise<void> {
+    try {
+        const db = await openDB();
+        await new Promise<void>((resolve) => {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).delete(key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {
+        // silent: the stored copy is read again and compared again
+    }
+}
+
+/** The block `client` calls finalized; null when it names none or cannot answer. */
+async function finalizedBlock(client: unknown): Promise<bigint | null> {
+    try {
+        return (await (client as SecondHistoryReaderClient).getBlock({ blockTag: "finalized" })).number ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** How far one entry was compared with one second reader and found in
+ *  agreement, kept beside the entry so a later visit compares only the blocks
+ *  after it. A disagreement never moves it, so every visit finds the
+ *  disagreement again. */
+async function idbReadComparedTo(key: string): Promise<bigint | null> {
+    try {
+        const db = await openDB();
+        return new Promise((resolve) => {
+            const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
+            req.onsuccess = () => {
+                try {
+                    resolve(req.result?.comparedTo !== undefined ? BigInt(req.result.comparedTo) : null);
+                } catch {
+                    resolve(null);
+                }
+            };
+            req.onerror = () => resolve(null);
+        });
+    } catch {
+        return null;
+    }
+}
+
+async function idbWriteComparedTo(key: string, block: bigint): Promise<void> {
+    try {
+        const db = await openDB();
+        await new Promise<void>((resolve) => {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).put({ comparedTo: block.toString() }, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {
+        // silent: the range is compared again on the next visit
+    }
+}
+
+/**
+ * Compare one entry's rows with the second reading's, over the blocks not yet
+ * compared, up to the lowest of the scan's cursor and the block each service
+ * calls finalized, so a reorganisation at the head is never read as a
+ * disagreement; the rows after that block are never compared. Resolves when
+ * the two agree, when nothing is left to compare, and when either service
+ * cannot answer: the range stays unchecked and is compared on a later read,
+ * since a service that cannot answer is a different fact from one that
+ * answers short. Throws `HistoryDisagreementError` when they disagree, and on
+ * every later read of the entry while the second reader stays.
+ */
+async function compareWithSecondReader(
+    r: SecondHistoryReader,
+    chainId: number,
+    scan: PublicClient,
+    key: string,
+    params: { address: `0x${string}`; event: unknown; eventName: string },
+    rows: readonly CachedLog[],
+    cursor: bigint | null,
+): Promise<void> {
+    const compareKey = comparisonKey(key, r.id);
+    const known = disagreements.get(compareKey);
+    if (known) throw new HistoryDisagreementError(known);
+    let running = comparisons.get(compareKey);
+    if (!running) {
+        running = (async () => {
+            if (cursor === null) return;
+            // The wallet may move to another chain at any time; a reading
+            // made while it served another chain is no reading of this one.
+            if (!(await servesChain(r.client, chainId))) return;
+            const stored = comparedTo.get(compareKey) ?? (await idbReadComparedTo(compareKey));
+            // A mark above the entry's cursor belongs to a chain before a reset.
+            const done = stored !== null && stored <= cursor ? stored : null;
+            const fromBlock = done === null ? deploymentBlock() : done + 1n;
+            const [scanFinal, secondFinal] = await Promise.all([finalizedBlock(scan), finalizedBlock(r.client)]);
+            if (scanFinal === null || secondFinal === null) return;
+            const toBlock = [cursor, scanFinal, secondFinal].reduce((a, b) => (a < b ? a : b));
+            if (fromBlock > toBlock) return;
+            let secondRows: CachedLog[];
+            try {
+                secondRows = await getLogsAdaptive(r.client, {
+                    address: params.address,
+                    event: params.event as PublicGetLogsParams["event"],
+                    fromBlock,
+                    toBlock,
+                });
+            } catch {
+                return;
+            }
+            if (!(await servesChain(r.client, chainId))) return;
+            const scanRows = rows.filter((l) => {
+                if (l.blockNumber === null || l.blockNumber === undefined) return false;
+                const b = BigInt(l.blockNumber);
+                return b >= fromBlock && b <= toBlock;
+            });
+            const report = checkEndpointLogAgreement(
+                { fromBlock, toBlock },
+                [
+                    { endpoint: "page", events: scanRows },
+                    { endpoint: "second", events: secondRows },
+                ],
+                logKey,
+            );
+            // A reader replaced or dropped while this ran (another chain,
+            // another wallet, the page left): its answer is not this one's.
+            if (secondReader !== r) return;
+            if (report.verdict === "diverge") {
+                disagreements.set(compareKey, { contract: params.address, eventName: params.eventName, report });
+                unpersisted.add(key);
+                idbDelete(key).catch(() => { });
+                disagreementsChanged();
+                return;
+            }
+            comparedTo.set(compareKey, toBlock);
+            idbWriteComparedTo(compareKey, toBlock).catch(() => { });
+        })();
+        comparisons.set(compareKey, running);
+        const settled = () => comparisons.delete(compareKey);
+        running.then(settled, settled);
+    }
+    await running;
+    const found = disagreements.get(compareKey);
+    if (found) throw new HistoryDisagreementError(found);
+}
 
 // ---------------------------------------------------------------------------
 // Transaction receipts — the logs of one transaction, keyed by its hash
@@ -435,13 +876,15 @@ async function idbWriteReceipt(key: string, entry: ReceiptEntry): Promise<void> 
  * The logs of one transaction's receipt, read once per transaction hash and
  * cached in memory and IndexedDB beside the event logs. `blockHash` is the
  * block the caller's own log names; a cached receipt from another block is
- * read again. A receipt that cannot be read throws — the caller decides what
- * its absence means.
+ * read again, and a receipt the endpoint places in another block throws.
+ * `read.view`: the view the caller's log was scanned through, which the
+ * receipt is read through. A receipt that cannot be read throws — the caller
+ * decides what its absence means.
  */
 export async function cachedGetReceiptLogs(
-    client: PublicClient,
     chainId: number,
     params: { transactionHash: Hex; blockHash: Hex | null },
+    read: Pick<HistoryRead, "view">,
 ): Promise<CachedLog[]> {
     const key = receiptKey(chainId, params.transactionHash);
     const fresh = (entry: ReceiptEntry | null | undefined): entry is ReceiptEntry =>
@@ -455,7 +898,11 @@ export async function cachedGetReceiptLogs(
     const promise = (async (): Promise<ReceiptEntry> => {
         const stored = await idbReadReceipt(key);
         if (fresh(stored)) return stored;
-        const receipt = await client.getTransactionReceipt({ hash: params.transactionHash });
+        const receipt = await read.view.client.getTransactionReceipt({ hash: params.transactionHash });
+        // The receipt answers for the block the caller's log names, or for none.
+        if (params.blockHash !== null && !hexEqual(receipt.blockHash, params.blockHash)) {
+            throw new Error(`The receipt of ${params.transactionHash} is in block ${receipt.blockHash}, not in ${params.blockHash}.`);
+        }
         const entry: ReceiptEntry = { blockHash: receipt.blockHash, logs: receipt.logs as unknown as CachedLog[] };
         idbWriteReceipt(key, entry).catch(() => { });
         return entry;

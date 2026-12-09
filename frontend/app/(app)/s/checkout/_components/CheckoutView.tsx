@@ -121,7 +121,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     // Shown off the local development chain only, whose per-run addresses have
     // no canonical deployment record to check against.
     const deploymentFp = useMemo(() => deploymentFingerprint(), []);
-    const { read: catalogsRead } = useRegisteredCatalogs();
+    // Checkout's lists of members and of process designs decide what the
+    // buyer signs, and nothing commits without the seller's counter-signature,
+    // which its own gate gives only for a design its profile binds: a wrong
+    // row costs the buyer an order nobody counter-signs, so a disagreement
+    // with a second reading never fails these lists (`HistoryReadOptions`).
+    const { read: catalogsRead } = useRegisteredCatalogs({ ownAct: true });
     // The discovered catalogs, read only once present: the page renders
     // nothing below until then (see the early returns).
     const sellerCatalogs = useMemo(
@@ -138,7 +143,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     const { items } = useCartStore();
     const connectInjected = useConnectInjected();
 
-    const boundRead = useMemberBoundAssemblies(sellerAddressTyped);
+    const boundRead = useMemberBoundAssemblies(sellerAddressTyped, { ownAct: true });
     const sellerBoundAssemblies = useMemo(
         () => (boundRead.status === "present" ? boundRead.value : []),
         [boundRead],

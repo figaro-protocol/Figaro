@@ -57,6 +57,7 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     waitForConnected,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -290,10 +291,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
         //    leaf, both with the SAME currency as the pin. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await page.evaluate(
-            (key) => window.localStorage.getItem(key),
-            `figaro:agreement-uri:${checkoutHash}`,
-        );
+        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER_ADDR]);
         expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
         const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
         await assertPinnedInIpfs(agreementCid);

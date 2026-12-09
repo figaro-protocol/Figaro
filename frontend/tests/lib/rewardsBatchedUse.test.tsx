@@ -51,6 +51,14 @@ const A = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => A.designer, client: () => A.client }, {
     useWriteContract: () => ({ writeContractAsync: vi.fn() }),
 }));
+// The page's endpoint answers every scan and every point read the page joins
+// with a scan; here it is the same node as the wallet's.
+vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
+    get publicClient() {
+        return A.client;
+    },
+}));
 vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
     return {

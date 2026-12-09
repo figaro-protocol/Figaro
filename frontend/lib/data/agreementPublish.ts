@@ -12,8 +12,7 @@ import { computeCheckoutHash, parseClauseRegistryLogs, publicForm } from "@figar
 import { getClauseSpec, loadClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
-import { cachedGetContractEvents } from "@/lib/core/eventCache";
+import { cachedGetContractEvents, historyRead } from "@/lib/core/eventCache";
 import { hexEqual } from "@/lib/shared/evm";
 import { agreementTransport, saveAgreementUri, type AgreementFetchOptions, type PinnedAgreement } from "@/lib/core/agreementFetch";
 
@@ -36,15 +35,15 @@ async function warmAgreementSpecs(agreement: Agreement): Promise<void> {
     if (!addr) return;
     let registered;
     try {
-        // Minimal Registered read via the standalone client + SDK log
+        // Minimal Registered read through the event cache + SDK log
         // parser, not the registries' reader. The withdraw fold is
         // irrelevant here: a committed agreement resolves its clauses regardless
         // of whether the registration stake was later reclaimed.
-        const logs = await cachedGetContractEvents(publicClient, publicClient.chain?.id ?? activeChain.id, {
+        const logs = await cachedGetContractEvents(activeChain.id, {
             address: addr,
             abi: KEY_REGISTRY_ABI,
             eventName: "Registered",
-        });
+        }, await historyRead());
         registered = parseClauseRegistryLogs(logs as Parameters<typeof parseClauseRegistryLogs>[0]).registered;
     } catch {
         return; // can't warm → publicForm withholds the unknown specs (safe)
@@ -57,7 +56,9 @@ async function warmAgreementSpecs(agreement: Agreement): Promise<void> {
     );
 }
 
-/** Pin an agreement to IPFS (network SSoT) and remember its URI locally. */
+/** Pin an agreement to IPFS (network SSoT) and remember its URI locally for
+ *  `options.holder`, the wallet that witnessed it; with no holder the pin is
+ *  made and no pointer is kept. */
 export async function publishAgreement(
     agreement: Agreement,
     options: AgreementFetchOptions = {},
@@ -74,6 +75,6 @@ export async function publishAgreement(
     await warmAgreementSpecs(agreement);
     const cid = await t.pinJSON(publicForm(agreement, specSource()));
     const uri = t.buildURI(cid);
-    saveAgreementUri(checkoutHash, uri);
+    saveAgreementUri(options.holder, checkoutHash, uri);
     return { checkoutHash, cid, uri };
 }

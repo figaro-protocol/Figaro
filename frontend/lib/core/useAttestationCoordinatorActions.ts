@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useAccount, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import type { Abi, Hex } from "viem";
 import { simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
@@ -9,7 +9,7 @@ import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contract
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
-import { restoreSignedProcessId } from "@/lib/core/signedCommitment";
+import { committedRowCommitment } from "@/lib/core/signedCommitment";
 import { keccak256 } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -20,7 +20,8 @@ import {
     hashClauseData,
     type Commitment,
 } from "@figaro-protocol/sdk";
-import { forgetKeptWitnessContent, keepPrivateWitnessContent, publishWitnessContent, readKeptWitnessContent, type WitnessHolder } from "@/lib/core/witnessContent";
+import { forgetKeptWitnessContent, keepPrivateWitnessContent, publishWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
@@ -59,6 +60,7 @@ interface AttestationTransports {
 export function useAttestationCoordinatorActions({ attestOnBatchPath }: AttestationTransports = {}) {
     const { address } = useAccount();
     const publicClient = usePublicClient();
+    const chainId = useChainId();
     const coordinator = getAttestationCoordinator();
     const hasCoordinator = !!coordinator;
     const { writeContractAsync, data: hash, isPending } = useWriteContract();
@@ -77,22 +79,13 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
     /** The order's signed commitment and the path whose contract committed
      *  it, read from its `OrderCommitted` (either emitter). */
     const loadTarget = useCallback(async (orderHash: Hex): Promise<{ target: Commitment; path: ResolutionUniverse }> => {
-        if (!publicClient) {
-            const message = "Attestation coordinator unavailable for this wallet or network.";
-            setError(message);
-            throw new Error(message);
-        }
         // Reconstruct the target Commitment from its OrderCommitted event — the
-        // indexer is the source, no commitment store.
-        // The connected chain's id — the domain the commitment was signed
-        // in. With no connected chain, nothing is restored.
-        const chainId = publicClient.chain?.id;
-        if (chainId === undefined) {
-            const message = "No connected chain: connect a wallet to the order's chain to attest.";
-            setError(message);
-            throw new Error(message);
-        }
-        const log = (await getAllOrderCommitted(publicClient, chainId))
+        // indexer is the source, no commitment store. The page's chain id is
+        // the domain the commitment was signed in.
+        // The party's own act, which the coordinator refuses for a wrong
+        // target: a disagreement with a second reading never fails this read
+        // (`HistoryReadOptions`).
+        const log = (await getAllOrderCommitted(chainId, { ownAct: true }))
             .find((l) => getStringArg(l, "orderHash") === orderHash);
         if (!log) {
             const message = `Unable to reconstruct commitment for ${truncateHex(orderHash, { head: 10, tail: 0 })}`;
@@ -113,24 +106,34 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         };
         // The coordinator, and on the batch path the proof, recompute the
         // orderHash from hashStruct(commitment), so they need the SIGNED
-        // commitment: the root's processId 0, restored under its path's domain.
+        // commitment: the root's processId 0, restored under its path's
+        // domain. A row whose fields do not hash to its own order hash is not
+        // the commitment the chain holds, and nothing is built on it.
         const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
-        return { target: restoreSignedProcessId(c, chainId, path), path };
-    }, [publicClient]);
+        const target = committedRowCommitment({ ...c, orderHash }, chainId, path);
+        if (!target) {
+            const message = `The order ${truncateHex(orderHash, { head: 10, tail: 0 })} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
+            setError(message);
+            throw new Error(message);
+        }
+        return { target, path };
+    }, [chainId]);
 
     const loadCommitment = useCallback(async (orderHash: Hex) => (await loadTarget(orderHash)).target, [loadTarget]);
 
     /**
      * Build the `clauseDataHash` + inclusion `proof` arguments for an attestation
      * against a target order's `checkoutHash`. Reads the signed agreement
-     * (from localStorage or IPFS), finds the clause for `clauseId`,
+     * from IPFS, at the address the connected wallet witnessed on the page's
+     * chain, finds the clause for `clauseId`,
      * and produces the merkle inclusion proof the coordinator verifies. Returns
      * the clause FINGERPRINT (`keccak256` of its canonical bytes), never the
      * preimage — the coordinator takes only the hash, so a private clause's
      * plaintext never touches calldata.
      */
     const buildReceipt = useCallback(async (targetCheckoutHash: Hex, clauseId: Hex) => {
-        const read = await fetchAgreement(targetCheckoutHash);
+        const holder = address && publicClient?.chain ? { address, chainId: publicClient.chain.id } : null;
+        const read = await fetchAgreement(targetCheckoutHash, null, { holder });
         if (read.status !== "present") {
             const message = `Agreement unavailable for ${truncateHex(targetCheckoutHash, { head: 10, tail: 0 })} — `
                 + `cannot generate inclusion proof`;
@@ -160,7 +163,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         const clauseDataHash = hashClauseData(clauseEntry);
         const { proof } = buildSignedClauseInclusionProof(agreement, clauseEntry.clause);
         return { clauseDataHash, proof };
-    }, []);
+    }, [address, publicClient]);
 
     /** File one attestation as either party of the order — the coordinator
      *  entry point (`attestAsSeller` / `attestAsBuyer`) is the only

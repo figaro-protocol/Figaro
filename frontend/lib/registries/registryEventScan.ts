@@ -21,11 +21,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Abi, Hex, Log } from "viem";
-import { cachedGetContractEvents } from "@/lib/core/eventCache";
+import { cachedGetContractEvents, historyRead } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
 import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
+import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { hexEqual } from "@/lib/shared/evm";
 
 export interface RegistryEventScanConfig<Row> {
@@ -52,10 +52,11 @@ export interface RegistryEventScanOptions {
     /** False parks the hook with `data: null` (idle, not resolved-empty) —
      *  e.g. a wallet-scoped reader before its wallet connects. Default true. */
     enabled?: boolean;
-    /** Client override for app-tier callers holding wagmi's provider; the
-     *  standalone `publicClient` by default, so the scan works on the
-     *  marketing tier, which mounts no wallet provider. */
-    client?: typeof publicClient;
+    /** The rows decide what the connected wallet may send (reclaiming its
+     *  stake, choosing a process design at checkout), and the chain refuses
+     *  the wrong act: a disagreement with a second reading never fails the
+     *  scan (`HistoryReadOptions`, `lib/core/eventCache.ts`). */
+    ownAct?: boolean;
 }
 
 /** Build a `useXRegistryScan()` hook bound to one registry family's config.
@@ -69,9 +70,13 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
         read: NetworkRead<Row[]>;
         refetch: () => void;
     } {
-        const { registeredBy, enabled = true, client } = options;
+        const { registeredBy, enabled = true, ownAct = false } = options;
         const [read, setRead] = useState<NetworkRead<Row[]>>(PENDING);
         const { generation, refetch } = useRefetchGeneration();
+        // A display scan reads again when a disagreement is found, so rows a
+        // later comparison put in doubt leave the screen.
+        const disagreed = useHistoryDisagreements();
+        const rereadOn = ownAct ? null : disagreed;
 
         useEffect(() => {
             if (!enabled) {
@@ -83,12 +88,15 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                 setRead(ABSENT);
                 return;
             }
-            const reader = client ?? publicClient;
-            const chainId = reader.chain?.id ?? activeChain.id;
+            // Both scans read through one view on one of the page's
+            // endpoints, never a wallet's, so it works on the marketing
+            // tier, which mounts no wallet provider.
+            const chainId = activeChain.id;
             return applyUntilCleanup(readNetwork(label, async () => {
+                const one = await historyRead({ ownAct });
                 const [registeredRaw, withdrawnRaw] = await Promise.all([
-                    cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: registeredEventName }),
-                    cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: withdrawnEventName }),
+                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: registeredEventName }, one),
+                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: withdrawnEventName }, one),
                 ]);
                 const ofFamily = registeredRaw.filter(ofKind);
                 const registeredLogs = (registeredBy
@@ -98,7 +106,7 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                     : ofFamily) as Log[];
                 return toRows(registeredLogs, withdrawnRaw.filter(ofKind) as Log[], registeredBy);
             }), setRead);
-        }, [registeredBy, enabled, client, generation]);
+        }, [registeredBy, enabled, ownAct, generation, rereadOn]);
 
         return useMemo(() => ({ read, refetch }), [read, refetch]);
     };

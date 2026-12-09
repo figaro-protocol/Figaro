@@ -15,7 +15,8 @@ const client = {};
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
 const cachedGetLogsMock = vi.fn();
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
 }));
 
@@ -90,7 +91,7 @@ describe("the member listings read from the registry's logs and each member's ow
             name: "Binds None Held",
             processBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
         });
-        cachedGetLogsMock.mockImplementation((_c: unknown, _id: unknown, opts: { eventName: string }) =>
+        cachedGetLogsMock.mockImplementation((_id: unknown, opts: { eventName: string }) =>
             Promise.resolve(opts.eventName === "MemberRegistered"
                 ? [registeredLog(BOTH, 100n, both), registeredLog(NEITHER, 110n, neither)]
                 : []));

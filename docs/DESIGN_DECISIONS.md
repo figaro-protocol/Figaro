@@ -2459,11 +2459,24 @@ relies on.
 verifier, the registries and the counter emit every field a reader needs, and
 each reader rebuilds state from those events: the SDK's readers, the reference
 frontend (`frontend/lib/core/indexer.ts`, a cache in the visitor's own browser
-over `getLogs`), the software agents, and the relay, which rebuilds the state
+over `getLogs`, kept apart for each endpoint it reads through, so a scan never
+resumes from another endpoint's cursor, and read through the page's endpoint and
+never a wallet's: `frontend/lib/core/eventCache.ts`; a watcher of new events
+reads the same way, driven by the chain's blocks, and scans that cache from its
+cursor on each new head with no filter: `frontend/lib/core/useWatchOrderEvents.ts`), the
+software agents, and the relay, which rebuilds the state
 behind the verifier's root from the chain alone (`REBUILD_FROM_CHAIN=1`;
 `docs/VERIFICATION_MAP.md` § 5, E-13). The project runs no indexer and rents
 none. A visitor reads through an endpoint it chooses, and the app lets it set
-its own (`frontend/lib/shared/publicClient.ts`).
+its own (`frontend/lib/shared/publicClient.ts`). Where the visitor has set
+none, the build may name, for a chain, one free endpoint or a list of them,
+and the reference frontend bundles no list of its own. Point reads try the list
+in order, moving on only when one refuses; a scan reads through the first that
+answers when it starts and stays on it to its end, never part way on another,
+because the cache is kept for each endpoint and a history is never made of two
+endpoints' answers. An empty answer is an answer: the order never moves on
+because a range came back empty, and the order never decides which endpoint is
+right.
 
 **Why it looks wrong**: someone must still serve the old logs. Ethereum's
 history expiry lets a node drop old receipts, and events are part of receipts,
@@ -2483,10 +2496,87 @@ that does (`docs/AUDITOR_HANDOVER.md`, "Accepted risks and
 known limitations", row 6). A page that cannot read the network says so and
 shows nothing in its place (`docs/OPEN_WORLD.md` § 1).
 
+A service can also answer short with no error: it drops old logs, or answers a
+range empty. A page with no server of its own cannot see that from one
+service, so the reference frontend asks a second service the visitor already
+has: the connected wallet's own (`frontend/lib/core/useSecondHistoryReading.ts`).
+A reader's call opens one view of the history (`openHistoryView` and
+`historyRead` in `frontend/lib/core/eventCache.ts`): one endpoint of the page,
+chosen once, which every scan and every point read of that call goes through,
+so a history is never joined with a point read another endpoint answered. The
+cache compares each scanned history with the wallet's service over the blocks
+both call finalized, with the SDK's pure check (`checkEndpointLogAgreement`,
+`sdk/src/logAgreement.ts`). Neither service is made the authority: the page
+never shows the wallet's rows, never the union of the two, and never names one
+as right. A wallet's service that cannot answer leaves the range unchecked;
+with no wallet, or with an endpoint the visitor entered itself, nothing is
+compared and nothing is said. What a disagreement does to a read depends on
+what the read is for:
+
+1. A read that only displays the events fails, and the page shows the
+   failed-read line. A display reader already rendered reads again when a
+   disagreement is found, so the rows it showed go too.
+2. A read whose rows a party acts on, where the chain refuses the wrong act,
+   never fails (`HistoryReadOptions.ownAct`). It is compared all the same, in
+   the background, and a disagreement it finds reaches the banner. These are:
+   the set of signed commitments a party may still send, the path of a process,
+   the order an attestation is built on, the order list of a closing, the
+   claim, the rows of a reclaim, the lists of process designs and members at
+   checkout, the clause specs read for signing, and the seller's
+   counter-signature. Where such a read takes an `OrderCommitted` row as an
+   order, the order hash is computed again from the row's own fields with the
+   SDK's function, and a row that does not hash to its order hash is refused
+   (`committedRowCommitment`, `frontend/lib/core/signedCommitment.ts`).
+3. A gate that fails closed, and that the chain never checks again, fails on a
+   disagreement and says so: whether a stake may be reclaimed
+   (`frontend/lib/registries/withdrawGate.ts`), and whether a seller has bound a
+   process design (`frontend/lib/registries/profileFetcher.ts`). The page says
+   the gate could not be decided because the two services disagree, and names
+   the way out.
+4. The attestations a process's page reads never fail, so no disagreement
+   stands between the buyer and its closing. The page says beside them that the
+   two services disagree on those events and that the rows are shown as the
+   page's endpoint returned them.
+
+The banner on the pages that load a wallet names the events the two return
+differently, and says that the page cannot tell which is complete
+(`frontend/components/runtime/RpcBanner.tsx`). The way out depends on which
+falls short: where it is the page's endpoint, the visitor enters its own at
+`/endpoints`; where it is the wallet's service, the party changes its wallet's
+network endpoint or disconnects. The comparison has three known limits. Rows in
+blocks after the lower of the two finalized blocks are never compared. Point
+reads are never compared. A second service that answers a range partly, with
+no error, makes a disagreement where the page's endpoint is complete; the page
+then shows a failed read, and `/endpoints` is the way out. The comparison also
+sends, for each event a page reads, the deployment's block ranges to the
+wallet's service, which can link the wallet's address to what it reads; that
+is why it stops when the visitor has entered its own endpoint.
+
 **Tests**: `sdk/tests/batch-e2e.test.ts` ("the pass test": a relay rebuilt from
 the chain alone, the buyer's resolve paying out); `sdk/tests/direct-readers-e2e.test.ts`;
 `frontend/tests/lib/userEndpoints.test.ts` (the visitor's own endpoint wins over
-the site's).
+the site's); `frontend/tests/lib/siteRpcEndpoint.test.ts` (a list read in order,
+a point read moving on when one refuses, the visitor's own never mixed with it);
+`frontend/tests/lib/eventCacheAdaptiveScan.test.ts` (a scan on one endpoint of
+the list from start to end, under that endpoint's key); `frontend/tests/lib/nextConfig.test.ts`; `frontend/tests/lib/orderEventWatch.test.tsx` (a commit on the
+page's endpoint reaches every order consumer through the block-driven watcher,
+no filter is asked of any endpoint, and a watcher that cannot read leaves its
+consumers `failed`); `frontend/tests/lib/eventCacheAgreement.test.ts` (a log the
+page's endpoint drops and the wallet's service holds fails the read and is
+named; a party's own act reads the endpoint's rows, is compared in the
+background and tells the page of a disagreement; a wallet's service that cannot
+answer, or that agrees, leaves the read present; after a chain reset the range
+is compared again from the deployment block); `frontend/tests/lib/eventCacheHistoryView.test.ts`
+(one endpoint for every scan and point read of a call; a receipt from another
+block refused); `frontend/tests/lib/useSecondHistoryReading.test.tsx` (no
+second reading, and no question to the wallet's service, with the visitor's own
+endpoint); `frontend/tests/lib/committedRowCommitment.test.ts` (a row that does
+not hash to its order hash refused); `frontend/tests/components/RpcBanner.test.tsx`
+(the disagreement message, and none on `/evidence-display`);
+`frontend/tests/components/HistoryDisagreementNotice.test.tsx`;
+`frontend/tests/lib/withdrawGateDisagreement.test.tsx` (the reclaim gate fails
+on a disagreement); `frontend/tests/lib/displayRereadsOnDisagreement.test.tsx`
+(a display reader already rendered fails when a disagreement is found).
 
 ---
 

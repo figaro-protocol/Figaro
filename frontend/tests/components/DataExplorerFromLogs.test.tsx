@@ -28,7 +28,9 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
     useSearchParams: () => new URLSearchParams(nav.searchParams),
 }));
-vi.mock("@/lib/core/eventCache", () => ({
+vi.mock("@/lib/core/eventCache", async () => ({
+    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
+    scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -58,7 +60,7 @@ const resolved = orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: O
 const processClosed = processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
 
 function coreEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address === CORE ? (logs[opts.eventName] ?? []) : [],
     );
 }

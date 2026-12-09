@@ -24,7 +24,7 @@ const net = vi.hoisted(() => ({
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
-    cachedGetContractEvents: async (_client: unknown, _chainId: unknown, opts: { eventName: string }) => {
+    cachedGetContractEvents: async (_chainId: unknown, opts: { eventName: string }) => {
         if (net.logs === null) throw new Error("the node did not answer");
         return net.logs.get(opts.eventName) ?? [];
     },

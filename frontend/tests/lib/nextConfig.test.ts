@@ -88,6 +88,24 @@ describe("next.config: the site's endpoint for each chain names no private endpo
         expect(() => config(BUILD)).not.toThrow();
     });
 
+    it("passes a chain named by a list of free public endpoints, tried in order", () => {
+        deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", SEPOLIA_RPC_URL: KEYED, NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ "11155111": [PUBLIC, "https://second-public.example"] }) });
+        expect(() => config(BUILD)).not.toThrow();
+    });
+
+    it("refuses a list that holds a private endpoint, and never prints it", () => {
+        deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia", SEPOLIA_RPC_URL: KEYED, NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ "11155111": [PUBLIC, KEYED] }) });
+        expect(() => config(BUILD)).toThrow(/for chain 11155111, the endpoint SEPOLIA_RPC_URL holds/);
+        expect(() => config(BUILD)).not.toThrow(/0123456789abcdef/);
+    });
+
+    it("refuses an empty list, and a list with an element that is not an http(s) address", () => {
+        deployEnv({ NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ "11155111": [] }) });
+        expect(() => config(BUILD)).toThrow(/the entry "11155111"/);
+        deployEnv({ NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ "11155111": [PUBLIC, "ws://public-rpc.example"] }) });
+        expect(() => config(BUILD)).toThrow(/the entry "11155111"/);
+    });
+
     it("passes a build that names no endpoint for any chain", () => {
         deployEnv({ NEXT_PUBLIC_CHAIN: "sepolia" });
         expect(() => config(BUILD)).not.toThrow();

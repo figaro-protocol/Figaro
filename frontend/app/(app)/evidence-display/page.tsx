@@ -253,8 +253,8 @@ function EvidenceDisplayContent() {
                 // The RPC is the link's choice, so its logs never enter the
                 // site's shared event cache; the coordinator and the first block
                 // are the link's too, when it names them.
-                const tl = await buildProcessTimeline(client, processId, coreAddressParam ?? undefined, {
-                    sharedCache: false,
+                const tl = await buildProcessTimeline(processId, coreAddressParam ?? undefined, {
+                    outside: client,
                     ...(coordinatorParam ? { coordinatorAddress: coordinatorParam } : {}),
                     ...(fromBlockParam !== undefined ? { fromBlock: fromBlockParam } : {}),
                 });

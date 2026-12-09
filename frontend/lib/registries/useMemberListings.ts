@@ -22,7 +22,6 @@ import {
 } from "@/lib/registries/memberListing";
 import { getActiveMembers } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import type { PublicClient } from "viem";
 import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { usePublishedCheckedRead } from "@/lib/registries/usePublishedCheckedRead";
 import type { NetworkRead } from "@/lib/shared/networkRead";
@@ -51,11 +50,10 @@ async function fetchProfileAsListing(
 }
 
 async function listFromRegistry(
-    client: PublicClient,
     chainId: number,
     publishedHashes: Set<string>,
 ): Promise<Listing[]> {
-    const sellers = await getActiveMembers(client, chainId);
+    const sellers = await getActiveMembers(chainId);
     if (sellers.length === 0) return [];
     // A member whose profile no gateway answered with is left out on its own:
     // any wallet can register a document no gateway serves, so one member

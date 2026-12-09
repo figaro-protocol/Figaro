@@ -105,8 +105,8 @@ function assertNoIpfsNodeInPublicChainBuild() {
 
 // The site's own chain endpoints are compiled in: `NEXT_PUBLIC_RPC_URL_BY_CHAIN`
 // is a JSON object from a chain's number to the free public endpoint every
-// visitor of that chain reads through unless it entered its own
-// (`lib/shared/publicClient.ts` `siteRpcUrlFor`). A chain the map leaves out
+// visitor of that chain reads through unless it entered its own, or to a list
+// of them tried in order (`lib/shared/publicClient.ts` `siteRpcUrlsFor`). A chain the map leaves out
 // has no site endpoint, and its reads are refused. So a build refuses a map
 // it cannot read, and an entry equal to a private endpoint of its
 // environment: the endpoints that serve the deploys and the scripts carry a
@@ -145,20 +145,25 @@ function assertSiteRpcMapInProductionBuild() {
         ...PRIVATE_RPC_VARIABLES.map((name) => [name, process.env[name] ?? '']),
         ...(process.env[PRIVATE_RPC_LIST_VARIABLE] ?? '').split(',').map((url) => [PRIVATE_RPC_LIST_VARIABLE, url]),
     ].filter(([, url]) => url.trim() !== '');
-    for (const [chainId, url] of Object.entries(map)) {
-        if (!/^[1-9]\d*$/.test(chainId) || typeof url !== 'string' || !/^https?:\/\//.test(url.trim())) {
+    const isHttp = (url) => typeof url === 'string' && /^https?:\/\//.test(url.trim());
+    for (const [chainId, entry] of Object.entries(map)) {
+        // An entry is one address, or a list of them tried in order.
+        const urls = Array.isArray(entry) ? entry : [entry];
+        if (!/^[1-9]\d*$/.test(chainId) || urls.length === 0 || !urls.every(isHttp)) {
             throw new Error(
                 `Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN has the entry "${chainId}", which is not a chain's ` +
-                'number naming an http(s) address.',
+                'number naming an http(s) address or a non-empty list of them.',
             );
         }
-        // The private endpoint is never printed: it carries a key.
-        const match = privates.find(([, priv]) => sameEndpoint(priv, url));
-        if (match) {
-            throw new Error(
-                `Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN names, for chain ${chainId}, the endpoint ${match[0]} ` +
-                'holds. That endpoint is private and would be published to every visitor; name a free public one.',
-            );
+        for (const url of urls) {
+            // The private endpoint is never printed: it carries a key.
+            const match = privates.find(([, priv]) => sameEndpoint(priv, url));
+            if (match) {
+                throw new Error(
+                    `Refusing to build: NEXT_PUBLIC_RPC_URL_BY_CHAIN names, for chain ${chainId}, the endpoint ${match[0]} ` +
+                    'holds. That endpoint is private and would be published to every visitor; name a free public one.',
+                );
+            }
         }
     }
 }

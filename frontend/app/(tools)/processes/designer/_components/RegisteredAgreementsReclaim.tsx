@@ -41,7 +41,9 @@ export function RegisteredAgreementsReclaim() {
 }
 
 function AgreementRows({ subject, signer }: ListedAddress) {
-    const { read, refetch } = usePublishedAgreements(subject);
+    // The connected wallet's own list is what it reclaims from: a disagreement
+    // with the wallet's service never fails it (`HistoryReadOptions`).
+    const { read, refetch } = usePublishedAgreements(subject, { ownAct: !!signer });
     const data = read.status === "present" ? read.value : null;
     const { withdraw } = useWithdrawAgreement();
     // Re-renders as each document is read and verified (the labels read the

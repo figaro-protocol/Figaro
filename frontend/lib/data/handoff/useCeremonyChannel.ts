@@ -35,7 +35,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
+import { useAccount, useChainId, useWalletClient } from "wagmi";
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
 import {
     handoffMessageTypedData,
@@ -131,7 +131,6 @@ export function useCeremonyChannel<T>(
         signMessageRef.current = signMessage;
     }, [signMessage]);
     const hasSigner = !!signMessage;
-    const publicClient = usePublicClient();
 
     // Every received or verified value is tagged with the ceremony it belongs
     // to — wallet, ceremony id, counterparty, order. A change of any is a new
@@ -233,9 +232,9 @@ export function useCeremonyChannel<T>(
                 expected === null ? [] : Array.isArray(expected) ? expected : [expected as AnchorExpectation];
             if (expectations.length === 0) return;
             const checkAnchor = async () => {
-                if (!publicClient || canceled) return;
+                if (canceled) return;
                 const each = await Promise.all(
-                    expectations.map((e) => attestationAnchorMatches(publicClient, chainId, orderHash, e)),
+                    expectations.map((e) => attestationAnchorMatches(chainId, orderHash, e)),
                 );
                 if (canceled) return;
                 setAnchored({ key, value: each });
@@ -247,7 +246,7 @@ export function useCeremonyChannel<T>(
             canceled = true;
             if (timer) clearTimeout(timer);
         };
-    }, [enabled, address, peerPubKey, blob, orderHash, counterparty, publicClient, chainId, decrypt, expectedAnchor, ceremonyKey]);
+    }, [enabled, address, peerPubKey, blob, orderHash, counterparty, chainId, decrypt, expectedAnchor, ceremonyKey]);
 
     return { channel, peerPubKey, requested, requestedHere, markRequested, received, anchored, anchoredEach };
 }

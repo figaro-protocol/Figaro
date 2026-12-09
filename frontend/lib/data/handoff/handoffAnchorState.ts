@@ -4,7 +4,6 @@
  * attestations that match what it decrypted, and renders one of the same
  * three verdicts while it waits.
  */
-import type { PublicClient } from "viem";
 import { getAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { hexEqual } from "@/lib/shared/evm";
 
@@ -31,14 +30,13 @@ export type AnchorExpectation = AnchorPlace;
  *  names — the on-chain anchor check every handoff ceremony panel polls
  *  with, each against its own ceremony's expectation. */
 export async function attestationAnchorMatches(
-    publicClient: PublicClient,
     chainId: number,
     orderHash: string,
     expected: AnchorExpectation,
 ): Promise<boolean> {
     // Either path: the signer and the content reference are bound the same way
     // on the coordinator's and on the batch verifier's `Attestation`.
-    const records = await getAttestationsByOrder(publicClient, chainId, orderHash);
+    const records = await getAttestationsByOrder(chainId, orderHash);
     return records.some((record) => hexEqual(record.contentRef, expected.contentRef)
         && hexEqual(record.clauseId, expected.clauseId)
         && record.stage === expected.stage
