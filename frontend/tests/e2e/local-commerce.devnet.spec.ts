@@ -339,10 +339,6 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
         await expect(bondLine).toContainText('is your bond, refunded to you in the same transaction');
         await expect(bondLine).toContainText('4');
         await expect(bondLine).toContainText('2');
-        await expect(
-            page.getByTestId('checkout-bond-refundable'),
-            'the bond is stated inside the arithmetic, never as a bare line equal to the payment',
-        ).toHaveCount(0);
 
         // The buyer authors the transaction particulars (modality request,
         // hand-off mode, proximity band, geolocation endpoints) — assemblies

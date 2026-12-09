@@ -72,16 +72,15 @@ describe("MemberDetailView — the order summary's figures", () => {
     });
 });
 
-// No wallet: `useCommerce` answers no address, and the page calls no wagmi hook
-// (the module mocks none, and wagmi throws outside its provider).
+// No wallet: `useCommerce` answers no address, and the setup's wagmi answers
+// disconnected.
 describe("/s/view?seller= — no wallet, read present", () => {
-    it("no wallet, read present: the seller's name and catalog show, and a wallet gate holds none of them", () => {
+    it("no wallet, read present: the seller's name and catalog show, and no wallet gate holds them", () => {
         m.decimals = 6;
         render(<MemberDetailView sellerAddress={SELLER} />);
-        expect(screen.getAllByText("Test Seller").length).toBeGreaterThan(0);
-        expect(screen.getAllByText("Pizza").length).toBeGreaterThan(0);
-        for (const gate of screen.queryAllByTestId("wallet-gate")) {
-            expect(gate.textContent).not.toMatch(/Test Seller|Pizza/);
-        }
+        const shown = [...screen.getAllByText("Test Seller"), ...screen.getAllByText("Pizza")];
+        expect(shown.length).toBeGreaterThanOrEqual(2);
+        // A wallet gate's root carries `data-wallet-gate` whatever its test id.
+        expect(shown.map((el) => el.closest("[data-wallet-gate]"))).toEqual(shown.map(() => null));
     });
 });

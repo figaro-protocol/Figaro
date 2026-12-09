@@ -4,8 +4,10 @@
  * where the author pastes a spec, watches the off-chain validation pass,
  * registers (pin + anchor + deposit), sees the clause appear in the live
  * /clauses inventory under its article, composes it into a committed order,
- * is BLOCKED from reclaiming the stake while that trade is in flight
- * (commits==resolves, verified through this context's witnessed agreement),
+ * is held back by the page from reclaiming the stake while that trade is in
+ * flight (commits==resolves, verified through this context's witnessed
+ * agreement; the page's advice, since `KeyRegistry.withdrawDeposit` reads no
+ * process),
  * resolves, reclaims, and the registry refunds exactly the deposit.
  *
  * ONE spec, author-driven — the clause mirror of assembly-withdraw. Sibling
@@ -15,7 +17,8 @@
  * reclaim gate.
  *
  * Fresh clause id per run (the probe nonce doctrine): clause identity is
- * (name, version), first-write-wins and immutable, and `withdrawDeposit` is
+ * its key, the hash of its canonical spec without its `block`,
+ * first-write-wins and immutable, and `withdrawDeposit` is
  * once-only per permanent binding — an adopted clause is non-re-testable
  * after run 1, and withdrawing a SEEDED clause would de-surface a fixture
  * every other spec composes. The nonce keeps each run's binding fresh and
@@ -29,8 +32,7 @@
  * author's own context, so the gate can verify the in-flight trade exactly
  * as a real author-participant's browser would.
  *
- * Wallets (all 20 unlocked anvil accounts are claimed by some spec; these
- * two are the least-conflicting reuses, both serial with their other users):
+ * Wallets (both shared with other specs, serial with their other users):
  *   AUTHOR==BUYER = anvil[4] — elsewhere a BUYER only (buyer-assigned,
  *     kit-diamond; `devnet` project, serial): buyers hold no persistent
  *     profile state, and those specs take within-run event baselines, so
@@ -70,10 +72,10 @@ const AUTHOR = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 4 }).address as
 // assembly-withdraw; both unbind-all first).
 const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
 
-test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory reaction, commits==resolves reclaim (devnet)', () => {
+test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory reaction, the page holds the reclaim back while a trade is in flight (devnet)', () => {
     test.setTimeout(360_000);
 
-    test('author registers a clause through the UI, a composed trade blocks the reclaim, resolution frees it, the registry refunds the deposit', async ({ page }) => {
+    test('author registers a clause through the UI, the page holds the reclaim back while a composed trade is in flight, resolution frees it, the registry refunds the deposit', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
