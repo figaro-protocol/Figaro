@@ -26,6 +26,18 @@ set -e
 #   - refuses to run without an explicit MAINNET_DEPLOY_CONFIRM=yes
 #   - reads the target RPC's chain id back and refuses to broadcast unless
 #     it is 1 (Ethereum mainnet) — this script has exactly one target chain
+#   - signs on a Ledger: DEPLOYER_ADDRESS names the deployer and
+#     DEPLOYER_LEDGER_HD_PATH its account on the device (default
+#     m/44'/60'/0'/0/0); forge broadcasts with `--ledger --hd-paths --sender`,
+#     and the treasury's Safe is created from the same account. It refuses a
+#     PRIVATE_KEY in the environment (an empty one is unset), a .env forge
+#     would load that defines PRIVATE_KEY, a device that does not answer or
+#     holds another address, and an expectations file that is missing or
+#     states no wallets.deployer or another one. Only a local node (an RPC
+#     host of 127.0.0.1, localhost or ::1 that answers chain 31337 or as
+#     Anvil, such as the fork rehearsal) signs otherwise: with PRIVATE_KEY,
+#     or as DEPLOYER_ADDRESS through the node (`--unlocked --sender`)
+#     (choose_signer, select_signer, confirm_signer: scripts/deploy-common.sh)
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, Etherscan's multichain API, constructor
 #     arguments read from forge's broadcast file), so ETHERSCAN_API_KEY is
@@ -50,7 +62,7 @@ set -e
 #   RELEASE_COMMIT=<full sha> \
 #   MAINNET_DEPLOY_CONFIRM=yes \
 #   RPC_URL=https://... \
-#   PRIVATE_KEY=0x... \
+#   DEPLOYER_ADDRESS=0x... [DEPLOYER_LEDGER_HD_PATH="m/44'/60'/0'/0/0"] \
 #   FOUNDER_WALLET=0x... SUPPORTERS_WALLET=0x... \
 #   SP1_VERIFIER_GATEWAY=0x... SP1_PROGRAM_VKEY=0x... \
 #   ETHERSCAN_API_KEY=... \
@@ -90,7 +102,10 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 # ── Guard 2: every required env var present ─────────────────────────────────
 # Required by script/DeployMainnet.s.sol itself (DeployPublicStack in
 # script/DeployBase.s.sol):
-#   PRIVATE_KEY            — run(): vm.envUint("PRIVATE_KEY")
+#   PRIVATE_KEY            — run(): vm.envOr("PRIVATE_KEY"); on a local node
+#                              only. Unset here, the script broadcasts as forge's
+#                              --sender, DEPLOYER_ADDRESS, and the Ledger signs;
+#                              a key forge loads beside another sender reverts
 #   FOUNDER_WALLET          — _validateEnv(): must be nonzero
 #   SUPPORTERS_WALLET       — _validateEnv(): must be nonzero
 #   DAO_WALLET              — _validateEnv(): must be nonzero; set by this wrapper
@@ -111,7 +126,9 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #                             coordinator. _deployProtocol() probes it
 #   ETHERSCAN_API_KEY       — verification always runs after the record is
 #                              written, unless SKIP_VERIFY=1 (fork rehearsal)
-require_env PRIVATE_KEY FOUNDER_WALLET SUPPORTERS_WALLET \
+#   DEPLOYER_ADDRESS        — the deployer's address on the Ledger; checked by
+#                              choose_signer below, once the chain is known
+require_env FOUNDER_WALLET SUPPORTERS_WALLET \
             SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER
 
 # ── Guard 3: chain-id read-back before broadcasting ─────────────────────────
@@ -119,11 +136,17 @@ guard_chain_id "$MAINNET_CHAIN_ID" "Ethereum mainnet" \
   "   $MAINNET_CHAIN_ID. This script only targets Ethereum mainnet; point it" \
   "   at the right RPC, or use a different deploy script for another chain."
 
+# ── The signer: the Ledger, or PRIVATE_KEY on an Anvil fork alone ───────────
+choose_signer "Ethereum mainnet"
+
 # ── Guard 4: the SP1 verifier gateway routes the proof form we will produce ──
 resolve_sp1_verifier
 
 # ── The verification key is this checkout's relay's ──────────────────────────
 guard_program_vkey
+
+# ── The device holds the deployer the expectations file names ───────────────
+confirm_signer
 
 # ── The rewards schedule starts at this broadcast ───────────────────────────
 start_schedule_at_chain_time
@@ -133,7 +156,7 @@ ensure_treasury_safe
 
 echo ""
 echo "🚀 Deploying Figaro Protocol stack to MAINNET (chain id $ACTUAL_CHAIN_ID)..."
-echo "   deployer (from PRIVATE_KEY) = $(cast wallet address --private-key "$PRIVATE_KEY")"
+echo "   deployer ($SIGNER_MODE)        = $DEPLOYER_ADDR"
 echo "   founder wallet              = $FOUNDER_WALLET"
 echo "   supporters wallet           = $SUPPORTERS_WALLET"
 echo "   dao wallet                  = $DAO_WALLET"
