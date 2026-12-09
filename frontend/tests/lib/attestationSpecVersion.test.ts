@@ -89,7 +89,7 @@ describe("attestation under the committed clause key, beside another spec of the
         }));
     });
 
-    it("a witness attestation validates against the committed version's stage fields", async () => {
+    it("a witness attestation encodes over the committed version's stage fields", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
         await executorCallbacks.submitClauseAttestation({

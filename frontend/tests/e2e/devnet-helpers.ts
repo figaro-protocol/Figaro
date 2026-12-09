@@ -1429,7 +1429,7 @@ export async function acceptOrderAs<E extends {
  * PUBLISH OR ADOPT the reviewed composition and return its content slug. Opens
  * the Review screen for the draft `handle` with the publish intent and reads the
  * composition it would anchor from `designer-assembly-hash`'s title. The
- * chain fact — the list of keys' `bindings(hash)`, read out-of-band — decides the
+ * chain fact — the list of keys' `bindings(kind, key)`, read out-of-band — decides the
  * branch: unbound, the publish anchors it and the receipt names the slug; bound
  * (first-write-wins), the Review screen reads that binding at the edge, closes
  * publish, and its `review-already-anchored` notice names the anchored slug,

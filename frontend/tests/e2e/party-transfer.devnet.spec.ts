@@ -28,6 +28,15 @@
  *              FigaroCore's own balance did not move (no bond moved)
  *   report   → the clause's stage card is still offered to the seller on the
  *              same page: the transfer touched no term
+ *   attest   → on that card the seller files stage 1 of the property-transfer
+ *              clause: the event in its own words, one netting transfer from
+ *              the seller to the buyer for the amount the token's Transfer
+ *              event carries, and the revised terms affixed as a document
+ *              (pinned, keccak256 of its bytes)
+ *   evidence → OUT OF BAND: the coordinator's Attestation event for the order
+ *              and the seller names the clause, stage 1, and a contentRef
+ *              equal to keccak256 of the stage-1 content encoded by the
+ *              registered spec from the values the card was filled with
  *   close    → the buyer resolves (ProcessResolved, out of band); the page
  *              then shows the seller no panel
  *
@@ -38,9 +47,10 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, parseAbi, parseUnits, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
+    ATTESTATION_COORDINATOR_ABI,
     ERC20_ABI,
     buildCommitment,
     buildDomain,
@@ -49,7 +59,8 @@ import {
     generateSalt,
     publicForm,
 } from '@figaro-protocol/sdk';
-import { specSource } from '@/lib/shared/clauseSpecSource';
+import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
+import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { LOCAL_ANVIL, RPC_URL, agreementUriKey, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -58,11 +69,13 @@ const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
 const PAYMENT = 10n ** 18n;
+const STAGE = 1;
+const REVISED_TERMS = 'Revised terms: the consignment passes to the buyer at resolution, the seller having paid the agreed difference.';
 
 test.describe('PARTY TRANSFER — a party sends tokens to another party of an open process from the order page (devnet)', () => {
     test.setTimeout(300_000);
 
-    test('the seller sends the buyer tokens of the process\'s token; no bond moves; the stage card stays; the buyer then resolves', async ({ page }) => {
+    test('the seller sends the buyer tokens of the process\'s token; no bond moves; the seller attests the transfer on the stage card; the buyer then resolves', async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
@@ -80,6 +93,8 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         await primeRegisteredClauseSpecs();
         const COMMERCE = keyOf('figaro-commerce');
         const TRANSFER = keyOf('figaro-property-transfer');
+        const transferSpec = getClauseSpec(TRANSFER);
+        expect(transferSpec?.stages?.[STAGE], 'the property-transfer clause\'s registered spec declares stage 1').toBeTruthy();
 
         // ── One open order on FigaroCore, both parties signing. ──
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
@@ -112,6 +127,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         });
         expect(committed, 'OrderCommitted lands').toHaveLength(1);
         const processId = committed[0].args.processId as Hex;
+        const orderHash = committed[0].args.orderHash as Hex;
 
         // ── The seller holds tokens beyond its bond, its own to spend. ──
         const AMOUNT = parseUnits('3', decimals);
@@ -156,10 +172,50 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         expect(await balanceOf(core), 'FigaroCore\'s balance did not move: no bond moved').toBe(coreBefore);
 
         // ── The clause's stage card is still offered: the transfer touched no term. ──
-        await expect(
-            page.locator(`[data-testid="capability-submit-clause-attestation"][data-clause-key="${TRANSFER}" i]`).first(),
-            'the property-transfer clause\'s stage card is offered to the seller',
-        ).toBeVisible({ timeout: 60000 });
+        const card = page.locator(`[data-testid="capability-submit-clause-attestation"][data-clause-key="${TRANSFER}" i]`).first();
+        await expect(card, 'the property-transfer clause\'s stage card is offered to the seller').toBeVisible({ timeout: 60000 });
+
+        // ── Attest: the seller files stage 1 on that card. The netting
+        //    transfer is the one the token's Transfer event carries; the
+        //    revised terms are affixed as a document, which pins it and fills
+        //    the field with keccak256 of its bytes. ──
+        const input = `capability-input-${await card.getAttribute('data-clause-key')}`;
+        const filed = {
+            event: 'Cargo resold in transit',
+            transfers: [{ from: SELLER.address, to: BUYER.address, amount: transfers[0].args.value!.toString() }],
+            revisedTermsHash: keccak256(toHex(REVISED_TERMS)),
+        };
+        await card.getByTestId(`${input}-event`).fill(filed.event);
+        await card.getByTestId(`${input}-transfers-add`).click();
+        await card.getByTestId(`${input}-transfers-0-from`).fill(filed.transfers[0].from);
+        await card.getByTestId(`${input}-transfers-0-to`).fill(filed.transfers[0].to);
+        await card.getByTestId(`${input}-transfers-0-amount`).fill(filed.transfers[0].amount);
+        await card.getByTestId(`${input}-revisedTermsHash-affix`).setInputFiles({
+            name: 'revised-terms.txt', mimeType: 'text/plain', buffer: Buffer.from(REVISED_TERMS),
+        });
+        // The affix pins and anchors before the fingerprint renders.
+        await card.getByTestId(`${input}-revisedTermsHash`).waitFor({ state: 'visible', timeout: 30000 });
+        const attestButton = card.getByTestId('capability-execute-submit-clause-attestation');
+        await expect(attestButton, 'the filled stage card is executable').toBeEnabled({ timeout: 15000 });
+        await attestButton.click();
+
+        // ── CHAIN FACTS, out of band: the coordinator's Attestation event for
+        //    the order and the seller, and its fingerprint recomputed here from
+        //    the values the card was filled with, encoded by the registered spec. ──
+        const coordinator = config.attestationCoordinator as Hex;
+        const sellerAttestations = () => publicClient.getContractEvents({
+            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
+            args: { orderHash, attester: SELLER.address }, fromBlock: commitReceipt.blockNumber,
+        });
+        await expect.poll(async () => (await sellerAttestations()).length, {
+            timeout: 60000, message: 'the seller\'s Attestation event lands for the order',
+        }).toBe(1);
+        const [attestation] = await sellerAttestations();
+        expect((attestation.args.clauseId as string).toLowerCase(), 'the attestation names the property-transfer clause').toBe(TRANSFER.toLowerCase());
+        expect(Number(attestation.args.stage), 'the attestation is at stage 1').toBe(STAGE);
+        expect(attestation.args.processId, 'the attestation is of the process').toBe(processId);
+        expect((attestation.args.contentRef as string).toLowerCase(), 'its contentRef is keccak256 of the stage-1 content the card submitted')
+            .toBe(keccak256(encodeContentFromSpec(transferSpec!, filed, { stage: STAGE })).toLowerCase());
 
         // ── Close: the buyer resolves, out of band. ──
         const resolveReceipt = await send(BUYER, {

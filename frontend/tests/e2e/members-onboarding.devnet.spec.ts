@@ -424,6 +424,7 @@ test.describe("member registration wizard (devnet)", () => {
                 // matches zero logs and judges every seller non-conformant.
                 abi: KEY_REGISTRY_ABI,
                 eventName: "Registered",
+                args: { kind: PROCESS_DESIGN_KIND },
                 fromBlock: 0n,
             }),
             discoverMembers(),

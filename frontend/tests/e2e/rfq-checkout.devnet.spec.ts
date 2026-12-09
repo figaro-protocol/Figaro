@@ -17,7 +17,7 @@
  * proving the quote, not the catalog, set the figure. The losing quoter
  * nets exactly zero.
  *
- * Cast: buyer anvil[14] · merchant anvil[6] (Aurora) · couriers anvil[10]/[11]
+ * Cast: buyer anvil[14] · merchant anvil[6] (Aurora) · couriers anvil[27]/[28]
  * (re-seeded by dispatch-race's idempotent seeder — shared shape, same cast).
  *
  * No evmSnapshot/evmRevert — devnet is a mainnet rehearsal.

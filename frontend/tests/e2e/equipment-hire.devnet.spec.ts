@@ -185,7 +185,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await page.goto(`/s/view?seller=${SELLER_ADDR}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
+        // The seller's own catalog item, by its id on the pinned catalog.
+        const addBtn = page.getByTestId(`btn-add-${ITEM_ID}`);
         await addBtn.waitFor({ state: 'visible', timeout: 20000 });
         await addBtn.click();
         await page.getByTestId('btn-review-order').click();
@@ -215,10 +216,11 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
             .toBe((await page.getByTestId(`payment-translation-quote-${translationKey}`).innerText()).trim());
 
         // The equipment-hire reference's transaction particulars: pickup —
-        // the renter collects, origin = destination.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).first().check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first().fill('9q8yyk');
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('9q8yyk');
+        // the renter collects, origin = destination. The design has one
+        // agreement, so each control renders once (a strict locator).
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).check();
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill('9q8yyk');
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill('9q8yyk');
         const place = page.getByTestId('btn-place-order');
         await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
         await place.click();
@@ -232,8 +234,10 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await gotoAsWallet(page, SELLER_ADDR, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
+        // This browser context relayed one order to this seller: exactly one
+        // card, so the accept is this order's (a strict locator).
+        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
+        await page.getByTestId('btn-accept-order').click();
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
 

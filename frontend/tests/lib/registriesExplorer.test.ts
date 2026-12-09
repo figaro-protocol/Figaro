@@ -94,7 +94,8 @@ describe("the document as stored — the reader re-derives the anchor themselves
         clauseId: "figaro-applicable-law",
         version: 1,
         title: "Applicable law",
-        fields: [{ name: "jurisdiction", type: "string" }],
+        description: "The law that governs the agreement.",
+        fields: [{ name: "jurisdiction", type: "string", required: true }],
     };
     const COMMERCE = `0x${"c1".repeat(32)}` as const;
     const AGREEMENT = { name: "Equipment hire · agreement-0", clauses: { [COMMERCE]: {} } };
@@ -132,7 +133,7 @@ describe("the document as stored — the reader re-derives the anchor themselves
     it("the check is on the spec without its block: a reformatted document, or another block, is the same clause", () => {
         const anchored = computeClauseKey(SPEC);
         const reordered = JSON.stringify(
-            { version: 1, title: "Applicable law", fields: SPEC.fields, clauseId: SPEC.clauseId },
+            { version: 1, title: "Applicable law", fields: SPEC.fields, description: SPEC.description, clauseId: SPEC.clauseId },
             null,
             4,
         );

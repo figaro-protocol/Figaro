@@ -109,8 +109,8 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         const WITNESS_TITLE = `Probe witness (feedback loop) ${runNonce}`;
         const WITNESS_SPEC = makeProbeWitnessSpec(WITNESS_CLAUSE_ID, WITNESS_TITLE);
 
-        // ── SETUP: register the novel clauses permissionlessly (no UI for clause
-        //    registration exists — this is the documented registration path; no
+        // ── SETUP: register the novel clauses permissionlessly, beside the page
+        //    (`clause-authoring.devnet.spec.ts` drives /clauses/register; no
         //    validator to bind, the chain validates no clause content) ──
         // Each registration pins the spec's canonical bytes and names their
         // hash — the clause key every surface below locates it by.

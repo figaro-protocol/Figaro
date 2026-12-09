@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
+import path from "node:path";
 import { currentSection, sectionFaqRoute, sectionLanding, sectionsOfRoute } from "@/lib/shared/sections";
+import siteMap from "@/lib/shared/sections.json";
+import { pageRouteSegments, routeOf } from "./__fixtures__/sourceTree";
+
+type Door = Parameters<typeof sectionLanding>[0];
+/** The three doors of the site, as the map names their door pages. */
+const DOORS = Object.keys(siteMap.landings) as Door[];
+/** Every page route the tree holds. */
+const PAGES = pageRouteSegments(path.join(__dirname, "../../app")).map(routeOf);
 
 describe("the section map", () => {
     it("resolves a route by its longest prefix, ignoring query, hash, and trailing slash", () => {
@@ -28,17 +37,19 @@ describe("the section map", () => {
         expect(currentSection("/security/")).toBe("research");
     });
 
-    it("names each section's door page", () => {
-        expect(sectionLanding("participate")).toBe("/participate");
-        expect(sectionLanding("build")).toBe("/terms");
-        expect(sectionLanding("research")).toBe("/research");
+    it("each door page is a page of the tree, and the reader who opens it is behind that door", () => {
+        expect(DOORS).toHaveLength(3);
+        for (const door of DOORS) {
+            const landing = sectionLanding(door);
+            expect(PAGES, `${door} → ${landing}`).toContain(landing);
+            expect(currentSection(landing), landing).toBe(door);
+        }
     });
 
-    it("gives the builders' FAQ to build, the core's to research, and the users' to participate and the home page", () => {
-        expect(sectionFaqRoute("participate")).toBe("/faq");
-        expect(sectionFaqRoute("build")).toBe("/terms/faq");
-        expect(sectionFaqRoute("research")).toBe("/core/faq");
-        expect(sectionFaqRoute(null)).toBe("/faq");
+    it("each door's FAQ is a page of the tree, one FAQ per door, and the home page shows the users' FAQ", () => {
+        for (const door of DOORS) expect(PAGES, door).toContain(sectionFaqRoute(door));
+        expect(new Set(DOORS.map(sectionFaqRoute)).size).toBe(DOORS.length);
+        expect(sectionFaqRoute(null)).toBe(sectionFaqRoute("participate"));
     });
 
 });

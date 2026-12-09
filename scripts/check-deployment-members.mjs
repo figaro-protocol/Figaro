@@ -1,6 +1,7 @@
 // Who registered each reference member profile the expectations file names —
 // the part of scripts/check-deployment.mjs that reads MembersRegistry, as
-// check-deployment-registrars.mjs reads the agreement and process registries.
+// check-deployment-registrars.mjs reads the list of keys under the agreement and
+// the process design kinds.
 // Its own module so scripts/test-check-deployment-members.mjs can run it
 // against a stand-in chain read.
 //

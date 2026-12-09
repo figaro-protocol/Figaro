@@ -82,6 +82,8 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
     witnessedAgreementLocator,
+    latestMemberProfileURI,
+    resolveIpfsURI,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -314,7 +316,16 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
+        // The lead's product, located by its id on the catalog the lead's
+        // profile pins, read out of band (chain → IPFS).
+        const leadItemId = await (async () => {
+            const profileURI = await latestMemberProfileURI(LEAD.address);
+            const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI?: string };
+            const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI!))).json() as { items?: Array<{ id: string; name: string }> };
+            return catalog.items?.find((i) => i.name === LEAD.product.name)?.id;
+        })();
+        expect(leadItemId, "the lead's pinned catalog lists its product").toBeTruthy();
+        const addBtn = page.getByTestId(`btn-add-${leadItemId}`);
         await addBtn.waitFor({ state: 'visible', timeout: 20000 });
         await addBtn.click();
         await page.getByTestId('btn-review-order').click();
@@ -331,14 +342,16 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         // The buyer authors every node's transaction particulars: TWO nodes
         // compose hand-off + proximity (B and D), one composes emissions (C) —
         // fill EVERY matching control, per node (assemblies arrive value-free).
-        const checkAllFields = async (suffix: string) => {
+        // One control per composing node: two for hand-off and proximity (B, D),
+        // one for emissions (C).
+        const checkAllFields = async (suffix: string, nodes: number) => {
             const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="${suffix}"]`);
-            const n = await controls.count();
-            for (let i = 0; i < n; i++) await controls.nth(i).check();
+            await expect(controls, `one "${suffix}" control per node that composes it`).toHaveCount(nodes, { timeout: 30000 });
+            for (let i = 0; i < nodes; i++) await controls.nth(i).check();
         };
-        await checkAllFields(`-${DELIVERY_CLAUSES.handoff}-handoff-face-to-face`);
-        await checkAllFields(`-${DELIVERY_CLAUSES.proximity}-bands-zone-wifi`);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${EMISSIONS_CLAUSE}-standard"]`).first().fill('ISO 14064');
+        await checkAllFields(`-${DELIVERY_CLAUSES.handoff}-handoff-face-to-face`, 2);
+        await checkAllFields(`-${DELIVERY_CLAUSES.proximity}-bands-zone-wifi`, 2);
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${EMISSIONS_CLAUSE}-standard"]`).fill('ISO 14064');
         const place = page.getByTestId('btn-place-order');
         await expect(place).toHaveText(/Place order/, { timeout: 20000 });
         await place.click();

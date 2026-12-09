@@ -86,9 +86,6 @@ export const COMMIT_ORDER: Array<{ who: { address: Hex }; label: keyof typeof PR
     { who: CUSTOMS, label: 'customs' },
     { who: INLAND, label: 'inland' },
 ];
-export const EXPECTED_TOTAL = Object.values(PRICES)
-    .reduce((s, p) => s + parseUnits(p, 18), 0n);
-
 export const DEVICE = { lat: 51.9244, lon: 4.4777, destination: 'u15pk4' } as const;
 
 /** THE SHAPE — how every consumer recognizes the assembly on-chain without a
