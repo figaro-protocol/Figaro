@@ -47,6 +47,9 @@ const CLIENT = vi.hoisted(() => ({
     readContract: async () => `0x${"5a".repeat(32)}`,
 }));
 
+// The token's contract panel reads the chain on its own; it is held by
+// `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
+vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     address: () => wallet.address,
     client: () => CLIENT,

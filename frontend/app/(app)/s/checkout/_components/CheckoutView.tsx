@@ -30,6 +30,7 @@ import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
 import { CartLineList } from "@/components/runtime/CartLineList";
 import { CheckoutSigningNote } from "@/components/runtime/CheckoutSigningNote";
+import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { useCommerce, useCheckout } from "@/lib/checkout";
 import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
@@ -1545,6 +1546,18 @@ export function CheckoutView({ sellerAddress }: Props) {
                             const strip = buyerCheckoutStrip(commitStep, isApproving);
                             return <StepIndicator steps={strip.steps} currentStepId={strip.current} label="Order progress" testId="checkout-step-strip" />;
                         })()}
+
+                        {/* What the token's own contract can do to the bond,
+                            before the buyer's signature: read-only, keyed on
+                            the token picked above, probed with the bond the
+                            lead order pulls at commit. It blocks nothing. */}
+                        <TokenContractPanel
+                            token={currency}
+                            holder={buyer as `0x${string}` | undefined}
+                            amount={buyerBonds?.[0]}
+                            path={orderPath}
+                            testId="checkout-token-contract"
+                        />
 
                         <CheckoutSigningNote />
 

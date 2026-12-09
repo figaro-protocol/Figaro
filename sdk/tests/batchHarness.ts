@@ -76,6 +76,27 @@ export function requireAnvilBinary(): void {
     }
 }
 
+/** Whether a JSON-RPC node answers `eth_chainId` at `url` within
+ *  `timeoutMs`, for the suites that start an Anvil of their own. */
+export async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        try {
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", method: "eth_chainId", params: [], id: 1 }),
+                signal: AbortSignal.timeout(1000),
+            });
+            if (res.ok) return true;
+        } catch {
+            // not up yet
+        }
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    return false;
+}
+
 // ── Contract bytecode loaders ───────────────────────────────────────────────
 
 function loadArtifact(contractPath: string): { bytecode: { object: Hex }; deployedBytecode: { object: Hex } } {

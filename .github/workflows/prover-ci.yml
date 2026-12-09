@@ -376,6 +376,7 @@ jobs:
                   npm run test:chain -- tests/batch-revoke-e2e.test.ts
                   npm run test:chain -- tests/batch-accrual-skip-e2e.test.ts
                   npm run test:chain -- tests/batch-traces-e2e.test.ts
+                  npm run test:chain -- tests/token-report-e2e.test.ts
 
             - name: Anvil log on failure
               if: failure()
