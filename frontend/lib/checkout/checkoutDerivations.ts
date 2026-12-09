@@ -69,6 +69,15 @@ export interface KitBreakdown {
 }
 
 /**
+ * The sentence the buyer reads for a listed price no buyer can sign exactly
+ * (`listedPriceInSmallestUnit` returns null): a sub-order's item here, and a
+ * cart line or a picked item on the checkout page.
+ */
+export function unpriceablePriceRefusal(sellerName: string, itemName: string, price: string): string {
+    return `${sellerName} lists "${itemName}" at "${price}", which is not an amount this token can carry. This order cannot be placed.`;
+}
+
+/**
  * The sentence the buyer reads for a sub-order whose pricing carries an
  * `issue` (`resolveSubOrderPricing`): the order cannot be placed, and the
  * checkout walk refuses it. Null for a priced row. `name` is the co-seller
@@ -83,6 +92,8 @@ function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
             return `The seller named an item from ${name} for this order, and ${name} no longer offers it. This order cannot be placed.`;
         case "no-item":
             return `${name} offers no available item for this order, or its catalog could not be read. This order cannot be placed.`;
+        case "unpriceable-price":
+            return unpriceablePriceRefusal(name, pricing.item?.name ?? "", pricing.item?.price ?? "");
         case "unresolvable-quantity":
             // The buyer enters this quantity: the input is beside the row.
             return pricing.item?.rateQuantitySource === "checkout-quantity"

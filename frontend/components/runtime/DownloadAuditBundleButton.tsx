@@ -4,10 +4,13 @@
  * DownloadAuditBundleButton — client-side trigger for Phase D PDF generation.
  *
  * On click: build a process-scoped audit-bundle PDF (via `buildAuditBundlePdfBlob`)
- * and trigger a browser download. No server round-trip; the user's data
- * never leaves the browser. Agreements are cleartext — the chain is a
- * deterministic state machine and this surface is a reader; there are no
- * redacted distribution forms.
+ * and trigger a browser download. No server round-trip; the file is built in
+ * the browser. It is the party's own file: each agreement carries the private
+ * clauses the connected wallet keeps (`readHeldAgreement`) and its held
+ * private attestation content, and the file marks each private clause and
+ * attestation as private. The line above the button tells the party so
+ * before the download. The file pinned in public is another form
+ * (`forPublicPin`, `RecoursePanel`), which withholds every private clause.
  */
 import { useChainId } from "wagmi";
 import type { Order } from "@/lib/core/store";
@@ -33,6 +36,9 @@ export function DownloadAuditBundleButton({ processId, orders }: DownloadAuditBu
 
     return (
         <div className="flex flex-col gap-2" data-testid="download-audit-bundle">
+            <p className="text-[11px] text-ink-muted" data-testid="download-audit-bundle-private-note">
+                This file holds the private content you keep, and it is yours to disclose.
+            </p>
             <Button
                 type="button"
                 variant={disabled ? "secondary" : "default"}

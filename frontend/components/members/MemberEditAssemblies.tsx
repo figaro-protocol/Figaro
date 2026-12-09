@@ -8,12 +8,11 @@
  * One-pin save sequence: re-pin the profile JSON with the updated
  * processBindings array, dispatch MembersRegistry.updateProfile.
  *
- * Removing an assembly (un-checking it in the multi-select) is
- * handled by the form's existing toggle. Whole-assemblies clearing
- * isn't a separate destructive affordance — it's implicit when the
- * user un-checks every assembly. A member with zero bindings is
- * still on-chain registered; the assemblies just don't surface to
- * assembly-scoped discovery.
+ * Removing a process design (un-checking it in the multi-select) is
+ * handled by the form's existing toggle. Un-checking every one empties the
+ * seller side, which the form allows while the profile's buyer side names a
+ * process design. A member with no seller side is still registered and still
+ * listed; it is offered no order.
  */
 
 import { MemberEditStep } from "@/components/members/MemberEditGate";
@@ -22,13 +21,17 @@ import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembl
 
 export function MemberEditAssemblies() {
     return (
-        <MemberEditStep seed={(existingProfile, update) => update({ assemblies: existingProfile.processBindings ?? [] })}>
+        // The buyer side is seeded too: the form reads it to tell whether an
+        // empty seller side would leave the profile with no side.
+        <MemberEditStep seed={(existingProfile, update) => update({
+            assemblies: existingProfile.processBindings ?? [],
+            buyerAssemblies: existingProfile.buyerAssemblies ?? [],
+        })}>
             {(editor, chrome) => (
                 <OnboardingAssembliesForm
                     {...chrome}
-                    // Saving with an empty array is allowed — un-checking every assembly clears the
-                    // bindings array on the profile (the member stays registered, with no
-                    // assembly-scoped discovery). The hook's merge keeps the field present-but-empty.
+                    // Saving an empty array clears the seller side; the hook's merge keeps
+                    // the field present-but-empty.
                     onSave={(bindings: ProcessBindingRecord[]) => editor.updater.save({ processBindings: bindings })}
                 />
             )}

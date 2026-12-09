@@ -12,9 +12,8 @@
  *      seeder (devnet-helpers.seedRegisteredMember) with a profile
  *      pointing at the catalog AND binding an assembly DISCOVERED
  *      from the list of keys under the process design kind (frontend/scripts/populate-test-data.mjs anchors
- *      them before Playwright runs). The surfacing rule applies EVENLY:
- *      a seller without ≥1 anchored binding is absent on
- *      /discover, /s, and checkout alike.
+ *      them before Playwright runs). The binding is what lets the page
+ *      offer an order; the live stake alone is what lists the member.
  *   3. Open /s/view?seller=<sellerAddress>?e2e=devnet from a buyer wallet.
  *
  * Assertions: the seller-detail-view shell renders for the seller
@@ -46,7 +45,7 @@ import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 
 
 /** Discover an anchored assembly slug from chain (never a roster) — the
- *  seeded profile must bind one to satisfy the even surfacing rule. */
+ *  seeded profile binds one so the page offers an order under it. */
 async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     const config = readLocalDeploymentConfig();
     const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY

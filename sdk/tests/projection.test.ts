@@ -734,6 +734,52 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
     });
 });
 
+describe("a private field's value never reaches a public document", () => {
+    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+    /** A clause no one has seen whose spec names its private field among the
+     *  design fills (which the sign gate refuses on its own). */
+    const PRIVATE_FILL = viewOf({
+        clauseId: "test-private-design-fill",
+        version: 1,
+        title: "Private design fill",
+        description: "A private field the design fills list names.",
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+        block: { design: { article: "terms", fills: ["grade"] } },
+    });
+    /** A clause whose field carries no disposition: public. */
+    const PUBLIC_FILL = viewOf({
+        clauseId: "test-public-design-fill",
+        version: 1,
+        title: "Public design fill",
+        description: "A field with no disposition the design fills list names.",
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true }],
+        block: { design: { article: "terms", fills: ["grade"] } },
+    });
+    const specs = specSourceWithRegistrations(SPECS, [PRIVATE_FILL, PUBLIC_FILL]);
+
+    it("composeOrderAgreement drops the value of a private field a design fill names", () => {
+        const { composed } = composeOrderAgreement({ clauses: { [PRIVATE_FILL.clauseKey]: { grade: "a" } }, specs });
+        expect(composed.clauses[PRIVATE_FILL.clauseKey]).toEqual({});
+    });
+
+    it("composeOrderAgreement keeps the value of a field with no disposition", () => {
+        const { composed } = composeOrderAgreement({ clauses: { [PUBLIC_FILL.clauseKey]: { grade: "a" } }, specs });
+        expect(composed.clauses[PUBLIC_FILL.clauseKey]).toEqual({ grade: "a" });
+    });
+
+    it("assertPublicClauseValues refuses a private value, a blinding value and a value of an unread spec, and passes a public one", () => {
+        expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: { grade: "a" } }, specs, "the catalog"))
+            .toThrow(/the catalog is pinned in public.*private field grade/);
+        expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: { blinding: `0x${"11".repeat(32)}` } }, specs, "the catalog"))
+            .toThrow(/blinding field blinding/);
+        expect(() => sdk.assertPublicClauseValues({ [`0x${"ab".repeat(32)}`]: { grade: "a" } }, specs, "the catalog"))
+            .toThrow(/spec could not be read/);
+        expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: { grade: "a" } }, specs, "the catalog")).not.toThrow();
+        // A clause that carries no value passes, its spec read or not.
+        expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: {}, [`0x${"ab".repeat(32)}`]: {} }, specs, "the catalog")).not.toThrow();
+    });
+});
+
 describe("the sign gate's design check — the designer's values against the design the agreement names", () => {
     const DESIGN_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-consent", "figaro-property-transfer"]);
     const DOCS = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];

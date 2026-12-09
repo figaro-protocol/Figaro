@@ -42,6 +42,21 @@ export function isDecimalIntegerString(value: unknown): value is string {
     return typeof value === "string" && DECIMAL_INTEGER_RE.test(value);
 }
 
+/** The amount grammar: a non-negative decimal in whole units of a token,
+ *  with an optional fraction (`"180"`, `"0.25"`). TIGHTER than viem's
+ *  `parseUnits`, which also takes `""`, `"."`, `".5"`, `"5."` and a sign. A
+ *  catalog item's price is published in this grammar, so a reader's tool in
+ *  any language applies the same one. No grouping separator and no exponent:
+ *  `"1,000"` and `"1e3"` are refused, never read as 1000. */
+const DECIMAL_AMOUNT_RE = /^[0-9]+(\.[0-9]+)?$/;
+
+/** True for an amount written in the amount grammar. The shape only: how
+ *  many fraction digits a token holds is its `decimals()`, read where the
+ *  amount is priced (`resolveSubOrderPricing`). */
+export function isDecimalAmountString(value: unknown): value is string {
+    return typeof value === "string" && DECIMAL_AMOUNT_RE.test(value);
+}
+
 /** True for a plain object read from JSON: an object that is not `null` and
  *  not an array (a class instance passes too, as `typeof` reads it). */
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {

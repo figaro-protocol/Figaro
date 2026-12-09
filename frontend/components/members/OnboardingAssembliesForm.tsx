@@ -43,10 +43,13 @@ import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, fi
  * co-seller's sub-order from it. With none named, the co-seller's first
  * available item prices it.
  *
- * MANDATORY: at least one assembly binding is required — a member
- * profile with no binding cannot be ordered from (it surfaces to no
- * assembly-scoped discovery). Both the Next button and the publish
- * step block until one is bound.
+ * The seller side is optional. A profile names at least one process design
+ * on its seller side or on its buyer side: in the wizard the review step
+ * refuses a draft with neither, since the buyer step comes after this one;
+ * in edit mode this step refuses to save an empty seller side when the
+ * profile's buyer side is empty too. A member with no seller side is still
+ * a member and is listed; it is offered no order, since an order is offered
+ * to a member only under a process design it binds.
  */
 
 function buildBinding(
@@ -184,11 +187,11 @@ export function OnboardingAssembliesForm({
     function handleNext(e: React.FormEvent) {
         e.preventDefault();
         if (readFailed) return;
-        // MANDATORY: a profile without assembly bindings cannot be ordered
-        // from (checkout enables only for a bound profile) — neither the
-        // wizard nor the edit surface may produce one.
-        if (selected.size === 0) {
-            setSubmitError("Bind at least one published process design — a member profile without one cannot be ordered from.");
+        // A profile names a process design on at least one side. In the
+        // wizard the buyer step is still ahead, so the review step holds the
+        // rule; in edit mode the buyer side is already known.
+        if (onSave && selected.size === 0 && (state.buyerAssemblies ?? []).length === 0) {
+            setSubmitError("Bind at least one published process design here, or keep one on the buyer side — a member profile names at least one.");
             return;
         }
         setSubmitError(null);
@@ -209,9 +212,10 @@ export function OnboardingAssembliesForm({
                 <p>
                     Pick the process designs you sell through. Each binding publishes
                     onto your profile as part of the document pinned at publish.
-                    At least one binding is required — a profile with no process design
-                    binding cannot be ordered from. You can add more later through
-                    the member-edit surface.
+                    This step is optional. A profile names at least one process
+                    design here or on the buyer step. A member with none here is
+                    still listed, and is offered no order. You can add more later
+                    through the member-edit surface.
                 </p>
                 <p>
                     Each row carries the designer&apos;s own name and summary for

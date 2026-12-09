@@ -1243,6 +1243,51 @@ export function namedPrivateFieldIssues(clause: string, spec: ProjectionSpecView
     return issues;
 }
 
+/** Refuse clause values that a document pinned in public may not carry.
+ *  `byClause` is clause key → field → value, the shape a process design,
+ *  a registered agreement, a catalog item and a member profile carry. The
+ *  call throws, naming `document`, when a value belongs to a field whose
+ *  spec marks it `private` (`fieldCarriesPrivate`), to a blinding field, or
+ *  to a clause whose spec is not loaded: whether that value is private
+ *  cannot be read, so it is treated as private. A value under a name the
+ *  spec does not declare is refused when the clause has a private field.
+ *  A field with no
+ *  disposition is public. A clause that carries no value passes whatever
+ *  its spec. Every publish of the reference frontend calls it before its
+ *  pin, so a value that bypassed an editor is never pinned. */
+export function assertPublicClauseValues(
+    byClause: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+    specs: SpecSource,
+    document: string,
+): void {
+    const reasons: string[] = [];
+    for (const [clauseKey, values] of Object.entries(byClause)) {
+        const names = Object.keys(values ?? {});
+        if (names.length === 0) continue;
+        const spec = specs.get(clauseKey as Hex);
+        if (!spec) {
+            reasons.push(`clause ${clauseKey} carries values, but its spec could not be read, so it is not known whether they are private`);
+            continue;
+        }
+        for (const name of names) {
+            const field = spec.fields.find((f) => f.name === name);
+            if (!field) {
+                // A value the spec does not declare: private when its clause is.
+                if (specHasPrivateField(spec)) reasons.push(`clause ${spec.clauseId} is private and carries a value under ${name}`);
+                continue;
+            }
+            if (field.blinding === true) {
+                reasons.push(`clause ${spec.clauseId} carries a value for its blinding field ${name}, which would be public and the same in every order`);
+            } else if (fieldCarriesPrivate(field)) {
+                reasons.push(`clause ${spec.clauseId} carries a value for its private field ${name}`);
+            }
+        }
+    }
+    if (reasons.length > 0) {
+        throw new Error(`Nothing was published: ${document} is pinned in public, and ${reasons.join("; ")}.`);
+    }
+}
+
 /** Whether a `bytes32-hex` blinding value is zero, which blinds nothing. */
 export function isZeroBlindingValue(value: string): boolean {
     return /^0x0{64}$/i.test(value);
@@ -1483,12 +1528,15 @@ function assertComposesAClause(clauses: Readonly<Record<Hex, Record<string, unkn
     }
 }
 
-/** Only the values a clause's `design.fills` declares survive into a assembly,
- *  and never a blinding value
- *  — FIELD-granular, so a stray non-fill value on a fills-declaring clause
- *  strips like any other transaction particular instead of riding its
- *  neighbor's declaration (the pasted-assembly corner: the UI editors gate
- *  per-field, but a assembly arriving whole must strip here too). */
+/** The values a process design keeps for one clause: those of the fields
+ *  its `design.fills` names, less every blinding field and every private
+ *  field. The test is per field, so a value of a field the list does not
+ *  name is dropped, whatever arrived with it (a process design pasted
+ *  whole, or another builder's tool). A process design and its agreements
+ *  are pinned in public, so a field whose spec marks it `private`
+ *  (`fieldCarriesPrivate`) keeps no value here, whatever the list names; a
+ *  field with no disposition is public. A clause whose spec is not loaded
+ *  keeps nothing. */
 function designFillValues(
     spec: ProjectionSpecView | undefined,
     values: Record<string, unknown>,
@@ -1497,8 +1545,10 @@ function designFillValues(
     if (fills.length === 0) return {};
     // A blinding value is never a design's: it is public there and the same
     // in every order, so it is dropped even where a spec names it a fill.
-    const blinding = new Set(spec!.fields.filter((f) => f.blinding === true).map((f) => f.name));
-    return Object.fromEntries(Object.entries(values).filter(([field]) => fills.includes(field) && !blinding.has(field)));
+    const withheld = new Set(
+        spec!.fields.filter((f) => f.blinding === true || fieldCarriesPrivate(f)).map((f) => f.name),
+    );
+    return Object.fromEntries(Object.entries(values).filter(([field]) => fills.includes(field) && !withheld.has(field)));
 }
 
 /** A clause's label for a build error: the spec's own `clauseId` beside its

@@ -94,6 +94,7 @@ export {
     isBytes32Hex,
     isAddressHex,
     isDecimalIntegerString,
+    isDecimalAmountString,
     isPlainRecord,
     type FigaroDeploymentRecord,
 } from "./types.js";
@@ -309,6 +310,7 @@ export {
 // Agreement + assembly projection (the reference tooling's rules for collecting the data a party signs)
 export {
     assertAgreementSignable,
+    assertPublicClauseValues,
     buildProcessDesign,
     composeOrderAgreement,
     buildOrderAgreement,
@@ -404,9 +406,11 @@ export {
     planSubOrderSellers,
     registerRateQuantitySource,
     resolveSubOrderPricing,
+    listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
 export type {
     ProcessCheckoutLineItem,
+    BuyerFieldSet,
     BuyerFieldValues,
     BoundProcessPlanInput,
     MissingCatalogueMeasure,

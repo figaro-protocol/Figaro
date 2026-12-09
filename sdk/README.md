@@ -363,7 +363,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildSignedClauseInclusionProof` | root | Merkle proof that one clause sits under a signed `checkoutHash`. |
 | `buildSwapWitnessTypedData` | root | Permit2 witness typed data for the swap-and-commit funding leg. |
 | `buyerFieldNames` | root | The content fields of one clause the buyer fills at checkout, derived from its fetched spec: every field named in no fills list (`block.design.fills`, `block.checkout.catalogueFills`, `block.checkout.profileFills`), no catalog measure, no mark the checkout walk fills (`mechanicallyFilledFieldNames`), and not a blinding field. None for a clause that signs the empty anchor. |
-| `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's) and `unread` (each composed clause whose spec was not fetched). |
+| `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's, with its clause when it was addressed to one), `unread` (each composed clause whose spec was not fetched) and `ambiguous` (each bare field name that more than one clause of an order makes the buyer's, with those clauses, when not every one of them is addressed by key). |
 | `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
 | `calculateBonds` | root | `sellerBond = 2 × runningTotal`, `buyerBond = 2 × payment`. |
 | `KERNEL_EQUILIBRIUM` | root | `FigaroCore`'s equilibrium stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorem. |
@@ -414,7 +414,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `fetchSkippedBatchUses` | root | Each batch whose call to the counter reverted whole (`BatchAccrualSkipped`), with the period, the usage claims and the uses read from the `BatchOperations` log of the same transaction, on every call route. `fromBlock` is required (the deployment's `deploymentBlock`); a failed read throws. Each claim can be sent again with `SequencerClient.submitUsageClaim`, without the agreement, and a later batch may prove it while a period is open. |
 | `fetchUsageRecords` | root | `UsageRecorded` events — the direct-path half of the rewards mirror. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
-| `fillBuyerFields` | root | Fill the buyer's checkout fields of every order of a process by the field each fetched spec declares (`buyerFieldNames`), never by a clause's id or name. Takes the planned orders (`planProcessOrders`), the spec source and the buyer's values (`BuyerFieldValues`: `all` for every order, `byOrder` by node id, which wins); returns, per node id, clause key → the buyer's values, to merge into that order's overrides. Throws `BuyerFieldsError` for a required buyer field with no value (a value the order carries, or a spec `default`, counts), a value for a field no composed clause makes the buyer's, and a clause whose spec was not fetched. |
+| `fillBuyerFields` | root | Fill the buyer's checkout fields of every order of a process by the field each fetched spec declares (`buyerFieldNames`), never by a clause's id or name. Takes the planned orders (`planProcessOrders`), the spec source and the buyer's values (`BuyerFieldValues`: `all` for every order, `byOrder` by node id, which wins; each a `BuyerFieldSet` of `fields` by bare field name and `byClause` by clause key, which wins within its scope). A field name is defined only within one clause's spec: a bare name fills the one clause of an order that makes it the buyer's. Returns, per node id, clause key → the buyer's values, to merge into that order's overrides. Throws `BuyerFieldsError` for a required buyer field with no value (a value the order carries, or a spec `default`, counts), a value for a field no composed clause makes the buyer's, a bare name that more than one clause of an order makes the buyer's unless each is addressed by key, and a clause whose spec was not fetched. |
 | `fillCatalogueMeasures` | root | Fold the measures each composed spec declares in `block.checkout.catalogueMeasures` from the lines' catalog items; a missing measure stays missing. |
 | `fillClassClauses` | root | Fold catalog-filled class values (freight class, hazmat, cold chain, …) onto their leaves. |
 | `fillCheckoutDerivations` | root | Compute each field a composed spec derives (`block.checkout.derives`), by its declared rule over its declared inputs; a rule the registry does not hold, or inputs it cannot derive from, leave the field as it was. |
@@ -436,7 +436,9 @@ definition) and `RPGF_*` constant is a **root** export.
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
+| `isDecimalAmountString` | root | Is this value an amount in whole token units, digits with an optional fraction (`"180"`, `"0.25"`)? The grammar of a catalog item's `price`; the shape only, never the token's decimals. |
 | `isProcessRoot` | root | Whether a committed order is its process's root, from its `OrderCommitted` fields: `runningTotal == payment`. Reads no agreement, so an absent or unread topology leaf never decides it. |
+| `listedPriceInSmallestUnit` | root | A catalog item's listed `price` in the token's smallest unit, exactly; null when it is not in the amount grammar or is finer than the token's decimals. Never rounds. |
 | `makeA2aOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic A2A responder. |
 | `makeHttpOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic HTTP responder: request body in, status and body out. |
 | `makeSellerOfferHandler` | `/agent` | SELLER LOOP: validate, apply both refusal floors, approve the bond, counter-sign. |
@@ -2437,7 +2439,7 @@ master data at first use (`checkout.profileFills` / `checkout.catalogueFills`,
 folded at checkout); the buyer fills the remaining checkout values here as
 per-node `overrides` — the buyer owns every content field named in no fills
 list, and `fillBuyerFields` writes its values there by the field each spec
-declares. The SDK never fabricates a
+declares, addressed by clause key where two clauses of an order declare one name. The SDK never fabricates a
 signature — the caller signs each node's `typedData` (per node via `onOrder`).
 
 ```ts
@@ -2577,7 +2579,9 @@ import {
 - **Pricing**: `resolveSubOrderPricing` prices a sub-order from its contributor's
   OWN catalog — the named `itemId` when given, else the first available item; a
   named item the catalog no longer offers yields payment `0n` with
-  `issue: "named-item-not-offered"`, which the surface refuses
+  `issue: "named-item-not-offered"`, which the surface refuses; an item whose
+  `price` is not in the amount grammar (`isDecimalAmountString`) or carries more fraction digits than the token's decimals yields
+  `issue: "unpriceable-price"`, never a rounded price
   (`billedQuantity × unitPrice = payment` always holds, so the
   committed line item replays the payment with no reference back to the mutable
   catalog); `profileValuesFor` looks up a seller's profile-filled clause
@@ -2623,9 +2627,13 @@ import {
 // Hardcoded here for brevity. Building `lineItems` from a fetched
 // `MemberCatalogMetadata` item has no exported helper — there is no
 // `catalogItemToLineItem` in the SDK — so do the mapping yourself:
-// `id` → `itemId`, `price` (human decimal) → `unitPrice` (smallest unit, via
-// viem's `parseUnits(item.price, tokenDecimals)` — see `CatalogItemMetadata.price`'s
-// doc comment), `clauseValues` copied through UNCHANGED (same
+// `id` → `itemId`, `price` (human decimal in the amount grammar of
+// `isDecimalAmountString`: "180", "0.25", never "1,000"; the catalog parser
+// refuses any other string) → `unitPrice` (smallest unit, exactly, via
+// `listedPriceInSmallestUnit(item.price, tokenDecimals)`, which returns null
+// for a fraction finer than the token's decimals: refuse that line rather than
+// sign a rounded one, as viem's bare `parseUnits` would; see
+// `CatalogItemMetadata.price`'s doc comment), `clauseValues` copied through UNCHANGED (same
 // `{clauseKey: fieldValues}` shape `fillClassClauses` reads below), and the
 // item itself as `catalogItem` (the declared catalog measures read from it).
 const lineItems: ProcessCheckoutLineItem[] = [

@@ -29,7 +29,8 @@
  *              merchant-process → [Cardinal, Sterling] (the per-clause cursor
  *              hands B the first, C the second, by commit order),
  *              courier-process → [Harbor]. Each co-seller pins the
- *              assembly to its own profile (the even-surfacing rule).
+ *              assembly to its own profile (an order is offered to a seller
+ *              only under a process design it binds).
  *   checkout → the buyer orders the kit from the lead: ONE place signs all
  *              FOUR orders through the same confirm gate; every sub priced
  *              live from its co-seller's own catalog.

@@ -17,6 +17,8 @@ import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetada
 import { DEFAULT_IPFS_SERVICE, type IpfsService } from "@/lib/shared/ipfsService";
 import { invalidateCatalogCache } from "@/lib/registries/catalogFetcher";
 import { clearBrandingCache } from "@/lib/registries/memberBranding";
+import { specSource } from "@/lib/shared/clauseSpecSource";
+import { assertPublicClauseValues, type SpecSource } from "@figaro-protocol/sdk";
 
 export interface PublishResult {
     /** The IPFS CID of the pinned document */
@@ -30,15 +32,22 @@ export interface PublishResult {
  *
  * Performs a round-trip validation: the document is parsed through the
  * strict parser before pinning to ensure only valid documents get published.
+ * The catalog is pinned in public, so an item that carries a value of a
+ * private field, or of a clause whose spec cannot be read, is refused before
+ * the pin (`assertPublicClauseValues`), whichever editor or tool wrote it.
  *
  * @throws If the document fails validation or IPFS pinning fails.
  */
 export async function publishMemberCatalog(
     catalog: MemberCatalogMetadata,
     evidenceTransport: Pick<IpfsService, "pinJSON" | "buildURI"> = DEFAULT_IPFS_SERVICE,
+    specs: SpecSource = specSource(),
 ): Promise<PublishResult> {
     // Round-trip validation — rejects invalid documents before pinning
     parseMemberCatalogDocument(catalog, "catalog-publish");
+    for (const item of catalog.items) {
+        assertPublicClauseValues(item.clauseValues ?? {}, specs, `the catalog (item ${item.name})`);
+    }
 
     const cid = await evidenceTransport.pinJSON(catalog);
     const uri = evidenceTransport.buildURI(cid);

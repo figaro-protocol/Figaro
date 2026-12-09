@@ -317,25 +317,37 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     );
 
     // The period is a CHAIN fact — asked of the counter, never derived
-    // from the sequencer's clock. If there is no
-    // counter, or accrual has closed, the batch resolves crediting nothing.
+    // from the sequencer's clock. If there is no counter, or accrual has
+    // closed, the batch resolves crediting nothing, and the claims are
+    // dropped. A read the node never answered says nothing of the period:
+    // the claims wait for the next tick, and this batch credits nothing.
     let mut usage = match submitter::read_usage_context(
         &submitter_config.rpc_url,
         submitter_config.usage_counter_address,
     )
     .await
     {
-        Some(period) => assembler::UsageContext {
+        Ok(submitter::UsagePeriod::Open(period)) => assembler::UsageContext {
             claims: usage_claims,
             period,
         },
-        None => {
+        Ok(answer) => {
             if !usage_claims.is_empty() {
-                let why = "no usage counter, or accrual has closed";
+                let why = match answer {
+                    submitter::UsagePeriod::NoCounter => "no usage counter is configured",
+                    _ => "accrual has closed: the counter refuses currentPeriod()",
+                };
                 warn!(claims = usage_claims.len(), "Dropping usage claims — {why}");
                 failures
                     .record_claims(usage_claims.len() as u64, why.to_string())
                     .await;
+            }
+            assembler::UsageContext::default()
+        }
+        Err(e) => {
+            if !usage_claims.is_empty() {
+                warn!(%e, claims = usage_claims.len(), "Usage claims wait for the next tick — the counter's period could not be read");
+                mempool.requeue_usage(usage_claims).await;
             }
             assembler::UsageContext::default()
         }

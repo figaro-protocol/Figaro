@@ -1,4 +1,5 @@
-import { parseToken, tokenFigure } from "@/lib/shared/utils";
+import { listedPriceInSmallestUnit } from "@figaro-protocol/sdk";
+import { tokenFigure } from "@/lib/shared/utils";
 
 /**
  * CartLineList — the read-only cart-line rendering shared by the browse
@@ -15,14 +16,12 @@ export interface CartLineItemLike {
 
 /** A line's total in the token's base units — price × quantity at the
  *  token's `decimals()`, the same arithmetic the order commits. Null until
- *  decimals are read, or for a price that is not a decimal figure. */
+ *  decimals are read, or for a price the token cannot carry exactly
+ *  (`listedPriceInSmallestUnit`): no figure, never zero or a rounded one. */
 function cartLineAmount(item: CartLineItemLike, decimals: number | undefined): bigint | null {
     if (decimals === undefined) return null;
-    try {
-        return parseToken(item.price || "0", decimals) * BigInt(item.quantity);
-    } catch {
-        return null;
-    }
+    const unit = listedPriceInSmallestUnit(item.price, decimals);
+    return unit === null ? null : unit * BigInt(item.quantity);
 }
 
 /** A figure with its token symbol, or nothing for an unknown amount. */

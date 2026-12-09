@@ -212,12 +212,12 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         expect(screen.getByTestId("checkout-agreement-terms")).toBeTruthy();
     });
 
-    it("offers no method once the designer has withdrawn the process design's stake, and says the member is not found", async () => {
+    it("offers no method once the designer has withdrawn the process design's stake; the member, whose own stake is live, is still found", async () => {
         keyWithdrawn(PROCESS_DESIGN_KIND, designHash, 90n);
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
-        await waitFor(() => expect(container.textContent ?? "").toMatch(/No member page for/), { timeout: 5000 });
+        await waitFor(() => expect(screen.getByTestId("checkout-view")).toBeTruthy(), { timeout: 5000 });
         expect(screen.queryByTestId("method-static")).toBeNull();
-        expect(screen.queryByTestId("checkout-view")).toBeNull();
+        expect(container.textContent ?? "").not.toMatch(/No member page for/);
     });
 
     it("renders nothing when the process design's pinned document is not the one its key names", async () => {

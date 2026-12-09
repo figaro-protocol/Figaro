@@ -38,7 +38,7 @@ import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import { canonicalize, composeOrderAgreement, serializeProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
+import { assertPublicClauseValues, canonicalize, composeOrderAgreement, serializeProcessDesign, type RegisteredAgreement, type SpecSource } from "@figaro-protocol/sdk";
 import { snapshotToAssembly } from "@/lib/designer/draftToAssembly";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
@@ -71,7 +71,8 @@ export interface RegisteredAgreementOutcome {
 
 /**
  * Pin ONE agreement and register it on the list of keys under the agreement kind under its
- * key with the registry's stake — the one registration path, whether a
+ * key with the registry's stake. The pin is public, so a document that carries a
+ * value of a private field is refused before it (`assertPublicClauseValues`) — the one registration path, whether a
  * designer registers an agreement on its own from the drawer or an assembly's
  * publish registers each agreement's new agreement. A key the registry
  * already binds is skipped and reported as such: the same clauses always key
@@ -86,8 +87,12 @@ export async function registerAgreement(args: {
     agreementHash: `0x${string}`;
     ipfs?: Pick<typeof DEFAULT_IPFS_SERVICE, "publishJSON">;
     readBinding?: typeof readAgreementBinding;
+    specs?: SpecSource;
 }): Promise<RegisteredAgreementOutcome> {
     const { client, writeContractAsync, address, doc, agreementHash } = args;
+    // The document is pinned in public: no value of a private field, and no
+    // value of a clause whose spec cannot be read, goes into it.
+    assertPublicClauseValues(doc.clauses, args.specs ?? specSource(), "the agreement");
     const ipfs = args.ipfs ?? DEFAULT_IPFS_SERVICE;
     const readBinding = args.readBinding ?? readAgreementBinding;
     const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
@@ -221,6 +226,13 @@ export function usePublishAssembly() {
         // agreement's registration simulate clean is anything sent — so a
         // publish that would revert (a composition already anchored, a stake
         // mismatch) leaves no agreement registered and no stake placed.
+        // The process design and each new agreement are pinned in public:
+        // refuse, before any pin, a value of a private field or of a clause
+        // whose spec cannot be read, however it reached the build.
+        const specs = specSource();
+        assertPublicClauseValues(assembly.assemblyClauses ?? {}, specs, "the process design");
+        for (const entry of assembly.agreements) assertPublicClauseValues(entry.clauses, specs, "the process design");
+        for (const doc of Object.values(built.agreements)) assertPublicClauseValues(doc.clauses, specs, "the agreement");
         const ipfs = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(json));
         const assemblyCall = {
             address: registry,

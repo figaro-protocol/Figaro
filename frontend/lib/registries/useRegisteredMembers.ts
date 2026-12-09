@@ -9,9 +9,9 @@
  * marketing tier can render it: `MemberRegistered` + `MemberProfileUpdated`
  * + `MemberWithdrawalRequested` through the protocol-tier indexer
  * (`membersRegistryIndexer.ts`), then each profile document from IPFS. Unlike
- * `useMemberListings` (the BUYER's discover list — members with an anchored
- * assembly binding), this lists the registry itself: a member with no
- * catalog and no bindings is a member, and it surfaces here.
+ * `useMemberListings` (the discover list, which holds only the members with a
+ * live stake), this lists every registration the registry holds: a member
+ * with no catalog and no bindings is a member, and it surfaces here.
  *
  * `stakeWithdrawn` mirrors the K4 de-surfacing rule the indexer applies:
  * a member whose withdrawal request post-dates its registration is

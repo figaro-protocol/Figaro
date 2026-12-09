@@ -33,8 +33,8 @@ vi.mock("@/lib/core/useWatchOrderEvents", () => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 
-// The surfacing rule's the list of keys (process design kind) cross-check — resolved (empty) so the
-// catalog read proceeds. One stable reference: the hook keys on its identity.
+// The list of keys (process design kind) the members' claimed bindings are
+// checked against — resolved (empty) so the catalog read proceeds. One stable reference: the hook keys on its identity.
 const PUBLISHED = vi.hoisted(() => ({ read: { status: "present", value: [] as unknown[] } }));
 vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => PUBLISHED }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));

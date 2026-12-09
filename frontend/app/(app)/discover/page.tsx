@@ -20,14 +20,15 @@ export default function DiscoverPage() {
                 <Link href="/members" className="underline hover:text-ink-primary">/members</Link>.
             </p>
             <p className="text-sm text-ink-muted mb-4">
-                This page lists the members you can order from. The registry of record is{" "}
+                This page lists every member whose stake is live, whether it sells, buys or
+                both. The whole list is in{" "}
                 <Link href="/registries?family=members" className="underline hover:text-ink-primary">the registry explorer</Link>
-                {" "}&mdash; every registered wallet, offering or not.
+                {" "}&mdash; every registered wallet.
             </p>
             <p className="text-base text-ink-body leading-relaxed max-w-2xl mb-10">
-                Everyone here is someone you can order from directly &mdash; a
-                workshop, a tailor, a carrier, a service &mdash; each running its
-                own wallet, with no company in between. Nothing near you?
+                A member that sells under a process design is one you can order
+                from directly &mdash; a workshop, a tailor, a carrier, a service
+                &mdash; each running its own wallet, with no company in between. Nothing near you?
                 The registry fills as members join, and this page is where
                 they appear &mdash; it reads the chain live, never a curated
                 list. You filter by what is close to you, pick one, and place a bonded

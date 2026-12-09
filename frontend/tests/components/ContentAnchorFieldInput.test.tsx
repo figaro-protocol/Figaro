@@ -129,3 +129,151 @@ describe("ContentAnchorFieldInput", () => {
         expect(onCompanion).toHaveBeenCalledWith("uri", undefined);
     });
 });
+
+// Publication is decided by the dispositions alone. A private value never
+// reaches public IPFS: the fingerprint fills the field, no locator is
+// emitted, and the document stays with the party. Absent is public, the
+// published format's default; a value this code cannot read is withheld.
+describe("ContentAnchorFieldInput — disposition decides publication", () => {
+    const failIfUploaded = () => uploadFile.mockImplementation(() => {
+        throw new Error("uploadFile was called for a withheld field");
+    });
+    const docFile = () => new File([DOC_TEXT], "tos.txt", { type: "text/plain" });
+
+    it("a private field uploads nothing, fills the fingerprint and emits no locator", async () => {
+        failIfUploaded();
+        const onChange = vi.fn();
+        const onCompanion = vi.fn();
+        render(
+            <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} disposition="private" testId="f-anchor" />,
+        );
+        expect(screen.getByTestId("f-anchor-withheld").textContent).toMatch(/stays with you and is not published/);
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(onCompanion).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("f-anchor-affix-error")).toBeNull();
+    });
+
+    it("an unreadable disposition is withheld like a private one", async () => {
+        failIfUploaded();
+        const onChange = vi.fn();
+        const onCompanion = vi.fn();
+        render(
+            <ContentAnchorFieldInput
+                value=""
+                onChange={onChange}
+                onCompanion={onCompanion}
+                disposition={"secret" as unknown as "private"}
+                testId="f-anchor"
+            />,
+        );
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(onCompanion).not.toHaveBeenCalled();
+    });
+
+    it("a field inside a private field is withheld", async () => {
+        failIfUploaded();
+        const onChange = vi.fn();
+        render(<ContentAnchorFieldInput value="" onChange={onChange} enclosingPrivate testId="f-anchor" />);
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+        expect(uploadFile).not.toHaveBeenCalled();
+    });
+
+    it("a public field whose uri sibling is private uploads nothing", async () => {
+        failIfUploaded();
+        const onChange = vi.fn();
+        const onCompanion = vi.fn();
+        render(
+            <ContentAnchorFieldInput
+                value=""
+                onChange={onChange}
+                onCompanion={onCompanion}
+                companionWithheld={(format) => format === "uri"}
+                testId="f-anchor"
+            />,
+        );
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(onCompanion).not.toHaveBeenCalled();
+    });
+
+    it("an absent disposition is public and publishes as before", async () => {
+        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        const onChange = vi.fn();
+        const onCompanion = vi.fn();
+        render(<ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />);
+        expect(screen.queryByTestId("f-anchor-withheld")).toBeNull();
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc"));
+        expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR);
+        expect(uploadFile).toHaveBeenCalledOnce();
+    });
+
+    it("an explicitly public field publishes as before", async () => {
+        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        const onCompanion = vi.fn();
+        render(<ContentAnchorFieldInput value="" onChange={() => {}} onCompanion={onCompanion} disposition="public" testId="f-anchor" />);
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc"));
+        expect(uploadFile).toHaveBeenCalledOnce();
+    });
+
+    it("clear on a withheld fill retracts no locator", async () => {
+        const onChange = vi.fn();
+        const onCompanion = vi.fn();
+        render(
+            <ContentAnchorFieldInput value={DOC_ANCHOR} onChange={onChange} onCompanion={onCompanion} disposition="private" testId="f-anchor" />,
+        );
+        await userEvent.click(screen.getByTestId("f-anchor-clear"));
+        expect(onChange).toHaveBeenCalledWith(undefined);
+        expect(onCompanion).not.toHaveBeenCalled();
+    });
+
+    // Through FieldControl: the dispositions of the enclosing field and of
+    // the uri sibling reach the input from the spec, with no clause name.
+    function renderDocs(itemFields: unknown[], arrayDisposition?: "private") {
+        const docsField = {
+            name: "documents",
+            type: "array",
+            required: true,
+            minItems: 1,
+            ...(arrayDisposition ? { disposition: arrayDisposition } : {}),
+            items: { type: "object", fields: itemFields },
+        } as unknown as FieldSpec;
+        let latest: unknown;
+        function Harness() {
+            const [value, setValue] = useState<unknown>([{}]);
+            latest = value;
+            return <FieldControl field={docsField} value={value} onChange={(next) => { setValue(next); latest = next; }} testId="f-docs" />;
+        }
+        render(<Harness />);
+        return () => latest;
+    }
+
+    it("through FieldControl, a private array withholds its items' documents", async () => {
+        failIfUploaded();
+        const latest = renderDocs([
+            { name: "documentHash", type: "string", required: true, format: "bytes32-hex" },
+            { name: "documentUri", type: "string", required: false, format: "uri" },
+        ], "private");
+        await userEvent.upload(screen.getByTestId("f-docs-0-documentHash-affix"), docFile());
+        await waitFor(() => expect(latest()).toEqual([{ documentHash: DOC_ANCHOR }]));
+        expect(uploadFile).not.toHaveBeenCalled();
+    });
+
+    it("through FieldControl, a private uri sibling withholds the document", async () => {
+        failIfUploaded();
+        const latest = renderDocs([
+            { name: "documentHash", type: "string", required: true, format: "bytes32-hex" },
+            { name: "documentUri", type: "string", required: false, format: "uri", disposition: "private" },
+        ]);
+        await userEvent.upload(screen.getByTestId("f-docs-0-documentHash-affix"), docFile());
+        await waitFor(() => expect(latest()).toEqual([{ documentHash: DOC_ANCHOR }]));
+        expect(uploadFile).not.toHaveBeenCalled();
+    });
+});

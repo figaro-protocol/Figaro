@@ -170,7 +170,7 @@ pub fn settle_ceiling(planned: u64, positions: usize, budget: u64) -> u64 {
 }
 
 /// The most gas one transaction may take, by default: EIP-7825's cap of
-/// 2^24, which mainnet enforces. A chain without it (Sepolia carries larger
+/// 2^24, on a chain that enforces EIP-7825. A chain without it (Sepolia carries larger
 /// transactions) is told so by the operator (`SETTLE_GAS_CAP`).
 pub const DEFAULT_SETTLE_GAS_CAP: u64 = 16_777_216;
 

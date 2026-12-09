@@ -56,10 +56,13 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
     if (!state.profile?.name) return { error: `${onboardingStepLabel("profile")} is incomplete: name is required.` };
     if (!state.profile.defaultTokenAddress) return { error: `${onboardingStepLabel("profile")} is incomplete: pick the accepted token your catalog is priced in.` };
     // Reported in wizard order, so the member is sent to the earliest step
-    // that still needs them. A profile without assembly bindings cannot be
-    // ordered from — the register is refused, not just the step navigation
-    // (deep links and stale drafts land here too).
-    if ((state.assemblies ?? []).length === 0) return { error: `${onboardingStepLabel("assemblies")} is incomplete: bind at least one published process design — a member profile without one cannot be ordered from.` };
+    // that still needs them. A profile has a seller side, a buyer side or
+    // both, and names at least one published process design on one of them
+    // — the register is refused, not just the step navigation (deep links
+    // and stale drafts land here too).
+    if ((state.assemblies ?? []).length === 0 && (state.buyerAssemblies ?? []).length === 0) {
+        return { error: `${onboardingStepLabel("assemblies")} and ${onboardingStepLabel("buyer")} are both empty: pick at least one published process design on either step.` };
+    }
 
     const profileMetadata: Omit<MemberProfileMetadata, "catalogURI"> = {
         subjectAddress: wallet,

@@ -20,8 +20,8 @@
  *   bind     → the merchant (Meridian Books, a pre-populated seller) pins the
  *              assembly to its profile through the seller-edit surface and
  *              DESIGNATES its courier (Cardinal Couriers); the courier pins
- *              the assembly it participates in (the even-surfacing rule:
- *              only a bound seller's catalog is readable anywhere).
+ *              the assembly it participates in (a seller is offered an
+ *              order only under a process design its profile binds).
  *   checkout → the buyer orders the paperback from the merchant's page; the
  *              method line shows the delivery assembly; the P&L breakdown
  *              prices the courier LIVE from the courier's own catalog;

@@ -3,7 +3,7 @@
 > Figaro is protocol infrastructure you build markets on: permissionless public registries for the
 > terms of a trade (clauses) and for whole designs of a process (assemblies), a TypeScript SDK that any wallet —
 > operated by a person or by software, on identical footing — drives without anyone's permission, and
-> a commons that rewards designers, after the fact, in proportion to real use. It holds because trades run through contracts
+> a commons that rewards designers, after the fact, by how much their process designs are used, counted as one for each seller of each closed process that names one. It holds because trades run through contracts
 > no one can change, on any EVM chain (`FigaroCore`, or `FigaroBatchVerifier` on the batch path), under which keeping one's
 > word is each party's best reply to the others' plan, for parties beyond each other's coercive reach. This file is the machine-facing
 > door: what the protocol is, which role you are in, where your manuals are, and what you must never do
@@ -32,7 +32,8 @@ it rather than translating it into something else.
   none is composed, outside forums still rule on the same data while the process stands open.
 - **Registries + designer rewards — publishing and growth.** Any signer participates; a listing is a live stake in the
   chain's own currency in a public registry, never an issued credential, and no trade needs one. Design is rewarded
-  after the fact, by real use of one's process designs (never a clause or an agreement), in the protocol's token,
+  after the fact, by how much one's process designs are used (never a clause or an agreement), counted as one for
+  each seller of each closed process that names the process design, in the protocol's token,
   the florin.
 - **Data — the trail.** The aggregate map is public and readable; private detail stays sealed, sellable
   only on its owner's terms.

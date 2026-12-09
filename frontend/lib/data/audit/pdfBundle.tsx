@@ -432,6 +432,16 @@ function ClauseDataPage({ doc }: { doc: AuditBundle["clauseData"] }) {
             {doc.clauses.map((clause) => (
                 <View key={clause.clauseKey}>
                     <Text style={styles.h2}>{clause.title}</Text>
+                    {/* A private clause whose content this file holds says so,
+                        in the words the private attestation content carries,
+                        so a party that hands the file on sees what is private. */}
+                    {clause.private && !clause.withheld && (
+                        <Text style={styles.note}>
+                            {clause.privateFields.length > 0
+                                ? `Private content of this clause, held by the builder of this file. Its private fields: ${clause.privateFields.join(", ")}.`
+                                : "Private content of this clause, held by the builder of this file. Its spec was not read, so the clause is treated as private."}
+                        </Text>
+                    )}
                     {/* A withheld clause's values exist and are not in this file:
                         their place stays empty, and the list of what the file
                         lacks names them. */}

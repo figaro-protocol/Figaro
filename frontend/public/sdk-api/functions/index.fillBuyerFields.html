@@ -19,14 +19,18 @@
 <div class="tsd-comment tsd-typography"><p>Fill the buyer's checkout fields of every order by the field names each
 fetched spec declares (<code>buyerFieldNames</code>), never by a clause's id or name.
 <code>orders</code> are the orders as planned (<code>planProcessOrders</code>: each node id and
-its clause map); a value goes to every composed clause that makes its field
-the buyer's. Returns, per node id, clause key → the buyer's values only,
-ready to merge into that order's overrides.</p>
+its clause map). A value addressed by clause key goes to that clause alone.
+A value under a bare field name goes to the one composed clause of an order
+that makes the field the buyer's. Returns, per node id, clause key → the
+buyer's values only, ready to merge into that order's overrides.</p>
 <p>Throws <code>BuyerFieldsError</code>, naming each failure: a required buyer field with
 no value (one the order already carries, or a spec <code>default</code>, counts as
-filled), a value for a field no composed clause makes the buyer's (another
-actor's, the walk's, or no clause's at all), a per-order value for an order
-not given, and a composed clause whose spec was not fetched.</p>
+filled); a value for a field no composed clause makes the buyer's (another
+actor's, the walk's, or no clause's at all), or addressed to a clause the
+order does not compose; a per-order value for an order not given; a bare
+name that more than one clause of an order makes the buyer's, unless every
+one of those clauses has a value addressed to it by key; and a composed
+clause whose spec was not fetched.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -36,7 +40,7 @@ not given, and a composed clause whose spec was not fetched.</p>
 <li><span><span class="tsd-kind-parameter">values</span>: <a href="../interfaces/index.BuyerFieldValues.html" class="tsd-signature-type tsd-kind-interface">BuyerFieldValues</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Record</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">ClauseFields</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L306">checkoutPlan.ts:306</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L325">checkoutPlan.ts:325</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

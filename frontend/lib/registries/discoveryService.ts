@@ -59,21 +59,19 @@ async function fetchSellerAsCatalog(
     const profile = await fetchMemberProfile(metadataURI);
     if (!profile) return null;
 
-    // The frontend's surfacing rule, applied EVENLY across every projection
-    // (it extends the discover rule): the
-    // contracts are permissionless — anyone can anchor any profile shape —
-    // but this frontend surfaces only members whose profile binds ≥1 assembly
-    // anchored in the list of keys under the process design kind (the registry is the authority, the
-    // profile an assertion). No anchored binding ⇒ absence, on /discover,
-    // /s, and checkout alike.
-    const hasAnchoredBinding = (profile.processBindings ?? [])
-        .some((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
-    if (!hasAnchoredBinding) return null;
+    // The live stake surfaces the member, whatever sides its profile has.
+    // The seller side's claimed process designs are checked against the list
+    // of keys under the process design kind (the registry is the authority,
+    // the profile an assertion), and only the ones it holds are carried: an
+    // order is offered to a member only under one of those (`bindsAssembly`).
+    const processBindings = profile.processBindings
+        ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
 
     // Stamp the wallet onto the profile so downstream renderers can
     // route from the listing back to /s/view?seller=<address>.
     const stamped: MemberProfileMetadata = {
         ...profile,
+        processBindings,
         subjectAddress: profile.subjectAddress ?? (address as `0x${string}`),
     };
 
@@ -88,9 +86,10 @@ async function fetchSellerAsCatalog(
 
 export interface DiscoveryService {
     isRegistryConfigured(): boolean;
-    /** `publishedHashes` = the list of keys' anchored composition
-     *  hashes, lowercased; the surfacing rule drops members without ≥1
-     *  anchored binding (applied evenly across every projection). */
+    /** Every member with a live stake. `publishedHashes` = the process
+     *  design hashes the list of keys holds, lowercased; a member's claimed
+     *  bindings are narrowed to them, and a member is never dropped for
+     *  having none. */
     listCatalogs(chainId: number, publishedHashes: ReadonlySet<string>, read?: HistoryReadOptions): Promise<DiscoveryResult>;
 }
 
@@ -113,9 +112,8 @@ export function createDiscoveryService(): DiscoveryService {
 
             // The catalog's items signal what business the member is
             // in; there is no nominal categorization field to filter on.
-            // fetchSellerAsCatalog is the gate that drops members
-            // whose document doesn't parse as a member catalog or
-            // binds no anchored assembly (the surfacing rule). A member
+            // fetchSellerAsCatalog drops a member whose document doesn't
+            // parse as a member profile. A member
             // whose documents did not arrive is left out on its own: any
             // wallet can register a document no gateway serves, so one
             // member never fails the list.

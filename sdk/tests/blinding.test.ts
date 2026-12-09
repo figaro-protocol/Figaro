@@ -350,19 +350,19 @@ describe("the reference designer's build never writes a blinding value", () => {
     const specs = specSourceWithRegistrations(SPECS, [NAMED, SCOPED]);
     const composedValues = { grade: "a", blinding: `0x${"6e".repeat(32)}` };
 
-    it("composeOrderAgreement keeps the design fills and drops the blinding value", () => {
+    it("composeOrderAgreement drops the blinding value and the private value the fills name", () => {
         const { composed } = composeOrderAgreement({ clauses: { [NAMED.clauseKey]: composedValues }, specs });
-        expect(composed.clauses[NAMED.clauseKey]).toEqual({ grade: "a" });
+        expect(composed.clauses[NAMED.clauseKey]).toEqual({});
     });
 
-    it("buildProcessDesign drops it from the assembly's own clause data", () => {
+    it("buildProcessDesign drops both from the process design's own clause data", () => {
         const { assembly } = buildProcessDesign({
             orders: [{ orderHash: "o-0" }],
             clausesByOrderId: { "o-0": { [COMMERCE]: {} } },
             assemblyClauses: { [SCOPED.clauseKey]: composedValues },
             specs,
         });
-        expect(assembly.assemblyClauses?.[SCOPED.clauseKey]).toEqual({ grade: "a" });
+        expect(assembly.assemblyClauses?.[SCOPED.clauseKey]).toEqual({});
     });
 });
 

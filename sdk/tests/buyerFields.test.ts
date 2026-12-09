@@ -3,7 +3,7 @@
 // and no blinding field. The specs below are invented, so no bundled clause and
 // no clause name stands behind any of it.
 import { describe, expect, it } from "vitest";
-import { BuyerFieldsError, buyerFieldNames, fillBuyerFields, type ProjectionSpecView } from "../src/index.js";
+import { BuyerFieldsError, buyerFieldNames, fillBuyerFields, type BuyerFieldValues, type ProjectionSpecView } from "../src/index.js";
 import { specSourceOf } from "./specFixtures.js";
 
 const KEY_ROUTE = `0x${"a1".repeat(32)}` as const;
@@ -88,8 +88,8 @@ describe("fillBuyerFields", () => {
 
     it("routes each value by the field each spec declares, per order over shared", () => {
         const filled = fillBuyerFields([order], specs, {
-            all: { pickupCell: "u15pm", dropoffCell: "u173z", note: "dock 4" },
-            byOrder: { "agreement-0": { dropoffCell: "u173q" } },
+            all: { fields: { pickupCell: "u15pm", dropoffCell: "u173z", note: "dock 4" } },
+            byOrder: { "agreement-0": { fields: { dropoffCell: "u173q" } } },
         });
         expect(filled).toEqual({ "agreement-0": { [KEY_ROUTE]: { pickupCell: "u15pm", dropoffCell: "u173q", note: "dock 4" } } });
     });
@@ -97,8 +97,8 @@ describe("fillBuyerFields", () => {
     it("writes a shared value only where a clause makes the field the buyer's", () => {
         const two = [order, { nodeId: "agreement-1", clauses: { [KEY_TERMS]: {} } }];
         const filled = fillBuyerFields(two, specs, {
-            all: { vehicle: "van" },
-            byOrder: { "agreement-0": { pickupCell: "a", dropoffCell: "b" } },
+            all: { fields: { vehicle: "van" } },
+            byOrder: { "agreement-0": { fields: { pickupCell: "a", dropoffCell: "b" } } },
         });
         expect(filled["agreement-0"]).toEqual({ [KEY_ROUTE]: { pickupCell: "a", dropoffCell: "b" } });
         expect(filled["agreement-1"]).toEqual({ [KEY_TERMS]: { vehicle: "van" } });
@@ -107,7 +107,7 @@ describe("fillBuyerFields", () => {
     it("names each required buyer field left without a value, by order, clause and field", () => {
         let error: unknown;
         try {
-            fillBuyerFields([order], specs, { all: { pickupCell: "u15pm" } });
+            fillBuyerFields([order], specs, { all: { fields: { pickupCell: "u15pm" } } });
         } catch (e) {
             error = e;
         }
@@ -129,7 +129,7 @@ describe("fillBuyerFields", () => {
         for (const extra of [{ grid: "h3" }, { vehicle: "truck" }, { distanceKm: 4 }, { legs: [] }, { salt: "0x00" }, { event: "x" }, { color: "red" }]) {
             let error: unknown;
             try {
-                fillBuyerFields([order], specs, { all: { ...given, ...extra } });
+                fillBuyerFields([order], specs, { all: { fields: { ...given, ...extra } } });
             } catch (e) {
                 error = e;
             }
@@ -142,8 +142,8 @@ describe("fillBuyerFields", () => {
         let error: unknown;
         try {
             fillBuyerFields([order], specs, {
-                all: { pickupCell: "a", dropoffCell: "b" },
-                byOrder: { "agreement-0": { vehicle: "van" }, "agreement-9": { note: "x" } },
+                all: { fields: { pickupCell: "a", dropoffCell: "b" } },
+                byOrder: { "agreement-0": { fields: { vehicle: "van" } }, "agreement-9": { fields: { note: "x" } } },
             });
         } catch (e) {
             error = e;
@@ -163,5 +163,100 @@ describe("fillBuyerFields", () => {
             error = e;
         }
         expect((error as BuyerFieldsError).unread).toEqual([{ nodeId: "agreement-0", clauseKey: unknownKey }]);
+    });
+});
+
+/** A second invented clause whose buyer field is also named `note`. A field
+ *  name is defined only within one clause's spec. */
+const KEY_REMARK = `0x${"e5".repeat(32)}` as const;
+const REMARK: ProjectionSpecView = {
+    clauseKey: KEY_REMARK,
+    clauseId: "stranger-remark",
+    version: 1,
+    title: "A stranger's remark",
+    description: "One required buyer field that shares its name with the route's.",
+    fields: [{ name: "note", type: "string", required: true }],
+};
+
+describe("fillBuyerFields: a field name belongs to one clause's spec", () => {
+    const withRemark = specSourceOf([ROUTE, TERMS, LOG, REMARK]);
+    const both = { nodeId: "agreement-0", clauses: { [KEY_ROUTE]: { grid: "geohash" }, [KEY_REMARK]: {} } };
+    const ends = { pickupCell: "a", dropoffCell: "b" };
+
+    function refusal(values: BuyerFieldValues): BuyerFieldsError {
+        try {
+            fillBuyerFields([both], withRemark, values);
+        } catch (e) {
+            expect(e).toBeInstanceOf(BuyerFieldsError);
+            return e as BuyerFieldsError;
+        }
+        throw new Error("fillBuyerFields did not refuse");
+    }
+
+    it("refuses a bare name two clauses of one order make the buyer's, naming the field and both clauses", () => {
+        const error = refusal({ all: { fields: { ...ends, note: "dock 4" } } });
+        expect(error.ambiguous).toEqual([{
+            nodeId: "agreement-0",
+            field: "note",
+            clauses: [
+                { clauseKey: KEY_ROUTE, clauseId: "stranger-route" },
+                { clauseKey: KEY_REMARK, clauseId: "stranger-remark" },
+            ],
+        }]);
+        expect(error.message).toContain("stranger-route");
+        expect(error.message).toContain("stranger-remark");
+        expect(error.message).toContain('"note"');
+    });
+
+    it("refuses the same bare name given for one order", () => {
+        const error = refusal({ all: { fields: ends }, byOrder: { "agreement-0": { fields: { note: "x" } } } });
+        expect(error.ambiguous.map((a) => a.field)).toEqual(["note"]);
+    });
+
+    it("gives each clause its own value when each is addressed by its key, in either scope", () => {
+        const filled = fillBuyerFields([both], withRemark, {
+            all: { fields: ends, byClause: { [KEY_ROUTE]: { note: "dock 4" } } },
+            byOrder: { "agreement-0": { byClause: { [KEY_REMARK]: { note: "fragile" } } } },
+        });
+        expect(filled["agreement-0"]).toEqual({
+            [KEY_ROUTE]: { pickupCell: "a", dropoffCell: "b", note: "dock 4" },
+            [KEY_REMARK]: { note: "fragile" },
+        });
+    });
+
+    it("writes no bare value where every clause that holds the name is addressed", () => {
+        const filled = fillBuyerFields([both], withRemark, {
+            all: { fields: { ...ends, note: "unused" }, byClause: { [KEY_ROUTE]: { note: "dock 4" }, [KEY_REMARK]: { note: "fragile" } } },
+        });
+        expect(filled["agreement-0"]).toEqual({
+            [KEY_ROUTE]: { pickupCell: "a", dropoffCell: "b", note: "dock 4" },
+            [KEY_REMARK]: { note: "fragile" },
+        });
+    });
+
+    it("keeps a bare name working where one clause of the order holds it", () => {
+        const one = { nodeId: "agreement-1", clauses: { [KEY_REMARK]: {} } };
+        const filled = fillBuyerFields([one], withRemark, { all: { fields: { note: "fragile" } } });
+        expect(filled).toEqual({ "agreement-1": { [KEY_REMARK]: { note: "fragile" } } });
+    });
+
+    it("does not count a clause's required field as filled by a value addressed to another clause", () => {
+        const error = refusal({ all: { fields: ends, byClause: { [KEY_ROUTE]: { note: "dock 4" } } } });
+        expect(error.missing).toEqual([
+            { nodeId: "agreement-0", clauseKey: KEY_REMARK, clauseId: "stranger-remark", field: "note" },
+        ]);
+        expect(error.ambiguous).toEqual([]);
+    });
+
+    it("refuses a value addressed to a clause the order does not compose, or to a field that clause does not make the buyer's", () => {
+        const error = refusal({
+            all: { byClause: { [KEY_TERMS]: { vehicle: "van" }, [KEY_ROUTE]: { grid: "h3", note: "dock 4", ...ends } } },
+            byOrder: { "agreement-0": { byClause: { [KEY_REMARK]: { note: "fragile" }, [KEY_LOG]: { event: "x" } } } },
+        });
+        expect(error.refused).toEqual([
+            { nodeId: "agreement-0", clauseKey: KEY_LOG, field: "event" },
+            { clauseKey: KEY_TERMS, field: "vehicle" },
+            { clauseKey: KEY_ROUTE, field: "grid" },
+        ]);
     });
 });

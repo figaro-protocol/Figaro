@@ -24,9 +24,10 @@
  *
  * Scope: ONE member, the wizard, the on-chain registration. Nothing else. It uses
  * a dedicated wallet (anvil[13]) that no other test registers, so the wizard
- * genuinely runs. Assembly binding is MANDATORY (a
- * profile without bindings cannot be ordered from), so the spec asserts the
- * refusal first, then binds the SINGLE-ORDER seed assembly, discovered from
+ * genuinely runs. The seller side is optional (a profile names a process
+ * design on its seller side, its buyer side or both), so the spec asserts
+ * that Next with nothing bound is accepted, then binds the SINGLE-ORDER seed
+ * process design, discovered from
  * the live registry by SHAPE (one order), never by slug or list position —
  * this wallet's scenario is the bilateral single-order flow (orders-accept
  * orders from it); a multi-order or second binding would gate its checkout
@@ -139,11 +140,11 @@ async function onboardViaWizard(
 
     // Assemblies come BEFORE the catalog: the bindings decide which clauses
     // the seller's trades carry, and those clauses decide which item fields
-    // the catalog step asks for. MANDATORY: a profile without bindings
-    // cannot be ordered from. An update-mode run hydrates
+    // the catalog step asks for. An update-mode run hydrates
     // the wallet's prior bindings — clear them first: this scenario's premise
     // is EXACTLY ONE single-order binding (the bilateral flow orders-accept
-    // consumes), and the cleared state also makes the refusal assertable.
+    // consumes), and the cleared state also makes the empty seller side
+    // assertable.
     const rows = page.locator('[data-testid^="seller-assembly-row-"]');
     await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
     // The binding surface tells a seller what a designer's token pin means
@@ -163,13 +164,13 @@ async function onboardViaWizard(
     while (await checkedBoxes.count() > 0) {
         await checkedBoxes.first().uncheck();
     }
-    // Assert the control: Next with nothing selected is refused.
+    // The seller side is optional: Next with nothing selected moves on to
+    // the buyer step, and Back returns here to bind.
     await page.getByRole("button", { name: /^Next/ }).click();
-    // Scoped filter — the step indicator is its own live-region alert.
-    await expect(
-        page.getByRole("alert").filter({ hasText: /bind at least one published process design/i }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/members\/buyer/);
+    await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/members\/processes/);
+    await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
     // Then bind the single-order seed assembly, by slug from shape discovery.
     const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);
     await assemblyRow.waitFor({ state: 'visible', timeout: 30_000 });
@@ -413,10 +414,10 @@ test.describe("member registration wizard (devnet)", () => {
             `seller "${SELLER.name}" should surface on /discover`,
         ).toBeVisible({ timeout: 15000 });
 
-        // ── The cross-check filter: discover surfaces ONLY sellers whose
-        // profile binds an ANCHORED assembly (the list of keys (process design kind) is the
-        // authority). Computed from chain — never a name roster: every
-        // registered member WITHOUT an anchored binding must be absent.
+        // ── The live stake is the one surfacing condition: every member
+        // with a live stake lists, whether or not its profile binds a process
+        // design the list of keys holds. Computed from chain — never a name
+        // roster: a member WITHOUT an anchored binding must be present too.
         const [published, allSellers] = await Promise.all([
             publicClient.getContractEvents({
                 address: (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? "") as Hex,
@@ -430,14 +431,14 @@ test.describe("member registration wizard (devnet)", () => {
             discoverMembers(),
         ]);
         const anchoredHashes = new Set(published.map((e) => (e.args.key as string).toLowerCase()));
-        const nonConformant = allSellers.filter(
+        const unbound = allSellers.filter(
             (s) => !s.processBindings.some((b) => anchoredHashes.has(b.processDesignHash?.toLowerCase())),
         );
-        for (const seller of nonConformant.slice(0, 5)) {
+        for (const member of unbound.slice(0, 5)) {
             await expect(
-                cards.filter({ hasText: seller.name }),
-                `non-conformant seller "${seller.name}" (no anchored binding) must NOT surface on /discover`,
-            ).toHaveCount(0);
+                cards.filter({ hasText: member.name }).first(),
+                `member "${member.name}" (no anchored binding, live stake) must surface on /discover`,
+            ).toBeVisible({ timeout: 15000 });
         }
 
         // ── /members/manage dashboard carries BOTH calls:
