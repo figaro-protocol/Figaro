@@ -94,6 +94,7 @@ export {
     isBytes32Hex,
     isAddressHex,
     isDecimalIntegerString,
+    isDecimalAmountString,
     isPlainRecord,
     type FigaroDeploymentRecord,
 } from "./types.js";
@@ -404,6 +405,7 @@ export {
     planSubOrderSellers,
     registerRateQuantitySource,
     resolveSubOrderPricing,
+    listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
 export type {
     ProcessCheckoutLineItem,

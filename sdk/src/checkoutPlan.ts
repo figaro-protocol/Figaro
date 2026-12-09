@@ -38,7 +38,7 @@ import {
 } from "./projection.js";
 import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./assembly.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
-import { isAddressHex, isDecimalIntegerString, type Hex } from "./types.js";
+import { isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";
 import type { CatalogItemMetadata } from "./memberCatalog.js";
 
@@ -730,7 +730,8 @@ export interface SubOrderPricing {
      *  there is none to price from. */
     item: CatalogItemMetadata | null;
     /** The payment the buyer signs, in the currency's smallest unit. 0n when
-     *  unpriceable (no item, or a rate quantity that doesn't resolve). */
+     *  unpriceable (no item, a listed price that is not an exact amount, or
+     *  a rate quantity that doesn't resolve). */
     payment: bigint;
     /** The committed line-item quantity: 1 for fixed items; for rate items
      *  the billed count — per STARTED unit, max(1, ceil(resolvedUnits)). */
@@ -744,8 +745,24 @@ export interface SubOrderPricing {
     /** Why the pricing is 0n, when it is. `named-item-not-offered`: the
      *  binding names an item the contributor's catalog no longer offers
      *  (deleted, re-added under a new id, or marked unavailable) — the
-     *  surface refuses the order, never prices another item in its place. */
-    issue?: "no-item" | "unresolvable-quantity" | "named-item-not-offered";
+     *  surface refuses the order, never prices another item in its place.
+     *  `unpriceable-price`: the item's listed price is not an amount in the
+     *  amount grammar (`isDecimalAmountString`), or carries a fraction finer
+     *  than the token's decimals; the surface refuses the order. */
+    issue?: "no-item" | "unresolvable-quantity" | "named-item-not-offered" | "unpriceable-price";
+}
+
+/** A catalog item's listed price in the token's smallest unit, exactly; null
+ *  when it is not in the amount grammar (`isDecimalAmountString`) or holds
+ *  more significant fraction digits than `decimals`. `parseUnits` alone would
+ *  read `""` as zero and round such a fraction. The one conversion of a
+ *  listed price: `resolveSubOrderPricing` calls it, and so does any surface
+ *  that prices a catalog line, so the buyer signs the listed figure or none. */
+export function listedPriceInSmallestUnit(price: string, decimals: number): bigint | null {
+    if (!isDecimalAmountString(price)) return null;
+    const fraction = (price.split(".")[1] ?? "").replace(/0+$/, "");
+    if (fraction.length > decimals) return null;
+    return parseUnits(price, decimals);
 }
 
 /**
@@ -790,9 +807,15 @@ export function resolveSubOrderPricing(args: {
     if (!item) {
         return { item: null, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "no-item" };
     }
+    // The listed price, exactly, in the token's smallest unit: a price
+    // outside the amount grammar, or finer than the token's decimals, is a
+    // refusal, never coerced or rounded into another price.
+    const listed = listedPriceInSmallestUnit(item.price, args.tokenDecimals);
+    if (listed === null) {
+        return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unpriceable-price" };
+    }
     if (item.pricingPolicy !== "rate") {
-        const payment = parseUnits(item.price, args.tokenDecimals);
-        return { item, payment, billedQuantity: 1, unitPrice: payment, resolvedUnits: null };
+        return { item, payment: listed, billedQuantity: 1, unitPrice: listed, resolvedUnits: null };
     }
     const resolver = getRateQuantityResolver(item.rateQuantitySource);
     // The quantity is read from the values the agreement commits: the
@@ -812,7 +835,7 @@ export function resolveSubOrderPricing(args: {
         return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unresolvable-quantity" };
     }
     const billedQuantity = Math.max(1, Math.ceil(units));
-    const unitPrice = parseUnits(item.price, args.tokenDecimals);
+    const unitPrice = listed;
     return {
         item,
         payment: unitPrice * BigInt(billedQuantity),

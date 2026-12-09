@@ -433,6 +433,11 @@ function checkoutNodes(
                 `The seller named the item "${bound?.itemId}" from ${subSeller} for this order, and that catalog no longer offers it.`,
             );
         }
+        if (pricing?.issue === "unpriceable-price") {
+            throw new Error(
+                `The co-seller ${subSeller} lists "${pricing.item?.name}" at "${pricing.item?.price}", which is not an amount this token can carry.`,
+            );
+        }
         if (pricing?.issue === "unresolvable-quantity") {
             throw new Error(
                 `"${pricing.item?.name}" prices by rate but its quantity can't be resolved on this order — the quantity source ("${pricing.item?.rateQuantitySource}") found no value.`,

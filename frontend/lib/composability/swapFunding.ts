@@ -19,10 +19,11 @@
  * SwapRouter02 as siblings, the venue DERIVED by probing the router). This
  * module owns what is venue-neutral: the quote → witness → leg choreography.
  */
-import { parseAbi, parseUnits, type PublicClient } from "viem";
+import { parseAbi, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
     generateSalt,
+    listedPriceInSmallestUnit,
     readSwapCoordinatorContracts,
     type Commitment,
     type Hex,
@@ -73,8 +74,9 @@ export interface ListedPriceTranslation {
 /** Quote one listed price in the denomination: `listedPrice` is the catalog's
  *  human decimal in `listedToken` (the seller's default), parsed at that
  *  token's own decimals; the venue quotes the `denomination` input that
- *  yields exactly that amount. Null when the router is no venue or the venue
- *  gives no price for the pair. */
+ *  yields exactly that amount. Null when the router is no venue, the venue
+ *  gives no price for the pair, or the listed price is no amount the listed
+ *  token carries exactly (`listedPriceInSmallestUnit`). */
 export async function translateListedPrice(
     publicClient: PublicClient,
     router: Hex,
@@ -83,7 +85,10 @@ export async function translateListedPrice(
     const venue = await detectSwapVenue(publicClient, router);
     if (!venue) return null;
     const listedDecimals = Number(await publicClient.readContract({ address: args.listedToken, abi: ERC20_DECIMALS_ABI, functionName: "decimals" }));
-    const listedAmount = parseUnits(args.listedPrice || "0", listedDecimals);
+    // The listed amount exactly, at the listed token's decimals: a price that
+    // token cannot carry has no translation, never a zero or rounded one.
+    const listedAmount = listedPriceInSmallestUnit(args.listedPrice, listedDecimals);
+    if (listedAmount === null) return null;
     if (listedAmount === 0n) return { listedAmount, amount: 0n, source: { venue: venue.kind, router } };
     const quote = await venue.quote(args.denomination, args.listedToken, listedAmount);
     if (!quote) return null;

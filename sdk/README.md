@@ -436,7 +436,9 @@ definition) and `RPGF_*` constant is a **root** export.
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
+| `isDecimalAmountString` | root | Is this value an amount in whole token units, digits with an optional fraction (`"180"`, `"0.25"`)? The grammar of a catalog item's `price`; the shape only, never the token's decimals. |
 | `isProcessRoot` | root | Whether a committed order is its process's root, from its `OrderCommitted` fields: `runningTotal == payment`. Reads no agreement, so an absent or unread topology leaf never decides it. |
+| `listedPriceInSmallestUnit` | root | A catalog item's listed `price` in the token's smallest unit, exactly; null when it is not in the amount grammar or is finer than the token's decimals. Never rounds. |
 | `makeA2aOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic A2A responder. |
 | `makeHttpOfferResponder` | `/agent` | Turn a seller's `OfferHandler` into a framework-agnostic HTTP responder: request body in, status and body out. |
 | `makeSellerOfferHandler` | `/agent` | SELLER LOOP: validate, apply both refusal floors, approve the bond, counter-sign. |
@@ -2577,7 +2579,9 @@ import {
 - **Pricing**: `resolveSubOrderPricing` prices a sub-order from its contributor's
   OWN catalog — the named `itemId` when given, else the first available item; a
   named item the catalog no longer offers yields payment `0n` with
-  `issue: "named-item-not-offered"`, which the surface refuses
+  `issue: "named-item-not-offered"`, which the surface refuses; an item whose
+  `price` is not in the amount grammar (`isDecimalAmountString`) or carries more fraction digits than the token's decimals yields
+  `issue: "unpriceable-price"`, never a rounded price
   (`billedQuantity × unitPrice = payment` always holds, so the
   committed line item replays the payment with no reference back to the mutable
   catalog); `profileValuesFor` looks up a seller's profile-filled clause
@@ -2623,9 +2627,13 @@ import {
 // Hardcoded here for brevity. Building `lineItems` from a fetched
 // `MemberCatalogMetadata` item has no exported helper — there is no
 // `catalogItemToLineItem` in the SDK — so do the mapping yourself:
-// `id` → `itemId`, `price` (human decimal) → `unitPrice` (smallest unit, via
-// viem's `parseUnits(item.price, tokenDecimals)` — see `CatalogItemMetadata.price`'s
-// doc comment), `clauseValues` copied through UNCHANGED (same
+// `id` → `itemId`, `price` (human decimal in the amount grammar of
+// `isDecimalAmountString`: "180", "0.25", never "1,000"; the catalog parser
+// refuses any other string) → `unitPrice` (smallest unit, exactly, via
+// `listedPriceInSmallestUnit(item.price, tokenDecimals)`, which returns null
+// for a fraction finer than the token's decimals: refuse that line rather than
+// sign a rounded one, as viem's bare `parseUnits` would; see
+// `CatalogItemMetadata.price`'s doc comment), `clauseValues` copied through UNCHANGED (same
 // `{clauseKey: fieldValues}` shape `fillClassClauses` reads below), and the
 // item itself as `catalogItem` (the declared catalog measures read from it).
 const lineItems: ProcessCheckoutLineItem[] = [
