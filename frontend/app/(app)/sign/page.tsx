@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { deriveSignState } from "@/lib/checkout/signState";
-import { readFollowedOrders, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
     type CommitmentPayload,
@@ -363,6 +363,27 @@ function SignPageContent() {
         return { ok: check.ok && followedIssues.length === 0, unreadDesign, issues, mismatch };
     }, [parsed, commitment, designRead, isSeller]);
 
+    // The seller's own binding of the process design the order names, read
+    // from its profile as its accept reads it (`readSellerBinding`): on the
+    // path the buyer signed for, and with no path for a draft, which its
+    // counter-sign checks the same way. It needs no signature, so it is read
+    // before the bond's approval is offered: a seller the gate refuses is
+    // never asked to approve.
+    const bindingPath: ResolutionUniverse | undefined = parsed?.buyerSig ? orderPath ?? undefined : undefined;
+    const bindingReadable = !!parsed && !!commitment && isSeller && (!parsed.buyerSig || orderPath !== null);
+    const [bindingRead, setBindingRead] = useState<{ parsed: CommitmentPayload; path: ResolutionUniverse | undefined; result: Awaited<ReturnType<typeof readSellerBinding>> } | null>(null);
+    useEffect(() => {
+        if (!bindingReadable || !parsed || !commitment) return;
+        let live = true;
+        void readSellerBinding(parsed.agreement, commitment.seller as `0x${string}`, chainId, bindingPath).then((result) => {
+            if (live) setBindingRead({ parsed, path: bindingPath, result });
+        });
+        return () => { live = false; };
+    }, [bindingReadable, parsed, commitment, chainId, bindingPath]);
+    const sellerBinding = bindingRead && bindingRead.parsed === parsed && bindingRead.path === bindingPath ? bindingRead.result : null;
+    // What the approval waits on: the terms check, and for a seller its binding.
+    const approvalOffered = agreementCheck?.ok === true && (!isSeller || sellerBinding?.ok === true);
+
     // The seller's own listed prices beside the amounts it is asked to sign,
     // when the denomination is not the token its catalog is priced in: the
     // catalog read from IPFS (the same discovery read checkout prices from),
@@ -624,7 +645,12 @@ function SignPageContent() {
                     {awaitsOwnSellerSignature && <OneWalletBothSidesNote testId="sign-one-wallet-both-sides" />}
 
                     {/* Payment authorization before counter-signing */}
-                    {needsMySignature && !approvalDone && approvalCurrency && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && sellerBinding && !sellerBinding.ok && (
+                        <p className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg break-all" data-testid="sign-binding-refused">
+                            {sellerBinding.reason}
+                        </p>
+                    )}
+                    {needsMySignature && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">

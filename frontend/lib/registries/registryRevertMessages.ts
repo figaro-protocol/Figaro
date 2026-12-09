@@ -52,12 +52,11 @@ export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: str
 /**
  * The shared `withdrawDeposit` revert table — the on-chain guards only
  * (registeredBy-only, once-only, must-exist; the commits==resolves gate is
- * off-chain/advisory via `useWithdrawGate`). The registries' tables
- * differed only by noun, so the noun is the parameter; the assembly keeps
- * "composition" for the must-exist case because the binding's identity IS
- * the composition.
+ * off-chain/advisory via `useWithdrawGate`). The kinds' tables differ only
+ * by noun, so the noun is the parameter: the word a visitor reads for the
+ * kind (`docs/LEXICON.md`).
  */
-export function withdrawRevertMessage(noun: "clause" | "assembly" | "agreement") {
+export function withdrawRevertMessage(noun: "clause" | "agreement" | "process design") {
     return (errorName: string | undefined): string | null => {
         switch (errorName) {
             case "AlreadyWithdrawn":
@@ -65,9 +64,7 @@ export function withdrawRevertMessage(noun: "clause" | "assembly" | "agreement")
             case "NotRegisteredBy":
                 return `Only the wallet that registered this ${noun} can reclaim its registration stake.`;
             case "NotRegistered":
-                return noun === "assembly"
-                    ? "No registration binding exists for this composition."
-                    : `No registration binding exists for this ${noun}.`;
+                return `No registration binding exists for this ${noun}.`;
             case "TransferFailed":
                 return "The stake refund transfer failed. No state changed — retry.";
             default:

@@ -239,6 +239,22 @@ function bindingRefusal(reason: string | undefined): string | undefined {
         : `${reason ? `${reason}. ` : ""}Whether the seller has bound this process design could not be decided. ${historyDisagreementSentence(split)}`;
 }
 
+/** The seller-binding gate of an order (`checkSellerBindsProcess`):
+ *  the seller's own profile, read now from the members registry, binds the
+ *  process design the agreement names, on `path` when one is given. A refusal
+ *  carries its reason as the person reads it (`bindingRefusal`). It needs no
+ *  signature, so `/sign` reads it before it offers the bond's approval, and
+ *  `acceptOrder` reads it again before its signature. */
+export async function readSellerBinding(
+    agreement: Agreement,
+    seller: Hex,
+    chainId: number,
+    path?: ResolutionUniverse,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const bound = await checkSellerBindsProcess(agreement, seller, profileReaderForChain(chainId), path);
+    return bound.ok ? { ok: true } : { ok: false, reason: `Refusing this order — ${bindingRefusal(bound.reason)}` };
+}
+
 /** The specs of the agreement's clauses, resolved through the list of keys under the clause kind
  *  before the sign gate runs: every clause key the cache does not hold is
  *  looked up among the registry's registrations and its pinned spec loaded.
@@ -656,10 +672,8 @@ export function useOrderCommitmentFlow() {
         // profile binds, on a path its binding accepts — read now, from
         // the registry, never from the payload.
         if (role === "seller") {
-            const bound = await checkSellerBindsProcess(
-                incoming.agreement, incoming.commitment.seller as Hex, profileReaderForChain(chainId), path,
-            );
-            if (!bound.ok) throw new Error(`Refusing this order — ${bindingRefusal(bound.reason)}`);
+            const bound = await readSellerBinding(incoming.agreement, incoming.commitment.seller as Hex, chainId, path);
+            if (!bound.ok) throw new Error(bound.reason);
             // The seller's own check of the orders this one follows: each is
             // committed in the process this order joins and stands where the
             // design's entry says (`followedOrderIssues`). The pure sign gate
