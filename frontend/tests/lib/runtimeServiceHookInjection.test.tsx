@@ -17,9 +17,10 @@ import type { MemberCatalog } from "@/lib/registries/types";
 import type { DiscoveryService } from "@/lib/registries/discoveryService";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import type { IpfsService } from "@/lib/shared/ipfsService";
-import type { CoreEvents } from "@figaro-protocol/sdk";
+import { computeCheckoutHash, type Agreement, type CoreEvents } from "@figaro-protocol/sdk";
+import { publishAgreement } from "@/lib/data/agreementPublish";
 
-const WALLET = "0x1234567890123456789012345678901234567890";
+const WALLET = "0x1234567890123456789012345678901234567890" as const;
 // The order watcher the hook subscribes through: its delivery callback, kept
 // so the test hands it the chain's resolutions.
 const watcher = vi.hoisted(() => ({ onEvents: undefined as ((events: CoreEvents) => void) | undefined }));
@@ -88,15 +89,23 @@ describe("runtime service injection", () => {
         expect(service.listCatalogs).not.toHaveBeenCalled();
     });
 
-    it("the provider hands its consumers the injected evidence transport, not the default", () => {
-        // A distinct object with the real IpfsService's methods.
+    it("an agreement a consumer pins goes through the injected evidence transport, never the default", async () => {
+        // A distinct object with the real IpfsService's methods; its pin answers with its own address.
         const evidenceTransport: IpfsService = Object.create(DEFAULT_RUNTIME_SERVICES.evidenceTransport);
+        evidenceTransport.pinJSON = vi.fn(async () => "bafyinjected");
+        evidenceTransport.buildURI = vi.fn((cid: string) => `ipfs://${cid}`);
+        const defaultPin = vi.spyOn(DEFAULT_RUNTIME_SERVICES.evidenceTransport, "pinJSON");
         const services = { ...DEFAULT_RUNTIME_SERVICES, evidenceTransport } satisfies RuntimeServices;
 
+        // The consumer's own step: the transport its services carry, into the
+        // pin it makes (`orderPendingSellerSignature` re-pins an agreement it witnessed this way).
         const { result } = renderHook(() => useRuntimeServices(), { wrapper: wrapperFor(services) });
+        const agreement: Agreement = { version: "a1", buyer: WALLET, seller: injectedMember.address as `0x${string}`, clauses: [] };
+        const pinned = await publishAgreement(agreement, { evidenceTransport: result.current.evidenceTransport, holder: null });
 
-        expect(result.current.evidenceTransport).toBe(evidenceTransport);
-        expect(result.current.evidenceTransport).not.toBe(DEFAULT_RUNTIME_SERVICES.evidenceTransport);
+        expect(evidenceTransport.pinJSON).toHaveBeenCalledTimes(1);
+        expect(pinned).toEqual({ checkoutHash: computeCheckoutHash(agreement), cid: "bafyinjected", uri: "ipfs://bafyinjected" });
+        expect(defaultPin).not.toHaveBeenCalled();
     });
 
     it("useHandoffCleanup sweeps and purges through the injected persistence service, never the default", async () => {

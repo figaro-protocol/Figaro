@@ -48,6 +48,7 @@ vi.mock("wagmi", () => ({
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: () => ({ read: m.registration }),
     useUpdateProfile: () => ({ updateProfile: async () => undefined, isPending: false, isConfirming: false, isSuccess: false, error: null, hash: undefined }),
@@ -70,6 +71,16 @@ import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
 import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
+import EditIdentityPage from "@/app/(app)/members/edit/identity/page";
+import EditAgentsPage from "@/app/(app)/members/edit/agents/page";
+import EditBuyerPage from "@/app/(app)/members/edit/buyer/page";
+import EditProcessesPage from "@/app/(app)/members/edit/processes/page";
+import EditCatalogPage from "@/app/(app)/members/edit/catalog/page";
+import BuyerStepPage from "@/app/(app)/members/buyer/page";
+import ProcessesStepPage from "@/app/(app)/members/processes/page";
+import AgentsStepPage from "@/app/(app)/members/agents/page";
+import EndpointsStepPage from "@/app/(app)/members/endpoints/page";
+import IdentityStepPage from "@/app/(app)/members/identity/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
@@ -274,5 +285,111 @@ describe("member wizard steps: no wallet, the assembly-registry read present", (
             m.connected = true;
             m.catalogs = undefined;
         }
+    });
+});
+
+/**
+ * The page files themselves: each wraps its view in static copy (a heading,
+ * the step's frame), and the view's read states stand inside it. The copy
+ * says nothing about the read.
+ */
+describe("the member page files hold their view's read states", () => {
+    const EDIT_FILES = [
+        ["/members/edit/identity", EditIdentityPage],
+        ["/members/edit/agents", EditAgentsPage],
+        ["/members/edit/buyer", EditBuyerPage],
+        ["/members/edit/processes", EditProcessesPage],
+        ["/members/edit/catalog", EditCatalogPage],
+    ] as const;
+    const STEP_FILES = [
+        ["/members/buyer", BuyerStepPage, "buyer-assembly"],
+        ["/members/processes", ProcessesStepPage, "seller-assembly"],
+    ] as const;
+    /** The steps that read nothing of the network before the visitor types. */
+    const INPUT_FILES = [
+        ["/members/agents", AgentsStepPage],
+        ["/members/endpoints", EndpointsStepPage],
+        ["/members/identity", IdentityStepPage],
+    ] as const;
+
+    beforeEach(() => {
+        m.registration = PENDING;
+        m.profile = async () => null;
+        m.choices = PENDING;
+        m.catalogs = undefined;
+    });
+
+    it.each(EDIT_FILES)("%s — the registration read fails: the line that says so and no form; in flight: the wait line and no such line", async (_route, Page) => {
+        m.registration = FAILED;
+        const failed = render(<Page />);
+        await flush();
+        expect(failed.container.textContent).toContain(NOTICE);
+        expect(failed.container.querySelector("form")).toBeNull();
+        expect(failed.container.textContent).not.toContain("Reading registry…");
+        failed.unmount();
+
+        m.registration = PENDING;
+        const pending = render(<Page />);
+        await flush();
+        expect(pending.container.textContent).toContain("Reading registry…");
+        expect(pending.container.textContent).not.toContain(NOTICE);
+        expect(pending.container.querySelector("form")).toBeNull();
+    });
+
+    it.each(EDIT_FILES)("%s — the profile document resolves empty: no form, no wait line, no line about the network", async (_route, Page) => {
+        m.registration = REGISTERED;
+        m.profile = async () => null;
+        const { container } = render(<Page />);
+        await flush();
+        expect(container.querySelector("form")).toBeNull();
+        expect(container.textContent).not.toContain("Reading registry…");
+        expect(container.textContent).not.toContain(NOTICE);
+    });
+
+    it.each(STEP_FILES)("%s — failed: the line, no row, the save disabled; empty: no row, no line; in flight: no line", async (_route, Page, prefix) => {
+        m.choices = FAILED;
+        const failed = render(<Page />);
+        await flush();
+        expect(failed.container.textContent).toContain(STEP_NOTICE);
+        expect(failed.container.querySelector(`[data-testid^="${prefix}-"]`)).toBeNull();
+        expect(submitButton(failed.container)).toBeDisabled();
+        failed.unmount();
+
+        m.choices = present([]);
+        const empty = render(<Page />);
+        await flush();
+        expect(empty.container.textContent).not.toContain(STEP_NOTICE);
+        expect(empty.container.querySelector(`[data-testid^="${prefix}-"]`)).toBeNull();
+        expect(submitButton(empty.container)).not.toBeDisabled();
+        empty.unmount();
+
+        m.choices = PENDING;
+        const pending = render(<Page />);
+        await flush();
+        expect(pending.container.textContent).not.toContain(STEP_NOTICE);
+    });
+
+    it.each(STEP_FILES)("%s — no wallet, the read present: the registry's process design shows, and no prompt to connect stands in for it", async (_route, Page, prefix) => {
+        m.connected = false;
+        m.choices = present([CHOICE]);
+        m.catalogs = present([]);
+        try {
+            const { container, getByTestId } = render(<Page />);
+            await flush();
+            expect(getByTestId(`${prefix}-row-${CHOICE.slug}`).textContent).toMatch(/Point of sale/);
+            expect(container.textContent ?? "").not.toMatch(CONNECT_PROMPT);
+        } finally {
+            m.connected = true;
+        }
+    });
+
+    it.each(INPUT_FILES)("%s — reads nothing of the network: with every read failed, no line about the network and no wait line", async (_route, Page) => {
+        m.registration = FAILED;
+        m.choices = FAILED;
+        const { container } = render(<Page />);
+        await flush();
+        expect(container.textContent ?? "").not.toMatch(/The network could not be read/);
+        expect(container.textContent ?? "").not.toMatch(/Reading registry…|Loading/);
+        expect(container.querySelector("form, input, textarea")).toBeTruthy();
     });
 });

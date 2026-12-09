@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseUnits } from "viem";
 import { parseCatalogCsv } from "@/lib/registries/parseCatalogCsv";
 
 describe("parseCatalogCsv", () => {
@@ -99,6 +100,27 @@ describe("parseCatalogCsv", () => {
         expect(errors).toEqual([]);
         expect(items[0].name).toBe("A");
         expect((items[0] as unknown as { sku?: string }).sku).toBeUndefined();
+    });
+
+    // Checkout reads an item's price with `parseUnits(price, tokenDecimals)`
+    // (sdk/src/memberCatalog.ts, `CatalogItemMetadata.price`): a human decimal
+    // in whole token units. The parser hands on the decimal the member wrote,
+    // trimmed, never a number re-rendered or a value in the smallest unit.
+    it.each([
+        [" 12.50 ", "12.50", 12_500_000n],
+        ["0.000001", "0.000001", 1n],
+        ["180", "180", 180_000_000n],
+    ])("the price cell %j reaches checkout as %s, %s smallest units of a six-decimal token", (cell, price, units) => {
+        const { items, errors } = parseCatalogCsv(`name,price\nItem,"${cell}"`);
+        expect(errors).toEqual([]);
+        expect(items[0].price).toBe(price);
+        expect(parseUnits(items[0].price, 6)).toBe(units);
+    });
+
+    it("a price written with more digits than the token's decimals still reaches checkout as written", () => {
+        // The parser does not know the token; checkout's conversion refuses or rounds.
+        const { items } = parseCatalogCsv("name,price\nItem,1.1234567");
+        expect(items[0].price).toBe("1.1234567");
     });
 
     it("normalizes CRLF line endings", () => {
