@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { agreementHashOf } from "@figaro-protocol/sdk";
+import { agreementHashOf, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 
 /**
  * The editorial projection: an assembly reaches a reader as the designer's
@@ -21,12 +21,17 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
 
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 
+/** One row of the published list, in the shape the registry scan builds from
+ *  a `Registered` log: the slug derived from the process design hash, and the
+ *  transaction that registered it. */
+const PROCESS_DESIGN_HASH = `0x${"11".repeat(32)}` as const;
 const EVENT = {
-    slug: "asm-9ffb1eb79755a9ab",
+    slug: deriveProcessDesignSlug(PROCESS_DESIGN_HASH),
     registeredBy: `0x${"a1".repeat(20)}`,
-    processDesignHash: `0x${"11".repeat(32)}`,
+    processDesignHash: PROCESS_DESIGN_HASH,
     contentURI: "ipfs://tmpl",
     blockNumber: 2n,
+    transactionHash: `0x${"7e".repeat(32)}`,
     stakeWithdrawn: false,
 };
 
@@ -112,7 +117,8 @@ describe("useAssemblyChoices — the designer's words reach the reader", () => {
 
     it("shows the slug when the assembly has no name", async () => {
         const choice = await choiceFor({ summary: "Six bonded parties move a container.", agreements: [] });
-        expect(choice.name).toBe("asm-9ffb1eb79755a9ab");
+        expect(choice.name).toBe(EVENT.slug);
+        expect(choice.name).toMatch(/^asm-[0-9a-f]{16}$/);
         expect(choice.summary).toBe("Six bonded parties move a container.");
     });
 

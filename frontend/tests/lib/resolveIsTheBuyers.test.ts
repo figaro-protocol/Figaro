@@ -18,7 +18,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Hex } from "viem";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
-import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
+import { activeProcessCommitments, createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
+import { coreResolveCall } from "@/lib/core/useFigaroActions";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
@@ -26,6 +27,8 @@ import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sd
 // The root's signed process id is restored under the configured Core.
 vi.hoisted(() => {
     process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
+    // A batch-path order is restored under the verifier's domain.
+    process.env.NEXT_PUBLIC_BATCH_VERIFIER = "0x00000000000000000000000000000000000b0e01";
 });
 
 const BUYER = "0x1111111111111111111111111111111111111111";
@@ -162,5 +165,26 @@ describe("a resolve names every active order of its process, and only those", ()
         // The root goes back with processId 0 and the sub-order with the
         // root's id: the Core recomputes each order's hash from these fields.
         expect(commitments).toEqual([signedRoot, signedSub]);
+
+        // The gas cost the order page reads before the resolve is read for
+        // this same call: the commitments the resolve sends, to the Core.
+        const priced = activeProcessCommitments(orders, ROOT_PROCESS, 31337);
+        expect(priced.onBatchPath).toBe(false);
+        expect(priced.commitments).toEqual(commitments);
+        expect(coreResolveCall(ROOT_PROCESS, priced.commitments)).toMatchObject({
+            address: CORE, functionName: "resolveProcess", args: [ROOT_PROCESS, [signedRoot, signedSub]],
+        });
+    });
+
+    it("names no commitment with no connected chain, nor for a process with no open order", () => {
+        const orders = [stored(signedRoot)];
+        expect(() => activeProcessCommitments(orders, ROOT_PROCESS, undefined)).toThrow(/No connected chain/);
+        expect(() => activeProcessCommitments(orders, OTHER_PROCESS, 31337)).toThrow(/No active orders/);
+    });
+
+    it("marks a process on the batch path, whose resolve goes to a relay and has no gas cost line", () => {
+        const batched = activeProcessCommitments([stored(signedRoot, { path: "batch" })], ROOT_PROCESS, 31337);
+        expect(batched.onBatchPath).toBe(true);
+        expect(activeProcessCommitments([stored(signedRoot)], ROOT_PROCESS, 31337).onBatchPath).toBe(false);
     });
 });

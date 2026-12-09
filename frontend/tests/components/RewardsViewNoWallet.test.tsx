@@ -41,7 +41,7 @@ vi.mock("@/lib/shared/viewedWallet", () => ({
 }));
 vi.mock("@/lib/rewards/useRpgfRewards", () => ({
     useRpgfRewards: (subject: `0x${string}` | undefined) => ({
-        available: true, account: subject, claim: async () => undefined, refresh: () => undefined, read: m.read,
+        available: true, account: subject, claim: async () => undefined, claimCall: () => null, refresh: () => undefined, read: m.read,
     }),
 }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));

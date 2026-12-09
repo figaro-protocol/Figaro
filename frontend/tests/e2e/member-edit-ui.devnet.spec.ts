@@ -142,7 +142,7 @@ async function anchoredProfile(seller: Hex, metadataURI: string): Promise<Member
 
 test.describe('Seller edit UI surfaces (devnet)', () => {
     // PERSISTED, like mainnet: no chain snapshot/revert. Each test re-seeds
-    // anvil[0]'s profile to its baseline via the idempotent seeder (register
+    // anvil[23]'s profile to its baseline via the idempotent seeder (register
     // once, updateProfile thereafter) and leaves its edits behind.
     let blockBefore: bigint;
 

@@ -8,7 +8,9 @@
  * courier order (the transfer) — one process, one resolve. Every leg runs
  * THROUGH THE UI; every chain effect is verified out-of-band:
  *
- *   author   → the delivery scenario is WRITTEN on the designer canvas (a
+ *   author   → the deploy anchors this process design (`assemblies/local-commerce.json`),
+ *              so a seeded devnet adopts it; only where none is anchored is it
+ *              WRITTEN on the designer canvas (a
  *              root order composing merchant-process + modalities=delivery;
  *              a drawn courier sub-order composing courier-process, the
  *              hand-off clause (face-to-face), the proximity policy nested
@@ -17,7 +19,8 @@
  *              spawned) and published to the list of keys under the process design kind. Idempotent:
  *              the composition is content-addressed, so a re-run discovers
  *              the anchored assembly by SHAPE and consumes it.
- *   bind     → the merchant (Meridian Books, a pre-populated seller) pins the
+ *   bind     → the seeding binds both sellers; on a devnet where it did not,
+ *              the merchant (Meridian Books, a pre-populated seller) pins the
  *              assembly to its profile through the seller-edit surface and
  *              DESIGNATES its courier (Cardinal Couriers); the courier pins
  *              the assembly it participates in (a seller is offered an
@@ -176,10 +179,10 @@ const PICKUP = {
 // every consumer does. No stage roster lives in this file: if the spec's
 // ladder changes, the walk follows it (`ladderLabelsOf`, below).
 
-test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → attest → one resolve pays both (devnet)', () => {
+test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolve pays both (devnet)', () => {
     test.setTimeout(480_000);
 
-    test('the delivery scenario is authored on the canvas, pinned by its sellers, and run to a fully-attested resolution', async ({ page, browser }) => {
+    test('the delivery process design, bound by its sellers, runs from checkout to a fully-attested resolution', async ({ page, browser }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();

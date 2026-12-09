@@ -4,8 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import type { Abi } from "viem";
 import { useReadContract, useWriteContract, useWaitForTransactionReceipt, usePublicClient } from "wagmi";
 import { ERC20_ABI } from "@/lib/core/contracts";
-import { simulateWrite } from "@/lib/shared/contractWrite";
+import { simulateWrite, type ContractCall } from "@/lib/shared/contractWrite";
 import { activeChain } from "@/lib/shared/chains";
+
+/** The one ERC-20 `approve(spender, amount)` call from `owner`: what an
+ *  approval simulates and sends, and what its gas cost is read for. */
+export function erc20ApproveCall(token: `0x${string}`, spender: `0x${string}`, amount: bigint, owner: `0x${string}`): ContractCall {
+    return { address: token, abi: ERC20_ABI as Abi, functionName: "approve", args: [spender, amount], account: owner };
+}
 
 /** `spender` is the contract that will pull the tokens. Undefined while the
  *  caller does not know it yet (an order whose path is still being read):
@@ -62,6 +68,13 @@ function useTokenApproval({ tokenAddress, owner, spender }: { tokenAddress?: `0x
         }
     }, [allowance]);
 
+    // The one approve call: what `approve` simulates and sends, and what a
+    // gas cost is read for before it is sent (`GasCostLine`). Null while the
+    // token, the spender or the owner is unknown.
+    const approveCall = useCallback((amount: bigint): ContractCall | null => (
+        tokenAddress && spender && owner ? erc20ApproveCall(tokenAddress, spender, amount, owner) : null
+    ), [tokenAddress, spender, owner]);
+
     // Simulate, then send: the one write sequence every other write follows
     // (`simulateWriteVerify`), naming the page's chain (`chainId`), so the
     // write refuses a mismatch in the page, before the wallet prompt; the
@@ -69,12 +82,13 @@ function useTokenApproval({ tokenAddress, owner, spender }: { tokenAddress?: `0x
     const approve = useCallback(async (amount: bigint) => {
         if (!tokenAddress || !spender) return;
         setSimulateError(false);
-        if (!client || !owner) {
+        const call = approveCall(amount);
+        if (!client || !call) {
             setSimulateError(true);
             return;
         }
         try {
-            await simulateWrite(client, { address: tokenAddress, abi: ERC20_ABI as Abi, functionName: "approve", args: [spender, amount], account: owner });
+            await simulateWrite(client, call);
         } catch {
             setSimulateError(true);
             return;
@@ -86,7 +100,7 @@ function useTokenApproval({ tokenAddress, owner, spender }: { tokenAddress?: `0x
             args: [spender, amount],
             chainId: activeChain.id,
         });
-    }, [tokenAddress, owner, spender, writeApprove, client]);
+    }, [tokenAddress, spender, writeApprove, client, approveCall]);
 
     return {
         allowance,
@@ -98,6 +112,9 @@ function useTokenApproval({ tokenAddress, owner, spender }: { tokenAddress?: `0x
         isAllowanceRefetching,
         needsApproval,
         approve,
+        /** The approve call for `amount`, as `approve` sends it; null while
+         *  the token, the spender or the owner is unknown. */
+        approveCall,
         isApprovePending,
         isApproveConfirming,
         isApproveSuccess,

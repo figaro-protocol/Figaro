@@ -21,8 +21,33 @@ import {
     type Hex,
     type SwapFundingLeg,
 } from "@figaro-protocol/sdk";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+
+/** The coordinator's `swapAndCommit` of one fully signed commitment with
+ *  either party's funding leg (an absent leg is passed disabled): the call
+ *  `swapAndCommit` below sends, and the call whose gas cost a page reads
+ *  before the send. Null where no coordinator is configured. */
+export function swapAndCommitCall(
+    commitment: Commitment,
+    buyerSig: Hex,
+    sellerSig: Hex,
+    buyerFunding?: SwapFundingLeg,
+    sellerFunding?: SwapFundingLeg,
+): Omit<ContractCall, "account"> | null {
+    const coordinator = getWitnessSwapAndCommitCoordinator();
+    if (!coordinator) return null;
+    return {
+        address: coordinator,
+        abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI as Abi,
+        functionName: "swapAndCommit",
+        args: [
+            commitment, buyerSig, sellerSig,
+            buyerFunding ?? DISABLED_SWAP_FUNDING_LEG,
+            sellerFunding ?? DISABLED_SWAP_FUNDING_LEG,
+        ],
+    };
+}
 
 export function useSwapAndCommitActions() {
     const { writeContractAsync } = useWriteContract();
@@ -38,29 +63,21 @@ export function useSwapAndCommitActions() {
         buyerFunding?: SwapFundingLeg,
         sellerFunding?: SwapFundingLeg,
     ): Promise<Hex> => {
-        const coordinator = getWitnessSwapAndCommitCoordinator();
-        if (!coordinator) {
+        const call = swapAndCommitCall(commitment, buyerSig, sellerSig, buyerFunding, sellerFunding);
+        if (!call) {
             throw new Error(
                 "Swap-and-commit coordinator address is unconfigured — cannot broadcast a swap-funded order.",
             );
         }
-        const args = [
-            commitment, buyerSig, sellerSig,
-            buyerFunding ?? DISABLED_SWAP_FUNDING_LEG,
-            sellerFunding ?? DISABLED_SWAP_FUNDING_LEG,
-        ] as const;
         if (!publicClient) throw new Error("No public client available to send the swap-funded order.");
         if (!account) throw new Error("Wallet not connected.");
         // Same pre-flight dry-run as FigaroCore commit path: any coordinator or
         // FigaroCore revert (witness mismatch, output below bond, allowance gap)
         // surfaces BEFORE the wallet prompt opens.
         return simulateWriteVerify({
+            ...call,
             client: publicClient,
             writeContractAsync,
-            address: coordinator,
-            abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI as Abi,
-            functionName: "swapAndCommit",
-            args,
             account,
             failureMessage: "The swap-funded order was not committed.",
         });

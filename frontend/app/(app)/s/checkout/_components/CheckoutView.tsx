@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/Input";
 import { CartLineList } from "@/components/runtime/CartLineList";
 import { CheckoutSigningNote } from "@/components/runtime/CheckoutSigningNote";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useCommerce, useCheckout } from "@/lib/checkout";
 import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
@@ -317,6 +318,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         balance: tokenBalance,
         needsAuthorization: needsApproval,
         authorize: approve,
+        authorizationCall: approveCall,
         authorization: { isPending: isApprovePending, isConfirming: isApproveConfirming, isSuccess: isApproveSuccess, isError: isApproveError },
         signRoot,
         signAndShare,
@@ -1490,6 +1492,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 onSelect={swapFunding.setFundingToken}
                                 authorization={buyerFunding}
                                 onAuthorize={() => swapFunding.authorize(buyerMargin.maxInput)}
+                                authorizeCall={swapFunding.authorizeCall(buyerMargin.maxInput)}
                                 margin={buyerMargin}
                                 shortfall={buyerShortfall}
                             />
@@ -1642,6 +1645,17 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                         ? "Fill the required terms above"
                                                         : "Place order"}
                         </Button>
+                        )}
+
+                        {/* Placing the order sends one transaction only when
+                            the bond's allowance is short: the approval of the
+                            bond to the path's contract. Its gas cost shows
+                            beside the button before the click. The signatures
+                            that follow send nothing, and on the batch path the
+                            relay's batch carries the commit. */}
+                        {assemblyOptions.length > 0 && lockedTotal !== null && orderPath && !isApproving && !placingOrder
+                            && needsApproval(lockedTotal) && (
+                            <GasCostLine call={approveCall(lockedTotal)} testId="checkout-approval-gas-cost" />
                         )}
 
                         {(checkoutError || commitError) && (

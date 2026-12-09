@@ -987,6 +987,73 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "seller net payout");
     }
 
+    /// `settleBatch` reads no caller. A fresh address that holds no token, has
+    /// granted no allowance and is no party of any operation in the batch lands
+    /// the canonical batch: the root, every party's net movement and every event
+    /// are the same as when this suite's usual sender lands it, and the caller
+    /// receives nothing and pays nothing but gas.
+    function test_settleBatch_aStrangerWithNoRoleLandsTheBatchAsTheUsualSenderDoes() public {
+        (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+            bytes32 newRoot
+        ) = _canonicalBatch();
+        address stranger = makeAddr("stranger-with-no-role");
+        assertTrue(stranger != address(this) && stranger != buyer && stranger != seller, "no usual sender, no party");
+        assertEq(token.balanceOf(stranger), 0, "the stranger holds no token");
+        assertEq(token.allowance(stranger, address(verifier)), 0, "the stranger granted no allowance");
+
+        uint256 buyerBefore = token.balanceOf(buyer);
+        uint256 sellerBefore = token.balanceOf(seller);
+        uint256 verifierBefore = token.balanceOf(address(verifier));
+
+        // The same batch from the usual sender, for the reference.
+        uint256 snap = vm.snapshotState();
+        vm.recordLogs();
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
+        Vm.Log[] memory usual = vm.getRecordedLogs();
+        uint256 buyerUsual = token.balanceOf(buyer);
+        uint256 sellerUsual = token.balanceOf(seller);
+        uint256 verifierUsual = token.balanceOf(address(verifier));
+        assertEq(verifier.stateRoot(), newRoot, "the usual sender lands it");
+        vm.revertToState(snap);
+        assertEq(verifier.stateRoot(), GENESIS, "back before the batch");
+
+        vm.recordLogs();
+        vm.prank(stranger);
+        verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
+        Vm.Log[] memory fromStranger = vm.getRecordedLogs();
+
+        assertEq(verifier.stateRoot(), newRoot, "the root moves to the proven root");
+        assertEq(verifier.batchCount(), 1, "one batch landed");
+        assertEq(buyerBefore - token.balanceOf(buyer), 200 ether, "the buyer's net deposit");
+        assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "the seller's net payout");
+        assertEq(token.balanceOf(buyer), buyerUsual, "the buyer moves as from the usual sender");
+        assertEq(token.balanceOf(seller), sellerUsual, "the seller moves as from the usual sender");
+        assertEq(token.balanceOf(address(verifier)), verifierUsual, "the verifier moves as from the usual sender");
+        assertEq(verifierBefore - verifierUsual, 100 ether, "the verifier pays the net difference");
+        assertEq(token.balanceOf(stranger), 0, "the stranger receives nothing");
+
+        // Every event, its emitter, topics and data, as from the usual sender;
+        // the Attestation, BatchOperations and BatchSettled among them.
+        assertEq(fromStranger.length, usual.length, "the same number of events");
+        bool sawAttestation;
+        bool sawSettled;
+        for (uint256 i = 0; i < usual.length; i++) {
+            assertEq(fromStranger[i].emitter, usual[i].emitter, "the same emitter");
+            assertEq(fromStranger[i].topics.length, usual[i].topics.length, "the same topic count");
+            for (uint256 t = 0; t < usual[i].topics.length; t++) {
+                assertEq(fromStranger[i].topics[t], usual[i].topics[t], "the same topic");
+            }
+            assertEq(fromStranger[i].data, usual[i].data, "the same data");
+            if (usual[i].topics[0] == FigaroBatchVerifier.Attestation.selector) sawAttestation = true;
+            if (usual[i].topics[0] == FigaroBatchVerifier.BatchSettled.selector) sawSettled = true;
+        }
+        assertTrue(sawAttestation, "the batch's attestation is emitted");
+        assertTrue(sawSettled, "BatchSettled is emitted");
+    }
+
     function test_settleBatch_rejectsABlockTimestampOutOfRange() public {
         (
             ,

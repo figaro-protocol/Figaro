@@ -12,6 +12,7 @@ import { ClauseSpecsLoader } from "@/components/runtime/ClauseSpecsLoader";
 import { HandoffCleanupProvider } from "@/components/runtime/HandoffCleanupProvider";
 import { CommitmentSignPreviewProvider } from "@/components/runtime/CommitmentSignPreviewProvider";
 import { ConfigurationBanner } from "@/components/runtime/ConfigurationBanner";
+import { WalletPicker } from "@/components/shared/WalletPicker";
 import { ActiveNetworkLine } from "@/components/runtime/ActiveNetworkLine";
 import { PageDeploymentNotice, PageDeploymentUrl } from "@/components/runtime/PageDeployment";
 
@@ -31,6 +32,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                         <ClauseSpecsLoader />
                         <HandoffCleanupProvider />
                         <CommitmentSignPreviewProvider />
+                        <WalletPicker />
                         {children}
                     </CommerceProvider>
                 </ChainGuard>

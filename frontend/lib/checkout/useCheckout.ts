@@ -36,6 +36,7 @@ export function useCheckout(
         balance,
         needsApproval,
         approve,
+        approveCall,
         isApprovePending,
         isApproveConfirming,
         isApproveSuccess,
@@ -84,6 +85,7 @@ export function useCheckout(
         // Authorization
         needsAuthorization: needsApproval,
         authorize: approve,
+        authorizationCall: approveCall,
         authorization: {
             isPending: isApprovePending,
             isConfirming: isApproveConfirming,

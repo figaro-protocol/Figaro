@@ -24,6 +24,8 @@ import { hexEqual } from "@/lib/shared/evm";
 import type { FundingAuthorization } from "@/lib/composability/useSwapFunding";
 import type { FundingMarginField } from "@/lib/composability/useFundingMargin";
 import { spendsWholeCap } from "@/lib/composability/swapVenue";
+import type { ContractCall } from "@/lib/shared/contractWrite";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 
 const MARGIN_REFUSAL: Record<"range" | "balance", string> = {
     range: "Enter a margin from 0% to 10%.",
@@ -124,6 +126,7 @@ export function SwapFundingPanel({
     onSelect,
     authorization,
     onAuthorize,
+    authorizeCall,
     margin,
     shortfall,
 }: {
@@ -136,6 +139,10 @@ export function SwapFundingPanel({
     /** Where the chosen token stands with Permit2 (`fundingAuthorization`). */
     authorization: FundingAuthorization;
     onAuthorize: () => void;
+    /** The Permit2 approval `onAuthorize` sends (`useSwapFunding`'s
+     *  `authorizeCall`), whose gas cost shows beside the button; null while
+     *  the cap is not known. */
+    authorizeCall: ContractCall | null;
     /** The slippage margin field (`useFundingMargin`); shown once a token is chosen. */
     margin: FundingMarginField | null;
     /** What the party must lock less what it holds, in the process's token,
@@ -190,6 +197,9 @@ export function SwapFundingPanel({
                             ? `Authorize ${tokenFigure(margin.maxInput, margin.decimals)} ${margin.symbol}`
                             : "Authorize funding token"}
                 </Button>
+            )}
+            {authorization === "needed" && authorizeCall && (
+                <GasCostLine call={authorizeCall} testId="funding-authorize-gas-cost" />
             )}
             {(authorization === "reading" || authorization === "ready") && (
                 <p className="text-[11px] text-ink-muted" data-testid="funding-authorization-status">

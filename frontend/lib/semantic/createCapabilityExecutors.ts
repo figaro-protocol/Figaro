@@ -89,37 +89,45 @@ function transactionHashOf(sent: unknown): Hex | undefined {
     return typeof sent === "string" ? (sent as Hex) : undefined;
 }
 
+/**
+ * The signed commitments of every open order of a process, as its resolve
+ * sends them: the one list `resolveActiveProcess` resolves, and the one whose
+ * gas cost the order page reads before the buyer resolves.
+ *
+ * Each order's Commitment is rebuilt from its indexed event: resolveProcess
+ * needs the full Commitment[] to resolve the process atomically, and
+ * recomputes each order's hash from hashStruct(commitment), so the SIGNED
+ * commitment is required — the root's processId 0 is restored (the event and
+ * the store carry the derived processId), under the connected chain's id, the
+ * domain the commitments were signed in. A process is on one path (the two
+ * share no state): its orders are restored under that path's domain.
+ * Throws with no open order or no connected chain.
+ */
+export function activeProcessCommitments(processOrders: readonly Order[], targetProcessId: string, chainId: number | undefined) {
+    const activeOrders = processOrders.filter(
+        (order) => order.processId === targetProcessId && order.state === OrderState.Active,
+    );
+    if (activeOrders.length === 0) throw new Error("No active orders are available to resolve.");
+    if (chainId === undefined) throw new Error("No connected chain: connect a wallet to the order's chain to resolve.");
+    const onBatchPath = activeOrders.some((order) => order.path === "batch");
+    const commitments = activeOrders.map((order) => restoreSignedProcessId({
+        processId: order.processId as Hex,
+        buyer: order.buyer as Hex,
+        seller: order.seller as Hex,
+        token: order.token as Hex,
+        payment: order.payment,
+        runningTotal: order.runningTotal,
+        checkoutHash: order.checkoutHash as Hex,
+        salt: order.salt,
+        commitDeadline: order.commitDeadline,
+    }, chainId, onBatchPath ? "batch" : "direct"));
+    return { activeOrders, commitments, onBatchPath };
+}
+
 export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
     const resolveActiveProcess = async (targetProcessId: string) => {
-        const activeOrders = deps.processOrders.filter(
-            (order) => order.processId === targetProcessId && order.state === OrderState.Active,
-        );
-        if (activeOrders.length === 0) throw new Error("No active orders are available to resolve.");
-
-        // Reconstruct each order's Commitment from its indexed event —
-        // resolveProcess needs the full Commitment[] to resolve the process
-        // atomically. runningTotal is the order's committed runningTotal.
-        // resolveProcess recomputes each order's hash from hashStruct(commitment),
-        // so the SIGNED commitment is required — restore the root's processId 0
-        // (the event/store carries the derived processId).
-        // Under the connected chain's id, the domain the commitments were
-        // signed in; with no connected chain, nothing is restored.
         const chainId = deps.publicClient?.chain?.id;
-        if (chainId === undefined) throw new Error("No connected chain: connect a wallet to the order's chain to resolve.");
-        // A process is on one path (the two share no state): its orders are
-        // restored under that path's domain, and its resolve goes there.
-        const onBatchPath = activeOrders.some((order) => order.path === "batch");
-        const commitments = activeOrders.map((order) => restoreSignedProcessId({
-            processId: order.processId as Hex,
-            buyer: order.buyer as Hex,
-            seller: order.seller as Hex,
-            token: order.token as Hex,
-            payment: order.payment,
-            runningTotal: order.runningTotal,
-            checkoutHash: order.checkoutHash as Hex,
-            salt: order.salt,
-            commitDeadline: order.commitDeadline,
-        }, chainId, onBatchPath ? "batch" : "direct"));
+        const { activeOrders, commitments, onBatchPath } = activeProcessCommitments(deps.processOrders, targetProcessId, chainId);
 
         if (onBatchPath) {
             // The batch path: the buyer signs the resolve under the verifier's

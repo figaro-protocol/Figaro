@@ -316,6 +316,12 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         expect(sellerFinal - sellerBefore, 'seller net earned exactly the payment').toBe(payment);
         expect(coreFinal, 'FigaroCore escrow returned to its baseline').toBe(coreBefore);
 
+        // ── The order page after the page's own resolve: it reads the closing. ──
+        await page.reload();
+        await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+        await expect(page.getByTestId('order-status-pill'), 'the resolved process reads as completed').toHaveText('Completed', { timeout: 60000 });
+        await expect(page.getByTestId('capability-execute-resolve-process'), 'a resolved process offers no resolve').toHaveCount(0);
+
         // ── Conclude the true Figaro cycle: the audit package surfaces the DOCUMENTS
         //    and the EVENTS for the (now resolved) process — its financial statements
         //    (per seller + consolidated) and the on-chain events (the cash-flow log

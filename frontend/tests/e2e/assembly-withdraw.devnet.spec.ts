@@ -56,8 +56,8 @@ import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
-// anvil[18] — the assembly REGISTERED_BY, used by no other spec: each run leaves a
-// fresh binding of theirs withdrawn.
+// anvil[18] — the process design's REGISTERED_BY, also rpgf-rewards' trade buyer:
+// each run leaves a fresh binding of theirs withdrawn.
 const REGISTERED_BY = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 18 }).address as Hex;
 // The registering wallet is the buyer: the gate verifies only an order its own
 // wallet took part in (the agreement pointer is that wallet's own).
@@ -168,8 +168,10 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
+        // This browser context relayed one order to this seller: exactly one
+        // card, so the accept is this order's (a strict locator).
+        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
+        await page.getByTestId('btn-accept-order').click();
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
 

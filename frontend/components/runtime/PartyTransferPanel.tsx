@@ -10,6 +10,7 @@ import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNo
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenTransfer from "@/lib/core/useTokenTransfer";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual } from "@/lib/shared/evm";
@@ -82,7 +83,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
     const { decimals, loading: decimalsLoading } = useTokenDecimals(currency);
     const { data: symbol } = useTokenSymbol(currency);
     const { read: balanceRead, refetch: refetchBalance } = useTokenBalance(currency, self);
-    const { transfer, isSending } = useTokenTransfer({ tokenAddress: currency, owner: self });
+    const { transfer, transferCall, isSending } = useTokenTransfer({ tokenAddress: currency, owner: self });
     const [to, setTo] = useState<string>("");
     const [amount, setAmount] = useState("");
     const [error, setError] = useState<string | null>(null);
@@ -192,6 +193,9 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
                             {isSending ? "Sending…" : "Send"}
                         </Button>
                     </div>
+                    {ready && recipient && parsed !== null && (
+                        <GasCostLine call={transferCall(recipient.address, parsed)} testId="party-transfer-gas-cost" />
+                    )}
                 </div>
             )}
             {error && <p className="text-sm text-error-fg" data-testid="party-transfer-error">{error}</p>}

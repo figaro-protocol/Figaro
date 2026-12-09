@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     coreEvents: vi.fn(),
     client: { chain: { id: 31337 } },
     uncommittedKnown: true,
+    /** The browser holds one wallet, at `window.ethereum`: the connect control shows. */
+    wallets: [{ uid: "u-1", id: "injected", name: "Injected", type: "injected", getProvider: async () => ({}) }],
     /** Whether a wallet is connected. */
     connected: true,
     /** The address `?wallet=` names, when the page is read with no wallet. */
@@ -37,6 +39,8 @@ vi.mock("wagmi", () => ({
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),
+    useConnectors: () => mocks.wallets,
+    useConnect: () => ({ connect: () => undefined }),
 }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({

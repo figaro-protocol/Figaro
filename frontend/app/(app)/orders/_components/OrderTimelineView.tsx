@@ -301,6 +301,7 @@ export function OrderTimelineView({ processId }: Props) {
                     executingCapabilityId={workspace.executingCapabilityId}
                     onExecute={(capability, input) => workspace.executeCapability(capability, input)}
                     contextLabel={role === "buyer" ? "Your actions" : "Next steps"}
+                    gasCallFor={workspace.gasCallFor}
                 />
             )}
             {workspace.actionError && (

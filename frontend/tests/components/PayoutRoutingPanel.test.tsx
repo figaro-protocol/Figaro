@@ -24,9 +24,29 @@ const setContract = vi.fn((address: string | null) => {
 
 vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => ({ ...decimalsState, loading: !decimalsState.ready }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "USDC" }) }));
+const OWNER = "0x00000000000000000000000000000000000000aa" as const;
+// The two calls a split sends, as the hook builds them (`payoutRoutingCalls`).
+const payoutCalls = (token: string, legs: { recipient: string; amount: bigint }[]) => named.contract ? {
+    approve: { address: token, abi: [], functionName: "approve", args: [named.contract, legs.reduce((t, l) => t + l.amount, 0n)], account: OWNER },
+    disperse: { address: named.contract, abi: [], functionName: "disperseToken", args: [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)], account: OWNER },
+} : null;
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ contract: named.contract, setContract, routeTokenPayout, isRouting: false, isAvailable: true }),
+    usePayoutRoutingActions: () => ({ contract: named.contract, account: OWNER, setContract, routeTokenPayout, payoutCalls, isRouting: false, isAvailable: true }),
 }));
+// The routing contract's allowance from the wallet, as the approval hook reads it.
+const allowance: { known: boolean; value: bigint } = { known: true, value: 0n };
+vi.mock("@/lib/core/useTokenApproval", () => ({
+    default: () => ({ allowanceKnown: allowance.known, needsApproval: (amount: bigint) => allowance.value < amount }),
+}));
+// The page's public client, one object as wagmi's is: it prices the first
+// transaction at 60,000 gas at 1 gwei.
+const estimated: Array<{ functionName: string; args: unknown[] }> = [];
+const client = {
+    chain: { id: 31337 },
+    estimateContractGas: async (config: { functionName: string; args: unknown[] }) => { estimated.push(config); return 60_000n; },
+    getGasPrice: async () => 1_000_000_000n,
+};
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 
@@ -44,6 +64,40 @@ describe("PayoutRoutingPanel", () => {
         routeTokenPayout.mockClear();
         setContract.mockClear();
         named.contract = ROUTER;
+        allowance.known = true;
+        allowance.value = 0n;
+        estimated.length = 0;
+    });
+
+    it("prices the approval of the total first, while the allowance falls short of it", async () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        render(<PayoutRoutingPanel currency={TOKEN} />);
+        expect(screen.queryByTestId("payout-routing-gas-cost")).toBeNull();
+        fillOneLeg("1.5");
+        // 60,000 gas at 1 gwei: 0.00006 tokens of the native token.
+        expect((await screen.findByTestId("payout-routing-gas-cost-figure")).textContent).toBe("0.00006");
+        expect(estimated.at(-1)).toMatchObject({ functionName: "approve", args: [ROUTER, 1_500_000n] });
+        expect(routeTokenPayout).not.toHaveBeenCalled();
+    });
+
+    it("prices the split itself once the allowance covers the total", async () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        allowance.value = 1_500_000n;
+        render(<PayoutRoutingPanel currency={TOKEN} />);
+        fillOneLeg("1.5");
+        await screen.findByTestId("payout-routing-gas-cost-figure");
+        expect(estimated.at(-1)).toMatchObject({ functionName: "disperseToken", args: [TOKEN, [RECIPIENT], [1_500_000n]] });
+    });
+
+    it("prices nothing while the allowance is unread", async () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        allowance.known = false;
+        render(<PayoutRoutingPanel currency={TOKEN} />);
+        fillOneLeg("1.5");
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("payout-routing-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("payout-routing-gas-cost-reading")).toBeNull();
+        expect(estimated).toEqual([]);
     });
 
     it("waits while the token's decimals are unread — a complete leg cannot route", () => {

@@ -44,7 +44,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { getRpgfMinter, getUsageCounter } from "@/lib/rewards/contracts";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
@@ -451,28 +451,37 @@ export function useRpgfRewards(subject?: Hex, options: { ownAct?: boolean } = {}
      *  (`simulateWriteVerify`), then refresh — any minter revert (still
      *  accruing, not designer of record, no live member stake) surfaces BEFORE
      *  the wallet prompt. */
+    /** The exact call `claim` sends for a period: the minter's `claim`,
+     *  naming every process design that accrued for the wallet in it. Null
+     *  with no minter, no wallet, or no process design accrued there. */
+    const claimCall = useCallback(
+        (periodId: number): ContractCall | null => {
+            if (!minter || !account) return null;
+            const row = read.status === "present" ? read.value.periods.find((t) => t.periodId === periodId) : undefined;
+            const designs = row?.accruals.map((a) => a.processDesignHash) ?? [];
+            if (designs.length === 0) return null;
+            return { address: minter, abi: RPGF_MINTER_ABI as Abi, functionName: "claim", args: [periodId, designs], account };
+        },
+        [minter, account, read],
+    );
+
     const claim = useCallback(
         async (periodId: number) => {
             if (!minter) throw new Error("Designer-rewards minter unconfigured.");
             if (!account) throw new Error("Connect a wallet to claim.");
-            const row = read.status === "present" ? read.value.periods.find((t) => t.periodId === periodId) : undefined;
-            const designs = row?.accruals.map((a) => a.processDesignHash) ?? [];
-            if (designs.length === 0) throw new Error("No process design of this wallet accrued in this period.");
+            const call = claimCall(periodId);
+            if (!call) throw new Error("No process design of this wallet accrued in this period.");
             if (!publicClient) throw new Error("No public client available to send the claim.");
             const hash = await simulateWriteVerify({
                 client: publicClient,
                 writeContractAsync,
-                address: minter,
-                abi: RPGF_MINTER_ABI as Abi,
-                functionName: "claim",
-                args: [periodId, designs],
-                account,
+                ...call,
                 failureMessage: "The reward was not claimed.",
             });
             refresh();
             return hash;
         },
-        [minter, account, read, publicClient, writeContractAsync, refresh],
+        [minter, account, claimCall, publicClient, writeContractAsync, refresh],
     );
 
     return {
@@ -480,6 +489,7 @@ export function useRpgfRewards(subject?: Hex, options: { ownAct?: boolean } = {}
         account,
         read: clockFailed ? FAILED : read,
         claim,
+        claimCall,
         refresh,
     };
 }

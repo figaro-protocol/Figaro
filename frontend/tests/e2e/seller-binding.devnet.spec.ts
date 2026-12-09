@@ -31,7 +31,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { serializeCommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import {
     discoverAnchoredAssemblies,
     discoverMembers,
@@ -45,10 +45,6 @@ import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 
 // anvil[0] signs as the buyer out of band.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
-const ERC20_ABI = [{
-    type: 'function', name: 'balanceOf', stateMutability: 'view',
-    inputs: [{ name: 'a', type: 'address' }], outputs: [{ name: '', type: 'uint256' }],
-}] as const;
 
 test.describe('a seller refuses an order under an assembly it has not bound (devnet)', () => {
     test.setTimeout(240_000);
@@ -62,6 +58,7 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER.address }, fromBlock: 0n,
         })).length;
         const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
+        const sellerAllowance = () => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] });
 
         await primeRegisteredClauseSpecs();
         const anchored = await discoverAnchoredAssemblies();
@@ -105,7 +102,7 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
         const payload = serializeCommitmentPayload({ commitment: order.commitment, agreement: order.agreement, buyerSig });
 
         const committedBefore = await committedForBuyer();
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER), balanceOf(core)]);
+        const [buyerBefore, sellerBefore, coreBefore, allowanceBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER), balanceOf(core), sellerAllowance()]);
 
         // ── The seller reviews the order on /sign. ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
@@ -130,5 +127,6 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
         expect(buyerAfter, 'the buyer bonded nothing').toBe(buyerBefore);
         expect(sellerAfter, 'the seller bonded nothing').toBe(sellerBefore);
         expect(coreAfter, 'FigaroCore holds nothing new').toBe(coreBefore);
+        expect(await sellerAllowance(), 'the seller approved nothing for the refused order').toBe(allowanceBefore);
     });
 });

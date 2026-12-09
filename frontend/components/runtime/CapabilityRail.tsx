@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 import { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
 
 interface Props {
@@ -10,6 +12,10 @@ interface Props {
     executingCapabilityId?: string | null;
     onExecute?: (capability: CapabilityModel, input?: CapabilityExecutionInput) => void | Promise<void>;
     contextLabel?: string;
+    /** The exact transaction a capability sends from the wallet, for its gas
+     *  cost beside the act (`GasCostLine`); null where none is known before
+     *  the click, as for a signature or an act sent to a relay. */
+    gasCallFor?: (capability: CapabilityModel) => ContractCall | null;
 }
 
 export function CapabilityRail({
@@ -18,6 +24,7 @@ export function CapabilityRail({
     executingCapabilityId,
     onExecute,
     contextLabel,
+    gasCallFor,
 }: Props) {
     const sorted = capabilities.slice().sort((left, right) => (right.uiPriority ?? 0) - (left.uiPriority ?? 0));
     // Witness-form values, keyed by capability id → field name. The form is
@@ -159,6 +166,11 @@ export function CapabilityRail({
                                 </Button>
                             )}
                         </div>
+                        {onExecute && gasCallFor && executableCapabilityIds?.has(capability.id) && !executingCapabilityId && (
+                            <div className="mt-2 text-right">
+                                <GasCostLine call={gasCallFor(capability)} testId={`capability-gas-cost-${capability.actionKind}`} />
+                            </div>
+                        )}
                     </div>
                 ))}
                 {sorted.length === 0 && <p className="text-sm text-ink-muted" data-testid="capability-rail-empty">No capabilities derived.</p>}

@@ -9,6 +9,7 @@ import { handleOrderSurfaceFailure } from "@/lib/shared/orderSurfaceActions";
 import useBondToken from "@/lib/core/useBondToken";
 import { tokenFigure } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 
 interface TokenApprovalProps {
     tokenAddress: `0x${string}`;
@@ -40,6 +41,7 @@ export function TokenApprovalFlow({
         allowance,
         needsApproval,
         approve,
+        approveCall,
         isApprovePending,
         isApproveConfirming,
         isApproveError,
@@ -163,6 +165,9 @@ export function TokenApprovalFlow({
                             Cancel
                         </Button>
                     )}
+                </div>
+                <div className="mt-2">
+                    <GasCostLine call={approveCall(requiredAmount)} testId="approval-gas-cost" />
                 </div>
             </div>
         );

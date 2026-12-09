@@ -1583,8 +1583,8 @@ mod tests {
     /// wallet read short, or of a bond past U256, is not.
     #[test]
     fn only_a_funds_read_that_failed_is_an_unverifiable_drop() {
-        let c = |seller: Address, salt: u64| {
-            let mut c = order_of(seller, B256::ZERO, salt);
+        let c = |seller: Address, ordinal: u64| {
+            let mut c = order_of(seller, B256::ZERO, ordinal);
             c.payment = U256::from(10u64);
             c.running_total = U256::from(10u64);
             c
@@ -1693,7 +1693,9 @@ mod tests {
 
     /// A resolved order of the seller `seller`: the first order of its
     /// process when `process_id` is zero, an order of that process otherwise.
-    fn order_of(seller: Address, process_id: B256, salt: u64) -> Commitment {
+    /// `ordinal` tells two orders of one seller apart: it fills the
+    /// commitment's uniqueness field, which is no cryptographic salt.
+    fn order_of(seller: Address, process_id: B256, ordinal: u64) -> Commitment {
         Commitment {
             process_id,
             buyer: Address::repeat_byte(0xB0),
@@ -1702,7 +1704,7 @@ mod tests {
             payment: U256::from(1),
             running_total: U256::from(1),
             checkout_hash: B256::repeat_byte(0xCC),
-            salt: U256::from(salt),
+            salt: U256::from(ordinal),
             commit_deadline: U256::ZERO,
         }
     }

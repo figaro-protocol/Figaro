@@ -34,7 +34,7 @@
  *              assertion on this same assembly — not duplicated here).
  *
  * Cast (scenario labels only — FigaroCore sees ordinary wallets):
- *   buyer    anvil[4]  (used as a buyer by no other spec)
+ *   buyer    anvil[4]  (also kit-diamond's buyer and clause-authoring's author)
  *   merchant anvil[6]  Ridgeway Hardware (seeded)
  *   courier  DISCOVERED from chain (first bound seller that isn't the merchant)
  *
@@ -68,7 +68,7 @@ import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
-const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — a buyer no other spec uses
+const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware
 
 test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devnet)', () => {
@@ -153,9 +153,11 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // one preselects. Either way the delivery assembly drives this order.
         const methodSelect = page.getByTestId('select-method');
         await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        if (await methodSelect.isVisible().catch(() => false)) {
-            await methodSelect.selectOption(deliverySlug);
-        }
+        // The select's option values and the static row's data-method are slugs.
+        const method = (await methodSelect.isVisible())
+            ? (await methodSelect.selectOption(deliverySlug))[0]
+            : await page.getByTestId('method-static').getAttribute('data-method');
+        expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
 
         // The unbound courier node surfaces as the buyer's choice: the P&L row
         // reads "(choose below)" and the picker renders. On the designated

@@ -8,7 +8,10 @@ import { Input } from "@/components/ui/Input";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
-import { validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
+import { payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
+import useTokenApproval from "@/lib/core/useTokenApproval";
+import type { ContractCall } from "@/lib/shared/contractWrite";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useMounted } from "@/lib/shared/useMounted";
 
@@ -39,7 +42,11 @@ interface Props {
  * the enforcement — an over-balance batch reverts atomically.
  */
 export function PayoutRoutingPanel({ currency }: Props) {
-    const { contract, setContract, routeTokenPayout, isRouting, isAvailable } = usePayoutRoutingActions();
+    const { contract, account, setContract, routeTokenPayout, payoutCalls, isRouting, isAvailable } = usePayoutRoutingActions();
+    // The routing contract's allowance from this wallet, read only to know
+    // which transaction the split sends first: the approval of the total
+    // while the allowance falls short of it, else the split itself.
+    const { allowanceKnown, needsApproval } = useTokenApproval({ tokenAddress: currency, owner: account, spender: contract ?? undefined });
     const mounted = useMounted();
     // No amount is parsed until the token's own decimals are read: the
     // hook's 18 fallback would turn "1.5" of a 6-decimal token into 10^12×
@@ -94,6 +101,17 @@ export function PayoutRoutingPanel({ currency }: Props) {
         incomplete = !decimalsReady || validatePayoutLegs(parsedLegs()) !== null;
     } catch {
         // An unparseable amount string counts as incomplete, not a crash.
+    }
+
+    // The gas cost of the first transaction the split sends. Before an
+    // approval is on the chain the split itself cannot be estimated, so the
+    // figure is the approval's; once the allowance covers the total, the
+    // split's. Nothing while the legs are incomplete or the allowance unread.
+    let gasCall: ContractCall | null = null;
+    if (!incomplete && !isRouting && !showSetting && allowanceKnown) {
+        const routed = parsedLegs();
+        const calls = payoutCalls(currency, routed);
+        if (calls) gasCall = needsApproval(payoutTotal(routed)) ? calls.approve : calls.disperse;
     }
 
     return (
@@ -208,6 +226,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
                             {isRouting ? "Routing…" : "Route payout"}
                         </Button>
                     </div>
+                    <GasCostLine call={gasCall} testId="payout-routing-gas-cost" />
                 </>
             )}
             {error && (

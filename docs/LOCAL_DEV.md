@@ -212,9 +212,10 @@ NEXT_PUBLIC_BATCH_VERIFIER=0x...
 # endpoint (readUserEndpoints().analystToken), and it is never sent to this default.
 NEXT_PUBLIC_ANALYST_URL=
 
-# Wallet + dev helpers — injected-only: RainbowKit has
-# no wagmi-3 support, so the wallet-provider fallback is the bare injected()
-# connector; there is no WalletConnect project id to configure.
+# Wallet + dev helpers — browser wallets only: each wallet the browser
+# announces by EIP-6963, and the bare injected() connector for window.ethereum
+# (lib/shared/connectors.ts); no WalletConnect package is installed, so there
+# is no WalletConnect project id to configure.
 NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 
 # Chain reads — public networks only. NEXT_PUBLIC_CHAIN names the build's own

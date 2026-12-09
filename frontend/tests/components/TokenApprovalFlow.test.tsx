@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
     decimals: 18,
     needsApproval: vi.fn<(amount?: bigint) => boolean>(),
     approve: vi.fn(async (_amount: bigint) => undefined),
+    /** The public client the gas cost is read through. */
+    client: { chain: { id: 31337 } } as unknown,
     onApprovalComplete: vi.fn(),
     onCancel: vi.fn(),
     isApprovePending: false,
@@ -18,7 +20,7 @@ const mocks = vi.hoisted(() => ({
     approvalArgs: [] as unknown[],
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }, {
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address, client: () => mocks.client }, {
     useReadContract: (options: { functionName?: string }) => {
         if (options.functionName === "balanceOf") {
             return { data: mocks.balance, status: mocks.balance === undefined ? "pending" : "success" };
@@ -33,6 +35,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
         allowance: mocks.allowance,
         needsApproval: mocks.needsApproval,
         approve: mocks.approve,
+        approveCall: (amount: bigint) => ({ address: "0x2222222222222222222222222222222222222222", abi: [], functionName: "approve", args: ["0x1111111111111111111111111111111111111111", amount], account: mocks.address }),
         isApprovePending: mocks.isApprovePending,
         isApproveConfirming: mocks.isApproveConfirming,
         isApproveError: mocks.isApproveError,
@@ -63,6 +66,7 @@ describe("TokenApprovalFlow", () => {
         mocks.isApproveConfirming = false;
         mocks.isApproveError = false;
         mocks.approvalArgs = [];
+        mocks.client = { chain: { id: 31337 } };
     });
 
     it("calls onApprovalComplete when allowance already covers the bond", async () => {
@@ -226,5 +230,32 @@ describe("TokenApprovalFlow", () => {
         expect(screen.getByText(/did not go through/i)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Authorize Payment" })).not.toBeInTheDocument();
         expect(mocks.onApprovalComplete).not.toHaveBeenCalled();
+    });
+    it("shows the approval's gas cost beside the authorize step, read for that exact approval", async () => {
+        mocks.balance = 5000n;
+        mocks.allowance = 0n;
+        mocks.needsApproval.mockReturnValue(true);
+        const estimated: unknown[] = [];
+        mocks.client = {
+            chain: { id: 31337 },
+            estimateContractGas: async (config: unknown) => (estimated.push(config), 46_000n),
+            getGasPrice: async () => 3_000_000_000n,
+        };
+
+        render(
+            <TokenApprovalFlow
+                tokenAddress={"0x2222222222222222222222222222222222222222"}
+                spender={"0x1111111111111111111111111111111111111111"}
+                requiredAmount={100n}
+                onApprovalComplete={mocks.onApprovalComplete}
+            />,
+        );
+
+        expect(await screen.findByTestId("approval-gas-cost-figure")).toHaveTextContent(/^0\.000138$/);
+        expect(estimated).toEqual([expect.objectContaining({
+            functionName: "approve",
+            args: ["0x1111111111111111111111111111111111111111", 100n],
+            account: "0x1234567890123456789012345678901234567890",
+        })]);
     });
 });

@@ -15,11 +15,25 @@ import type { RpgfPeriodState, RpgfRewardsState } from "@/lib/rewards/useRpgfRew
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const DESIGN = `0x${"ab".repeat(32)}` as const;
 
-const m = vi.hoisted(() => ({
-    rewards: undefined as unknown,
-    claim: (async () => undefined) as (periodId: number) => Promise<unknown>,
-}));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
+const m = vi.hoisted(() => {
+    const m = {
+        rewards: undefined as unknown,
+        claim: (async () => undefined) as (periodId: number) => Promise<unknown>,
+        /** Each call the page's public client was asked to estimate. */
+        estimated: [] as Array<{ functionName: string; args: unknown[] }>,
+        // The page's public client, one object as wagmi's is: it prices the claim at 80,000 gas at 1 gwei.
+        client: {
+            chain: { id: 31337 },
+            estimateContractGas: (config: { functionName: string; args: unknown[] }) => {
+                m.estimated.push(config);
+                return Promise.resolve(80_000n);
+            },
+            getGasPrice: () => Promise.resolve(1_000_000_000n),
+        },
+    };
+    return m;
+});
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => m.client }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 vi.mock("@/lib/rewards/useRpgfRewards", () => ({ useRpgfRewards: () => m.rewards }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
@@ -45,12 +59,15 @@ function showing(periods: RpgfPeriodState[], memberLive: boolean | null = true, 
         available: true, account: WALLET,
         read: { status: "present", value: { periods, memberLive, genesis: 0n, minter: MINTER, seller } },
         claim: (periodId: number) => m.claim(periodId),
+        // The claim's call as the hook builds it (`tests/lib/contractWriteSites.test.tsx` holds the hook).
+        claimCall: (periodId: number) => ({ address: "0x00000000000000000000000000000000000000f1", abi: [], functionName: "claim", args: [periodId, [DESIGN]], account: WALLET }),
         refresh: () => {},
     };
 }
 
 beforeEach(() => {
     m.claim = vi.fn(async () => `0x${"77".repeat(32)}`);
+    m.estimated = [];
     showing([period()]);
 });
 
@@ -67,6 +84,27 @@ describe("RewardsView — the claim", () => {
         await act(async () => { settle(`0x${"77".repeat(32)}`); });
         expect(screen.getByTestId("claim-3").textContent).toBe("Claim my share");
         expect(screen.queryByTestId("rewards-error")).toBeNull();
+    });
+
+    it("prices the exact claim before it is sent: the gas cost line beside the button", async () => {
+        render(<RewardsView />);
+        // 80,000 gas at 1 gwei: 0.00008 tokens of the native token.
+        expect((await screen.findByTestId("claim-gas-cost-3-figure")).textContent).toBe("0.00008");
+        expect(m.estimated.at(-1)).toMatchObject({ functionName: "claim", args: [3, [DESIGN]] });
+        expect(m.claim).not.toHaveBeenCalled();
+    });
+
+    it("prices no claim the page holds: nothing claimable, or no live member stake", async () => {
+        showing([period({ claimable: 0n })]);
+        const { unmount } = render(<RewardsView />);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        expect(screen.queryByTestId("claim-gas-cost-3")).toBeNull();
+        unmount();
+        showing([period()], false);
+        render(<RewardsView />);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        expect(screen.queryByTestId("claim-gas-cost-3")).toBeNull();
+        expect(m.estimated).toEqual([]);
     });
 
     it("a refused claim shows its reason", async () => {

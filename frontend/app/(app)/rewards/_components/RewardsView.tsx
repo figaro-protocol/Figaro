@@ -33,6 +33,7 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { Button } from "@/components/ui/Button";
 import { WalletGate, STRANGER_EXPLAINER } from "@/components/runtime/WalletGate";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useRpgfRewards, type RpgfPeriodState } from "@/lib/rewards/useRpgfRewards";
 import { REWARDS_CONTRACTS } from "@/lib/rewards/contracts";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -294,6 +295,9 @@ export function RewardsView() {
                                     >
                                         {busy === "claim" ? "Claiming…" : "Claim my share"}
                                     </Button>
+                                )}
+                                {canClaim && t.periodClosed && !t.claimed && busy === null && t.claimable > 0n && memberLive !== false && (
+                                    <GasCostLine call={rewards.claimCall(t.periodId)} testId={`claim-gas-cost-${t.periodId}`} />
                                 )}
                                 {canClaim && memberLive === false && !t.claimed && (
                                     <p className="text-sm text-ink-muted" data-testid={`member-stake-note-${t.periodId}`}>

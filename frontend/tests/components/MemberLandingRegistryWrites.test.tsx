@@ -19,6 +19,8 @@ const w = vi.hoisted(() => {
         simulate: undefined as unknown as Mock<(call: unknown) => Promise<unknown>>,
         send: undefined as unknown as Mock<(call: unknown) => Promise<`0x${string}`>>,
         withdrawal: {} as Record<string, unknown>,
+        /** Each call the page's public client was asked to estimate. */
+        estimated: [] as unknown[],
     };
 });
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -27,12 +29,17 @@ const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 // data, and that transaction's receipt reads success.
 vi.mock("wagmi", async () => {
     const R = await import("react");
+    // One client object, as wagmi's is across renders.
+    const client = {
+        simulateContract: (call: unknown) => w.simulate(call),
+        // The gas cost line's two reads: 40,000 gas at 2 gwei.
+        estimateContractGas: async (call: unknown) => { w.estimated.push(call); return 40_000n; },
+        getGasPrice: async () => 2_000_000_000n,
+        waitForTransactionReceipt: async () => ({ status: "success" }),
+    };
     return (await import("../support/wagmiMock")).wagmiMock({
         address: () => w.address,
-        client: () => ({
-            simulateContract: (call: unknown) => w.simulate(call),
-            waitForTransactionReceipt: async () => ({ status: "success" }),
-        }),
+        client: () => client,
     }, {
         useWriteContract: () => {
             const [data, setData] = R.useState<`0x${string}` | undefined>(undefined);
@@ -78,6 +85,7 @@ const OWED = 5n * 10n ** 16n;
 beforeEach(() => {
     w.simulate = vi.fn(async () => ({}));
     w.send = vi.fn(async () => w.tx);
+    w.estimated = [];
     w.withdrawal = {
         pending: { status: "present", value: 0n },
         releaseAt: { status: "pending" },
@@ -132,5 +140,38 @@ describe("/members/manage — the member's acts reach the members registry", () 
         await waitFor(() => expect(alert.textContent).toMatch(/cooldown/i));
         expect(w.send).not.toHaveBeenCalled();
         expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
+    });
+
+    it("the leave step prices the exact requestWithdrawal() it sends, gas alone, once the member is at the confirm", async () => {
+        render(<ManageMembershipPage />);
+        await screen.findByRole("heading", { name: "Seller" });
+        expect(screen.queryByTestId("leave-gas-cost")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        // 40,000 gas at 2 gwei: 0.00008 tokens of the native token.
+        const line = await screen.findByTestId("leave-gas-cost");
+        expect(screen.getByTestId("leave-gas-cost-figure").textContent).toBe("0.00008");
+        expect(line.textContent).not.toMatch(/stake/i);
+        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
+        await screen.findByText("You have left the registry.");
+        const { revertMessage: _r, ...estimated } = w.estimated.at(-1) as Record<string, unknown>;
+        expect(estimated).toEqual(w.simulate.mock.calls[0][0]);
+    });
+
+    it("the reclaim prices the exact withdraw() it sends, gas alone, and nothing while the stake is not yet withdrawable", async () => {
+        w.withdrawal = { ...w.withdrawal, pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: false } };
+        const { unmount } = render(<ManageMembershipPage />);
+        await screen.findByRole("button", { name: "Reclaim stake" });
+        expect(screen.queryByTestId("stake-reclaim-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("stake-reclaim-gas-cost-reading")).toBeNull();
+        unmount();
+        w.withdrawal = { ...w.withdrawal, withdrawable: { status: "present", value: true } };
+        render(<ManageMembershipPage />);
+        const line = await screen.findByTestId("stake-reclaim-gas-cost");
+        expect(screen.getByTestId("stake-reclaim-gas-cost-figure").textContent).toBe("0.00008");
+        expect(line.textContent).not.toMatch(/stake|0\.05/i);
+        fireEvent.click(screen.getByRole("button", { name: "Reclaim stake" }));
+        await screen.findByTestId("stake-reclaim-receipt");
+        const { revertMessage: _r, ...estimated } = w.estimated.at(-1) as Record<string, unknown>;
+        expect(estimated).toEqual(w.simulate.mock.calls[0][0]);
     });
 });

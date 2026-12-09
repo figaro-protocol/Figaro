@@ -57,7 +57,7 @@ import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource, getClauseSpec, loadClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
-import { useFigaroActions } from "@/lib/core/useFigaroActions";
+import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -80,7 +80,8 @@ import { signedPath } from "@/lib/core/relayTransport";
 import { payloadPath } from "@/lib/checkout/pathChoice";
 import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/core/useRelayActions";
 import { quoteFundingLeg, signFundingLeg, type FundingQuote, type QuoteFundingLegArgs } from "@/lib/composability/swapFunding";
-import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
+import { swapAndCommitCall, useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
 
 /** The buyer's checkout-time choice to fund their bond by swap: which
@@ -134,6 +135,38 @@ export type OrderFlowStep =
     | "committing"
     | "done"
     | "error";
+
+/** The funding legs a direct-path broadcast carries, each only when enabled;
+ *  null when it carries none and goes straight to FigaroCore's `commit`. The
+ *  one routing of the send (`broadcasterFor`) and of the call a page prices
+ *  before the send (`commitBroadcastCall`). */
+export function broadcastFundingLegs(
+    payload: Pick<CommitmentPayload, "buyerFunding">,
+    sellerFunding?: SwapFundingLeg,
+): { buyer?: SwapFundingLeg; seller?: SwapFundingLeg } | null {
+    const buyerFunding = payload.buyerFunding;
+    if (!buyerFunding?.enabled && !sellerFunding?.enabled) return null;
+    return {
+        ...(buyerFunding?.enabled ? { buyer: buyerFunding } : {}),
+        ...(sellerFunding?.enabled ? { seller: sellerFunding } : {}),
+    };
+}
+
+/** The direct-path broadcast of a payload that carries both signatures, sent
+ *  from `account`: the call `commitOrder` sends there, whose gas cost a page
+ *  shows before the send. Null without both signatures, without an account,
+ *  or for a funded payload where no coordinator is configured. The batch
+ *  path has no such call: the relay takes the signed order, and whoever
+ *  submits the batch pays its gas. */
+export function commitBroadcastCall(payload: CommitmentPayload, account: Hex | undefined): ContractCall | null {
+    if (!account || !payload.buyerSig || !payload.sellerSig) return null;
+    const { commitment, buyerSig, sellerSig } = payload;
+    const legs = broadcastFundingLegs(payload);
+    const call = legs
+        ? swapAndCommitCall(commitment, buyerSig as Hex, sellerSig as Hex, legs.buyer, legs.seller)
+        : coreCommitCall(commitment, buyerSig as Hex, sellerSig as Hex);
+    return call ? { ...call, account } : null;
+}
 
 /** Project a funding quote to the confirm-gate's swap summary, with the
  *  signing party whose balance the modal reads (null passes through — no
@@ -618,19 +651,17 @@ export function useOrderCommitmentFlow() {
         });
     }, [address, chainId, walletClient, services, signCommitment, runStep]);
 
-    // Broadcast routing: a payload carrying a witness-signed buyer funding
-    // leg — or an accept carrying the seller's — goes through the
-    // coordinator's `swapAndCommit` (which swaps each party's tokens in place,
-    // then calls FigaroCore); everything else goes straight to FigaroCore's
-    // `commit`. The routes are signature-bound, so either party (or anyone)
-    // may safely broadcast the funded form.
+    // Broadcast routing (`broadcastFundingLegs`): a payload carrying a
+    // witness-signed buyer funding leg — or an accept carrying the seller's —
+    // goes through the coordinator's `swapAndCommit` (which swaps each party's
+    // tokens in place, then calls FigaroCore); everything else goes straight
+    // to FigaroCore's `commit`. The routes are signature-bound, so either
+    // party (or anyone) may safely broadcast the funded form.
     const broadcasterFor = useCallback((payload: CommitmentPayload, sellerFunding?: SwapFundingLeg) => {
-        const buyerFunding = payload.buyerFunding;
-        if (buyerFunding?.enabled || sellerFunding?.enabled) {
+        const legs = broadcastFundingLegs(payload, sellerFunding);
+        if (legs) {
             return (c: Commitment, buyerSig: Hex, sellerSig: Hex) =>
-                swapAndCommit(c, buyerSig, sellerSig,
-                    buyerFunding?.enabled ? buyerFunding : undefined,
-                    sellerFunding?.enabled ? sellerFunding : undefined);
+                swapAndCommit(c, buyerSig, sellerSig, legs.buyer, legs.seller);
         }
         return commit;
     }, [commit, swapAndCommit]);

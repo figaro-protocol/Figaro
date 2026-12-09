@@ -19,17 +19,41 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
-const m = vi.hoisted(() => ({
-    decimals: { decimals: 6 as number | undefined, ready: true, loading: false },
-    balance: { status: "present", value: 25_000_000n } as NetworkRead<bigint>,
-    transfer: vi.fn(async (_to: string, _amount: bigint) => `0x${"7e".repeat(32)}` as `0x${string}`),
-    refetch: vi.fn(),
-}));
+const m = vi.hoisted(() => {
+    const m = {
+        decimals: { decimals: 6 as number | undefined, ready: true, loading: false },
+        balance: { status: "present", value: 25_000_000n } as NetworkRead<bigint>,
+        transfer: vi.fn(async (_to: string, _amount: bigint) => `0x${"7e".repeat(32)}` as `0x${string}`),
+        refetch: vi.fn(),
+        /** Each call the page's public client was asked to estimate. */
+        estimated: [] as Array<{ functionName: string; address: string; args: unknown[]; account: string }>,
+        // The page's public client, one object as wagmi's is: it prices the
+        // transfer before it is sent at 21,000 gas at 1 gwei.
+        client: {
+            chain: { id: 31337 },
+            estimateContractGas: (config: { functionName: string; address: string; args: unknown[]; account: string }) => {
+                m.estimated.push(config);
+                return Promise.resolve(21_000n);
+            },
+            getGasPrice: () => Promise.resolve(1_000_000_000n),
+        },
+    };
+    return m;
+});
+
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => m.client }));
 
 vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => m.decimals }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: m.balance, refetch: m.refetch }) }));
-vi.mock("@/lib/core/useTokenTransfer", () => ({ default: () => ({ transfer: m.transfer, isSending: false }) }));
+vi.mock("@/lib/core/useTokenTransfer", () => ({
+    default: ({ tokenAddress, owner }: { tokenAddress: string; owner: string }) => ({
+        transfer: m.transfer,
+        // The call as the hook builds it (`transferCallOf`), held in `tests/lib/useTokenTransfer.test.tsx`.
+        transferCall: (to: string, amount: bigint) => ({ address: tokenAddress, abi: [], functionName: "transfer", args: [to, amount], account: owner }),
+        isSending: false,
+    }),
+}));
 
 import { PartyTransferPanel, transferRecipients } from "@/components/runtime/PartyTransferPanel";
 
@@ -51,6 +75,7 @@ beforeEach(() => {
     m.transfer.mockReset();
     m.transfer.mockImplementation(async () => `0x${"7e".repeat(32)}` as `0x${string}`);
     m.refetch.mockClear();
+    m.estimated = [];
 });
 
 describe("transferRecipients", () => {
@@ -95,6 +120,19 @@ describe("PartyTransferPanel", () => {
         expect(sent.textContent).toMatch(/a party may report what it did under that term, in the stage cards on this page/);
         expect(sent.textContent).not.toMatch(/attested/i);
         expect(m.refetch).toHaveBeenCalled();
+    });
+
+    it("prices the exact transfer before it is sent, and nothing before a party and an amount are chosen", async () => {
+        render(<PartyTransferPanel currency={TOKEN} self={SELLER_1} orders={ORDERS} onBatchPath={true} />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("party-transfer-gas-cost")).toBeNull();
+        expect(m.estimated).toEqual([]);
+        fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: SELLER_2 } });
+        fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: "1.5" } });
+        // 21,000 gas at 1 gwei: 0.000021 tokens of the native token.
+        expect((await screen.findByTestId("party-transfer-gas-cost-figure")).textContent).toBe("0.000021");
+        expect(m.estimated.at(-1)).toMatchObject({ address: TOKEN, functionName: "transfer", args: [SELLER_2, 1_500_000n], account: SELLER_1 });
+        expect(m.transfer).not.toHaveBeenCalled();
     });
 
     it("a transfer the token refuses shows the refusal and no receipt", async () => {

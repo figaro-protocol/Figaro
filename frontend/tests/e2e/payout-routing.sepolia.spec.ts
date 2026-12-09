@@ -122,6 +122,16 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
             expect(r1After - r1Before, 'the savings earmark received its leg exactly').toBe(legs[1]);
             expect(sellerBefore - sellerAfter, 'the seller paid exactly the batch total').toBe(total);
             expect(msAfter, 'the payout-routing contract retains nothing').toBe(msBefore);
+            // One atomic disperse: both legs' transfers sit in one transaction,
+            // sent by the seller to the payout-routing contract.
+            const [toTax, toSavings] = await Promise.all(recipients.map((to) =>
+                scanContractEvents(publicClient, { address: currency, abi: ERC20_ABI, eventName: 'Transfer', args: { to } })));
+            const taxLeg = toTax[toTax.length - 1];
+            const savingsLeg = toSavings[toSavings.length - 1];
+            expect(savingsLeg.transactionHash, 'both legs land in one transaction').toBe(taxLeg.transactionHash);
+            const disperse = await publicClient.getTransaction({ hash: taxLeg.transactionHash });
+            expect(disperse.from.toLowerCase(), 'the seller sent the disperse').toBe(seller.address.toLowerCase());
+            expect(disperse.to?.toLowerCase(), 'the disperse went to the payout-routing contract').toBe(payoutRouter.toLowerCase());
             testInfo.annotations.push({ type: 'chain', description: `routed ${formatUnits(total, decimals)} ${symbol} through ${payoutRouter} on ${E2E_CHAIN}` });
         } finally {
             await ctx.close();
