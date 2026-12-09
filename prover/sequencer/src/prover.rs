@@ -28,11 +28,11 @@ pub struct ProveResult {
 /// Prove a batch.
 ///
 /// The prover backend is selected by the `SP1_PROVER` environment variable:
-/// unset or `mock` runs the mock prover (devnet — emits no proof, accepted by
-/// the on-chain `MockSP1Verifier`); `cpu` / `cuda` run the real local SP1
-/// prover; `network` submits the same program + inputs to the Succinct Prover
-/// Network (`NETWORK_PRIVATE_KEY` = the requester key that pays, in PROVE) and
-/// receives the proof — a LIVENESS dependency only: the proof still verifies
+/// unset or `mock` runs the mock prover (emits no proof; it serves a batch
+/// verifier bound to `MockSP1Verifier`, which accepts any proof); `cpu` /
+/// `cuda` run the real local SP1 prover; `network` submits the same program +
+/// inputs to the Succinct Prover Network (`NETWORK_PRIVATE_KEY` = the requester
+/// key that pays, in PROVE) and receives the proof — a LIVENESS dependency only: the proof still verifies
 /// against the program vkey, so no prover can forge a resolving proof. Whoever
 /// requests a proof pays for it (the relay operator) — never the protocol,
 /// never its users. The inputs it submits are the batch's operations, its
@@ -95,7 +95,8 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
 }
 
 /// Whether to generate a real proof, per the `SP1_PROVER` env var. Unset or
-/// `mock` → mock prover (devnet); any other value → a real, wrapped proof.
+/// `mock` → mock prover, for a batch verifier bound to `MockSP1Verifier`, which
+/// accepts any proof; any other value → a real, wrapped proof.
 fn real_prover_selected() -> bool {
     match std::env::var("SP1_PROVER") {
         Ok(v) => !v.is_empty() && !v.eq_ignore_ascii_case("mock"),
@@ -176,7 +177,8 @@ pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
     Ok(vkey)
 }
 
-/// Mock prover (devnet). Executes the guest program to validate it and to
+/// Mock prover, for a batch verifier bound to `MockSP1Verifier`, which accepts
+/// any proof. Executes the guest program to validate it and to
 /// cross-check state roots, but emits no proof — the on-chain
 /// `MockSP1Verifier` accepts the resulting empty proof.
 async fn prove_mock(elf: Elf, stdin: SP1Stdin, pv: &PublicValues) -> Result<Vec<u8>, String> {
