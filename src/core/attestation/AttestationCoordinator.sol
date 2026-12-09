@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import "src/core/kernel/CommitmentTypes.sol";
 import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
@@ -12,7 +12,6 @@ interface IFigaroCore {
 
 /// @title AttestationCoordinator — Merkle-gated stateless attestation
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice Zero-storage, role-gated, merkle-gated attestation coordinator.
 ///         Emits clause-typed attestation events for lifecycle, emissions, proximity,
 ///         and any future attestation domain.

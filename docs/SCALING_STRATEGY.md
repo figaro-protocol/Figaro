@@ -366,12 +366,12 @@ ceiling several-fold and negates the batch path's gas advantage entirely.
    against the landing block. Whoever builds and proves the batch chooses that
    clock; `settleBatch` accepts it when it is no later than the landing
    block's `block.timestamp`, however old it is
-   (`BatchTimestampOutOfRange` `src/core/verifier/FigaroBatchVerifier.sol:421`), so a proof that took
+   (`BatchTimestampOutOfRange` `src/core/verifier/FigaroBatchVerifier.sol:420`), so a proof that took
    long to make still lands. `settleBatch` then reads
    each commit's deadline in the operation stream's `0x01` entry and refuses
-   the batch (`DeadlineExpired` `src/core/verifier/FigaroBatchVerifier.sol:743`) when it is before the landing block's
+   the batch (`DeadlineExpired` `src/core/verifier/FigaroBatchVerifier.sol:755`) when it is before the landing block's
    `block.timestamp`, as `FigaroCore.commit` refuses the commitment
-   (`DeadlineExpired` `src/core/kernel/FigaroCore.sol:147`). A commitment therefore bonds on
+   (`DeadlineExpired` `src/core/kernel/FigaroCore.sol:146`). A commitment therefore bonds on
    either path only while its deadline has not passed at the block that bonds
    it; a batch proven before a deadline and landed after it reverts whole.
 

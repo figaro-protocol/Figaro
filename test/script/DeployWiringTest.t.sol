@@ -21,6 +21,10 @@ import {MockERC20} from "src/mocks/MockERC20.sol";
 import {MockWitnessPermit2} from "src/mocks/MockWitnessPermit2.sol";
 import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockTreasuryMultisig} from "src/mocks/MockTreasuryMultisig.sol";
+import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
+import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
+import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @dev The addresses one deploy script produced. Each harness below fills it
 ///      from its script's state; the test reads every parameter back from it.
@@ -69,6 +73,14 @@ contract DevnetDeployHarness is Deploy {
 
 /// @dev The same for the mainnet script.
 contract MainnetDeployHarness is DeployMainnet {
+    /// @dev The script's deployment with its swap venue named here, since
+    ///      vm.setEnv is process-global and the tests run in parallel: a test
+    ///      cannot unset SWAP_ROUTER for itself alone. `run` reads the same
+    ///      two values from the environment and calls the same function.
+    function runWithVenue(address permit2, address router) external {
+        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
+    }
+
     function stack() external view returns (Stack memory s) {
         s.core = address(_core);
         s.attestation = address(_attestation);
@@ -374,6 +386,155 @@ contract DeployWiringTest is Test {
         _assertStackCode(s, e);
     }
 
+    /// @dev On a chain with no swap router the script deploys no swap
+    ///      coordinator and stands nothing in its place. Every other contract
+    ///      is deployed in the same order, one nonce earlier, with the same
+    ///      parameters and the same code; the deploy ends with the renounce.
+    function test_mainnetDeploy_withNoSwapRouterDeploysNoSwapCoordinator() public {
+        PublicInputs memory in_ = _publicInputs();
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        d.runWithVenue(address(0), address(0));
+
+        Stack memory s = d.stack();
+        assertEq(s.swapCoordinator, address(0), "no swap coordinator");
+        assertEq(s.core, AT_0, "nonce 0: FigaroCore");
+        assertEq(s.attestation, AT_1, "nonce 1: AttestationCoordinator");
+        assertEq(s.keys, AT_2, "nonce 2: KeyRegistry, the list of keys");
+        assertEq(s.members, AT_3, "nonce 3: MembersRegistry");
+        assertEq(s.usageCounter, AT_4, "nonce 4: UsageCounter");
+        assertEq(s.batchVerifier, AT_5, "nonce 5: FigaroBatchVerifier");
+        assertEq(s.florin, AT_6, "nonce 6: FlorinToken");
+        assertEq(s.rpgfMinter, AT_7, "nonce 7: RpgfMinter");
+        assertEq(vm.getNonce(DEPLOYER), 14, "the stack without a swap coordinator: 14 transactions");
+
+        Expected memory e = _publicExpected(in_);
+        _assertStack(s, e);
+        _assertStackCode(s, e);
+        assertTrue(FlorinToken(s.florin).deployerMintRenounced(), "the deploy ended with the renounce");
+    }
+
+    /// @dev With a router named, the script deploys the swap coordinator at
+    ///      nonce 2, bound to the Core, Permit2 and the router it was given,
+    ///      and the rest of the public sequence follows it.
+    function test_mainnetDeploy_withASwapRouterDeploysTheSwapCoordinator() public {
+        PublicInputs memory in_ = _publicInputs();
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        d.runWithVenue(in_.permit2, in_.router);
+
+        Stack memory s = d.stack();
+        s.permit2 = in_.permit2;
+        s.router = in_.router;
+        _assertPublicSequence(s);
+        Expected memory e = _publicExpected(in_);
+        _assertStack(s, e);
+        _assertStackCode(s, e);
+    }
+
+    /// @dev The mainnet script's stack, used as a stranger would: a designer
+    ///      lists a process design and a seller and the designer stake as
+    ///      members, at the stakes the script set; after the seasoning the
+    ///      script set, one bonded process whose first order names the
+    ///      process design resolves on the script's Core; any wallet counts
+    ///      its seller on the script's counter; once the first period has
+    ///      closed, the designer claims a thirty-second of the reserve from
+    ///      the script's minter in the script's florin. Read back above are
+    ///      the parameters; this is the behavior they wire together.
+    function test_mainnetDeploy_aCountedUsePaysItsDesignerAThirtySecondOfTheReserve() public {
+        _publicInputs();
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        d.run();
+        Stack memory s = d.stack();
+        uint256 genesis = block.timestamp;
+        address designer = makeAddr("designer");
+
+        _listDesignAndMembers(s, designer, vm.addr(SELLER_KEY));
+        vm.warp(genesis + SEASONING + 1);
+        (CommitmentTypes.Commitment memory c, bytes32[] memory proof) = _resolveOneOrderNaming(s.core, ON_STACK_DESIGN);
+
+        UsageCounter(s.usageCounter).recordUse(c, ON_STACK_AGREEMENT, ON_STACK_DESIGN, proof);
+        assertEq(UsageCounter(s.usageCounter).tallyOf(ON_STACK_DESIGN, 0), 1, "the seller is one count of the design");
+
+        vm.warp(genesis + PERIOD);
+        assertTrue(UsageCounter(s.usageCounter).periodClosed(0), "the first period has closed");
+        bytes32[] memory designs = new bytes32[](1);
+        designs[0] = ON_STACK_DESIGN;
+        vm.prank(designer);
+        RpgfMinter(s.rpgfMinter).claim(0, designs);
+
+        assertEq(
+            FlorinToken(s.florin).balanceOf(designer),
+            RPGF_CAP / RELEASE_DIVISOR,
+            "the only design counted takes the period's whole release"
+        );
+        assertEq(MockERC20(c.token).balanceOf(c.seller), 300 ether, "the seller was paid and refunded");
+    }
+
+    bytes32 internal constant ON_STACK_DESIGN = keccak256("a process design listed on the deployed stack");
+    bytes32 internal constant ON_STACK_AGREEMENT = keccak256("an agreement of that design");
+    uint256 internal constant BUYER_KEY = 0xB0;
+    uint256 internal constant SELLER_KEY = 0x51;
+
+    /// @dev `designer` lists `ON_STACK_DESIGN` and stakes as a member, and
+    ///      `seller` stakes as a member, each at the stake the stack holds.
+    function _listDesignAndMembers(Stack memory s, address designer, address seller) internal {
+        uint256 designStake = KeyRegistry(s.keys).registrationDeposit();
+        uint256 memberStake = MembersRegistry(s.members).registrationDeposit();
+        vm.deal(designer, designStake + memberStake);
+        vm.deal(seller, memberStake);
+        vm.startPrank(designer);
+        KeyRegistry(s.keys).register{value: designStake}(PROCESS_DESIGN_KIND, ON_STACK_DESIGN, "ipfs://design");
+        MembersRegistry(s.members).register{value: memberStake}("ipfs://designer");
+        vm.stopPrank();
+        vm.prank(seller);
+        MembersRegistry(s.members).register{value: memberStake}("ipfs://seller");
+    }
+
+    /// @dev One bonded order of 100 on `core`, whose agreement carries the
+    ///      provenance leaf naming `ON_STACK_AGREEMENT` and `design`, committed
+    ///      and resolved. Returns the order and the leaf's proof.
+    function _resolveOneOrderNaming(address core, bytes32 design)
+        internal
+        returns (CommitmentTypes.Commitment memory c, bytes32[] memory proof)
+    {
+        MockERC20 token = new MockERC20("Bond", "BND");
+        address buyer = vm.addr(BUYER_KEY);
+        address seller = vm.addr(SELLER_KEY);
+        token.mint(buyer, 200 ether);
+        token.mint(seller, 200 ether);
+        vm.prank(buyer);
+        token.approve(core, type(uint256).max);
+        vm.prank(seller);
+        token.approve(core, type(uint256).max);
+
+        bytes32[] memory leaves = new bytes32[](2);
+        leaves[0] = AgreementTestHelper.leafFor(keccak256("a-clause"), hex"5eed");
+        leaves[1] = AgreementTestHelper.leafFor(
+            PROVENANCE_LEAF, AgreementTestHelper.provenanceLeaf(ON_STACK_AGREEMENT, design)
+        );
+        proof = AgreementTestHelper.proofFor(leaves, 1);
+        c = CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller,
+            token: address(token),
+            payment: 100 ether,
+            runningTotal: 100 ether,
+            checkoutHash: AgreementTestHelper.rootFor(leaves),
+            salt: 1,
+            commitDeadline: block.timestamp + 1 hours
+        });
+        (bytes32 processId,) = FigaroCore(core)
+            .commit(
+                c,
+                SigningTestHelper.signCommitment(core, c, BUYER_KEY),
+                SigningTestHelper.signCommitment(core, c, SELLER_KEY)
+            );
+        CommitmentTypes.Commitment[] memory all = new CommitmentTypes.Commitment[](1);
+        all[0] = c;
+        vm.prank(buyer);
+        FigaroCore(core).resolveProcess(processId, all);
+    }
+
     // ── Sepolia full deploy ──────────────────────────────────────
 
     /// @dev The full Sepolia script, run as it broadcasts: the same sequence,
@@ -526,10 +687,12 @@ contract DeployWiringTest is Test {
     function _assertStack(Stack memory s, Expected memory e) internal view {
         // The Core's compositions.
         assertEq(address(AttestationCoordinator(s.attestation).core()), s.core, "attestation -> FigaroCore");
-        WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(s.swapCoordinator);
-        assertEq(address(swap.figaroCore()), s.core, "swap coordinator -> FigaroCore");
-        assertEq(address(swap.permit2()), s.permit2, "swap coordinator -> permit2");
-        assertEq(swap.router(), s.router, "swap coordinator -> router");
+        if (s.swapCoordinator != address(0)) {
+            WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(s.swapCoordinator);
+            assertEq(address(swap.figaroCore()), s.core, "swap coordinator -> FigaroCore");
+            assertEq(address(swap.permit2()), s.permit2, "swap coordinator -> permit2");
+            assertEq(swap.router(), s.router, "swap coordinator -> router");
+        }
 
         // The registries.
         // Two registries: one list of keys, one stake for every kind, beside
@@ -606,12 +769,16 @@ contract DeployWiringTest is Test {
             abi.encode(s.core),
             "AttestationCoordinator"
         );
-        _assertCode(
-            s.swapCoordinator,
-            "WitnessSwapAndCommitCoordinator.sol:WitnessSwapAndCommitCoordinator",
-            abi.encode(s.core, s.permit2, s.router),
-            "WitnessSwapAndCommitCoordinator"
-        );
+        // A stack deployed with no swap router holds no swap coordinator, and
+        // its test asserts that address is zero.
+        if (s.swapCoordinator != address(0)) {
+            _assertCode(
+                s.swapCoordinator,
+                "WitnessSwapAndCommitCoordinator.sol:WitnessSwapAndCommitCoordinator",
+                abi.encode(s.core, s.permit2, s.router),
+                "WitnessSwapAndCommitCoordinator"
+            );
+        }
         _assertCode(s.keys, "KeyRegistry.sol:KeyRegistry", abi.encode(e.designerStake), "KeyRegistry");
         _assertCode(
             s.members, "MembersRegistry.sol:MembersRegistry", abi.encode(e.memberStake, e.cooldown), "MembersRegistry"

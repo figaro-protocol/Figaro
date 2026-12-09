@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -49,7 +49,6 @@ interface IPermit2WitnessTransfer {
 
 /// @title WitnessSwapAndCommitCoordinator — swap-route-bound pay-in-any-token executor
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice Off-protocol executor that lets a buyer and/or seller post their
 ///         FigaroCore bond in a token other than the process bond currency, by
 ///         pulling the party's input token via Permit2, swapping it to the bond

@@ -25,7 +25,7 @@ THE MODEL, and the code each definition stands for:
 * `verify`: fold the proof into the leaf, compare with the root —
   OpenZeppelin `MerkleProof.verify` / `processProof`
   (`MerkleProof.sol:45`, `:57`), called by
-  `src/core/attestation/AttestationCoordinator.sol:164`;
+  `src/core/attestation/AttestationCoordinator.sol:163`;
   `prover/lib/src/merkle.rs:14` (`verify_inclusion`). `foldInputs` lists
   the input of every `hashPair` the check computes.
 * `clauseLeaf`: `keccak256(keccak256(key ‖ dataHash))` —

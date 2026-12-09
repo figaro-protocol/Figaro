@@ -133,6 +133,18 @@ changes its own owners and threshold, at the same address, by a transaction
 its present owners sign, and the check then differs from the file by design.
 The devnet's file has no `treasurySafe`: its treasury is the mock vault.
 
+A field the record does not hold is named, never skipped. `fingerprintAbsent`
+lists the record keys the checkout's deployment fingerprint hashes that this
+deployment does not hold. `script/DeployBase.s.sol` deploys the swap
+coordinator only where `SWAP_ROUTER` is set, so a chain with no Uniswap
+SwapRouter02 has a record with no `witnessSwapAndCommitCoordinator` and no
+`swapRouter`, and its file names both there. The check then reads no code and
+no link of the coordinator, and says so for each; `scripts/verify-etherscan.mjs`
+verifies no coordinator for a record that holds neither field; and the deploy
+wrapper's read-back (`_expect_swap_wiring`, `scripts/deploy-common.sh`) holds
+that the script printed no coordinator. A file that does not name a field
+requires it, and the files below name neither.
+
 - `1.expected.json` — mainnet. The deposits, the cooldown, the wallets and
   `treasurySafe` are `null` today.
 - `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`

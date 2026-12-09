@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @title MembersRegistry — Participant self-declaration with reclaimable deposit
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
-/// @notice Members register with a metadata URI and an ETH deposit — staked
+/// @notice Members register with a metadata URI and a deposit in the chain's own currency — staked
 ///         intent to generate transactions. Surfacing derives from the live
 ///         stake: requesting withdrawal clears the registered guard, de-surfaces
 ///         the member (discovery readers fold `MemberWithdrawalRequested`), and
 ///         allows fresh re-registration. Pollution costs deposit × time-surfaced.
-///         No owner, no admin, no fee extraction. No lifecycle flags — member
-///         availability is signal-by-availability (off-chain), not registry state.
+///         No admin, and nothing is taken from a stake. The one lifecycle state it
+///         keeps is `liveSince`: the time a member's present stake began, or
+///         zero when it has none. Whether a member is available for work is
+///         signaled off the chain, never held here.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 ///
 ///         MEMBER, not seller. FigaroCore is actor-neutral — any wallet can hold
@@ -26,8 +27,9 @@ pragma solidity 0.8.26;
 ///         data and member availability are derived off-chain from event logs
 ///         (`MemberRegistered`, `MemberProfileUpdated`,
 ///         `MemberWithdrawalRequested`, `MemberWithdrawn`).
-///         On-chain storage is limited to the dedup guard (`registered`) and the
-///         pending-withdrawal release schedule.
+///         On-chain storage is limited to `liveSince`, which is also the guard
+///         against a second registration (`registered` is a view over it), and
+///         the pending-withdrawal release schedule.
 ///
 ///         The metadataURI JSON document is the member's composability surface:
 ///         it declares which clauses from the list of keys (`KeyRegistry`) the member operates
@@ -45,7 +47,7 @@ pragma solidity 0.8.26;
 ///         indexers key off the most recent `MemberRegistered` or
 ///         `MemberProfileUpdated` event for an address.
 contract MembersRegistry {
-    /// @notice Deposit amount in ETH. Immutable at deploy.
+    /// @notice Deposit amount, in the chain's own currency (wei). Immutable at deploy.
     /// @dev Sybil-resistance stake, not a fee. The protocol does not
     ///      redistribute it; no party has authority to seize it. See
     ///      `requestWithdrawal()` / `withdraw()` for the reclaim path.
@@ -62,9 +64,10 @@ contract MembersRegistry {
     ///      identity for the cooldown, and the capital cost of sustaining N
     ///      identities across a reward period P becomes `deposit · N · T / P`.
     ///
-    ///      The three key registries (Clause, Agreement, Process) need no
-    ///      wait. A key is the hash of its content and holds no name, so there
-    ///      is nothing to take but bytes: a designer whose bytes another
+    ///      The list of keys (`KeyRegistry`), which holds clauses, agreements
+    ///      and process designs under one rule, needs no wait. A key is the
+    ///      hash of its content and holds no name, so there is nothing to
+    ///      take but bytes: a designer whose bytes another
     ///      registered first registers a changed content under a new key. A
     ///      process design a rival keeps is priced by its stake being live at
     ///      the count and at the claim (`RpgfMinter._isDesigner`), and a
@@ -89,7 +92,7 @@ contract MembersRegistry {
     ///      for some time compares this with the block time itself.
     mapping(address => uint64) public liveSince;
 
-    /// @notice ETH awaiting release for an address, in wei. Zero means nothing
+    /// @notice Stake awaiting release for an address, in wei. Zero means nothing
     ///         pending. Accumulates if an address registers and requests again
     ///         before claiming.
     mapping(address => uint256) public pendingDeposit;
@@ -117,7 +120,7 @@ contract MembersRegistry {
 
     // ── Constructor ─────────────────────────────────────────────────────
 
-    /// @param _registrationDeposit The exact stake `register` takes, in tokens (wei).
+    /// @param _registrationDeposit The exact stake `register` takes, in the chain's own currency (wei).
     /// @param _withdrawalCooldown  Seconds a requested withdrawal stays locked.
     constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown) {
         registrationDeposit = _registrationDeposit;
@@ -154,7 +157,7 @@ contract MembersRegistry {
     // ── Registration ────────────────────────────────────────────────────
 
     /// @notice Register as a member. Requires msg.value == registrationDeposit.
-    ///         Exact match prevents excess ETH from being trapped in the contract
+    ///         Exact match prevents excess currency from being trapped in the contract
     ///         (no sweep function, no owner). Deposit is reclaimable via
     ///         requestWithdrawal() then withdraw().
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.
@@ -187,7 +190,7 @@ contract MembersRegistry {
 
     /// @notice Start reclaiming the registration deposit. Clears the dedup guard
     ///         immediately, so the member de-surfaces and can re-register at
-    ///         once — but the ETH only becomes claimable after the cooldown.
+    ///         once — but the stake only becomes claimable after the cooldown.
     /// @dev Splitting de-surfacing from release is deliberate: discovery
     ///      removal and erasure of the published declaration are IMMEDIATE (no
     ///      participant is held on a surface they asked to leave), while the

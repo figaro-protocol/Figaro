@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import {IFlorinMinter} from "src/rewards/IFlorinMinter.sol";
 import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
@@ -32,7 +32,6 @@ interface IProcessDesignAuthor {
 
 /// @title RpgfMinter — the designers' reserve, paid to the designers of record of process designs
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 ///
 /// @notice Pays the designer of record of each process design its share of
 ///         each closed half-year, out of the designers' reserve. Only process

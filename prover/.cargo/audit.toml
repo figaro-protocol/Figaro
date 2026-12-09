@@ -33,21 +33,4 @@ ignore = [
     # not compile it (`cargo tree -p figaro-prover` has no curve25519-dalek).
     # Revisited at every SP1 release.
     "RUSTSEC-2026-0620",
-    # zstd 0.13.3, data from an abandoned stream leaking into the next on a
-    # reused context (fixed at 0.14.3), and zstd-safe 7.x, uninitialized memory
-    # on a failed legacy-frame decompression and a Vec length set past its
-    # capacity by Seekable::decompress (both fixed at 8.2.0). All three reach
-    # the proving harness and the sequencer through sp1-sdk, whose every
-    # release to date (6.10.0 included) requires zstd ^0.13, and zstd 0.13
-    # requires zstd-safe 7. The guest does not compile zstd (`cargo tree -p
-    # figaro-prover -i zstd` is empty). The fixes were since backported inside
-    # those requirements: zstd 0.13.4 fixes the first and zstd-safe 7.4.0 the
-    # other two, so the three entries no longer meet this file's rule. They
-    # stay until the release commit, since a change to prover/Cargo.lock
-    # rebuilds the relay and is checked against the proof key; that commit
-    # runs `cargo update -p zstd -p zstd-safe` and removes them here, in
-    # prover/deny.toml and in prover/osv-scanner.toml.
-    "RUSTSEC-2026-0391",
-    "RUSTSEC-2026-0403",
-    "RUSTSEC-2026-0398",
 ]

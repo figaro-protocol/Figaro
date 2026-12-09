@@ -213,12 +213,19 @@ abstract contract DeployBase is Script {
 ///   DAO_WALLET         — receives the 300M DAO allocation: the treasury's Safe,
 ///                        which stands on the chain before the script runs
 ///   RPGF_GENESIS       — unix timestamp anchoring the reward schedule
-///   PERMIT2            — Permit2 on the target chain
-///   SWAP_ROUTER        — Uniswap SwapRouter02 on the target chain
 ///   SP1_VERIFIER       — the SP1 verifier Succinct's gateway routes for this
 ///                        release's proofs, resolved by the wrapper on
 ///                        SP1_VERIFIER_GATEWAY and bound here, never the gateway
 ///   SP1_PROGRAM_VKEY   — the guest program's verification key
+///
+/// Optional environment variables:
+///   SWAP_ROUTER        — Uniswap SwapRouter02 on the target chain. Unset on a
+///                        chain that has none: the script then deploys, checks
+///                        and prints no swap coordinator, reads no PERMIT2, and
+///                        deploys the Core, the registries and the rewards the
+///                        same way
+///   PERMIT2            — Permit2 on the target chain, read only when
+///                        SWAP_ROUTER is set
 ///
 /// @dev Both paths bind an attestation the same way: to its signed agreement
 ///      (merkle inclusion) and to its content (keccak256), and neither
@@ -231,18 +238,24 @@ abstract contract DeployBase is Script {
 ///      can ever be registered afterward.
 abstract contract DeployPublicStack is DeployBase {
     function run() external {
-        uint256 privateKey = vm.envUint("PRIVATE_KEY");
+        address router = vm.envOr("SWAP_ROUTER", address(0));
+        address permit2 = router == address(0) ? address(0) : vm.envAddress("PERMIT2");
+        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
+    }
 
+    /// @dev The deployment with its swap venue named. A router of zero deploys
+    ///      no swap coordinator; every other contract is deployed the same.
+    function _runWith(uint256 privateKey, address permit2, address router) internal {
         _validateEnv();
 
         vm.startBroadcast(privateKey);
 
-        _deployProtocol(privateKey);
+        _deployProtocol(privateKey, permit2, router);
         _deployFlorinEcosystem(privateKey);
 
         vm.stopBroadcast();
 
-        _logAddresses();
+        _logAddresses(permit2, router);
     }
 
     /// @dev A chain's treasury line, printed after the minter is registered.
@@ -262,7 +275,7 @@ abstract contract DeployPublicStack is DeployBase {
 
     // ── The Core + compositions ────────────────────────────────
 
-    function _deployProtocol(uint256 privateKey) internal {
+    function _deployProtocol(uint256 privateKey, address permit2, address router) internal {
         _deployCore();
         console.log("FigaroCore:             ", _core);
         console.log("AttestationCoordinator: ", _attestation);
@@ -270,11 +283,10 @@ abstract contract DeployPublicStack is DeployBase {
         // ── WitnessSwapAndCommitCoordinator (the swap-funded on-ramp) ──────
         // Points at FigaroCore, canonical Permit2 and the chain's Uniswap
         // SwapRouter02 (env — from Uniswap's deployment docs), the router
-        // probed for behavior first. A stack already live without it takes it
+        // probed for behavior first. On a chain with no router nothing is
+        // deployed in its place. A stack already live without it takes it
         // alone via script/DeploySwapCoordinator.s.sol.
-        {
-            address permit2 = vm.envAddress("PERMIT2");
-            address router = vm.envAddress("SWAP_ROUTER");
+        if (router != address(0)) {
             _requireSwapVenue(permit2, router);
             _deploySwapCoordinator(_core, permit2, router);
             console.log("WitnessSwapAndCommitCoordinator:", _swapCoordinator);
@@ -374,14 +386,16 @@ abstract contract DeployPublicStack is DeployBase {
 
     // ── Address summary ──────────────────────────────────────────────
 
-    function _logAddresses() internal view {
+    function _logAddresses(address permit2, address router) internal view {
         console.log("---");
         console.log("Set these in your .env:");
         console.log("  NEXT_PUBLIC_FIGARO_CORE=              ", _core);
         console.log("  NEXT_PUBLIC_ATTESTATION_COORDINATOR=  ", _attestation);
-        console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
-        console.log("  NEXT_PUBLIC_SWAP_ROUTER=", vm.envAddress("SWAP_ROUTER"));
-        console.log("  NEXT_PUBLIC_PERMIT2=", vm.envAddress("PERMIT2"));
+        if (router != address(0)) {
+            console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
+            console.log("  NEXT_PUBLIC_SWAP_ROUTER=", router);
+            console.log("  NEXT_PUBLIC_PERMIT2=", permit2);
+        }
         console.log("  NEXT_PUBLIC_KEY_REGISTRY=             ", _keys);
         console.log("  NEXT_PUBLIC_MEMBERS_REGISTRY=       ", _members);
         console.log("  NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=        ", _florin);

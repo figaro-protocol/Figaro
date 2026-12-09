@@ -64,6 +64,23 @@ contract FlorinTokenTest is Test {
         florin.renounceDeployerMint();
     }
 
+    /// The renounce emits `DeployerRenounced`, so a reader of the token's
+    /// events sees the block from which no minter can be registered.
+    function test_RenounceEmitsDeployerRenounced() public {
+        vm.expectEmit(false, false, false, true, address(florin));
+        emit FlorinToken.DeployerRenounced();
+        florin.renounceDeployerMint();
+        assertTrue(florin.deployerMintRenounced(), "the deployer has renounced");
+    }
+
+    /// A second renounce by the deployer does not revert, and the token stays
+    /// renounced.
+    function test_SecondRenounceDoesNotRevert() public {
+        florin.renounceDeployerMint();
+        florin.renounceDeployerMint();
+        assertTrue(florin.deployerMintRenounced(), "the token stays renounced");
+    }
+
     function test_MinterRegisteredEvent() public {
         // Fresh token for the same reason as test_CannotRegisterMinterTwice —
         // avoid colliding with setUp's 1B deployer registration.

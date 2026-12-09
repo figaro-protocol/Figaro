@@ -26,4 +26,4 @@ fi
 
 docker run --rm -v "$PROJECT_ROOT:/workspace" mythril/myth \
   analyze "/workspace/$CONTRACT_PATH" \
-  --execution-timeout 300 --solv 0.8.26 "$@"
+  --execution-timeout 300 --solv 0.8.39 "$@"

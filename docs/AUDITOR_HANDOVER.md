@@ -86,7 +86,7 @@ test modules.
 
 | File | What it decides |
 |---|---|
-| `foundry.toml` | Compiler version (0.8.26), EVM version (cancun), optimizer (200 runs), remappings, the files a test may read and write |
+| `foundry.toml` | Compiler version (0.8.39), EVM version (cancun), optimizer (200 runs), remappings, the files a test may read and write |
 | `scripts/deploy-mainnet.sh`, `scripts/deploy-common.sh` | The mainnet deploy's guards, the ones it shares with the Sepolia deploy kept in `deploy-common.sh`, and `--via-ir`, the pipeline the deployed bytecode is compiled with |
 | `scripts/check-sp1-gateway-route.sh` | The deploy-time lookup of the SP1 verifier Succinct's gateway routes, which the batch verifier binds (never the gateway) |
 | `prover/Cargo.toml` | The workspace; `[patch.crates-io]` routes the guest's signature recovery through SP1's patched `k256` |
@@ -229,7 +229,7 @@ Every state-changing external function in scope, and who may call it:
 | External dependency | Bound where | Trusted for |
 |---|---|---|
 | OpenZeppelin Contracts 5.5.0 | `lib/`, pinned submodule: ECDSA, EIP712, SafeERC20, ReentrancyGuard, MerkleProof, ERC20 | library correctness |
-| Permit2 (canonical address) | `WitnessSwapAndCommitCoordinator` constructor; the deploy script requires code there | witness-transfer semantics, on the swap leg only |
+| Permit2 (canonical address) | `WitnessSwapAndCommitCoordinator` constructor; where `SWAP_ROUTER` is set the deploy script requires code there, and where it is unset the script deploys no swap coordinator and reads no `PERMIT2` | witness-transfer semantics, on the swap leg only |
 | Uniswap SwapRouter02 | the same constructor; the deploy script probes `factory()` and `WETH9()` | executing the swap the witness commits to |
 | The routed SP1 verifier | `FigaroBatchVerifier` constructor, immutable beside `programVKey`; the constructor reads `VERIFIER_HASH()` and refuses a gateway (`VerifierNotPinned`), so no route owner can change it | proof soundness |
 | SP1 zkVM and crates; the patched `k256`, `ecdsa`, `rfc6979` | `prover/Cargo.lock` | executing the guest as written |
@@ -324,7 +324,7 @@ neither covers:
 - `FigaroCore` accepts a signature with `v` of 27 or 28 only, as OpenZeppelin's `ECDSA` does; the mirror refuses any other `v` itself (`eip712.rs`, `recover_signer`), and the differential fuzz feeds both sides high-s and 0/1 recovery-id signatures. The high-s twin `(r, n − s, v')` of a valid signature is refused by name natively (`prover/lib/tests/signature_malleability.rs`) and inside the zkVM, where the guest runs on SP1's patched `ecdsa`/`k256` (`prover/script/tests/guest_program.rs`, `guest_program_rejects_the_high_s_twin_of_the_buyer_signature`; on the host the twin recovers the same buyer, so the abort is the s check's).
 - The Core's parties are recovered ECDSA signers: a contract wallet transacts through a key it controls (`DESIGN_DECISIONS.md` #4 covers code a buyer's wallet installed).
 - `resolveProcess`'s `RunningTotalOverflow` guard is unreachable while the token keeps the Core's balance: the process's bonds already held total at least four times the value.
-- `FlorinToken.renounceDeployerMint` emits no event; `deployerMintRenounced` is the state.
+- `FlorinToken.renounceDeployerMint` emits `DeployerRenounced` and sets `deployerMintRenounced`, the state a contract reads.
 - `FlorinToken` reads a cap of zero as "not a minter": a minter registered with a zero cap is indistinguishable from an unregistered one, and can be registered again.
 - The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:532-534`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
 - No crate in scope has an `unsafe` block. The mirror returns every refusal as a `KernelError`; the guest's entry point ends on it, so a batch the mirror refuses has no proof.
@@ -396,12 +396,11 @@ and the statement text, never a line number), in either direction:
 | Medium | reentrancy-no-eth (1) | `settleBatch` writes `stateRoot` after calling `UsageCounter` | `nonReentrant`; the callee is fixed at construction, accepts only this caller and calls nothing back; the try/catch keeps its revert from unwinding the token legs |
 | Medium | unused-return (1) | the `standing` tuple read in `RpgfMinter._isDesigner`, which leaves the registration time unread | Reads the fields it needs |
 
-`cargo audit` sets six advisories aside in `prover/.cargo/audit.toml`, each
+`cargo audit` sets three advisories aside in `prover/.cargo/audit.toml`, each
 because no release of the crate's dependents takes the fixed version; the file
 names each one's path and reason: RUSTSEC-2026-0344 (`ruzstd`), -0387
 (`crypto-bigint`, compiled into the guest through SP1's patched `ecdsa`, where
-execution is proven and holds no secret), -0391, -0398 and -0403 (`zstd`,
-`zstd-safe`, outside the guest's graph), and -0620 (`curve25519-dalek`, on the
+execution is proven and holds no secret), and -0620 (`curve25519-dalek`, on the
 host only through `sp1-curves`, whose AVX-512 backend compiles only under a
 nightly compiler the host does not use).
 

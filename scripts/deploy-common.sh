@@ -314,6 +314,29 @@ _expect_pair_wiring() {
   expect_eq "usageCounter.processDesigns()"  "$(read_call "$USAGE_COUNTER_ADDR" 'processDesigns()(address)')"      "$KEY_ADDR"
 }
 
+# The swap coordinator's three bindings. script/DeployBase.s.sol deploys it
+# only where SWAP_ROUTER is set; with SWAP_ROUTER unset the script prints no
+# coordinator, and the one check is that it printed none.
+_expect_swap_wiring() {
+  if [ -z "${SWAP_ROUTER:-}" ]; then
+    if [ -n "$SWAP_COORD_ADDR" ]; then
+      echo "❌ wiring: SWAP_ROUTER is unset, and the script printed a swap coordinator at $SWAP_COORD_ADDR"
+      WIRING_FAIL=1
+    else
+      echo "   · no swap coordinator: SWAP_ROUTER is unset"
+    fi
+    return
+  fi
+  if [ -z "$SWAP_COORD_ADDR" ]; then
+    echo "❌ wiring: SWAP_ROUTER is $SWAP_ROUTER, and the script printed no swap coordinator"
+    WIRING_FAIL=1
+    return
+  fi
+  expect_eq "swapCoordinator.figaroCore()"   "$(read_call "$SWAP_COORD_ADDR" 'figaroCore()(address)')"         "$CORE_ADDR"
+  expect_eq "swapCoordinator.permit2()"      "$(read_call "$SWAP_COORD_ADDR" 'permit2()(address)')"            "$PERMIT2"
+  expect_eq "swapCoordinator.router()"       "$(read_call "$SWAP_COORD_ADDR" 'router()(address)')"             "$SWAP_ROUTER"
+}
+
 # The full stack: the pair, then the compositions, the minter and the
 # florin's genesis. A wrapper may define read_back_chain_extra for checks of
 # its own, run in the same pass.
@@ -323,9 +346,7 @@ read_back_stack_wiring() {
   WIRING_FAIL=0
   _expect_pair_wiring
   expect_eq "attestation.core()"             "$(read_call "$ATTESTATION_ADDR" 'core()(address)')"              "$CORE_ADDR"
-  expect_eq "swapCoordinator.figaroCore()"   "$(read_call "$SWAP_COORD_ADDR" 'figaroCore()(address)')"         "$CORE_ADDR"
-  expect_eq "swapCoordinator.permit2()"      "$(read_call "$SWAP_COORD_ADDR" 'permit2()(address)')"            "$PERMIT2"
-  expect_eq "swapCoordinator.router()"       "$(read_call "$SWAP_COORD_ADDR" 'router()(address)')"             "$SWAP_ROUTER"
+  _expect_swap_wiring
   expect_eq "rpgfMinter.florin()"            "$(read_call "$RPGF_MINTER_ADDR" 'florin()(address)')"            "$FLORIN_TOKEN_ADDR"
   expect_eq "rpgfMinter.counter()"           "$(read_call "$RPGF_MINTER_ADDR" 'counter()(address)')"           "$USAGE_COUNTER_ADDR"
   expect_eq "rpgfMinter.processDesigns()"    "$(read_call "$RPGF_MINTER_ADDR" 'processDesigns()(address)')"        "$KEY_ADDR"

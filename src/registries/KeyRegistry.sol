@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @title KeyRegistry — one staked, first-write list of content-addressed keys, each under its kind
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice One contract, one deployment, one stake and one rule for every kind
 ///         of content a designer lists: this project's tools list clauses,
 ///         registered agreements and process designs here. The members
@@ -40,8 +39,11 @@ pragma solidity 0.8.26;
 ///         key) is never registered twice, by anyone, whether its stake is live
 ///         or withdrawn: a withdrawn entry can never be registered again.
 ///         Content is public before it is registered, so a front-runner can
-///         register someone else's key under its kind; the stake is the cost
-///         floor, and nothing here guards against it.
+///         register someone else's key under its kind, and nothing here guards
+///         against it. A front-runner that keeps the key keeps its stake locked
+///         for as long as it holds it. One that registers and withdraws in the
+///         same transaction gets its stake back at once and pays only gas; the
+///         key is then withdrawn for good and can be registered by no one.
 ///
 ///         THE STAKE. `register` takes exactly `registrationDeposit` in the
 ///         chain's own currency, one figure for every kind. It is a listing

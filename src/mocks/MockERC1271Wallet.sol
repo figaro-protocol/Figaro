@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 interface IBalanceOf {
     function balanceOf(address who) external view returns (uint256);

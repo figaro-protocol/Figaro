@@ -63,3 +63,17 @@ export function fingerprintCheck(helperSource, record, expected) {
     }
     return { failures, withheld };
 }
+
+/** Whether the record's `key` is a contract this deployment does not hold, as
+ *  its expectations state: the record holds nothing there (absent, or the empty
+ *  string) and "fingerprintAbsent" names it. script/DeployBase.s.sol deploys the
+ *  swap coordinator only where SWAP_ROUTER is set; a deployment with none names
+ *  `witnessSwapAndCommitCoordinator` and `swapRouter` there, and
+ *  scripts/check-deployment.mjs then reads no code and no link of it. A key the
+ *  record holds is never stated absent, whatever the list says. */
+export function statedAbsent(record, expected, key) {
+    const raw = record[key];
+    const held = raw !== undefined && raw !== null && raw !== "";
+    const named = expected?.fingerprintAbsent ?? [];
+    return !held && Array.isArray(named) && named.includes(key);
+}

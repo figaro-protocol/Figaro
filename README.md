@@ -71,7 +71,7 @@ Start with `docs/README.md` for the document map.
 ## Repository structure
 
 ```
-src/                        Solidity contracts (0.8.26, Foundry)
+src/                        Solidity contracts (0.8.39, Foundry)
   core/kernel/              FigaroCore, CommitmentTypes
   core/attestation/         AttestationCoordinator
   core/verifier/            FigaroBatchVerifier, ISP1Verifier

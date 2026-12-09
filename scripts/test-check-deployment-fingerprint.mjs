@@ -20,14 +20,15 @@
 // files: the devnet's names the quoter, Sepolia's and mainnet's name nothing, and
 // Hoodi's names the four fields no contract on Hoodi stands for; a
 // helper with no markers fails; a list naming a field the helper does not hash is
-// refused.
+// refused; a contract is stated absent only when the record holds nothing there
+// and the list names it (the swap coordinator of a deployment with no router).
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { fingerprintFields, fingerprintCheck } from "./check-deployment-fingerprint.mjs";
+import { fingerprintFields, fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const helper = fs.readFileSync(path.join(root, "frontend/lib/shared/deploymentFingerprint.ts"), "utf8");
@@ -116,4 +117,16 @@ test("a helper with no markers is refused", () => {
 test("a list naming a field the helper does not hash is refused", () => {
     assert.throws(() => fingerprintCheck(helper, {}, { fingerprintAbsent: ["clauseRegistry"] }), /clauseRegistry/);
     assert.throws(() => fingerprintCheck(helper, {}, { fingerprintAbsent: "swapQuoter" }), /list/);
+});
+
+test("a contract is stated absent only when the record holds nothing there and the list names it", () => {
+    const expected = { fingerprintAbsent: ["swapRouter", "witnessSwapAndCommitCoordinator"] };
+    assert.equal(statedAbsent({}, expected, "witnessSwapAndCommitCoordinator"), true);
+    assert.equal(statedAbsent({ witnessSwapAndCommitCoordinator: "" }, expected, "witnessSwapAndCommitCoordinator"), true);
+    assert.equal(statedAbsent({ witnessSwapAndCommitCoordinator: ADDRESS }, expected, "witnessSwapAndCommitCoordinator"), false);
+    assert.equal(statedAbsent({}, expected, "batchVerifier"), false);
+    assert.equal(statedAbsent({}, {}, "witnessSwapAndCommitCoordinator"), false);
+    for (const chainId of [31337, 11155111, 1]) {
+        assert.equal(statedAbsent({}, readExpected(chainId), "witnessSwapAndCommitCoordinator"), false, `${chainId} requires the coordinator`);
+    }
 });

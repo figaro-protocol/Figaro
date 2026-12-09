@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 
 /// @title FlorinToken
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice Canonical ERC-20 + EIP-2612 permit token for the Figaro protocol: the florin.
 /// @notice Market stance, permanent as of deployment: neither the DAO treasury nor the
 ///         founder will ever sell, buy, or provide liquidity for this token on any market.
 ///         The first price is a stranger's to name; value arises from use.
-/// @dev Minter registry: deployer can register emission/vesting contracts as minters (one-shot, capped, non-upgradeable). No legacy emission logic remains.
+/// @dev Minter registry: until it renounces, the deployer can register minter contracts, each with a cap; nothing is upgradeable.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 contract FlorinToken is ERC20Permit {
     error NotDeployer();
@@ -40,13 +39,22 @@ contract FlorinToken is ERC20Permit {
 
     event MinterRegistered(address indexed minter, uint256 cap);
 
+    /// @notice Marks the deployer's renounce: from the block that emits it, no
+    ///         minter can be registered and the deployer cannot mint.
+    /// @dev The error of the same meaning is `DeployerMintRenounced`; an event
+    ///      cannot share its name.
+    event DeployerRenounced();
+
     constructor() ERC20("Florin", "FLORIN") ERC20Permit("Florin") {
         deployer = msg.sender;
     }
 
     /// @notice Register a minter contract and its cap. Deployer only, before renounce.
-    /// @dev Each minter can only be registered once. The sum of all registered
-    ///      caps cannot exceed MAX_SUPPLY. Cannot register after renouncing.
+    /// @dev A minter whose cap is above zero cannot be registered again. The
+    ///      guard reads the cap, so a minter registered with a cap of zero is
+    ///      no minter (`mint` refuses it) and can be registered again, with a
+    ///      cap. The sum of all registered caps cannot exceed MAX_SUPPLY.
+    ///      Cannot register after renouncing.
     function registerMinter(address minter, uint256 cap) external {
         if (msg.sender != deployer) revert NotDeployer();
         if (deployerMintRenounced) revert DeployerMintRenounced();
@@ -80,5 +88,6 @@ contract FlorinToken is ERC20Permit {
     function renounceDeployerMint() external {
         if (msg.sender != deployer) revert NotDeployer();
         deployerMintRenounced = true;
+        emit DeployerRenounced();
     }
 }

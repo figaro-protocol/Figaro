@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import "src/core/kernel/CommitmentTypes.sol";
@@ -32,7 +32,6 @@ interface IProcessStake {
 
 /// @title UsageCounter — each seller of each resolved process, counted once under one process design
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 ///
 /// @notice Counts, on chain and when it happens, the sellers each process
 ///         design served: one count for each seller of each resolved process
@@ -362,6 +361,10 @@ contract UsageCounter {
         if (refusal.length != 0) {
             // The call changed something only if it attributed: keep that.
             if (attributedNow) return;
+            // Revert with the refusal's bytes as they are: the error selector
+            // and its arguments that `_refusal` encoded. The block only reads
+            // that allocated `bytes` (its length word, then its data) and ends
+            // the call, so it writes no memory and leaves none in use behind it.
             assembly {
                 revert(add(refusal, 32), mload(refusal))
             }

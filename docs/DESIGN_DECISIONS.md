@@ -107,13 +107,13 @@ breaks buyer dominance. Breaking buyer dominance breaks the MAD equilibrium
 becomes a viable strategy).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
-both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:142`), so a contract
+both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:141`), so a contract
 wallet — multi-sig, ERC-1271 smart account — can never hold the buyer role,
 and `FigaroCore` as deployed forecloses adding contract-signature support. The live
 mitigation is **pre-installed EIP-7702 delegation**: while it still holds its key, the
 buyer sets a delegation (carrying its own guardian/recovery authorization) on
 the buyer EOA. `resolveProcess` authorizes by `msg.sender`
-(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:255`), so after key loss the delegated code can still
+(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:254`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
 stranded. The same code reaches the proof-batched path: a batched resolve
@@ -489,7 +489,7 @@ buyer commits upfront.
 
 **Pattern**: The `Commitment` struct carries both a `salt` and a `commitDeadline`;
 `commit` rejects expired commitments
-(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:147`) and nothing else in `FigaroCore` reads the field.
+(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:146`) and nothing else in `FigaroCore` reads the field.
 
 **Why it looks wrong**: `salt` already appears to "secure" the commitment,
 so `commitDeadline` reads as leftover plumbing from an earlier design (it is not).
@@ -1231,6 +1231,7 @@ chain without trusting this project's software or documents.
 | Piece | What it gives a stranger | Who would read it |
 |---|---|---|
 | `FlorinToken.MinterRegistered(minter, cap)` | The list of every wallet that may mint florins and its cap; the `minters(address)` getter answers only for an address already known | Anyone checking the florin supply plan against the chain, from the token's logs alone |
+| `FlorinToken.DeployerRenounced()` | The block from which no minter can be registered and the deployer cannot mint; the `deployerMintRenounced()` getter says only that it has happened | Anyone checking from the token's logs alone that the minter list is closed, and when it closed |
 | `MembersRegistry.MemberWithdrawn(member, amount)` | The receipt of the release: the stake left the registry, to which wallet, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
 | `registeredAt` in the list of keys' `bindings(kind, key)`, read under the agreement kind | The block timestamp at which the key was registered, which our readers test only against zero (the counter reads the list of keys' for seasoning, § 46) | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
 | `UsageCounter.PERIOD_COUNT()` | The number of periods, 256, as a constant of the bytecode; our readers call `periodCount()`, which returns it | Anyone reading the schedule's length from the verified source and its getter alike |
@@ -1804,11 +1805,11 @@ in one of two types. The seller signs
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
 (`attest_seller_struct_hash` `prover/lib/src/eip712.rs:94` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:115`;
-`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:712` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:714`). The guest recovers the
+`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:724` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:726`). The guest recovers the
 signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:472`,
 its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:501`), and the verifier asks a wallet's code
 about the same digest
-(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:877`).
+(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:889`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1818,10 +1819,10 @@ order of another process.
 **Why it is correct**: The order hash already binds the process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
 `compute_order_hash` `prover/lib/src/eip712.rs:157`,
-`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:176`
-and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:852`. The
+`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:175`
+and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:864`. The
 guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:328`) and the
-verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:852`)
+verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:864`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An
@@ -1840,8 +1841,8 @@ arguments, and `attestAsSeller` took the seller's commitment and `orderHash`;
 each batch type listed the ids its direct call named. Commit `6acabf95c`
 gave the buyer's call the target commitment in place of the ids, and the
 seller's a role and a target commitment; commit `2d7d03260` left the seller
-only the target (`attestAsSeller` `src/core/attestation/AttestationCoordinator.sol:106` and
-`attestAsBuyer` `src/core/attestation/AttestationCoordinator.sol:128`). The two signed types kept their shape (`schemaId` since named
+only the target (`attestAsSeller` `src/core/attestation/AttestationCoordinator.sol:105` and
+`attestAsBuyer` `src/core/attestation/AttestationCoordinator.sol:127`). The two signed types kept their shape (`schemaId` since named
 `clauseId`).
 
 **Tests**: `prover/lib/tests/eip712_vectors.rs` and
@@ -2568,7 +2569,7 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 **Pattern**: a party approves the Core in a transaction of its own before its
 first commit. `FigaroCore.commit` pulls each bond by `transferFrom` from the
 party the commitment names, `c.buyer` for twice the payment and `c.seller` for
-twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:124`, its
+twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:123`, its
 `safeTransferFrom` at line 126, called at lines 201 and 202). The allowance it
 spends is the one that party gave `FigaroCore`. `commit` never reads
 `msg.sender`: it recovers both parties' ECDSA signatures over the commitment

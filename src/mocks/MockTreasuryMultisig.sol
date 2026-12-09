@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @title MockTreasuryMultisig — devnet/test stand-in for the DAO treasury Safe
 /// @notice The ruled treasury custody is a multisig (mainnet composes a

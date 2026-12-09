@@ -308,3 +308,39 @@ fn a_sub_order_whose_running_total_passes_the_range_is_refused_overflow() {
     let changed = batch_on(vec![commit(&order(100, U256::ZERO))], seeded(top));
     refused_where_the_valid_one_applies(valid, changed, KernelError::Overflow);
 }
+
+/// `FigaroCore.DuplicateCommitment` (the order's nullifier): a sub-order
+/// whose order hash the state already holds as committed.
+///
+/// No sequence of commits reaches it: the same sub-order signed again names
+/// a running total the process has since passed, so `RunningTotalMismatch`
+/// refuses it first, and the same root order is `ProcessAlreadyExists`
+/// (K-9 says the same of the Core). The previous state is therefore seeded:
+/// a process at 100 with one open order and, in the changed batch only, the
+/// sub-order's own hash already at status 1. Every other check passes, so
+/// only the nullifier can refuse it.
+#[test]
+fn a_sub_order_whose_hash_is_already_committed_is_refused_duplicate_commitment() {
+    let r = root();
+    let pid = process_id_of(&r);
+    let s = sub(&r);
+    let (order_hash, derived_pid) = figaro_kernel::kernel::derive_commitment_ids(&domain(), &s);
+    assert_eq!(derived_pid, pid, "the sub-order names the root's process");
+    let seeded = |order_status: Vec<(B256, u8)>| KernelStateSnapshot {
+        processes: vec![(
+            pid,
+            ProcessState {
+                root_buyer: BUYER,
+                token: TOKEN,
+                running_total: U256::from(100u64),
+                active_order_count: 1,
+            },
+        )],
+        order_status,
+    };
+    refused_where_the_valid_one_applies(
+        batch_on(vec![commit(&s)], seeded(vec![])),
+        batch_on(vec![commit(&s)], seeded(vec![(order_hash, 1)])),
+        KernelError::DuplicateCommitment,
+    );
+}

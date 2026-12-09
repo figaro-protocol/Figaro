@@ -10,7 +10,8 @@
 // artifact's metadata; the URL is Etherscan's multichain endpoint with the record's chain id;
 // a build that does not reproduce the creation code, a missing creation, and a
 // creation of another contract each fail; the treasury a record names is not
-// verified, being no code of the deployment; the command verifies every contract, keeps going past
+// verified, being no code of the deployment; a record with no swap router and no
+// swap coordinator verifies none, and one with a router and no coordinator fails; the command verifies every contract, keeps going past
 // a failure, exits 1, and never puts the key on forge's command line.
 
 import assert from "node:assert/strict";
@@ -38,7 +39,7 @@ function world({ tamper } = {}) {
         fs.writeFileSync(path.join(out, `${name}.sol`, `${name}.json`), JSON.stringify({
             bytecode: { object: codeOf(i) },
             metadata: {
-                compiler: { version: "0.8.26+commit.8a97fa7a" },
+                compiler: { version: "0.8.39+commit.ce47f2c8" },
                 settings: {
                     compilationTarget: { [`src/x/${name}.sol`]: name },
                     optimizer: { enabled: true, runs: 200 }, evmVersion: "cancun", viaIR: true,
@@ -66,7 +67,7 @@ test("the constructor arguments are the init code past the creation code", () =>
         assert.equal(e.error, undefined, `${e.key}: ${e.error}`);
         assert.equal(e.constructorArgs, e.key === "figaroCore" ? "" : `0x${ARG}`);
         assert.equal(e.source, `src/x/${e.name}.sol:${e.name}`);
-        assert.equal(e.compilerVersion, "v0.8.26+commit.8a97fa7a");
+        assert.equal(e.compilerVersion, "v0.8.39+commit.ce47f2c8");
         assert.equal(e.runs, 200);
         assert.equal(e.evmVersion, "cancun");
         assert.equal(e.viaIR, true);
@@ -79,7 +80,7 @@ test("forge gets the multichain URL for the record's chain, the build's settings
     assert.equal(url, "https://api.etherscan.io/v2/api?chainid=11155111");
     const a = forgeArgs(attestation, { chainId: 11155111, verifierUrl: url });
     assert.deepEqual(a.slice(0, 3), ["verify-contract", attestation.address, attestation.source]);
-    for (const [flag, value] of [["--chain", "11155111"], ["--verifier-url", url], ["--compiler-version", "v0.8.26+commit.8a97fa7a"],
+    for (const [flag, value] of [["--chain", "11155111"], ["--verifier-url", url], ["--compiler-version", "v0.8.39+commit.ce47f2c8"],
         ["--num-of-optimizations", "200"], ["--evm-version", "cancun"], ["--constructor-args", `0x${ARG}`]]) {
         assert.equal(a[a.indexOf(flag) + 1], value, flag);
     }
@@ -110,6 +111,18 @@ test("the treasury a record names is not verified; a record missing a contract f
     assert.ok(plan.every((e) => !e.error && e.key !== "daoTreasury"));
     const w = world({ tamper: ({ record }) => { delete record.batchVerifier; } });
     assert.match(planOf(w).find((e) => e.key === "batchVerifier").error, /names no batchVerifier/);
+});
+
+test("a deployment with no swap router has no swap coordinator to verify; one with a router and no coordinator fails", () => {
+    const noSwap = ({ record, transactions }) => {
+        delete record.witnessSwapAndCommitCoordinator;
+        transactions.splice(transactions.findIndex((t) => t.contractName === "WitnessSwapAndCommitCoordinator"), 1);
+    };
+    const plan = planOf(world({ tamper: noSwap }));
+    assert.equal(plan.length, VERIFIED_CONTRACTS.length - 1);
+    assert.ok(plan.every((e) => !e.error && e.key !== "witnessSwapAndCommitCoordinator"));
+    const withRouter = planOf(world({ tamper: (w) => { noSwap(w); w.record.swapRouter = addr(88); } }));
+    assert.match(withRouter.find((e) => e.key === "witnessSwapAndCommitCoordinator").error, /names no witnessSwapAndCommitCoordinator/);
 });
 
 test("the command tries every contract, keeps going past a failure, and exits 1", () => {

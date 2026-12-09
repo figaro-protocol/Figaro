@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 // The kind under which the designer rewards read a process design in the list
 // of keys (`KeyRegistry`): `keccak256("figaro:process-design")`. `UsageCounter`

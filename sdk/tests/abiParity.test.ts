@@ -312,7 +312,7 @@ describe("designer rewards: the florin carries no claim on revenue and no vote",
     });
 
     it("FlorinToken's events are the ERC-20 events, EIP-5267's and the minter registration", () => {
-        expect(itemNames(compiled("FlorinToken"), "event")).toEqual(["Approval", "EIP712DomainChanged", "MinterRegistered", "Transfer"]);
+        expect(itemNames(compiled("FlorinToken"), "event")).toEqual(["Approval", "DeployerRenounced", "EIP712DomainChanged", "MinterRegistered", "Transfer"]);
     });
 
     it("no function or event of FlorinToken is named for a vote, a delegation, a snapshot or a payout", () => {

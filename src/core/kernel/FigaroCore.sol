@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
@@ -10,7 +10,6 @@ import "./CommitmentTypes.sol";
 
 /// @title FigaroCore — Self-enforcing agreements between strangers
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice The Core's bonding and resolution contract. Two state-changing external functions: commit()
 ///         and resolveProcess(); DOMAIN_SEPARATOR(), the two mappings' getters and eip712Domain()
 ///         (inherited from OpenZeppelin's EIP712) are external views. No owner, no fee, no escape hatches.

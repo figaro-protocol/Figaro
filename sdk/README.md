@@ -242,7 +242,7 @@ name**, and they are not interchangeable: the ARGUMENT is the DERIVED id — the
 INSIDE `commitments` must carry the SIGNED id, the one the parties put under
 their signatures — and a root order signed `processId = 0`. `FigaroCore`
 recomputes `keccak256(processId ‖ hashStruct(c))` from both
-(`src/core/kernel/FigaroCore.sol:267-272`), so putting the derived id inside the root
+(`src/core/kernel/FigaroCore.sol:266-271`), so putting the derived id inside the root
 struct — the natural move, since that is what `OrderCommitted` carries and what
 event reconstruction hands you — yields a hash that matches no committed order
 and reverts `OrderNotCommitted`. The bridge is `restoreSignedProcessId(c,
@@ -743,7 +743,7 @@ have a reason not to; this sketch is only enough to orient a raw caller.
 nets nothing against bonds it already holds from earlier orders in the process.
 
 Two different things state that, and it is worth keeping them apart.
-`FigaroCore` only *pulls exactly*: `src/core/kernel/FigaroCore.sol:201-202` is two
+`FigaroCore` only *pulls exactly*: `src/core/kernel/FigaroCore.sol:200-201` is two
 `_pullExact` transfer calls, `c.payment * 2` from `c.buyer` and
 `c.runningTotal * 2` from `c.seller`, with no approval commentary
 and no netting logic anywhere in the file — if the allowance falls short the
@@ -1822,7 +1822,7 @@ contentURI)`. Discovery decodes it into `RegisteredClause
 { clauseKey, contentURI, registeredBy, stakeWithdrawn }`. The same key is
 every agreement clause's `clause` and the `clauseId` argument of
 `attestAs{Seller,Buyer}`. No use is counted under it: the designer rewards
-count process designs only (`src/rewards/UsageCounter.sol:39`).
+count process designs only (`src/rewards/UsageCounter.sol:38`).
 
 ```ts
 import { canonicalize, computeClauseKey, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -2877,7 +2877,7 @@ The catalog follows the same shape: `parseMemberCatalogDocument(cat)` →
 `updateProfile`, which emits a new `metadataURI` for the wallet; the latest
 event of either kind is the current profile. The edge lasts while the stake is
 live: `requestWithdrawal` ends it at once, and the wallet may `register` again
-with a new profile (`src/registries/MembersRegistry.sol:161-202`).
+with a new profile (`src/registries/MembersRegistry.sol:164-205`).
 
 There is no on-chain getter for a profile — `MembersRegistry` exposes
 `register`/`updateProfile`/`requestWithdrawal`/`withdraw` and no view returning a
@@ -3277,7 +3277,7 @@ one `UsageRecorded` stream, which both paths feed.
 - **ECDSA signers only** — the SDK builds EIP-712 typed data, and any signer that
   produces a standard secp256k1 ECDSA signature works: an EOA, a hardware wallet, or
   an MPC / threshold scheme that outputs one signature. `FigaroCore` verifies both
-  commitment signatures by `ECDSA.recover` alone (`src/core/kernel/FigaroCore.sol:155-160`) — it
+  commitment signatures by `ECDSA.recover` alone (`src/core/kernel/FigaroCore.sol:154-159`) — it
   runs no ERC-1271 check — so an ERC-1271 contract wallet (a Safe or other smart
   account) CANNOT hold a `FigaroCore` party role. A contract that must transact routes
   through a funded EOA it controls (this is how the DAO treasury buys — it never
