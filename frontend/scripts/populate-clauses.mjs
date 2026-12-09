@@ -371,7 +371,7 @@ const LEDGER_RETRIES = 60;
  *  (`anvil_impersonateAccount`): the fork rehearsal's stand-in for a device, so
  *  the plan runs under the real wallets' addresses. Refused on a node that does
  *  not answer Anvil's own methods — a public chain is never asked to sign. */
-async function impersonatedWalletClient({ address, chain, rpcUrl }) {
+export async function impersonatedWalletClient({ address, chain, rpcUrl }) {
     const probe = await anvilNode({ rpcUrl, why: `impersonating ${address}` });
     await probe.request({ method: 'anvil_impersonateAccount', params: [address] });
     return createWalletClient({ account: address, chain, transport: http(rpcUrl) });

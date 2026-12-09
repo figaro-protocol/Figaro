@@ -35,7 +35,8 @@
 # Signers, by the wallet name the plan uses:
 #   founder                 FOUNDER_LEDGER_HD_PATH (Ledger Live path m/44'/60'/N'/0/0)
 #   daoOperator             DAO_OPERATOR_KEY
-#   deployer                PRIVATE_KEY (the deploy's key)
+#   deployer                DEPLOYER_LEDGER_HD_PATH (the deploy's Ledger account); PRIVATE_KEY
+#                           on an Anvil node alone
 #   the vault's owners      VAULT_OWNER_KEYS, with the founder's Ledger as the second approval.
 #                           The vault is a Safe on every public chain and the mock multisig
 #                           on the devnet; frontend/scripts/populate-clauses.mjs reads which
@@ -74,6 +75,21 @@ if [ "${IMPERSONATE:-}" = "1" ] && ! is_anvil; then
   echo "❌ IMPERSONATE=1 is the fork rehearsal's: this node is not Anvil"; exit 1
 fi
 
+# deployer_signer: prints the deployer's address. The deploy's Ledger account
+# (DEPLOYER_LEDGER_HD_PATH) signs; PRIVATE_KEY is accepted on an Anvil node alone.
+deployer_signer() {
+  if [ -n "${DEPLOYER_LEDGER_HD_PATH:-}" ]; then
+    cast wallet address --ledger --hd-path "$DEPLOYER_LEDGER_HD_PATH"; return
+  fi
+  if [ -z "${PRIVATE_KEY:-}" ]; then
+    echo "❌ the deployer signs on its Ledger: set DEPLOYER_LEDGER_HD_PATH, or PRIVATE_KEY on an Anvil node" >&2; return 1
+  fi
+  if ! is_anvil; then
+    echo "❌ the deployer signs on its Ledger off an Anvil node: set DEPLOYER_LEDGER_HD_PATH and unset PRIVATE_KEY" >&2; return 1
+  fi
+  cast wallet address --private-key "$PRIVATE_KEY"
+}
+
 # signer_for <wallet name>: exports the populate scripts' registrar variables
 # for that wallet and refuses a signer whose address is not the plan's.
 signer_for() {
@@ -91,13 +107,12 @@ signer_for() {
       got=$(cast wallet address --ledger --hd-path "$FOUNDER_LEDGER_HD_PATH")
       export REGISTRAR_LEDGER_HD_PATH="$FOUNDER_LEDGER_HD_PATH" ;;
     daoOperator)
-      : "${DAO_OPERATOR_KEY:?the DAO's profile registers from its operator EOA: set DAO_OPERATOR_KEY}"
+      : "${DAO_OPERATOR_KEY:?the profile of the DAO registers from its operator EOA: set DAO_OPERATOR_KEY}"
       got=$(cast wallet address --private-key "$DAO_OPERATOR_KEY")
       export REGISTRAR_PRIVATE_KEY="$DAO_OPERATOR_KEY" ;;
     deployer)
-      : "${PRIVATE_KEY:?the deployer signs with the deploy's key: set PRIVATE_KEY}"
-      got=$(cast wallet address --private-key "$PRIVATE_KEY")
-      export REGISTRAR_PRIVATE_KEY="$PRIVATE_KEY" ;;
+      got=$(deployer_signer) || exit 1
+      if [ -n "${DEPLOYER_LEDGER_HD_PATH:-}" ]; then export REGISTRAR_LEDGER_HD_PATH="$DEPLOYER_LEDGER_HD_PATH"; else export REGISTRAR_PRIVATE_KEY="$PRIVATE_KEY"; fi ;;
     *) echo "❌ no signer is known for the wallet \"$name\""; exit 1 ;;
   esac
   if [ "$(echo "$got" | lower)" != "$(echo "$want" | lower)" ]; then

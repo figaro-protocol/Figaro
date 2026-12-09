@@ -40,9 +40,11 @@
 # will. Without them, IMPERSONATE=1 (the default when no FOUNDER_LEDGER_HD_PATH
 # is set) has the fork sign for every wallet the plan names, at its real
 # address, so the plan, the keys and the checks are rehearsed exactly and only
-# the device taps are not. PRIVATE_KEY unset deploys from a throwaway key the
-# fork funds: it sends the deploy and pays its gas on the fork, and it is not
-# the expectations file's deployer wallet, so it is not an owner of the vault.
+# the device taps are not. With PRIVATE_KEY unset and DEPLOYER_ADDRESS set,
+# the fork signs the deploy as DEPLOYER_ADDRESS (forge --unlocked --sender),
+# which the fork funds. With both unset, a throwaway key the fork funds sends
+# the deploy and pays its gas on the fork; it is not the expectations file's
+# deployer wallet, so it is not an owner of the vault.
 # The vault is the treasury's Safe, which the wrapper creates with the owners
 # and threshold the expectations file states (scripts/safe-treasury.mjs).
 # VAULT_OWNER_KEYS defaults to PRIVATE_KEY. Under IMPERSONATE=1 the seeding's
@@ -116,12 +118,20 @@ for _ in $(seq 1 60); do cast chain-id --rpc-url "$FORK" > /dev/null 2>&1 && bre
 [ "$(cast chain-id --rpc-url "$FORK")" = "$CHAIN_ID" ] || { echo "❌ the fork did not start"; exit 1; }
 echo "   fork at block $(cast block-number --rpc-url "$FORK")"
 
-if [ -z "${PRIVATE_KEY:-}" ]; then
-  PRIVATE_KEY="0x$(openssl rand -hex 32)"
-  echo "   deployer: a throwaway key"
+[ -n "${PRIVATE_KEY:-}" ] || unset PRIVATE_KEY
+if [ -z "${PRIVATE_KEY:-}" ] && [ -n "${DEPLOYER_ADDRESS:-}" ]; then
+  # The fork signs as the deployer the broadcast will use: the wrapper sees a
+  # loopback Anvil node with no key and runs forge with --unlocked --sender.
+  DEPLOYER="$DEPLOYER_ADDRESS"
+  echo "   deployer: DEPLOYER_ADDRESS, signed by the fork"
+else
+  if [ -z "${PRIVATE_KEY:-}" ]; then
+    PRIVATE_KEY="0x$(openssl rand -hex 32)"
+    echo "   deployer: a throwaway key"
+  fi
+  export PRIVATE_KEY
+  DEPLOYER=$(cast wallet address --private-key "$PRIVATE_KEY")
 fi
-export PRIVATE_KEY
-DEPLOYER=$(cast wallet address --private-key "$PRIVATE_KEY")
 GAS=0x56BC75E2D63100000 # 100 ETH, on the fork only
 cast rpc anvil_setBalance "$DEPLOYER" "$GAS" --rpc-url "$FORK" > /dev/null
 echo "   deployer $DEPLOYER funded on the fork"
@@ -183,7 +193,7 @@ step "4. the seeding (scripts/seed/seed.sh)"
 if [ -z "${FOUNDER_LEDGER_HD_PATH:-}" ]; then export IMPERSONATE="${IMPERSONATE:-1}"; fi
 export NEXT_PUBLIC_IPFS_API_URL="${NEXT_PUBLIC_IPFS_API_URL:-http://127.0.0.1:5001}"
 # A key that is not an owner of the vault is left out on the fork (seed.sh vault_owners).
-export VAULT_OWNER_KEYS="${VAULT_OWNER_KEYS:-$PRIVATE_KEY}"
+export VAULT_OWNER_KEYS="${VAULT_OWNER_KEYS:-${PRIVATE_KEY:-}}"
 SEED() { RPC_URL="$FORK" DEPLOYMENT_RECORD="$RECORD" EXPECTED="$EXPECTED" bash "$REPO_ROOT/scripts/seed/seed.sh" "$@"; }
 # Each wallet that pays a stake on the fork gets gas and stakes there; the
 # broadcast spends their own balances.

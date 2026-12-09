@@ -102,6 +102,183 @@ guard_chain_id() { # <expected chain id> <chain name> <refusal line>...
   fi
 }
 
+# ── The signer ───────────────────────────────────────────────────────────────
+# A public chain's deploy signs on a Ledger, never with a key in the
+# environment. DEPLOYER_ADDRESS names the deployer and DEPLOYER_LEDGER_HD_PATH
+# its account on the device (default m/44'/60'/0'/0/0, the first Ledger Live
+# account). Forge broadcasts with `--ledger --hd-paths <path> --sender
+# <address>`, and the one transaction the wrapper sends outside forge, the
+# creation of the treasury's Safe, is signed on the same account
+# (scripts/safe-treasury.mjs, through `cast send --ledger`). For a public
+# chain the wrapper refuses a PRIVATE_KEY in the environment, and a `.env`
+# that forge would load and that defines PRIVATE_KEY; the Solidity scripts
+# also refuse a key beside a sender that is not its own (DeployBase._signer).
+#
+# A local node is an RPC on a loopback host (127.0.0.1, localhost, ::1) that
+# answers as Anvil, or reports chain 31337: the devnet or the fork rehearsal
+# (scripts/fork-rehearsal.sh). It signs with PRIVATE_KEY. With no key and
+# DEPLOYER_ADDRESS set, the node signs for DEPLOYER_ADDRESS itself
+# (`anvil_impersonateAccount`, forge `--unlocked --sender`), so a rehearsal
+# deploys from the real deployer's address and runs the sender path.
+#
+# An empty PRIVATE_KEY is no key: select_signer unsets it before forge runs.
+DEFAULT_LEDGER_HD_PATH="m/44'/60'/0'/0/0"
+DEPLOY_COMMON_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# rpc_host: the host of RPC_URL, lowercased, with no port, no brackets and no
+# credentials.
+rpc_host() {
+  local rest="${RPC_URL#*://}"
+  rest="${rest%%/*}"
+  rest="${rest##*@}"
+  if [[ "$rest" == \[* ]]; then
+    rest="${rest#\[}"
+    rest="${rest%%\]*}"
+  else
+    rest="${rest%%:*}"
+  fi
+  printf '%s' "$rest" | tr '[:upper:]' '[:lower:]'
+}
+
+# rpc_is_loopback: RPC_URL names this machine.
+rpc_is_loopback() {
+  case "$(rpc_host)" in
+    127.0.0.1|localhost|::1) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# rpc_is_anvil: the node at RPC_URL answers Anvil's own method.
+rpc_is_anvil() { cast rpc anvil_nodeInfo --rpc-url "$RPC_URL" > /dev/null 2>&1; }
+
+# dotenv_with_key: prints each `.env` forge would load that defines
+# PRIVATE_KEY. Forge loads the project's `.env` and the first `.env` found
+# from the working directory upward.
+dotenv_with_key() {
+  local dir="$PWD" files=("$DEPLOY_COMMON_ROOT/.env") f
+  while :; do
+    if [ -f "$dir/.env" ]; then files+=("$dir/.env"); break; fi
+    [ "$dir" = "/" ] && break
+    dir=$(dirname "$dir")
+  done
+  for f in "${files[@]}"; do
+    if [ -f "$f" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?PRIVATE_KEY[[:space:]]*=' "$f"; then
+      printf '%s\n' "$f"
+    fi
+  done | sort -u
+}
+
+# select_signer <local: 1 or 0> <chain name>: reads no node and no device.
+# Sets SIGNER_MODE (key, impersonated or ledger), DEPLOYER_ADDR and
+# FORGE_SIGNER_ARGS. Exports what the Safe step signs with
+# (scripts/safe-treasury.mjs): DEPLOYER_LEDGER_HD_PATH in ledger mode,
+# DEPLOYER_IMPERSONATE in impersonated mode, PRIVATE_KEY in key mode, and
+# unsets the other two.
+select_signer() {
+  local local_chain="$1" name="$2" with_key
+  FORGE_SIGNER_ARGS=()
+  [ -n "${PRIVATE_KEY:-}" ] || unset PRIVATE_KEY
+  unset DEPLOYER_IMPERSONATE
+  if [ "$local_chain" = "1" ]; then
+    unset DEPLOYER_LEDGER_HD_PATH
+    if [ -n "${PRIVATE_KEY:-}" ]; then
+      SIGNER_MODE=key
+      DEPLOYER_ADDR=$(cast wallet address --private-key "$PRIVATE_KEY")
+      if [ -n "${DEPLOYER_ADDRESS:-}" ] && ! same_hex "$DEPLOYER_ADDRESS" "$DEPLOYER_ADDR"; then
+        echo "❌ Refusing to deploy — DEPLOYER_ADDRESS=$DEPLOYER_ADDRESS is not the address of PRIVATE_KEY, $DEPLOYER_ADDR."
+        exit 1
+      fi
+      return
+    fi
+    if [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+      SIGNER_MODE=impersonated
+      DEPLOYER_ADDR="$DEPLOYER_ADDRESS"
+      export DEPLOYER_IMPERSONATE="$DEPLOYER_ADDR"
+      FORGE_SIGNER_ARGS=(--unlocked --sender "$DEPLOYER_ADDR")
+      return
+    fi
+    echo "❌ Refusing to deploy — $name is a local node: set PRIVATE_KEY, or DEPLOYER_ADDRESS for the node to sign as that address."
+    exit 1
+  fi
+  if [ -n "${PRIVATE_KEY:-}" ]; then
+    echo "❌ Refusing to deploy — PRIVATE_KEY is set, and $name is a public chain, whose deploy signs on a Ledger."
+    echo "   Unset PRIVATE_KEY, and set DEPLOYER_ADDRESS to the deployer's address on the device"
+    echo "   (DEPLOYER_LEDGER_HD_PATH names its account; default $DEFAULT_LEDGER_HD_PATH)."
+    exit 1
+  fi
+  with_key=$(dotenv_with_key)
+  if [ -n "$with_key" ]; then
+    echo "❌ Refusing to deploy — forge would load PRIVATE_KEY from $(printf '%s' "$with_key" | tr '\n' ' ')and $name signs on a Ledger."
+    echo "   Remove PRIVATE_KEY from that file."
+    exit 1
+  fi
+  if ! [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+    echo "❌ Refusing to deploy — $name signs on a Ledger: set DEPLOYER_ADDRESS to the deployer's address (0x and 40 hex digits)."
+    exit 1
+  fi
+  SIGNER_MODE=ledger
+  DEPLOYER_ADDR="$DEPLOYER_ADDRESS"
+  export DEPLOYER_LEDGER_HD_PATH="${DEPLOYER_LEDGER_HD_PATH:-$DEFAULT_LEDGER_HD_PATH}"
+  FORGE_SIGNER_ARGS=(--ledger --hd-paths "$DEPLOYER_LEDGER_HD_PATH" --sender "$DEPLOYER_ADDR")
+}
+
+# choose_signer <chain name>: select_signer for the node at RPC_URL. Reads
+# ACTUAL_CHAIN_ID (guard_chain_id sets it).
+choose_signer() {
+  if rpc_is_loopback && { [ "$ACTUAL_CHAIN_ID" = "31337" ] || rpc_is_anvil; }; then
+    select_signer 1 "$1 (a local node)"
+  else
+    select_signer 0 "$1"
+  fi
+  echo "   signer   = $SIGNER_MODE, deployer $DEPLOYER_ADDR"
+}
+
+# confirm_signer: run before the first transaction.
+#   key           nothing to confirm.
+#   impersonated  the node is told to sign for the deployer.
+#   ledger        the device's account at DEPLOYER_LEDGER_HD_PATH is
+#                 DEPLOYER_ADDRESS, and the expectations file (EXPECTED_FILE)
+#                 names that address as `wallets.deployer`, the owner of the
+#                 treasury's Safe. A device that does not answer, another
+#                 address on it, an expectations file that is missing or names
+#                 no deployer, and another deployer there are each refused.
+#                 It asks the device for an address and signs nothing.
+confirm_signer() {
+  case "$SIGNER_MODE" in
+    key) return 0 ;;
+    impersonated)
+      cast rpc anvil_impersonateAccount "$DEPLOYER_ADDR" --rpc-url "$RPC_URL" > /dev/null || {
+        echo "❌ Refusing to deploy — the node did not impersonate $DEPLOYER_ADDR."
+        exit 1
+      }
+      echo "   the node signs for the deployer $DEPLOYER_ADDR (impersonated)"
+      return 0 ;;
+  esac
+  local on_device stated
+  on_device=$(cast wallet address --ledger --hd-path "$DEPLOYER_LEDGER_HD_PATH" 2>/dev/null) || {
+    echo "❌ Refusing to deploy — the Ledger did not answer at $DEPLOYER_LEDGER_HD_PATH: unlock it and open the Ethereum app."
+    exit 1
+  }
+  if ! same_hex "$on_device" "$DEPLOYER_ADDR"; then
+    echo "❌ Refusing to deploy — the Ledger's account at $DEPLOYER_LEDGER_HD_PATH is $on_device, not DEPLOYER_ADDRESS=$DEPLOYER_ADDR."
+    exit 1
+  fi
+  if [ -z "${EXPECTED_FILE:-}" ] || [ ! -f "$EXPECTED_FILE" ]; then
+    echo "❌ Refusing to deploy — no expectations file (${EXPECTED_FILE:-EXPECTED_FILE unset}) to name the deployer."
+    exit 1
+  fi
+  stated=$(jq -r '.wallets.deployer | strings' "$EXPECTED_FILE")
+  if ! [[ "$stated" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+    echo "❌ Refusing to deploy — $EXPECTED_FILE states no deployer address (wallets.deployer); write the Ledger's address there."
+    exit 1
+  fi
+  if ! same_hex "$stated" "$DEPLOYER_ADDR"; then
+    echo "❌ Refusing to deploy — $EXPECTED_FILE names the deployer $stated, and the Ledger signs as $DEPLOYER_ADDR."
+    exit 1
+  fi
+  echo "   the Ledger's account at $DEPLOYER_LEDGER_HD_PATH is the deployer $DEPLOYER_ADDR, as $EXPECTED_FILE states"
+}
+
 # ── Guard 4: the SP1 verifier gateway routes the proof form we will produce ──
 # The gateway (SP1_VERIFIER_GATEWAY) is where the routed verifier for our sdk
 # version's Groth16 (or PLONK, per SP1_PROOF_MODE) proofs is looked up; a
@@ -182,8 +359,9 @@ start_schedule_at_chain_time() {
 # states (treasurySafe: its owners, its threshold, a salt), at the address
 # Safe's own factory gives for them by CREATE2. scripts/safe-treasury.mjs
 # derives that address, creates the Safe when none stands there (the deploy's
-# key pays; the owners sign nothing), and checks its owners and threshold. A
-# DAO_WALLET set by hand must be that address. Exports DAO_WALLET.
+# signer pays: the account select_signer names; the owners sign nothing), and
+# checks its owners and threshold. A DAO_WALLET set by hand must be that
+# address. Exports DAO_WALLET.
 ensure_treasury_safe() {
   local safe_addr
   safe_addr=$(node "$SCRIPT_DIR/safe-treasury.mjs" ensure "$EXPECTED_FILE" --rpc-url "$RPC_URL") || {
@@ -233,13 +411,19 @@ read_deployment_block() {
 # prints none of the contracts that landed before the stop. FORGE_OUT then holds
 # the lines parse_stack_addresses reads, and DEPLOYMENT_BLOCK is the lowest block
 # of a creation, not the chain's head.
+# forge_script_args builds the command alone, with the signer's flags
+# (select_signer), and sets FORGE_ARGS; the self-test reads it with no device.
+forge_script_args() { # <script path:contract>
+  FORGE_ARGS=(forge script "$1" --rpc-url "$RPC_URL" --broadcast)
+  [ -z "${RESUME:-}" ] || FORGE_ARGS+=(--resume)
+  FORGE_ARGS+=(--slow --via-ir)
+  [ -z "${FORGE_GAS_MULTIPLIER:-}" ] || FORGE_ARGS+=(--gas-estimate-multiplier "$FORGE_GAS_MULTIPLIER")
+  [ -z "${FORGE_SKIP_SIMULATION:-}" ] || FORGE_ARGS+=(--skip-simulation)
+  FORGE_ARGS+=(${FORGE_SIGNER_ARGS[@]+"${FORGE_SIGNER_ARGS[@]}"})
+}
 run_forge_script() { # <script path:contract>
-  local resume_flag=
-  [ -z "${RESUME:-}" ] || resume_flag=--resume
-  FORGE_OUT=$(forge script "$1" \
-      --rpc-url "$RPC_URL" \
-      --broadcast ${resume_flag:+"$resume_flag"} --slow --via-ir \
-      ${FORGE_GAS_MULTIPLIER:+--gas-estimate-multiplier "$FORGE_GAS_MULTIPLIER"} ${FORGE_SKIP_SIMULATION:+--skip-simulation} 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
+  forge_script_args "$1"
+  FORGE_OUT=$("${FORGE_ARGS[@]}" 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
   echo "$FORGE_OUT"
   if [ -n "${RESUME:-}" ]; then
     local run_file="$REPO_ROOT/broadcast/$(basename "${1%%:*}")/$ACTUAL_CHAIN_ID/run-latest.json"

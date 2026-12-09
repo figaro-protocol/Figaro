@@ -9,7 +9,8 @@
 // scripts/fixtures and held to the published hash. Cases: the two vectors; a
 // changed owner, threshold or salt moves the address; an owner is a wallet
 // the file names or an address; a missing block, an unnamed owner, a repeated
-// owner, a threshold out of range and a salt that is no decimal are refused.
+// owner, a threshold out of range and a salt that is no decimal are refused;
+// the creation's signer is the key or the Ledger account, never both.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -17,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
-import { SAFE_1_4_1, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
+import { SAFE_1_4_1, predictSafeAddress, resolveSafeSpec, setupInitializer, signerChoice } from "./safe-treasury.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const proxyCreationCode = fs.readFileSync(path.join(here, "fixtures/safe-proxy-creation-code-1.4.1.hex"), "utf8").trim();
@@ -79,4 +80,17 @@ test("a Safe the file does not state whole is refused", () => {
     refused({ owners: ["a", "b"], threshold: 0, saltNonce: "0" }, /not between 1 and the 2 owner/);
     refused({ owners: ["a", "b"], threshold: 1, saltNonce: 5 }, /not a decimal string/);
     refused({ owners: ["a", "b"], threshold: 1, saltNonce: "0x05" }, /not a decimal string/);
+});
+
+test("the creation's signer is the key, the Ledger account or the node's impersonation, one alone", () => {
+    const hdPath = "m/44'/60'/0'/0/0";
+    assert.deepEqual(signerChoice({ PRIVATE_KEY: "0x01" }), { kind: "key" });
+    assert.deepEqual(signerChoice({ DEPLOYER_LEDGER_HD_PATH: hdPath }), { kind: "ledger", hdPath });
+    assert.deepEqual(signerChoice({}), { kind: "none" });
+    const node = "0x1111111111111111111111111111111111111111";
+    assert.deepEqual(signerChoice({ DEPLOYER_IMPERSONATE: node }), { kind: "impersonate", address: node });
+    assert.deepEqual(signerChoice({ PRIVATE_KEY: "" }), { kind: "none" }, "an empty key is no key");
+    assert.match(signerChoice({ PRIVATE_KEY: "0x01", DEPLOYER_LEDGER_HD_PATH: hdPath }).error, /PRIVATE_KEY and DEPLOYER_LEDGER_HD_PATH are 2 signers: set one/);
+    assert.match(signerChoice({ DEPLOYER_LEDGER_HD_PATH: hdPath, DEPLOYER_IMPERSONATE: node }).error, /are 2 signers/);
+    assert.match(signerChoice({ PRIVATE_KEY: "0x01", DEPLOYER_LEDGER_HD_PATH: hdPath, DEPLOYER_IMPERSONATE: node }).error, /are 3 signers/);
 });

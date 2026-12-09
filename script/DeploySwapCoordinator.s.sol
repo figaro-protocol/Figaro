@@ -23,9 +23,17 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///   Env: FIGARO_CORE (the live FigaroCore — from deployments/<chainId>.json),
 ///        PERMIT2 (the wrapper defaults it to CANONICAL_PERMIT2 in
 ///        scripts/deploy-common.sh), SWAP_ROUTER (Uniswap SwapRouter02 on the
-///        target chain), PRIVATE_KEY.
+///        target chain), PRIVATE_KEY on a fork rehearsal only; on a public
+///        chain the wrapper passes forge `--ledger --sender <address>`.
 contract DeploySwapCoordinator is DeployBase {
     function run() external {
+        _run(msg.sender, _envKey());
+    }
+
+    /// @dev `run` for the sender forge names and the key in the environment:
+    ///      a key on a fork rehearsal; on a public chain forge's `--sender`,
+    ///      whose device signs (DeployBase._signer).
+    function _run(address sender, uint256 envKey) internal {
         address core = vm.envAddress("FIGARO_CORE");
         address permit2 = vm.envAddress("PERMIT2");
         address router = vm.envAddress("SWAP_ROUTER");
@@ -33,7 +41,8 @@ contract DeploySwapCoordinator is DeployBase {
         require(core.code.length != 0, "FIGARO_CORE has no code on this chain");
         _requireSwapVenue(permit2, router);
 
-        vm.startBroadcast(vm.envUint("PRIVATE_KEY"));
+        (uint256 key, address deployer) = _signer(envKey, sender);
+        _startBroadcast(key, deployer);
         _deploySwapCoordinator(core, permit2, router);
         vm.stopBroadcast();
 

@@ -81,6 +81,22 @@ contract MainnetDeployHarness is DeployMainnet {
         _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
     }
 
+    /// @dev `run` itself, for a sender and a key named here: `run` passes
+    ///      forge's sender and the key in the environment.
+    function runFrom(address sender, uint256 key) external {
+        _run(sender, key);
+    }
+
+    /// @dev Who signs, for a key and a sender (`DeployBase._signer`).
+    function signer(uint256 key, address sender) external pure returns (uint256, address) {
+        return _signer(key, sender);
+    }
+
+    /// @dev A key from its text (`DeployBase._keyFrom`).
+    function keyFrom(string memory raw) external pure returns (uint256) {
+        return _keyFrom(raw);
+    }
+
     function stack() external view returns (Stack memory s) {
         s.core = address(_core);
         s.attestation = address(_attestation);
@@ -97,6 +113,14 @@ contract MainnetDeployHarness is DeployMainnet {
 /// @dev The same for the full Sepolia script, with the treasury address the
 ///      script read from DAO_WALLET.
 contract SepoliaDeployHarness is DeploySepolia {
+    /// @dev `run` for a sender and a key named here: forge's default sender
+    ///      and the key a wrapper's environment holds, as the wrapper runs it
+    ///      on a fork. A test cannot be forge's default sender and broadcast
+    ///      (a prank and a broadcast do not mix).
+    function runFrom(address sender, uint256 key) external {
+        _run(sender, key);
+    }
+
     function stack() external view returns (Stack memory s) {
         s.core = address(_core);
         s.attestation = address(_attestation);
@@ -122,6 +146,13 @@ contract SepoliaPairDeployHarness is DeploySepoliaPair {
 
     function batchVerifier() external view returns (address) {
         return address(_batchVerifier);
+    }
+}
+
+/// @dev The swap coordinator's script, for a sender and a key named here.
+contract SwapCoordinatorDeployHarness is DeploySwapCoordinator {
+    function runFrom(address sender, uint256 key) external {
+        _run(sender, key);
     }
 }
 
@@ -375,7 +406,7 @@ contract DeployWiringTest is Test {
     function test_mainnetDeploy_wiresEveryImmutable() public {
         PublicInputs memory in_ = _publicInputs();
         MainnetDeployHarness d = new MainnetDeployHarness();
-        d.run();
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
 
         Stack memory s = d.stack();
         s.permit2 = in_.permit2;
@@ -442,7 +473,7 @@ contract DeployWiringTest is Test {
     function test_mainnetDeploy_aCountedUsePaysItsDesignerAThirtySecondOfTheReserve() public {
         _publicInputs();
         MainnetDeployHarness d = new MainnetDeployHarness();
-        d.run();
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
         Stack memory s = d.stack();
         uint256 genesis = block.timestamp;
         address designer = makeAddr("designer");
@@ -537,6 +568,72 @@ contract DeployWiringTest is Test {
 
     // ── Sepolia full deploy ──────────────────────────────────────
 
+    /// @dev With no key, `run` broadcasts as the sender forge names, and the
+    ///      stack it deploys is the key path's: the same sequence from the
+    ///      deployer's nonces, the same parameters and code, and the deployer
+    ///      mint renounced. The device signs; the script holds no key.
+    function test_mainnetDeploy_withNoKeyRunBroadcastsAsTheSenderAndDeploysTheSameStack() public {
+        PublicInputs memory in_ = _publicInputs();
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        d.runFrom(DEPLOYER, 0);
+
+        Stack memory s = d.stack();
+        s.permit2 = in_.permit2;
+        s.router = in_.router;
+        _assertPublicSequence(s);
+        Expected memory e = _publicExpected(in_);
+        _assertStack(s, e);
+        _assertStackCode(s, e);
+        assertTrue(FlorinToken(s.florin).deployerMintRenounced(), "the deploy ended with the renounce");
+    }
+
+    /// @dev Who signs, for each key and sender: no key broadcasts as the
+    ///      sender forge names, and forge's default sender is refused; a key
+    ///      signs when forge names no sender or names the key's own address,
+    ///      and is refused beside any other sender, so a key that reached
+    ///      forge beside `--ledger --sender` (a `.env` among them) never signs
+    ///      in the device's place.
+    function test_publicDeploy_signerFollowsTheKeyAndTheSenderForgeNames() public {
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        address device = makeAddr("device");
+        (uint256 key, address deployer) = d.signer(0, device);
+        assertEq(key, 0, "no key: broadcast as the sender");
+        assertEq(deployer, device, "the sender forge names");
+        (key, deployer) = d.signer(DEPLOYER_KEY, DEFAULT_SENDER);
+        assertEq(key, DEPLOYER_KEY, "a key and forge's default sender: the key signs");
+        assertEq(deployer, DEPLOYER, "the key's address");
+        (key, deployer) = d.signer(DEPLOYER_KEY, DEPLOYER);
+        assertEq(key, DEPLOYER_KEY, "a key and its own address: the key signs");
+        assertEq(deployer, DEPLOYER, "the key's address");
+
+        vm.expectRevert(bytes("no signer: set PRIVATE_KEY, or pass forge --ledger --sender <address>"));
+        d.signer(0, DEFAULT_SENDER);
+        vm.expectRevert(
+            bytes("PRIVATE_KEY is not the address forge sends as: unset PRIVATE_KEY (and any .env that sets it)")
+        );
+        d.signer(DEPLOYER_KEY, device);
+    }
+
+    /// @dev `run` itself refuses a key beside a sender forge names that is not
+    ///      the key's, before anything is broadcast.
+    function test_publicDeploy_runRefusesAKeyBesideAnotherSender() public {
+        _publicInputs();
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        vm.prank(makeAddr("device"));
+        vm.expectRevert(
+            bytes("PRIVATE_KEY is not the address forge sends as: unset PRIVATE_KEY (and any .env that sets it)")
+        );
+        d.run();
+        assertEq(vm.getNonce(DEPLOYER), 0, "nothing was broadcast");
+    }
+
+    /// @dev An empty PRIVATE_KEY reads as no key; any other text parses as one.
+    function test_publicDeploy_anEmptyKeyIsNoKey() public {
+        MainnetDeployHarness d = new MainnetDeployHarness();
+        assertEq(d.keyFrom(""), 0, "empty: no key");
+        assertEq(d.keyFrom(vm.toString(DEPLOYER_KEY)), DEPLOYER_KEY, "a key's hex text");
+    }
+
     /// @dev The full Sepolia script, run as it broadcasts: the same sequence,
     ///      parameters and code as mainnet, and the treasury the address
     ///      DAO_WALLET names. Then the florin is read back: the deployer's
@@ -545,7 +642,7 @@ contract DeployWiringTest is Test {
     function test_sepoliaDeploy_renouncesTheDeployerMint() public {
         PublicInputs memory in_ = _publicInputs();
         SepoliaDeployHarness d = new SepoliaDeployHarness();
-        d.run();
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
 
         Stack memory s = d.stack();
         s.permit2 = in_.permit2;
@@ -606,7 +703,7 @@ contract DeployWiringTest is Test {
         uint64 genesis = uint64(block.timestamp - 1000);
 
         SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
-        d.runWith(DEPLOYER_KEY, s.core, s.members, s.keys, gateway, vkey, genesis);
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, s.core, s.members, s.keys, gateway, vkey, genesis);
 
         s.usageCounter = d.usageCounter();
         s.batchVerifier = d.batchVerifier();
@@ -620,6 +717,33 @@ contract DeployWiringTest is Test {
         assertEq(UsageCounter(s.usageCounter).currentPeriod(), 0, "the schedule's first period is open");
     }
 
+    /// @dev The pair script with no key broadcasts as its caller, the sender
+    ///      forge names on a public chain: the counter and the verifier land at
+    ///      that sender's next two nonces and bind each other and the stack.
+    function test_sepoliaPairDeploy_withNoKeyBroadcastsAsTheSender() public {
+        Stack memory s;
+        s.core = address(new FigaroCore());
+        s.members = address(new MembersRegistry(0.05 ether, 28 days));
+        s.keys = address(new KeyRegistry(0.05 ether));
+        address gateway = address(new MockSP1Verifier());
+        bytes32 vkey = keccak256("pair-vkey");
+        vm.warp(1_000_000);
+        uint64 genesis = uint64(block.timestamp - 1000);
+
+        SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
+        uint64 nonce = vm.getNonce(address(this));
+        d.runFrom(address(this), 0, s.core, s.members, s.keys, gateway, vkey, genesis);
+
+        s.usageCounter = d.usageCounter();
+        s.batchVerifier = d.batchVerifier();
+        assertEq(s.usageCounter, vm.computeCreateAddress(address(this), nonce), "the sender's next nonce: UsageCounter");
+        assertEq(
+            s.batchVerifier, vm.computeCreateAddress(address(this), nonce + 1), "the one after: FigaroBatchVerifier"
+        );
+        assertEq(vm.getNonce(address(this)), nonce + 2, "pair: 2 transactions from the sender");
+        _assertPair(s, gateway, vkey, genesis);
+    }
+
     /// @dev An EXISTING address without code refuses the whole run — the
     ///      pair must never bind to an address that merely exists.
     function test_sepoliaPairDeploy_refusesAnExistingAddressWithoutCode() public {
@@ -629,7 +753,8 @@ contract DeployWiringTest is Test {
 
         SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
         vm.expectRevert(bytes("EXISTING_FIGARO_CORE has no code on this chain"));
-        d.runWith(
+        d.runFrom(
+            DEFAULT_SENDER,
             DEPLOYER_KEY,
             makeAddr("no-code-core"),
             address(members),
@@ -648,8 +773,8 @@ contract DeployWiringTest is Test {
         // FIGARO_CORE is read by this script alone, so no other test races it.
         vm.setEnv("FIGARO_CORE", vm.toString(core));
 
-        DeploySwapCoordinator d = new DeploySwapCoordinator();
-        d.run();
+        SwapCoordinatorDeployHarness d = new SwapCoordinatorDeployHarness();
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
 
         address coordinator = AT_0;
         assertEq(vm.getNonce(DEPLOYER), 1, "the coordinator alone: 1 transaction");
@@ -663,6 +788,26 @@ contract DeployWiringTest is Test {
             abi.encode(core, in_.permit2, in_.router),
             "WitnessSwapAndCommitCoordinator"
         );
+    }
+
+    /// @dev With no key, the swap coordinator's script broadcasts as the
+    ///      sender forge names: the coordinator lands at that sender's next
+    ///      nonce, bound to the live Core, Permit2 and the router.
+    function test_swapCoordinatorDeploy_withNoKeyBroadcastsAsTheSender() public {
+        PublicInputs memory in_ = _publicInputs();
+        address core = address(new FigaroCore());
+        vm.setEnv("FIGARO_CORE", vm.toString(core));
+        address device = makeAddr("device");
+
+        SwapCoordinatorDeployHarness d = new SwapCoordinatorDeployHarness();
+        d.runFrom(device, 0);
+
+        WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(vm.computeCreateAddress(device, 0));
+        assertEq(vm.getNonce(device), 1, "the coordinator alone: 1 transaction from the sender");
+        assertEq(vm.getNonce(DEPLOYER), 0, "the key in the environment signed nothing");
+        assertEq(address(swap.figaroCore()), core, "coordinator -> FIGARO_CORE");
+        assertEq(address(swap.permit2()), in_.permit2, "coordinator -> PERMIT2");
+        assertEq(swap.router(), in_.router, "coordinator -> SWAP_ROUTER");
     }
 
     // ── The devnet test-token top-up ─────────────────────────────

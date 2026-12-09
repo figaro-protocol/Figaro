@@ -20,14 +20,17 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///         renounced), so usage accrued through the NEW counter is not claimable
 ///         on Sepolia — docs/AUDITOR_HANDOVER.md records it.
 ///
-///         `runWith` is the whole deployment; the env-reading `run()` exists
+///         `runFrom` is the whole deployment; the env-reading `run()` exists
 ///         for the wrapper (forge refuses an overloaded `run`). Tests call
-///         `runWith` directly — `vm.setEnv` is process-global and test
+///         `runFrom` directly — `vm.setEnv` is process-global and test
 ///         functions run in parallel, so a script tested through env races
 ///         its sibling tests.
 ///
 /// Required environment variables (env-reading entry):
-///   PRIVATE_KEY                 — deployer private key
+///   PRIVATE_KEY                 — deployer private key, on a fork rehearsal;
+///                                 unset on a public chain, where the script
+///                                 broadcasts as forge's `--sender` and the
+///                                 device signs (DeployBase._signer)
 ///   RPGF_GENESIS                — the live deployment's reward-schedule anchor
 ///   SP1_VERIFIER                — the routed SP1 verifier the wrapper resolves on
 ///                                 SP1_VERIFIER_GATEWAY; bound, never the gateway
@@ -37,8 +40,9 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///   EXISTING_KEY_REGISTRY       — the record's keyRegistry
 contract DeploySepoliaPair is DeployBase {
     function run() external {
-        runWith(
-            vm.envUint("PRIVATE_KEY"),
+        runFrom(
+            msg.sender,
+            _envKey(),
             vm.envAddress("EXISTING_FIGARO_CORE"),
             vm.envAddress("EXISTING_MEMBERS_REGISTRY"),
             vm.envAddress("EXISTING_KEY_REGISTRY"),
@@ -53,8 +57,11 @@ contract DeploySepoliaPair is DeployBase {
         console.log("  NEXT_PUBLIC_BATCH_VERIFIER=           ", _batchVerifier);
     }
 
-    function runWith(
-        uint256 privateKey,
+    /// @dev The pair, signed as `_signer` decides for `sender`, the address
+    ///      forge sends as, and `envKey`, the key in the environment.
+    function runFrom(
+        address sender,
+        uint256 envKey,
         address core_,
         address members_,
         address keys_,
@@ -77,8 +84,14 @@ contract DeploySepoliaPair is DeployBase {
         _members = members_;
         _keys = keys_;
 
-        vm.startBroadcast(privateKey);
-        _deployPair(vm.addr(privateKey), gateway_, vkey_, genesis_);
+        // With no key, the broadcast is as forge's sender, whose device signs.
+        address deployer;
+        {
+            uint256 key;
+            (key, deployer) = _signer(envKey, sender);
+            _startBroadcast(key, deployer);
+        }
+        _deployPair(deployer, gateway_, vkey_, genesis_);
         console.log("UsageCounter:           ", _usageCounter);
         console.log("FigaroBatchVerifier:    ", _batchVerifier);
         vm.stopBroadcast();
