@@ -17,6 +17,10 @@
  *     its own (`PrivateFilingsPanel`), and, where the process carries a
  *     private filing, the wallet's own export, import and removal of the
  *     private content this browser keeps for it (`KeptPrivateContentPanel`).
+ *   - the PARTY TRANSFER panel — for a party of an open process, a transfer
+ *     in the process's token from its own wallet to another party of the
+ *     process (`PartyTransferPanel`): the wallet spending its own balance,
+ *     outside the Core; it moves no bond. Names no clause.
  *   - the CAPABILITY rail — every action the buyer/seller can take, DERIVED by
  *     the builder (`deriveProcessModelFromRuntime`) from the clauses the
  *     agreement carries + the attestation state, executed through one path
@@ -33,6 +37,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
 import { ResolutionProceedsPanel } from "@/components/runtime/ResolutionProceedsPanel";
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
+import { PartyTransferPanel } from "@/components/runtime/PartyTransferPanel";
 import { CapabilityRail } from "@/components/runtime/CapabilityRail";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { OrderInteractionSurfaces } from "@/components/runtime/OrderInteractionSurfaces";
@@ -195,7 +200,7 @@ export function OrderTimelineView({ processId }: Props) {
                 </p>
             </header>
 
-            {/* Resolution — once resolved, what moved: payment + bond, returned.
+            {/* Resolution — once resolved, what moved: the payment, and the bond refunded.
                 Rendered only when the derived breakdown and the order's token are
                 present — absence is absence, never a locally re-implemented 2x
                 fallback and never an address standing in for the token. */}
@@ -298,6 +303,22 @@ export function OrderTimelineView({ processId }: Props) {
             )}
             {workspace.actionError && (
                 <p className="text-sm text-error-fg" data-testid="workspace-action-error">{workspace.actionError}</p>
+            )}
+
+            {/* Putting a problem right before the buyer resolves: a party of
+                the open process sends tokens of the process's token from its
+                own wallet to another party the order events name. A wallet
+                spending its own balance, outside the Core: it moves no bond
+                and changes no amount. A process whose orders carry no token
+                shows no panel; a resolved process shows none. Names no clause:
+                a report of the transfer goes through the stage cards above. */}
+            {role !== "spectator" && !isResolved && address && processModel.currency && (
+                <PartyTransferPanel
+                    currency={processModel.currency}
+                    self={address}
+                    orders={processModel.orders}
+                    onBatchPath={processModel.onBatchPath}
+                />
             )}
 
             {/* Timeline — the process's attestation log, each row labeled from

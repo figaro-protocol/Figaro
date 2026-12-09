@@ -49,6 +49,9 @@ const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CORE, VE
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
 }));
 
+// The party transfer panel reads the token and opens a write; what it shows is
+// PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
+vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
     useWatchContractEvent: () => undefined,

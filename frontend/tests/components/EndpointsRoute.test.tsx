@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { Footer } from "@/components/shared/Footer";
+import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 import EndpointsPage from "@/app/(app)/endpoints/page";
 
 const OWN_RPC = "https://my-own-rpc.example.com";
@@ -55,8 +56,12 @@ describe("/endpoints — the visitor's own endpoints, outside the member pages",
 
     it("both layouts that load a wallet pass the flag, and the marketing layout does not", () => {
         const layout = (group: string) => readFileSync(path.resolve(process.cwd(), `app/(${group})/layout.tsx`), "utf8");
-        expect(layout("app")).toMatch(/<Footer ownEndpoints \/>/);
-        expect(layout("tools")).toMatch(/<Footer ownEndpoints \/>/);
-        expect(layout("marketing")).not.toMatch(/ownEndpoints/);
+        // The two wallet layouts render the footer through a wrapper of their
+        // own, so the marketing layout shares no client reference with them.
+        expect(layout("app")).toMatch(/<WalletTierFooter \/>/);
+        expect(layout("tools")).toMatch(/<WalletTierFooter \/>/);
+        expect(layout("marketing")).not.toMatch(/ownEndpoints|WalletTierFooter/);
+        render(<WalletTierFooter />);
+        expect(screen.getByTestId("footer-own-endpoints")).toBeTruthy();
     });
 });
