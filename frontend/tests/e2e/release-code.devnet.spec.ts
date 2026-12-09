@@ -24,7 +24,7 @@
  *     says so;
  *   - the deployment record names no swap quoter and the expected-values
  *     file states it absent, so no row of the page reads one.
- * Negative step: a file whose FigaroCore hash is altered by one byte makes
+ * Negative step: a file whose two FigaroCore hashes are altered by one byte makes
  * that row read "differs" and show both hashes.
  */
 import { execFileSync } from 'node:child_process';
@@ -43,7 +43,7 @@ const FILE_URL = '/release-under-test.json';
 
 type ReleaseFile = {
     releaseCommit: string;
-    contracts: Record<string, { name: string; maskedKeccak: Hex; immutables: { name: string | null; ranges: { start: number; length: number }[] }[] }>;
+    contracts: Record<string, { name: string; maskedKeccak: Hex; executableKeccak: Hex; immutables: { name: string | null; ranges: { start: number; length: number }[] }[] }>;
 };
 
 /** Emits the release code file for a checkout that may hold uncommitted files. */
@@ -145,11 +145,17 @@ test.describe('/contracts (devnet)', () => {
         await expect(page.getByTestId('contracts-outside-swapQuoter')).toHaveCount(0);
     });
 
-    test('a file whose hash differs by one byte reads "differs" and shows both hashes', async ({ page }) => {
+    test('a file whose hashes differ by one byte reads "differs" and shows both hashes', async ({ page }) => {
         const file = emitReleaseFile();
         const core = file.contracts.figaroCore;
-        const altered = `0x${core.maskedKeccak.slice(2, 64)}${core.maskedKeccak.slice(64) === '00' ? '01' : '00'}` as Hex;
-        const bad: ReleaseFile = { ...file, contracts: { ...file.contracts, figaroCore: { ...core, maskedKeccak: altered } } };
+        // Both hashes of the file are altered: with only the first, the row would
+        // hold the code without its metadata tail to the file and say so.
+        const alter = (h: Hex) => `0x${h.slice(2, 64)}${h.slice(64) === '00' ? '01' : '00'}` as Hex;
+        const altered = alter(core.maskedKeccak);
+        const bad: ReleaseFile = {
+            ...file,
+            contracts: { ...file.contracts, figaroCore: { ...core, maskedKeccak: altered, executableKeccak: alter(core.executableKeccak) } },
+        };
         await openWith(page, bad);
 
         const hash = await maskedKeccakAt(deployment.figaroCore!, core);
