@@ -49,9 +49,9 @@ export function addressesFromBroadcast(run, { chainId } = {}) {
         (t) => t.transactionType === "CREATE" || t.transactionType === "CREATE2");
     const out = {};
     const blocks = [];
-    for (const { key, name, onlyWith } of VERIFIED_CONTRACTS) {
+    for (const { key, name, optional } of VERIFIED_CONTRACTS) {
         const found = creates.filter((t) => t.contractName === name);
-        if (found.length === 0 && onlyWith) continue;
+        if (found.length === 0 && optional) continue;
         if (found.length === 0) throw new Error(`${name}: no creation in the broadcast file`);
         if (found.length > 1) throw new Error(`${name}: ${found.length} creations in the broadcast file, which one stands is ambiguous`);
         const [tx] = found;

@@ -150,6 +150,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         const clauseKey = [...counts.entries()].find(([, n]) => n > 0 && n < assemblies.length)?.[0];
         expect(clauseKey, 'a clause composed by a strict subset of the anchored assemblies').toBeTruthy();
         const composing = assemblies.filter((t) => t.clauses.has(clauseKey!)).map((t) => t.slug).sort();
+        expect(composing.length, 'the facet has rows to narrow away').toBeLessThan(assemblies.length);
 
         await page.goto('/registries?family=clauses');
         const row = page.locator(`#clause-${clauseKey}`);
@@ -164,7 +165,6 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
             const ids = await page.locator('li[id^="assembly-"]').evaluateAll((els) => els.map((e) => e.id.replace(/^assembly-/, '')));
             return ids.sort();
         }, { timeout: 30_000 }).toEqual(composing);
-        expect(composing.length).toBeLessThan(assemblies.length);
     });
 
     test('a deep link with a facet renders the trail and narrows the rows', async ({ page }) => {

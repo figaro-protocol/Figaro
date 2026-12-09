@@ -2,8 +2,9 @@
  * The swap composition is read from the coordinator. The page's deployment
  * record names the coordinator; the Permit2 the party approves and signs for
  * and the router its witness binds are what that coordinator answers
- * (`permit2()`, `router()`, immutable in `WitnessSwapAndCommitCoordinator`),
- * never the record's own keys for them. While the read is in flight or after
+ * (`permit2()`, `router()`, immutable in `WitnessSwapAndCommitCoordinator`).
+ * A deployment record names neither; an older record that still carries
+ * `permit2` or `swapRouter` keys is never read for them. While the read is in flight or after
  * it failed, no swap is offered: no candidate, no approval read, no quote.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ const COORDINATOR = `0x${"c0".repeat(20)}` as `0x${string}`;
 // What the coordinator states.
 const COORD_PERMIT2 = `0x${"a2".repeat(20)}` as `0x${string}`;
 const COORD_ROUTER = `0x${"d0".repeat(20)}` as `0x${string}`;
-// What the deployment record's own keys say: different, and never read.
+// What an older record's keys say: different, and never read.
 const RECORD_PERMIT2 = `0x${"b2".repeat(20)}` as `0x${string}`;
 const RECORD_ROUTER = `0x${"e0".repeat(20)}` as `0x${string}`;
 

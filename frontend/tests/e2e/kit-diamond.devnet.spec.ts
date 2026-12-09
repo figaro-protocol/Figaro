@@ -188,7 +188,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
                     .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
                     .check();
             };
-            await orderNodes.first().click();
+            await page.getByTestId(`order-node-${rootId}`).click();
             await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
             // Each order composes the commerce clause, as any clause.
             await composeCommerceOn(page, [rootId, bId, cId, dId]);
@@ -245,13 +245,16 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await page.locator('#profile-specialty').fill(LEAD.specialty);
             await page.locator('#profile-geohash').fill(LEAD.geohash);
             await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-            await page.locator('input[name="defaultTokenAddress"]').first().check();
+            // The radio of the token just accepted, named by its address.
+            await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/processes/);
 
             const row = page.getByTestId(`seller-assembly-row-${kitSlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
+            // The bind checkbox sits in the row's label, beside the slug; the
+            // co-seller editor's controls below it are not in that label.
+            await row.getByRole('checkbox', { name: new RegExp(kitSlug!) }).check();
             // The co-seller editor keys on the sub-orders' PROCESS clauses
             // (the sovereign-log clause marks which KIND of off-chain seller a
             // node needs): TWO merchant-process nodes (B, C — the per-clause
@@ -270,8 +273,11 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await expect(page).toHaveURL(/\/members\/buyer/);
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/catalog/);
-            await page.locator('[id^="item-"][id$="-name"]').first().fill(LEAD.product.name);
-            await page.locator('[id^="item-"][id$="-price"]').first().fill(LEAD.product.price);
+            // The form opens with one empty item row; the product goes in it.
+            const itemNames = page.locator('[id^="item-"][id$="-name"]');
+            await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
+            await itemNames.fill(LEAD.product.name);
+            await page.locator('[id^="item-"][id$="-price"]').fill(LEAD.product.price);
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/agents/);
             await page.getByRole('button', { name: /^Next/ }).click();
@@ -293,7 +299,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
             const r = page.getByTestId(`seller-assembly-row-${kitSlug}`);
             await r.waitFor({ state: 'visible', timeout: 30000 });
-            await r.locator('input[type="checkbox"]').first().check();
+            await r.getByRole('checkbox', { name: new RegExp(kitSlug!) }).check();
             await page.getByRole('button', { name: 'Save changes' }).click();
             await expect.poll(async () =>
                 (await memberProfileBindings(seller)).some((b) => isBindingOf(b, kitHash)), {
@@ -464,10 +470,21 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer (4 orders × 4)').toHaveCount(16, { timeout: 30000 });
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
-        for (const text of ['Commerce terms', 'Emissions disclosure', 'Proximity-verification policy']) {
+        // Each clause is read under the order that committed it: commerce on all
+        // four, the emissions disclosure on C, the proximity policy on B and D.
+        const expected: [string, Hex, string][] = [
+            ['the lead', rootEvent.args.orderHash!, 'Commerce terms'],
+            ['supplier B', bEvent.args.orderHash!, 'Commerce terms'],
+            ['supplier C', cEvent.args.orderHash!, 'Commerce terms'],
+            ['the leaf', dEvent.args.orderHash!, 'Commerce terms'],
+            ['supplier C', cEvent.args.orderHash!, 'Emissions disclosure'],
+            ['supplier B', bEvent.args.orderHash!, 'Proximity-verification policy'],
+            ['the leaf', dEvent.args.orderHash!, 'Proximity-verification policy'],
+        ];
+        for (const [who, orderHash, title] of expected) {
             await expect(
-                evidence.getByText(text).first(),
-                `the "${text}" evidence leaf surfaces in the audit`,
+                evidence.getByTestId(`audit-order-${orderHash}`).getByRole('heading', { name: title, exact: true }),
+                `the "${title}" evidence leaf surfaces under ${who}'s order`,
             ).toBeVisible({ timeout: 30000 });
         }
     });

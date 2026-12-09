@@ -19,13 +19,20 @@
  *      their own posted price. The raced node's order is the draft — relayed
  *      UNSIGNED. Nothing about a draft binds anyone, and it cannot be
  *      broadcast (FigaroCore needs both signatures).
- *   3. Candidates countersign to answer "available at my posted price" —
+ *   3. A draft whose agreement holds no private clause goes out whole, and
+ *      candidates countersign to answer "available at my posted price" —
  *      binding only if the buyer commits it, bounded by the struct deadline.
- *   4. Cheapest valid countersigner auto-wins at window close (the buyer may
- *      pick any reply instead — buyer dominance); the checkout then executes
+ *      A draft holding a private clause goes out in its public form (the
+ *      clause withheld, its fingerprint in place of its content): each
+ *      candidate answers unsigned, and only the candidate that wins receives
+ *      the draft whole, then countersigns it (the SDK's `startRace`).
+ *   4. Cheapest valid answer auto-wins at window close (the buyer may pick
+ *      any reply instead — buyer dominance); the checkout then executes
  *      with the winner as the node's selection, the fixed salts + deadline
  *      reproducing the drafted struct, and the winner's countersignature
- *      riding the relay — the winner receives a commit-ready order.
+ *      riding the relay — the winner receives a commit-ready order. A winner
+ *      that declines the draft whole, or does not countersign it within the
+ *      window, gives way to the next answer.
  *
  * The race window and the candidate count are checkout-time buyer policy —
  * never a stored field on the payload, the assembly, or any profile.
@@ -171,10 +178,11 @@ export function pricedRaceCandidates(args: {
 /**
  * One dry walk per candidate: the raced node's order IS the candidate's
  * draft. Each draft draws its own blinding value for each private clause of
- * the raced node (`redrawNodeBlinding`): a losing candidate receives a
- * draft, so a value shared across drafts would let it confirm the winner's
- * private content against the winner's published fingerprint. Every other
- * node keeps the checkout's values, since no candidate receives them. On the
+ * the raced node (`redrawNodeBlinding`): a losing candidate receives the
+ * draft's public form, whose fingerprint covers that value, so a value
+ * shared across drafts would give every candidate the winner's fingerprint
+ * of the same content. Every other node keeps the checkout's values, since
+ * no candidate receives them. On the
  * quotes leg every draft prices at the buyer's CEILING: the quote moves the
  * commitment's payment, and the copies of the figure inside the clauses
  * (derived from the built agreement by the same spec-routed lookup the fills
@@ -348,6 +356,10 @@ export function useDispatchRace() {
     const runRef = useRef<RaceRun | null>(null);
     const relayRef = useRef<RelayCoordinationChannel | null>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // The wait for a winner's countersignature over the draft whole (a draft
+    // that went out in its public form): one window, then the next answer.
+    const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [confirming, setConfirming] = useState<Hex | null>(null);
     const ctxRef = useRef<{ nodeId: string; salts: Map<string, bigint>; deadline: bigint; decimals: number } | null>(null);
     const finishedRef = useRef(false);
     // The quotes leg: same choreography, the CANDIDATE sets the price.
@@ -361,6 +373,10 @@ export function useDispatchRace() {
             clearTimeout(timerRef.current);
             timerRef.current = null;
         }
+        if (confirmTimerRef.current !== null) {
+            clearTimeout(confirmTimerRef.current);
+            confirmTimerRef.current = null;
+        }
     }, []);
 
     /** Render the engine's outcome: the winner becomes the node selection.
@@ -373,6 +389,7 @@ export function useDispatchRace() {
         // sent because no push channel is open for this wallet.
         const noPushChannel = relayRef.current?.noPushChannel() ?? false;
         cleanup();
+        setConfirming(null);
         const ctx = ctxRef.current;
         const winner = outcome.winner;
         if (!ctx || !winner || !winner.reply.sellerSig) {
@@ -503,8 +520,17 @@ export function useDispatchRace() {
                 }
                 return relay;
             };
-            const run = startRace(channelFor, drafts.map((d) => d.draft), { chainId, core }, {
+            const windowMs = args.windowMs ?? DEFAULT_RACE_WINDOW_MS;
+            // `specs` says which clauses are private: a draft holding one
+            // goes to each candidate in its public form, and only the winner
+            // receives it whole (`startRace`).
+            const run = startRace(channelFor, drafts.map((d) => d.draft), { chainId, core, specs }, {
                 quote: !!args.quote,
+                onConfirming: (seller) => {
+                    setConfirming(seller as Hex);
+                    if (confirmTimerRef.current !== null) clearTimeout(confirmTimerRef.current);
+                    confirmTimerRef.current = setTimeout(() => run.skip(), windowMs);
+                },
                 onReply: (r) => {
                     const seller = r.draft.commitment.seller as Hex;
                     setCandidates((prev) => prev.map((c) =>
@@ -515,8 +541,10 @@ export function useDispatchRace() {
                 },
             });
             runRef.current = run;
-            void run.done.then(applyOutcome);
-            timerRef.current = setTimeout(() => run.finish(), args.windowMs ?? DEFAULT_RACE_WINDOW_MS);
+            // A reset or a new start drops this run: its outcome, still to
+            // come while a winner is confirmed, renders nothing.
+            void run.done.then((outcome) => { if (runRef.current === run) applyOutcome(outcome); });
+            timerRef.current = setTimeout(() => run.finish(), windowMs);
         } catch (e: unknown) {
             cleanup();
             finishedRef.current = true;
@@ -541,8 +569,9 @@ export function useDispatchRace() {
         setCandidates([]);
         setResult(null);
         setQuoting(false);
+        setConfirming(null);
     }, [cleanup]);
 
     const repliedCount = candidates.filter((c) => c.replied).length;
-    return { step, error, candidates, repliedCount, result, quoting, start, selectNow, pick, reset };
+    return { step, error, candidates, repliedCount, result, quoting, confirming, start, selectNow, pick, reset };
 }

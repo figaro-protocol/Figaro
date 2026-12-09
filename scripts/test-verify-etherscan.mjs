@@ -113,7 +113,7 @@ test("the treasury a record names is not verified; a record missing a contract f
     assert.match(planOf(w).find((e) => e.key === "batchVerifier").error, /names no batchVerifier/);
 });
 
-test("a deployment with no swap router has no swap coordinator to verify; one with a router and no coordinator fails", () => {
+test("a deployment with no swap coordinator has none to verify, and a record that names one has it verified", () => {
     const noSwap = ({ record, transactions }) => {
         delete record.witnessSwapAndCommitCoordinator;
         transactions.splice(transactions.findIndex((t) => t.contractName === "WitnessSwapAndCommitCoordinator"), 1);
@@ -121,8 +121,10 @@ test("a deployment with no swap router has no swap coordinator to verify; one wi
     const plan = planOf(world({ tamper: noSwap }));
     assert.equal(plan.length, VERIFIED_CONTRACTS.length - 1);
     assert.ok(plan.every((e) => !e.error && e.key !== "witnessSwapAndCommitCoordinator"));
-    const withRouter = planOf(world({ tamper: (w) => { noSwap(w); w.record.swapRouter = addr(88); } }));
-    assert.match(withRouter.find((e) => e.key === "witnessSwapAndCommitCoordinator").error, /names no witnessSwapAndCommitCoordinator/);
+    const named = planOf(world({ tamper: ({ transactions }) => {
+        transactions.splice(transactions.findIndex((t) => t.contractName === "WitnessSwapAndCommitCoordinator"), 1);
+    } }));
+    assert.match(named.find((e) => e.key === "witnessSwapAndCommitCoordinator").error, /no creation/);
 });
 
 test("the command tries every contract, keeps going past a failure, and exits 1", () => {

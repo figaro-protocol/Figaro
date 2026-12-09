@@ -383,8 +383,9 @@ README. Four are executable behind the policy signer; the hand-off is not. Read 
   wallet first and approve the verifier, not `FigaroCore`: "Bonding in a token you do not
   hold".
 - **Routing onward what a resolved process paid out** — one payment in, many earmarked
-  addresses out, one atomic transaction through the composed public multisender; approve the
-  multisender for the batch total (never `FigaroCore`), and simulate first because a single
+  addresses out, one atomic transaction through the payout-splitting contract the owner chose (the
+  public Disperse deployment is one; no deployment record names one); approve that contract
+  for the batch total (never `FigaroCore`), and simulate first because a single
   over-balance leg reverts the whole batch: "Routing what you received". It reads no process
   state, so it behaves identically for receipts from either path — and the fiscal trail it
   leaves is a byproduct the owner can show anyone.
@@ -623,7 +624,9 @@ the next reply is the free fallback. Two legs, one choreography, from
 - **The race (posted prices):** each draft names one candidate at that candidate's own
   posted price; a counter-signature means "available at my price"; cheapest available
   wins. Buyer: build one draft per candidate, then
-  `requestCounterSignatures(channel, drafts, ctx)` → verified replies + the winner.
+  `requestCounterSignatures(channel, drafts, { chainId, core, specs })` → verified replies
+  + the winner. A draft holding a private clause goes to each candidate in its public
+  form; each answers unsigned, and the winner alone receives it whole and counter-signs.
   Candidate: mount `makeSellerRaceHandler(wallet, ctx, { chainClient, accept, policy, specs, readDesign,
   readProfile })` — the same `SpecSource` and readers as everywhere else, so a draft whose
   leaf contradicts the struct, which drops a clause of its design, whose designer values
@@ -634,7 +637,7 @@ the next reply is the free fallback. Two legs, one choreography, from
   CEILING (their reservation price, inside the signed struct so the cap is enforceable)
   with `pricedFields` naming where the figure lives; the candidate's counter-draft
   re-prices ONLY those fields. Buyer: `buildQuoteRequest(...)` per candidate, then
-  `requestQuotes(channel, drafts, ctx)` — every reply is verified by RECONSTRUCTION
+  `requestQuotes(channel, drafts, { chainId, core, specs })` — every reply is verified by RECONSTRUCTION
   (your own draft re-priced at the quote must reproduce it hash-for-hash; a quote can
   change the price and nothing else). Candidate: mount
   `makeSellerQuoteHandler(wallet, ctx, { chainClient, quote, policy, specs, readDesign, readProfile })` — `quote(draft)` is the

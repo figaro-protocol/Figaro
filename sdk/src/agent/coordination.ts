@@ -38,7 +38,10 @@ import { SWAP_FUNDING_BIGINT_FIELDS, type SwapFundingLeg } from "../swapFunding.
  *  the shipped transports give it point-to-point TLS to the counterparty's
  *  own endpoint, NOT the end-to-end property the frontend's XMTP relay has.
  *  Route the envelope only to the counterparty; a third-party relay or queue
- *  in between needs its own E2E layer, or it reads every term. */
+ *  in between needs its own E2E layer, or it reads every term. A race asks
+ *  several candidates and only one becomes the counterparty, so each
+ *  candidate receives the agreement in its public form, and the winner alone
+ *  receives it whole (`startRace`). */
 export interface CommitmentPayload {
     commitment: Commitment;
     agreement: Agreement;
@@ -65,6 +68,17 @@ export interface CommitmentPayload {
      *  the edges itself (`followedOrderIssues`). Absent where the order
      *  follows none, or the sender carries none. */
     followed?: Agreement[];
+    /** Present on a candidate's UNSIGNED answer to a race draft or a quote
+     *  request sent in its public form (`publicForm`: a private clause
+     *  withheld). It says the candidate is available: at the drafted price on
+     *  the race leg, at `commitment.payment` on the quote leg. The answer
+     *  carries no signature and binds nobody. The candidate could not read
+     *  the withheld content, so it cannot sign under the gate; the buyer
+     *  sends the winner alone the draft whole, and the winner counter-signs
+     *  that (`startRace`). On the quote leg the answer's `checkoutHash` is
+     *  the request's: the candidate cannot rebuild an agreement it cannot
+     *  read, so only the figure counts. Absent on every other payload. */
+    available?: true;
 }
 
 /** A field inside the agreement's clauses that carries a copy of the quoted
@@ -130,7 +144,9 @@ export interface CoordinationChannel {
     /**
      * Send a buyer-signed offer to `seller` and await the outcome: the same
      * envelope with `sellerSig` filled (accepted), or `null` (declined / no
-     * counterparty). The buyer then submits it via `executeAction`.
+     * counterparty). The buyer then submits it via `executeAction`. A race
+     * draft travels the same way; a draft sent in its public form is
+     * answered unsigned, with `available` set (`CommitmentPayload.available`).
      */
     sendOffer(seller: Hex, offer: CommitmentPayload): Promise<CommitmentPayload | null>;
 }

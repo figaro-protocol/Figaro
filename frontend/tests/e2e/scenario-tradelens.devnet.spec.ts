@@ -264,7 +264,8 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             .toHaveCount(0, { timeout: 15000 });
 
         // The derived chain total the buyer signs — six fixed items.
-        await expect(page.getByTestId('checkout-view')).toContainText('8.45', { timeout: 20000 });
+        await expect(page.getByTestId('cart-kit-total'), 'the total to all sellers is the six catalog prices summed')
+            .toHaveText(/^8\.450*$/, { timeout: 20000 });
 
         const place = page.getByTestId('btn-place-order');
         await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });

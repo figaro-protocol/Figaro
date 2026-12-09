@@ -58,6 +58,7 @@ import {
     isBindingOf,
     waitForConnected,
     witnessedAgreementLocator,
+    swapCoordinatorStated,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -268,11 +269,12 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
             return catalog.items?.find((i) => i.id === ITEM_ID)?.price;
         })();
         expect(listedPrice, 'the catalog price stays in the seller\'s default on IPFS').toBe('1');
+        const { router: venue } = await swapCoordinatorStated(publicClient);
         const [permitDecimals, mockDecimals, rateNum, rateDen] = await Promise.all([
             publicClient.readContract({ address: permitToken, abi: ERC20_ABI, functionName: 'decimals' }),
             publicClient.readContract({ address: mockToken, abi: ERC20_ABI, functionName: 'decimals' }),
-            publicClient.readContract({ address: config.swapRouter as Hex, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-            publicClient.readContract({ address: config.swapRouter as Hex, abi: VENUE_ABI, functionName: 'rateDenominator' }),
+            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),
+            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateDenominator' }),
         ]);
         const listedAmount = parseUnits(listedPrice!, permitDecimals);
         expect(event.args.payment, 'the committed payment is the venue quote of the listed price')

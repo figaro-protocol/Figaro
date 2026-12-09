@@ -1,6 +1,6 @@
 {
     "chainId": 1,
-    "about": "What must hold on Ethereum mainnet after scripts/deploy-mainnet.sh and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. The registry stakes and the members' waiting time are the values script/DeployMainnet.s.sol deploys, the same as on Sepolia. A null is a value that exists only at the deploy, a wallet's address or the key built from the release guest: the check fails on it until it is written here.",
+    "about": "What must hold on Ethereum mainnet after scripts/deploy-mainnet.sh and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. The registry stakes and the members' waiting time are the values script/DeployMainnet.s.sol deploys, the same as on Sepolia. A null is a value that exists only at the deploy, a wallet's address, the key built from the release guest or the SwapRouter02 the deploy is given: the check fails on it until it is written here. The swap coordinator's Permit2 is the canonical one (CANONICAL_PERMIT2, scripts/deploy-common.sh); the record names neither it nor the router.",
     "wallets": {
         "founder": null,
         "supporters": null,
@@ -9,6 +9,10 @@
         "daoOperator": null
     },
     "treasurySafe": null,
+    "witnessSwapAndCommitCoordinator": {
+        "router": null,
+        "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
     "batchVerifier": {
         "programVKey": null,
         "gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"

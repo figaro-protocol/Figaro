@@ -35,6 +35,7 @@ import {
     composeAuthoredAgreements,
     agreementHashOf,
     processDesignHashOf,
+    readSwapCoordinatorContracts,
     readUtilityTokenPin,
     tryParseMemberProfileDocument,
     verifyCommitmentSignature,
@@ -144,9 +145,9 @@ export const VENUE_ABI = parseAbi([
  *  "nonce too low": the buyer's key sends from the browser while a spec
  *  restores the rate (the usage records after a resolve), and two senders on
  *  one key met at the same nonce in full-suite runs. `venue` defaults to the
- *  deployment's swap router. */
+ *  router the deployment's swap coordinator states. */
 export async function setVenueRate(num: bigint, den: bigint, venue?: `0x${string}`): Promise<void> {
-    const address = (venue ?? readLocalDeploymentConfig().swapRouter) as `0x${string}`;
+    const address = venue ?? (await swapCoordinatorStated()).router;
     await sendFromGasWallet((wallet, nonce) => wallet.writeContract({ address, abi: VENUE_ABI, functionName: 'setRate', args: [num, den], nonce }));
 }
 
@@ -197,6 +198,18 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
 /** A read-only viem client on the local Anvil chain. */
 export function localPublicClient() {
     return createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+}
+
+/** The router and the Permit2 the deployment's swap coordinator states
+ *  (`router()`, `permit2()`, read on the chain through the SDK): no deployment
+ *  record names an outside contract. Throws when the deployment names no
+ *  coordinator, or a read fails. */
+export async function swapCoordinatorStated(
+    client: Parameters<typeof readSwapCoordinatorContracts>[0] = localPublicClient(),
+): Promise<{ coordinator: Hex; router: Hex; permit2: Hex }> {
+    const coordinator = readLocalDeploymentConfig().witnessSwapAndCommitCoordinator;
+    if (!coordinator) throw new Error('the deployment names no swap coordinator (run ./scripts/deploy-local.sh)');
+    return { coordinator, ...(await readSwapCoordinatorContracts(client, coordinator)) };
 }
 
 /** Move the devnet chain's clock forward by `seconds` and mine one block
@@ -342,9 +355,6 @@ type DeploymentConfig = {
     permitTokenAddress?: `0x${string}`;
     attestationCoordinator?: `0x${string}`;
     witnessSwapAndCommitCoordinator?: `0x${string}`;
-    permit2?: `0x${string}`;
-    swapRouter?: `0x${string}`;
-    swapQuoter?: `0x${string}`;
     keyRegistry?: `0x${string}`;
     clauseRegistrationHelper?: `0x${string}`;
     membersRegistry?: `0x${string}`;
@@ -363,7 +373,6 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
         return {
             ...record,
             tokenAddress: (process.env.SEPOLIA_USDC ?? process.env.SMOKE_TOKEN) as `0x${string}` | undefined,
-            permit2: (process.env.NEXT_PUBLIC_PERMIT2 ?? '0x000000000022D473030F116dDEE9F6B43aC78BA3') as `0x${string}`,
         };
     }
     const envPath = path.resolve(__dirname, '../../.env.local');
@@ -384,9 +393,6 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
             if (key === 'NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS') config.permitTokenAddress = value;
             if (key === 'NEXT_PUBLIC_ATTESTATION_COORDINATOR') config.attestationCoordinator = value;
             if (key === 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR') config.witnessSwapAndCommitCoordinator = value;
-            if (key === 'NEXT_PUBLIC_PERMIT2') config.permit2 = value;
-            if (key === 'NEXT_PUBLIC_SWAP_ROUTER') config.swapRouter = value;
-            if (key === 'NEXT_PUBLIC_SWAP_QUOTER') config.swapQuoter = value;
             if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
             if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
             if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
@@ -1612,4 +1618,67 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         expect(deliverySlug, 'the published delivery assembly is discoverable by shape').toBe(receiptSlug);
     }
     return deliverySlug!;
+}
+
+/** Walk the registration wizard for a seller wallet: profile, the local token
+ *  accepted as default, the process design bound (with a co-seller designated
+ *  when `designate` is set), one catalog item, and publish. When
+ *  `product.rate` is set, the item is priced by rate per unit, with the
+ *  quantity read from the declared source. Callers gate on a conformance
+ *  check, so a wallet already registered is not walked again. */
+export async function onboardSeller(page: Page, opts: {
+    wallet: Hex;
+    name: string;
+    specialty: string;
+    geohash: string;
+    slug: string;
+    product: { name: string; price: string; rate?: { unit: string; source: string } };
+    designate?: { clauseKey: Hex; coSeller: Hex };
+}): Promise<void> {
+    const token = readLocalDeploymentConfig().tokenAddress as Hex;
+    await gotoAsWallet(page, opts.wallet, '/members/identity?e2e=devnet');
+    await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
+    await page.locator('#profile-name').fill(opts.name);
+    await page.locator('#profile-specialty').fill(opts.specialty);
+    await page.locator('#profile-geohash').fill(opts.geohash);
+    await page.getByRole('button', { name: /\+ MOCK$/ }).click();
+    // The radio of the token just accepted, named by its address.
+    await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/processes/);
+
+    const row = page.getByTestId(`seller-assembly-row-${opts.slug}`);
+    await row.waitFor({ state: 'visible', timeout: 30000 });
+    await row.getByRole('checkbox', { name: new RegExp(opts.slug) }).check();
+    if (opts.designate) {
+        const coSellers = page.getByTestId(`seller-assembly-co-sellers-${opts.slug}`);
+        await coSellers.waitFor({ state: 'visible', timeout: 30000 });
+        await coSellers
+            .getByTestId(`co-seller-${opts.designate.clauseKey}-input-0`)
+            .fill(opts.designate.coSeller);
+    }
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/buyer/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/catalog/);
+
+    const itemNames = page.locator('[id^="item-"][id$="-name"]');
+    await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
+    await itemNames.fill(opts.product.name);
+    await page.locator('[id^="item-"][id$="-price"]').fill(opts.product.price);
+    if (opts.product.rate) {
+        // The wizard's pricing-policy axis writes the rate into the catalog.
+        await page.locator('[data-testid^="item-"][data-testid$="-pricing-policy"]').selectOption('rate');
+        await page.locator('[data-testid^="item-"][data-testid$="-rate-unit"]').fill(opts.product.rate.unit);
+        await page.locator('[data-testid^="item-"][data-testid$="-rate-source"]').selectOption(opts.product.rate.source);
+    }
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/agents/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/endpoints/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await page.getByTestId('review-confirm-publish').click();
+    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
+        .toBeVisible({ timeout: 60000 });
 }

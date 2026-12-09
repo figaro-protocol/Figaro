@@ -6,9 +6,10 @@
  *
  * The same derived absence the picker resolves (an unbound sub-order), filled
  * by racing the market instead: unsigned drafts go to every candidate whose
- * catalog can price the node, each countersignature is an "available at my
- * posted price" answer, and the cheapest valid countersigner wins at window
- * close. The buyer may close the race early or pick any reply instead —
+ * catalog can price the node, each answer says "available at my posted
+ * price", and the cheapest valid answer wins at window close. A draft that
+ * holds a private clause goes out in its public form, and only the winner
+ * receives it whole before it counter-signs. The buyer may close the race early or pick any reply instead —
  * selection authority stays with the buyer (buyer dominance); the mechanism
  * only supplies the default. Presentational: the race state machine lives in
  * `useDispatchRace`, threaded in whole from the checkout surface.
@@ -46,7 +47,7 @@ interface Props {
 
 // lint-allow-duplicate-symbol: the panel that renders the race state useDispatchRace holds
 export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemptInFlight = false }: Props) {
-    const { step, error, candidates, repliedCount, result, quoting } = race;
+    const { step, error, candidates, repliedCount, result, quoting, confirming } = race;
     const [windowSeconds, setWindowSeconds] = useState("120");
     const [maxCandidates, setMaxCandidates] = useState("");
     const [ceiling, setCeiling] = useState("");
@@ -168,6 +169,12 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                         </li>
                     ))}
                 </ul>
+                {confirming && (
+                    <p className="text-xs text-ink-body" data-testid="race-confirming" data-seller={confirming.toLowerCase()}>
+                        {truncateHex(confirming)} answered first. They now receive the order whole, with its
+                        private terms, and are asked to counter-sign it. If they do not, the next answer is asked.
+                    </p>
+                )}
                 <Button
                     type="button"
                     onClick={race.selectNow}

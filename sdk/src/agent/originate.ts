@@ -22,7 +22,7 @@ import type { WalletClient, PublicClient } from "viem";
 import { verifyTypedData } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
-import { assertAgreementSignable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
+import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
 import { commit, type TxResult } from "./autonomous.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
@@ -274,7 +274,10 @@ export async function validateOffer(
  * seller has bound the assembly the agreement instantiates, the merkle-leaf seam
  * holds when `specs` is given, and the economic floor holds when `policy` is
  * given. `noun` ("offer" or "draft") names the payload in the refusal. The
- * signature checks differ by leg and stay with each caller.
+ * signature checks differ by leg and stay with each caller. `form` "public"
+ * is a draft in its public form, which a candidate answers unsigned: the
+ * spec check is then `assertPublicFormAnswerable`, which reads every clause
+ * the draft carries whole and never stands in for the sign gate.
  */
 export async function checkPayloadTerms(
     payload: CommitmentPayload,
@@ -284,6 +287,7 @@ export async function checkPayloadTerms(
     specs?: SpecSource,
     design: HydratedProcessDesign | null = null,
     readProfile?: MemberProfileReader,
+    form: "whole" | "public" = "whole",
 ): Promise<OfferCheck> {
     const c = payload.commitment;
     if (c.seller.toLowerCase() !== expectedSeller.toLowerCase()) return { ok: false, reason: `${noun} names a different seller` };
@@ -298,7 +302,8 @@ export async function checkPayloadTerms(
     if (!bound.ok) return bound;
     if (specs) {
         try {
-            assertAgreementSignable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
+            if (form === "whole") assertAgreementSignable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
+            else assertPublicFormAnswerable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
         } catch (cause) {
             return { ok: false, reason: cause instanceof Error ? cause.message : String(cause) };
         }
@@ -364,8 +369,7 @@ export async function countersignUnderFloors(
     accept: ((payload: CommitmentPayload) => boolean) | undefined,
     who: string,
 ): Promise<CommitmentPayload | null> {
-    if (!policy || !checkOfferPolicy(payload.commitment, policy).ok) return null;
-    if (!checkDeadlineCap(payload.commitment, policy, ctx.chainNow).ok) return null;
+    if (!withinOfferPolicy(payload.commitment, policy, ctx.chainNow)) return null;
     if (!accept || !accept(payload)) return null;
     return { ...payload, sellerSig: await signCommitmentAs(wallet, ctx, payload.commitment, who) };
 }
@@ -389,6 +393,12 @@ export async function checkSellerSignature(
  *  (`validateOffer` itself requires a buyer signature, which a draft lacks by
  *  definition); the counter-sign seams apply it on its own once the full gate
  *  has passed. */
+/** True when a policy is set and the commitment passes both its economic
+ *  bounds and its deadline cap. No policy declines. */
+export function withinOfferPolicy(c: Commitment, policy: OfferPolicy | undefined, chainNow: bigint | undefined): policy is OfferPolicy {
+    return !!policy && checkOfferPolicy(c, policy).ok && checkDeadlineCap(c, policy, chainNow).ok;
+}
+
 export function checkOfferPolicy(c: Commitment, policy: OfferPolicy): OfferCheck {
     if (policy.requireRootShape
         && !(c.processId.toLowerCase() === ZERO_PROCESS_ID && c.runningTotal === c.payment)) {

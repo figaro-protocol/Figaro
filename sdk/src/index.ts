@@ -311,6 +311,7 @@ export {
 export {
     assertAgreementSignable,
     assertPublicClauseValues,
+    assertPublicFormAnswerable,
     buildProcessDesign,
     composeOrderAgreement,
     buildOrderAgreement,
@@ -343,6 +344,7 @@ export {
     parseEndpointsMark,
     warnProcessLogFillsTrap,
     validateCommitmentAgreement,
+    validatePublicFormAgreement,
     followedOrderIssues,
     freshBlindingHex,
     withFreshBlinding,

@@ -11,14 +11,20 @@
  * and never enters a race.
  *
  * `sendOffer` resolves with the counterparty's first WELL-FORMED reply
- * (deserializable, size-capped, carrying a seller signature — transport-level
- * shape filtering; cryptographic verification is the race engine's, one
- * path). It resolves `null` only at `close()` — the caller's race window,
- * not this adapter, decides when waiting ends.
+ * (deserializable, size-capped, and of the kind the payload sent asks for —
+ * transport-level shape filtering; cryptographic verification is the race
+ * engine's, one path). A whole draft asks for a countersignature; a draft in
+ * its public form (a private clause withheld) asks for an unsigned answer
+ * that says the candidate is available (`expectedReply`). The winner of a
+ * public-form race then receives the draft whole under the same key, so the
+ * kind is what tells its countersignature from its earlier answer. It
+ * resolves `null` only at `close()` — the caller's race window, not this
+ * adapter, decides when waiting ends.
  */
 import {
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
+    withholdsContent,
     MAX_COMMITMENT_PAYLOAD_BYTES,
     type CommitmentPayload,
     type CoordinationChannel,
@@ -71,6 +77,17 @@ export async function relayCommitmentPayload(params: {
     return orderId;
 }
 
+/**
+ * Is `reply` the kind of answer `sent` asks for? A draft in its public form
+ * (`withholdsContent`) asks for an unsigned answer that says the candidate is
+ * available; every other draft asks for a seller's countersignature. The
+ * buyer's own draft echoing on the key is neither.
+ */
+function expectedReply(sent: CommitmentPayload, reply: CommitmentPayload): boolean {
+    if (withholdsContent(sent.agreement)) return reply.available === true && !reply.sellerSig && !reply.buyerSig;
+    return !!reply.sellerSig && reply.available === undefined;
+}
+
 export interface RelayChannelDeps {
     handoffMessaging: CommitmentPayloadWire;
     senderAddress: string;
@@ -119,9 +136,11 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                                     if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
                                     const payload = deserializeCommitmentPayload(payloadJson);
                                     // The buyer's own relayed draft can echo on
-                                    // the same key — a reply carries a seller
-                                    // signature; keep listening otherwise.
-                                    if (!payload.sellerSig) return;
+                                    // the same key, and an answer the winner
+                                    // gave the public form stays on it: keep
+                                    // listening until the reply is the kind
+                                    // this draft asks for.
+                                    if (!expectedReply(draft, payload)) return;
                                     settle(payload);
                                 } catch {
                                     // Malformed — ignore; the window closes the race.

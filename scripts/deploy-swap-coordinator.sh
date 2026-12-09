@@ -8,7 +8,8 @@
 #      to the canonical address; FIGARO_CORE is read from the record for the
 #      RPC's chain id);
 #   2. chain-id read-back — the RPC's chain must have a deployment record;
-#      then the signer (choose_signer, scripts/deploy-common.sh): off a
+#      SWAP_ROUTER and PERMIT2 must be the router and the Permit2 the chain's
+#      expectations file states (guard_swap_venue); then the signer (choose_signer, scripts/deploy-common.sh): off a
 #      loopback Anvil node, the Ledger account DEPLOYER_LEDGER_HD_PATH
 #      (default m/44'/60'/0'/0/0) at DEPLOYER_ADDRESS, through forge's
 #      `--ledger --hd-paths --sender`, refused when PRIVATE_KEY is set or a
@@ -19,8 +20,10 @@
 #   3. the router answers by BEHAVIOR (factory() + WETH9() are contracts) —
 #      re-checked in Solidity before broadcast;
 #   4. record merge: deployments/<chainId>.json gains
-#      witnessSwapAndCommitCoordinator / swapRouter / permit2. SKIP_VERIFY=1
-#      (fork rehearsal) diverts the record and skips Etherscan verification.
+#      witnessSwapAndCommitCoordinator, the one contract this script deploys.
+#      Its router and Permit2 are stated by the coordinator on the chain, and
+#      the record names neither. SKIP_VERIFY=1 (fork rehearsal) diverts the
+#      record and skips Etherscan verification.
 #
 # Usage (from repo root):
 #   set -a; source ~/.figaro-deploy.env; set +a
@@ -35,9 +38,6 @@ source "$ROOT/scripts/deploy-common.sh"
 : "${RPC_URL:?RPC_URL not set}"
 : "${SWAP_ROUTER:?SWAP_ROUTER not set (Uniswap SwapRouter02 on the target chain, from the Uniswap deployment docs)}"
 export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
-# Uniswap QuoterV2 on the target chain — the frontend's Uniswap venue quotes
-# through it (the coordinator never touches it). Optional here; recorded when given.
-SWAP_QUOTER="${SWAP_QUOTER:-}"
 
 CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
 RECORD="deployments/${CHAIN_ID}.json"
@@ -48,6 +48,8 @@ if [ "$FIGARO_CORE" = "null" ] || [ -z "$FIGARO_CORE" ]; then echo "❌ $RECORD 
 ACTUAL_CHAIN_ID="$CHAIN_ID"
 # The expectations file is what confirm_signer reads the deployer from, where it names one.
 EXPECTED_FILE="${EXPECTED_FILE:-$ROOT/deployments/${CHAIN_ID}.expected.json}"
+# SWAP_ROUTER and PERMIT2 are the router and the Permit2 that file states.
+guard_swap_venue
 choose_signer "chain $CHAIN_ID"
 if jq -e '.witnessSwapAndCommitCoordinator' "$RECORD" >/dev/null 2>&1 && [ "${SKIP_VERIFY:-}" != "1" ]; then
   echo "❌ $RECORD already carries witnessSwapAndCommitCoordinator=$(jq -r .witnessSwapAndCommitCoordinator "$RECORD") — refusing to deploy a second"
@@ -88,8 +90,7 @@ if [ "${SKIP_VERIFY:-}" = "1" ]; then
   cp "$RECORD" "$OUT"; echo "ℹ️  Fork rehearsal — record diverted to $OUT"
 fi
 TMP=$(mktemp)
-jq --arg c "$COORD" --arg r "$SWAP_ROUTER" --arg p "$PERMIT2" --arg q "$SWAP_QUOTER" \
-   '. + {witnessSwapAndCommitCoordinator: $c, swapRouter: $r, permit2: $p} + (if $q == "" then {} else {swapQuoter: $q} end)' "$OUT" > "$TMP" && mv "$TMP" "$OUT"
+jq --arg c "$COORD" '. + {witnessSwapAndCommitCoordinator: $c}' "$OUT" > "$TMP" && mv "$TMP" "$OUT"
 echo ""
 echo "✅ WitnessSwapAndCommitCoordinator = $COORD  (record: $OUT)"
-echo "   Bake NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR / NEXT_PUBLIC_SWAP_ROUTER / NEXT_PUBLIC_PERMIT2 / NEXT_PUBLIC_SWAP_QUOTER into the site build."
+echo "   Bake NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR into the site build; the app reads the router and Permit2 from it."

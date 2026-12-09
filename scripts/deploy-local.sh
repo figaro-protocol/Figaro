@@ -91,8 +91,6 @@ TOKEN_ADDR=$(echo "$FORGE_OUT"       | grep 'MockERC20 deployed at:'            
 PERMIT_ADDR=$(echo "$FORGE_OUT"      | grep 'MockPermitToken deployed at:'        | grep -oE '0x[0-9a-fA-F]+')
 ATTESTATION_ADDR=$(echo "$FORGE_OUT" | grep 'AttestationCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 SWAP_COORD_ADDR=$(echo "$FORGE_OUT"  | grep 'WitnessSwapAndCommitCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-PERMIT2_ADDR=$(echo "$FORGE_OUT"     | grep 'MockWitnessPermit2 deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
-SWAP_ROUTER_ADDR=$(echo "$FORGE_OUT" | grep 'MockSwapVenue deployed at:'     | grep -oE '0x[0-9a-fA-F]+')
 KEY_ADDR=$(echo "$FORGE_OUT"         | grep 'KeyRegistry deployed at:'            | grep -oE '0x[0-9a-fA-F]+')
 MEMBERS_ADDR=$(echo "$FORGE_OUT"    | grep 'MembersRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
 FLORIN_TOKEN_ADDR=$(echo "$FORGE_OUT"   | grep 'FlorinToken deployed at:'               | grep -oE '0x[0-9a-fA-F]+')
@@ -100,7 +98,6 @@ RPGF_MINTER_ADDR=$(echo "$FORGE_OUT" | grep 'RpgfMinter deployed at:'           
 USAGE_COUNTER_ADDR=$(echo "$FORGE_OUT" | grep 'UsageCounter deployed at:'           | grep -oE '0x[0-9a-fA-F]+')
 DAO_TREASURY_ADDR=$(echo "$FORGE_OUT" | grep 'MockTreasuryMultisig deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 BATCH_VERIFIER_ADDR=$(echo "$FORGE_OUT" | grep 'FigaroBatchVerifier deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-MULTISENDER_ADDR=$(echo "$FORGE_OUT" | grep 'MockDisperse deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 
 if [ -z "$CORE_ADDR" ]; then
   echo "❌ Could not parse FigaroCore address from forge output. Aborting env update."
@@ -157,6 +154,14 @@ default_env() {
   echo "${key}=${value}" >> "$file"
 }
 
+# ── Helper: remove a key an earlier deploy wrote and no page reads ─────────────
+drop_env() {
+  local file="$1" key="$2"
+  if grep -q "^${key}=" "$file" 2>/dev/null; then
+    sed -i.bak "/^${key}=/d" "$file" && rm -f "${file}.bak"
+  fi
+}
+
 # ── Write frontend/.env.local ─────────────────────────────────────────────────
 echo ""
 echo "✍️  Updating $CORE_ENV ..."
@@ -166,15 +171,18 @@ update_env "$CORE_ENV" "NEXT_PUBLIC_TOKEN_ADDRESS"             "$TOKEN_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS"      "$PERMIT_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_ATTESTATION_COORDINATOR"   "$ATTESTATION_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_COORD_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_PERMIT2"                    "$PERMIT2_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_SWAP_ROUTER"                "$SWAP_ROUTER_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_KEY_REGISTRY"              "$KEY_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_MEMBERS_REGISTRY"         "$MEMBERS_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS"         "$FLORIN_TOKEN_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_USAGE_COUNTER"             "$USAGE_COUNTER_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_RPGF_MINTER"               "$RPGF_MINTER_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_BATCH_VERIFIER"            "$BATCH_VERIFIER_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_MULTISENDER"               "$MULTISENDER_ADDR"
+# The build names no contract Figaro did not deploy: the swap coordinator
+# states its router and Permit2, and a seller names its own payout-routing
+# contract (scripts/devnet-payout-routing.sh gives the devnet one).
+for stale in NEXT_PUBLIC_PERMIT2 NEXT_PUBLIC_SWAP_ROUTER NEXT_PUBLIC_SWAP_QUOTER NEXT_PUBLIC_MULTISENDER; do
+  drop_env "$CORE_ENV" "$stale"
+done
 
 # IPFS service endpoints — default to the local Kubo daemon. Set only if
 # absent, so a custom endpoint configured by hand survives a redeploy.
@@ -184,8 +192,6 @@ default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_GATEWAY_URL" "http://127.0.0.1:8080"
 default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL" ""
 # XMTP network: the public dev network on the devnet (empty = dev).
 default_env "$CORE_ENV" "NEXT_PUBLIC_XMTP_ENV" ""
-# The devnet swap venue quotes from its own rate — no quoter (public networks set QuoterV2).
-default_env "$CORE_ENV" "NEXT_PUBLIC_SWAP_QUOTER" ""
 # Chain-read defaults — devnet reads Anvil from block 0, so both stay empty:
 # the local chain's endpoint is the project's own definition of it
 # (lib/shared/chains.ts). A public build names its endpoint for each chain in
@@ -204,16 +210,13 @@ cat > "$CORE_DEPLOYMENT" <<EOF
   "permitTokenAddress": "$PERMIT_ADDR",
   "attestationCoordinator": "$ATTESTATION_ADDR",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
-  "permit2": "$PERMIT2_ADDR",
-  "swapRouter": "$SWAP_ROUTER_ADDR",
   "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
   "florinToken": "$FLORIN_TOKEN_ADDR",
   "usageCounter": "$USAGE_COUNTER_ADDR",
   "rpgfMinter": "$RPGF_MINTER_ADDR",
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
-  "daoTreasury": "$DAO_TREASURY_ADDR",
-  "multisender": "$MULTISENDER_ADDR"
+  "daoTreasury": "$DAO_TREASURY_ADDR"
 }
 EOF
 
@@ -245,8 +248,6 @@ echo "   NEXT_PUBLIC_TOKEN_ADDRESS=$TOKEN_ADDR"
 echo "   NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS=$PERMIT_ADDR"
 echo "   NEXT_PUBLIC_ATTESTATION_COORDINATOR=$ATTESTATION_ADDR"
 echo "   NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=$SWAP_COORD_ADDR"
-echo "   NEXT_PUBLIC_PERMIT2=$PERMIT2_ADDR"
-echo "   NEXT_PUBLIC_SWAP_ROUTER=$SWAP_ROUTER_ADDR"
 echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR"
 echo "   NEXT_PUBLIC_MEMBERS_REGISTRY=$MEMBERS_ADDR"
 echo "   NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=$FLORIN_TOKEN_ADDR"

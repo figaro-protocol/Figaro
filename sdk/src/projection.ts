@@ -1377,6 +1377,48 @@ export function validateCommitmentAgreement(
     commitment: Commitment,
     design: HydratedProcessDesign | null,
 ): { ok: boolean; issues: CommitmentAgreementIssue[] } {
+    const issues = commitmentAgreementIssues(agreement, expectedHash, specs, commitment, design, "whole");
+    return { ok: issues.length === 0, issues };
+}
+
+/**
+ * What a candidate can check of an agreement in its PUBLIC form
+ * (`publicForm`: each private clause withheld, its `dataHash` in place of its
+ * content) before it answers a race draft or a quote request, which it does
+ * unsigned. Every check of the sign gate (`validateCommitmentAgreement`) runs
+ * on every clause that carries its content, and on the agreement as a whole:
+ * the denomination pin where its clause is readable, the design, the
+ * topology and the merkle root, which a withheld clause's fingerprint enters
+ * as its leaf. A withheld clause is checked for what can be read of it: its
+ * spec is loaded, it declares a private field (a public clause is never
+ * withheld, so one that arrives withheld is refused), and the spec keeps the
+ * private set's rules. Its content is not read, so this check never stands
+ * in for the gate: no signature is made on it. The candidate that wins
+ * receives the agreement whole and passes the gate before it counter-signs.
+ */
+export function validatePublicFormAgreement(
+    agreement: Agreement,
+    expectedHash: `0x${string}`,
+    specs: SpecSource,
+    commitment: Commitment,
+    design: HydratedProcessDesign | null,
+): { ok: boolean; issues: CommitmentAgreementIssue[] } {
+    const issues = commitmentAgreementIssues(agreement, expectedHash, specs, commitment, design, "public");
+    return { ok: issues.length === 0, issues };
+}
+
+/** The checks of `validateCommitmentAgreement` (`form` "whole": a withheld
+ *  clause is refused) and of `validatePublicFormAgreement` (`form` "public":
+ *  a withheld clause is checked for what can be read of it). Every other
+ *  check is the same in both. */
+function commitmentAgreementIssues(
+    agreement: Agreement,
+    expectedHash: `0x${string}`,
+    specs: SpecSource,
+    commitment: Commitment,
+    design: HydratedProcessDesign | null,
+    form: "whole" | "public",
+): CommitmentAgreementIssue[] {
     const issues: CommitmentAgreementIssue[] = [];
     // Each blinding value met so far in this agreement, lowercased → its clause.
     const blindingSeen = new Map<string, string>();
@@ -1402,7 +1444,7 @@ export function validateCommitmentAgreement(
         // signer's SpecSource is a term no check can run on. Neither is
         // skipped: "not loaded" never reads as "nothing to check". A display
         // surface keeps resolved-empty as absence; a signature does not.
-        if (clauseEntry.data === undefined) {
+        if (clauseEntry.data === undefined && form === "whole") {
             issues.push({
                 clause: clauseEntry.clause,
                 path: "dataHash",
@@ -1421,6 +1463,19 @@ export function validateCommitmentAgreement(
         }
         issues.push(...setRuleIssues(clauseEntry.clause, spec));
         issues.push(...namedPrivateFieldIssues(clauseEntry.clause, spec));
+        if (clauseEntry.data === undefined) {
+            // The public form withholds a clause that declares a private
+            // field, and keeps every other one: a public clause arriving
+            // withheld hides content the candidate is owed in plain text.
+            if (!specHasPrivateField(spec)) {
+                issues.push({
+                    clause: clauseEntry.clause,
+                    path: "dataHash",
+                    message: "the clause declares no private field, yet its content is withheld — a public clause travels in plain text",
+                });
+            }
+            continue;
+        }
         issues.push(...fieldTreeIssues(clauseEntry, spec));
         // The signed content: `{}` and nothing else for a clause whose spec
         // declares `emptyAnchor` (its content is attested later), and content
@@ -1475,7 +1530,17 @@ export function validateCommitmentAgreement(
         }
     }
 
-    return { ok: issues.length === 0, issues };
+    return issues;
+}
+
+/** The refusal a thrower of these checks raises: each issue, the clause
+ *  named by its spec's id where the spec is loaded. */
+function agreementRefusal(label: string, verb: string, issues: readonly CommitmentAgreementIssue[], specs: SpecSource): Error {
+    return new Error(
+        `${label} isn't valid to ${verb} yet: ${issues
+            .map((i) => `${clauseIdOrKey(i.clause, specs)} ${i.path}: ${i.message}`)
+            .join("; ")}`,
+    );
 }
 
 /**
@@ -1499,13 +1564,21 @@ export function assertAgreementSignable(
     label = "This order",
 ): void {
     const check = validateCommitmentAgreement(agreement, expectedHash, specs, commitment, design);
-    if (!check.ok) {
-        throw new Error(
-            `${label} isn't valid to sign yet: ${check.issues
-                .map((i) => `${clauseIdOrKey(i.clause, specs)} ${i.path}: ${i.message}`)
-                .join("; ")}`,
-        );
-    }
+    if (!check.ok) throw agreementRefusal(label, "sign", check.issues, specs);
+}
+
+/** The thrower of `validatePublicFormAgreement`: a candidate's check of a
+ *  draft in its public form before it answers, unsigned. */
+export function assertPublicFormAnswerable(
+    agreement: Agreement,
+    expectedHash: `0x${string}`,
+    specs: SpecSource,
+    commitment: Commitment,
+    design: HydratedProcessDesign | null,
+    label = "This draft",
+): void {
+    const check = validatePublicFormAgreement(agreement, expectedHash, specs, commitment, design);
+    if (!check.ok) throw agreementRefusal(label, "answer", check.issues, specs);
 }
 
 // ── Assembly building (design-time projection) ─────────────────────────────

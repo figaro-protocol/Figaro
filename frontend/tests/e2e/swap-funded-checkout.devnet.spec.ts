@@ -55,6 +55,7 @@ import {
     LOCAL_ANVIL,
     RPC_URL,
     waitForConnected,
+    swapCoordinatorStated,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -86,8 +87,12 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     const defaultToken = config.tokenAddress as Hex;      // MOCK — the seller's default, its catalog's only token
     const pickedToken = config.permitTokenAddress as Hex; // MPMT — the other accepted token
     const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
-    const venue = config.swapRouter as Hex;
     const publicClient = localPublicClient();
+    /** The router the coordinator holds, read from the coordinator on the chain. */
+    let venue: Hex;
+    test.beforeAll(async () => {
+        venue = (await swapCoordinatorStated(publicClient)).router;
+    });
     const balanceOf = (token: Hex, who: Hex) =>
         publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
     const walletFor = (key: Hex) => createWalletClient({
@@ -324,6 +329,15 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         expect(buyerBefore - buyerAfter, 'the buyer locked its bond in the denomination').toBe(buyerBond);
         expect(sellerBefore - sellerAfter, 'the seller locked its bond in the denomination').toBe(sellerBond);
         expect(coreAfter - coreBefore, 'the Core holds both bonds in the denomination').toBe(buyerBond + sellerBond);
+
+        // The buyer closes: the seller is paid in the denomination, and every bond comes back.
+        await resolveAsBuyer(page, event.args.processId!);
+        const [buyerEnd, sellerEnd, coreEnd] = await Promise.all([
+            balanceOf(defaultToken, BUYER), balanceOf(defaultToken, SELLER), balanceOf(defaultToken, core),
+        ]);
+        expect(buyerBefore - buyerEnd, 'the buyer paid exactly the payment, in the denomination').toBe(payment);
+        expect(sellerEnd - sellerBefore, 'the seller was paid exactly the payment, in the denomination').toBe(payment);
+        expect(coreEnd, 'the Core holds none of this process once it closes').toBe(coreBefore);
     });
 
     test('the buyer\'s funding leg — the order in MPMT, the bond funded from MOCK through the coordinator', async ({ page }) => {
@@ -378,6 +392,17 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         expect(leg.payload.amountIn, 'the leg spent what the buyer\'s MOCK balance lost')
             .toBe(buyerDefaultBefore - buyerDefaultAfter);
         expectLegEdge(graph, leg);
+
+        // The buyer closes: the bond less the payment comes back to it in MPMT,
+        // and the Core holds none of this process.
+        const sellerPickedBefore = await balanceOf(pickedToken, SELLER);
+        await resolveAsBuyer(page, event.args.processId!);
+        const [buyerPickedEnd, sellerPickedEnd, corePickedEnd] = await Promise.all([
+            balanceOf(pickedToken, BUYER), balanceOf(pickedToken, SELLER), balanceOf(pickedToken, core),
+        ]);
+        expect(buyerPickedEnd, 'the buyer gets its bond back less the payment, in the denomination').toBe(buyerBond - payment);
+        expect(sellerPickedEnd - sellerPickedBefore, 'the seller gets its bond back and the payment, in the denomination').toBe(sellerBond + payment);
+        expect(corePickedEnd, 'the Core holds none of this process once it closes').toBe(corePickedBefore);
     });
 
     test('the seller\'s funding leg — the seller countersigns at /sign and funds its bond from MOCK', async ({ page }) => {
@@ -426,6 +451,15 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         expect(leg.payload.amountIn, 'the leg spent what the seller\'s MOCK balance lost')
             .toBe(sellerDefaultBefore - sellerDefaultAfter);
         expectLegEdge(graph, leg);
+
+        // The buyer closes: the seller, whose bond came from MOCK, is paid its
+        // bond back and the payment in MPMT, and the Core holds none of this process.
+        await resolveAsBuyer(page, event.args.processId!);
+        const [sellerPickedEnd, corePickedEnd] = await Promise.all([
+            balanceOf(pickedToken, SELLER), balanceOf(pickedToken, core),
+        ]);
+        expect(sellerPickedEnd - sellerPickedBefore, 'the seller gets its bond and the payment, in the denomination').toBe(sellerBond + payment);
+        expect(corePickedEnd, 'the Core holds none of this process once it closes').toBe(corePickedBefore);
     });
 
     test('the translation — the buyer signs the listed price in MPMT at the venue quote; the seller countersigns beside its listed price', async ({ page }) => {

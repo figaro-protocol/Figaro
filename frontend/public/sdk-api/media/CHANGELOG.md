@@ -75,6 +75,12 @@ give the detail of each change.
   sender's time and the body's hash. A reader calls `verifyHandoffMessage`, which checks the
   ceremony, the counterparty as sender, a time later than the last accepted, and the signature.
   `sendEcdhPubkey` and `sendWrappedKey` take the `ts` the sender signed.
+- **The deployment record names only what the deploy deployed.** `FigaroAddresses` loses
+  `permit2`, `swapRouter` and `multisender`, and `FigaroDeploymentRecord` loses those three and
+  `swapQuoter` and `rpcUrl`. `addressesFromDeploymentRecord` maps none of them, even from an older
+  record that carries them. Read the swap coordinator's Permit2 and router from the coordinator
+  with `readSwapCoordinatorContracts(client, coordinator)`; choose the payout-splitting contract
+  and the JSON-RPC endpoint yourself.
 
 #### Added
 

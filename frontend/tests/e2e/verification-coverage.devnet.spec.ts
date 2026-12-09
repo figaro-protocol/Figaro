@@ -8,8 +8,8 @@
  *              never a silent failure or a raw hex revert
  *   evidence → /evidence-display, the forum-agnostic public reader: given
  *              only URL params (processId, chainID, coreAddress) it renders
- *              the process's on-chain timeline — the commit and the runtime
- *              attestation this walk produced
+ *              the process's on-chain timeline — the commit this walk
+ *              produced
  *   verify   → the /audit hash verifier's uncovered modes: B (clause-leaf
  *              recompute matches the SDK's own computeClauseLeaf) and C
  *              (hash search resolves the REAL committed checkoutHash to its
@@ -202,6 +202,9 @@ test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader
         await page.getByTestId('verify-search-input').fill(checkoutHash);
         await expect(page.getByTestId('verify-search-hit-0'), 'the checkoutHash resolves to its on-chain anchor')
             .toContainText(/checkoutHash/i, { timeout: 30000 });
+        // The anchor is this walk's order, named by the orderHash its commit event carries.
+        await expect(page.getByTestId('verify-search-hit-0'), "the hit names the order whose commit carries the checkoutHash")
+            .toContainText(new RegExp(event.args.orderHash!, 'i'));
         await page.getByTestId('verify-search-input').fill('0x' + 'ab'.repeat(32));
         await expect(page.getByTestId('verify-search-no-hits'), 'a junk hash reports no-hits — no false match')
             .toBeVisible({ timeout: 10000 });

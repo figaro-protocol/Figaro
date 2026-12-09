@@ -5,7 +5,7 @@
  *
  * Proves: the page's read client takes the site's endpoint from the map by the
  * page's chain, for the build's own deployment and for a published deployment
- * on another chain, and never from the record's `rpcUrl`; where the map has no
+ * on another chain, and a published record names no endpoint; where the map has no
  * entry for the page's chain, every read is refused and no request leaves the
  * browser, so no library's default endpoint is asked; on such a chain the
  * visitor's own endpoint still serves, and a connected wallet still serves the
@@ -169,7 +169,7 @@ describe("a chain the map names", () => {
         expect(chains.pageDeployment.kind).toBe("published");
         expect(chains.activeChain.id).toBe(SEPOLIA);
         expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
-        expect(page.pageRpcUrl).not.toBe(record!.rpcUrl);
+        expect(Object.keys(record!)).not.toContain("rpcUrl");
         await page.publicClient.getBlockNumber();
         expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(MAP_SEPOLIA).origin]);
     });

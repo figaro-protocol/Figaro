@@ -240,8 +240,8 @@ async function main() {
     if (scriptS !== exp.S) throw new Error(`${file} names a seasoning of ${exp.S} s, ${DEPLOY_SCRIPT} builds ${scriptS} s`);
     const recordFile = args.record ?? path.join(path.dirname(file), `${exp.chainId}.json`);
     const record = fs.existsSync(recordFile) ? JSON.parse(fs.readFileSync(recordFile, "utf8")) : null;
-    const rpc = args.rpc ?? process.env.RPC_URL ?? record?.rpcUrl;
-    if (!rpc) throw new Error("no RPC: pass --rpc, set RPC_URL, or keep an rpcUrl in the deployment record");
+    const rpc = args.rpc ?? process.env.RPC_URL;
+    if (!rpc) throw new Error("no RPC: pass --rpc or set RPC_URL (a deployment record names no endpoint)");
 
     const { createPublicClient, http } = await import("viem");
     const client = createPublicClient({ transport: http(rpc) });

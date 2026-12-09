@@ -66,4 +66,14 @@ describe("useSemanticProcessWorkspace — failed reads take no action", () => {
         // The model is derived from what was read, never from a stand-in empty list.
         expect(mocks.derive).not.toHaveBeenCalled();
     });
+
+    // The positive beside it: with the same reads, a present attestation read
+    // derives the model, so the absence above is the failed read's doing.
+    it("a present attestation read derives the model from the attestations read", async () => {
+        mocks.attestations.mockResolvedValue([]);
+        mocks.derive.mockReturnValue(MODEL);
+        const { result } = renderHook(() => useSemanticProcessWorkspace({ processId: PROCESS }));
+        await waitFor(() => expect(result.current.processModel).toBe(MODEL));
+        expect(mocks.derive.mock.calls.at(-1)?.[5]).toEqual([]);
+    });
 });

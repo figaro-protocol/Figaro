@@ -179,7 +179,6 @@ describe('discoveryService', () => {
         getActiveMembersMock.mockResolvedValueOnce([
             {
                 address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd',
-                role: 1,
                 metadataURI: 'https://member-chosen.example/profile.json',
             },
         ]);
@@ -276,7 +275,6 @@ describe('discoveryService', () => {
         getActiveMembersMock.mockResolvedValueOnce([
             {
                 address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
-                role: 1,
                 metadataURI: 'ipfs://Qmbad11111111111111111111111111111111111111111',
             },
         ]);

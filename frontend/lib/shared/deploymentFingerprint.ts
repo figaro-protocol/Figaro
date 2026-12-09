@@ -29,11 +29,7 @@ const OPERATIVE_FIELDS = [
     "florinToken",
     "keyRegistry",
     "membersRegistry",
-    "multisender",
-    "permit2",
     "rpgfMinter",
-    "swapQuoter",
-    "swapRouter",
     "usageCounter",
     "witnessSwapAndCommitCoordinator",
 ] as const;

@@ -465,7 +465,7 @@ const RUNGS: ClauseRung[] = [
     },
 ];
 
-test.describe('PER-CLAUSE COVERAGE — every protocol clause flows the generic pipeline (devnet)', () => {
+test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives flows the generic pipeline (devnet)', () => {
     test.setTimeout(360_000);
 
     // Node-side spec cache, primed from the CHAIN (this process never loads

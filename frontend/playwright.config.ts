@@ -31,14 +31,10 @@ if (E2E_CHAIN === 'sepolia') {
         // for Sepolia — never SEPOLIA_RPC_URL (the deploy key's endpoint: keyed,
         // and rate-limited under a long run; the build refuses it).
         NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ 11155111: process.env.E2E_SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com' }),
-        NEXT_PUBLIC_PERMIT2: String(record.permit2 ?? '0x000000000022D473030F116dDEE9F6B43aC78BA3'),
-        // The swap-funded on-ramp (deployed alone onto the live stack): the
-        // coordinator, Uniswap SwapRouter02, and QuoterV2 — read from the record; absent
-        // entries stay empty and the frontend gates the feature off (resolved-empty).
+        // The swap-funded on-ramp: the coordinator, read from the record; the
+        // app reads its router and Permit2 from it. Absent, it stays empty and
+        // the frontend offers no swap.
         NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR: String(record.witnessSwapAndCommitCoordinator ?? ''),
-        NEXT_PUBLIC_SWAP_ROUTER: String(record.swapRouter ?? ''),
-        NEXT_PUBLIC_SWAP_QUOTER: String(record.swapQuoter ?? ''),
-        NEXT_PUBLIC_MULTISENDER: String(record.multisender ?? ''),
         // The read chain of the deployed site: a dedicated gateway first
         // when the deploy env names one, the public
         // gateway as fallback — so the smoke exercises the same chain visitors get.

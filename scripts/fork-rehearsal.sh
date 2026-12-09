@@ -15,13 +15,13 @@
 # and, with DEPLOY_CHAIN_ID=560048, for 560048; scripts/deploy-mainnet.sh for
 # 1), the expectations file
 # deployments/<chainId>.expected.json (the wallets, the guest key, the gateway,
-# the registration plan), and the current record deployments/<chainId>.json
-# when there is one (the swap router and quoter). Any of them is overridden by
-# its environment variable, the wrapper's own names: FOUNDER_WALLET,
-# SUPPORTERS_WALLET, SP1_VERIFIER_GATEWAY,
-# SP1_PROGRAM_VKEY (default: the key this checkout's relay prints), SWAP_ROUTER,
-# SWAP_QUOTER, PUBLIC_RPC_URL. The wrapper sets the treasury's Safe and the
-# rewards schedule's start itself.
+# the registration plan), and the chain itself: the router the current
+# record's swap coordinator states (`router()`), when the record names one.
+# Any of them is overridden by its environment variable, the wrapper's own
+# names: FOUNDER_WALLET, SUPPORTERS_WALLET, SP1_VERIFIER_GATEWAY,
+# SP1_PROGRAM_VKEY (default: the key this checkout's relay prints),
+# SWAP_ROUTER. The wrapper sets the treasury's Safe and the rewards
+# schedule's start itself.
 #
 # The steps, each stopping the rehearsal when it fails:
 #   1. start the fork (FORK_PORT, default 8546) and give the deployer gas;
@@ -160,9 +160,13 @@ if [ "$(printf '%s' "$STATED_KEY" | tr 'A-F' 'a-f')" != "$(printf '%s' "$RELAY_K
 fi
 export EXPECTED_FILE="$EXPECTED"
 export SP1_PROOF_MODE="${SP1_PROOF_MODE:-groth16}"
-export SWAP_ROUTER="${SWAP_ROUTER:-$(cur .swapRouter)}"
-export SWAP_QUOTER="${SWAP_QUOTER:-$(cur .swapQuoter)}"
-export PUBLIC_RPC_URL="${PUBLIC_RPC_URL:-$(cur .rpcUrl)}"
+# The record names no router: the live swap coordinator states the one it
+# was built with, read here from the fork.
+CURRENT_COORDINATOR=$(cur .witnessSwapAndCommitCoordinator)
+if [ -z "${SWAP_ROUTER:-}" ] && [ -n "$CURRENT_COORDINATOR" ]; then
+  SWAP_ROUTER=$(cast call "$CURRENT_COORDINATOR" 'router()(address)' --rpc-url "$FORK")
+fi
+export SWAP_ROUTER="${SWAP_ROUTER:-}"
 export FORGE_GAS_MULTIPLIER="${FORGE_GAS_MULTIPLIER:-200}"
 for v in FOUNDER_WALLET SUPPORTERS_WALLET SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY SWAP_ROUTER; do
   [ -n "${!v}" ] || { echo "❌ $v: neither the environment nor the chain's files name it"; exit 1; }

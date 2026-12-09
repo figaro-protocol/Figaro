@@ -14,27 +14,34 @@
 <section class="tsd-panel">
 <ul class="tsd-signatures">
 <li class="">
-<div class="tsd-signature tsd-anchor-link" id="startrace"><span class="tsd-kind-call-signature">startRace</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">channelFor</span><span class="tsd-signature-symbol">:</span> <a href="../types/agent.ChannelFor.html" class="tsd-signature-type tsd-kind-type-alias">ChannelFor</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">drafts</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">ctx</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">chainId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">core</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">opts</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/agent.StartRaceOptions.html" class="tsd-signature-type tsd-kind-interface">StartRaceOptions</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/agent.RaceRun.html" class="tsd-signature-type tsd-kind-interface">RaceRun</a><a href="#startrace" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="startrace"><span class="tsd-kind-call-signature">startRace</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">channelFor</span><span class="tsd-signature-symbol">:</span> <a href="../types/agent.ChannelFor.html" class="tsd-signature-type tsd-kind-type-alias">ChannelFor</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">drafts</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">readonly</span> <a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">ctx</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/agent.RaceContext.html" class="tsd-signature-type tsd-kind-interface">RaceContext</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">opts</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/agent.StartRaceOptions.html" class="tsd-signature-type tsd-kind-interface">StartRaceOptions</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/agent.RaceRun.html" class="tsd-signature-type tsd-kind-interface">RaceRun</a><a href="#startrace" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Start the race: send every draft over its candidate's channel, verify each
-reply (exact match on the race leg, reconstruction on the quote leg), and
-accumulate verified replies in arrival order — the selection tie-break.
-One verified reply per candidate: a well-formed but unverifiable reply
-completes (and thereby burns) that candidate's entry — a countersignature that
-fails recovery is not a counterparty worth re-awaiting. Unreachable or
-declining candidates complete silently; when every candidate has completed the
-race closes itself.</p>
+<div class="tsd-comment tsd-typography"><p>Start the race. Each candidate receives its draft in the form
+<code>candidateForm</code> gives: whole when the draft withholds nothing, in its
+public form otherwise. A whole draft's reply is verified as before (exact
+match on the race leg, reconstruction on the quote leg); a public form's
+reply is the candidate's unsigned answer (<code>verifyAvailabilityAnswer</code>).
+Verified replies accumulate in arrival order, the selection tie-break; one
+per candidate, and a well-formed but unverifiable reply burns that
+candidate's entry. Unreachable or declining candidates complete silently.</p>
+<p>When the asking closes, the cheapest entry (or the buyer's pick) wins. A
+countersigned entry wins as it stands. An answer is confirmed: the buyer
+sends that candidate alone the draft whole over its channel, and takes its
+countersignature when it verifies as a reply to that draft and, on the
+quote leg, quotes no more than its answer did. A decline, a failure or a
+<code>skip</code> passes to the next answer; the buyer's pick has no next. No message
+to a candidate that is not confirmed carries a withheld clause's content.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><span class="tsd-kind-parameter">channelFor</span>: <a href="../types/agent.ChannelFor.html" class="tsd-signature-type tsd-kind-type-alias">ChannelFor</a></span></li>
 <li><span><span class="tsd-kind-parameter">drafts</span>: <span class="tsd-signature-keyword">readonly</span> <a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a><span class="tsd-signature-symbol">[]</span></span></li>
-<li><span><span class="tsd-kind-parameter">ctx</span>: <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">chainId</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">core</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">`</span><span class="tsd-signature-type">0x</span><span class="tsd-signature-symbol">${</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">`</span> <span class="tsd-signature-symbol">}</span></span></li>
+<li><span><span class="tsd-kind-parameter">ctx</span>: <a href="../interfaces/agent.RaceContext.html" class="tsd-signature-type tsd-kind-interface">RaceContext</a></span></li>
 <li><span><span class="tsd-kind-parameter">opts</span>: <a href="../interfaces/agent.StartRaceOptions.html" class="tsd-signature-type tsd-kind-interface">StartRaceOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../interfaces/agent.RaceRun.html" class="tsd-signature-type tsd-kind-interface">RaceRun</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L450">agent/dispatchRace.ts:450</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L619">agent/dispatchRace.ts:619</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

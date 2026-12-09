@@ -14,7 +14,7 @@
  *   either: commitOrder(signed)   → confirm → [beforeBroadcast] → broadcast on-chain
  *
  * Every seller accept path — `acceptOrder`, `counterSignAndReturn`,
- * `quoteAndReturn` — first reads the seller's OWN profile (MembersRegistry →
+ * `quoteAndReturn`, `answerAndReturn` — first reads the seller's OWN profile (MembersRegistry →
  * metadataURI → IPFS, at accept time) and refuses an order under an
  * assembly that profile does not bind, or one naming no assembly
  * (`checkSellerBindsProcess`).
@@ -73,7 +73,7 @@ import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
-import { buildCounterDraft, validateDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { committedRowCommitment, commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
 import { signedPath } from "@/lib/core/relayTransport";
@@ -836,6 +836,51 @@ export function useOrderCommitmentFlow() {
     }, [address, signAs, chainId, walletClient, services, runStep]);
 
     /**
+     * CANDIDATE side (a race draft or a quote request in its PUBLIC form): a
+     * private clause is withheld, so this wallet cannot sign under the gate.
+     * It checks what it can read (`validatePublicDraft`: every clause it holds
+     * whole, the design, its own binding, the root) and relays BACK an
+     * unsigned answer that it is available — at the drafted price, or at
+     * `quotedPayment` under the buyer's ceiling on the quote leg. Nothing is
+     * signed and nothing binds. If it wins, the buyer sends the draft whole
+     * under the same key, and this wallet counter-signs that through
+     * `counterSignAndReturn` or `quoteAndReturn`, with the full gate.
+     */
+    const answerAndReturn = useCallback(async (
+        incoming: CommitmentPayload,
+        quotedPayment?: bigint,
+    ): Promise<CommitmentPayload> => {
+        if (!address) throw new Error("Connect a wallet first.");
+        return runStep("Answer failed", async () => {
+            const design = await readSigningInputs(incoming.agreement, chainId);
+            const check = await validatePublicDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
+            if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+            if (incoming.quoteRequest) {
+                if (quotedPayment === undefined) throw new Error("This draft asks for your price — name it first.");
+                if (quotedPayment < 1n) throw new Error("A quote must be at least 1 unit.");
+                if (quotedPayment > incoming.commitment.payment) {
+                    throw new Error("Your quote is above the buyer's ceiling — they asked for at most the figure shown.");
+                }
+            }
+            const returned = availabilityAnswer(incoming, incoming.quoteRequest ? quotedPayment : undefined);
+            setStep("sharing");
+            await relayCommitmentPayload({
+                payload: returned,
+                recipientAddress: incoming.commitment.buyer,
+                senderAddress: address,
+                walletClient: walletClient ?? null,
+                chainId,
+                handoffMessaging: services.handoffMessaging,
+                // A quoted answer carries another figure: it answers on the
+                // draft's conversation id, where the buyer is listening.
+                threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
+            });
+            setStep("awaiting-buyer");
+            return returned;
+        });
+    }, [address, chainId, walletClient, services, runStep]);
+
+    /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the
      * case where both signatures are present and anyone may submit it on-chain.
      *
@@ -904,6 +949,7 @@ export function useOrderCommitmentFlow() {
         acceptOrder,
         counterSignAndReturn,
         quoteAndReturn,
+        answerAndReturn,
         commitOrder,
         reset,
     } as const;

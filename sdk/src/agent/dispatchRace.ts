@@ -25,6 +25,12 @@
  * both signatures), so a candidate's countersignature exposes them to exactly
  * the trade they quoted, bounded by `deadline`.
  *
+ * A draft whose agreement holds a private clause goes to the candidates in
+ * its public form, and the race takes two steps: each candidate answers
+ * unsigned, and the winner alone receives the draft whole and counter-signs
+ * it (`startRace`). A private clause's content reaches the counterparty
+ * alone.
+ *
  * The race window (how long the buyer waits) and k (how many candidates) are
  * caller policy — checkout-time buyer behavior, never a stored field on the
  * payload, the assembly, or any profile.
@@ -33,13 +39,13 @@
 import type { WalletClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, readChainTimestamp, ZERO_PROCESS_ID } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
-import type { Hex, Address } from "../types.js";
+import type { Hex, Address, Commitment } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, PricedField, QuoteRequestTerms } from "./coordination.js";
-import { checkDeadlineCap, checkOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, instantiateRootAgreement, readOfferDesign, requireSpecs, withAgreementBlinding, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
+import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, instantiateRootAgreement, readOfferDesign, requireSpecs, withAgreementBlinding, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
 
 // One owner for the reply check: the offer loops and the race both use it.
 export { verifyRaceReply };
-import { assertAgreementSignable, type SpecSource } from "../projection.js";
+import { assertAgreementSignable, publicForm, type SpecSource } from "../projection.js";
 import { derivePricedFields } from "../checkoutPlan.js";
 import type { HydratedProcessDesign } from "../assembly.js";
 import type { MemberProfileReader } from "../memberProfile.js";
@@ -78,6 +84,7 @@ export async function validateDraft(
 ): Promise<OfferCheck> {
     if (draft.buyerSig) return { ok: false, reason: "payload carries a buyer signature — an offer, not a race draft" };
     if (draft.sellerSig) return { ok: false, reason: "payload already carries a seller signature" };
+    if (draft.available) return { ok: false, reason: "payload is a candidate's answer, not a draft" };
     return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile);
 }
 
@@ -124,6 +131,133 @@ export async function counterSignDraft(
 export interface RaceReply {
     draft: CommitmentPayload;
     reply: CommitmentPayload;
+}
+
+// ── The public form: what a candidate receives ───────────────────────────────
+//
+// A race asks several candidates, and only one becomes the counterparty. A
+// private clause's content goes to the counterparty alone (docs/DATA_LAYER.md
+// § "A private fingerprint carries a blinding value"), so each candidate
+// receives the draft in its public form: every private clause withheld, its
+// fingerprint in place of its content, the merkle root unchanged. The sign
+// gate refuses a clause it cannot read, so a candidate answers that form
+// UNSIGNED (`CommitmentPayload.available`). The buyer ranks the answers and
+// sends the winner alone the draft whole; the winner passes the full gate and
+// counter-signs it, or the buyer asks the next answer (`startRace`). A draft
+// that withholds nothing travels whole and is countersigned in one step.
+
+/** True when some clause of the agreement carries its fingerprint in place of
+ *  its content: a draft in its public form, which a candidate answers
+ *  unsigned and never counter-signs. */
+export function withholdsContent(agreement: Agreement): boolean {
+    return agreement.clauses.some((clauseEntry) => clauseEntry.data === undefined);
+}
+
+/** What a race sends a candidate for `draft`: the draft in its public form
+ *  (`publicForm`) when that form withholds a clause, else the draft itself.
+ *  The commitment is the same either way: a withheld clause enters the
+ *  merkle root by its fingerprint. A clause whose spec `specs` does not hold
+ *  is withheld, the fail-closed side. */
+export function candidateForm(draft: CommitmentPayload, specs: SpecSource): CommitmentPayload {
+    const agreement = publicForm(draft.agreement, specs);
+    return withholdsContent(agreement) ? { ...draft, agreement } : draft;
+}
+
+/**
+ * What a candidate checks of a race draft or a quote request that arrives in
+ * its public form, before it answers. The sibling of `validateDraft`: no
+ * signature present, not itself an answer, at least one clause withheld (a
+ * draft that withholds nothing is countersigned through `validateDraft`), it
+ * names me as seller, the agreement hashes to the committed `checkoutHash`,
+ * the parties match, the candidate has bound the design the draft names, and
+ * every clause it can read passes the gate's checks
+ * (`validatePublicFormAgreement`). With a `policy`, the economic floor too.
+ * It signs nothing and stands in for no gate.
+ */
+export async function validatePublicDraft(
+    draft: CommitmentPayload,
+    expectedSeller: Address,
+    policy?: OfferPolicy,
+    specs?: SpecSource,
+    design: HydratedProcessDesign | null = null,
+    readProfile?: MemberProfileReader,
+): Promise<OfferCheck> {
+    if (draft.buyerSig) return { ok: false, reason: "payload carries a buyer signature — an offer, not a race draft" };
+    if (draft.sellerSig) return { ok: false, reason: "payload already carries a seller signature" };
+    if (draft.available) return { ok: false, reason: "payload is a candidate's answer, not a draft" };
+    if (!withholdsContent(draft.agreement)) {
+        return { ok: false, reason: "the draft withholds no clause — a whole draft is countersigned (validateDraft)" };
+    }
+    if (!specs) return { ok: false, reason: "no clause specs given — a draft's clauses cannot be checked" };
+    return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile, "public");
+}
+
+/** A candidate's unsigned answer to `draft` in its public form: available at
+ *  the drafted price, or, given `quote`, at that figure. The quote moves
+ *  `payment` and the `runningTotal` built on it, as `buildCounterDraft` does;
+ *  the `checkoutHash` stays the request's, since the candidate cannot rebuild
+ *  an agreement it cannot read. The answer binds nobody. */
+export function availabilityAnswer(draft: CommitmentPayload, quote?: bigint): CommitmentPayload {
+    const commitment = quote === undefined ? draft.commitment : atFigure(draft.commitment, quote);
+    return { commitment, agreement: draft.agreement, available: true };
+}
+
+/** The commitment at figure `q`: `payment` is `q`, and the `runningTotal`
+ *  keeps the same base before this order. Every other field is the
+ *  commitment's own. */
+function atFigure(commitment: Commitment, q: bigint): Commitment {
+    return { ...commitment, payment: q, runningTotal: commitment.runningTotal - commitment.payment + q };
+}
+
+/**
+ * Candidate answers a race draft or a quote request in its public form, or
+ * declines. The same floors as `counterSignDraft` and `quoteDraft`, all
+ * opt-in: no `policy`, a commitment outside it, or a deadline past its cap
+ * from `ctx.chainNow` declines; on the race leg an `accept` that is absent or
+ * says no declines; on the quote leg a pricing function that is absent,
+ * returns null, or a figure under 1 or above the ceiling declines. A draft
+ * that fails `validatePublicDraft` THROWS. It signs nothing: the candidate
+ * counter-signs only the whole draft, if the buyer sends it.
+ */
+export async function answerPublicDraft(
+    wallet: WalletClient,
+    draft: CommitmentPayload,
+    ctx: SellerSignCtx,
+    specs: SpecSource,
+    decide: { accept?: (draft: CommitmentPayload) => boolean; quote?: (draft: CommitmentPayload) => bigint | null },
+    policy?: OfferPolicy,
+    design: HydratedProcessDesign | null = null,
+    readProfile?: MemberProfileReader,
+): Promise<CommitmentPayload | null> {
+    await gateSellerLeg(wallet, "answerPublicDraft", "the draft", draft, validatePublicDraft, specs, design, readProfile);
+    if (!withinOfferPolicy(draft.commitment, policy, ctx.chainNow)) return null;
+    if (draft.quoteRequest) {
+        const q = decide.quote ? decide.quote(draft) : null;
+        if (q === null || q < 1n || q > draft.commitment.payment) return null;
+        return availabilityAnswer(draft, q);
+    }
+    if (!decide.accept || !decide.accept(draft)) return null;
+    return availabilityAnswer(draft);
+}
+
+/**
+ * Buyer-side check of an unsigned answer to `sent`, the public form the buyer
+ * sent. It carries `available` and no signature. On the race leg its
+ * commitment is exactly the one sent; on the quote leg it is the one sent
+ * with the figure moved (`availabilityAnswer`), the figure at least 1 and at
+ * most the ceiling. The answer's agreement is never read: the buyer holds the
+ * draft whole.
+ */
+export function verifyAvailabilityAnswer(answer: CommitmentPayload, sent: CommitmentPayload, quote: boolean): OfferCheck {
+    if (answer.available !== true) return { ok: false, reason: "the answer does not say the candidate is available" };
+    if (answer.buyerSig || answer.sellerSig) return { ok: false, reason: "an answer to a public-form draft carries no signature" };
+    const q = answer.commitment.payment;
+    if (quote && (q < 1n || q > sent.commitment.payment)) return { ok: false, reason: "the quoted figure is outside the request's floor and ceiling" };
+    const expected = availabilityAnswer(sent, quote ? q : undefined).commitment;
+    if (hashCommitmentStruct(answer.commitment) !== hashCommitmentStruct(expected)) {
+        return { ok: false, reason: "the answer's commitment is not the one sent" };
+    }
+    return { ok: true };
 }
 
 /**
@@ -353,14 +487,8 @@ export function buildCounterDraft(
     q: bigint,
 ): { commitment: CommitmentPayload["commitment"]; agreement: Agreement } {
     const agreement = substitutePricedValue(draft.agreement, terms.pricedFields, q);
-    const base = draft.commitment.runningTotal - draft.commitment.payment;
     return {
-        commitment: {
-            ...draft.commitment,
-            payment: q,
-            runningTotal: base + q,
-            checkoutHash: computeCheckoutHash(agreement),
-        },
+        commitment: { ...atFigure(draft.commitment, q), checkoutHash: computeCheckoutHash(agreement) },
         agreement,
     };
 }
@@ -413,18 +541,25 @@ export async function verifyQuoteReply(
  *  the engine only asks "which channel carries THIS draft?". */
 export type ChannelFor = (draft: CommitmentPayload) => CoordinationChannel;
 
-/** The closed race: verified replies in arrival order, and the winner. */
+/** The closed race: verified replies in arrival order, and the winner. A
+ *  reply to a draft sent in its public form is the candidate's unsigned
+ *  answer; the winner's reply is always countersigned, over the draft whole. */
 export interface RaceOutcome {
     replies: RaceReply[];
     winner: RaceReply | null;
 }
 
-/** A live race. `finish` closes it NOW (explicit pick by candidate address,
- *  or cheapest verified — idempotent; late replies are ignored); `done`
- *  resolves at finish, which happens automatically once every candidate has
- *  completed (replied, declined, or errored). */
+/** A live race. `finish` closes the asking NOW (explicit pick by candidate
+ *  address, or cheapest verified — idempotent; late replies are ignored);
+ *  `done` resolves with the outcome. The asking closes by itself once every
+ *  candidate has completed (replied, declined, or errored). Where the drafts
+ *  went out in their public form, the winner is confirmed after the asking
+ *  closes: the buyer sends it the draft whole and awaits its countersignature,
+ *  and `skip` gives up the confirmation now waiting and asks the next answer.
+ *  `skip` does nothing at any other moment. */
 export interface RaceRun {
-    finish(pick?: Address): RaceOutcome;
+    finish(pick?: Address): void;
+    skip(): void;
     done: Promise<RaceOutcome>;
 }
 
@@ -435,56 +570,116 @@ export interface StartRaceOptions {
     /** Progressive-surface hook: called once per VERIFIED reply, in arrival
      *  order (a UI marks the candidate answered; a script may ignore it). */
     onReply?: (reply: RaceReply) => void;
+    /** Called when the buyer sends a winner the draft whole and waits for its
+     *  countersignature (a race whose drafts went out in their public form).
+     *  A surface times the wait here and calls `skip` when it runs out. */
+    onConfirming?: (seller: Address) => void;
+}
+
+/** The race's context: the domain the countersignatures recover under, and
+ *  the clause specs that say which clauses a candidate receives withheld. */
+export interface RaceContext {
+    chainId: number;
+    core: Address;
+    specs: SpecSource;
+}
+
+/** The verified entries ranked for confirmation: the buyer's pick alone when
+ *  it names one, else every entry cheapest first, ties in arrival order. */
+function rankForConfirmation(entries: readonly RaceReply[], pick: Address | undefined): RaceReply[] {
+    if (pick) return entries.filter((e) => e.draft.commitment.seller.toLowerCase() === pick.toLowerCase()).slice(0, 1);
+    return entries
+        .map((entry, arrival) => ({ entry, arrival }))
+        .sort((a, b) => {
+            const pa = a.entry.reply.commitment.payment;
+            const pb = b.entry.reply.commitment.payment;
+            return pa < pb ? -1 : pa > pb ? 1 : a.arrival - b.arrival;
+        })
+        .map(({ entry }) => entry);
 }
 
 /**
- * Start the race: send every draft over its candidate's channel, verify each
- * reply (exact match on the race leg, reconstruction on the quote leg), and
- * accumulate verified replies in arrival order — the selection tie-break.
- * One verified reply per candidate: a well-formed but unverifiable reply
- * completes (and thereby burns) that candidate's entry — a countersignature that
- * fails recovery is not a counterparty worth re-awaiting. Unreachable or
- * declining candidates complete silently; when every candidate has completed the
- * race closes itself.
+ * Start the race. Each candidate receives its draft in the form
+ * `candidateForm` gives: whole when the draft withholds nothing, in its
+ * public form otherwise. A whole draft's reply is verified as before (exact
+ * match on the race leg, reconstruction on the quote leg); a public form's
+ * reply is the candidate's unsigned answer (`verifyAvailabilityAnswer`).
+ * Verified replies accumulate in arrival order, the selection tie-break; one
+ * per candidate, and a well-formed but unverifiable reply burns that
+ * candidate's entry. Unreachable or declining candidates complete silently.
+ *
+ * When the asking closes, the cheapest entry (or the buyer's pick) wins. A
+ * countersigned entry wins as it stands. An answer is confirmed: the buyer
+ * sends that candidate alone the draft whole over its channel, and takes its
+ * countersignature when it verifies as a reply to that draft and, on the
+ * quote leg, quotes no more than its answer did. A decline, a failure or a
+ * `skip` passes to the next answer; the buyer's pick has no next. No message
+ * to a candidate that is not confirmed carries a withheld clause's content.
  */
 export function startRace(
     channelFor: ChannelFor,
     drafts: readonly CommitmentPayload[],
-    ctx: { chainId: number; core: Address },
+    ctx: RaceContext,
     opts: StartRaceOptions = {},
 ): RaceRun {
     const replies: RaceReply[] = [];
     let settledCount = 0;
-    let finished = false;
-    let outcome: RaceOutcome | null = null;
+    let asking = true;
+    let skipWaiting: (() => void) | null = null;
     let resolveDone: (o: RaceOutcome) => void;
     const done = new Promise<RaceOutcome>((resolve) => { resolveDone = resolve; });
 
-    const finish = (pick?: Address): RaceOutcome => {
-        if (outcome) return outcome;
-        finished = true;
-        const winner = pick
-            ? replies.find((r) => r.draft.commitment.seller.toLowerCase() === pick.toLowerCase()) ?? null
-            : selectRaceWinner(replies);
-        outcome = { replies: [...replies], winner };
-        resolveDone(outcome);
-        return outcome;
+    const confirm = async (entry: RaceReply): Promise<CommitmentPayload | null> => {
+        const whole = entry.draft;
+        opts.onConfirming?.(whole.commitment.seller);
+        const skipped = new Promise<null>((resolve) => { skipWaiting = () => resolve(null); });
+        try {
+            const reply = await Promise.race([channelFor(whole).sendOffer(whole.commitment.seller, whole), skipped]);
+            if (!reply) return null;
+            const check = opts.quote ? await verifyQuoteReply(reply, whole, ctx) : await verifyRaceReply(reply, whole, ctx);
+            if (!check.ok) return null;
+            if (opts.quote && reply.commitment.payment > entry.reply.commitment.payment) return null;
+            return reply;
+        } catch {
+            return null;
+        } finally {
+            skipWaiting = null;
+        }
+    };
+
+    const close = async (pick: Address | undefined) => {
+        const answered = [...replies];
+        for (const entry of rankForConfirmation(answered, pick)) {
+            if (entry.reply.sellerSig) return resolveDone({ replies: answered, winner: entry });
+            const reply = await confirm(entry);
+            if (reply) return resolveDone({ replies: answered, winner: { draft: entry.draft, reply } });
+        }
+        resolveDone({ replies: answered, winner: null });
+    };
+
+    const finish = (pick?: Address): void => {
+        if (!asking) return;
+        asking = false;
+        void close(pick);
     };
 
     const settle = () => {
         settledCount += 1;
-        if (settledCount === drafts.length && !finished) finish();
+        if (settledCount === drafts.length) finish();
     };
 
     for (const draft of drafts) {
         void (async () => {
             try {
-                const reply = await channelFor(draft).sendOffer(draft.commitment.seller, draft);
-                if (finished || !reply) return;
-                const check = opts.quote
-                    ? await verifyQuoteReply(reply, draft, ctx)
-                    : await verifyRaceReply(reply, draft, ctx);
-                if (finished || !check.ok) return;
+                const sent = candidateForm(draft, ctx.specs);
+                const reply = await channelFor(draft).sendOffer(draft.commitment.seller, sent);
+                if (!asking || !reply) return;
+                const check = sent !== draft
+                    ? verifyAvailabilityAnswer(reply, sent, !!opts.quote)
+                    : opts.quote
+                        ? await verifyQuoteReply(reply, draft, ctx)
+                        : await verifyRaceReply(reply, draft, ctx);
+                if (!asking || !check.ok) return;
                 const seller = draft.commitment.seller.toLowerCase();
                 if (replies.some((r) => r.draft.commitment.seller.toLowerCase() === seller)) return;
                 const entry = { draft, reply };
@@ -498,42 +693,44 @@ export function startRace(
         })();
     }
     if (drafts.length === 0) finish();
-    return { finish, done };
+    return { finish, skip: () => skipWaiting?.(), done };
 }
 
 /**
  * Send one quote request per candidate over the coordination channel, verify
- * every reply by reconstruction, and rank — cheapest verified quote first
- * (`selectRaceWinner`; the buyer may still pick any reply). Unreachable or
- * declining candidates simply drop out; an unverifiable quote is discarded,
- * never surfaced. Losing quotes need no cancellation — countersignatures
- * expire inert at the struct deadline. Batch wrapper over `startRace`.
+ * every reply, and rank — cheapest verified quote first (`selectRaceWinner`;
+ * the buyer may still pick any reply). A request that withholds a private
+ * clause goes out in its public form and the winner is confirmed with the
+ * request whole (`startRace`). Unreachable or declining candidates simply
+ * drop out; an unverifiable quote is discarded, never surfaced. Losing quotes
+ * need no cancellation — countersignatures expire inert at the struct
+ * deadline. Batch wrapper over `startRace`.
  */
 export async function requestQuotes(
     channel: CoordinationChannel,
     drafts: readonly CommitmentPayload[],
-    ctx: { chainId: number; core: Address },
+    ctx: RaceContext,
 ): Promise<RaceOutcome> {
     return startRace(() => channel, drafts, ctx, { quote: true }).done;
 }
 
 /**
  * Send one race draft per candidate over the coordination channel, verify
- * every countersigned reply by EXACT MATCH against its sent draft, and rank —
- * cheapest posted-price countersigner first (`selectRaceWinner`). The RACE
- * sibling of `requestQuotes`: same fan-out, exact-match verification instead
- * of reconstruction (the draft already carries the candidate's price).
- * Unreachable, declining, or unverifiable candidates drop out silently.
- * Batch wrapper over `startRace`.
+ * every reply, and rank — cheapest posted-price candidate first
+ * (`selectRaceWinner`). The RACE sibling of `requestQuotes`: same fan-out,
+ * exact-match verification instead of reconstruction (the draft already
+ * carries the candidate's price). A draft that withholds a private clause
+ * goes out in its public form and the winner is confirmed with the draft
+ * whole (`startRace`). Unreachable, declining, or unverifiable candidates
+ * drop out silently. Batch wrapper over `startRace`.
  */
 export async function requestCounterSignatures(
     channel: CoordinationChannel,
     drafts: readonly CommitmentPayload[],
-    ctx: { chainId: number; core: Address },
+    ctx: RaceContext,
 ): Promise<RaceOutcome> {
     return startRace(() => channel, drafts, ctx).done;
 }
-
 /** The one read a mounted handler needs of the chain: its latest block's
  *  timestamp (`readChainTimestamp`). A viem `PublicClient` fits. */
 export type ChainClock = Parameters<typeof readChainTimestamp>[0];
@@ -553,7 +750,8 @@ async function withChainNow(ctx: SellerSignCtx, chainClient: ChainClock): Promis
  * offer is refused, never silently mis-handled); a wallet serving several legs
  * on one address composes a dispatcher on payload shape — `buyerSig` present →
  * `makeSellerOfferHandler`, `quoteRequest` present → `makeSellerQuoteHandler`,
- * else this.
+ * else this. A draft in its public form (a clause withheld) is answered
+ * unsigned (`answerPublicDraft`); a whole draft is countersigned.
  */
 export function makeSellerRaceHandler(
     wallet: WalletClient,
@@ -574,14 +772,22 @@ export function makeSellerRaceHandler(
         chainClient: ChainClock;
     },
 ): (offer: CommitmentPayload) => Promise<CommitmentPayload | null> {
-    return async (offer) => counterSignDraft(wallet, offer, await withChainNow(ctx, opts.chainClient), opts.specs, opts.accept, opts.policy, await readOfferDesign(offer, opts.readDesign), opts.readProfile);
+    return async (offer) => {
+        const signCtx = await withChainNow(ctx, opts.chainClient);
+        const design = await readOfferDesign(offer, opts.readDesign);
+        return withholdsContent(offer.agreement)
+            ? answerPublicDraft(wallet, offer, signCtx, opts.specs, { accept: opts.accept }, opts.policy, design, opts.readProfile)
+            : counterSignDraft(wallet, offer, signCtx, opts.specs, opts.accept, opts.policy, design, opts.readProfile);
+    };
 }
 
 /**
  * A mountable seller-side responder for the quote leg — the sibling of
  * `makeSellerOfferHandler`, wrapping `quoteDraft` with the operator's pricing
  * function + economic floor. Register it on a coordination channel to answer
- * inbound quote requests; both floors stay opt-in.
+ * inbound quote requests; both floors stay opt-in. A request in its public
+ * form (a clause withheld) is answered unsigned (`answerPublicDraft`); a
+ * whole request is quoted and countersigned.
  */
 export function makeSellerQuoteHandler(
     wallet: WalletClient,
@@ -600,5 +806,11 @@ export function makeSellerQuoteHandler(
         chainClient: ChainClock;
     },
 ): (offer: CommitmentPayload) => Promise<CommitmentPayload | null> {
-    return async (offer) => quoteDraft(wallet, offer, await withChainNow(ctx, opts.chainClient), opts.specs, opts.quote, opts.policy, await readOfferDesign(offer, opts.readDesign), opts.readProfile);
+    return async (offer) => {
+        const signCtx = await withChainNow(ctx, opts.chainClient);
+        const design = await readOfferDesign(offer, opts.readDesign);
+        return withholdsContent(offer.agreement)
+            ? answerPublicDraft(wallet, offer, signCtx, opts.specs, { quote: opts.quote }, opts.policy, design, opts.readProfile)
+            : quoteDraft(wallet, offer, signCtx, opts.specs, opts.quote, opts.policy, design, opts.readProfile);
+    };
 }

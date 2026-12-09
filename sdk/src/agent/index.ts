@@ -163,12 +163,20 @@ export type {
 
 // The dispatch race — market formation with zero contracts: countersign-first
 // choreography over unsigned drafts (the seller-signs-first inverse of the
-// origination handshake). The RFQ leg is the same choreography with the
-// CANDIDATE authoring the price: request at the buyer's ceiling, counter-draft
-// at the quote, verified by reconstruction.
+// origination handshake). A draft holding a private clause goes out in its
+// public form, is answered unsigned, and the winner alone receives it whole.
+// The RFQ leg is the same choreography with the CANDIDATE authoring the
+// price: request at the buyer's ceiling, counter-draft at the quote,
+// verified by reconstruction.
 export {
     validateDraft,
     counterSignDraft,
+    candidateForm,
+    withholdsContent,
+    validatePublicDraft,
+    availabilityAnswer,
+    answerPublicDraft,
+    verifyAvailabilityAnswer,
     verifyRaceReply,
     selectRaceWinner,
     substitutePricedValue,
@@ -182,7 +190,7 @@ export {
     makeSellerRaceHandler,
     makeSellerQuoteHandler,
 } from "./dispatchRace.js";
-export type { RaceReply, BuildQuoteRequestParams, ChannelFor, RaceOutcome, RaceRun, StartRaceOptions, ChainClock } from "./dispatchRace.js";
+export type { RaceReply, BuildQuoteRequestParams, ChannelFor, RaceContext, RaceOutcome, RaceRun, StartRaceOptions, ChainClock } from "./dispatchRace.js";
 
 // did:web identity — agents bind their on-chain address to a resolvable DID
 export {

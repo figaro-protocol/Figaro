@@ -72,6 +72,7 @@ import {
     acceptOrderAs,
     RPC_URL,
     LOCAL_ANVIL,
+    swapCoordinatorStated,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -175,7 +176,8 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await page.locator('#profile-specialty').fill(LEAD.specialty);
             await page.locator('#profile-geohash').fill(LEAD.geohash);
             await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-            await page.locator('input[name="defaultTokenAddress"]').first().check();
+            // The radio of the token just accepted, named by its address.
+            await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/processes/);
 
@@ -183,10 +185,12 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // the multi-binding method picker) and the chain assembly.
             const singleRow = page.getByTestId(`seller-assembly-row-${singleSlug}`);
             await singleRow.waitFor({ state: 'visible', timeout: 30000 });
-            await singleRow.locator('input[type="checkbox"]').first().check();
+            // Each row's bind checkbox sits in its label, beside the slug; the
+            // co-seller editor's controls below it are not in that label.
+            await singleRow.getByRole('checkbox', { name: new RegExp(singleSlug) }).check();
             const chainRow = page.getByTestId(`seller-assembly-row-${chainSlug}`);
             await chainRow.waitFor({ state: 'visible', timeout: 30000 });
-            await chainRow.locator('input[type="checkbox"]').first().check();
+            await chainRow.getByRole('checkbox', { name: new RegExp(chainSlug) }).check();
 
             // Designate the chain co-sellers — the wallets the lead trusts to
             // fill the courier + supplier sub-orders. The editor surfaces per
@@ -202,8 +206,11 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/catalog/);
 
-            await page.locator('[id^="item-"][id$="-name"]').first().fill(LEAD.product.name);
-            await page.locator('[id^="item-"][id$="-price"]').first().fill(LEAD.product.price);
+            // The form opens with one empty item row; the product goes in it.
+            const itemNames = page.locator('[id^="item-"][id$="-name"]');
+            await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
+            await itemNames.fill(LEAD.product.name);
+            await page.locator('[id^="item-"][id$="-price"]').fill(LEAD.product.price);
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/agents/);
             await page.getByRole('button', { name: /^Next/ }).click();
@@ -233,7 +240,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
             const row = page.getByTestId(`seller-assembly-row-${chainSlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
+            await row.getByRole('checkbox', { name: new RegExp(chainSlug) }).check();
             await page.getByRole('button', { name: 'Save changes' }).click();
             await expect.poll(async () =>
                 (await memberProfileBindings(seller)).some((b) => isBindingOf(b, chainHash)), {
@@ -277,8 +284,9 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
+        // The lead's catalog holds the one product its wizard wrote.
+        const addBtn = page.locator('[data-testid^="btn-add-"]');
+        await expect(addBtn, "the lead's catalog lists its one product").toHaveCount(1, { timeout: 20000 });
         await addBtn.click();
         await page.getByTestId('btn-review-order').click();
         await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
@@ -396,7 +404,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // ERC20InsufficientAllowance; this names which, with the numbers.
             const allowanceOf = (owner: Hex, spender: Hex, erc20: Hex) =>
                 publicClient.readContract({ address: erc20, abi: ERC20_ABI, functionName: 'allowance', args: [owner, spender] }) as Promise<bigint>;
-            const permit2 = config.permit2 as Hex;
+            const { permit2 } = await swapCoordinatorStated(publicClient);
             await expect.poll(async () => {
                 const toCore = await allowanceOf(COURIER, core, token);
                 const toPermit2 = await allowanceOf(COURIER, permit2, permitToken);
@@ -557,6 +565,8 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             'Preparation started',
             'En route to pickup',
         ]) {
+            // A title shows once under each order that committed or attested
+            // it (commerce under all three), so any one of them is the leaf.
             await expect(
                 evidence.getByText(title).first(),
                 `the "${title}" evidence leaf surfaces in the audit`,

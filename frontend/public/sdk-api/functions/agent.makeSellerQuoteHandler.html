@@ -19,7 +19,9 @@
 <div class="tsd-comment tsd-typography"><p>A mountable seller-side responder for the quote leg — the sibling of
 <code>makeSellerOfferHandler</code>, wrapping <code>quoteDraft</code> with the operator's pricing
 function + economic floor. Register it on a coordination channel to answer
-inbound quote requests; both floors stay opt-in.</p>
+inbound quote requests; both floors stay opt-in. A request in its public
+form (a clause withheld) is answered unsigned (<code>answerPublicDraft</code>); a
+whole request is quoted and countersigned.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -51,7 +53,7 @@ inbound quote requests; both floors stay opt-in.</p>
 </div></li></ul></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">offer</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L586">agent/dispatchRace.ts:586</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L792">agent/dispatchRace.ts:792</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
