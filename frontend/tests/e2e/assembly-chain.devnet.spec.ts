@@ -90,8 +90,8 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default bu
 
 // ── This test's own INPUT DATA (an authoring act, like members-onboarding's
 //    wizard member): the lead's identity, and the wallets the lead designates
-//    to fill the chain's sub-orders. anvil[15]: outside the buyer range and
-//    every other spec's seller set. The co-sellers are seeded sellers —
+//    to fill the chain's sub-orders. anvil[15]: outside the buyer range; also
+//    catalog-fold's seller, which rewrites its profile. The co-sellers are seeded sellers —
 //    their catalogs price the sub-orders live at checkout.
 const LEAD = {
     address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }).address as Hex,
@@ -540,9 +540,9 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             'the consolidated statement renders',
         ).toBeVisible({ timeout: 30000 });
         await expect(
-            page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr').first(),
-            'the on-chain events surface in the cash-flow log',
-        ).toBeVisible({ timeout: 30000 });
+            page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr'),
+            'one cash-flow row per FigaroCore transfer (3 orders × 4: two bonds in, payout and refund out)',
+        ).toHaveCount(12, { timeout: 30000 });
 
         // Evidence documents: the chain's committed clause leaves surface by
         // their registered spec titles — the commerce leaves, the coordination

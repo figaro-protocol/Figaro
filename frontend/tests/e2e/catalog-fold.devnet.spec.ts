@@ -22,9 +22,10 @@
  *               and the merkle verifier ties the whole tree to the on-chain root
  *
  * Self-contained + idempotent like the other devnet specs: onboards its OWN
- * seller (anvil[15], used by no other spec), authors its OWN assembly, and leaves
- * its state on-chain (no snapshot/revert — devnet is a mainnet rehearsal). A
- * per-run nonce keeps every assembly unique against prior runs / retries.
+ * seller (anvil[15], also assembly-chain's lead), composes its process
+ * design, and leaves its state on-chain (no snapshot/revert — devnet is a
+ * mainnet rehearsal). The composition is fixed, so a later run adopts the
+ * process design the first run anchored (below).
  *
  * NOTE: figaro-cargo is a PROTOCOL clause (seeded at devup), so — unlike
  * permissionless-clause — no clause is registered here; the novelty under test is
@@ -61,7 +62,7 @@ test.beforeAll(async () => {
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }); // anvil[15] — used by no other spec
+const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }); // anvil[15] — also assembly-chain's lead
 const SELLER = seller.address;
 
 // The authored physical facts — mass + volume (both required by figaro-cargo) and

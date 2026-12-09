@@ -59,6 +59,23 @@ describe("next.config: a build for a public chain names no IPFS node", () => {
         expect(() => config(BUILD)).toThrow(/NEXT_PUBLIC_E2E_HANDOFF_CHANNEL/);
     });
 
+    it.each([
+        ["NEXT_PUBLIC_ENABLE_TEST_HELPERS", "1"],
+        ["NEXT_PUBLIC_USE_TEST_SIGNER", "true"],
+        ["NEXT_PUBLIC_TEST_PRIVATE_KEY", `0x${"11".repeat(32)}`],
+        ["NEXT_PUBLIC_DEV_ADDRESS", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"],
+    ])("refuses a deploy build that sets %s, and passes it once the harness opts in", (flag, value) => {
+        deployEnv({ [flag]: value });
+        expect(() => config(BUILD)).toThrow(new RegExp(`test-helper flag\\(s\\) set in a production build: ${flag}`));
+        deployEnv({ [flag]: value, FIGARO_ALLOW_TEST_HELPERS: "1" });
+        expect(() => config(BUILD)).not.toThrow();
+    });
+
+    it("reads a test flag set to 0 or false as unset", () => {
+        deployEnv({ NEXT_PUBLIC_ENABLE_TEST_HELPERS: "0", NEXT_PUBLIC_USE_TEST_SIGNER: "false" });
+        expect(() => config(BUILD)).not.toThrow();
+    });
+
     it("passes the e2e harness's build over the local broker, which opts in with FIGARO_ALLOW_TEST_HELPERS=1", () => {
         deployEnv({
             FIGARO_ALLOW_TEST_HELPERS: "1",

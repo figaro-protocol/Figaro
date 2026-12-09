@@ -129,7 +129,8 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         await page.goto('/registries?family=assemblies');
         const row = page.locator(`#assembly-${slug}`);
         await expect(row).toBeVisible({ timeout: 30_000 });
-        await expect(row.getByTestId(`assembly-view-${slug}`)).toHaveAttribute('href', /\/processes\/designer\/view\/?\?slug=/);
+        await expect(row.getByTestId(`assembly-view-${slug}`), 'the row links to its own process design')
+            .toHaveAttribute('href', new RegExp(`/processes/designer/view/?\\?slug=${slug}(&|$)`));
     });
 
     test('"assemblies composing it" keeps its promise — only the assemblies whose assembly composes the clause remain', async ({ page }) => {

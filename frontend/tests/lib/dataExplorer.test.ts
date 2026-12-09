@@ -28,7 +28,6 @@ import {
     overlayRows,
     overlaysForMarket,
     parseDataExplorerQuery,
-    processAuditHref,
     processRows,
     processRowsForMarket,
     serializeDataExplorerQuery,
@@ -460,9 +459,5 @@ describe("processRows — the id a reader carries into the audit view", () => {
         // `null` is the honest unattributed set — the processes the market
         // layer counts but names no composition for.
         expect(processRowsForMarket(g, attribution, null).map((r) => r.processId)).toEqual([PROCESS_B]);
-    });
-
-    it("the audit href is the route /audit/view actually reads", () => {
-        expect(processAuditHref(PROCESS_A)).toBe(`/audit/view?process=${PROCESS_A}`);
     });
 });

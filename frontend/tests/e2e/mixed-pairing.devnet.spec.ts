@@ -6,27 +6,28 @@
  * headless service exchange the SAME artifacts — only the transport differs
  * per candidate.
  *
- *   - The AGENT courier (anvil[12]) is a Node HTTP service run BY THIS SPEC —
+ *   - The AGENT courier (anvil[30]) is a Node HTTP service run BY THIS SPEC —
  *     real key, real signatures, no browser, no UI. Its member profile
  *     declares `services.rest`, which is what makes it an agent candidate:
  *     the buyer's race POSTs the unsigned draft to the endpoint (the
  *     HttpChannel wire: 200 = countersigned, 204 = declined) and the HTTP
  *     response IS the reply. It prices at 1.5 — the cheapest — so the AGENT
  *     wins a race that also has a human in it.
- *   - The HUMAN courier (anvil[10], posted 2) counter-signs on their own
+ *   - The HUMAN courier (anvil[29], posted 2) counter-signs on their own
  *     /sign tab over the wallet coordination channel — same race, other
  *     transport, proving coexistence.
  *   - The winner being an agent, the commit-ready payload (both signatures)
- *     is ALSO delivered to its endpoint; the agent approves its bond and
- *     BROADCASTS THE COMMIT ITSELF once the root lands — no browser ever
- *     acts for the agent wallet.
+ *     is ALSO delivered to its endpoint; once the root lands, the spec, with
+ *     the agent wallet's own key, approves its bond and broadcasts the commit
+ *     from that payload — no browser ever acts for the agent wallet. No SDK
+ *     agent code sends this commit.
  *
  * Value legs from chain: agent nets exactly its posted price, the human
  * courier (who counter-signed and lost) nets exactly zero, escrow to
  * baseline.
  *
- * Cast: buyer anvil[14] · merchant anvil[6] (Aurora) · human courier
- * anvil[10] · AGENT courier anvil[12] (used by no other spec).
+ * Cast: buyer anvil[14] · merchant anvil[6] · human courier
+ * anvil[29] · AGENT courier anvil[30].
  *
  * No evmSnapshot/evmRevert — devnet is a mainnet rehearsal.
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
@@ -89,7 +90,7 @@ const CORS_HEADERS = {
 test.describe('MIXED PAIRING — a human buyer races an agent service and a human courier together (devnet)', () => {
     test.setTimeout(480_000);
 
-    test('agent candidate replies over HTTP, beats the human courier, receives the commit-ready payload, and broadcasts itself', async ({ page }) => {
+    test('agent candidate replies over HTTP, beats the human courier, receives the commit-ready payload, and the agent wallet\'s own key commits it', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
@@ -310,8 +311,9 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             const processId = rootEvent.args.processId!;
             const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
 
-            // ── THE AGENT BROADCASTS ITSELF: approve the bond, submit the
-            //    commit — headless, its own key, its own gas. ──
+            // ── THE AGENT WALLET'S KEY COMMITS: approve the bond, submit the
+            //    commit — headless, the agent wallet's key and gas, sent by
+            //    this spec from the commit-ready payload the endpoint received. ──
             const c = commitReady!.commitment;
             // calculateBonds(runningTotal, payment): seller bonds 2× the
             // CUMULATIVE value at this depth, not 2× its own payment.

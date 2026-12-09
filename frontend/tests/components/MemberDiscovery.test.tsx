@@ -39,6 +39,16 @@ describe("MemberDiscovery — a failed read says so, never that nothing is regis
         expect(screen.queryByTestId("discover-empty-cta")).toBeNull();
     });
 
+    it("in flight: the loading line alone; no count, no failed line, no empty-registry CTA", () => {
+        listingsMock.mockReturnValue({ read: { status: "pending" } });
+        render(<MemberDiscovery />);
+        expect(screen.getByText("Loading members…")).toBeInTheDocument();
+        expect(screen.queryByText(/members shown of/)).toBeNull();
+        expect(screen.queryByTestId("discover-read-failed")).toBeNull();
+        expect(screen.queryByTestId("discover-empty-cta")).toBeNull();
+        expect(screen.queryByText(/No members registered/)).toBeNull();
+    });
+
     it("resolved-empty: the count and the empty-registry CTA render", () => {
         listingsMock.mockReturnValue({ read: { status: "present", value: [] } });
         render(<MemberDiscovery />);

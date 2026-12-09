@@ -38,6 +38,7 @@ import {
     RPC_URL,
     confirmAgreementPreviews,
     discoverAnchoredAssemblies,
+    expectRelayedOrder,
     readLocalDeploymentConfig,
     memberProfileBindings,
     waitForConnected,
@@ -49,10 +50,11 @@ import {
 } from './devnet-helpers';
 import {
     C,
+    COMMIT_ORDER,
+    PRICES,
     CARRIER,
     CUSTOMS,
     DEVICE,
-    EXPECTED_TOTAL,
     FORWARDER,
     INLAND,
     INSPECTOR,
@@ -282,6 +284,10 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         // — the leg's bar is sign + RELAY.
         await page.getByTestId('send-commitment-xmtp').click();
         await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
-        expect(EXPECTED_TOTAL).toBe(parseUnits('8.45', 18));
+        // Out of band: each of the six orders the buyer signed and relayed
+        // carries its seller's catalog price, under the buyer's signature.
+        for (const { who, label } of COMMIT_ORDER) {
+            await expectRelayedOrder(page, { buyer: BUYER, seller: who.address, payment: parseUnits(PRICES[label], 18) });
+        }
     });
 });

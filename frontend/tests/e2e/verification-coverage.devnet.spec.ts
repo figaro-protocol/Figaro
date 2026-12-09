@@ -144,6 +144,8 @@ test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader
             page.getByTestId('sign-error'),
             "FigaroCore's typed revert surfaces as decoded, readable copy — not a raw hex revert",
         ).toContainText(/already exists|already been submitted/i, { timeout: 60000 });
+        expect((await queryCommitted()).length, 'the refused re-commit lands no second OrderCommitted (chain fact)')
+            .toBe(committedBefore + 1);
 
         // ── RUNG 2 — the PUBLIC EVIDENCE READER: the forum-iframe contract.
         //    URL params ALONE (processId, chainID, coreAddress — no wallet,

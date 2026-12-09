@@ -5,7 +5,7 @@
  * The SAME delivery assembly as buyer-assigned — the merchant binds it with
  * NO courier designation — resolved by the RACE instead of the manual picker:
  *
- *   seed     → two couriers (anvil[10]/[11], re-seeded through the canonical
+ *   seed     → two couriers (anvil[25]/[26], re-seeded through the canonical
  *              idempotent seeder) post DIFFERENT delivery prices (2 vs 3);
  *              MOCK minted to them + the buyer (permissionless devnet mint —
  *              MintTokens covers only anvil[0..9]).
@@ -38,8 +38,8 @@
  * Cast (scenario labels only — FigaroCore sees ordinary wallets):
  *   buyer      anvil[14]  (deltas only — shared wallets never assume absolutes)
  *   merchant   anvil[6]   Ridgeway Hardware (seeded; undesignated binding)
- *   courier A  anvil[10]  re-seeded, delivery at 2 MOCK — the CHEAP courier
- *   courier B  anvil[11]  re-seeded, delivery at 3 MOCK — the EXPENSIVE one
+ *   courier A  anvil[25]  re-seeded, delivery at 2 MOCK — the CHEAP courier
+ *   courier B  anvil[26]  re-seeded, delivery at 3 MOCK — the EXPENSIVE one
  *
  * No evmSnapshot/evmRevert — devnet is a mainnet rehearsal; the gates are
  * idempotent and the run leaves its state on-chain for out-of-band checks.
