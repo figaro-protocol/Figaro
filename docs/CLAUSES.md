@@ -809,16 +809,24 @@ registry's seed data; the published definition of the format is
   knows its reader's standard: it changes nothing the parties sign, the sign
   gate does not read it, and another frontend may ignore it. Its addresses
   are part of the spec's registered bytes, so a chain added later needs a
-  new spec version. The reference reader, `kleros-liquid-policy-courts`,
-  reads a KlerosLiquid arbitrator's court list (`courts(uint256)`, from 0 up
-  to the first revert) and each court's name in the policy document its
-  PolicyRegistry links (`policies(uint256)`); a value lists its court's
-  policy names from the root down, the root court named alone, and is held
-  when exactly one court of the chain carries that list.
-  `figaro-arbitration-kleros` declares it on `klerosCourt`, with the
-  arbitrator and PolicyRegistry of Ethereum mainnet and Ethereum Sepolia
-  from `test/fixtures/kleros-courts.json`; on Sepolia it offers `general`
-  only.
+  new spec version. The two reference readers read an arbitrator's court
+  list (`courts(uint256)`, from 0 up to the first revert) and each court's
+  name in the policy document its PolicyRegistry links
+  (`policies(uint256)`); a value lists its court's policy names from the
+  root court down, the root court named alone, and is held when exactly one
+  court of the chain carries that list. `kleros-liquid-policy-courts` reads
+  a KlerosLiquid arbitrator, whose root court is court 0, the General Court.
+  `kleros-core-policy-courts` reads a KlerosCore arbitrator, whose court 0
+  is the forking court, which KlerosCore never gives a dispute, and whose
+  root court is court 1, the General Court; its `courts(uint256)` returns
+  a seventh output, `disabled`. `figaro-arbitration-kleros` declares the
+  first on `klerosCourt`, with the arbitrator and PolicyRegistry of Ethereum
+  mainnet and Ethereum Sepolia from `test/fixtures/kleros-courts.json`; on
+  Sepolia it offers `general` only. `figaro-arbitration-kleros-core`
+  declares the second on `klerosCoreCourt`, with the KlerosCore arbitrator
+  and PolicyRegistry of Arbitrum One and Arbitrum Sepolia from
+  `sdk/tests/fixtures/kleros-core-courts.json`; on Arbitrum Sepolia it
+  offers four of its six values, every one but the two Blockchain courts.
 
 **`emptyAnchor` declares that the parties sign the empty anchor.** A clause
 whose content is all attested while the process is open, such as a
@@ -994,7 +1002,7 @@ specs in `clauses/` all comply, enforced by the conformance suite in
 `sdk/tests/clauses/` (`schema-conformance.test.ts`, the top-level attributes
 and each part of `block`). One attribute is the exception: `emptyAnchor` is
 present only as `true` (`emptyAnchor` in `sdk/src/clauses/clause-spec.schema.json`), so a
-clause that commits content leaves it out, as 24 of the 26 specs do; consumers still treat an absent attribute as its empty
+clause that commits content leaves it out, as 25 of the 27 specs do; consumers still treat an absent attribute as its empty
 value, so a sparser third-party spec surfaces fine.
 
 **`block.design.article` is the one grouping word** — the contract-document
@@ -1081,15 +1089,21 @@ Three structural notes that no single spec can carry:
   position is only its encoding in the agreement (`sdk/src/clauses/encode.ts`).
   `sdk/tests/clauses/klerosCourts.test.ts` holds the clause against Kleros's
   court list on each target chain (`test/fixtures/kleros-courts.json`).
+  `figaro-arbitration-kleros-core` names each KlerosCore court the same way:
+  the Agentic Commerce Court is court 34 on Arbitrum One and court 8 on
+  Arbitrum Sepolia. `sdk/tests/clauses/klerosCoreCourts.test.ts` holds it
+  against KlerosCore's court list on both chains
+  (`sdk/tests/fixtures/kleros-core-courts.json`).
 
-## A forum's tooling for software agents: Kleros, read against the clause
+## A forum's tooling for software agents: Kleros, read against the clauses
 
-`figaro-arbitration-kleros` names one forum, and another forum is another
-clause. A forum reads the evidence and rules on persons. No contract of the
+`figaro-arbitration-kleros` and `figaro-arbitration-kleros-core` each name
+one forum, and another forum is another clause. A forum reads the evidence
+and rules on persons. No contract of the
 project gives it a role, and none is called by it: `resolveProcess` refuses
 every caller but the process's buyer (`resolveProcess`, `src/core/kernel/FigaroCore.sol`).
 This section reads what Kleros publishes for software agents against that
-boundary, and the clause's values against Kleros's court contracts. Each
+boundary, and the clauses' values against Kleros's court contracts. Each
 statement about Kleros is read from Kleros's own documentation or source,
 named beside it.
 
@@ -1144,10 +1158,10 @@ Two limits are Kleros's, not Figaro's:
    through Kleros's court interface.
 2. A preset fixes the court and the juror count. A dispute raised through the
    service sits in the preset's court, whatever court the parties signed
-   under `klerosCourt`. The signed value binds the parties and stays in the
+   under `klerosCoreCourt` or `klerosCourt`. The signed value binds the parties and stays in the
    evidence; it does not bind the service.
 
-### The clause's values against Kleros's court contracts
+### `figaro-arbitration-kleros` against KlerosLiquid
 
 | Value in the clause | Kleros's source | Result |
 |---|---|---|
@@ -1160,29 +1174,51 @@ Two limits are Kleros's, not Figaro's:
 | Court names: "General Court" (0), "Blockchain" (1), "Non-Technical" (2), "Technical" (4), "English Language" (6) | https://github.com/kleros/kleros-v2/blob/dev/contracts/config/policies.v1.mainnet.json | The names and numbers match. That file states no parent; the parents rest on the chain read in `test/fixtures/kleros-courts.json` |
 | `forumUrl` `https://resolve.kleros.io` | The arbitrable-proxy page: the Dispute Resolver app over KlerosLiquid | Matches KlerosLiquid only |
 
-What does not match:
+The table covers `figaro-arbitration-kleros`, which names KlerosLiquid and no
+part of KlerosCore. `figaro-arbitration-kleros-core` names KlerosCore, and the
+next table reads it.
 
-1. The clause covers KlerosLiquid and no part of KlerosCore. KlerosCore runs
-   on Arbitrum One and Arbitrum Sepolia
-   (https://docs.kleros.io/reference/contracts/deployment-addresses.md). Its
-   extraData packs the court as a `uint96`, where KlerosLiquid's packs a
-   `uint256`, and its General Court is court 1
-   (https://docs.kleros.io/developers/arbitrable-apps/arbitrable-guide.md).
-   The clause's reader `kleros-liquid-policy-courts` reads KlerosLiquid's
-   `courts(uint256)`, and its `heldValues` names KlerosLiquid contracts alone.
-2. The court Kleros built for agents, the Agentic Commerce Court, is a
-   KlerosCore court and is none of the clause's values.
-3. Kleros states that KlerosCore has no ArbitrableProxy and no standalone
-   Dispute Resolver app (arbitrable-proxy page), so `forumUrl` reaches no
-   KlerosCore court.
-4. Kleros's deployment page for KlerosCore lists no KlerosCore and no gateway
-   on Ethereum mainnet or Ethereum Sepolia. Kleros's integration guide for
-   KlerosCore names a `ForeignGateway` for disputes from Ethereum, and gives
-   no address for it.
+### `figaro-arbitration-kleros-core` against KlerosCore
 
-A clause for KlerosCore is another spec version or another clause, with
-KlerosCore's contracts, a reader for its court list and its extraData. The
-spec is unchanged by this section.
+Each address is the proxy, which Kleros states stays the same across an
+upgrade of the contract behind it. The court list was read on each chain by
+`courts(uint256)` and `policies(uint256)`, and each court's name from the
+policy document through `https://cdn.kleros.link`
+(`sdk/tests/fixtures/kleros-core-courts.json`). Where Kleros's
+documentation and its deployed code differ, the deployed code is the source.
+
+| Value in the clause | Kleros's source | Result |
+|---|---|---|
+| Arbitrum One (chain 42161) arbitrator `0x991d2df165670b9cac3B022f4B68D65b664222ea` and PolicyRegistry `0x553dcbF6aB3aE06a1064b5200Df1B5A9fB403d3c` | https://docs.kleros.io/reference/contracts/deployment-addresses.md; https://github.com/kleros/kleros-v2/blob/dev/contracts/deployments/arbitrum/KlerosCore.json and the file PolicyRegistry.json beside it (branch `dev`) | Matches |
+| Arbitrum Sepolia (chain 421614) arbitrator `0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479` and PolicyRegistry `0x2668c46A14af8997417138B064ca1bEB70769585` | The same page, which calls it Kleros's official testnet; `contracts/deployments/arbitrumSepolia/` in the same repository | Matches |
+| The reader `kleros-core-policy-courts`: `courts(uint256)` with seven outputs, the parent first, and a revert past the end of the list | The ABI in the two deployment files; the implementation behind each proxy, verified with an exact match on Sourcify (https://sourcify.dev/server/v2/contract/42161/0xC1210493804eEF123096F9581Ee82B915150E54c and https://sourcify.dev/server/v2/contract/421614/0x02F607722749CECd32db07AA0b0755281FE9D13c), declares `Court[] public courts` | Matches; a read past the end reverts on both chains |
+| The General Court is court 1, and court 0 is the forking court | `FORKING_COURT = 0` and `GENERAL_COURT = 1` in the file Constants.sol of the verified source | Matches; the reader's root is court 1, and court 0's policy is empty on both chains |
+| Court names: "General Court" (1), "Commerce Court" (33) with "Agentic Commerce Court" (34) under it, "English Language" (7), "Blockchain" (2) with "Non-Technical" (3) and "Technical" (5) under it, on Arbitrum One | The chain read; https://github.com/kleros/kleros-v2/blob/dev/contracts/config/courts.v2.mainnet.json gives the same numbers and parents; https://docs.kleros.io/ai-tools/agentic-commerce-court.md names court 34 under court 33 | Matches. The Agentic Commerce Court is the court Kleros built for agents |
+| On Arbitrum Sepolia: "General Court" (1), "English Language" (3), "Commerce Court" (7), "Agentic Commerce Court" (8); no "Blockchain" court | The chain read; https://github.com/kleros/kleros-v2/blob/dev/contracts/config/courts.v2.testnet.json | Matches; the two Blockchain values are held on Arbitrum One alone |
+| The extraData: three 32-byte words, the court number, the minimum juror count and the dispute kit | `_extraDataToCourtIDMinJurorsDisputeKit` in the file KlerosCoreBase.sol of the verified source reads the three words with `mload`; Kleros's own court interface encodes three `uint256` (`prepareArbitratorExtradata`, https://github.com/kleros/kleros-v2/blob/dev/web/src/dispute-kits/prepareArbitratorExtradata.ts) | Matches the code. Kleros's integration guide (https://docs.kleros.io/developers/arbitrable-apps/arbitrable-guide.md) shows the court packed as a 12-byte `uint96` ahead of a `uint256`; that is 44 bytes, under the 64 the code needs, so KlerosCore reads it as the General Court with 3 jurors. The tooling that raises a dispute encodes the three words |
+| A court number of 0 or past the list is read as the General Court | `if (courtID == FORKING_COURT \|\| courtID >= courts.length) courtID = GENERAL_COURT;` in the verified source | Matches; the reason the clause names no number |
+| A dispute kit of 0 is read as the classic kit, kit 1 | The same function, `DISPUTE_KIT_CLASSIC = 1` | Courts 1, 33 and 34 on Arbitrum One and courts 1, 7 and 8 on Arbitrum Sepolia support kit 1, read by `isSupported(uint96,uint256)` on each chain. A court that does not support the kit refuses the dispute (`DisputeKitNotSupportedByCourt`) |
+| `klerosCoreMinJurors` 3 when empty | `DEFAULT_NB_OF_JURORS = 3` in the verified source, which also replaces a zero count | Matches |
+| `forumUrl` `https://v2.kleros.builders/#/resolver` | The arbitrable-proxy page: KlerosCore has no ArbitrableProxy and no standalone Dispute Resolver app, and dispute creation is built into the Court interface Kleros serves for KlerosCore. https://docs.kleros.io/court/overview.md links that interface at `https://v2.kleros.builders`; its routes are hash routes (`HashRouter`, https://github.com/kleros/kleros-v2/blob/dev/web/src/index.tsx) and dispute creation is the route `resolver/*` (https://github.com/kleros/kleros-v2/blob/dev/web/src/app.tsx) | Matches Arbitrum One. Kleros names no interface for Arbitrum Sepolia |
+
+What stays outside the clause:
+
+1. The reader reads the court list on the chain the checkout runs on. The
+   hint names Arbitrum One and Arbitrum Sepolia, so a checkout on any other
+   chain reads nothing and offers every value, as for any hint
+   (§ "Clause-spec format", `heldValues`). A dispute is raised where
+   KlerosCore runs, which need not be the chain of the process: the forum
+   reads the evidence and rules on the parties, and it calls no contract of
+   the process.
+2. Kleros's deployment page lists no KlerosCore and no gateway on Ethereum
+   mainnet or Ethereum Sepolia. Kleros's integration guide names a
+   `ForeignGateway` for disputes from Ethereum, and gives no address for it.
+3. KlerosCore is a proxy with an owner, so Kleros can change the code behind
+   it. The reader names the proxy and reads the court list when it is used.
+4. The clause carries no dispute kit. The tooling that raises a dispute
+   names one in the third word of the extraData, or leaves it 0 for the
+   classic kit; KlerosCore refuses a dispute whose court does not support
+   the kit.
 
 ## When something deserves a clause — payload vs anchor
 

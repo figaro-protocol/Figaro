@@ -15,9 +15,7 @@ import { describe, expect, it } from "vitest";
 import { parseClauseSpec, type EnumFieldSpec, type IntegerFieldSpec } from "../../src/clauses/spec.js";
 import klerosSpecRaw from "../../../clauses/figaro-arbitration-kleros.json" with { type: "json" };
 import courtList from "../../../test/fixtures/kleros-courts.json" with { type: "json" };
-
-interface Court { id: number; parent: number; name: string; policy: string }
-interface Chain { chain: string; chainId: number; minJurorsDefault: number; courts: Court[] }
+import { courtsNamed as courtsNamedFrom, type Chain } from "./klerosCourtPaths.js";
 
 /** Each court value, as the clause's field description names it: the court's
  *  policy name, after the names of the courts above it (the General Court, the
@@ -29,17 +27,8 @@ const NAMED: Record<string, readonly string[]> = {
     "english-language": ["English Language"],
 };
 
-/** The court numbers whose names, read from the root down, are `path` on one chain. */
-function courtsNamed(chain: Chain, path: readonly string[]): number[] {
-    const byId = new Map(chain.courts.map((c) => [c.id, c]));
-    const pathOf = (court: Court): string[] => {
-        if (court.id === 0) return [court.name];
-        const names: string[] = [];
-        for (let c: Court | undefined = court; c && c.id !== 0; c = byId.get(c.parent)) names.unshift(c.name);
-        return names;
-    };
-    return chain.courts.filter((c) => JSON.stringify(pathOf(c)) === JSON.stringify(path)).map((c) => c.id);
-}
+/** KlerosLiquid's root court, the General Court, is court 0. */
+const courtsNamed = (chain: Chain, path: readonly string[]) => courtsNamedFrom(chain, path, 0);
 
 const parsed = parseClauseSpec(klerosSpecRaw);
 if (!parsed.ok) throw new Error("figaro-arbitration-kleros does not parse");

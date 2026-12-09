@@ -3,8 +3,9 @@
  * reader a spec's `block.checkout.heldValues` hint names. The chain is a
  * stand-in TRANSPORT under a real viem client: each `eth_call` is decoded with
  * viem's own decoder and answered with viem's own encoder, from the court list
- * `test/fixtures/kleros-courts.json` holds, and a court past the end reverts
- * as a node answers. The spec is the clause file as it stands in `clauses/`,
+ * `test/fixtures/kleros-courts.json` (KlerosLiquid) or
+ * `sdk/tests/fixtures/kleros-core-courts.json` (KlerosCore) holds, and a
+ * court past the end reverts as a node answers. The spec is the clause file as it stands in `clauses/`,
  * read only through its hint; a second spec under another id shows the reader
  * reads no clause id.
  */
@@ -26,15 +27,22 @@ import {
     type HeldValuesHint,
 } from "../src/heldValues.js";
 import klerosSpecRaw from "../../clauses/figaro-arbitration-kleros.json" with { type: "json" };
+import klerosCoreSpecRaw from "../../clauses/figaro-arbitration-kleros-core.json" with { type: "json" };
 import courtList from "../../test/fixtures/kleros-courts.json" with { type: "json" };
+import coreCourtList from "./fixtures/kleros-core-courts.json" with { type: "json" };
 
 interface Court { id: number; parent: number; name: string; policy: string }
 interface Chain { chainId: number; arbitrator: string; policyRegistry: string; courts: Court[] }
 
-/** KlerosLiquid's and the PolicyRegistry's two getters, as the stand-in
- *  chain decodes the calls and encodes the answers. */
-const CHAIN_ABI = parseAbi([
+/** An arbitrator's and the PolicyRegistry's two getters, as the stand-in
+ *  chain decodes the calls and encodes the answers: KlerosLiquid's
+ *  `courts(uint256)`, and KlerosCore's, which returns a seventh output. */
+const LIQUID_ABI = parseAbi([
     "function courts(uint256) view returns (uint96 parent, bool hiddenVotes, uint256 minStake, uint256 alpha, uint256 feeForJuror, uint256 jurorsForCourtJump)",
+    "function policies(uint256) view returns (string)",
+]);
+const CORE_ABI = parseAbi([
+    "function courts(uint256) view returns (uint96 parent, bool hiddenVotes, uint256 minStake, uint256 alpha, uint256 feeForJuror, uint256 jurorsForCourtJump, bool disabled)",
     "function policies(uint256) view returns (string)",
 ]);
 
@@ -42,9 +50,10 @@ const chains = courtList.chains as Chain[];
 const SEPOLIA = chains.find((c) => c.chainId === 11155111)!;
 const MAINNET = chains.find((c) => c.chainId === 1)!;
 
-/** A real viem client over a transport that serves `chain`'s court list:
- *  `courts(i)` past the end reverts, `policies(i)` past it is empty. */
-function clientHolding(chain: Chain, courts: readonly Court[] = chain.courts, down = false) {
+/** A real viem client over a transport that serves `chain`'s court list
+ *  through `abi`: `courts(i)` past the end reverts, `policies(i)` past it is
+ *  empty. */
+function clientHolding(chain: Chain, courts: readonly Court[] = chain.courts, down = false, abi: typeof LIQUID_ABI | typeof CORE_ABI = LIQUID_ABI) {
     const calls: string[] = [];
     const transport = custom({
         async request({ method, params }: { method: string; params?: unknown }) {
@@ -53,16 +62,17 @@ function clientHolding(chain: Chain, courts: readonly Court[] = chain.courts, do
             if (down) throw new Error("the node is down");
             const [{ to, data }] = params as [{ to: string; data: Hex }];
             calls.push(to.toLowerCase());
-            const { functionName, args } = decodeFunctionData({ abi: CHAIN_ABI, data });
+            const { functionName, args } = decodeFunctionData({ abi, data });
             const id = Number(args[0]);
             const court = courts.find((c) => c.id === id);
             if (functionName === "courts") {
                 if (to.toLowerCase() !== chain.arbitrator.toLowerCase()) throw new Error("courts() read off the arbitrator");
                 if (!court) throw Object.assign(new Error("execution reverted"), { code: 3, data: "0x" });
-                return encodeFunctionResult({ abi: CHAIN_ABI, functionName: "courts", result: [BigInt(court.parent), false, 0n, 0n, 0n, 0n] });
+                const result = abi[0].outputs.map((o) => (o.name === "parent" ? BigInt(court.parent) : o.type === "bool" ? false : 0n));
+                return encodeFunctionResult({ abi, functionName: "courts", result: result as never });
             }
             if (to.toLowerCase() !== chain.policyRegistry.toLowerCase()) throw new Error("policies() read off the policy registry");
-            return encodeFunctionResult({ abi: CHAIN_ABI, functionName: "policies", result: court ? court.policy : "" });
+            return encodeFunctionResult({ abi, functionName: "policies", result: court ? court.policy : "" });
         },
     }, { retryCount: 0 });
     const client = createPublicClient({ transport });
@@ -139,5 +149,46 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
         registerHeldValuesReader("stranger-standard", async (ctx) => Object.keys(ctx.values).slice(0, 1));
         const stranger: HeldValuesHint = { reader: "stranger-standard", contracts: { "5": {} }, values: { x: ["X"], y: ["Y"] } };
         expect(await readHeldValues(stranger, 5, clientHolding(SEPOLIA))).toEqual(["x"]);
+    });
+});
+
+describe("readHeldValuesOutcome — kleros-core-policy-courts over a real client", () => {
+    const coreChains = coreCourtList.chains as Chain[];
+    const ONE = coreChains.find((c) => c.chainId === 42161)!;
+    const ARB_SEPOLIA = coreChains.find((c) => c.chainId === 421614)!;
+    const core = specHeldValues(klerosCoreSpecRaw);
+    const coreHint = Object.values(core.hints)[0]!;
+    const coreValues = Object.keys(coreHint.values);
+    const coreClient = (chain: Chain, courts: readonly Court[] = chain.courts) => clientHolding(chain, courts, false, CORE_ABI);
+
+    it("on Arbitrum One, holds every court the values name, read off the hint's contracts", async () => {
+        const io = coreClient(ONE);
+        expect(core.malformed).toEqual([]);
+        expect(await readHeldValuesOutcome(coreHint, ONE.chainId, io)).toEqual({ kind: "held", values: coreValues });
+        expect(new Set(io.calls)).toEqual(new Set([ONE.arbitrator.toLowerCase(), ONE.policyRegistry.toLowerCase()]));
+    });
+
+    it("on Arbitrum Sepolia, holds the four courts that exist there and not the two Blockchain courts", async () => {
+        expect(await readHeldValuesOutcome(coreHint, ARB_SEPOLIA.chainId, coreClient(ARB_SEPOLIA)))
+            .toEqual({ kind: "held", values: ["general", "commerce", "agentic-commerce", "english-language"] });
+    });
+
+    it("the forking court, court 0, is no value's court, even when its policy carries a court's name", async () => {
+        // Court 0 is named "General Court" and court 1 has no policy: no court
+        // of the tree under court 1 is named "General Court", so `general` is
+        // not held, while the courts below court 1 still are.
+        const courts: Court[] = [
+            { id: 0, parent: 0, name: "General Court", policy: "/forking" },
+            { id: 1, parent: 0, name: "", policy: "" },
+            ...ARB_SEPOLIA.courts.filter((c) => c.id > 1),
+        ];
+        const io = coreClient(ARB_SEPOLIA, courts);
+        const fetchJson = async (uri: string) => ({ name: courts.find((c) => c.policy === uri)?.name });
+        expect(await readHeldValuesOutcome(coreHint, ARB_SEPOLIA.chainId, { ...io, fetchJson }))
+            .toEqual({ kind: "held", values: ["commerce", "agentic-commerce", "english-language"] });
+    });
+
+    it("a chain the hint gives no contracts for is unhinted, and a checkout offers every value there", async () => {
+        expect(await readHeldValues(coreHint, SEPOLIA.chainId, coreClient(ONE))).toBe("all");
     });
 });
