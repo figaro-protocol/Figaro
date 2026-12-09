@@ -13,8 +13,8 @@
  * profile binds a reference assembly); the buyer hands it an order, signed
  * out of band, under another anchored assembly — one the seller's profile, read
  * out of band here, does not bind. The seller opens `/sign`, reviews the
- * order, clicks counter-sign, and reads the refusal on the screen; no confirm
- * opens. Out of band from the chain: no new OrderCommitted for the buyer and
+ * order and reads the refusal on the screen: the page asks for no bond approval
+ * and offers no counter-signature, and no confirm opens. Out of band from the chain: no new OrderCommitted for the buyer and
  * no token moved.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
@@ -53,7 +53,7 @@ const ERC20_ABI = [{
 test.describe('a seller refuses an order under an assembly it has not bound (devnet)', () => {
     test.setTimeout(240_000);
 
-    test('/sign review → counter-sign → the refusal names the assembly; nothing commits', async ({ page }) => {
+    test('/sign review → the refusal names the assembly before any approval; nothing commits', async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
@@ -107,25 +107,21 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
         const committedBefore = await committedForBuyer();
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER), balanceOf(core)]);
 
-        // ── The seller reviews the order on /sign and counter-signs. ──
+        // ── The seller reviews the order on /sign. ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
         await waitForConnected(page);
         await page.getByTestId('input-commitment-payload').fill(payload);
         await page.getByTestId('btn-parse-payload').click();
         await expect(page.getByTestId('agreement-review').or(page.getByTestId('sign-agreement-verified')).first(),
             'the order is up for review').toBeVisible({ timeout: 60000 });
-        const counterSign = page.getByTestId('btn-counter-sign');
-        const authorize = page.getByRole('button', { name: /Authorize Payment/ });
-        await expect(counterSign.or(authorize)).toBeVisible({ timeout: 60000 });
-        if (await authorize.isVisible()) await authorize.click();
-        await counterSign.waitFor({ state: 'visible', timeout: 60000 });
-        await counterSign.click();
-
-        // ── The reaction: the refusal names the assembly by slug and hash. ──
-        const refusal = page.getByTestId('sign-error');
-        await expect(refusal, 'the seller refuses the order').toContainText('has not bound assembly', { timeout: 60000 });
+        // ── The reaction: the review refuses, naming the assembly by slug
+        // and hash, before any approval; no counter-signature is offered. ──
+        const refusal = page.getByTestId('sign-binding-refused');
+        await expect(refusal, 'the review refuses the order').toContainText('has not bound assembly', { timeout: 60000 });
         await expect(refusal).toContainText(deriveProcessDesignSlug(notBound.processDesignHash));
         await expect(refusal).toContainText(notBound.processDesignHash);
+        await expect(page.getByRole('button', { name: /Authorize Payment/ }), 'no bond approval is asked for').toHaveCount(0);
+        await expect(page.getByTestId('btn-counter-sign'), 'no counter-signature is offered').toHaveCount(0);
         await expect(page.getByTestId('agreement-preview-modal'), 'no confirm opens: nothing reaches a signature').toHaveCount(0);
 
         // ── Out of band: no order committed, no token moved. ──
