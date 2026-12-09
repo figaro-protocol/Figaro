@@ -178,7 +178,7 @@ describe("commit — the SDK's FigaroCore.commit write", () => {
     it("refuses, and writes nothing, a sub-order that would leave the process unresolvable", async () => {
         const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
         const sub = orderToCommitment(mkOrder());
-        await expect(commit(buyerWallet, capReader(546n), CORE, sub, BUYER_SIG, SELLER_SIG))
+        await expect(commit(buyerWallet, capReader(221n), CORE, sub, BUYER_SIG, SELLER_SIG))
             .rejects.toThrow(/permanently unresolvable/);
         expect(calls).toHaveLength(0);
     });

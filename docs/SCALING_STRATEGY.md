@@ -1,7 +1,7 @@
 # Scaling Strategy
 
 Two resolution paths, one set of rules — `FigaroCore`'s. The direct path — `FigaroCore`'s atomic
-`resolveProcess`, its per-process ceiling set by the chain's cap on one transaction's gas (EIP-7825's cap, which mainnet enforces; the block's budget where that is smaller; the SDK reads the limit live and takes the cap, `maxOrdersResolvablePerProcess`) — is
+`resolveProcess`, its per-process ceiling set by two limits on one transaction (its execution gas within EIP-7825's cap, which mainnet enforces; its execution gas and the state gas of every balance it creates, EIP-8037, within the block's budget; the SDK reads the block's limit live and takes the smaller ceiling, `maxOrdersResolvablePerProcess`) — is
 the always-available floor. The batch path is the throughput tier beside it: a
 Rust mirror of `FigaroCore` and of `AttestationCoordinator`'s checks
 (`prover/lib`) executes many `FigaroCore` transitions off-chain, an SP1 guest
@@ -52,7 +52,7 @@ cheaper execution — the batch path below.
 **Depth**: single-process order count bounded by gas. `resolveProcess`
 iterates every commitment in the process in one transaction (the per-order
 constant `RESOLVE_GAS_PER_ORDER` in `sdk/src/gasCeilings.ts`, read from live
-post-fork receipts), so the ceiling is the chain's cap on one transaction's gas, or the block's budget on a chain without the cap, divided by that constant (`maxOrdersResolvablePerProcess`); practical assemblies stay well
+post-fork receipts), so the ceiling is the smaller of two counts (`maxOrdersResolvablePerProcess`): the orders whose execution gas fits the chain's cap on one transaction, and the orders whose execution gas plus the state gas of a new balance for every seller and for the buyer (`STATE_GAS_PER_NEW_STORAGE_ENTRY`, EIP-8037) fit the block's budget; practical processes stay well
 below it (50–100). No code links one process to another, so the ceiling bounds
 each process; clients read it live and refuse the order that would pass it
 (`assertOrderFitsResolveCap`, `VERIFICATION_MAP.md` A-6). (`FigaroCore` sees
@@ -303,7 +303,9 @@ and attestation runs off-chain inside the prover, and only the net effects
 land on-chain.
 
 **Ceilings.** The direct path's resolve ceiling is set by the chain's cap on one
-transaction's gas (`maxOrdersResolvablePerProcess` reads it live); its
+transaction's execution gas, or by the block's gas limit, which the resolve's
+execution gas and its state gas share, whichever gives fewer orders
+(`maxOrdersResolvablePerProcess` reads the limit live); its
 commit rate is how many `commit()` transactions fit a block
 (`maxCommitsLandableInOneBlock`). The batch path's ceiling is the orders
 of one resolution that fit the same cap (EIP-7825, mainnet), each one

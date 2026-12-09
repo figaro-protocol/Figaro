@@ -16,7 +16,7 @@
  * address, and the SDK's parsers keep the events they decode.
  *
  * Proves: for an open batched process with two landed orders, the line reads
- * "2 / 546"; for an open direct process the Core's getter gives the count.
+ * "2 / 221"; for an open direct process the Core's getter gives the count.
  * Does not prove: that a relay lands the batch (the devnet spec
  * `batch-events.devnet.spec.ts` does).
  */
@@ -137,7 +137,7 @@ describe("/orders/view: the line on how many orders of an open process can still
         render(<OrderTimelineView processId={PROCESS} />);
 
         const line = await screen.findByTestId("order-process-capacity", {}, { timeout: 5000 });
-        await waitFor(() => expect(line.textContent).toMatch(/2 \/ 546 resolvable in one call/));
+        await waitFor(() => expect(line.textContent).toMatch(/2 \/ 221 resolvable in one call/));
         const read = CLIENT.getLogs.mock.calls.map((c) => (c[0] as { address: string }).address.toLowerCase());
         expect(read).toContain(VERIFIER);
     });
@@ -149,7 +149,7 @@ describe("/orders/view: the line on how many orders of an open process can still
         render(<OrderTimelineView processId={PROCESS as Hex} />);
 
         const line = await screen.findByTestId("order-process-capacity", {}, { timeout: 5000 });
-        await waitFor(() => expect(line.textContent).toMatch(/2 \/ 546 resolvable in one call/));
+        await waitFor(() => expect(line.textContent).toMatch(/2 \/ 221 resolvable in one call/));
         expect(CLIENT.getLogs).not.toHaveBeenCalled();
     });
 });

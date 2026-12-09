@@ -66,7 +66,7 @@ describe("commitSignedOrder — resolve-cap guard", () => {
     });
 
     it("refuses the commit that would make the process unresolvable — before broadcasting", async () => {
-        const client = capableClient(947n); // at or above any resolve cap (546 under 2^24)
+        const client = capableClient(947n); // at or above any resolve cap (546 under 2^24; 221 on this 30M block)
         const commit = vi.fn(async () => TX_HASH);
         await expect(
             commitSignedOrder({ payload: payloadFor(PROCESS_ID), commit, publicClient: client }),

@@ -19,8 +19,10 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         warm EXECUTION marginal of the resolve loop via `vm.lastCallGas()`
 ///         against FigaroCore regressions, (b) resolves a process filled to the
 ///         SDK's published cap and holds it under EIP-7825's 2^24, the memory
-///         the loop expands into included, and (c) verifies atomic
-///         all-or-nothing resolution. The all-in receipt figures live in chainGasCeilings.ts;
+///         the loop expands into included, (b') states the SDK's cap at
+///         several block gas limits, the block leg counting EIP-8037's state
+///         gas for every payee at a zero balance, and (c) verifies atomic
+///         all-or-nothing resolution. The all-in receipt figures live in sdk/src/gasCeilings.ts;
 ///         `scripts/lint-chain-gas.sh` asserts the constants below are
 ///         byte-equal to the SDK's.
 contract GasCeilingTest is Test {
@@ -35,7 +37,7 @@ contract GasCeilingTest is Test {
     uint256 internal constant PAYMENT = 1 ether;
     uint256 internal constant INITIAL_BALANCE = 1_000_000 ether;
 
-    // ── Per-order gas anchors (mirror frontend/lib/shared/chainGasCeilings.ts) ──
+    // ── Per-order gas anchors (mirror sdk/src/gasCeilings.ts) ──
     // Measured on real transaction receipts: resolveProcess(N)
     // = ~73,000 + ~29,800·N (all-in, cold per-tx, measured on live
     // post-Glamsterdam Sepolia receipts — a pre-fork local EVM prices lower);
@@ -52,10 +54,19 @@ contract GasCeilingTest is Test {
     // Measured by test_Gas_resolveAtPublishedCapFitsTransactionCap.
     uint256 internal constant RESOLVE_MEMORY_WORDS_PER_ORDER = 23;
     uint256 internal constant RESOLVE_MEMORY_QUADRATIC_DIVISOR = 512;
-    // The chain's cap on one transaction's gas (EIP-7825's 2^24): a
-    // resolve is one transaction, so the ceiling is this or the block's
-    // budget, whichever is smaller — 546 orders under the cap.
+    // The chain's cap on one transaction's execution gas (EIP-7825's 2^24,
+    // which Glamsterdam keeps on execution gas alone): a resolve is one
+    // transaction, so its execution gas stays under this — 546 orders.
     uint256 internal constant TRANSACTION_GAS_CAP = 16_777_216;
+    // State gas of one storage entry set from zero: EIP-8037 charges 97,920
+    // as state gas, apart from execution gas. A closing creates one wherever
+    // a payee's token balance was zero, at most one for each order's seller
+    // and one for the buyer. The transaction's gas limit pays execution and
+    // state gas together and may not pass the block's gas limit, so the
+    // block leg counts this for every order and once more for the buyer.
+    uint256 internal constant STATE_GAS_PER_NEW_STORAGE_ENTRY = 97_920;
+    // The share of the block's gas limit the SDK plans on, in percent.
+    uint256 internal constant GAS_HEADROOM_PCT = 95;
 
     function setUp() public {
         buyer = vm.addr(BUYER_KEY);
@@ -167,14 +178,51 @@ contract GasCeilingTest is Test {
         return RESOLVE_FIXED_OVERHEAD + RESOLVE_GAS_PER_ORDER * n + (words * words) / RESOLVE_MEMORY_QUADRATIC_DIVISOR;
     }
 
-    /// @dev The SDK's `maxOrdersResolvableForGasLimit` under a block large
-    ///      enough that the transaction cap binds (the block budget is the
-    ///      SDK's own branch and never the binding one at 2^24).
-    function _maxOrdersResolvable(uint256 budget) internal pure returns (uint256) {
-        if (budget <= RESOLVE_FIXED_OVERHEAD) return 0;
-        uint256 n = (budget - RESOLVE_FIXED_OVERHEAD) / RESOLVE_GAS_PER_ORDER;
-        while (n > 0 && _resolveModelGas(n) > budget) n--;
+    /// @dev The SDK's `resolveStateGasForOrders`: the most state gas a
+    ///      resolve over `n` orders takes, every payee at a zero balance.
+    function _resolveStateGas(uint256 n) internal pure returns (uint256) {
+        return STATE_GAS_PER_NEW_STORAGE_ENTRY * (n + 1);
+    }
+
+    /// @dev The SDK's `maxOrdersResolvableForGasLimit`: the largest N whose
+    ///      execution gas is within `transactionGasCap` and whose execution
+    ///      and state gas together are within the block's gas limit after
+    ///      headroom.
+    function _maxOrdersResolvable(uint256 gasLimit, uint256 transactionGasCap) internal pure returns (uint256) {
+        uint256 blockBudget = (gasLimit * GAS_HEADROOM_PCT) / 100;
+        if (!_fitsBothLimits(1, blockBudget, transactionGasCap)) return 0;
+        uint256 byCap = (transactionGasCap - RESOLVE_FIXED_OVERHEAD) / RESOLVE_GAS_PER_ORDER;
+        uint256 byBlock = (blockBudget - RESOLVE_FIXED_OVERHEAD - STATE_GAS_PER_NEW_STORAGE_ENTRY)
+            / (RESOLVE_GAS_PER_ORDER + STATE_GAS_PER_NEW_STORAGE_ENTRY);
+        uint256 n = byCap < byBlock ? byCap : byBlock;
+        while (n > 0 && !_fitsBothLimits(n, blockBudget, transactionGasCap)) n--;
         return n;
+    }
+
+    function _fitsBothLimits(uint256 n, uint256 blockBudget, uint256 transactionGasCap) internal pure returns (bool) {
+        uint256 execution = _resolveModelGas(n);
+        return execution <= transactionGasCap && execution + _resolveStateGas(n) <= blockBudget;
+    }
+
+    /// @notice The cap the SDK publishes at each block gas limit, by the same
+    ///         arithmetic: on a large block the execution leg binds at 546
+    ///         orders; on a smaller one the block leg, state gas included,
+    ///         binds first. Each cap fits both limits and one more does not.
+    ///         The SDK's `gasCeilings.test.ts` asserts the same figures.
+    function test_Gas_publishedCapCountsStateGas() public pure {
+        uint256[5] memory limits = [uint256(199_000_000), 74_024_478, 60_000_000, 30_000_000, 10_000_000];
+        uint256[5] memory caps = [uint256(546), 546, 442, 221, 72];
+        for (uint256 i = 0; i < limits.length; i++) {
+            uint256 n = _maxOrdersResolvable(limits[i], TRANSACTION_GAS_CAP);
+            assertEq(n, caps[i], "the cap differs from the SDK's");
+            uint256 blockBudget = (limits[i] * GAS_HEADROOM_PCT) / 100;
+            assertTrue(_fitsBothLimits(n, blockBudget, TRANSACTION_GAS_CAP), "the cap does not fit both limits");
+            assertFalse(_fitsBothLimits(n + 1, blockBudget, TRANSACTION_GAS_CAP), "one more order also fits");
+        }
+        assertEq(_maxOrdersResolvable(74_024_477, TRANSACTION_GAS_CAP), 545, "the block leg binds below 74,024,478");
+        // A block leg without state gas admits 546 orders on a 30M block; with it they do not fit.
+        assertLe(_resolveModelGas(546), (30_000_000 * GAS_HEADROOM_PCT) / 100);
+        assertFalse(_fitsBothLimits(546, (30_000_000 * GAS_HEADROOM_PCT) / 100, TRANSACTION_GAS_CAP));
     }
 
     /// @dev The transaction's own charge for its calldata: the 21,000 base and
@@ -216,7 +264,8 @@ contract GasCeilingTest is Test {
     ///         over the line through N = 1 and N = 2, the two points the receipt
     ///         anchors were read from.
     function test_Gas_resolveAtPublishedCapFitsTransactionCap() public {
-        uint256 n = _maxOrdersResolvable(TRANSACTION_GAS_CAP);
+        // A block large enough that the execution leg binds.
+        uint256 n = _maxOrdersResolvable(199_000_000, TRANSACTION_GAS_CAP);
         uint256 g1 = _resolveAllInGas(1, 0x610000);
         uint256 g2 = _resolveAllInGas(2, 0x620000);
         uint256 gn = _resolveAllInGas(n, 0x630000);

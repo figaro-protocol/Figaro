@@ -143,7 +143,7 @@ describe("buildCommitmentSafe builds a further order of a batched process", () =
 describe("readProcessResolveCapacity reads a process on either path", () => {
     it("counts the open orders of a batched process: committed less resolved", async () => {
         const capacity = await readProcessResolveCapacity(mockClient(STATE, LOGS), CORE, BATCHED, undefined, READ);
-        expect(capacity).toEqual({ activeOrderCount: 3, cap: 546, remaining: 543 });
+        expect(capacity).toEqual({ activeOrderCount: 3, cap: 221, remaining: 218 });
         const closed = await readProcessResolveCapacity(mockClient(STATE, LOGS), CORE, OTHER_BATCHED, undefined, READ);
         expect(closed.activeOrderCount).toBe(0);
     });
@@ -161,8 +161,8 @@ describe("readProcessResolveCapacity reads a process on either path", () => {
     });
 
     it("refuses a batched order past the ceiling counted from the verifier's logs", async () => {
-        // 546 landed orders of one batched process, none resolved: one more passes the ceiling.
-        const full = Array.from({ length: 546 }, (_, i) => committedLog(VERIFIER, BATCHED, 1000 + i, 1n, BigInt(i + 1), 10n));
+        // 221 landed orders of one batched process, none resolved: one more passes the ceiling.
+        const full = Array.from({ length: 221 }, (_, i) => committedLog(VERIFIER, BATCHED, 1000 + i, 1n, BigInt(i + 1), 10n));
         await expect(assertOrderFitsResolveCap(mockClient(STATE, full), CORE, BATCHED, undefined, READ))
             .rejects.toThrow(/permanently unresolvable/);
     });
