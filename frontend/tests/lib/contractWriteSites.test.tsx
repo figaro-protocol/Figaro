@@ -319,7 +319,7 @@ const SITES: Array<{
         prepare: async () => { const h = rendered(() => useWithdrawAssembly()); return () => h.current.withdraw(KEY); },
         writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [PROCESS_DESIGN_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
-        message: "This assembly's registration stake has already been reclaimed.",
+        message: "This process design's registration stake has already been reclaimed.",
     },
     {
         site: "useWithdrawAgreement",

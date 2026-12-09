@@ -44,6 +44,9 @@ const m = vi.hoisted(() => ({
     // The path the payload's signature names, as the page reads it
     // (`usePayloadPath`): the read itself is pinned in relayTransport.test.ts.
     path: { status: "present", value: "direct" } as { status: "pending" } | { status: "absent" } | { status: "present"; value: "direct" | "batch" },
+    // The seller-binding gate's answer (`readSellerBinding`), and the paths it was read on.
+    binding: { ok: true } as { ok: true } | { ok: false; reason: string },
+    bindingReads: [] as Array<string | undefined>,
 }));
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
@@ -63,6 +66,10 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 // clause specs through the registry, then the design. No design is read here.
 vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderCommitmentFlow")>()),
+    readSellerBinding: async (_agreement: unknown, _seller: unknown, _chainId: unknown, readPath?: string) => {
+        m.bindingReads.push(readPath);
+        return m.binding;
+    },
     useOrderCommitmentFlow: () => ({
         ...m.flow,
         counterSignAndReturn: vi.fn(), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
@@ -148,6 +155,8 @@ beforeEach(() => {
     m.marginText = null;
     m.registryRows = [];
     m.path = { status: "present", value: "direct" };
+    m.binding = { ok: true };
+    m.bindingReads = [];
 });
 
 describe("/sign — the coordination-channel inbox", () => {
@@ -353,6 +362,37 @@ describe("/sign — the path of the commitment, before the counter-signature", (
         expect(screen.getByTestId("sign-path-reading")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+    });
+});
+
+describe("/sign — the refusals that need no signature come before the bond's approval", () => {
+    it("a seller whose profile does not bind the order's process design reads the refusal and is offered no approval and no counter-sign", async () => {
+        m.binding = { ok: false, reason: "Refusing this order — the seller has not bound this process design in its member profile" };
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-binding-refused").textContent).toBe("Refusing this order — the seller has not bound this process design in its member profile");
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+        expect(m.flow.acceptOrder).not.toHaveBeenCalled();
+    });
+
+    it("the binding is read on the path the buyer signed for, and a bound seller is offered the approval", async () => {
+        m.path = { status: "present", value: "batch" };
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        render(<SignPage />);
+        await flush();
+        expect(m.bindingReads).toContain("batch");
+        expect(screen.queryByTestId("sign-binding-refused")).toBeNull();
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
+    });
+
+    it("terms that do not match the signed checkoutHash are offered no approval", async () => {
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ tamper: true })))}`;
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-agreement-refused")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
     });
 });
 

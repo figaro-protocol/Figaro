@@ -117,6 +117,7 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     }),
     readSigningInputs: async () => null,
     readFollowedOrders: async () => [],
+    readSellerBinding: async () => ({ ok: true }),
 }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),

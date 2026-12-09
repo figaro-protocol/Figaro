@@ -101,7 +101,7 @@ export const useWithdrawAssembly = createUseWithdrawStake({
     kind: PROCESS_DESIGN_KIND,
     abi: KEY_REGISTRY_ABI,
     notConfiguredMessage: "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).",
-    revertMessage: withdrawRevertMessage("assembly"),
+    revertMessage: withdrawRevertMessage("process design"),
 });
 
 /** Reclaim an agreement's registration stake (the list of keys' `withdrawDeposit`).
