@@ -27,31 +27,12 @@ import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import {
     AgentServiceInfo,
-    MemberAgentServices,
     projectAgentServices,
 } from "@/lib/registries/memberProfileMetadata";
 
 const registry = getMembersRegistry();
 
-// ── Agent service types (ERC-8004 interop) ───────────────────────────────────
-
-/**
- * Service endpoints an autonomous agent may declare in its metadataURI
- * JSON. Re-exported under the historical name; new code should import
- * `MemberAgentServices` from `memberProfileMetadata`.
- */
-type AgentServices = MemberAgentServices;
-
 export type { AgentServiceInfo };
-
-/**
- * Extract agent service endpoints from a fetched metadata JSON object.
- * Delegates to the canonical projection in `memberProfileMetadata`;
- * retained as a thin wrapper so existing call-sites keep working.
- */
-export function parseAgentServices(metadata: object): AgentServiceInfo {
-    return projectAgentServices(metadata);
-}
 
 // ── Read hooks (indexer-backed) ──────────────────────────────────────────────
 
@@ -369,7 +350,7 @@ async function fetchAgentServices(metadataURI: string): Promise<AgentServiceInfo
     // a document that fails to read or parse as a member profile
     // surfaces nothing.
     const profile = await fetchMemberProfile(metadataURI);
-    return profile ? parseAgentServices(profile) : NO_AGENT_SERVICES;
+    return profile ? projectAgentServices(profile) : NO_AGENT_SERVICES;
 }
 
 /**
