@@ -43,9 +43,9 @@ describe("deployments/code", () => {
 });
 
 describe("scripts/copy-release-files.mjs", () => {
-    // Fails if the copy keeps a file deployments/ no longer holds, or fails
-    // over a folder with nothing to copy.
-    it("serves exactly what deployments/ holds, and an empty folder as empty", () => {
+    // Fails if the copy keeps a file deployments/ lacks, fails over a folder
+    // with nothing to copy, or serves no index for the page to read.
+    it("serves exactly what deployments/ holds, and an index that lists no file when there is none", () => {
         const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "release-copy-"));
         try {
             fs.mkdirSync(path.join(scratch, "deployments"), { recursive: true });
@@ -56,14 +56,16 @@ describe("scripts/copy-release-files.mjs", () => {
             fs.writeFileSync(path.join(scratch, "deployments/31337.json"), "{}");
             fs.copyFileSync(path.join(repo, "frontend/scripts/copy-release-files.mjs"), path.join(scratch, "frontend/scripts/copy-release-files.mjs"));
             execFileSync(process.execPath, [path.join(scratch, "frontend/scripts/copy-release-files.mjs")]);
-            expect(fs.readdirSync(path.join(scratch, "frontend/public/release-code"))).toEqual([]);
+            expect(fs.readdirSync(path.join(scratch, "frontend/public/release-code"))).toEqual(["releases.json"]);
+            expect(JSON.parse(fs.readFileSync(path.join(scratch, "frontend/public/release-code/releases.json"), "utf8"))).toEqual({ current: null, files: [] });
             expect(fs.readdirSync(path.join(scratch, "frontend/public/expected"))).toEqual(["31337.expected.json"]);
 
             fs.mkdirSync(path.join(scratch, "deployments/code"));
-            fs.writeFileSync(path.join(scratch, "deployments/code/releases.json"), "{}");
+            fs.writeFileSync(path.join(scratch, "deployments/code/releases.json"), '{"current":"x"}');
             fs.writeFileSync(path.join(scratch, "deployments/code/README.md"), "");
             execFileSync(process.execPath, [path.join(scratch, "frontend/scripts/copy-release-files.mjs")]);
             expect(fs.readdirSync(path.join(scratch, "frontend/public/release-code"))).toEqual(["releases.json"]);
+            expect(fs.readFileSync(path.join(scratch, "frontend/public/release-code/releases.json"), "utf8")).toBe('{"current":"x"}');
         } finally {
             fs.rmSync(scratch, { recursive: true, force: true });
         }

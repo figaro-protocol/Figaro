@@ -9,7 +9,7 @@
 // Run before `next build` and `next dev` (package.json `prebuild`, `predev`).
 // Each target folder is emptied first, so a file removed from deployments/
 // is not served. A source folder with nothing to copy is not an error: the
-// page then says the site carries no release file. The copies are generated
+// index then lists no file, and the page says the site carries none. The copies are generated
 // and ignored by version control; deployments/ is the source.
 
 import fs from "node:fs";
@@ -32,5 +32,9 @@ function copyInto(from, to, keep) {
 }
 
 const releases = copyInto(path.join(root, "deployments/code"), path.join(pub, "release-code"), (n) => n.endsWith(".json"));
+// The index is always served: with no release file it lists none, so the page
+// reads an empty list in place of asking for a file the site lacks.
+const index = path.join(pub, "release-code", "releases.json");
+if (!fs.existsSync(index)) fs.writeFileSync(index, `${JSON.stringify({ current: null, files: [] }, null, 2)}\n`);
 const expected = copyInto(path.join(root, "deployments"), path.join(pub, "expected"), (n) => /^\d+\.expected\.json$/.test(n));
 console.log(`[copy-release-files] ${releases} release code file(s), ${expected} expected-values file(s) copied into public/`);
