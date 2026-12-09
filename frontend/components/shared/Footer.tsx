@@ -11,7 +11,7 @@ import { currentSection, sectionFaqRoute } from "@/lib/shared/sections";
  * on desktop, the drawer on mobile. Do not regrow link columns here.
  *
  * The pages that load a wallet, the `(app)` and `(tools)` layouts, pass
- * `ownEndpoints`: their footer also links `/endpoints`, where any visitor sets
+ * `ownEndpoints` through `WalletTierFooter`: their footer also links `/endpoints`, where any visitor sets
  * the chain endpoint this browser reads through. A marketing page loads no
  * wallet and carries no such link.
  */

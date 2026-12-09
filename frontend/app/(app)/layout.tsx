@@ -1,6 +1,6 @@
 import { Providers } from "../providers";
 import { Header } from "@/components/shared/Header";
-import { Footer } from "@/components/shared/Footer";
+import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 
 // The whole site is statically exported (`output: 'export'` in
 // next.config.mjs) — no server runtime. Wallet-dependent pages in this group
@@ -40,7 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="min-h-screen flex flex-col">
                 <Header />
                 <main id="main-content" className="flex-1">{children}</main>
-                <Footer ownEndpoints />
+                <WalletTierFooter />
             </div>
         </Providers>
     );
