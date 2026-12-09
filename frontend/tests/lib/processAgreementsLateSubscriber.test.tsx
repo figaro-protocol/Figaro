@@ -22,7 +22,8 @@ vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (...a: unknown[]) 
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 
 type Store = { cache: Map<string, unknown>; subscribers: Set<() => void>; revision?: number };
-const store = () => (window as unknown as { __FIGARO_AGREEMENT_STORE__: Store }).__FIGARO_AGREEMENT_STORE__;
+/** The store of no wallet: the default wagmi mock connects none. */
+const store = () => (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, Store> }).__FIGARO_AGREEMENT_STORES__.get("")!;
 
 function Consumer() {
     const agreements = useProcessAgreements([CHECKOUT]);
@@ -44,7 +45,7 @@ function LandsBeforeSubscribe() {
 
 describe("useProcessAgreements — an agreement that lands before a consumer subscribes", () => {
     beforeEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
         fetchAgreement.mockReset();
         fetchAgreement.mockReturnValue(new Promise(() => {})); // never answers: no other notify rescues the consumer
     });

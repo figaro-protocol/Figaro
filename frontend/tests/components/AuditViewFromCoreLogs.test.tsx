@@ -34,9 +34,11 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWatchContractEvent: () => undefined,
 }));
 vi.mock("@/lib/core/eventCache", () => ({
-    cachedGetLogs: async (_client: unknown, _chainId: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogs: async (_chainId: number, opts: { address: string; eventName: string }) =>
         (opts.address.toLowerCase() === CORE ? (net.logs[opts.eventName] ?? []) : []),
     cachedGetReceiptLogs: vi.fn(),
+    // No new head arrives: the order watcher scans once, at mount.
+    watchScanHead: () => () => undefined,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
@@ -117,7 +119,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
     beforeEach(() => {
         cleanup();
         // The agreement store is one per page load; each case is a fresh load.
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
         net.logs = { OrderCommitted: committed() };
         net.agreements.clear();
         net.agreements.set(agreement1.checkoutHash, agreement1.agreement);

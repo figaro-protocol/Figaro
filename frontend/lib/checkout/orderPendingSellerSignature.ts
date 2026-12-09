@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
+import { useAccount, useChainId, useWalletClient } from "wagmi";
 import { hexEqual } from "@/lib/shared/evm";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -100,15 +100,14 @@ export function awaitsMyBroadcast(p: CommitmentPayload, address: string): boolea
  * reader and kept live by the order-event watcher, both over every order
  * emitter, a payload matched under each emitter's domain (a root order's id
  * differs between FigaroCore's and the batch verifier's). The predicate
- * answers `false` while the read is in flight, when it
+ * answers `false` while the read is in flight, when it or the watcher
  * failed, and for a payload whose order hash cannot be computed: an order
  * whose chain state is unknown is not surfaced as pending.
  */
 export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload) => boolean; known: boolean } {
-    const publicClient = usePublicClient();
     const chainId = useChainId();
     const core = CONTRACTS.core as `0x${string}` | undefined;
-    const enabled = !isE2EMockSession() && !!publicClient && !!chainId && !!core;
+    const enabled = !isE2EMockSession() && !!chainId && !!core;
     const [committed, setCommitted] = useState<ReadonlySet<string> | null>(null);
     const committedRef = useRef(committed);
     useEffect(() => {
@@ -123,18 +122,14 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
 
     // Each new read starts from "nothing known", set during render on the
     // render its inputs change (`useDepsChanged`); the effect reads only.
-    // Keyed on whether a client is there, with the chain: the wallet library
-    // keeps one client per chain, and a render may be handed a fresh object
-    // for the same client (the export's prerender is), which as a key would
-    // never end.
-    const inputsChanged = useDepsChanged([enabled, !!publicClient, chainId, tick]);
+    const inputsChanged = useDepsChanged([enabled, chainId, tick]);
     if (inputsChanged) setCommitted(null);
 
     useEffect(() => {
-        if (!enabled || !publicClient) return;
+        if (!enabled) return;
         let canceled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        getCoreEvents(publicClient, chainId)
+        getCoreEvents(chainId)
             .then(({ events }) => {
                 if (canceled) return;
                 attempts.current = 0;
@@ -149,7 +144,7 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
             canceled = true;
             if (timer !== undefined) clearTimeout(timer);
         };
-    }, [enabled, publicClient, chainId, tick]);
+    }, [enabled, chainId, tick]);
 
     const onEvents = useCallback((events: CoreEvents) => {
         if (events.orderCommitted.length === 0) return;
@@ -161,21 +156,24 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
             prev ? new Set([...prev, ...events.orderCommitted.map((e) => e.orderHash.toLowerCase())]) : prev,
         );
     }, []);
-    useWatchOrderEvents(onEvents, enabled);
+    // The watcher scans the same event cache on each new head, so the set
+    // holds only rows the history holds. While it cannot read, nothing is
+    // known: the set cannot be told current.
+    const watchFailed = useWatchOrderEvents(onEvents, enabled).status === "failed";
 
     const isUncommitted = useCallback(
         (payload: CommitmentPayload) => {
-            if (!committed || !core || !chainId) return false;
+            if (!committed || watchFailed || !core || !chainId) return false;
             try {
                 return !commitmentOrderHashes(payload.commitment, chainId).some((h) => committed.has(h.toLowerCase()));
             } catch {
                 return false;
             }
         },
-        [committed, core, chainId],
+        [committed, watchFailed, core, chainId],
     );
     // In a mock session nothing is read and nothing is owed: known.
-    const known = !enabled || committed !== null;
+    const known = !enabled || (committed !== null && !watchFailed);
     return useMemo(() => ({ isUncommitted, known }), [isUncommitted, known]);
 }
 
@@ -257,8 +255,9 @@ function markWitnessed(entry: InboxEntry): void {
 }
 
 /** Witness a party payload: a present signature must recover to its named
- *  party, then the agreement is pinned. Throws or returns false when not. */
-async function witness(payload: CommitmentPayload, services: RuntimeServices): Promise<boolean> {
+ *  party, then the agreement is pinned and its pointer kept for `address`,
+ *  the inbox's wallet. Throws or returns false when not. */
+async function witness(payload: CommitmentPayload, address: string, services: RuntimeServices): Promise<boolean> {
     if (!payload.commitment?.buyer || !payload.commitment?.seller) return false;
     // `isCommitmentParty` reads the sender-controlled buyer/seller
     // fields, so it alone lets a TARGETED attacker who simply NAMES
@@ -284,7 +283,12 @@ async function witness(payload: CommitmentPayload, services: RuntimeServices): P
     // witnessed the order, so its order/audit pages must be able to
     // hydrate the agreement by hash after a fresh navigation. Before
     // any consumer's filter: a party witnesses inbound AND outbound orders.
-    await publishAgreement(payload.agreement, { evidenceTransport: services.evidenceTransport });
+    // The pointer is kept for the wallet the inbox belongs to, on the chain
+    // its signature recovered under.
+    await publishAgreement(payload.agreement, {
+        evidenceTransport: services.evidenceTransport,
+        holder: cid ? { address, chainId: cid } : null,
+    });
     return true;
 }
 
@@ -321,7 +325,7 @@ function open(address: string, walletClient: WalletMessageSigner | null, service
                     // `?e2e=mock` sessions commit immediately and bypass the
                     // channel: nothing is witnessed or pinned there.
                     if (isMock) return;
-                    if (await witness(payload, services)) markWitnessed(entry);
+                    if (await witness(payload, address, services)) markWitnessed(entry);
                 } catch {
                     // Malformed payload or a failed pin — not witnessed.
                 }

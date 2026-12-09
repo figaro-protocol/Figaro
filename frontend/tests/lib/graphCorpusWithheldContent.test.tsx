@@ -31,6 +31,7 @@ const { cachedGetLogsMock, gateway, CORE, COORDINATOR, VERIFIER, CLIENT, NO_ASSE
 }));
 
 vi.mock("@/lib/core/eventCache", () => ({
+    scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
@@ -77,7 +78,7 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         cachedGetLogsMock.mockReset();
         gateway.release = null;
         gateway.asked = 0;
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) => {
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) => {
             if (opts.eventName !== "Attestation") return [];
             const address = opts.address.toLowerCase();
             if (address === COORDINATOR) return [withheldA];

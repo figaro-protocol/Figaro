@@ -14,7 +14,6 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import type { PublicClient } from "viem";
 import { completionEvidenceAnchor, contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { addressDetailAnchorRef } from "@/lib/data/handoff/addressDetail";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
@@ -72,11 +71,11 @@ describe("a hand-off ceremony waits for the sender's anchor at its clause and st
 
     it("a row with the same reference filed by another wallet is no anchor; the sender's own is", async () => {
         render(<AddressDetailPanel processId="0xab" orderHash={ORDER} clauseKey={clauseKey} buyer={BUYER} seller={SELLER} />);
-        const expected = lastExpectation({}) as Parameters<typeof attestationAnchorMatches>[3];
+        const expected = lastExpectation({}) as Parameters<typeof attestationAnchorMatches>[2];
         const row = { orderHash: ORDER, clauseId: clauseKey, stage: 0, contentRef: addressDetailAnchorRef(BLOB), attester: THIRD };
         chain.rows = [row];
-        expect(await attestationAnchorMatches({} as PublicClient, 31337, ORDER, expected)).toBe(false);
+        expect(await attestationAnchorMatches(31337, ORDER, expected)).toBe(false);
         chain.rows = [{ ...row, attester: SELLER }];
-        expect(await attestationAnchorMatches({} as PublicClient, 31337, ORDER, expected)).toBe(true);
+        expect(await attestationAnchorMatches(31337, ORDER, expected)).toBe(true);
     });
 });

@@ -42,7 +42,7 @@ import {
     createPublicClient, http, type Hex,
 } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -464,10 +464,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         // the audit's hash verifier (Mode A): it recomputes the merkle root over all
         // leaves and confirms it equals the on-chain checkoutHash FigaroCore stored.
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await page.evaluate(
-            (key) => window.localStorage.getItem(key),
-            `figaro:agreement-uri:${checkoutHash}`,
-        );
+        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
         expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
         const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
         await assertPinnedInIpfs(agreementCid); // the SSoT copy is genuinely pinned, not a local cache

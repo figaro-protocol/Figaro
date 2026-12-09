@@ -8,6 +8,12 @@
  * blinding value inside it, recomputes each fingerprint and the raw
  * capture's hash, as a forum does when the holder discloses it. An outsider
  * who holds the serial and the public artifact matches neither.
+ *
+ * And: the raw capture is the capturing wallet's own. It is kept under that
+ * wallet on its chain, so a second wallet in the same browser reads none of
+ * it; a capture left under the store's earlier key, which names no wallet, is
+ * read as no one's; and the holder's export, import and removal of its private
+ * entries carry its captures.
  */
 import { describe, expect, it, vi } from "vitest";
 import { keccak256, toHex, type Hex } from "viem";
@@ -20,9 +26,20 @@ vi.mock("@/lib/shared/deviceLocation", () => ({
 import {
     blindedIdentifierFingerprint,
     captureEvidence,
+    findRetainedRawCapture,
+    forgetRetainedRawCapture,
+    heldRawCaptures,
+    retainRawCapture,
     toPublicEvidence,
     type DeviceEvidence,
+    type RetainedRawCapture,
 } from "@/lib/shared/deviceEvidence";
+import {
+    countHeldWitnessContent,
+    exportKeptWitnessContent,
+    forgetHeldWitnessContent,
+    importKeptWitnessContent,
+} from "@/lib/core/witnessContent";
 
 const SERIAL = "04:a2:2b:1a:6f:5d:80";
 const DEVICE_ID = "Xq3vK0mB2c1yLx9w+Q==";
@@ -113,5 +130,88 @@ describe("the public artifact of a device capture", () => {
     it("refuses a capture whose blinding value is missing or zero", () => {
         expect(() => toPublicEvidence(nfcCapture(`0x${"00".repeat(32)}`))).toThrow(/blinding/);
         expect(() => toPublicEvidence({ ...nfcCapture(VALUE_FOR_ORDER_ONE), blinding: undefined as unknown as Hex })).toThrow(/blinding/);
+    });
+});
+
+describe("a raw capture belongs to the wallet that made it, on its chain", () => {
+    const FIRST = { address: "0x00000000000000000000000000000000000000a1", chainId: 31337 };
+    const SECOND = { address: "0x00000000000000000000000000000000000000b2", chainId: 31337 };
+    const FIRST_ON_OTHER_CHAIN = { address: FIRST.address, chainId: 11155111 };
+    const URI = "ipfs://bafkreiaaaacapture";
+
+    function retained(blinding: Hex = VALUE_FOR_ORDER_ONE, uri = URI): RetainedRawCapture {
+        const raw = nfcCapture(blinding);
+        return { uri, cid: uri.slice("ipfs://".length), rawCaptureHash: toPublicEvidence(raw).rawCaptureHash, raw };
+    }
+
+    it("two wallets in one browser: the second reads nothing of the first's captures", () => {
+        window.localStorage.clear();
+        expect(retainRawCapture(FIRST, retained())).toBe(true);
+        expect(findRetainedRawCapture(FIRST, URI)?.raw.tagSerialNumber).toBe(SERIAL);
+        expect(heldRawCaptures(FIRST)).toHaveLength(1);
+        for (const other of [SECOND, FIRST_ON_OTHER_CHAIN, null, undefined]) {
+            expect(findRetainedRawCapture(other, URI)).toBeNull();
+            expect(heldRawCaptures(other)).toEqual([]);
+            expect(countHeldWitnessContent(other)).toBe(0);
+            expect(exportKeptWitnessContent(other)).toBeNull();
+        }
+        // The second wallet's removal leaves the first wallet's capture where it is.
+        forgetRetainedRawCapture(SECOND, URI);
+        expect(forgetHeldWitnessContent(SECOND)).toBe(0);
+        expect(findRetainedRawCapture(FIRST, URI)).not.toBeNull();
+    });
+
+    it("with no wallet connected a capture is not kept", () => {
+        window.localStorage.clear();
+        expect(retainRawCapture(null, retained())).toBe(false);
+        expect(window.localStorage.length).toBe(0);
+    });
+
+    it("a capture whose raw does not hash to the hash it names is neither kept nor read", () => {
+        window.localStorage.clear();
+        const forged = { ...retained(), rawCaptureHash: toPublicEvidence(nfcCapture(VALUE_FOR_ORDER_TWO)).rawCaptureHash };
+        expect(retainRawCapture(FIRST, forged)).toBe(false);
+        expect(findRetainedRawCapture(FIRST, URI)).toBeNull();
+    });
+
+    it("captures left under the earlier key, which names no wallet, are read as no one's and left where they are", () => {
+        window.localStorage.clear();
+        window.localStorage.setItem("figaro-evidence-raw-captures", JSON.stringify([retained()]));
+        for (const holder of [FIRST, SECOND]) {
+            expect(findRetainedRawCapture(holder, URI)).toBeNull();
+            expect(heldRawCaptures(holder)).toEqual([]);
+            expect(exportKeptWitnessContent(holder)).toBeNull();
+            expect(forgetHeldWitnessContent(holder)).toBe(0);
+        }
+        expect(window.localStorage.getItem("figaro-evidence-raw-captures")).not.toBeNull();
+    });
+
+    it("the holder's export carries its captures, and its import brings them back under the same wallet only", () => {
+        window.localStorage.clear();
+        retainRawCapture(FIRST, retained(VALUE_FOR_ORDER_ONE, URI));
+        retainRawCapture(FIRST, retained(VALUE_FOR_ORDER_TWO, `${URI}2`));
+        expect(countHeldWitnessContent(FIRST)).toBe(2);
+        const file = exportKeptWitnessContent(FIRST)!;
+        expect((JSON.parse(file) as { captures: unknown[] }).captures).toHaveLength(2);
+
+        expect(forgetHeldWitnessContent(FIRST)).toBe(2);
+        expect(heldRawCaptures(FIRST)).toEqual([]);
+
+        expect(importKeptWitnessContent(SECOND, file).refusal).toMatch(/another wallet/);
+        expect(heldRawCaptures(SECOND)).toEqual([]);
+
+        expect(importKeptWitnessContent(FIRST, file)).toEqual({ kept: 2, dropped: 0, refusal: null });
+        expect(findRetainedRawCapture(FIRST, URI)?.raw.blinding).toBe(VALUE_FOR_ORDER_ONE);
+        expect(findRetainedRawCapture(FIRST, `${URI}2`)?.raw.blinding).toBe(VALUE_FOR_ORDER_TWO);
+    });
+
+    it("an imported capture that fails its hash is dropped", () => {
+        window.localStorage.clear();
+        retainRawCapture(FIRST, retained());
+        const parsed = JSON.parse(exportKeptWitnessContent(FIRST)!) as { captures: RetainedRawCapture[] };
+        parsed.captures[0] = { ...parsed.captures[0], raw: { ...parsed.captures[0].raw, tagSerialNumber: "00:00" } };
+        forgetHeldWitnessContent(FIRST);
+        expect(importKeptWitnessContent(FIRST, JSON.stringify(parsed))).toEqual({ kept: 0, dropped: 1, refusal: null });
+        expect(heldRawCaptures(FIRST)).toEqual([]);
     });
 });

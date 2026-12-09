@@ -33,7 +33,6 @@ vi.mock('@/lib/registries/contracts', async (importOriginal) => ({
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const SELLER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
-const CLIENT = {} as never;
 const CHAIN_ID = 31337;
 
 // Fixtures are REAL encoded logs (data + topics via `encodeEventLog`): the
@@ -87,7 +86,7 @@ function mockEvents(events: {
     withdrawn?: MockLog[];
 }) {
     cachedGetLogsMock.mockImplementation(
-        (_client: unknown, _chainId: unknown, opts: { eventName: string }) => {
+        (_chainId: unknown, opts: { eventName: string }) => {
             switch (opts.eventName) {
                 case 'MemberRegistered': return Promise.resolve(events.registered ?? []);
                 case 'MemberProfileUpdated': return Promise.resolve(events.profileUpdated ?? []);
@@ -108,7 +107,7 @@ describe('getMemberState', () => {
     it('returns null for a seller that has never registered', async () => {
         mockEvents({ registered: [] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).toBeNull();
     });
@@ -116,7 +115,7 @@ describe('getMemberState', () => {
     it('returns the registered profile for a freshly registered seller', async () => {
         mockEvents({ registered: [regLog()] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmProfile');
@@ -132,7 +131,7 @@ describe('getMemberState', () => {
             ],
         });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmV3');
@@ -148,7 +147,7 @@ describe('getMemberState', () => {
             withdrawn: [withdrawLog(SELLER, 500n)],
         });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmFresh');
@@ -160,7 +159,7 @@ describe('getMemberState', () => {
         // and reported as RPGF-eligible — for that entire window.
         mockEvents({ registered: [regLog()], withdrawn: [withdrawLog()] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).toBeNull();
     });
@@ -174,7 +173,7 @@ describe('getMemberState', () => {
             withdrawn: [withdrawLog(SELLER, 500n)],
         });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmSecond');
@@ -184,7 +183,7 @@ describe('getMemberState', () => {
     it('uses the registration metadataURI when no ProfileUpdated event exists', async () => {
         mockEvents({ registered: [regLog({ metadataURI: 'ipfs://QmOriginal' })] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result!.metadataURI).toBe('ipfs://QmOriginal');
     });
@@ -192,7 +191,7 @@ describe('getMemberState', () => {
     it('is case-insensitive for the seller address lookup', async () => {
         mockEvents({ registered: [regLog({ member: SELLER.toLowerCase() })] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER.toUpperCase());
+        const result = await getMemberState(CHAIN_ID, SELLER.toUpperCase());
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmProfile');
@@ -202,7 +201,7 @@ describe('getMemberState', () => {
         const OTHER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
         mockEvents({ registered: [regLog({ member: OTHER })] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).toBeNull();
     });
@@ -211,7 +210,7 @@ describe('getMemberState', () => {
         const log = encodedLog('MemberRegistered', { member: SELLER, metadataURI: 'ipfs://QmNum' }, 100);
         mockEvents({ registered: [log] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result!.registeredBlock).toBe(100n);
     });
@@ -220,7 +219,7 @@ describe('getMemberState', () => {
         const log = encodedLog('MemberRegistered', { member: SELLER, metadataURI: 'ipfs://QmNull' }, null);
         mockEvents({ registered: [log] });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.registeredBlock).toBeNull();
@@ -233,7 +232,7 @@ describe('getMemberState', () => {
             withdrawn: [withdrawLog(OTHER, 500n)],
         });
 
-        const result = await getMemberState(CLIENT, CHAIN_ID, SELLER);
+        const result = await getMemberState(CHAIN_ID, SELLER);
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmProfile');

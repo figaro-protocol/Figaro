@@ -31,6 +31,7 @@ const { logsMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    scanClient: () => client(),
     cachedGetContractEvents: (...a: unknown[]) => logsMock("timeline", ...a),
     cachedGetLogs: (...a: unknown[]) => logsMock("indexer", ...a),
     deploymentBlock: () => 0n,
@@ -91,7 +92,7 @@ const REF_C = word(0xc1);
 let attestations: FixtureLog[];
 let failures: { timeline?: string; attestationIndexer?: boolean; decimals?: boolean };
 
-function serve(kind: string, _client: unknown, _chainId: number, p: { address: string; eventName: string }) {
+function serve(kind: string, _chainId: number, p: { address: string; eventName: string }) {
     if (kind === "timeline" && failures.timeline === p.eventName) throw new Error("rpc down");
     if (kind === "indexer" && failures.attestationIndexer && p.eventName === "Attestation") throw new Error("rpc down");
     const table: Record<string, FixtureLog[]> = { OrderCommitted: COMMITS, OrderResolved: RESOLVES, Attestation: attestations };
@@ -122,7 +123,7 @@ function agreementsFor(clauses: Agreement["clauses"] = [], skip: string[] = []) 
     );
 }
 const build = (agreements = agreementsFor()) =>
-    buildAuditBundleData(PROCESS, ORDERS, client() as never, activeChain.id, agreements, {});
+    buildAuditBundleData(PROCESS, ORDERS, activeChain.id, agreements, {});
 
 beforeEach(() => {
     failures = {};

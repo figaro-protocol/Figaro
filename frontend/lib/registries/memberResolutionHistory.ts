@@ -6,7 +6,7 @@
  * from events; nothing is stored, so the result is verifiable by anyone with
  * chain access.
  */
-import type { PublicClient } from "viem";
+import { scanClient } from "@/lib/core/eventCache";
 import {
     getStringArg,
     getOrderCommittedBySeller,
@@ -68,18 +68,17 @@ function getBigIntArg(log: IndexedLog, key: string): bigint {
  * the other; the fold is the reader's.
  */
 export async function getSellerResolutionHistory(
-    client: PublicClient,
     chainId: number,
     seller: string,
 ): Promise<MemberResolutionIndicators> {
     const [sellerOrders, buyerOrders, resolved, registrations, attestations, batchAttestations] =
         await Promise.all([
-            getOrderCommittedBySeller(client, chainId, seller),
-            getOrderCommittedByBuyer(client, chainId, seller),
-            getAllOrderResolved(client, chainId),
-            getAllMemberRegistered(client, chainId),
-            getAllAttestations(client, chainId),
-            getAllBatchAttestations(client, chainId),
+            getOrderCommittedBySeller(chainId, seller),
+            getOrderCommittedByBuyer(chainId, seller),
+            getAllOrderResolved(chainId),
+            getAllMemberRegistered(chainId),
+            getAllAttestations(chainId),
+            getAllBatchAttestations(chainId),
         ]);
 
     const resolvedProcessIds = new Set(
@@ -120,7 +119,7 @@ export async function getSellerResolutionHistory(
     let operatingSinceTimestamp: bigint | null = null;
     if (operatingSinceBlock != null) {
         try {
-            operatingSinceTimestamp = (await client.getBlock({ blockNumber: operatingSinceBlock })).timestamp;
+            operatingSinceTimestamp = (await scanClient().getBlock({ blockNumber: operatingSinceBlock })).timestamp;
         } catch {
             operatingSinceTimestamp = null;
         }

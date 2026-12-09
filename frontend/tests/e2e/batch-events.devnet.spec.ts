@@ -60,7 +60,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createWalletClient, http, keccak256, maxUint256, parseAbi, parseEther, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import {
@@ -211,7 +211,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             // ── The agreement's content is the parties' own: pin it for the buyer's browser. ──
             // The chain holds the agreement's fingerprint only; its content is pinned by the buyer's
             // client when the buyer signs (`publishAgreement` → the wallet's
-            // `figaro:agreement-uri:<checkoutHash>` locator). This spec signed for the buyer out of
+            // `figaro:agreement-uri:<chain>:<wallet>:<checkoutHash>` locator). This spec signed for the buyer out of
             // band, so it does that one step the buyer's client would have done. Nothing here comes
             // from a relay.
             const { uri: agreementUri } = await pinJSONToIPFS(agreement);
@@ -226,7 +226,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
                         [storeKey]: { privateKeyHex: '11'.repeat(32), publicKeyHex: '02' + '22'.repeat(32), createdAt: Date.now() },
                     }));
                 }
-            }, [`figaro:agreement-uri:${checkoutHash}`, agreementUri, ecdhKey] as [string, string, string]);
+            }, [agreementUriKey(BUYER.address, checkoutHash), agreementUri, ecdhKey] as [string, string, string]);
             const ecdhHeld = () => page.evaluate((key) => {
                 const store = JSON.parse(window.sessionStorage.getItem('figaro-ecdh-keys') ?? '{}');
                 return key in store;

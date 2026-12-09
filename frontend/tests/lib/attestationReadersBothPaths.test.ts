@@ -31,7 +31,6 @@ import { getAttestationsByOrder, getAttestationsByProcess } from "@/lib/core/att
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
 import { privateFilingAnchors, type ReceivedPrivateFilings } from "@/lib/data/handoff/privateFilings";
 
-const CLIENT = {} as never;
 const ORDER = word(0x0d);
 const PROCESS = word(0xab);
 const OTHER_PROCESS = word(0xac);
@@ -49,13 +48,13 @@ describe("the attestation readers fold both paths", () => {
     beforeEach(() => {
         state.verifier = VERIFIER;
         cachedGetLogsMock.mockReset();
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string }) =>
             opts.address === COORD ? [direct] : [batched, elsewhere],
         );
     });
 
     it("getAttestationsByOrder returns the direct row and the batched row, each tagged with its path, in chain order", async () => {
-        const rows = await getAttestationsByOrder(CLIENT, 31337, ORDER);
+        const rows = await getAttestationsByOrder(31337, ORDER);
         expect(rows.map((r) => [r.universe, r.contentRef, r.stage])).toEqual([
             ["batch", BATCH_REF, 2],
             ["direct", DIRECT_REF, 0],
@@ -63,7 +62,7 @@ describe("the attestation readers fold both paths", () => {
     });
 
     it("getAttestationsByProcess returns the batched row beside the direct one, tagged, and leaves another process out", async () => {
-        const rows = await getAttestationsByProcess(CLIENT, 31337, PROCESS);
+        const rows = await getAttestationsByProcess(31337, PROCESS);
         expect(rows.map((r) => [r.universe, r.contentRef])).toEqual([
             ["batch", BATCH_REF],
             ["direct", DIRECT_REF],
@@ -71,15 +70,15 @@ describe("the attestation readers fold both paths", () => {
     });
 
     it("attestationAnchorMatches finds an anchor that only the batch verifier emitted", async () => {
-        expect(await attestationAnchorMatches(CLIENT, 31337, ORDER, BATCH_PLACE)).toBe(true);
-        expect(await attestationAnchorMatches(CLIENT, 31337, ORDER, { ...BATCH_PLACE, contentRef: word(0x404) })).toBe(false);
+        expect(await attestationAnchorMatches(31337, ORDER, BATCH_PLACE)).toBe(true);
+        expect(await attestationAnchorMatches(31337, ORDER, { ...BATCH_PLACE, contentRef: word(0x404) })).toBe(false);
     });
 
     it("with no verifier configured the readers read the coordinator alone", async () => {
         state.verifier = null;
-        const rows = await getAttestationsByOrder(CLIENT, 31337, ORDER);
+        const rows = await getAttestationsByOrder(31337, ORDER);
         expect(rows.map((r) => r.universe)).toEqual(["direct"]);
-        expect(await attestationAnchorMatches(CLIENT, 31337, ORDER, BATCH_PLACE)).toBe(false);
+        expect(await attestationAnchorMatches(31337, ORDER, BATCH_PLACE)).toBe(false);
     });
 
     // The join from the chain to what a receiver of private filings keeps:
@@ -94,11 +93,11 @@ describe("the attestation readers fold both paths", () => {
         const received: ReceivedPrivateFilings = { filings: [first, second], dropped: 0, refusal: null };
         const bySender = attestationLog({ address: COORD, blockNumber: 8n, orderHash: ORDER, processId: PROCESS, attester: SENDER, clauseId: first.clauseId, stage: first.stage, contentRef: first.contentRef });
         const byAnother = attestationLog({ address: COORD, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, attester: ATTESTER, clauseId: second.clauseId, stage: second.stage, contentRef: second.contentRef });
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string }) =>
             opts.address === COORD ? [bySender, byAnother] : [],
         );
         const anchoredEach = await Promise.all(
-            privateFilingAnchors(received, SENDER).map((place) => attestationAnchorMatches(CLIENT, 31337, ORDER, place)),
+            privateFilingAnchors(received, SENDER).map((place) => attestationAnchorMatches(31337, ORDER, place)),
         );
         expect(anchoredEach).toEqual([true, false]);
     });

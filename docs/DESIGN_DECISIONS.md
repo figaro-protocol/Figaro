@@ -2458,7 +2458,12 @@ relies on.
 verifier, the registries and the counter emit every field a reader needs, and
 each reader rebuilds state from those events: the SDK's readers, the reference
 frontend (`frontend/lib/core/indexer.ts`, a cache in the visitor's own browser
-over `getLogs`), the software agents, and the relay, which rebuilds the state
+over `getLogs`, kept apart for each endpoint it reads through, so a scan never
+resumes from another endpoint's cursor, and read through the page's endpoint and
+never a wallet's: `frontend/lib/core/eventCache.ts`; a watcher of new events
+reads the same way, driven by the chain's blocks, and scans that cache from its
+cursor on each new head with no filter: `frontend/lib/core/useWatchOrderEvents.ts`), the
+software agents, and the relay, which rebuilds the state
 behind the verifier's root from the chain alone (`REBUILD_FROM_CHAIN=1`;
 `docs/VERIFICATION_MAP.md` § 5, E-13). The project runs no indexer and rents
 none. A visitor reads through an endpoint it chooses, and the app lets it set
@@ -2485,7 +2490,10 @@ shows nothing in its place (`docs/OPEN_WORLD.md` § 1).
 **Tests**: `sdk/tests/batch-e2e.test.ts` ("the pass test": a relay rebuilt from
 the chain alone, the buyer's resolve paying out); `sdk/tests/direct-readers-e2e.test.ts`;
 `frontend/tests/lib/userEndpoints.test.ts` (the visitor's own endpoint wins over
-the site's).
+the site's); `frontend/tests/lib/orderEventWatch.test.tsx` (a commit on the
+page's endpoint reaches every order consumer through the block-driven watcher,
+no filter is asked of any endpoint, and a watcher that cannot read leaves its
+consumers `failed`).
 
 ---
 

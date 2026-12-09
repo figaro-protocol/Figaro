@@ -63,6 +63,7 @@ import {
     openFreshDesigner,
     RPC_URL,
     LOCAL_ANVIL,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -301,10 +302,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // committed checkoutHash) carries the seller's locality as the
         // geolocation origin — the offer wrote the value that was signed.
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await page.evaluate(
-            (key) => window.localStorage.getItem(key),
-            `figaro:agreement-uri:${checkoutHash}`,
-        );
+        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
         expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
         const agreementIpfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
         const agreement = JSON.parse(await (await fetch(

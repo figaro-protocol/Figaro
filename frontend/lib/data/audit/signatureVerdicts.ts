@@ -64,7 +64,7 @@
  *      across batches, so the commit was proven in that batch or an EARLIER one
  *      in the same root chain — never claim it is the commit's own batch.
  */
-import { decodeFunctionData, type Hex, type PublicClient } from "viem";
+import { decodeFunctionData, type Hex } from "viem";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
@@ -76,6 +76,7 @@ import {
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
+import { scanClient } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { hexEqual } from "@/lib/shared/evm";
 
@@ -184,7 +185,6 @@ export async function verdictsForCommitCalldata(
  * manufactured verdict.
  */
 async function resolveBatchProvenance(
-    client: PublicClient,
     chainId: number,
     orderHash: string,
     settleTx: string | null = null,
@@ -192,14 +192,14 @@ async function resolveBatchProvenance(
     const verifier = getBatchVerifier();
     if (!verifier) return null;
 
-    const attestations = settleTx ? [] : await getBatchAttestationsByOrder(client, chainId, orderHash);
+    const attestations = settleTx ? [] : await getBatchAttestationsByOrder(chainId, orderHash);
     if (!settleTx && attestations.length === 0) return null;
 
     // The vkey is what makes the proof checkable by the reader; report it when
     // readable, but its absence never invalidates the binding above.
     let programVKey: Hex | null = null;
     try {
-        programVKey = await client.readContract({
+        programVKey = await scanClient().readContract({
             address: verifier,
             abi: BATCH_VERIFIER_ABI,
             functionName: "programVKey",
@@ -216,7 +216,7 @@ async function resolveBatchProvenance(
     // weaker statement rather than guessing a batch id.
     let batchId: bigint | null = null;
     try {
-        const settled = await getAllBatchSettled(client, chainId);
+        const settled = await getAllBatchSettled(chainId);
         const match = settled.find((l) => hexEqual(l.transactionHash ?? null, transactionHash));
         const raw = (match as { args?: { batchId?: unknown } } | undefined)?.args?.batchId;
         if (typeof raw === "bigint") batchId = raw;
@@ -238,24 +238,23 @@ async function resolveBatchProvenance(
  * unanswerable, it is answered by a proof rather than by calldata.
  */
 export async function verifyOrderCommitSignatures(
-    client: PublicClient,
     chainId: number,
     orderHash: string,
 ): Promise<OrderSignatureVerdicts> {
-    const all = await getAllOrderCommitted(client, chainId);
+    const all = await getAllOrderCommitted(chainId);
     const log = all.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
     // The order readers fold both emitters: a commit the verifier logged was
     // checked inside the proof that landed its batch, never by calldata here.
     const verifier = getBatchVerifier();
     if (log && verifier && hexEqual(log.address as string, verifier)) {
-        return provedOrUnavailable(client, chainId, orderHash, log.transactionHash ?? null);
+        return provedOrUnavailable(chainId, orderHash, log.transactionHash ?? null);
     }
     const transactionHash = log?.transactionHash ?? null;
-    if (!transactionHash) return provedOrUnavailable(client, chainId, orderHash);
+    if (!transactionHash) return provedOrUnavailable(chainId, orderHash);
 
     // A failed transaction read rejects: the reader renders no verdict for
     // it, never "unavailable" (which is the chain's answer, not a failure).
-    const { input, to } = await client.getTransaction({ hash: transactionHash });
+    const { input, to } = await scanClient().getTransaction({ hash: transactionHash });
 
     // Only a direct call's calldata is the call FigaroCore verified.
     const coordinator = getWitnessSwapAndCommitCoordinator();
@@ -274,14 +273,13 @@ export async function verifyOrderCommitSignatures(
 /** The batch fallthrough: "proved" when the verifier's own logs bind this order
  *  to its proof, otherwise the existing "unavailable". */
 async function provedOrUnavailable(
-    client: PublicClient,
     chainId: number,
     orderHash: string,
     settleTx: string | null = null,
 ): Promise<OrderSignatureVerdicts> {
     // A failed provenance read rejects (no verdict rendered); only the chain's
     // answer that no batch attested the order is "unavailable".
-    const batch = await resolveBatchProvenance(client, chainId, orderHash, settleTx);
+    const batch = await resolveBatchProvenance(chainId, orderHash, settleTx);
     if (!batch) return UNAVAILABLE;
     return { buyer: "proved", seller: "proved", transactionHash: null, batch };
 }

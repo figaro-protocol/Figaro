@@ -41,7 +41,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => m.NO_ASSEMBLIES }));
 vi.mock("@/lib/core/eventCache", () => ({
-    cachedGetLogs: async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    scanClient: () => m.CLIENT,
+    cachedGetLogs: async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address === m.CORE ? (m.logs[opts.eventName] ?? []) : [],
     // Every commit receipt answers, carrying no venue transfer: no funding leg.
     cachedGetReceiptLogs: async () => [],

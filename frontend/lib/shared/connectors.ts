@@ -85,6 +85,10 @@ export function connectorFirstTransport(
         const httpInstance = viaHttp(opts);
         return {
             ...httpInstance,
+            // The wallet's provider answers first, so no one endpoint serves
+            // the reads: the key says so, and the event cache keeps nothing
+            // for a client of this transport (`scanService`).
+            config: { ...httpInstance.config, key: "connector-first" },
             request: async (args) => {
                 if (isE2EMockSession() || isE2EDevnetSession()) {
                     return httpInstance.request(args);

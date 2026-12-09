@@ -51,6 +51,7 @@ import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/
 import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource, getClauseSpec, loadClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
@@ -229,14 +230,14 @@ async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessD
  *  ruling: a sign gate refuses what it cannot read), so a key no registry holds
  *  is never signed, and a key the cache merely had not warmed yet is. A read
  *  that fails loads nothing and leaves the refusal to the gate. */
-async function readSigningSpecs(agreement: Agreement, client: { getBlockNumber?: unknown } | undefined, chainId: number): Promise<void> {
+async function readSigningSpecs(agreement: Agreement, chainId: number): Promise<void> {
     const missing = agreement.clauses.map((c) => c.clause).filter((key) => getClauseSpec(key) === undefined);
-    if (missing.length === 0 || !client) return;
+    if (missing.length === 0) return;
     const registry = getKeyRegistry();
     if (!registry) return;
     let rows: { args?: { kind?: `0x${string}`; key?: `0x${string}`; contentURI?: string; registeredBy?: `0x${string}` } }[] = [];
     try {
-        rows = await cachedGetContractEvents(client as Parameters<typeof cachedGetContractEvents>[0], chainId, {
+        rows = await cachedGetContractEvents(chainId, {
             address: registry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: "Registered",
         }) as typeof rows;
     } catch {
@@ -253,20 +254,21 @@ async function readSigningSpecs(agreement: Agreement, client: { getBlockNumber?:
  *  names (`FollowedOrderRead`): the process the chain holds it in
  *  (`OrderCommitted`, from every order emitter, so both paths), and its
  *  agreement — the one the payload carries (`CommitmentPayload.followed`)
- *  or this wallet witnessed (`fetchAgreement`), taken only when its merkle
+ *  or `holder`, the counter-signing wallet, witnessed (`fetchAgreement`),
+ *  taken only when its merkle
  *  root equals the `checkoutHash` the chain holds. An order the chain does
  *  not hold is left out; an agreement not read is null. A failed chain
  *  read reads nothing, and `followedOrderIssues` then refuses every edge. */
 export async function readFollowedOrders(
     payload: Pick<CommitmentPayload, "agreement" | "followed">,
-    client: { getBlockNumber?: unknown } | undefined,
     chainId: number,
+    holder: WitnessHolder | null | undefined,
 ): Promise<FollowedOrderRead[]> {
     const follows = payload.agreement.follows;
-    if (!Array.isArray(follows) || follows.length === 0 || !client) return [];
+    if (!Array.isArray(follows) || follows.length === 0) return [];
     let committed: { orderHash: Hex; processId: Hex; checkoutHash: Hex }[];
     try {
-        committed = (await getCoreEvents(client as Parameters<typeof getCoreEvents>[0], chainId)).events.orderCommitted;
+        committed = (await getCoreEvents(chainId)).events.orderCommitted;
     } catch {
         return [];
     }
@@ -282,7 +284,7 @@ export async function readFollowedOrders(
             return root !== null && hexEqual(root, event.checkoutHash);
         }) ?? null;
         if (agreement === null) {
-            const fetched = await fetchAgreement(event.checkoutHash);
+            const fetched = await fetchAgreement(event.checkoutHash, null, { holder });
             agreement = fetched.status === "present" ? fetched.value : null;
         }
         reads.push({ orderHash: event.orderHash, processId: event.processId, agreement });
@@ -299,10 +301,9 @@ export async function readFollowedOrders(
  *  cannot be loaded stays unloaded, and the gate refuses its clause. */
 export async function readSigningInputs(
     agreement: Agreement,
-    client: { getBlockNumber?: unknown } | undefined,
     chainId: number,
 ): Promise<HydratedProcessDesign | null> {
-    await readSigningSpecs(agreement, client, chainId);
+    await readSigningSpecs(agreement, chainId);
     return readSigningDesign(agreement);
 }
 
@@ -358,7 +359,7 @@ export function useOrderCommitmentFlow() {
         if (!hexEqual(commitment.processId, ZERO_PROCESS_ID)) {
             // A read that fails decides nothing here: the path's contract,
             // or the relay's door, refuses a process it does not hold.
-            const held = await processPath(publicClient, chainId, commitment.processId).catch(() => null);
+            const held = await processPath(chainId, commitment.processId).catch(() => null);
             if (held && held !== path) {
                 throw new Error(`This order joins a process the chain holds on the ${held} path, and it was signed for the ${path} path. A process continues on the path it started on.`);
             }
@@ -369,7 +370,7 @@ export function useOrderCommitmentFlow() {
         if (path === "batch" && !relay) {
             throw new Error("This order is signed for the batch path, and no relay that passes the check against this deployment's batch verifier is known, so nothing was signed or sent. Name a relay, or ask for the order on the direct path.");
         }
-    }, [publicClient, chainId]);
+    }, [chainId]);
 
     /** Every act of the flow runs through here: the previous error clears; a
      *  throw records its message (`fallback` when it carries none), moves the
@@ -409,7 +410,7 @@ export function useOrderCommitmentFlow() {
         // The agreement's specs first: a key the cache had not warmed is read
         // through the registry; a key no registry holds stays unloaded and the
         // gate below refuses it. Then the design it names.
-        const design = await readSigningInputs(agreement, publicClient, chainId);
+        const design = await readSigningInputs(agreement, chainId);
         // Off-chain validation — the FULL gate at the sign step, so no caller can bypass
         // it: every clause conforms to its clause spec AND the agreement's
         // recomputed merkle root equals the hash being signed. The /orders
@@ -448,7 +449,7 @@ export function useOrderCommitmentFlow() {
             },
         });
         return sig as Hex;
-    }, [address, chainId, signTypedDataAsync, publicClient]);
+    }, [address, chainId, signTypedDataAsync]);
 
     /**
      * BUYER side: sign the previewed order WITHOUT relaying it. Returns the
@@ -625,7 +626,7 @@ export function useOrderCommitmentFlow() {
         // the registry, never from the payload.
         if (role === "seller") {
             const bound = await checkSellerBindsProcess(
-                incoming.agreement, incoming.commitment.seller as Hex, profileReaderForChain(publicClient, chainId), path,
+                incoming.agreement, incoming.commitment.seller as Hex, profileReaderForChain(chainId), path,
             );
             if (!bound.ok) throw new Error(`Refusing this order — ${bound.reason}`);
             // The seller's own check of the orders this one follows: each is
@@ -635,8 +636,8 @@ export function useOrderCommitmentFlow() {
             const followedIssues = followedOrderIssues(
                 incoming.agreement,
                 incoming.commitment,
-                await readSigningInputs(incoming.agreement, publicClient, chainId),
-                await readFollowedOrders(incoming, publicClient, chainId),
+                await readSigningInputs(incoming.agreement, chainId),
+                await readFollowedOrders(incoming, chainId, address ? { address, chainId } : null),
             );
             if (followedIssues.length > 0) {
                 throw new Error(`Refusing this order — the orders it follows do not match its design: ${followedIssues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
@@ -717,8 +718,8 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, publicClient, chainId);
-            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(publicClient, chainId));
+            const design = await readSigningInputs(incoming.agreement, chainId);
+            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${check.reason}`);
             setStep("signing");
             const sellerSig = await signAs(incoming.commitment, incoming.agreement);
@@ -735,7 +736,7 @@ export function useOrderCommitmentFlow() {
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep]);
+    }, [address, signAs, chainId, walletClient, services, runStep]);
 
     /**
      * CANDIDATE side (RFQ): an inbound QUOTE REQUEST → the person names their
@@ -756,8 +757,8 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, publicClient, chainId);
-            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(publicClient, chainId));
+            const design = await readSigningInputs(incoming.agreement, chainId);
+            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${check.reason}`);
             const terms = incoming.quoteRequest;
             if (!terms) {
@@ -787,7 +788,7 @@ export function useOrderCommitmentFlow() {
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep]);
+    }, [address, signAs, chainId, walletClient, services, runStep]);
 
     /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the
@@ -811,7 +812,7 @@ export function useOrderCommitmentFlow() {
             payload.commitment.checkoutHash,
             specSource(),
             payload.commitment,
-            await readSigningInputs(payload.agreement, publicClient, chainId),
+            await readSigningInputs(payload.agreement, chainId),
         );
         // The path both signatures were made for, read from the buyer's: the
         // order goes to that path's contract, or to a relay for the batch

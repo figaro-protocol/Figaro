@@ -82,7 +82,7 @@ function chainHolds(kind: Hex, registered: unknown[], withdrawn: unknown[], regi
     const foreignWithdrawn = otherKinds(kind).map((k) =>
         rawLog(abi, "DepositWithdrawn", { kind: k, key: KEY_LIVE, registeredBy: REGISTRANT, amount: 1n }, 7n));
     mocks.cachedGetContractEvents.mockImplementation(
-        async (_client: unknown, _chainId: number, q: { eventName: string }) =>
+        async (_chainId: number, q: { eventName: string }) =>
             q.eventName === registeredEvent ? [...foreignRegistered, ...registered] : [...foreignWithdrawn, ...withdrawn],
     );
 }

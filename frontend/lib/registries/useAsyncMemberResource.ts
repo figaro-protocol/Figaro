@@ -8,7 +8,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { usePublicClient, useChainId } from "wagmi";
+import { useChainId } from "wagmi";
 import { getMemberMetadataURI } from "@/lib/registries/membersRegistryIndexer";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
@@ -38,7 +38,6 @@ export function useAsyncMemberResource<T>(
     options: UseAsyncMemberResourceOptions<T>,
 ): UseAsyncMemberResourceResult<T> {
     const { fetcher, failureMessage, extraDeps } = options;
-    const client = usePublicClient();
     const chainId = useChainId();
     const [data, setData] = useState<T | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -47,13 +46,9 @@ export function useAsyncMemberResource<T>(
 
     // The synchronous resets run during render, on the render an input
     // changes (`useDepsChanged`); the effect fetches only.
-    // Keyed on whether a client is there, with the chain: the wallet library
-    // keeps one client per chain, and a render may be handed a fresh object
-    // for the same client (the export's prerender is), which as a key would
-    // never end.
-    const inputsChanged = useDepsChanged([!!client, chainId, address, fetchKey, fetcher, failureMessage, ...(extraDeps ?? [])]);
+    const inputsChanged = useDepsChanged([chainId, address, fetchKey, fetcher, failureMessage, ...(extraDeps ?? [])]);
     if (inputsChanged) {
-        if (!client || !address) {
+        if (!address) {
             setData(null);
             setIsLoading(false);
         } else {
@@ -63,10 +58,10 @@ export function useAsyncMemberResource<T>(
     }
 
     useEffect(() => {
-        if (!client || !address) return;
+        if (!address) return;
         let canceled = false;
 
-        getMemberMetadataURI(client, chainId, address)
+        getMemberMetadataURI(chainId, address)
             .then(async (metadataURI) => {
                 if (canceled) return;
                 if (!metadataURI) {
@@ -88,7 +83,7 @@ export function useAsyncMemberResource<T>(
 
         return () => { canceled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [client, chainId, address, fetchKey, fetcher, failureMessage, ...(extraDeps ?? [])]);
+    }, [chainId, address, fetchKey, fetcher, failureMessage, ...(extraDeps ?? [])]);
 
     const refetch = useCallback(() => {
         setFetchKey((k) => k + 1);

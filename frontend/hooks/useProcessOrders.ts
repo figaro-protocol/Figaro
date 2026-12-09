@@ -9,7 +9,8 @@
  *
  * Loads history through the indexer's one reader (`getCoreEvents`) on mount,
  * then applies live updates from `useWatchOrderEvents` — both over every
- * order emitter, no mock source. The OrderCommitted→Order fold is the SDK's
+ * order emitter and the one event cache, no mock source. While the watcher
+ * cannot read, the orders read `failed`: the page cannot tell them current. The OrderCommitted→Order fold is the SDK's
  * (`Topology`, the one owner of that projection); this hook projects the
  * folded process into the UI `Order` shape.
  * Agreement bodies are NOT hydrated here; useProcessAgreements owns that.
@@ -24,13 +25,13 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useAccount, usePublicClient } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { Order, orderFromSdk, useOrderStore } from "@/lib/core/store";
 import { getCoreEvents, walletOrders } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { Topology, type CoreEvents, type Hex, type ResolutionUniverse } from "@figaro-protocol/sdk";
-import { PENDING, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 // ---------------------------------------------------------------------------
@@ -39,7 +40,7 @@ import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 export function useProcessOrders(processId: string | null): NetworkRead<Order[]> {
     const [orders, setOrders] = useState<NetworkRead<Order[]>>(PENDING);
-    const publicClient = usePublicClient();
+    const chainId = useChainId();
     const contractAddr = CONTRACTS.core || undefined;
     const processReloadKey = useOrderStore((s) => s.processReloadKey);
     // Which processId the current `orders` belong to — so a same-process
@@ -53,7 +54,7 @@ export function useProcessOrders(processId: string | null): NetworkRead<Order[]>
     const ordersForProcessRef = useRef<string | null>(null);
     // The SDK fold this hook projects from — fresh per history load; live
     // watcher batches apply into the same instance (idempotent by orderHash),
-    // so an event landing mid-fetch unions with the history instead of racing
+    // so a row landing mid-fetch unions with the history instead of racing
     // it.
     const topologyRef = useRef<Topology | null>(null);
     // Whether the history read for the current topology landed: a live batch
@@ -78,14 +79,13 @@ export function useProcessOrders(processId: string | null): NetworkRead<Order[]>
             setOrders(PENDING);
         }
         topologyRef.current = new Topology();
-        const chainId = publicClient?.chain?.id;
         historyLoadedRef.current = false;
-        if (!publicClient || !chainId || !contractAddr || !shouldLoad) return;
+        if (!chainId || !contractAddr || !shouldLoad) return;
 
         let canceled = false;
         const topology = topologyRef.current;
 
-        void readNetwork("useProcessOrders", () => getCoreEvents(publicClient, chainId)).then((history) => {
+        void readNetwork("useProcessOrders", () => getCoreEvents(chainId)).then((history) => {
             if (canceled) return;
             if (history.status !== "present") {
                 setOrders(history);
@@ -102,7 +102,7 @@ export function useProcessOrders(processId: string | null): NetworkRead<Order[]>
             canceled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [publicClient, contractAddr, processId, processReloadKey]);
+    }, [chainId, contractAddr, processId, processReloadKey]);
 
     // ------------------------------------------------------------------
     // Live order events, from every emitter
@@ -114,9 +114,9 @@ export function useProcessOrders(processId: string | null): NetworkRead<Order[]>
         },
         [projectOrders, processId],
     );
-    useWatchOrderEvents(onEvents, !!contractAddr && !!processId);
+    const watch = useWatchOrderEvents(onEvents, !!contractAddr && !!processId);
 
-    return orders;
+    return watch.status === "failed" ? FAILED : orders;
 }
 
 /**
@@ -132,25 +132,22 @@ export function useProcessOrders(processId: string | null): NetworkRead<Order[]>
  */
 export function useWalletOrders(): NetworkRead<Order[]> {
     const [orders, setOrders] = useState<NetworkRead<Order[]>>(PENDING);
-    const publicClient = usePublicClient();
+    const chainId = useChainId();
     const { address } = useAccount();
     const contractAddr = CONTRACTS.core || undefined;
     const processReloadKey = useOrderStore((s) => s.processReloadKey);
 
-    // No client, chain, contract or wallet yet reads as pending, set during
-    // render on the render the inputs change (`useDepsChanged`); the effect
-    // reads only.
-    // The reset reads only the client's chain, so it is keyed on that.
-    const inputsChanged = useDepsChanged([publicClient?.chain?.id, contractAddr, address, processReloadKey]);
-    if (inputsChanged && (!publicClient || !publicClient.chain?.id || !contractAddr || !address)) setOrders(PENDING);
+    // No chain, contract or wallet yet reads as pending, set during render on
+    // the render the inputs change (`useDepsChanged`); the effect reads only.
+    const inputsChanged = useDepsChanged([chainId, contractAddr, address, processReloadKey]);
+    if (inputsChanged && (!chainId || !contractAddr || !address)) setOrders(PENDING);
 
     useEffect(() => {
-        const chainId = publicClient?.chain?.id;
-        if (!publicClient || !chainId || !contractAddr || !address) return;
+        if (!chainId || !contractAddr || !address) return;
         let canceled = false;
 
         void readNetwork("useWalletOrders", async () => {
-            const { events } = await getCoreEvents(publicClient, chainId);
+            const { events } = await getCoreEvents(chainId);
             // An order where the wallet is BOTH parties appears once here
             // (this is a loader, not the two-sided order table).
             return walletOrders(events, address).map(orderFromSdk);
@@ -159,7 +156,7 @@ export function useWalletOrders(): NetworkRead<Order[]> {
         });
 
         return () => { canceled = true; };
-    }, [publicClient, contractAddr, address, processReloadKey]);
+    }, [chainId, contractAddr, address, processReloadKey]);
 
     return orders;
 }

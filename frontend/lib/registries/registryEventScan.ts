@@ -23,7 +23,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { Abi, Hex, Log } from "viem";
 import { cachedGetContractEvents } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
 import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { hexEqual } from "@/lib/shared/evm";
@@ -52,10 +51,6 @@ export interface RegistryEventScanOptions {
     /** False parks the hook with `data: null` (idle, not resolved-empty) —
      *  e.g. a wallet-scoped reader before its wallet connects. Default true. */
     enabled?: boolean;
-    /** Client override for app-tier callers holding wagmi's provider; the
-     *  standalone `publicClient` by default, so the scan works on the
-     *  marketing tier, which mounts no wallet provider. */
-    client?: typeof publicClient;
 }
 
 /** Build a `useXRegistryScan()` hook bound to one registry family's config.
@@ -69,7 +64,7 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
         read: NetworkRead<Row[]>;
         refetch: () => void;
     } {
-        const { registeredBy, enabled = true, client } = options;
+        const { registeredBy, enabled = true } = options;
         const [read, setRead] = useState<NetworkRead<Row[]>>(PENDING);
         const { generation, refetch } = useRefetchGeneration();
 
@@ -83,12 +78,14 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                 setRead(ABSENT);
                 return;
             }
-            const reader = client ?? publicClient;
-            const chainId = reader.chain?.id ?? activeChain.id;
+            // The scan reads through the event cache's one client, on the
+            // page's endpoint, so it works on the marketing tier, which
+            // mounts no wallet provider.
+            const chainId = activeChain.id;
             return applyUntilCleanup(readNetwork(label, async () => {
                 const [registeredRaw, withdrawnRaw] = await Promise.all([
-                    cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: registeredEventName }),
-                    cachedGetContractEvents(reader, chainId, { address: registry, abi, eventName: withdrawnEventName }),
+                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: registeredEventName }),
+                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: withdrawnEventName }),
                 ]);
                 const ofFamily = registeredRaw.filter(ofKind);
                 const registeredLogs = (registeredBy
@@ -98,7 +95,7 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                     : ofFamily) as Log[];
                 return toRows(registeredLogs, withdrawnRaw.filter(ofKind) as Log[], registeredBy);
             }), setRead);
-        }, [registeredBy, enabled, client, generation]);
+        }, [registeredBy, enabled, generation]);
 
         return useMemo(() => ({ read, refetch }), [read, refetch]);
     };

@@ -28,6 +28,7 @@ const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER } = vi.hoisted(() => ({
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    scanClient: () => CLIENT,
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
@@ -73,7 +74,7 @@ describe("buildAuditBundleData reads both paths", () => {
         _resetClauseSpecCache_TESTING_ONLY();
         setClauseSpecFetcher(async (uri) => (uri === `mem://${LOG.clauseKey}` ? LOG.bytes : ""));
         await loadClauseSpec(LOG.clauseKey, `mem://${LOG.clauseKey}`);
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             rows[opts.address.toLowerCase()]?.[opts.eventName] ?? []);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
@@ -85,7 +86,7 @@ describe("buildAuditBundleData reads both paths", () => {
             payment: 1n, runningTotal: 1n, sellerBond: 2n, buyerBond: 2n, salt: 1n, commitDeadline: 2n,
             state: OrderState.Active,
         };
-        const data = await buildAuditBundleData(PROCESS, [order], CLIENT as never, activeChain.id, new Map([[CHECKOUT, agreement]]));
+        const data = await buildAuditBundleData(PROCESS, [order], activeChain.id, new Map([[CHECKOUT, agreement]]));
 
         const [bundle] = data.perOrderBundles;
         const entries = bundle!.processLogs.logs.flatMap((g) => g.events).map((e) => [e.universe, e.contentRef]);

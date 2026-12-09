@@ -22,8 +22,9 @@
  * TWO artifacts per capture — the public/confidential boundary rule
  * (`docs/ARCHITECTURE.md` § "The other boundary") applied to evidence:
  *   - The RAW capture (`DeviceEvidence`) is the device's full-fidelity truth
- *     — coordinates, tag serials, device names. It NEVER leaves the device:
- *     retained in localStorage for dispute-time revelation, purgeable.
+ *     — coordinates, tag serials, device names. It NEVER leaves the device
+ *     but by its holder's own export: retained in localStorage under the
+ *     capturing wallet and chain for dispute-time revelation, purgeable.
  *   - The PUBLIC artifact (`PublicDeviceEvidence`) is what gets pinned and
  *     becomes the evidence URI: the mechanism grain only (the geohash CELL,
  *     blinded fingerprints of the identifiers) plus `rawCaptureHash` —
@@ -49,7 +50,8 @@ import { getDeviceLocation } from "@/lib/shared/deviceLocation";
 import { hexEqual, isBytes32Hex, ZERO_BYTES32 } from "@/lib/shared/evm";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
 import { PUBLIC_GEOHASH_MAX_PRECISION } from "@figaro-protocol/sdk/clauses";
-import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
+import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
+import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder } from "@/lib/shared/holderStorage";
 
 export type DeviceEvidenceKind = "geolocation-cross-check" | "nfc-tap" | "ble-sighting";
 
@@ -137,7 +139,17 @@ export function toPublicEvidence(raw: DeviceEvidence): PublicDeviceEvidence {
 // ── Raw-capture retention — the device-held half of the layered pattern ──
 // localStorage (NOT sessionStorage): evidence must outlive the tab and
 // survive until a dispute would need it; only the party purges it.
+//
+// A raw capture is the capturing wallet's own: one entry per capture, under a
+// key that names its holder (the chain and the wallet, `holderPrefix`) and the
+// pinned artifact's URI. It is read back only for that holder, and only where
+// the raw capture still hashes to the `rawCaptureHash` its artifact carries.
+// With no wallet connected nothing is read and nothing is kept. An entry left
+// under a key that names no holder is read as no one's. The holder's export,
+// import and removal of its private entries carry these captures with them
+// (`lib/core/witnessContent.ts`).
 
+/** The store name every raw capture's key starts with. */
 const RAW_CAPTURE_STORE_KEY = "figaro-evidence-raw-captures";
 
 /** A retained raw capture, keyed by the pinned public artifact's URI. */
@@ -148,31 +160,69 @@ export interface RetainedRawCapture {
     raw: DeviceEvidence;
 }
 
-function readRetained(): RetainedRawCapture[] {
-    const parsed = readJsonStorage<unknown>(RAW_CAPTURE_STORE_KEY, []);
-    return Array.isArray(parsed) ? (parsed as RetainedRawCapture[]) : [];
+function capturePrefix(holder: WitnessHolder): string {
+    return holderPrefix(RAW_CAPTURE_STORE_KEY, holder);
 }
 
-function writeRetained(entries: RetainedRawCapture[]): void {
-    // Storage can fail in restricted contexts; the capture still works —
-    // the party just holds no revealable raw.
-    writeJsonStorage(RAW_CAPTURE_STORE_KEY, entries);
+/** The entry when it is a retained capture whose raw capture hashes to the
+ *  `rawCaptureHash` it names; null otherwise. */
+function checkedCapture(entry: unknown): RetainedRawCapture | null {
+    if (!entry || typeof entry !== "object") return null;
+    const e = entry as Partial<RetainedRawCapture>;
+    if (typeof e.uri !== "string" || e.uri === "" || typeof e.cid !== "string" || typeof e.rawCaptureHash !== "string") return null;
+    if (!e.raw || typeof e.raw !== "object" || !isBytes32Hex(e.raw.blinding)) return null;
+    try {
+        if (!hexEqual(canonicalContentHash(e.raw), e.rawCaptureHash)) return null;
+    } catch {
+        return null;
+    }
+    return { uri: e.uri, cid: e.cid, rawCaptureHash: e.rawCaptureHash, raw: e.raw };
 }
 
-/** Retain a raw capture against its pinned public artifact. */
-export function retainRawCapture(entry: RetainedRawCapture): void {
-    writeRetained([...readRetained().filter((e) => e.uri !== entry.uri), entry]);
+/** Retain a raw capture for its holder against its pinned public artifact.
+ *  False where no wallet is connected, the entry does not check, or storage
+ *  refuses the write: the capture still works, and the holder then keeps no
+ *  revealable raw. */
+export function retainRawCapture(holder: WitnessHolder | null | undefined, entry: RetainedRawCapture): boolean {
+    const owner = usableHolder(holder);
+    const checked = checkedCapture(entry);
+    if (!owner || !checked) return false;
+    return writeJsonStorage(capturePrefix(owner) + checked.uri, checked);
 }
 
-/** The retained raw capture behind a pinned URI, if this device made it. */
-export function findRetainedRawCapture(uri: string): RetainedRawCapture | null {
-    return readRetained().find((e) => e.uri === uri) ?? null;
+/** The raw capture the holder retained behind a pinned URI; null where no
+ *  wallet is connected or it retained none. */
+export function findRetainedRawCapture(holder: WitnessHolder | null | undefined, uri: string): RetainedRawCapture | null {
+    const owner = usableHolder(holder);
+    if (!owner || !uri) return null;
+    const checked = checkedCapture(readJsonStorage<unknown>(capturePrefix(owner) + uri, null));
+    return checked && checked.uri === uri ? checked : null;
 }
 
-/** Forget a retained raw capture (the purge path's local half — the caller
- *  unpins the public artifact via the IPFS service). */
-export function forgetRetainedRawCapture(uri: string): void {
-    writeRetained(readRetained().filter((e) => e.uri !== uri));
+/** Forget the holder's retained raw capture (the purge path's local half —
+ *  the caller unpins the public artifact via the IPFS service). */
+export function forgetRetainedRawCapture(holder: WitnessHolder | null | undefined, uri: string): void {
+    const owner = usableHolder(holder);
+    if (owner && uri) removeStorage(capturePrefix(owner) + uri);
+}
+
+/** Every raw capture the holder retains in this browser that checks. */
+export function heldRawCaptures(holder: WitnessHolder | null | undefined): RetainedRawCapture[] {
+    const owner = usableHolder(holder);
+    if (!owner) return [];
+    const prefix = capturePrefix(owner);
+    const out: RetainedRawCapture[] = [];
+    for (const key of listStorageKeys(prefix)) {
+        const checked = checkedCapture(readJsonStorage<unknown>(key, null));
+        if (checked && key === prefix + checked.uri) out.push(checked);
+    }
+    return out;
+}
+
+/** Remove every raw capture the holder retains in this browser. Returns how
+ *  many entries it deletes. */
+export function forgetHeldRawCaptures(holder: WitnessHolder | null | undefined): number {
+    return forgetHolderEntries(RAW_CAPTURE_STORE_KEY, holder);
 }
 
 /** The capture kinds THIS device supports right now — detected, never

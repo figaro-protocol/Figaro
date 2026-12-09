@@ -27,12 +27,11 @@ import {
     getCoreEvents,
 } from '@/lib/core/indexer';
 
-const CLIENT = {} as never;
 
 describe('the order readers fold both emitters', () => {
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string }) =>
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string }) =>
             opts.address === CORE
                 ? [{ blockNumber: 5n, logIndex: 1, transactionHash: '0xcore' }]
                 : [
@@ -47,18 +46,18 @@ describe('the order readers fold both emitters', () => {
         ['OrderResolved', getAllOrderResolved],
     ] as const) {
         it(`${name} is read from the Core and the verifier, in chain order`, async () => {
-            const logs = await read(CLIENT, 31337);
-            const asked = cachedGetLogsMock.mock.calls.map((c) => c[2].address).sort();
+            const logs = await read(31337);
+            const asked = cachedGetLogsMock.mock.calls.map((c) => c[1].address).sort();
             expect(asked).toEqual([CORE, VERIFIER].sort());
-            expect(cachedGetLogsMock.mock.calls.every((c) => c[2].eventName === name)).toBe(true);
+            expect(cachedGetLogsMock.mock.calls.every((c) => c[1].eventName === name)).toBe(true);
             expect(logs.map((l) => l.transactionHash)).toEqual(['0xbatch-early', '0xbatch-same-block', '0xcore']);
         });
     }
 
     it('getCoreEvents reads every event of the triple from the Core and the verifier', async () => {
-        const { committedLogs } = await getCoreEvents(CLIENT, 31337);
+        const { committedLogs } = await getCoreEvents(31337);
         for (const name of ['OrderCommitted', 'OrderResolved', 'ProcessResolved']) {
-            const asked = cachedGetLogsMock.mock.calls.filter((c) => c[2].eventName === name).map((c) => c[2].address).sort();
+            const asked = cachedGetLogsMock.mock.calls.filter((c) => c[1].eventName === name).map((c) => c[1].address).sort();
             expect(asked).toEqual([CORE, VERIFIER].sort());
         }
         expect(committedLogs.map((l) => l.transactionHash)).toEqual(['0xbatch-early', '0xbatch-same-block', '0xcore']);
@@ -71,8 +70,8 @@ describe('the order readers fold both emitters', () => {
             CONTRACTS: { core: CORE, batchVerifier: '' },
         }));
         const { getAllOrderCommitted: read } = await import('@/lib/core/indexer');
-        await read(CLIENT, 31337);
-        expect(cachedGetLogsMock.mock.calls.map((c) => c[2].address)).toEqual([CORE]);
+        await read(31337);
+        expect(cachedGetLogsMock.mock.calls.map((c) => c[1].address)).toEqual([CORE]);
     });
 });
 
@@ -86,7 +85,7 @@ describe('getOrderCommittedBySeller reads a batched order', () => {
         const { getOrderCommittedBySeller } = await import('@/lib/core/indexer');
         const SELLER = '0x3333333333333333333333333333333333333333';
         cachedGetLogsMock.mockReset();
-        cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) => {
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) => {
             if (opts.address !== VERIFIER) return [];
             return opts.eventName === 'OrderSeller'
                 ? [{ blockNumber: 4n, logIndex: 0, args: { orderHash: '0xabc', seller: SELLER } }]
@@ -94,7 +93,7 @@ describe('getOrderCommittedBySeller reads a batched order', () => {
                   ? [{ blockNumber: 4n, logIndex: 1, args: { orderHash: '0xabc', buyer: '0x4444' } }]
                   : [];
         });
-        const logs = await getOrderCommittedBySeller(CLIENT, 31337, SELLER);
+        const logs = await getOrderCommittedBySeller(31337, SELLER);
         expect(logs).toHaveLength(1);
     });
 });

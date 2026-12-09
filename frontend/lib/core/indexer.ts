@@ -2,11 +2,12 @@
  * Cached event log indexer — the single query layer for all historical
  * on-chain event reads.
  *
- * Every hook that needs historical logs should call functions from this
- * module instead of publicClient.getLogs() directly. Under the hood,
- * cachedGetLogs (from eventCache.ts) caches all events per
- * (chainId, contract, eventName) in IndexedDB. Subsequent calls only
- * fetch incremental blocks.
+ * Every hook that needs historical logs calls functions from this module,
+ * never `getLogs` directly. Under the hood, cachedGetLogs (from eventCache.ts)
+ * caches all events per (chainId, endpoint, contract, eventName) in IndexedDB,
+ * and later calls fetch only the blocks past the cursor. No reader here takes
+ * a client: every scan reads through the page's own client on the page's
+ * endpoint, never a wallet's provider.
  *
  * The cache is the visitor's own, in its browser, over the endpoint it
  * reads through. The project hosts no indexer: each reader brings its own
@@ -16,10 +17,11 @@
  * `getCoreEvents` and live updates through `useWatchOrderEvents`
  * (`@/lib/core/useWatchOrderEvents`), both over every order emitter. This
  * file imports nothing from `wagmi`, so a page with no wallet provider reads
- * through it; the live watcher is a wagmi hook and lives apart.
+ * through it; the live watcher is a wagmi hook and lives apart. The watcher
+ * reads through this file too: on each new head it scans the same cache, so
+ * it delivers only rows the history holds.
  */
 
-import type { PublicClient } from "viem";
 import { cachedGetLogs, cachedGetReceiptLogs } from "./eventCache";
 import { hexEqual } from "@/lib/shared/evm";
 import { CONTRACTS } from "./contracts";
@@ -86,16 +88,15 @@ type IndexedLogWithArgs = IndexedLog & { args?: Record<string, unknown> };
  * path, which emits the same events for every batched order.
  */
 export async function cachedGetLogsMulti(
-    client: PublicClient,
     chainId: number,
     addresses: string[],
-    opts: { event: Parameters<typeof cachedGetLogs>[2]["event"]; eventName: string },
+    opts: { event: Parameters<typeof cachedGetLogs>[1]["event"]; eventName: string },
 ): Promise<IndexedLog[]> {
     const validAddrs = addresses.filter((a) => !!a);
     if (validAddrs.length === 0) return [];
     const results = await Promise.all(
         validAddrs.map((addr) =>
-            cachedGetLogs(client, chainId, {
+            cachedGetLogs(chainId, {
                 address: addr as `0x${string}`,
                 event: opts.event,
                 eventName: opts.eventName,
@@ -126,15 +127,15 @@ export function getStringArg(log: IndexedLog, key: string): string | null {
 // Low-level: cached full-event-type fetchers
 // ---------------------------------------------------------------------------
 
-export async function getAllOrderCommitted(client: PublicClient, chainId: number) {
-    return cachedGetLogsMulti(client, chainId, ORDER_EMITTERS(), {
+export async function getAllOrderCommitted(chainId: number) {
+    return cachedGetLogsMulti(chainId, ORDER_EMITTERS(), {
         event: EV_ORDER_COMMITTED,
         eventName: "OrderCommitted",
     });
 }
 
-export async function getAllOrderResolved(client: PublicClient, chainId: number) {
-    return cachedGetLogsMulti(client, chainId, ORDER_EMITTERS(), {
+export async function getAllOrderResolved(chainId: number) {
+    return cachedGetLogsMulti(chainId, ORDER_EMITTERS(), {
         event: EV_ORDER_RESOLVED,
         eventName: "OrderResolved",
     });
@@ -144,8 +145,8 @@ export async function getAllOrderResolved(client: PublicClient, chainId: number)
  *  readers above answer "what happened to this order"; this one is the third
  *  leg of the SDK's `CoreEvents` triple (`getCoreEvents`), which the graph
  *  projections (`@figaro-protocol/sdk/derive`) fold to know a process closed. */
-async function getAllProcessResolved(client: PublicClient, chainId: number) {
-    return cachedGetLogsMulti(client, chainId, ORDER_EMITTERS(), {
+async function getAllProcessResolved(chainId: number) {
+    return cachedGetLogsMulti(chainId, ORDER_EMITTERS(), {
         event: EV_PROCESS_RESOLVED,
         eventName: "ProcessResolved",
     });
@@ -173,6 +174,23 @@ function parseCoreLogs(logs: {
     };
 }
 
+/** The Core's order and process history across every order emitter, as the
+ *  raw cached rows of its three events: what `getCoreEvents` parses, and what
+ *  the live watcher (`useWatchOrderEvents`) tells new rows from delivered ones
+ *  by. */
+export async function getCoreLogs(chainId: number): Promise<{
+    committed: IndexedLog[];
+    resolved: IndexedLog[];
+    processResolved: IndexedLog[];
+}> {
+    const [committed, resolved, processResolved] = await Promise.all([
+        getAllOrderCommitted(chainId),
+        getAllOrderResolved(chainId),
+        getAllProcessResolved(chainId),
+    ]);
+    return { committed, resolved, processResolved };
+}
+
 /** The Core's order and process history across every order emitter, parsed
  *  — the one read every order consumer starts from. `committedLogs` are the
  *  raw `OrderCommitted` rows, kept for a reader that follows a commit to its
@@ -180,18 +198,13 @@ function parseCoreLogs(logs: {
  *  split by the path whose contract emitted each row, for a reader that marks
  *  each order with its path (`Topology.applyEvents(events, path)`). */
 export async function getCoreEvents(
-    client: PublicClient,
     chainId: number,
 ): Promise<{
     events: CoreEvents;
     committedLogs: IndexedLog[];
     byPath: Array<{ path: ResolutionUniverse; events: CoreEvents }>;
 }> {
-    const [committed, resolved, processResolved] = await Promise.all([
-        getAllOrderCommitted(client, chainId),
-        getAllOrderResolved(client, chainId),
-        getAllProcessResolved(client, chainId),
-    ]);
+    const { committed, resolved, processResolved } = await getCoreLogs(chainId);
     return {
         events: parseCoreLogs({ committed, resolved, processResolved }),
         committedLogs: committed,
@@ -203,12 +216,10 @@ export async function getCoreEvents(
  *  an `OrderCommitted` under it. Null when no emitter holds it (a new
  *  process, or one the page cannot read: a failed read throws). */
 export async function processPath(
-    client: PublicClient | undefined,
     chainId: number,
     processId: string,
 ): Promise<ResolutionUniverse | null> {
-    if (!client) return null;
-    const committed = await getAllOrderCommitted(client, chainId);
+    const committed = await getAllOrderCommitted(chainId);
     const log = committed.find((l) => hexEqual(getStringArg(l, "processId") ?? "", processId));
     return log ? emitterPath((log as { address?: string }).address) : null;
 }
@@ -234,8 +245,8 @@ export function walletOrders(events: CoreEvents, wallet: string): Order[] {
 // ---------------------------------------------------------------------------
 
 /** OrderCommitted logs where the indexed buyer matches. */
-export async function getOrderCommittedByBuyer(client: PublicClient, chainId: number, buyer: string) {
-    const all = await getAllOrderCommitted(client, chainId);
+export async function getOrderCommittedByBuyer(chainId: number, buyer: string) {
+    const all = await getAllOrderCommitted(chainId);
     return all.filter((log) => hexEqual(getStringArg(log, "buyer"), buyer));
 }
 
@@ -243,8 +254,8 @@ export async function getOrderCommittedByBuyer(client: PublicClient, chainId: nu
  *  `FigaroBatchVerifier`), through the event cache. It passes no topic, so the
  *  indexed seller is not used in the read: the caller filters by seller on the
  *  client. */
-async function getAllOrderSeller(client: PublicClient, chainId: number) {
-    return cachedGetLogsMulti(client, chainId, ORDER_EMITTERS(), {
+async function getAllOrderSeller(chainId: number) {
+    return cachedGetLogsMulti(chainId, ORDER_EMITTERS(), {
         event: EV_ORDER_SELLER,
         eventName: "OrderSeller",
     });
@@ -255,8 +266,8 @@ async function getAllOrderSeller(client: PublicClient, chainId: number) {
  * Uses the OrderSeller companion event, its seller matched on the client, to find orderHashes,
  * then pulls the full OrderCommitted log for each matching order.
  */
-export async function getOrderCommittedBySeller(client: PublicClient, chainId: number, seller: string) {
-    const sellerLogs = await getAllOrderSeller(client, chainId);
+export async function getOrderCommittedBySeller(chainId: number, seller: string) {
+    const sellerLogs = await getAllOrderSeller(chainId);
     const matchHashes = new Set(
         sellerLogs
             .filter((log) => hexEqual(getStringArg(log, "seller"), seller))
@@ -264,7 +275,7 @@ export async function getOrderCommittedBySeller(client: PublicClient, chainId: n
             .filter((orderHash): orderHash is string => typeof orderHash === "string"),
     );
     if (matchHashes.size === 0) return [];
-    const all = await getAllOrderCommitted(client, chainId);
+    const all = await getAllOrderCommitted(chainId);
     return all.filter((log) => {
         const orderHash = getStringArg(log, "orderHash");
         return orderHash ? matchHashes.has(orderHash) : false;
@@ -275,10 +286,10 @@ export async function getOrderCommittedBySeller(client: PublicClient, chainId: n
  *  transaction hash and cached beside the event logs. A commit transaction's
  *  receipt carries any funding legs (`readFundingLegs`,
  *  `@figaro-protocol/sdk/derive`). */
-export async function getReceiptLogsOf(client: PublicClient, chainId: number, log: IndexedLog) {
+export async function getReceiptLogsOf(chainId: number, log: IndexedLog) {
     const transactionHash = log.transactionHash as `0x${string}` | null | undefined;
     if (!transactionHash) return null;
-    return cachedGetReceiptLogs(client, chainId, {
+    return cachedGetReceiptLogs(chainId, {
         transactionHash,
         blockHash: (log.blockHash as `0x${string}` | null | undefined) ?? null,
     });

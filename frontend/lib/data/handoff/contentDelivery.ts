@@ -36,7 +36,8 @@ import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
 import { contentFieldsFor, encodeContentFromSpec, type ClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 import { isBytes32Hex } from "@/lib/shared/evm";
-import { keepReceivedWitnessContent, type WitnessHolder } from "@/lib/core/witnessContent";
+import { keepReceivedWitnessContent } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import type { ClauseSpecWithBlock } from "@/lib/shared/clauseSpecSource";
 import {
     openCeremonyBlob,

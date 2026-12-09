@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useState } from "react";
-import { usePublicClient, useChainId } from "wagmi";
+import { useChainId } from "wagmi";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useMounted } from "@/lib/shared/useMounted";
@@ -57,7 +57,6 @@ export function RecoursePanel({
     orders,
 }: RecoursePanelProps) {
     const mounted = useMounted();
-    const publicClient = usePublicClient();
     const chainId = useChainId();
     const { evidenceTransport } = useRuntimeServices();
 
@@ -83,7 +82,6 @@ export function RecoursePanel({
             const blob = await buildAuditBundlePdfBlob(
                 processId,
                 orders,
-                publicClient ?? undefined,
                 chainId,
                 agreements,
                 { forPublicPin: true },
@@ -96,7 +94,7 @@ export function RecoursePanel({
                 await evidenceTransport.unpin(priorCID).catch(() => undefined);
             }
         });
-    }, [orders, processId, publicClient, chainId, agreements, evidenceTransport, bundleCID, run]);
+    }, [orders, processId, chainId, agreements, evidenceTransport, bundleCID, run]);
 
     // Erase the pinned bundle (the PDF stays downloadable locally until the
     // panel unmounts) — the party who pinned the evidence erases it.

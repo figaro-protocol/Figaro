@@ -33,11 +33,11 @@ function deferred() {
 
 describe("useProcessAgreementReads", () => {
     beforeEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
         m.fetch.mockReset();
     });
     afterEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__;
+        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
     });
 
     it("pending while the fetch is in flight, then present or absent by its answer", async () => {
@@ -64,10 +64,10 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("a hash that failed before reads pending, never absent, while its retry is in flight, then present", async () => {
-        // The shared store holds the hash as failed, from an earlier consumer's fetch.
-        (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
-        };
+        // The no-wallet store (key "") holds the hash as failed, from an earlier consumer's fetch.
+        (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__ = new Map([["", {
+            holder: null, revision: 0, cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
+        }]]);
         const retry = deferred();
         m.fetch.mockImplementation(() => retry.promise);
         const seen: string[] = [];
@@ -108,10 +108,10 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("a changed list of hashes: the hash it adds is fetched once and reads pending until its answer, never absent from an earlier failure; the hash it keeps is not fetched again", async () => {
-        // The shared store holds FAILS as failed, from an earlier consumer's fetch.
-        (window as unknown as { __FIGARO_AGREEMENT_STORE__?: unknown }).__FIGARO_AGREEMENT_STORE__ = {
-            cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
-        };
+        // The no-wallet store (key "") holds FAILS as failed, from an earlier consumer's fetch.
+        (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__ = new Map([["", {
+            holder: null, revision: 0, cache: new Map(), inflight: new Set(), failed: new Map([[FAILS, FAILED]]), subscribers: new Set(), wanted: new Map(), retries: new Map(),
+        }]]);
         const retry = deferred();
         m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? present(AGREEMENT) : retry.promise));
         const seen: string[] = [];
@@ -165,7 +165,7 @@ describe("useProcessAgreementReads", () => {
         await act(async () => { slow.settle(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(LOADS)).toEqual(present(AGREEMENT)));
         unmount();
-        const store = (window as unknown as { __FIGARO_AGREEMENT_STORE__: { subscribers: Set<unknown> } }).__FIGARO_AGREEMENT_STORE__;
+        const store = (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, { subscribers: Set<unknown> }> }).__FIGARO_AGREEMENT_STORES__.get("")!;
         expect(store.subscribers.size).toBe(0);
     });
 

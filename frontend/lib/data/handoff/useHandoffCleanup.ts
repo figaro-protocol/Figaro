@@ -17,10 +17,10 @@
  * `purgeAfter`, and the mount-time sweep executes deferred deletions.
  */
 
-import { useEffect, useRef } from "react";
-import { useAccount, usePublicClient } from "wagmi";
-import { CORE_ABI, CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
-import { ensureRpc } from "@/lib/data/handoff/rpc";
+import { useCallback, useEffect, useRef } from "react";
+import { useAccount } from "wagmi";
+import type { CoreEvents } from "@figaro-protocol/sdk";
+import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import { sweepStaleEcdhKeypairs } from "@/lib/data/handoff/ecdh";
@@ -49,7 +49,6 @@ interface UseHandoffCleanupOpts {
 export function useHandoffCleanup(opts: UseHandoffCleanupOpts = {}) {
     const runtimeServices = useRuntimeServices();
     const { gracePeriodMs = 0, handoffPersistence = runtimeServices.handoffPersistence } = opts;
-    const publicClient = usePublicClient();
     const { address } = useAccount();
     const isE2EMock = isE2EMockSession();
     const processedRef = useRef<Set<string>>(new Set());
@@ -64,50 +63,22 @@ export function useHandoffCleanup(opts: UseHandoffCleanupOpts = {}) {
     }, [address, handoffPersistence]);
 
     // ── Watch OrderResolved ─────────────────────────────────────────
-    useEffect(() => {
-        if (!publicClient || !address || isE2EMock) return;
-        let unwatch: (() => void) | undefined;
-        let mounted = true;
-        const batchVerifier = getBatchVerifier();
-
-        const start = async () => {
-            const rpc = await ensureRpc(publicClient);
-            if (!rpc.ok || !mounted) return;
-
-            unwatch = publicClient.watchContractEvent({
-                // Both emitters: FigaroCore (direct path) and FigaroBatchVerifier,
-                // which emits the same OrderResolved for every batched order.
-                address: [CONTRACTS.core as `0x${string}`, ...(batchVerifier ? [batchVerifier] : [])],
-                abi: CORE_ABI,
-                eventName: "OrderResolved",
-                onLogs: (logs) => {
-                    if (!mounted) return;
-                    for (const log of logs) {
-                        // FigaroCore event's field is `orderHash` — destructuring
-                        // `orderId` here was a silent no-op that killed the
-                        // per-order purge path (every log skipped on the guard).
-                        const { orderHash, processId } = (log.args ?? {}) as Partial<{
-                            orderHash: string | bigint;
-                            processId: string;
-                        }>;
-                        if (!orderHash || !processId) continue;
-                        const oid = orderHash.toString();
-                        const pid = processId as string;
-                        const key = `${pid}:${oid}`;
-                        if (processedRef.current.has(key)) continue;
-                        processedRef.current.add(key);
-                        handoffPersistence.schedulePurge(address, pid, oid, gracePeriodMs);
-                    }
-                },
-            });
-        };
-
-        start();
-        return () => {
-            mounted = false;
-            unwatch?.();
-        };
-    }, [publicClient, address, isE2EMock, gracePeriodMs, handoffPersistence]);
+    // The order watcher, on both emitters: FigaroCore (direct path) and
+    // FigaroBatchVerifier, which emits the same OrderResolved for every
+    // batched order. It scans the event cache on each new head, so a purge
+    // follows a resolution the history holds. Its first scan hands over every
+    // resolution already in the history, and a key of an order resolved
+    // before this page opened is purged too.
+    const onEvents = useCallback((events: CoreEvents) => {
+        if (!address) return;
+        for (const { orderHash, processId } of events.orderResolved) {
+            const key = `${processId}:${orderHash}`;
+            if (processedRef.current.has(key)) continue;
+            processedRef.current.add(key);
+            handoffPersistence.schedulePurge(address, processId, orderHash, gracePeriodMs);
+        }
+    }, [address, handoffPersistence, gracePeriodMs]);
+    useWatchOrderEvents(onEvents, !!address && !isE2EMock);
 
     // No ProcessResolved watcher: `resolveProcess` emits OrderResolved for
     // every order in the same transaction (FigaroCore.sol — per-order event

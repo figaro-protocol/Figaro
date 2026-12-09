@@ -1,24 +1,64 @@
 /**
- * IndexedDB-backed event log cache with incremental sync.
+ * The visitor's own cache of event logs, in this browser's IndexedDB, filled
+ * by incremental scans over `eth_getLogs`.
  *
- * On first call for a given (chainId, contract, eventName), fetches ALL
- * historical logs from block 0 (or NEXT_PUBLIC_DEPLOYMENT_BLOCK) and caches
- * them. Subsequent calls only fetch from lastSyncedBlock + 1.
+ * No contract stores a history: each reader rebuilds it from the events,
+ * through an endpoint it chooses, and the project hosts and rents no indexer
+ * (docs/DESIGN_DECISIONS.md § 50). This file is that reader's store in the
+ * reference frontend. The first read of one contract's event, on one chain,
+ * through one endpoint, scans every log from the deployment's first block (its
+ * deployment record's `deploymentBlock`, else block 0) up to the chain's latest
+ * block and keeps the logs with that block as the cursor; each later read scans
+ * only from the cursor onward. A cursor above the chain's latest block is
+ * dropped and the scan starts again from the first block, as after a devnet
+ * restart.
  *
- * The cache is transparent to consumers — it returns the same viem Log
- * objects that publicClient.getLogs() would return. BigInt values survive
- * the IndexedDB round-trip via a tagged JSON encoding.
+ * The cache's key names the chain, the endpoint the scan reads through
+ * (`scanService`: a hash of the endpoint's address, so no address with a key
+ * in it is stored in the clear), the contract and the event. A scan through
+ * one endpoint never resumes from another endpoint's cursor: a node that
+ * dropped old receipts or answered a range empty leaves its gap in its own
+ * entry, and the same filter read through another endpoint scans again from
+ * the first block. A client whose endpoint the code cannot name (a wallet's
+ * own provider, which answers per request, or a transport with no address)
+ * is read directly over the whole range, and nothing is kept for it.
  *
- * This is the Level 0A indexer strategy: zero infrastructure, pure browser
- * storage, ~10–50× speedup over scanning from block 0 on every render.
- * Designed as a swap-point: replace cachedGetLogs() with a backend call
- * (Sequence, Envio, etc.) when the time comes.
+ * Every scan, and every cached receipt, reads through one client: the page's
+ * standalone client on the page's endpoint (`publicClient`, on `pageRpcUrl`:
+ * the visitor's own endpoint, else the site's), never a wallet's provider. The
+ * entry points take no client, so no caller hands in another; a reader whose
+ * endpoint is a link's own (the evidence page) scans through
+ * `getLogsAdaptive` and keeps nothing here.
+ *
+ * The cache returns the logs `getLogs` returns. BigInt values survive the
+ * IndexedDB round-trip through a tagged JSON encoding. Receipts are kept
+ * beside the logs by transaction hash, checked against the block hash the
+ * caller holds (`cachedGetReceiptLogs`).
  */
 
 import { fetchLogsChunked, logReadRetry } from "@figaro-protocol/sdk";
-import { getAbiItem, type Abi, type Hex, type PublicClient } from "viem";
+import { getAbiItem, keccak256, stringToHex, type Abi, type Hex, type PublicClient } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
+import { publicClient } from "@/lib/shared/publicClient";
+
+/** The one client every scan and every cached receipt reads through: the
+ *  page's standalone client on the page's endpoint, never a wallet's. A
+ *  reader that joins a scan with a point read (a contract call, a
+ *  transaction) takes the point read from it too, so both answer from one
+ *  endpoint. */
+export const scanClient = (): PublicClient => publicClient as unknown as PublicClient;
+
+/** Every new head of the chain, as the scan client polls it
+ *  (`eth_blockNumber`, never a filter): `onHead` with each new block number,
+ *  `onError` with each poll that reached no answer. A watcher of new events
+ *  scans the cache from its cursor on each head, so a row it delivers is a row
+ *  the history holds, read from the one endpoint the history is read from.
+ *  Every caller passes the same options, so viem runs one poll for the page
+ *  however many watchers subscribe. Returns the unsubscribe. */
+export function watchScanHead(onHead: (head: bigint) => void, onError: (err: Error) => void): () => void {
+    return scanClient().watchBlockNumber({ poll: true, onBlockNumber: onHead, onError });
+}
 
 type PublicGetLogsParams = NonNullable<Parameters<PublicClient["getLogs"]>[0]>;
 
@@ -49,8 +89,20 @@ const inflight = new Map<string, Promise<CachedLog[]>>();
 // Key helpers
 // ---------------------------------------------------------------------------
 
-function cacheKey(chainId: number, contract: string, eventName: string): string {
-    return `${chainId}:${contract.toLowerCase()}:${eventName}`;
+/** The endpoint a scan reads through, as the client's transport names it:
+ *  the first 16 bytes of the keccak-256 hash of its http address, so a key
+ *  carried in the address is never stored. Null for a transport that names no
+ *  single endpoint: a wallet-first transport, whose wallet provider answers
+ *  each request (`connectorFirstTransport`), a transport with no address, and
+ *  a test double. */
+export function scanService(client: unknown): Hex | null {
+    const transport = (client as { transport?: { key?: unknown; url?: unknown } } | null)?.transport;
+    if (transport?.key !== "http" || typeof transport.url !== "string" || transport.url === "") return null;
+    return keccak256(stringToHex(transport.url)).slice(0, 34) as Hex;
+}
+
+function cacheKey(chainId: number, service: Hex, contract: string, eventName: string): string {
+    return `${chainId}:${service}:${contract.toLowerCase()}:${eventName}`;
 }
 
 /** The block the page's deployment starts at, from its deployment record; a scan of this deployment starts here. */
@@ -248,14 +300,15 @@ export async function getLogsAdaptive(
 // ---------------------------------------------------------------------------
 
 /**
- * Drop-in cached wrapper for publicClient.getLogs().
+ * Every log of one contract's event, read through the page's scan client.
  *
  * Fetches ALL logs for the given (contract, event) — no arg-based filtering
  * at the RPC level. Callers filter client-side on the returned array. This
- * ensures a single cache per event type that serves all query shapes.
+ * ensures a single cache per event type and endpoint that serves all query
+ * shapes. A client whose endpoint `scanService` cannot name is scanned over
+ * the whole range from the deployment block, and nothing is cached for it.
  */
 export async function cachedGetLogs(
-    client: PublicClient,
     chainId: number,
     params: {
         address: `0x${string}`;
@@ -263,7 +316,16 @@ export async function cachedGetLogs(
         eventName: string;
     },
 ): Promise<CachedLog[]> {
-    const key = cacheKey(chainId, params.address, params.eventName);
+    const client = scanClient();
+    const service = scanService(client);
+    if (service === null) {
+        return getLogsAdaptive(client as unknown as LogScanClient, {
+            address: params.address,
+            event: params.event as PublicGetLogsParams["event"],
+            fromBlock: deploymentBlock(),
+        });
+    }
+    const key = cacheKey(chainId, service, params.address, params.eventName);
 
     // Coalesce concurrent requests for the same key
     const existing = inflight.get(key);
@@ -286,12 +348,11 @@ export async function cachedGetLogs(
  * per (contract, event) serves every query shape (see `cachedGetLogs`).
  */
 export async function cachedGetContractEvents(
-    client: PublicClient,
     chainId: number,
     params: { address: `0x${string}`; abi: Abi | readonly unknown[]; eventName: string },
 ): Promise<CachedLog[]> {
     const event = abiEvent(params.abi, params.eventName, "cachedGetContractEvents");
-    return cachedGetLogs(client, chainId, { address: params.address, event, eventName: params.eventName });
+    return cachedGetLogs(chainId, { address: params.address, event, eventName: params.eventName });
 }
 
 /** The ABI item named `eventName`; throws, naming `reader`, when the ABI has none. */
@@ -439,7 +500,6 @@ async function idbWriteReceipt(key: string, entry: ReceiptEntry): Promise<void> 
  * its absence means.
  */
 export async function cachedGetReceiptLogs(
-    client: PublicClient,
     chainId: number,
     params: { transactionHash: Hex; blockHash: Hex | null },
 ): Promise<CachedLog[]> {
@@ -455,7 +515,7 @@ export async function cachedGetReceiptLogs(
     const promise = (async (): Promise<ReceiptEntry> => {
         const stored = await idbReadReceipt(key);
         if (fresh(stored)) return stored;
-        const receipt = await client.getTransactionReceipt({ hash: params.transactionHash });
+        const receipt = await scanClient().getTransactionReceipt({ hash: params.transactionHash });
         const entry: ReceiptEntry = { blockHash: receipt.blockHash, logs: receipt.logs as unknown as CachedLog[] };
         idbWriteReceipt(key, entry).catch(() => { });
         return entry;

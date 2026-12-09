@@ -41,7 +41,7 @@ export function useRegisteredCatalogs(
     const read = usePublishedCheckedRead(
         "useRegisteredCatalogs",
         service.isRegistryConfigured(),
-        async (client, chainId, publishedHashes) => (await service.listCatalogs(client, chainId, publishedHashes)).catalogs,
+        async (chainId, publishedHashes) => (await service.listCatalogs(chainId, publishedHashes)).catalogs,
         [service, generation],
     );
 

@@ -113,7 +113,7 @@ export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = tru
                 return;
             }
             const pageOrigin = typeof window === "undefined" ? undefined : window.location.origin;
-            const urls = await candidateUrls(setting, partyList, profileReaderForChain(publicClient, chainId));
+            const urls = await candidateUrls(setting, partyList, profileReaderForChain(chainId));
             const checks: RelayCheck[] = [];
             for (const url of urls) {
                 checks.push(await checkRelay(url, { chainId, batchVerifier: verifier, programVKey, pageOrigin }));

@@ -52,7 +52,7 @@ const attestation = (orderHash: string, processId: string, attester: string, cla
 
 /** The chain: each emitter answers its own rows by event name. */
 function chain(rows: Record<string, Record<string, Row[]>>) {
-    cachedGetLogsMock.mockReset().mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockReset().mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         rows[opts.address.toLowerCase()]?.[opts.eventName] ?? []);
 }
 
@@ -75,7 +75,7 @@ describe("getSellerResolutionHistory attestation tally", () => {
     });
 
     it("counts the member's own attestation, never the buyer's or a co-seller's", async () => {
-        const history = await getSellerResolutionHistory({} as never, 31337, MEMBER);
+        const history = await getSellerResolutionHistory(31337, MEMBER);
         expect(history.attestationsEmitted).toBe(1);
         expect(history.attestationsByClause).toEqual([{ clauseId: CLAUSE, count: 1 }]);
     });
@@ -106,7 +106,7 @@ describe("getSellerResolutionHistory folds the batch path", () => {
     });
 
     it("counts the batched order as sold and its process as completed", async () => {
-        const history = await getSellerResolutionHistory({} as never, 31337, MEMBER);
+        const history = await getSellerResolutionHistory(31337, MEMBER);
         expect(history.ordersSold).toBe(2);
         expect(history.completedProcesses).toBe(1);
         expect(history.activeProcesses).toBe(1);
@@ -114,7 +114,7 @@ describe("getSellerResolutionHistory folds the batch path", () => {
     });
 
     it("counts the member's batch attestation beside its direct one", async () => {
-        const history = await getSellerResolutionHistory({} as never, 31337, MEMBER);
+        const history = await getSellerResolutionHistory(31337, MEMBER);
         expect(history.attestationsEmitted).toBe(2);
         expect([...history.attestationsByClause].sort((a, b) => a.clauseId.localeCompare(b.clauseId)))
             .toEqual([{ clauseId: CLAUSE, count: 1 }, { clauseId: BATCH_CLAUSE, count: 1 }]);

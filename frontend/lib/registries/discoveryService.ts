@@ -1,4 +1,3 @@
-import type { PublicClient } from 'viem';
 import { getActiveMembers } from '@/lib/registries/membersRegistryIndexer';
 import type { MemberCatalog } from '@/lib/registries/types';
 import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
@@ -91,7 +90,7 @@ export interface DiscoveryService {
     /** `publishedHashes` = the list of keys' anchored composition
      *  hashes, lowercased; the surfacing rule drops members without ≥1
      *  anchored binding (applied evenly across every projection). */
-    listCatalogs(client: PublicClient, chainId: number, publishedHashes: ReadonlySet<string>): Promise<DiscoveryResult>;
+    listCatalogs(chainId: number, publishedHashes: ReadonlySet<string>): Promise<DiscoveryResult>;
 }
 
 const EMPTY_RESULT: DiscoveryResult = { catalogs: [] };
@@ -101,14 +100,14 @@ export function createDiscoveryService(): DiscoveryService {
         isRegistryConfigured() {
             return !!REGISTRY_CONTRACTS.membersRegistry && REGISTRY_CONTRACTS.membersRegistry.length === 42;
         },
-        async listCatalogs(client: PublicClient, chainId: number, publishedHashes: ReadonlySet<string>) {
+        async listCatalogs(chainId: number, publishedHashes: ReadonlySet<string>) {
             if (!service.isRegistryConfigured()) {
                 return EMPTY_RESULT;
             }
 
             // A failed read of the members registry rejects: the caller's
             // read is then `failed`, never an empty list of members.
-            const sellers = await getActiveMembers(client, chainId);
+            const sellers = await getActiveMembers(chainId);
             if (sellers.length === 0) return EMPTY_RESULT;
 
             // The catalog's items signal what business the member is

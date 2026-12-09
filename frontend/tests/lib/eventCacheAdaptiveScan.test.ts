@@ -1,5 +1,16 @@
-import { describe, it, expect } from "vitest";
-import { cachedGetLogs, getLogsAdaptive } from "@/lib/core/eventCache";
+import { describe, it, expect, vi } from "vitest";
+
+/** The page's scan client: the event cache takes no client from a caller and
+ *  reads through the page's own, so a test sets it here before each read. */
+const page = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
+    get publicClient() {
+        return page.client;
+    },
+}));
+
+import { cachedGetLogs, getLogsAdaptive, scanService } from "@/lib/core/eventCache";
 
 /** A provider that refuses any range wider than `cap` blocks the way public
  *  gateways do, and otherwise returns one synthetic log per block that
@@ -219,15 +230,82 @@ describe("cachedGetLogs cursor", () => {
         let reads = 0;
         const log = { address, blockNumber: 101n, transactionHash: "0x65", logIndex: 0 };
         const client = {
+            transport: { key: "http", url: "https://rpc.example/cursor" },
             // The first scan reads 100; block 101 lands during it, so a later read answers 102.
             getBlockNumber: async () => (reads++ < 1 ? 100n : 102n),
             getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
                 return 101n >= fromBlock && 101n <= toBlock ? [log] : [];
             },
         };
-        const first = await cachedGetLogs(client as never, 9001, { address, event, eventName: "E" });
+        page.client = client;
+        const first = await cachedGetLogs(9001, { address, event, eventName: "E" });
         expect(first).toEqual([]);
-        const second = await cachedGetLogs(client as never, 9001, { address, event, eventName: "E" });
+        const second = await cachedGetLogs(9001, { address, event, eventName: "E" });
         expect(second.map((l) => l.blockNumber)).toEqual([101n]);
+    });
+});
+
+describe("cachedGetLogs keeps one cursor per endpoint", () => {
+    const address = "0x00000000000000000000000000000000000c0de2" as const;
+    const event = { type: "event", name: "E", inputs: [] };
+    /** The chain's latest block, moved by each test. */
+    let head = 100n;
+    /** A client of one endpoint, keeping the first block of each range it is asked
+     *  (a range answered empty is asked twice, `EMPTY_RANGE_ASKS`). */
+    function endpoint(url: string, key = "http") {
+        const asked: bigint[] = [];
+        return {
+            froms: () => [...new Set(asked)],
+            client: {
+                transport: { key, url },
+                getBlockNumber: async () => head,
+                getLogs: async ({ fromBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+                    asked.push(fromBlock);
+                    return [];
+                },
+            },
+        };
+    }
+
+    it("two services with one filter keep two cursors: the second scans from the first block", async () => {
+        head = 100n;
+        const a = endpoint("https://a.example/v2/SECRET-KEY-A");
+        const b = endpoint("https://b.example/rpc");
+        page.client = a.client;
+        await cachedGetLogs(9002, { address, event, eventName: "E" });
+        expect(a.froms()).toEqual([0n]);
+        // The same chain, contract and event through another endpoint does not resume from A's cursor.
+        page.client = b.client;
+        await cachedGetLogs(9002, { address, event, eventName: "E" });
+        expect(b.froms()).toEqual([0n]);
+        // Ten blocks later each endpoint resumes from its own cursor.
+        head = 110n;
+        page.client = a.client;
+        await cachedGetLogs(9002, { address, event, eventName: "E" });
+        page.client = b.client;
+        await cachedGetLogs(9002, { address, event, eventName: "E" });
+        expect(a.froms()).toEqual([0n, 101n]);
+        expect(b.froms()).toEqual([0n, 101n]);
+    });
+
+    it("names a service by a hash of its address, never the address itself", () => {
+        const service = scanService(endpoint("https://a.example/v2/SECRET-KEY-A").client);
+        expect(service).toMatch(/^0x[0-9a-f]{32}$/);
+        expect(service).not.toContain("SECRET");
+        expect(service).not.toBe(scanService(endpoint("https://a.example/v2/SECRET-KEY-B").client));
+    });
+
+    it("keeps nothing for a client whose endpoint it cannot name: every read scans from the first block", async () => {
+        head = 100n;
+        const walletFirst = endpoint("https://site.example/rpc", "connector-first");
+        expect(scanService(walletFirst.client)).toBeNull();
+        expect(scanService({ getBlockNumber: async () => 1n })).toBeNull();
+        page.client = walletFirst.client;
+        await cachedGetLogs(9003, { address, event, eventName: "E" });
+        head = 110n;
+        page.client = walletFirst.client;
+        await cachedGetLogs(9003, { address, event, eventName: "E" });
+        // Both reads started at the first block: no cursor was kept.
+        expect(walletFirst.froms()).toEqual([0n]);
     });
 });

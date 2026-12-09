@@ -31,7 +31,6 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { PublicClient } from "viem";
 import { PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import {
@@ -43,10 +42,11 @@ import {
     type WithdrawGate,
 } from "@figaro-protocol/sdk/derive";
 import { activeChain } from "@/lib/shared/chains";
-import { publicClient } from "@/lib/shared/publicClient";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { fetchAgreement, witnessedAgreementUri } from "@/lib/core/agreementFetch";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { isValidAddress } from "@/lib/shared/evm";
 
 export type WithdrawClauseOrAssembly =
@@ -55,25 +55,26 @@ export type WithdrawClauseOrAssembly =
     | { kind: "agreement"; agreementHash: `0x${string}` };
 
 /** Read every in-flight order off-chain, then resolve each to its committed
- *  agreement (best-effort — an un-witnessed order has no URI and resolves to
- *  null, which the SDK gate counts as unverified: surfaced, never blocking). */
-async function resolveInFlightAgreements(): Promise<InFlightAgreement[]> {
+ *  agreement (best-effort — an order `holder` never witnessed has no URI and
+ *  resolves to null, which the SDK gate counts as unverified: surfaced, never
+ *  blocking). */
+async function resolveInFlightAgreements(holder: WitnessHolder | null): Promise<InFlightAgreement[]> {
     // Both resolution paths: the verifier emits the Core's own order and
     // process events for every batched commit and resolution, so an in-flight
     // batched order gates a withdrawal exactly as a direct one does. The
     // derivation is the SDK's; only the chain read is here, through the
     // indexer's cached reader, chunked under a provider's block-range cap.
-    const { events } = await getCoreEvents(publicClient as unknown as PublicClient, activeChain.id);
+    const { events } = await getCoreEvents(activeChain.id);
     const refs = deriveInFlightOrders(events);
     return Promise.all(
         refs.map(async (ref) => {
             // An order this wallet never witnessed has no URI and makes no
             // read: it is unverified (the SDK gate's caveat, never a block).
-            if (!witnessedAgreementUri(ref.checkoutHash)) return { processId: ref.processId, agreement: null };
+            if (!witnessedAgreementUri(holder, ref.checkoutHash)) return { processId: ref.processId, agreement: null };
             // A witnessed order whose body failed to read is UNKNOWN state —
             // the whole gate is absent, never "unverified" (which would enable
             // the reclaim on a failed read).
-            const read = await fetchAgreement(ref.checkoutHash);
+            const read = await fetchAgreement(ref.checkoutHash, null, { holder });
             if (read.status !== "present") throw new Error(`agreement ${ref.checkoutHash} unreadable`);
             return { processId: ref.processId, agreement: read.value };
         }),
@@ -93,6 +94,10 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrAssembly | null
     gate: NetworkRead<WithdrawGate>;
 } {
     const [gate, setGate] = useState<NetworkRead<WithdrawGate>>(PENDING);
+    // The wallet whose witnessed agreements are read, by its own key: a new
+    // holder reads again.
+    const holder = useWitnessHolder();
+    const holderKey = holder ? `${holder.chainId}:${holder.address.toLowerCase()}` : null;
 
     // A stable identity for the clause or assembly so the effect re-runs only
     // when the target changes (an assembly is identified by its assembly hash).
@@ -107,24 +112,25 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrAssembly | null
 
     // A new target reads as pending from the render it changes in
     // (`useDepsChanged`); the effect reads the chain only.
-    const targetChanged = useDepsChanged([clauseOrAssemblyKey]);
+    const targetChanged = useDepsChanged([clauseOrAssemblyKey, holderKey]);
     if (targetChanged) setGate(PENDING);
 
     useEffect(() => {
         const core = CONTRACTS.core;
         if (!clauseOrProcess || !isValidAddress(core)) return;
         return applyUntilCleanup(readNetwork("useWithdrawGate", async () => {
-            const agreements = await resolveInFlightAgreements();
+            const agreements = await resolveInFlightAgreements(holder);
             return clauseOrProcess.kind === "clause"
                 ? deriveClauseWithdrawGate(clauseOrProcess.clauseKey, agreements)
                 : clauseOrProcess.kind === "assembly"
                     ? deriveProcessWithdrawGate(clauseOrProcess.processDesignHash, agreements)
                     : deriveAgreementWithdrawGate(clauseOrProcess.agreementHash, agreements);
         }), setGate);
-        // clauseOrAssemblyKey captures the meaningful identity; clauseOrProcess
-        // is read fresh in the closure from the same render that produced the key.
+        // clauseOrAssemblyKey and holderKey capture the meaningful identity;
+        // clauseOrProcess and holder are read fresh in the closure from the
+        // same render that produced the keys.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [clauseOrAssemblyKey]);
+    }, [clauseOrAssemblyKey, holderKey]);
 
     return { gate };
 }

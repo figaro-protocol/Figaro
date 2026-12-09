@@ -21,7 +21,7 @@ import { formatUnits, type Abi, type PublicClient } from "viem";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
-import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, type LogScanClient } from "@/lib/core/eventCache";
+import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, scanClient, type LogScanClient } from "@/lib/core/eventCache";
 import { readProcessDecimals } from "./tokenDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
@@ -127,24 +127,26 @@ async function getBlockTimestamp(
 // ---------------------------------------------------------------------------
 
 export async function buildProcessTimeline(
-    client: PublicClient,
     processId: `0x${string}`,
     coreAddressOverride?: string,
-    /** `sharedCache: false` for a client the site did not configure (an RPC a
-     *  link names): its logs are read directly and never written into the
-     *  event cache every other page reads. `coordinatorAddress` is the
+    /** `outside`: a client the site did not configure (an RPC a link names).
+     *  Every read of the timeline goes through it, and its logs are read
+     *  directly and never written into the event cache every other page
+     *  reads. Absent, every read goes through the page's scan client
+     *  (`scanClient`) and the scans ride the event cache. `coordinatorAddress` is the
      *  AttestationCoordinator the link names for a core other than the page's deployment's
      *  (the Core holds no pointer to its coordinator, so only the link can
      *  name it); `fromBlock` is the block the link names its deployment at.
      *  Neither given, an outside core is scanned from genesis for FigaroCore
      *  events alone. */
-    options: { sharedCache?: boolean; coordinatorAddress?: `0x${string}` | null; fromBlock?: bigint } = {},
+    options: { outside?: PublicClient; coordinatorAddress?: `0x${string}` | null; fromBlock?: bigint } = {},
 ): Promise<ProcessTimeline> {
     const coreAddress = (coreAddressOverride ?? CONTRACTS.core) as `0x${string}`;
     if (!coreAddress) throw new Error("Core contract address is not configured");
 
+    const client = options.outside ?? scanClient();
+    const sharedCache = options.outside === undefined;
     const chainId = await client.getChainId();
-    const sharedCache = options.sharedCache ?? true;
     // The page's deployment is read from its deployment block with its
     // own coordinator; any other core is read from the block the link names
     // (else genesis) with the coordinator the link names (else none) — the
@@ -155,7 +157,7 @@ export async function buildProcessTimeline(
         ? options.coordinatorAddress
         : ownDeployment ? getAttestationCoordinator() : null;
     const scanEvents = (params: { address: `0x${string}`; abi: Abi | readonly unknown[]; eventName: string }) => {
-        if (sharedCache) return cachedGetContractEvents(client, chainId, params);
+        if (sharedCache) return cachedGetContractEvents(chainId, params);
         const event = abiEvent(params.abi, params.eventName, "buildProcessTimeline");
         return getLogsAdaptive(client as unknown as LogScanClient, {
             address: params.address,

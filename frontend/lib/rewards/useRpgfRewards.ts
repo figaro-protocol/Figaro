@@ -29,8 +29,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
-import type { Abi, PublicClient } from "viem";
-import { cachedGetContractEvents } from "@/lib/core/eventCache";
+import type { Abi } from "viem";
+import { cachedGetContractEvents, scanClient } from "@/lib/core/eventCache";
 import { getCoreEvents, walletOrders } from "@/lib/core/indexer";
 import { OrderState } from "@/lib/core/store";
 import { hexEqual } from "@/lib/shared/evm";
@@ -162,13 +162,14 @@ export interface RpgfRewardsState {
 }
 
 /** The address as a seller, read from the counter it is counted by. */
-async function readSellerState(client: PublicClient, chainId: number, counter: Hex, account: Hex, now: bigint, open: number | null): Promise<RpgfSellerState> {
+async function readSellerState(chainId: number, counter: Hex, account: Hex, now: bigint, open: number | null): Promise<RpgfSellerState> {
+    const client = scanClient();
     const counterBase = { address: counter, abi: USAGE_COUNTER_ABI } as const;
     const [members, processDesigns, seasoning, core] = await Promise.all([
         client.readContract({ ...counterBase, functionName: "members" }) as Promise<Hex>,
         client.readContract({ ...counterBase, functionName: "processDesigns" }) as Promise<Hex>,
         client.readContract({ ...counterBase, functionName: "seasoning" }) as Promise<bigint>,
-        getCoreEvents(client, chainId),
+        getCoreEvents(chainId),
     ]);
     const liveSince = await client.readContract({ address: members, abi: MEMBERS_REGISTRY_ABI, functionName: "liveSince", args: [account] }) as bigint;
     // The resolved processes the address sold in, on either path.
@@ -230,10 +231,10 @@ export function useRpgfRewards(subject?: Hex) {
      *  list of keys' event stream, entries of the process design kind. Empty (not an error) when it designed
      *  nothing — resolved-empty is absence. */
     const discoverProcessDesigns = useCallback(async (): Promise<Hex[]> => {
-        if (!publicClient || !account) return [];
+        if (!account) return [];
         // Through the event cache (deployment block, adaptive chunks); the
         // wallet narrowing is client-side over the one cached scan.
-        const events = await cachedGetContractEvents(publicClient, chainId, {
+        const events = await cachedGetContractEvents(chainId, {
             address: REGISTRY_CONTRACTS.keyRegistry,
             abi: KEY_REGISTRY_ABI,
             eventName: "Registered",
@@ -245,19 +246,19 @@ export function useRpgfRewards(subject?: Hex) {
             if (a?.key && hexEqual(String(a.kind ?? ""), PROCESS_DESIGN_KIND) && hexEqual(String(a.registeredBy ?? ""), account)) out.add(a.key);
         }
         return [...out];
-    }, [publicClient, chainId, account]);
+    }, [chainId, account]);
 
     // A read the inputs changed under is pending from that render
     // (`useDepsChanged`); the effect reads the chain only.
-    // Keyed on whether a client is there, with the chain: the wallet library
-    // keeps one client per chain, and a render may be handed a fresh object
-    // for the same client (the export's prerender is), which as a key would
-    // never end.
-    const inputsChanged = useDepsChanged([minter, counter, !!publicClient, chainId, account, refreshNonce]);
-    if (inputsChanged && minter && counter && publicClient) setRead(PENDING);
+    const inputsChanged = useDepsChanged([minter, counter, chainId, account, refreshNonce]);
+    if (inputsChanged && minter && counter) setRead(PENDING);
 
     useEffect(() => {
-        if (!minter || !counter || !publicClient) return;
+        if (!minter || !counter) return;
+        // Every read of the state goes through the event cache's one client,
+        // on the page's endpoint, so the counts and the tallies answer from
+        // the endpoint the scans read.
+        const reader = scanClient();
         return applyUntilCleanup(readNetwork("useRpgfRewards", async (): Promise<RpgfRewardsState> => {
             const minterBase = { address: minter, abi: RPGF_MINTER_ABI } as const;
             const counterBase = { address: counter, abi: USAGE_COUNTER_ABI } as const;
@@ -268,23 +269,23 @@ export function useRpgfRewards(subject?: Hex) {
             // absence. The per-period reads below cover those alone, so the
             // page's cost scales with the address's USE.
             const [genesis, periodLength, periodCount, block, reserve, divisor, released, finalizedThrough, mine, usageEvents, finalizedEvents, live] = await Promise.all([
-                publicClient.readContract({ ...counterBase, functionName: "genesis" }) as Promise<bigint>,
-                publicClient.readContract({ ...counterBase, functionName: "periodLength" }) as Promise<bigint>,
-                publicClient.readContract({ ...counterBase, functionName: "periodCount" }) as Promise<bigint>,
-                publicClient.getBlock({ blockTag: "latest" }),
-                publicClient.readContract({ ...minterBase, functionName: "reserve" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "divisor" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "released" }) as Promise<bigint>,
-                publicClient.readContract({ ...minterBase, functionName: "finalizedThrough" }) as Promise<bigint>,
+                reader.readContract({ ...counterBase, functionName: "genesis" }) as Promise<bigint>,
+                reader.readContract({ ...counterBase, functionName: "periodLength" }) as Promise<bigint>,
+                reader.readContract({ ...counterBase, functionName: "periodCount" }) as Promise<bigint>,
+                reader.getBlock({ blockTag: "latest" }),
+                reader.readContract({ ...minterBase, functionName: "reserve" }) as Promise<bigint>,
+                reader.readContract({ ...minterBase, functionName: "divisor" }) as Promise<bigint>,
+                reader.readContract({ ...minterBase, functionName: "released" }) as Promise<bigint>,
+                reader.readContract({ ...minterBase, functionName: "finalizedThrough" }) as Promise<bigint>,
                 discoverProcessDesigns(),
-                cachedGetContractEvents(publicClient, chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "UsageRecorded" }),
+                cachedGetContractEvents(chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "UsageRecorded" }),
                 // The sum released through each finalized period is held in its event alone.
                 readNetwork("useRpgfRewards.PeriodFinalized", () =>
-                    cachedGetContractEvents(publicClient, chainId, { address: minter, abi: RPGF_MINTER_ABI, eventName: "PeriodFinalized" })),
+                    cachedGetContractEvents(chainId, { address: minter, abi: RPGF_MINTER_ABI, eventName: "PeriodFinalized" })),
                 // The designer-side membership gate, read where the minter reads it:
                 // the wallet's live member stake. A page says what a claim needs.
                 account && REGISTRY_CONTRACTS.membersRegistry
-                    ? (publicClient.readContract({
+                    ? (reader.readContract({
                         address: REGISTRY_CONTRACTS.membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: "registered", args: [account],
                     }) as Promise<boolean>)
                     : Promise.resolve(null),
@@ -320,21 +321,21 @@ export function useRpgfRewards(subject?: Hex) {
             const rows = await Promise.all(
                 Array.from({ length: shown }, (_, periodId) => periodId).map(async (periodId) => {
                     const [minted, periodClosed, periodEnd, [allocated, totalTally], claimable, accrualRows] = await Promise.all([
-                        publicClient.readContract({ ...minterBase, functionName: "minted", args: [periodId] }) as Promise<bigint>,
-                        publicClient.readContract({ ...counterBase, functionName: "periodClosed", args: [periodId] }) as Promise<boolean>,
+                        reader.readContract({ ...minterBase, functionName: "minted", args: [periodId] }) as Promise<bigint>,
+                        reader.readContract({ ...counterBase, functionName: "periodClosed", args: [periodId] }) as Promise<boolean>,
                         readNetwork("useRpgfRewards.periodEnd", () =>
-                            publicClient.readContract({ ...counterBase, functionName: "periodEnd", args: [periodId] }) as Promise<bigint>),
-                        publicClient.readContract({ ...minterBase, functionName: "allocation", args: [periodId] }) as Promise<readonly [bigint, bigint]>,
+                            reader.readContract({ ...counterBase, functionName: "periodEnd", args: [periodId] }) as Promise<bigint>),
+                        reader.readContract({ ...minterBase, functionName: "allocation", args: [periodId] }) as Promise<readonly [bigint, bigint]>,
                         account && mine.length > 0
-                            ? publicClient.readContract({ ...minterBase, functionName: "claimable", args: [periodId, account, mine] }) as Promise<bigint>
+                            ? reader.readContract({ ...minterBase, functionName: "claimable", args: [periodId, account, mine] }) as Promise<bigint>
                             : Promise.resolve(0n),
                         Promise.all(
                             mine.filter((design) => usedIn.get(periodId)?.has(design.toLowerCase())).map(async (design) => {
                                 // The one tally, path-blind: the figure the minter
                                 // rewards on.
                                 const [tally, claimed] = await Promise.all([
-                                    publicClient.readContract({ ...counterBase, functionName: "tallyOf", args: [design, periodId] }) as Promise<bigint>,
-                                    publicClient.readContract({ ...minterBase, functionName: "claimed", args: [periodId, design] }) as Promise<boolean>,
+                                    reader.readContract({ ...counterBase, functionName: "tallyOf", args: [design, periodId] }) as Promise<bigint>,
+                                    reader.readContract({ ...minterBase, functionName: "claimed", args: [periodId, design] }) as Promise<boolean>,
                                 ]);
                                 return { processDesignHash: design, label: truncateHex(design, { head: 10, tail: 0 }), tally, claimed };
                             }),
@@ -369,7 +370,7 @@ export function useRpgfRewards(subject?: Hex) {
             });
 
             const seller = account
-                ? await readNetwork("useRpgfRewards.seller", () => readSellerState(publicClient as unknown as PublicClient, chainId, counter, account, now, openPeriod))
+                ? await readNetwork("useRpgfRewards.seller", () => readSellerState(chainId, counter, account, now, openPeriod))
                 : null;
 
             return {
@@ -380,7 +381,7 @@ export function useRpgfRewards(subject?: Hex) {
                 seller,
             };
         }), setRead);
-    }, [minter, counter, publicClient, chainId, account, discoverProcessDesigns, refreshNonce]);
+    }, [minter, counter, chainId, account, discoverProcessDesigns, refreshNonce]);
 
     /** The earliest end, in the read in hand, of a period the chain has not
      *  closed; undefined when every period read is closed or no end was read. */
@@ -393,20 +394,36 @@ export function useRpgfRewards(subject?: Hex) {
 
     // A page left open across a period's end reads again once the chain's
     // clock passes it: the latest block's timestamp, the clock
-    // `UsageCounter.periodClosed` reads, never the device's. One read per
-    // end; the new read says whether the period closed.
+    // `UsageCounter.periodClosed` reads, never the device's. The blocks come
+    // from the scan client, the endpoint the read itself goes through, so the
+    // read that follows sees the head the clock saw. One read per end; the new
+    // read says whether the period closed. A clock that cannot read the
+    // chain's blocks cannot tell whether a period closed: the read is `failed`
+    // until a block is read again, and then the page reads again.
+    const [clockFailed, setClockFailed] = useState(false);
     useEffect(() => {
-        if (nextEnd === undefined || !publicClient) return;
+        if (nextEnd === undefined) return;
         let passed = false;
-        return publicClient.watchBlocks({
+        let blind = false;
+        return scanClient().watchBlocks({
             emitOnBegin: true,
             onBlock: (block) => {
+                if (blind) {
+                    blind = false;
+                    setClockFailed(false);
+                    if (!passed) refresh();
+                }
                 if (passed || block.timestamp < nextEnd) return;
                 passed = true;
                 refresh();
             },
+            onError: (err) => {
+                console.warn("[useRpgfRewards] block read failed:", err);
+                blind = true;
+                setClockFailed(true);
+            },
         });
-    }, [nextEnd, publicClient, refresh]);
+    }, [nextEnd, refresh]);
 
     /** Claim a closed period: one call naming every process design that
      *  accrued for the wallet in it. The minter finalizes every period up to it
@@ -442,7 +459,7 @@ export function useRpgfRewards(subject?: Hex) {
     return {
         available: !!minter && !!counter,
         account,
-        read,
+        read: clockFailed ? FAILED : read,
         claim,
         refresh,
     };

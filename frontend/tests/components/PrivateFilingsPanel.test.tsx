@@ -56,7 +56,7 @@ vi.mock("@/lib/data/handoff/channel", async () => {
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
 });
 vi.mock("@/lib/core/attestationIndexer", () => ({
-    getAttestationsByOrder: async (_c: unknown, _id: number, orderHash: string) =>
+    getAttestationsByOrder: async (_id: number, orderHash: string) =>
         chain.filter((row) => row.orderHash.toLowerCase() === orderHash.toLowerCase()),
 }));
 vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({

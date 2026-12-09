@@ -35,7 +35,7 @@ vi.mock("@/lib/core/indexer", () => ({
     getCoreEvents: (...a: unknown[]) => mocks.getCoreEvents(...a),
     walletOrders: () => [],
 }));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => undefined }));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x2222222222222222222222222222222222222222" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {

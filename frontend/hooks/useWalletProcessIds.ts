@@ -6,13 +6,14 @@
  *
  * Live FigaroCore: orders are Active at commit time (no Pending state).
  * History comes from the indexer's one reader (`getCoreEvents`) and live
- * updates from `useWatchOrderEvents`, both over every order emitter. The
+ * updates from `useWatchOrderEvents`, both over every order emitter and the
+ * one event cache. The
  * fold is the SDK's (`walletOrders`); this hook keeps only its own view
  * mapping, the per-process rollup `summarize` builds.
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { usePublicClient } from "wagmi";
+import { useChainId } from "wagmi";
 import type { CoreEvents } from "@figaro-protocol/sdk";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { Order, OrderState, orderFromSdk, useOrderStore } from "@/lib/core/store";
@@ -43,7 +44,7 @@ function summarize(orders: Order[]): ProcessSummary[] {
 
 export function useWalletProcessIds(address: string | undefined): ProcessSummary[] {
     const [summaries, setSummaries] = useState<ProcessSummary[]>([]);
-    const publicClient = usePublicClient();
+    const chainId = useChainId();
     const contractAddr = CONTRACTS.core || undefined;
     const processReloadKey = useOrderStore((s) => s.processReloadKey);
     // The parsed event corpus the SDK fold runs over — history replaces it,
@@ -56,15 +57,13 @@ export function useWalletProcessIds(address: string | undefined): ProcessSummary
     }, []);
 
     useEffect(() => {
-        const chainId = publicClient?.chain?.id;
-        if (!address || !publicClient || !chainId || !contractAddr) return;
+        if (!address || !chainId || !contractAddr) return;
 
-        const client = publicClient;
         let canceled = false;
 
         async function load() {
             try {
-                const { events } = await getCoreEvents(client, chainId!);
+                const { events } = await getCoreEvents(chainId);
                 if (canceled) return;
                 eventsRef.current = events;
                 rebuild(address!);
@@ -75,7 +74,7 @@ export function useWalletProcessIds(address: string | undefined): ProcessSummary
 
         void load();
         return () => { canceled = true; };
-    }, [address, publicClient, contractAddr, processReloadKey, rebuild]);
+    }, [address, chainId, contractAddr, processReloadKey, rebuild]);
 
     const normalizedAddress = address?.toLowerCase();
 

@@ -92,7 +92,7 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
         ];
         mocks.cachedGetContractEvents.mockReset();
         mocks.cachedGetContractEvents.mockImplementation(
-            async (_client: unknown, _chainId: number, q: { eventName: string }) => (q.eventName === "Registered" ? registered : withdrawn),
+            async (_chainId: number, q: { eventName: string }) => (q.eventName === "Registered" ? registered : withdrawn),
         );
     });
     afterEach(() => { _resetClauseSpecCache_TESTING_ONLY(); });

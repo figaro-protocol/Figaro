@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAccount, usePublicClient, useWaitForTransactionReceipt } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt } from "wagmi";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
@@ -77,6 +77,7 @@ interface Options {
 export function useSemanticProcessWorkspace({ processId }: Options) {
     const { address } = useAccount();
     const publicClient = usePublicClient();
+    const chainId = useChainId();
     const isE2EMock = isE2EMockSession();
     const bumpProcessReload = useOrderStore((state) => state.bumpProcessReload);
     const walletProcesses = useWalletProcessIds(address);
@@ -190,20 +191,18 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // action lands (processReloadKey bumps). A failed read is `failed`: never
     // `[]`, which would show every stage unattested and offer attest/resolve.
     const [attestationsRead, setAttestationsRead] = useState<NetworkRead<RuntimeAttestation[]>>(PENDING);
-    // No client or process yet reads as pending, set during render on the
-    // render the inputs change (`useDepsChanged`); the effect reads only.
-    // The reset reads only whether a client is there, so it is keyed on that.
-    const attestationInputsChanged = useDepsChanged([!!publicClient, effectiveProcessId, processReloadKey]);
-    if (attestationInputsChanged && (!publicClient || !effectiveProcessId)) setAttestationsRead(PENDING);
+    // No process yet reads as pending, set during render on the render the
+    // inputs change (`useDepsChanged`); the effect reads only.
+    const attestationInputsChanged = useDepsChanged([chainId, effectiveProcessId, processReloadKey]);
+    if (attestationInputsChanged && !effectiveProcessId) setAttestationsRead(PENDING);
     useEffect(() => {
-        if (!publicClient || !effectiveProcessId) return;
+        if (!effectiveProcessId) return;
         let canceled = false;
-        const chainId = publicClient.chain?.id ?? 0;
         void readNetwork("useSemanticProcessWorkspace.attestations", () =>
-            getAttestationsByProcess(publicClient, chainId, effectiveProcessId),
+            getAttestationsByProcess(chainId, effectiveProcessId),
         ).then((next) => { if (!canceled) setAttestationsRead(next); });
         return () => { canceled = true; };
-    }, [publicClient, effectiveProcessId, processReloadKey]);
+    }, [chainId, effectiveProcessId, processReloadKey]);
     const processAttestations = attestationsRead.status === "present" ? attestationsRead.value : null;
 
     // `clauseSpecsVersion` is read so this inline derivation re-runs once a

@@ -70,7 +70,7 @@ function memberLog(
 
 function chainHolds(events: { registered?: EncodedLog[]; profileUpdated?: EncodedLog[]; withdrawn?: EncodedLog[] }) {
     cachedGetLogsMock.mockImplementation(
-        (_client: unknown, _chainId: unknown, opts: { eventName: string }) => {
+        (_chainId: unknown, opts: { eventName: string }) => {
             switch (opts.eventName) {
                 case 'MemberRegistered': return Promise.resolve(events.registered ?? []);
                 case 'MemberProfileUpdated': return Promise.resolve(events.profileUpdated ?? []);
@@ -116,7 +116,7 @@ describe('the discovery catalogs read from the members registry\'s own logs', ()
         vi.resetModules();
         const { createDiscoveryService } = await import('@/lib/registries/discoveryService');
         const service = createDiscoveryService();
-        listCatalogs = (hashes) => service.listCatalogs({} as never, 31337, hashes) as never;
+        listCatalogs = (hashes) => service.listCatalogs(31337, hashes) as never;
     });
 
     it('lists a member under the profile its latest update records, never the one it registered with', async () => {

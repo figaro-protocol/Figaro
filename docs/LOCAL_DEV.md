@@ -237,7 +237,9 @@ NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 # the build serves: a JSON object from the chain's number to a free public
 # endpoint, '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'. A
 # visitor's own endpoint for the chain wins (/endpoints), and a connected
-# wallet's provider serves first on the pages that load one.
+# wallet's provider serves first on the pages that load one, for every read
+# but an event scan: every scan reads through the page's endpoint
+# (lib/core/eventCache.ts scanClient).
 # No deployment record names it. A chain the map leaves out has no site endpoint: its reads
 # are refused, never sent to a library's default, and the banner on the pages
 # that load a wallet says so. The build refuses a malformed map, an entry

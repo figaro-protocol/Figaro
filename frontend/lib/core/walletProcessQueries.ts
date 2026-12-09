@@ -19,13 +19,13 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { useAccount, useChainId, usePublicClient } from "wagmi";
+import { useAccount, useChainId } from "wagmi";
 import { OrderState, isProcessRoot, type Address, type Order } from "@figaro-protocol/sdk";
 import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { CONTRACTS } from "@/lib/core/contracts";
-import { PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** The two roles in a Figaro order commitment. */
@@ -71,24 +71,22 @@ export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): 
     // when a reader names one — every order is public, and reading needs no wallet.
     const { address: connected } = useAccount();
     const address = subject ?? connected;
-    const publicClient = usePublicClient();
     const chainId = useChainId();
     const [read, setRead] = useState<NetworkRead<WalletCommitmentRow[]>>(PENDING);
     const [tick, setTick] = useState(0);
 
-    // No subject or client yet reads as pending, set during render on the
-    // render the inputs change (`useDepsChanged`); the effect reads only.
-    // The reset reads only whether a client is there, so it is keyed on that.
-    const inputsChanged = useDepsChanged([address, !!publicClient, chainId, role, tick]);
-    if (inputsChanged && (!address || !publicClient || !chainId)) setRead(PENDING);
+    // No subject yet reads as pending, set during render on the render the
+    // inputs change (`useDepsChanged`); the effect reads only.
+    const inputsChanged = useDepsChanged([address, chainId, role, tick]);
+    if (inputsChanged && (!address || !chainId)) setRead(PENDING);
 
     useEffect(() => {
-        if (!address || !publicClient || !chainId) return;
+        if (!address || !chainId) return;
         return applyUntilCleanup(readNetwork("useWalletProcessRows", async () => {
             // The SDK fold — the same one `/data/explore` answers wallet
             // history with — fed from the cached logs; only the row
             // mapping below is this hook's own.
-            const { events } = await getCoreEvents(publicClient, chainId);
+            const { events } = await getCoreEvents(chainId);
             const graph = projectProcessGraph(events);
             const record = walletRecord(graph, address as Address);
 
@@ -118,14 +116,14 @@ export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): 
             built.sort((a, b) => b.blockNumber - a.blockNumber);
             return built;
         }), setRead);
-    }, [address, publicClient, chainId, role, tick]);
+    }, [address, chainId, role, tick]);
 
-    // Re-fetch on new commits / resolutions, from every order emitter.
-    // `onEvents` is reference-stable so the watcher is created once: a
-    // filter created after the block that carried the event never reports
-    // it — exactly a commit performed on this page (accept on /orders).
+    // Re-read on new commits and resolutions, from every order emitter. The
+    // watcher scans the same cache on each new head, so a commit performed on
+    // this page (accept on /orders) is read with the block that carries it.
+    // While the watcher cannot read, the rows read `failed`.
     const bump = useCallback(() => setTick((t) => t + 1), []);
-    useWatchOrderEvents(bump, !!address && !!CONTRACTS.core);
+    const watch = useWatchOrderEvents(bump, !!address && !!CONTRACTS.core);
 
-    return { read };
+    return { read: watch.status === "failed" ? FAILED : read };
 }

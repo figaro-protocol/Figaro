@@ -58,6 +58,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/core/eventCache", () => ({
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
+    // No new head arrives: the order watcher scans once, at mount.
+    watchScanHead: () => () => undefined,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
@@ -110,7 +112,7 @@ const RECIPIENT = "0x0000000000000000000000000000000000005e11";
 
 /** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
 function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_c: unknown, _id: number, opts: { address: string; eventName: string }) =>
+    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
         opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
     );
 }
@@ -149,7 +151,7 @@ describe.each([
         expect(screen.getByTestId("order-timeline").textContent).toMatch(/order completed/);
         expect(screen.getByTestId("link-your-data")).toBeTruthy();
         // Both emitters were read: the page does not depend on which one answered.
-        const read = new Set(cachedGetLogsMock.mock.calls.map((c) => (c[2] as { address: string }).address.toLowerCase()));
+        const read = new Set(cachedGetLogsMock.mock.calls.map((c) => (c[1] as { address: string }).address.toLowerCase()));
         expect(read).toEqual(new Set([CORE, VERIFIER]));
     });
 

@@ -54,6 +54,7 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     waitForConnected,
+    witnessedAgreementLocator,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -258,7 +259,7 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
         // ── (c) THE PIN LEAF, in the committed agreement on IPFS, names the
         //    florin the commitment names. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await page.evaluate((key) => window.localStorage.getItem(key), `figaro:agreement-uri:${checkoutHash}`);
+        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
         expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
         const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
         await assertPinnedInIpfs(agreementCid);

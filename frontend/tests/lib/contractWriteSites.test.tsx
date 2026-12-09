@@ -96,7 +96,9 @@ vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
     getUsageCounter: () => "0x00000000000000000000000000000000000c0c01",
 }));
 vi.mock("@/lib/core/eventCache", () => ({
-    cachedGetContractEvents: async (_client: unknown, _chainId: number, { eventName }: { eventName: string }) => {
+    // The page's node answers the rewards' point reads; it is the same node here.
+    scanClient: () => w.client,
+    cachedGetContractEvents: async (_chainId: number, { eventName }: { eventName: string }) => {
         // One list, one event: an entry of each kind the readers ask for.
         if (eventName === "Registered") return [CLAUSE_KIND, PROCESS_DESIGN_KIND].map((kind) => ({ args: { kind, registeredBy: w.address, key: w.key } }));
         if (eventName === "UsageRecorded") return [{ args: { processDesignHash: w.key, period: 0 } }];

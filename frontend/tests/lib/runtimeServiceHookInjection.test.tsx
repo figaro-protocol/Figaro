@@ -9,7 +9,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { PublicClient } from "viem";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { RuntimeServicesProvider, useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -18,15 +17,20 @@ import type { MemberCatalog } from "@/lib/registries/types";
 import type { DiscoveryService } from "@/lib/registries/discoveryService";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import type { IpfsService } from "@/lib/shared/ipfsService";
+import type { CoreEvents } from "@figaro-protocol/sdk";
 
 const WALLET = "0x1234567890123456789012345678901234567890";
-const watchContractEventMock = vi.fn();
-const publicClient = {
-    getBlockNumber: vi.fn(async () => 100n),
-    watchContractEvent: (...args: unknown[]) => watchContractEventMock(...args),
-};
+// The order watcher the hook subscribes through: its delivery callback, kept
+// so the test hands it the chain's resolutions.
+const watcher = vi.hoisted(() => ({ onEvents: undefined as ((events: CoreEvents) => void) | undefined }));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({
+    useWatchOrderEvents: (onEvents: (events: CoreEvents) => void, enabled: boolean) => {
+        watcher.onEvents = enabled ? onEvents : undefined;
+        return { status: "pending" };
+    },
+}));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => publicClient }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 
 // The surfacing rule's the list of keys (process design kind) cross-check — resolved (empty) so the
 // catalog read proceeds. One stable reference: the hook keys on its identity.
@@ -50,8 +54,7 @@ const wrapperFor = (services: RuntimeServices) =>
     };
 
 beforeEach(() => {
-    watchContractEventMock.mockReset();
-    watchContractEventMock.mockReturnValue(() => undefined);
+    watcher.onEvents = undefined;
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -69,7 +72,7 @@ describe("runtime service injection", () => {
         const { result } = renderHook(() => useRegisteredCatalogs({ service }));
 
         await waitFor(() => expect(result.current.read).toEqual({ status: "present", value: [injectedMember] }));
-        expect(service.listCatalogs).toHaveBeenCalledWith(publicClient as unknown as PublicClient, 31337, new Set());
+        expect(service.listCatalogs).toHaveBeenCalledWith(31337, new Set());
         expect(defaultList).not.toHaveBeenCalled();
         expect(defaultConfigured).not.toHaveBeenCalled();
     });
@@ -109,17 +112,20 @@ describe("runtime service injection", () => {
         renderHook(() => useHandoffCleanup(), { wrapper: wrapperFor(services) });
 
         await waitFor(() => expect(handoffPersistence.sweepDuePurges).toHaveBeenCalledWith(WALLET));
-        // ONE watcher, on OrderResolved: resolveProcess emits it per order.
-        await waitFor(() => expect(watchContractEventMock).toHaveBeenCalledTimes(1));
-        const [{ eventName, onLogs }] = watchContractEventMock.mock.calls[0] as [{ eventName: string; onLogs: (logs: unknown[]) => void }];
-        expect(eventName).toBe("OrderResolved");
+        // The order watcher is on: resolveProcess emits OrderResolved per order.
+        await waitFor(() => expect(watcher.onEvents).toBeDefined());
+        const resolved: CoreEvents = {
+            orderCommitted: [],
+            orderResolved: [{ orderHash: `0x${"0d".repeat(32)}`, processId: `0x${"ab".repeat(32)}`, sellerPayout: 30n, buyerPayout: 10n, blockNumber: 11 }],
+            processResolved: [],
+        };
 
         // The chain resolves an order: its key material is purged through the injected service.
-        act(() => onLogs([{ args: { orderHash: `0x${"0d".repeat(32)}`, processId: `0x${"ab".repeat(32)}` } }]));
+        act(() => watcher.onEvents!(resolved));
         expect(handoffPersistence.schedulePurge).toHaveBeenCalledWith(WALLET, `0x${"ab".repeat(32)}`, `0x${"0d".repeat(32)}`, 0);
 
         // The same resolution delivered again is purged once.
-        act(() => onLogs([{ args: { orderHash: `0x${"0d".repeat(32)}`, processId: `0x${"ab".repeat(32)}` } }]));
+        act(() => watcher.onEvents!(resolved));
         expect(handoffPersistence.schedulePurge).toHaveBeenCalledTimes(1);
 
         expect(defaultSweep).not.toHaveBeenCalled();
