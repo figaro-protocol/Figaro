@@ -124,14 +124,18 @@ async function readReleaseFiles(urls: readonly string[]): Promise<Pick<ReleaseSo
 /** The release files of `origin` for a deployment naming `named`. */
 async function readReleaseSource(origin: ReleaseOrigin, named: string | null, given: string | null): Promise<Pick<ReleaseSourceRead, "read" | "refused">> {
     if (origin === "given" && given) return readReleaseFiles([given]);
-    if (named) return readReleaseFiles([origin === "site" ? `/release-code/${named}.json` : raw(named, `deployments/code/${named}.json`)]);
+    // The repository holds a release's file at that release's own commit. The site
+    // is asked only for a file its index lists, so a page load requests nothing
+    // the site does not carry.
+    if (named && origin !== "site") return readReleaseFiles([raw(named, `deployments/code/${named}.json`)]);
     const list = await fetchJson(origin === "site" ? "/release-code/releases.json" : raw("main", "deployments/code/releases.json"));
     if (list.status !== "present") return { read: list.status === "absent" ? ABSENT : list.status === "failed" ? FAILED : PENDING, refused: [] };
     const files = Array.isArray((list.value as { files?: unknown }).files) ? (list.value as { files: unknown[] }).files : null;
     if (!files || !files.every((f): f is string => typeof f === "string" && RELEASE_FILE.test(f))) {
         return { read: present([]), refused: [{ url: origin === "site" ? "/release-code/releases.json" : raw("main", "deployments/code/releases.json"), problems: ["files: not a list of <commit>.json names"] }] };
     }
-    return readReleaseFiles(files.map((f) => (origin === "site" ? `/release-code/${f}` : raw(f.slice(0, 40), `deployments/code/${f}`))));
+    const wanted = named ? files.filter((f) => f === `${named}.json`) : files;
+    return readReleaseFiles(wanted.map((f) => (origin === "site" ? `/release-code/${f}` : raw(f.slice(0, 40), `deployments/code/${f}`))));
 }
 
 /** Every read of one contract the release builds. */
