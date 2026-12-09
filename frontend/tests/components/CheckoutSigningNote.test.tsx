@@ -12,8 +12,9 @@ describe("CheckoutSigningNote", () => {
     it("says the party signs a commitment that carries the agreement's fingerprint", () => {
         render(<CheckoutSigningNote />);
         const text = screen.getByTestId("checkout-security-link").textContent ?? "";
-        expect(text).toMatch(/You sign a commitment/);
-        expect(text).toMatch(/checkoutHash, the fingerprint of the agreement above/);
-        expect(text).not.toMatch(/What you sign is the hash/);
+        expect(text).toMatch(/You sign a commitment\. It carries the checkoutHash, the fingerprint of the agreement above/);
+        // It tells the party how to check that fingerprint, and links the answer.
+        expect(text).toMatch(/you can check that fingerprint yourself/);
+        expect(screen.getByRole("link", { name: /How/ })).toHaveAttribute("href", "/core/faq#signing");
     });
 });

@@ -48,9 +48,10 @@ describe("userEndpoints — the RPC endpoint is one per chain", () => {
         expect(readUserEndpoints(11155111).rpcUrl).toBe("https://sepolia.example.com");
     });
 
-    it("an endpoint stored before endpoints were kept per chain names no chain, and is not read", () => {
-        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrl: "https://old.example.com" }));
+    it("an RPC endpoint stored under no chain is read for no chain: one chain's node never answers for another", () => {
+        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrl: "https://nameless.example.com" }));
         expect(readUserEndpoints(11155111).rpcUrl).toBeUndefined();
+        expect(readUserEndpoints(1).rpcUrl).toBeUndefined();
     });
 
     it("the other endpoints are the reader's on every chain", () => {

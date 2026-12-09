@@ -719,8 +719,13 @@ test.describe('LOCAL COMMERCE — item delivery: canvas → bind → order → a
         //    committed leaf, all EIGHT ladder stages and the TWO decoded witnesses, read from network
         //    state. The statements are documents drawn by the one generic
         //    renderer — no bespoke financials layout, no per-order "line item"
-        //    breakdown (that is the invoice, carried in the audit bundle). ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        //    breakdown (that is the invoice, carried in the audit bundle).
+        //    Read as the BUYER: it signed every order of its process, so it
+        //    keeps the address of each committed agreement. A seller keeps only
+        //    its own order's (the pointer is the witnessing wallet's own,
+        //    `agreementFetch.ts`), and its audit names the other order's
+        //    agreement as not loaded. ──
+        await gotoAsWallet(page, BUYER, `/audit/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });

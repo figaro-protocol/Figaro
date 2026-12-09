@@ -103,10 +103,12 @@ function fieldNameReads(source: string, names: ReadonlySet<string>): string[] {
     const quoted = new RegExp(`["'\`](${alternatives})["'\`]`);
     const member = new RegExp(`\\b(data|values|content|clauseData|leaf)\\??\\.(${alternatives})\\b`);
     const cast = new RegExp(`\\bas\\s+\\{[^}]*\\b(${alternatives})\\??:`);
+    // A destructuring read: `const { origin, other } = data;`
+    const destructured = new RegExp(`\\{[^}]*\\b(${alternatives})\\b[^}]*\\}\\s*=\\s*(data|values|content|clauseData|leaf)\\b`);
     return source
         .split("\n")
         .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-        .filter((line) => quoted.test(line) || member.test(line) || cast.test(line))
+        .filter((line) => quoted.test(line) || member.test(line) || cast.test(line) || destructured.test(line))
         .map((line) => line.trim());
 }
 
@@ -137,6 +139,8 @@ describe("no module reads a clause's field by its name", () => {
             "    const id = data.credentialId;",
             "    const start = values?.windowStart;",
             "    const d = entry.data as { applicableLaw?: string } | undefined;",
+            "    const { credentialId, other } = data;",
+            "    const { windowStart } = values ?? {};",
         ];
         for (const line of planted) expect(fieldNameReads(line, names), line).toHaveLength(1);
         // A read through a mark names no field.

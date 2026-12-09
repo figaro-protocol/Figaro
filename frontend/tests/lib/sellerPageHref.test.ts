@@ -22,6 +22,6 @@ describe("sellerPageHref — the public seller page", () => {
 
     it("is the same route a discover-card click goes to", () => {
         const listing = { address: ADDRESS, name: "Mara Oduya Ceramics" } as Listing;
-        expect(listingClickThroughHref(listing)).toBe(sellerPageHref(ADDRESS));
+        expect(listingClickThroughHref(listing)).toBe(`/s/view?seller=${ADDRESS}`);
     });
 });

@@ -33,9 +33,14 @@
  * registers each new agreement under the publishing wallet
  * (`publishAssembly.ts`), so `publishProbeAssembly` gives the designer a
  * registered agreement AND an assembly composing it. A seller binds that
- * assembly, the buyer checks out in THIS browser context (only a witnessed
- * order is verified), the seller accepts: the row's reclaim is disabled and
- * its reason names the one trade. The buyer resolves: the reclaim is enabled.
+ * assembly, and the designer itself buys under it: one wallet may hold every
+ * role, and the gate verifies only an order its own wallet took part in. The
+ * pointer to a committed agreement is the witnessing wallet's own, kept under
+ * its chain and address (`agreementFetch.ts`), so another wallet in the same
+ * browser, or a designer in another browser, never reads it and counts the
+ * trade as unverified. The seller accepts: the row's reclaim is disabled and
+ * its reason names the one trade. The designer, as buyer, resolves: the
+ * reclaim is enabled.
  *
  * VALUE LEGS (the chain is the point):
  *   register — designer ETH ↓ exactly (deposit + gasUsed×effectiveGasPrice);
@@ -43,7 +48,7 @@
  *   reclaim  — registry ETH ↓ exactly deposit;
  *              designer ETH ↑ exactly (deposit − gasUsed×effectiveGasPrice)
  *
- * The second test's three wallets are keys this spec derives (no anvil index:
+ * The second test's two wallets are keys this spec derives (no anvil index:
  * every one of 0..46 is some spec's), funded by `fundDevnetWallets` and signed
  * for in the browser through the local-key signer bridge (`local-signer.ts`).
  *
@@ -84,10 +89,9 @@ const ANVIL_MNEMONIC = 'test test test test test test test test test test test j
 const DESIGNER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 9 }).address as Hex;
 
 // The blocked-gate test's own wallets: keys derived from this file's name and
-// the role, so a re-run signs as the same three wallets and no other spec does.
+// the role, so a re-run signs as the same two wallets and no other spec does.
 const GATE_DESIGNER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:designer'));
 const GATE_SELLER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:seller'));
-const GATE_BUYER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:buyer'));
 
 test.describe('The list of keys (agreement kind) withdraw — the designer reclaims an agreement stake (devnet)', () => {
     test.setTimeout(240_000);
@@ -302,10 +306,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         const designer = privateKeyToAccount(GATE_DESIGNER_KEY);
         const seller = privateKeyToAccount(GATE_SELLER_KEY);
-        const buyer = privateKeyToAccount(GATE_BUYER_KEY);
-        await fundDevnetWallets([designer.address, seller.address, buyer.address]);
+        // The designer is the buyer: the gate verifies only an order its own
+        // wallet took part in (the agreement pointer is that wallet's own).
+        const buyer = designer;
+        await fundDevnetWallets([designer.address, seller.address]);
         await attachLocalSigner(page.context(), {
-            accounts: [designer, seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
+            accounts: [designer, seller], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
         });
 
         // ── PUBLISH: the designer publishes an assembly carrying a per-run
@@ -361,8 +367,9 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             "the seller's pinned profile binds this run's assembly",
         ).toBe(true);
 
-        // ── COMMIT: the buyer checks out in THIS context (the order is
-        //    witnessed, so the designer's gate verifies it); the seller accepts. ──
+        // ── COMMIT: the designer, as buyer, checks out (its own wallet keeps
+        //    the agreement pointer, so its gate verifies the order); the
+        //    seller accepts. ──
         const queryCommitted = () => publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
         });

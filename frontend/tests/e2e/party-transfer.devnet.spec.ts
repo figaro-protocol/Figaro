@@ -13,6 +13,12 @@
  *              composing the commerce clause and the property-transfer clause
  *              (a declared witness stage), located by name over the clauses
  *              the chain registered; signed by both, committed on FigaroCore
+ *   witness  → the seller's browser holds what the seller's inbox keeps when
+ *              it receives an order: the agreement's public form pinned to
+ *              IPFS, and its address under the seller's own key
+ *              (`agreementUriKey`). The order page reads the committed
+ *              clauses from it; with no address the page has no clause, so
+ *              it offers no stage card
  *   fund     → the seller holds tokens of the process's token beyond its bond
  *   send     → /orders/view as the seller: the panel names the buyer among
  *              the parties, the seller enters an amount and sends; the panel
@@ -41,10 +47,11 @@ import {
     buildOrderAgreement,
     calculateBonds,
     generateSalt,
+    publicForm,
 } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, agreementUriKey, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 
 const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
@@ -75,7 +82,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         const TRANSFER = keyOf('figaro-property-transfer');
 
         // ── One open order on FigaroCore, both parties signing. ──
-        const { checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
+        const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
             [COMMERCE]: { lineItems: [{ itemId: 'party-transfer', name: 'Consignment', quantity: 1, unitPrice: PAYMENT.toString() }] },
             [TRANSFER]: { anticipatedEvents: ['Cargo resold in transit'] },
         }, specSource());
@@ -112,6 +119,14 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
 
         const buyerBefore = await balanceOf(BUYER.address);
         const coreBefore = await balanceOf(core);
+
+        // ── The seller witnessed the order: its browser holds the address of
+        //    the agreement's public pin under its own key, as its inbox keeps
+        //    it on receipt (`publishAgreement`). ──
+        const { uri: agreementUri } = await pinJSONToIPFS(publicForm(agreement, specSource()));
+        await page.addInitScript(([key, uri]: [string, string]) => {
+            window.localStorage.setItem(key, uri);
+        }, [agreementUriKey(SELLER.address, checkoutHash), agreementUri] as [string, string]);
 
         // ── The order page, as the seller: send the buyer the amount. ──
         await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);

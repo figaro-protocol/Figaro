@@ -44,8 +44,8 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loa
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 describe("CheckoutView — a failed read says so and shows no seller", () => {
-    const renderWith = (catalogs: "failed" | "present", bound: "failed" | "present") => {
-        CATALOGS.read = catalogs === "present" ? { status: "present", value: [] } : { status: "failed" };
+    const renderWith = (catalogs: "failed" | "absent" | "present", bound: "failed" | "absent" | "present") => {
+        CATALOGS.read = catalogs === "present" ? { status: "present", value: [] } : { status: catalogs };
         BOUND.status = bound;
         BOUND.value = bound === "present" ? [] : undefined;
         return render(<CheckoutView sellerAddress={SELLER} />).container;
@@ -63,6 +63,11 @@ describe("CheckoutView — a failed read says so and shows no seller", () => {
         expect(container.textContent ?? "").not.toMatch(/Member not found|No member page/);
         expect(container.textContent).toBe(NOTICE);
         expect(container.querySelector("button")).toBeNull();
+    });
+
+    it("a read that is absent (no network to read it from), the other answered: nothing is rendered, whichever is absent", () => {
+        expect(renderWith("absent", "present").textContent).toBe("");
+        expect(renderWith("present", "absent").textContent).toBe("");
     });
 
     it("both reads answered and the member has no catalog: the page says so", () => {

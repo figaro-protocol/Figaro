@@ -29,12 +29,22 @@ const approval = vi.hoisted(() => ({
 }));
 const wallet = vi.hoisted(() => ({
     address: "0x00000000000000000000000000000000000000a1",
-    path: { status: "present", value: "direct" } as { status: "pending" } | { status: "present"; value: "direct" },
+    path: { status: "present", value: "direct" } as { status: "pending" } | { status: "present"; value: "direct" | "batch" },
+    /** The relay in use for a batch-path order, as the relay check reports it. */
+    relay: null as null | { url: string; client: string },
 }));
 
 // The token's contract panel reads the chain on its own; it is held by
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
+// The relay check and its panel are held by their own tests; here the check's verdict is the input.
+vi.mock("@/lib/registries/useCheckedRelay", () => ({
+    useCheckedRelay: () => ({
+        read: { status: "present", value: { relay: wallet.relay, passing: [], checks: [] } },
+        setting: null, setSetting: () => true, choose: () => {},
+    }),
+}));
+vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("wagmi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("wagmi")>();
     // The order's path is read from its signature on the page's chain; a
@@ -48,7 +58,7 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     usePayloadPath: () => wallet.path,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x3333333333333333333333333333333333333333" }, batchVerifier: () => "0x3333333333333333333333333333333333333333" }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/lib/core/useTokenApproval", () => ({
     default: (args: unknown) => (approval.args.push(args), {
@@ -143,6 +153,40 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
     });
 });
 
+describe("YourTurnCard accept on the batch path: the bond goes to the verifier and the order to the relay in use", () => {
+    const RELAY = { url: "https://relay.example", client: "stub" };
+    afterEach(() => { wallet.path = { status: "present", value: "direct" }; wallet.relay = null; });
+    beforeEach(() => {
+        wallet.address = SELLER;
+        wallet.path = { status: "present", value: "batch" };
+        approval.covered = false;
+        approval.approve = vi.fn();
+    });
+
+    it("hands the flow the relay in use, and approves the seller bond to the batch verifier", () => {
+        wallet.relay = RELAY;
+        const onAccept = renderCard();
+        fireEvent.click(screen.getByTestId("btn-accept-order"));
+        expect(onAccept.mock.calls[0][1]).toBe(RELAY);
+        const beforeBroadcast = onAccept.mock.calls[0][0] as () => Promise<void>;
+        void beforeBroadcast();
+        expect(approval.approve).toHaveBeenCalledWith(calculateBonds(CUMULATIVE, PAYMENT).sellerBond);
+        expect(approval.args.at(-1)).toEqual({
+            tokenAddress: "0x00000000000000000000000000000000000000c1",
+            owner: SELLER,
+            spender: "0x3333333333333333333333333333333333333333",
+        });
+    });
+
+    it("holds the accept while no relay passes its check", () => {
+        wallet.relay = null;
+        const onAccept = renderCard();
+        expect((screen.getByTestId("btn-accept-order") as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByTestId("btn-accept-order"));
+        expect(onAccept).not.toHaveBeenCalled();
+    });
+});
+
 describe("YourTurnCard accept as the buyer — a seller-initiated order pulls the buyer's own bond", () => {
     // The seller originated and signed; the buyer counter-signs. The Core
     // pulls 2 × payment from the buyer, never 2 × cumulative value.
@@ -163,6 +207,12 @@ describe("YourTurnCard accept as the buyer — a seller-initiated order pulls th
         const { buyerBond, sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
         expect(buyerBond).not.toBe(sellerBond);
         expect(approval.approve).toHaveBeenCalledWith(buyerBond);
+        // The buyer's own allowance, on the order's token, to the Core.
+        expect(approval.args.at(-1)).toEqual({
+            tokenAddress: "0x00000000000000000000000000000000000000c1",
+            owner: BUYER,
+            spender: "0x1111111111111111111111111111111111111111",
+        });
     });
 });
 
@@ -207,6 +257,11 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
         void beforeBroadcast();
         const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
         expect(approval.approve).toHaveBeenCalledWith(sellerBond);
+        expect(approval.args.at(-1)).toEqual({
+            tokenAddress: "0x00000000000000000000000000000000000000c1",
+            owner: SELLER,
+            spender: "0x1111111111111111111111111111111111111111",
+        });
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {

@@ -37,9 +37,11 @@ const BINDING = { commitment: COMMITMENT, role: "buyer" as const };
  */
 describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
     const publicClient = {
-        // Venue rate 1:1 (num == den) so maxInput == bondAmount.
+        // Venue rate 1:2 (num 1, den 2): one unit of input buys half a unit
+        // of output, so the input for a bond is twice the bond. A 1:1 rate
+        // would hide a swapped numerator and denominator.
         readContract: vi.fn(async ({ functionName }: { functionName: string }) =>
-            functionName === "rateNumerator" ? 1n : 1n,
+            functionName === "rateNumerator" ? 1n : 2n,
         ),
     } as never;
 
@@ -54,7 +56,7 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
             bondAmount: 5000n,
             deadline: 9_999_999_999n,
         });
-        expect(quote.maxInput).toBe(5000n); // 1:1 rate
+        expect(quote.maxInput).toBe(10_000n); // 1:2 rate
 
         let signedMaxInput: bigint | null = null;
         let witness: { commitmentHash: string; role: number } | null = null;
@@ -86,24 +88,24 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
     it("with no margin chosen, the cap carries the venue's own margin (0 on the devnet venue) and the quote says so", async () => {
         const quote = await quoteFundingLeg({ publicClient, ...leg });
         expect(quote.slippageBps).toBe(0);
-        expect(quote.maxInput).toBe(5000n);
+        expect(quote.maxInput).toBe(10_000n);
     });
 
     it("the party's chosen margin sets the cap, the rebuilt route, and the witness the party signs", async () => {
         const quote = await quoteFundingLeg({ publicClient, ...leg, slippageBps: 250 });
         expect(quote.slippageBps).toBe(250);
-        expect(quote.maxInput).toBe(5125n); // 5000 + 2.5%
+        expect(quote.maxInput).toBe(10_250n); // 10000 + 2.5%
         // The route the witness binds spends the same cap.
         const { args } = decodeFunctionData({ abi: MOCK_SWAP, data: quote.swapData });
-        expect((args as readonly unknown[])[2]).toBe(5125n);
+        expect((args as readonly unknown[])[2]).toBe(10_250n);
 
         let signed: { permitted: { amount: bigint }; witness: { swapDataHash?: unknown } } | null = null;
         const signedLeg = await signFundingLeg(quote, BINDING, async (typedData) => {
             signed = typedData.message as never;
             return ("0x" + "ab".repeat(65)) as `0x${string}`;
         });
-        expect(signed!.permitted.amount).toBe(5125n);
-        expect(signedLeg.maxInput).toBe(5125n);
+        expect(signed!.permitted.amount).toBe(10_250n);
+        expect(signedLeg.maxInput).toBe(10_250n);
         expect(signedLeg.swapData).toBe(quote.swapData);
     });
 

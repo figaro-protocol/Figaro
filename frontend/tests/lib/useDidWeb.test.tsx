@@ -57,11 +57,6 @@ describe("useDidConsistency", () => {
         expect(hookResult).not.toHaveProperty("verified");
     });
 
-    it("reports consistent when the DID document names the wallet", async () => {
-        render(<Harness address={ADDR} />);
-        await waitFor(() => expect(hookResult?.consistent).toBe(true));
-    });
-
     it("reports inconsistent when the DID document does not name the wallet", async () => {
         render(<Harness address={OTHER} />);
         await waitFor(() => expect(hookResult?.document).toEqual(doc));

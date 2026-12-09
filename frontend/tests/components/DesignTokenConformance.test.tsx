@@ -26,6 +26,9 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { colorTokens } from "@/lib/shared/designTokenValues";
+import type { Order as SdkOrder } from "@figaro-protocol/sdk";
+import { OrderState, orderFromSdk } from "@/lib/core/store";
+import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 
 const accountMock = vi.fn(() => ({ address: undefined as string | undefined }));
 vi.mock("wagmi", () => ({ useAccount: () => accountMock(), useChainId: () => 31337 }));
@@ -239,13 +242,21 @@ describe("/orders/view — §2 H1, §4 radius, §7 target size", () => {
     const SELLER = "0x00000000000000000000000000000000000000c1";
     const PROCESS = `0x${"ab".repeat(32)}`;
 
+    // The model is the semantic projection's, over an order as the event fold builds it
+    // (a sub-order: its running total differs from its payment), never a hand-made one.
     function workspace(state: "Active" | "Resolved", withModel = true) {
         const model = withModel
-            ? {
-                  rootOrderId: "o1",
-                  rootModality: null,
-                  orders: [{ orderId: "o1", buyer: BUYER, seller: SELLER, state, checkoutHash: `0x${"cd".repeat(32)}` }],
-              }
+            ? deriveProcessModelFromRuntime(
+                { processId: PROCESS, orderCount: 1, hasActive: state === "Active", createdAt: 0, orders: [] },
+                [orderFromSdk({
+                    orderHash: `0x${"0a".repeat(32)}`, processId: PROCESS, buyer: BUYER, seller: SELLER,
+                    token: "0x00000000000000000000000000000000000000c2", payment: 60n, runningTotal: 160n,
+                    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
+                    state: state === "Active" ? OrderState.Active : OrderState.Resolved, blockNumber: 4,
+                } as unknown as SdkOrder)],
+                new Map(),
+                BUYER,
+            )
             : null;
         return {
             processModel: model,

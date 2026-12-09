@@ -63,6 +63,9 @@ describe("/members/catalog", () => {
         render(<OnboardingCatalogPage />);
         expect(await screen.findByText("Item properties the process designs you bound ask for (all optional)")).toBeInTheDocument();
         expect(screen.getByText("Freight class")).toBeInTheDocument();
+        // The group the wizard's read-state tests look for when a read gave nothing
+        // (`MemberPagesReadStates.test.tsx`, `[data-testid$="-clauses"]`): present here, absent there.
+        expect(document.querySelector('[data-testid$="-clauses"]')).not.toBeNull();
         for (const field of ["nmfcClass", "nmfcItem"]) {
             expect(document.querySelector(`[data-testid*="-clause-${m.clauseKey}-${field}"]`), field).not.toBeNull();
         }

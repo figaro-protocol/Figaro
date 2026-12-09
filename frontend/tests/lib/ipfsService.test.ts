@@ -269,6 +269,36 @@ describe("ipfsService", () => {
             expect(checkContentAddress("ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/a.json", new Uint8Array([1]))).toBe("unverifiable");
         });
 
+        describe("with an explicit gateway, a permissionless registry can anchor any string as a URI", () => {
+        const gw = "http://127.0.0.1:8080";
+        const cid = "QmakNHXQng43h94f8TjiTmCk7vQ2remNPrWW4QGR3vESxL";
+        it("resolves a CID path, with or without a sub-path", () => {
+            expect(resolveContentUri(`ipfs://${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
+            expect(resolveContentUri(`ipfs://${cid}/profile.json`, gw)).toBe(`${gw}/ipfs/${cid}/profile.json`);
+            expect(resolveContentUri(`/ipfs/${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
+            expect(resolveContentUri(cid, gw)).toBe(`${gw}/ipfs/${cid}`);
+            expect(resolveContentUri("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", gw)).toBe(
+                `${gw}/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi`,
+            );
+            // The witness-content CID the SDK derives is a base-16 CIDv1: content too.
+            expect(resolveContentUri("ipfs://f01551b20abababababababababababababababababababababababababababababababab", gw)).toBe(
+                `${gw}/ipfs/f01551b20abababababababababababababababababababababababababababababababab`,
+            );
+            // A raw block's CIDv1 (`bafk…`), the form a JSON pin returns, is content too.
+            expect(resolveContentUri("ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy", gw)).toBe(
+                `${gw}/ipfs/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`,
+            );
+        });
+        it("treats an IPFS path that is not a CID as absence — no gateway request, no 400", () => {
+            expect(resolveContentUri("ipfs://rpgf-e2e-trade-seller", gw)).toBeNull();
+            expect(resolveContentUri("/ipfs/not-a-cid", gw)).toBeNull();
+            expect(resolveContentUri("Qm-too-short", gw)).toBeNull();
+            // The erasure path reads the same parser: a path that names no CID
+            // was never pinned, so there is nothing to unpin.
+            expect(extractIpfsCid("ipfs://rpgf-e2e-trade-seller")).toBeNull();
+        });
+        });
+
         it("returns null for empty and unknown/dangerous schemes (RA-2)", () => {
             expect(resolveContentUri("")).toBeNull();
             expect(resolveContentUri("data:image/png;base64,abc")).toBeNull();
@@ -691,35 +721,5 @@ describe("ipfsService", () => {
         it("contentRetryDelayMs: 10 s, 20 s, 40 s, then a 60 s ceiling", () => {
             expect([0, 1, 2, 3, 4, 9].map(contentRetryDelayMs)).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
         });
-    });
-});
-
-describe("resolveContentUri — a permissionless registry can anchor any string as a URI", () => {
-    const gw = "http://127.0.0.1:8080";
-    const cid = "QmakNHXQng43h94f8TjiTmCk7vQ2remNPrWW4QGR3vESxL";
-    it("resolves a CID path, with or without a sub-path", () => {
-        expect(resolveContentUri(`ipfs://${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
-        expect(resolveContentUri(`ipfs://${cid}/profile.json`, gw)).toBe(`${gw}/ipfs/${cid}/profile.json`);
-        expect(resolveContentUri(`/ipfs/${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
-        expect(resolveContentUri(cid, gw)).toBe(`${gw}/ipfs/${cid}`);
-        expect(resolveContentUri("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", gw)).toBe(
-            `${gw}/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi`,
-        );
-        // The witness-content CID the SDK derives is a base-16 CIDv1: content too.
-        expect(resolveContentUri("ipfs://f01551b20abababababababababababababababababababababababababababababababab", gw)).toBe(
-            `${gw}/ipfs/f01551b20abababababababababababababababababababababababababababababababab`,
-        );
-        // A raw block's CIDv1 (`bafk…`), the form a JSON pin returns, is content too.
-        expect(resolveContentUri("ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy", gw)).toBe(
-            `${gw}/ipfs/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`,
-        );
-    });
-    it("treats an IPFS path that is not a CID as absence — no gateway request, no 400", () => {
-        expect(resolveContentUri("ipfs://rpgf-e2e-trade-seller", gw)).toBeNull();
-        expect(resolveContentUri("/ipfs/not-a-cid", gw)).toBeNull();
-        expect(resolveContentUri("Qm-too-short", gw)).toBeNull();
-        // The erasure path reads the same parser: a path that names no CID
-        // was never pinned, so there is nothing to unpin.
-        expect(extractIpfsCid("ipfs://rpgf-e2e-trade-seller")).toBeNull();
     });
 });

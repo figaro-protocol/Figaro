@@ -6,7 +6,8 @@ const clausesMock = vi.fn();
 const assembliesMock = vi.fn();
 const membersMock = vi.fn();
 vi.mock("@/lib/registries/useClauseRegistry", () => ({ useAllRegisteredClauses: () => clausesMock() }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({ usePublishedAgreements: () => ({ read: { status: "present", value: [] } }) }));
+const agreementsMock = vi.fn();
+vi.mock("@/lib/registries/useAgreementRegistry", () => ({ usePublishedAgreements: () => agreementsMock() }));
 vi.mock("@/lib/registries/useProcessRegistry", () => ({
     getAssemblyLoadError: () => undefined, usePublishedAssemblies: () => assembliesMock() }));
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => membersMock() }));
@@ -16,8 +17,10 @@ vi.mock("next/link", () => ({
 
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 
-const clause = (stakeWithdrawn = false) => ({ clauseId: "figaro-probe", version: 1, stakeWithdrawn });
-const member = (stakeWithdrawn = false) => ({ address: "0xA", stakeWithdrawn });
+const clause = (stakeWithdrawn = false) => ({
+    clauseKey: "0x" + "1".repeat(64), contentURI: "ipfs://QmClause", registeredBy: "0x" + "a".repeat(40), stakeWithdrawn,
+});
+const member = (stakeWithdrawn = false) => ({ address: "0x" + "b".repeat(40), stakeWithdrawn });
 
 const SDK_README = "https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md";
 
@@ -26,6 +29,7 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         clausesMock.mockReturnValue({ read: { status: "present", value: [clause(), clause(), clause(true)] } });
         assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: "0x1" }] } });
         membersMock.mockReturnValue({ read: { status: "present", value: [member(), member(true)] } });
+        agreementsMock.mockReturnValue({ read: { status: "present", value: [{ agreementHash: "0x1" }, { agreementHash: "0x2" }, { agreementHash: "0x3" }] } });
     });
 
     it("clauses: derives the count off live registrations, and its scaffolding names the list of keys (clause kind) and its Registered event", () => {
@@ -41,7 +45,7 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
     });
 
     it("the agent read path points at the SDK README on every family that carries it — never at /spec (the drift this fold closed)", () => {
-        for (const family of ["clauses", "assemblies"] as const) {
+        for (const family of ["clauses", "agreements", "assemblies"] as const) {
             const { unmount } = render(<RegistryCountLink family={family} />);
             const hrefs = Array.from(document.querySelectorAll("a")).map((a) => a.getAttribute("href"));
             expect(hrefs).toContain(SDK_README);
@@ -88,5 +92,24 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         expect(line).not.toContain("0 clauses");
         // The scaffolding is a fact about the registry, not about the read — it still renders.
         expect(document.body.textContent).toContain("There is no static roster of clauses");
+    });
+
+    it("agreements: its own count, noun, registry and the agreement kind", () => {
+        render(<RegistryCountLink family="agreements" />);
+        expect(screen.getByTestId("registry-count-agreements").textContent).toContain("3 agreements are registered");
+        const body = document.body.textContent ?? "";
+        expect(body).toContain("the list of keys (agreement kind)");
+        expect(body).not.toContain("the list of keys (clause kind)");
+    });
+
+    it.each([
+        ["assemblies", assembliesMock],
+        ["members", membersMock],
+        ["agreements", agreementsMock],
+    ] as const)("a FAILED %s read renders no count", (family, mock) => {
+        mock.mockReturnValue({ read: { status: "absent" } });
+        render(<RegistryCountLink family={family} />);
+        const line = screen.getByTestId(`registry-count-${family}`).textContent ?? "";
+        expect(line).not.toMatch(/\d+ .* (is|are) registered/);
     });
 });

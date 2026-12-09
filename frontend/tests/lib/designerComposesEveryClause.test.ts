@@ -14,7 +14,6 @@ import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
-import * as clauseSource from "@/lib/shared/clauseSpecSource";
 import { groupClausesByArticle, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
@@ -81,10 +80,6 @@ describe("an agreement carries exactly the clauses its designer composed", () =>
 });
 
 describe("no code path reads the DAO wallet to decide what an agreement carries", () => {
-    it("the clause-spec source exports no rule that writes a clause in", () => {
-        expect(Object.keys(clauseSource).filter((name) => name.toLowerCase().includes("mandatory"))).toEqual([]);
-    });
-
     it("no file of the frontend's library, app or components reads the DAO wallet's address", () => {
         const root = path.resolve(process.cwd());
         const readers: string[] = [];

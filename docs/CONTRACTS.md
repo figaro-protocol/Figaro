@@ -298,8 +298,12 @@ deployment record names it `keyRegistry`. The contract reads no other
   (`DeployBase._deployRegistries`); one of the thirteen fingerprinted addresses.
 - The withdraw gate (commits == resolves) is advisory and off the chain: a
   registrant should not withdraw while processes that use the key are open,
-  and the SDK derives that count from the events and the reference frontend
-  offers no reclaim while it is above zero or cannot be read.
+  and the SDK derives that count from the events and the committed
+  agreements a reader holds. The reference frontend reads only the agreements
+  the connected wallet took part in, since an agreement's address is that
+  wallet's own and no contract carries it: an open process it took no part in
+  is named as unverified and does not count. It offers no reclaim while the
+  count is above zero or cannot be read.
   `withdrawDeposit` checks none of it, because no contract carries the count:
   `FigaroCore` calls no registry and stores no composition.
 - What the one list changed from the three registries it replaced, for a

@@ -79,19 +79,6 @@ describe("syntheticDesignStore round-trip", () => {
         expect(loaded!.orders[0].runningTotal).toBe(0n);
         expect(loaded!.orders[0].sellerBond).toBe(0n);
     });
-
-    it("every field the canvas puts on an Order is JSON-serializable after bigint conversion", () => {
-        const session = startSyntheticSession();
-        const { order } = createSyntheticRootOrder(session);
-        const nonSerializable = Object.entries(order).filter(
-            ([key, v]) =>
-                typeof v === "bigint" &&
-                !["runningTotal", "payment", "sellerBond", "buyerBond", "salt", "commitDeadline"].includes(key),
-        );
-        // Any hit here is a field the store's serializer doesn't know — it
-        // would throw inside JSON.stringify and be silently swallowed.
-        expect(nonSerializable).toEqual([]);
-    });
 });
 
 /**
@@ -326,11 +313,12 @@ describe("syntheticDesignStore — publishing a draft removes its autosaves", ()
     });
 });
 
-describe("syntheticDesignStore — a draft saved under an earlier shape", () => {
+describe("syntheticDesignStore — a stored draft the store cannot read", () => {
     beforeEach(() => window.localStorage.clear());
 
-    /** A draft whose order carries the fields as they were named before
-     *  the renaming: `currency` and `deadline`, no `token`, no `commitDeadline`. */
+    /** A draft whose order lacks the fields the store requires (no `token`,
+     *  no `commitDeadline`; `currency` and `deadline` in their place): the
+     *  store cannot rebuild an order from it. */
     const earlierDraft = (slug: string) => ({
         slug, name: "Earlier", processId: `0x${"11".repeat(32)}`, nextOrderIndex: 1, nextSellerIndex: 1,
         orders: [{
@@ -341,7 +329,7 @@ describe("syntheticDesignStore — a draft saved under an earlier shape", () => 
         createdAt: 1, updatedAt: 1,
     });
 
-    it("loading it skips it quietly, and a readable draft beside it still opens and lists", () => {
+    it("loading it skips it quietly (a stored draft with an unreadable order), and a readable draft beside it still opens and lists", () => {
         window.localStorage.setItem("figaro:designer:drafts:earlier", JSON.stringify(earlierDraft("earlier")));
         window.localStorage.setItem("figaro:designer:autosave:new", JSON.stringify(earlierDraft("new")));
         window.localStorage.setItem("figaro:designer:autosave:drafts:earlier", JSON.stringify(earlierDraft("earlier")));

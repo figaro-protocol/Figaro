@@ -51,8 +51,9 @@ describe("AssemblyChoiceRow", () => {
         expect(slug).toHaveTextContent(CHOICE.slug);
     });
 
-    it("shows the slug as the heading when the assembly carries no name", () => {
-        // The projection falls back to the slug; the row renders what it is given.
+    it("renders the name it is given, a slug included", () => {
+        // The fall back to the slug is the projection's (`assemblyChoiceEditorial.test.tsx`);
+        // the row renders what it is given.
         renderRow({ ...CHOICE, name: CHOICE.slug, summary: null });
         expect(screen.getByText(CHOICE.slug, { selector: "span" })).toBeInTheDocument();
     });
@@ -68,7 +69,7 @@ describe("AssemblyChoiceRow", () => {
             .toHaveTextContent("1 agreement · 2 clauses");
     });
 
-    it("says nothing of an assembly it cannot read — no 'Document unavailable', no summary", () => {
+    it("says nothing of an assembly it cannot read: no shape line, no loading line, no summary, only the slug and the networks", () => {
         renderRow({
             ...CHOICE,
             state: "error",
@@ -77,8 +78,12 @@ describe("AssemblyChoiceRow", () => {
             agreementCount: null,
             clauses: null,
         });
-        expect(screen.queryByText(/Document unavailable/)).toBeNull();
         expect(screen.queryByTestId(`seller-assembly-summary-${CHOICE.slug}`)).toBeNull();
+        expect(screen.queryByTestId(`seller-assembly-shape-${CHOICE.slug}`)).toBeNull();
+        expect(screen.queryByText(/Loading/)).toBeNull();
+        const row = screen.getByTestId(`seller-assembly-row-${CHOICE.slug}`);
+        // The slug as the heading and as the code line, then the networks and the inspect link.
+        expect(row.textContent).toBe(`${CHOICE.slug}${CHOICE.slug}Networks: local-anvilInspect ↗`);
     });
 
     it("offers the inspect link into the read-only designer view", () => {

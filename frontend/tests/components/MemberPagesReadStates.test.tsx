@@ -29,6 +29,8 @@ const m = vi.hoisted(() => ({
     registration: undefined as unknown,
     profile: (async () => null) as () => Promise<unknown>,
     choices: undefined as unknown,
+    /** The registered catalogs' own read; where a test sets none, it answers as the choices do. */
+    catalogs: undefined as unknown,
     catalog: (async () => null) as () => Promise<unknown>,
     onboarding: {
         state: {},
@@ -57,7 +59,7 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     useOnboardingState: () => m.onboarding,
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: m.choices }) }));
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.choices }) }));
+vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs ?? m.choices }) }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
@@ -261,6 +263,8 @@ describe("member wizard steps: no wallet, the assembly-registry read present", (
     ] as const)("no wallet, read present: %s lists the registry's assemblies, and no prompt to connect stands in for them", async (_route, Step, prefix) => {
         m.connected = false;
         m.choices = present([CHOICE]);
+        // The catalogs are another read, of another shape: none registered here.
+        m.catalogs = present([]);
         try {
             const { container, getByTestId } = render(<Step />);
             await flush();
@@ -268,6 +272,7 @@ describe("member wizard steps: no wallet, the assembly-registry read present", (
             expect(container.textContent ?? "").not.toMatch(CONNECT_PROMPT);
         } finally {
             m.connected = true;
+            m.catalogs = undefined;
         }
     });
 });

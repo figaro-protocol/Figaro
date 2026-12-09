@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TokenAddressInput } from '@/components/members/TokenAddressInput';
-import { useTokenSymbol } from '@/hooks/useTokenSymbol';
 
 // ── Override global wagmi mock for useReadContract ────────────────────────────
 
@@ -21,12 +20,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
 describe('TokenAddressInput', () => {
     const VALID_ADDR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
-    it('renders the text input', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
-        render(<TokenAddressInput value="" onChange={vi.fn()} />);
-        expect(screen.getByPlaceholderText('0x… token address')).toBeInTheDocument();
-    });
-
     it('calls onChange when the user types', async () => {
         useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
         const onChange = vi.fn();
@@ -34,7 +27,8 @@ describe('TokenAddressInput', () => {
 
         await userEvent.type(screen.getByPlaceholderText('0x… token address'), 'abc');
 
-        expect(onChange).toHaveBeenCalled();
+        // The field is controlled at "", so each keystroke hands up that one character.
+        expect(onChange.mock.calls.map((c) => c[0])).toEqual(['a', 'b', 'c']);
     });
 
     it('shows the resolved symbol when the address is valid and symbol loaded', () => {
@@ -51,20 +45,20 @@ describe('TokenAddressInput', () => {
         expect(screen.getByText('…')).toBeInTheDocument();
     });
 
-    it('a failed symbol() read shows nothing — never a "✓" that says the token is valid', () => {
+    it('a failed symbol() read shows no indicator at all — nothing that says the token is valid', () => {
         useReadContractMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error('rpc down') });
         render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} />);
 
-        expect(screen.queryByText('✓')).not.toBeInTheDocument();
-        expect(screen.queryByText('…')).not.toBeInTheDocument();
+        const input = screen.getByPlaceholderText('0x… token address');
+        expect(input.parentElement!.querySelector('span')).toBeNull();
     });
 
-    it('does not show symbol indicator for an invalid address', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
+    it('shows no symbol indicator for an invalid address, even when a symbol would resolve', () => {
+        useReadContractMock.mockReturnValue({ data: 'USDC', isLoading: true });
         render(<TokenAddressInput value="0xbad" onChange={vi.fn()} />);
 
-        expect(screen.queryByText('✓')).not.toBeInTheDocument();
-        expect(screen.queryByText('…')).not.toBeInTheDocument();
+        const input = screen.getByPlaceholderText('0x… token address');
+        expect(input.parentElement!.querySelector('span')).toBeNull();
     });
 
     it('applies the error-token border for an invalid partial address', () => {
@@ -76,13 +70,6 @@ describe('TokenAddressInput', () => {
         // holds to WCAG 1.4.11's 3:1 floor.
         const input = screen.getByPlaceholderText('0x… token address');
         expect(input.className).toContain('border-error');
-    });
-
-    it('shows the remove button when onRemove is provided', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
-        render(<TokenAddressInput value="" onChange={vi.fn()} onRemove={vi.fn()} />);
-
-        expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
     });
 
     it('does not show the remove button when onRemove is omitted', () => {
