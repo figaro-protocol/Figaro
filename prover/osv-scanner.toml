@@ -5,12 +5,11 @@
 # unmaintained and unsound ones included, and the GitHub advisories of crates
 # that RustSec does not carry, so it sets aside more than `cargo audit` does.
 #
-# The six vulnerabilities `cargo audit` sets aside are set aside here too, and
+# The three vulnerabilities `cargo audit` sets aside are set aside here too, and
 # prover/.cargo/audit.toml carries each reason in full; the three lists move
-# together. A crate whose fixed version is semver-compatible with what its
-# dependents require is marked "release commit": a change to this lockfile
-# rebuilds the relay and is checked against the proof key, so it is made in
-# the release commit and never on its own. `cargo tree -p figaro-prover`
+# together. A change to this lockfile rebuilds the relay and is checked
+# against the proof key, so it is made in the release commit and never on its
+# own. `cargo tree -p figaro-prover`
 # names the guest's graph; none of the crates below but the Plonky3 ones and
 # crypto-bigint is in it.
 
@@ -27,67 +26,6 @@ reason = "crypto-bigint 0.5.5 through elliptic-curve 0.13; no dependent takes 0.
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0620"
 reason = "curve25519-dalek 4.1.3 through sp1-curves on the host only; its AVX-512 backend compiles only under nightly. See prover/.cargo/audit.toml."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0391"
-reason = "zstd 0.13.3 through sp1-sdk on the host only. Release commit: zstd 0.13.4 fixes it within sp1-sdk's ^0.13. See prover/.cargo/audit.toml."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0398"
-reason = "zstd-safe 7.3.0 through zstd 0.13 on the host only. Release commit: zstd-safe 7.4.0 fixes it within zstd's ^7. See prover/.cargo/audit.toml."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0403"
-reason = "zstd-safe 7.3.0 through zstd 0.13 on the host only. Release commit: zstd-safe 7.4.0 fixes it within zstd's ^7. See prover/.cargo/audit.toml."
-
-# --- Unsound notices with a semver-compatible fix: release commit ------------
-# zstd-safe 7.3.0 reaches the relay and the proving harness through
-# sp1-sdk -> zstd 0.13; 7.4.0 fixes all ten. rustix 1.1.4 reaches the host
-# through tempfile, fd-lock and memfd (sp1-prover, sp1-jit); 1.1.6 fixes it.
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0395"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0396"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0397"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0399"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0400"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0401"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0402"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0404"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0405"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0406"
-reason = "zstd-safe 7.3.0, host only through sp1-sdk; fixed by zstd-safe 7.4.0 in the release commit."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0486"
-reason = "rustix 1.1.4 (xattr functions with a zero-length buffer), host only through tempfile, fd-lock and memfd; fixed by rustix 1.1.6 in the release commit."
 
 # --- Unsound notices with no compatible fix ----------------------------------
 

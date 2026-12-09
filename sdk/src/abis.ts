@@ -290,6 +290,7 @@ export const FLORIN_TOKEN_ABI = parseAbi([
     "event Transfer(address indexed from, address indexed to, uint256 value)",
     "event Approval(address indexed owner, address indexed spender, uint256 value)",
     "event MinterRegistered(address indexed minter, uint256 cap)",
+    "event DeployerRenounced()",
     "event EIP712DomainChanged()",
 
     // ── Errors (every error abi/FlorinToken.json compiles;

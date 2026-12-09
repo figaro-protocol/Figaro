@@ -31,8 +31,8 @@ design and one who registered fifty.
 of keys holds them under a stake, and the stake is each entry's listing price.
 The designer rewards read the list of keys under the process design kind only,
 so to them a clause or an agreement is an unlisted key
-(`_refusal` `src/rewards/UsageCounter.sol:489`;
-`_isDesigner` `src/rewards/RpgfMinter.sol:321`). The reason is
+(`_refusal` `src/rewards/UsageCounter.sol:492`;
+`_isDesigner` `src/rewards/RpgfMinter.sol:320`). The reason is
 what one count is: a buyer buys one process, a process is one run of one
 process design, and each of its sellers is one count of that design. A count
 per clause or per agreement would turn one fabricated process into many counts, and the cheapest way to earn would be one more

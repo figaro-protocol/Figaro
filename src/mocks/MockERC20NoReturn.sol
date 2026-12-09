@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @notice An ERC-20 whose `transfer`, `transferFrom` and `approve` return
 ///         nothing — the USDT shape. A caller that decodes a bool return

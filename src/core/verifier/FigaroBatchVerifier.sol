@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -25,14 +25,13 @@ interface IUsageCounter {
 
 /// @title FigaroBatchVerifier — Resolves batched Figaro operations via SP1 proof
 /// @custom:security-contact figarosecurity@gmail.com
-/// @custom:audit-status UNAUDITED — This contract has not been reviewed by an independent security auditor.
 /// @notice Accepts a zero-knowledge proof that a batch of protocol operations
 ///         (commits, resolves, attestations) produces a valid state transition.
 ///         The contract verifies the proof, reconciles net token positions,
 ///         re-emits protocol-compatible attestation events, and advances the
-///         state root. Registry mutations are NOT batched — they are
-///         once-per-clause-agreement-or-assembly ETH-staked intents that stay on the
-///         direct path.
+///         state root. Registry writes are NOT batched: each is a
+///         registration the registering wallet sends itself, with a stake in
+///         the chain's own currency, on the direct path.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 ///
 ///         The Core's philosophy: no owner, no fee, no upgrade path. If the program
@@ -550,6 +549,10 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
             address user = positions[i].user;
             uint256 dep = positions[i].deposit;
             uint256 pay = positions[i].payout;
+            // Write this position's 104 bytes at its offset in `packed`: the
+            // two addresses left-aligned, then the two amounts. The last
+            // store ends at the position's byte 104, so every write stays inside
+            // the buffer `new bytes` allocated: memory-safe.
             assembly ("memory-safe") {
                 let dst := add(add(packed, 32), offset)
                 mstore(dst, shl(96, token))
@@ -608,6 +611,10 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
 
         uint8 period = usage.period;
         bytes32 provenance = usage.provenanceLeaf;
+        // Write the 41-byte header at the start of `packed`: the period byte,
+        // the provenance leaf, then the count of uses as 8 big-endian bytes.
+        // The last store ends at byte 65, inside the buffer of span + 32
+        // bytes that `new bytes` allocated: memory-safe.
         assembly ("memory-safe") {
             let dst := add(packed, 32)
             mstore8(dst, period)
@@ -620,6 +627,11 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
             bytes32 processDesignHash = usage.uses[i].processDesignHash;
             bytes32 processId = usage.uses[i].processId;
             address seller = usage.uses[i].seller;
+            // Write this use's 84 bytes at its offset: the process design,
+            // the process, then the seller left-aligned. The seller's store
+            // runs 12 bytes past the use; for the last use those bytes land in
+            // the 32 bytes of slack, so every write stays inside the
+            // allocated buffer: memory-safe.
             assembly ("memory-safe") {
                 let dst := add(add(packed, 32), offset)
                 mstore(dst, processDesignHash)

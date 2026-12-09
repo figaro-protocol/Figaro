@@ -45,7 +45,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The record key → the contract created for it. The record's `daoTreasury` is
  *  not among them: the treasury is a Safe that stood before the deployment, on
- *  every public chain, and is not this deployment's code. */
+ *  every public chain, and is not this deployment's code. An entry with
+ *  `onlyWith` is created only where the deployment names that record key:
+ *  script/DeployBase.s.sol deploys the swap coordinator only where SWAP_ROUTER
+ *  is set, so a record with neither the coordinator nor `swapRouter` has none
+ *  to verify. */
 export const VERIFIED_CONTRACTS = [
     { key: "figaroCore", name: "FigaroCore" },
     { key: "attestationCoordinator", name: "AttestationCoordinator" },
@@ -55,8 +59,12 @@ export const VERIFIED_CONTRACTS = [
     { key: "usageCounter", name: "UsageCounter" },
     { key: "rpgfMinter", name: "RpgfMinter" },
     { key: "batchVerifier", name: "FigaroBatchVerifier" },
-    { key: "witnessSwapAndCommitCoordinator", name: "WitnessSwapAndCommitCoordinator" },
+    { key: "witnessSwapAndCommitCoordinator", name: "WitnessSwapAndCommitCoordinator", onlyWith: "swapRouter" },
 ];
+
+/** The entries of VERIFIED_CONTRACTS this record's deployment created. */
+export const contractsOf = (record) =>
+    VERIFIED_CONTRACTS.filter(({ key, onlyWith }) => !onlyWith || record[key] || record[onlyWith]);
 
 export const etherscanUrl = (chainId) => `https://api.etherscan.io/v2/api?chainid=${chainId}`;
 
@@ -95,7 +103,7 @@ function artifactsNamed(artifactsDir, name) {
  */
 export function planVerification({ record, creations, artifactsDir }) {
     const plan = [];
-    for (const { key, name } of VERIFIED_CONTRACTS) {
+    for (const { key, name } of contractsOf(record)) {
         const address = record[key];
         if (!address) {
             plan.push({ key, name, error: `the record names no ${key}` });

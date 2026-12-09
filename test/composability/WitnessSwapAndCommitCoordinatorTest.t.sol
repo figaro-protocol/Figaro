@@ -435,6 +435,31 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         coord.swapAndCommit(c, bSig, sSig, leg, disabled);
     }
 
+    /// A leg whose permit deadline has passed is refused by Permit2 before any
+    /// token moves, while the commitment itself is still within its own
+    /// deadline: the party's input stays in its wallet and no process opens.
+    function test_RevertWhen_PermitDeadlinePassed_NothingMoves() public {
+        _fundInput(buyer, buyerInput, 2 * P);
+        _selfFundBond(seller, 2 * P);
+
+        CommitmentTypes.Commitment memory c = _rootCommitment(11);
+        c.commitDeadline = block.timestamp + 2 hours; // outlives the permit's hour
+        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
+
+        vm.warp(leg.permitDeadline + 1);
+        assertLt(block.timestamp, c.commitDeadline, "the commitment is still live");
+
+        vm.prank(relayer);
+        vm.expectRevert(MockWitnessPermit2.PermitExpired.selector);
+        coord.swapAndCommit(c, bSig, sSig, leg, disabled);
+
+        assertEq(buyerInput.balanceOf(buyer), 2 * P, "the buyer's input never left its wallet");
+        assertEq(bond.balanceOf(address(core)), 0, "no bond reached the Core");
+    }
+
     function test_RevertWhen_SwapCallFailed() public {
         _fundInput(buyer, buyerInput, 2 * P);
         _selfFundBond(seller, 2 * P);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @notice The designer-of-record getter `RpgfMinter` reads: `KeyRegistry.standing(kind, key)`,
 ///         the list of keys, which the minter reads under the process design kind.

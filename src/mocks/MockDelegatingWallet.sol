@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @title MockDelegatingWallet — account code that delegates every call to an implementation (Foundry tests only)
 /// @notice Stands in for the proxy most smart wallets are: the account's own

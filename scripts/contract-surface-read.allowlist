@@ -8,6 +8,7 @@
 # Checked by scripts/lint-contract-surface-read.sh.
 
 FlorinToken.MinterRegistered DESIGN_DECISIONS.md § 29
+FlorinToken.DeployerRenounced DESIGN_DECISIONS.md § 29
 MembersRegistry.MemberWithdrawn DESIGN_DECISIONS.md § 29
 UsageCounter.PERIOD_COUNT DESIGN_DECISIONS.md § 29
 RpgfMinter.finalize DESIGN_DECISIONS.md § 29

@@ -31,8 +31,8 @@ set -e
 #   - reads the target RPC's chain id back and refuses unless it is
 #     DEPLOY_CHAIN_ID — an Anvil FORK of a chain keeps its chain id,
 #     which is what makes the fork rehearsal run through this same wrapper
-#   - refuses, before any transaction, when PERMIT2 or SWAP_ROUTER holds no
-#     code on the chain: script/DeployBase.s.sol requires both
+#   - refuses, before any transaction, when SWAP_ROUTER is set and it or
+#     PERMIT2 holds no code on the chain: script/DeployBase.s.sol then requires both
 #     (_requireSwapVenue), and the treasury's Safe is created before forge runs
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, constructor arguments read from
@@ -96,16 +96,21 @@ DEPLOY_DIR="$REPO_ROOT/deployments"
 #                       none stands on the chain, and the record then holds no
 #                       `multisender` (deployments/<chainId>.expected.json
 #                       names it under fingerprintAbsent)
+#   ROUTER_REQUIRED     1 where a Uniswap SwapRouter02 stands on the chain.
+#                       Empty where none does: SWAP_ROUTER must then be unset,
+#                       the script deploys no swap coordinator, and the record
+#                       holds no `swapRouter` and no
+#                       `witnessSwapAndCommitCoordinator`
 #   QUOTER_REQUIRED     1 where Uniswap publishes a QuoterV2 on the chain, which
 #                       the record carries as `swapQuoter` for the site's venue
 DEPLOY_CHAIN_ID="${DEPLOY_CHAIN_ID:-11155111}"
 case "$DEPLOY_CHAIN_ID" in
   11155111)
     CHAIN_NAME=Sepolia; CONFIRM_VAR=SEPOLIA_DEPLOY_CONFIRM
-    CHAIN_MULTISENDER=0xD152f549545093347A162Dce210e7293f1452150; QUOTER_REQUIRED=1 ;;
+    CHAIN_MULTISENDER=0xD152f549545093347A162Dce210e7293f1452150; ROUTER_REQUIRED=1; QUOTER_REQUIRED=1 ;;
   560048)
     CHAIN_NAME=Hoodi; CONFIRM_VAR=HOODI_DEPLOY_CONFIRM
-    CHAIN_MULTISENDER=; QUOTER_REQUIRED= ;;
+    CHAIN_MULTISENDER=; ROUTER_REQUIRED=; QUOTER_REQUIRED= ;;
   *)
     echo "❌ DEPLOY_CHAIN_ID=$DEPLOY_CHAIN_ID is not a chain this wrapper deploys to (11155111, 560048)."
     exit 1 ;;
@@ -145,9 +150,11 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #   SP1_VERIFIER_GATEWAY    — the gateway the routed verifier is looked up on (Guard 4);
 #                             the script binds that route as SP1_VERIFIER, exported here
 #   SP1_PROGRAM_VKEY        — _deployProtocol(): must be nonzero
-#   SWAP_ROUTER             — _deployProtocol(): probed as a SwapRouter02
 # Required by this script for the target/verification:
 #   RPC_URL                 — an RPC endpoint of DEPLOY_CHAIN_ID (or an Anvil fork of it)
+#   SWAP_ROUTER             — where ROUTER_REQUIRED: the Uniswap SwapRouter02.
+#                             The script deploys the swap coordinator only
+#                             where it is set, and _deployProtocol() probes it
 #   SWAP_QUOTER             — where QUOTER_REQUIRED: the Uniswap QuoterV2 the
 #                             record carries as `swapQuoter` for the site's venue
 #   ETHERSCAN_API_KEY       — unless SKIP_VERIFY=1 (fork rehearsal)
@@ -157,8 +164,15 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
   require_env PRIVATE_KEY SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL
 else
   require_env PRIVATE_KEY FOUNDER_WALLET SUPPORTERS_WALLET \
-              SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER \
-              ${QUOTER_REQUIRED:+SWAP_QUOTER}
+              SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL \
+              ${ROUTER_REQUIRED:+SWAP_ROUTER} ${QUOTER_REQUIRED:+SWAP_QUOTER}
+  # The script deploys a swap coordinator wherever SWAP_ROUTER is set, so on a
+  # chain whose table row names no router a set SWAP_ROUTER is refused: the
+  # record would hold a field its expectations file names as absent.
+  if [ -z "$ROUTER_REQUIRED" ] && [ -n "${SWAP_ROUTER:-}" ]; then
+    echo "❌ Refusing to deploy — SWAP_ROUTER is set, and this wrapper's table names no SwapRouter02 on chain $DEPLOY_CHAIN_ID ($CHAIN_NAME)."
+    exit 1
+  fi
 fi
 
 # ── Guard 3: chain-id read-back before broadcasting ─────────────────────────
@@ -169,11 +183,11 @@ guard_chain_id "$DEPLOY_CHAIN_ID" "$CHAIN_NAME" \
   "   $CHAIN_NAME (or an Anvil fork of it), or name the chain you meant."
 
 # ── The swap venue stands on the chain ──────────────────────────────────────
-# script/DeployBase.s.sol requires PERMIT2 and a SwapRouter02 at SWAP_ROUTER
-# (_requireSwapVenue). The treasury's Safe is created below, before forge
+# Where SWAP_ROUTER is set, script/DeployBase.s.sol requires PERMIT2 and a
+# SwapRouter02 at SWAP_ROUTER (_requireSwapVenue). The treasury's Safe is created below, before forge
 # runs, so a venue that is not on the chain is refused here, before any
 # transaction. The script still probes the router for behavior.
-if [ "${PAIR_ONLY:-}" != "1" ]; then
+if [ "${PAIR_ONLY:-}" != "1" ] && [ -n "${SWAP_ROUTER:-}" ]; then
   for venue in PERMIT2 SWAP_ROUTER; do
     venue_code=$(cast code --rpc-url "$RPC_URL" "${!venue}")
     if [ -z "$venue_code" ] || [ "$venue_code" = "0x" ]; then
@@ -366,7 +380,7 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
   "programVKey": "$PROGRAM_VKEY_ONCHAIN",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
-  "swapRouter": "$SWAP_ROUTER",
+  "swapRouter": "${SWAP_ROUTER:-}",
   "swapQuoter": "${SWAP_QUOTER:-}",
   "permit2": "$PERMIT2",
   "multisender": "$CHAIN_MULTISENDER",
@@ -375,10 +389,11 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "releaseCommit": "$RELEASE_COMMIT"
 }
 EOF
-# A chain that holds no multisender or no quoter (the table above) has a record
-# without that field, never an empty one: the expectations file names it under
+# A chain that holds no multisender, no quoter or no router (the table above)
+# has a record without that field, and without the swap coordinator the script
+# did not deploy, never an empty one: the expectations file names it under
 # fingerprintAbsent (scripts/check-deployment-fingerprint.mjs).
-jq 'del(.multisender | select(. == "")) | del(.swapQuoter | select(. == ""))' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
+jq 'del(.multisender | select(. == "")) | del(.swapQuoter | select(. == "")) | del(.swapRouter | select(. == "")) | del(.witnessSwapAndCommitCoordinator | select(. == ""))' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
 mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 if [ -n "$RECORD_RPC_URL" ]; then
   jq --arg url "$RECORD_RPC_URL" '. + {rpcUrl: $url}' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
@@ -403,7 +418,9 @@ echo "   FlorinToken             = $FLORIN_TOKEN_ADDR"
 echo "   UsageCounter            = $USAGE_COUNTER_ADDR"
 echo "   RpgfMinter              = $RPGF_MINTER_ADDR"
 echo "   FigaroBatchVerifier     = $BATCH_VERIFIER_ADDR"
-echo "   WitnessSwapAndCommitCoordinator = $SWAP_COORD_ADDR (router $SWAP_ROUTER, permit2 $PERMIT2)"
+if [ -n "$SWAP_COORD_ADDR" ]; then
+  echo "   WitnessSwapAndCommitCoordinator = $SWAP_COORD_ADDR (router $SWAP_ROUTER, permit2 $PERMIT2)"
+fi
 echo "   DAO treasury (DAO_WALLET) = $DAO_TREASURY_ADDR"
 echo "   Record: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 echo ""

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
@@ -2095,6 +2095,34 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         assertEq(verifier.stateRoot(), newRoot, "resolution advances despite the skipped uses");
         assertEq(counter.tallyOf(designKey, 0), 0, "nothing counted in the passed period");
         assertEq(counter.tallyOf(designKey, 1), 0, "nothing counted in the open one");
+    }
+
+    /// A batch whose proof claims another provenance leaf than the counter's
+    /// lands and pays, its uses go uncounted, and `BatchAccrualSkipped`
+    /// carries the counter's reason with both leaves, the one it holds first.
+    function test_settleBatch_aProvenanceLeafOtherThanTheCountersIsSkippedWithBothLeaves() public {
+        bytes32 otherLeaf = keccak256("another-provenance-leaf");
+        FigaroBatchVerifier.BatchUsageData memory usage = _usageFor(designKey, 1);
+        usage.provenanceLeaf = otherLeaf;
+        (
+            bytes memory pv,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+            bytes32 newRoot
+        ) = _batchWithUsage(usage);
+        uint256 sellerBefore = token.balanceOf(seller);
+
+        vm.expectEmit(true, false, false, true, address(verifier));
+        emit FigaroBatchVerifier.BatchAccrualSkipped(
+            1, abi.encodeWithSelector(UsageCounter.ProvenanceLeafMismatch.selector, PROVENANCE_LEAF, otherLeaf)
+        );
+        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+
+        assertEq(verifier.stateRoot(), newRoot, "the batch lands");
+        assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "its payout moved");
+        assertEq(counter.tallyOf(designKey, usage.period), 0, "its use counted nothing");
+        (bytes32 attributed,,) = counter.processUse(usage.uses[0].processId);
+        assertEq(attributed, bytes32(0), "and its process is not attributed");
     }
 
     /// Before the reward's first period the counter refuses every use

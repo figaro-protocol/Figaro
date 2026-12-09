@@ -100,11 +100,15 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #   SP1_VERIFIER_GATEWAY    — the gateway the routed verifier is looked up on (Guard 4);
 #                             the script binds that route as SP1_VERIFIER, exported here
 #   SP1_PROGRAM_VKEY        — _deployProtocol(): must be nonzero
-#   SWAP_ROUTER             — _deployProtocol(): probed as a SwapRouter02
 # Required by this script for the target/verification:
 #   RPC_URL                 — mainnet RPC endpoint; no default (unlike
 #                              deploy-local.sh's Anvil default — there is no
 #                              safe default for "mainnet")
+#   SWAP_ROUTER             — optional to the script, which deploys the swap
+#                             coordinator only where it is set; required here,
+#                             since a SwapRouter02 stands on Ethereum and
+#                             deployments/1.expected.json requires the
+#                             coordinator. _deployProtocol() probes it
 #   ETHERSCAN_API_KEY       — verification always runs after the record is
 #                              written, unless SKIP_VERIFY=1 (fork rehearsal)
 require_env PRIVATE_KEY FOUNDER_WALLET SUPPORTERS_WALLET \

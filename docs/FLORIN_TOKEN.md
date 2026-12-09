@@ -152,7 +152,8 @@ no upgrade path.
   reverts (`SupplyCapExceeded`) if `totalRegisteredCap + cap > MAX_SUPPLY`, so
   the allocation plan cannot be over-committed even before any minting occurs.
 
-- **Renounce.** `renounceDeployerMint()` permanently sets `deployerMintRenounced`.
+- **Renounce.** `renounceDeployerMint()` permanently sets `deployerMintRenounced`
+  and emits `DeployerRenounced()`.
   After renounce, no new minters can be registered and the deployer can never
   mint again. The action cannot be undone.
 

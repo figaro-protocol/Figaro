@@ -245,6 +245,39 @@ contract FigaroCore_RevertBranch is Test {
         );
     }
 
+    /// A sub-order whose payment would carry the running total past the
+    /// largest uint256 is refused by the checked addition itself, before the
+    /// running-total comparison and before any bond is pulled. The process
+    /// keeps its total and its one order. (A total signed for the wrapped
+    /// value would still meet the buyer's bond, twice a payment this large,
+    /// which overflows too: the addition is the first of two guards.)
+    function test_commit_sub_aPaymentThatOverflowsTheRunningTotalIsRefused() public {
+        (bytes32 processId,,) = _commitRoot(50 ether, 1);
+
+        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
+            processId: processId,
+            buyer: buyer,
+            seller: seller2,
+            token: address(token),
+            payment: type(uint256).max - 49 ether,
+            runningTotal: type(uint256).max,
+            checkoutHash: keccak256("test"),
+            salt: 2,
+            commitDeadline: block.timestamp + 1 hours
+        });
+        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY);
+        uint256 coreBalance = token.balanceOf(address(core));
+
+        vm.expectRevert(stdError.arithmeticError);
+        core.commit(c, buyerSig, sellerSig);
+
+        (,, uint256 runningTotal, uint256 activeOrderCount) = core.processes(processId);
+        assertEq(runningTotal, 50 ether, "the running total is unchanged");
+        assertEq(activeOrderCount, 1, "the process still holds its one order");
+        assertEq(token.balanceOf(address(core)), coreBalance, "no bond moved");
+    }
+
     function test_commit_sub_deadlineExpired_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 

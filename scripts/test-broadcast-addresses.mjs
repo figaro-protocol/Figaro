@@ -14,7 +14,9 @@
 // balances; (b) a file stopped half way, one CREATE with no receipt, or with a
 // failed one, is refused naming the contract; a contract created twice and a file
 // of another chain are refused; (c) the wrapper's stdout parser
-// (parse_stack_addresses, run in bash) and this parser agree on one complete run.
+// (parse_stack_addresses, run in bash) and this parser agree on one complete run;
+// (d) a run with no swap coordinator (no SWAP_ROUTER) gives no line for it;
+// (e) the wrapper's read-back of the swap coordinator follows SWAP_ROUTER.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -72,6 +74,38 @@ test("(b) a contract the record needs, never created, is refused", () => {
     const run = fixture();
     run.transactions = run.transactions.filter((t) => t.contractName !== "KeyRegistry");
     assert.throws(() => addressesFromBroadcast(run), /KeyRegistry.*no creation/);
+});
+
+test("(d) a run with no swap coordinator, deployed with no SWAP_ROUTER, gives no line for it", () => {
+    const run = fixture();
+    run.transactions = run.transactions.filter((t) => t.contractName !== "WitnessSwapAndCommitCoordinator");
+    const map = addressesFromBroadcast(run, { chainId: 11155111 });
+    assert.equal(map.witnessSwapAndCommitCoordinator, undefined);
+    assert.equal(map.figaroCore, EXPECTED.figaroCore);
+    const lines = printedLines(map, genesisFromBroadcast(run, WALLETS), WALLETS.dao);
+    assert.doesNotMatch(lines, /NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR/);
+});
+
+test("(e) the wrapper's read-back of the swap coordinator follows SWAP_ROUTER", () => {
+    // _expect_swap_wiring (scripts/deploy-common.sh), with cast never reached
+    // in the two refusals and the quiet case.
+    const readBack = (router, coordinator) => spawnSync("bash", ["-c",
+        `source scripts/deploy-common.sh; SWAP_ROUTER="$1"; SWAP_COORD_ADDR="$2"; WIRING_FAIL=0
+         read_call() { echo "cast reached"; }
+         _expect_swap_wiring; echo "WIRING_FAIL=$WIRING_FAIL"`,
+        "_", router, coordinator], { cwd: root, encoding: "utf8" });
+    const none = readBack("", "");
+    assert.equal(none.status, 0, none.stderr);
+    assert.match(none.stdout, /no swap coordinator: SWAP_ROUTER is unset/);
+    assert.match(none.stdout, /WIRING_FAIL=0/);
+    assert.doesNotMatch(none.stdout, /cast reached/);
+    const unasked = readBack("", EXPECTED.witnessSwapAndCommitCoordinator);
+    assert.match(unasked.stdout, /SWAP_ROUTER is unset, and the script printed a swap coordinator/);
+    assert.match(unasked.stdout, /WIRING_FAIL=1/);
+    const missing = readBack("0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E", "");
+    assert.match(missing.stdout, /the script printed no swap coordinator/);
+    assert.match(missing.stdout, /WIRING_FAIL=1/);
+    assert.doesNotMatch(missing.stdout, /cast reached/);
 });
 
 test("(b) a contract created twice is refused as ambiguous", () => {

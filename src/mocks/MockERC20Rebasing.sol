@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @notice A rebasing ERC-20 — the stETH shape. Balances are shares scaled
 ///         by a multiplier the issuer moves with `rebase`; a transfer moves

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 /// @title CommitmentTypes — Enforcement-only commitment struct
 /// @notice Defines the typed-data structure that both parties sign off-chain,

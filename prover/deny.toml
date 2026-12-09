@@ -2,7 +2,7 @@
 # `cargo deny check` run from prover/ (locally, and in CI by the cargo-deny job
 # of .github/workflows/supply-chain.yml). Four checks over prover/Cargo.lock:
 #
-#   advisories  fails on a RustSec vulnerability; the six vulnerabilities
+#   advisories  fails on a RustSec vulnerability; the three vulnerabilities
 #               prover/.cargo/audit.toml sets aside for `cargo audit` are set
 #               aside here with the same reasons, and the two lists move
 #               together. An unmaintained or unsound notice fails for a crate a
@@ -22,15 +22,12 @@
 all-features = false
 
 [advisories]
-# The first six are the entries of prover/.cargo/audit.toml; each reason is
+# The first three are the entries of prover/.cargo/audit.toml; each reason is
 # written there in full. prover/osv-scanner.toml sets them aside for OSV too.
 ignore = [
     { id = "RUSTSEC-2026-0344", reason = "ruzstd 0.8.3 through object 0.37 on the host only; no object release takes ruzstd 0.9; see prover/.cargo/audit.toml" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 through elliptic-curve 0.13; no dependent takes 0.7; see prover/.cargo/audit.toml" },
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 through sp1-curves on the host only; its AVX-512 backend compiles only under nightly, and no sp1-curves release takes 5.x; see prover/.cargo/audit.toml" },
-    { id = "RUSTSEC-2026-0391", reason = "zstd 0.13 through sp1-sdk on the host only; 0.13.4 fixes it, taken in the release commit; see prover/.cargo/audit.toml" },
-    { id = "RUSTSEC-2026-0403", reason = "zstd-safe 7 through sp1-sdk on the host only; 7.4.0 fixes it, taken in the release commit; see prover/.cargo/audit.toml" },
-    { id = "RUSTSEC-2026-0398", reason = "zstd-safe 7 through sp1-sdk on the host only; 7.4.0 fixes it, taken in the release commit; see prover/.cargo/audit.toml" },
     # An unmaintained notice with no vulnerability: its team calls 1.3.3
     # complete. SP1 reads the guest's stdin in bincode 1's format, so the
     # proof program, the proving harness and the relay name it directly.

@@ -27,6 +27,11 @@
 // quoter). Each is reported, and the checkout shows no fingerprint for that
 // deployment; a file without the key requires every such field, so a public
 // network's record that lacks one fails (scripts/check-deployment-fingerprint.mjs).
+// A contract the record does not hold and the list names (the swap coordinator,
+// which script/DeployBase.s.sol deploys only where SWAP_ROUTER is set) has no
+// code read and none of its links read, each reported (statedAbsent). A
+// contract the record holds still has every link read: one whose target the
+// record lacks fails, whatever the list names.
 //
 // "links" maps "<contract>.<getter>" to a literal address a wired link must
 // read INSTEAD of the record's — a stated divergence, never a skip — or to
@@ -76,7 +81,7 @@ import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/ab
 import { readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
-import { fingerprintCheck } from "./check-deployment-fingerprint.mjs";
+import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
@@ -255,6 +260,10 @@ async function main() {
     console.log("\nCode at every address");
     for (const [key, name] of Object.entries(CONTRACTS)) {
         const address = record[key];
+        if (statedAbsent(record, expected, key)) {
+            console.log(`  · ${key}: not deployed, as the expectations state (fingerprintAbsent)`);
+            continue;
+        }
         if (!address) { bad(key, "missing from the record"); continue; }
         const code = await client.getCode({ address });
         if (!code || code === "0x") { bad(`${key} (${address})`, "no code"); continue; }
@@ -306,6 +315,10 @@ async function main() {
     // across a pair redeploy: minter registration is renounced).
     const linkOverrides = expected.links ?? {};
     for (const [from, getter, to] of links) {
+        if (statedAbsent(record, expected, from)) {
+            console.log(`  · ${from}.${getter}(): not read — the record holds no ${from}, as the expectations state (fingerprintAbsent)`);
+            continue;
+        }
         const override = linkOverrides[`${from}.${getter}`];
         if (override !== undefined) {
             if (!record[from]) { bad(`${from}.${getter}()`, `the record lacks ${from}`); continue; }

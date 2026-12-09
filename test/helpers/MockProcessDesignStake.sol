@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.26;
+pragma solidity 0.8.39;
 
 import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 

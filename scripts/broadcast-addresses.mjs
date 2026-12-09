@@ -15,6 +15,10 @@
 // from either source. It exits 1, naming the contract, when a contract the record
 // needs (VERIFIED_CONTRACTS, scripts/verify-etherscan.mjs) has no creation, has
 // more than one, or has a creation whose receipt is absent or not status 0x1.
+// A contract created only where a variable is set (the swap coordinator, only
+// with SWAP_ROUTER) and absent from the file is left out, and no line is printed
+// for it; the wrapper's read-back then refuses it when SWAP_ROUTER is set
+// (_expect_swap_wiring, scripts/deploy-common.sh).
 // The genesis balances are read from the mint calls of the file, by recipient.
 
 import fs from "node:fs";
@@ -45,8 +49,9 @@ export function addressesFromBroadcast(run, { chainId } = {}) {
         (t) => t.transactionType === "CREATE" || t.transactionType === "CREATE2");
     const out = {};
     const blocks = [];
-    for (const { key, name } of VERIFIED_CONTRACTS) {
+    for (const { key, name, onlyWith } of VERIFIED_CONTRACTS) {
         const found = creates.filter((t) => t.contractName === name);
+        if (found.length === 0 && onlyWith) continue;
         if (found.length === 0) throw new Error(`${name}: no creation in the broadcast file`);
         if (found.length > 1) throw new Error(`${name}: ${found.length} creations in the broadcast file, which one stands is ambiguous`);
         const [tx] = found;
@@ -80,7 +85,7 @@ export function genesisFromBroadcast(run, { founder, supporters, dao }) {
 /** The lines parse_stack_addresses reads. */
 export function printedLines(map, genesis, dao) {
     return [
-        ...VERIFIED_CONTRACTS.map(({ key }) => `${PRINTED_NAMES[key]}=${map[key]}`),
+        ...VERIFIED_CONTRACTS.filter(({ key }) => map[key]).map(({ key }) => `${PRINTED_NAMES[key]}=${map[key]}`),
         `NEXT_PUBLIC_DAO_TREASURY=${dao}`,
         `FLORIN_GENESIS_FOUNDER_WEI=${genesis.founder}`,
         `FLORIN_GENESIS_SUPPORTERS_WEI=${genesis.supporters}`,
