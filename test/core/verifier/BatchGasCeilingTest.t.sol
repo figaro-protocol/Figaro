@@ -31,10 +31,15 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // 26,093, a deposit position 10,691, an attestation event 3,583, a use
     // 132,205 (a key, a seller and a process each new
     // to the counter), the fixed execution 70,775 for a verifier's first
-    // batch and 25,975 for every later one. The live chain is past Glamsterdam, which reprices
-    // state creation (EIP-8037) and refunds (EIP-7778): FigaroCore's
-    // resolve measured 29,800 an order on post-fork receipts against 11,960
-    // here. So each constant carries an allowance over its measurement —
+    // batch and 25,975 for every later one. The live chain is past Glamsterdam,
+    // where EIP-8037 charges state gas for the state a transaction creates:
+    // 97,920 for each storage entry set from zero, against 20,000 here. And a
+    // receipt costs more than a measurement on this EVM: FigaroCore's resolve
+    // measured 29,800 an order on post-fork receipts, against about 12,000
+    // warm here and about 18,700 cold with its calldata (`GasCeilingTest`).
+    // That marginal is below the 97,920 of one new balance, so the order
+    // those receipts added created none: the gap is not state gas.
+    // So each constant carries an allowance over its measurement —
     // at least twice for the position and the use, which write state, at
     // least half again for the event, and four times a later batch's fixed
     // execution. A verifier's first batch is the exception: it writes

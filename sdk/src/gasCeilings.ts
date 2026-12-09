@@ -9,7 +9,9 @@
  *
  *   maxOrdersResolvablePerProcess(client)
  *     The cap on orders per process such that `resolveProcess` resolves
- *     atomically under a single block's gas budget. A process grown past
+ *     atomically in one transaction: its execution gas under the chain's
+ *     cap on one transaction, and its execution and state gas together
+ *     under the block's gas budget. A process grown past
  *     this cap can NEVER resolve — every bond in it is locked forever —
  *     so every client-side commit path must check it (FigaroCore cannot:
  *     the agreements live off-chain). Driven by the chain's actual
@@ -57,8 +59,11 @@ export interface ResolveCapReader extends BlockGasReader, ProcessStateReader {}
  * those receipts, read at N=1 and N=2, plus the memory term below. A resolve
  * is its own transaction, so each order's distinct `orderStatus`/balance
  * entries pay COLD access (two ERC-20 transfers + struct keccaks + SSTORE +
- * LOG + the order's calldata). The fork's repricing (EIP-8037 state creation, EIP-7778 refund accounting)
- * is why these sit above any pre-fork local measurement.
+ * LOG + the order's calldata), and the figure sits above the marginal
+ * `GasCeilingTest` measures on its pre-fork EVM, warm or cold.
+ * It is execution gas: a marginal below 97,920 shows those receipts created
+ * no balance per order, and the state gas of a balance the closing creates is
+ * `STATE_GAS_PER_NEW_STORAGE_ENTRY`, counted apart.
  *
  * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
  * `RESOLVE_GAS_PER_ORDER` from their sources and fails when they differ.
@@ -101,11 +106,27 @@ const RESOLVE_MEMORY_WORDS_PER_ORDER = 23n;
 const RESOLVE_MEMORY_QUADRATIC_DIVISOR = 512n;
 
 /**
+ * State gas of one storage slot set from zero: EIP-8037 charges 97,920
+ * (64 state bytes at 1,530 gas each) as state gas, apart from execution gas
+ * (https://eips.ethereum.org/EIPS/eip-8037). A closing creates one wherever a
+ * payee's token balance was zero: at most one for each order's seller and
+ * one for the buyer. The transaction's gas limit pays execution and state
+ * gas together and may not pass the block's gas limit, so the block leg of
+ * the resolve ceiling counts this for every order and once more for the
+ * buyer. The transaction cap below bounds execution gas alone.
+ *
+ * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
+ * `STATE_GAS_PER_NEW_STORAGE_ENTRY` from their sources and fails when they differ.
+ */
+export const STATE_GAS_PER_NEW_STORAGE_ENTRY = 97_920n;
+
+/**
  * The chain's cap on one transaction's gas: EIP-7825's 2^24, which mainnet
  * enforces on a transaction's whole gas since Fusaka, and which Glamsterdam
- * keeps on its execution gas. `resolveProcess` is one transaction, so no
- * process may need more than this to resolve, whatever the block holds.
- * A chain without the cap passes its own figure.
+ * keeps on its execution gas (EIP-8037). `resolveProcess` is one
+ * transaction, so no process may need more execution gas than this to
+ * resolve, whatever the block holds. A chain without the cap passes its own
+ * figure.
  *
  * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
  * `TRANSACTION_GAS_CAP` from their sources and fails when they differ.
@@ -124,28 +145,46 @@ const GAS_HEADROOM_PCT = 95n;
 
 // ── Pure forms (no chain access — just arithmetic) ───────────────────
 
-/** Gas of `resolveProcess` over `n` orders: the receipt line plus its memory. */
-function resolveGasForOrders(n: bigint): bigint {
+/** Execution gas of `resolveProcess` over `n` orders: the receipt line plus its memory. */
+function resolveExecutionGasForOrders(n: bigint): bigint {
     const words = RESOLVE_MEMORY_WORDS_PER_ORDER * n;
     return RESOLVE_FIXED_OVERHEAD + RESOLVE_GAS_PER_ORDER * n + (words * words) / RESOLVE_MEMORY_QUADRATIC_DIVISOR;
 }
 
 /**
+ * The most state gas `resolveProcess` over `n` orders can take: one new
+ * storage slot for each order's seller and one for the buyer, each a payee
+ * whose token balance was zero.
+ */
+function resolveStateGasForOrders(n: bigint): bigint {
+    return STATE_GAS_PER_NEW_STORAGE_ENTRY * (n + 1n);
+}
+
+/**
  * Largest N such that `resolveProcess` over N orders fits in one
- * transaction: a block with the given gas limit, after safety headroom, and
- * the chain's cap on one transaction, whichever is smaller. Under the
- * default cap that is 546 orders on any block of 18M or more.
+ * transaction, with every payee's balance at zero, under two limits:
+ * its execution gas within the chain's cap on one transaction, and its
+ * execution gas plus its state gas within the block's gas limit after
+ * safety headroom. Under the default cap the execution leg binds, at 546
+ * orders, on any block of 74,024,478 gas or more; on a smaller block the
+ * block leg binds, at 221 orders on a block of 30M.
  */
 export function maxOrdersResolvableForGasLimit(
     gasLimit: bigint,
     transactionGasCap: bigint = TRANSACTION_GAS_CAP,
 ): number {
     const blockBudget = (gasLimit * GAS_HEADROOM_PCT) / 100n;
-    const budget = blockBudget < transactionGasCap ? blockBudget : transactionGasCap;
-    if (budget <= RESOLVE_FIXED_OVERHEAD) return 0;
-    // The line's bound is an upper bound; the memory term walks it down.
-    let n = (budget - RESOLVE_FIXED_OVERHEAD) / RESOLVE_GAS_PER_ORDER;
-    while (n > 0n && resolveGasForOrders(n) > budget) n--;
+    const fits = (n: bigint) =>
+        resolveExecutionGasForOrders(n) <= transactionGasCap &&
+        resolveExecutionGasForOrders(n) + resolveStateGasForOrders(n) <= blockBudget;
+    if (!fits(1n)) return 0;
+    // Each leg's linear part gives an upper bound; the memory term walks it down.
+    const byCap = (transactionGasCap - RESOLVE_FIXED_OVERHEAD) / RESOLVE_GAS_PER_ORDER;
+    const byBlock =
+        (blockBudget - RESOLVE_FIXED_OVERHEAD - STATE_GAS_PER_NEW_STORAGE_ENTRY) /
+        (RESOLVE_GAS_PER_ORDER + STATE_GAS_PER_NEW_STORAGE_ENTRY);
+    let n = byCap < byBlock ? byCap : byBlock;
+    while (n > 0n && !fits(n)) n--;
     return Number(n);
 }
 

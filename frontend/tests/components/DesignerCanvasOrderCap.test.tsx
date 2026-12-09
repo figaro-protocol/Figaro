@@ -77,18 +77,19 @@ describe("DesignerCanvas — the order cap is the SDK's, from the block gas limi
     });
 
     it("a block gas limit that resolves two orders: the second is added, the third is refused and said so", async () => {
-        const line = await mountAt(141_000n);
+        const line = await mountAt(450_000n);
         expect(line.textContent).toBe("1 / 2 orders");
         await addOrder();
-        await waitFor(() => expect(screen.getByTestId("designer-node-capacity").textContent).toBe("2 / 2 orders"));
+        // This block lands one commit of 383,000 gas, so two orders take two blocks to commit.
+        await waitFor(() => expect(screen.getByTestId("designer-node-capacity").textContent).toBe("2 / 2 orders · ~2 blocks to commit"));
         await addOrder();
         expect(canvas().orders).toHaveLength(2);
-        expect(screen.getByTestId("designer-node-capacity").textContent).toBe("2 / 2 orders");
+        expect(screen.getByTestId("designer-node-capacity").textContent).toBe("2 / 2 orders · ~2 blocks to commit");
         expect(document.body.textContent).toContain("2 orders is the most the SDK plans to fit in one atomic resolveProcess on this chain");
     });
 
     it("a block gas limit that resolves one order: the count line says one, and no second order is added", async () => {
-        const line = await mountAt(109_000n);
+        const line = await mountAt(315_000n);
         expect(line.textContent).toBe("1 / 1 orders");
         await addOrder();
         expect(canvas().orders).toHaveLength(1);

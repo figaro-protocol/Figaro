@@ -225,10 +225,10 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
     });
 
     // The cap is the SDK's own figure for the block the client answers with:
-    // 109,000 gas fits one order and 141,000 fits two, so the same two-order
+    // 315,000 gas fits one order and 450,000 fits two, so the same two-order
     // design is refused on the first block and published on the second.
     it("refuses an assembly past the resolve cap the SDK computes from the block's gas limit, naming it as the SDK's own estimate and not a chain limit, before anything is pinned", async () => {
-        s.gasLimit = 109_000n;
+        s.gasLimit = 315_000n;
         expect(maxOrdersResolvableForGasLimit(s.gasLimit)).toBe(1);
         const { result } = renderHook(() => usePublishAssembly());
         const e = await caught(() => result.current.publish(snapshot()));
@@ -242,7 +242,7 @@ describe("usePublishAssembly — the agreements, then the assembly", () => {
     });
 
     it("publishes the same assembly on a block whose gas limit fits exactly its two orders", async () => {
-        s.gasLimit = 141_000n;
+        s.gasLimit = 450_000n;
         expect(maxOrdersResolvableForGasLimit(s.gasLimit)).toBe(2);
         const { result } = renderHook(() => usePublishAssembly());
         expect(await caught(() => result.current.publish(snapshot()))).toBeUndefined();
