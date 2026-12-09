@@ -4,10 +4,18 @@
 # public stack (Sepolia or mainnet) and merge its addresses into the deployment
 # record. Wrapper for script/DeploySwapCoordinator.s.sol (never a bare forge
 # script — the repo's rule). Guards, in order:
-#   1. every required env var present (PRIVATE_KEY, RPC_URL, SWAP_ROUTER;
-#      PERMIT2 defaults to the canonical address; FIGARO_CORE is read from the
-#      record for the RPC's chain id);
+#   1. every required env var present (RPC_URL, SWAP_ROUTER; PERMIT2 defaults
+#      to the canonical address; FIGARO_CORE is read from the record for the
+#      RPC's chain id);
 #   2. chain-id read-back — the RPC's chain must have a deployment record;
+#      then the signer (choose_signer, scripts/deploy-common.sh): off a
+#      loopback Anvil node, the Ledger account DEPLOYER_LEDGER_HD_PATH
+#      (default m/44'/60'/0'/0/0) at DEPLOYER_ADDRESS, through forge's
+#      `--ledger --hd-paths --sender`, refused when PRIVATE_KEY is set or a
+#      .env forge loads defines it, when the device does not answer or holds
+#      another address, and when deployments/<chainId>.expected.json states
+#      no wallets.deployer or another one; on a loopback Anvil node,
+#      PRIVATE_KEY, or DEPLOYER_ADDRESS signed by the node (--unlocked);
 #   3. the router answers by BEHAVIOR (factory() + WETH9() are contracts) —
 #      re-checked in Solidity before broadcast;
 #   4. record merge: deployments/<chainId>.json gains
@@ -16,15 +24,14 @@
 #
 # Usage (from repo root):
 #   set -a; source ~/.figaro-deploy.env; set +a
-#   RPC_URL=$SEPOLIA_RPC_URL SWAP_ROUTER=0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E \
+#   RPC_URL=$SEPOLIA_RPC_URL DEPLOYER_ADDRESS=0x... SWAP_ROUTER=0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E \
 #     ./scripts/deploy-swap-coordinator.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-# CANONICAL_PERMIT2: the one copy the deploy wrappers read.
+# CANONICAL_PERMIT2 and the signer's choice: the one copy the deploy wrappers read.
 source "$ROOT/scripts/deploy-common.sh"
 
-: "${PRIVATE_KEY:?PRIVATE_KEY not set}"
 : "${RPC_URL:?RPC_URL not set}"
 : "${SWAP_ROUTER:?SWAP_ROUTER not set (Uniswap SwapRouter02 on the target chain, from the Uniswap deployment docs)}"
 export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
@@ -38,6 +45,10 @@ if [ ! -f "$RECORD" ]; then echo "❌ no deployment record for chain $CHAIN_ID (
 export FIGARO_CORE
 FIGARO_CORE=$(jq -r '.figaroCore' "$RECORD")
 if [ "$FIGARO_CORE" = "null" ] || [ -z "$FIGARO_CORE" ]; then echo "❌ $RECORD has no figaroCore"; exit 1; fi
+ACTUAL_CHAIN_ID="$CHAIN_ID"
+# The expectations file names the deployer the Ledger must hold (confirm_signer).
+EXPECTED_FILE="${EXPECTED_FILE:-$ROOT/deployments/${CHAIN_ID}.expected.json}"
+choose_signer "chain $CHAIN_ID"
 if jq -e '.witnessSwapAndCommitCoordinator' "$RECORD" >/dev/null 2>&1 && [ "${SKIP_VERIFY:-}" != "1" ]; then
   echo "❌ $RECORD already carries witnessSwapAndCommitCoordinator=$(jq -r .witnessSwapAndCommitCoordinator "$RECORD") — refusing to deploy a second"
   exit 1
@@ -53,7 +64,8 @@ for pair in "factory:$FACTORY" "WETH9:$WETH9"; do
   fi
 done
 echo "   router behaves like SwapRouter02: factory()=$FACTORY WETH9()=$WETH9"
-echo "   deployer = $(cast wallet address --private-key "$PRIVATE_KEY")"
+confirm_signer
+echo "   deployer ($SIGNER_MODE) = $DEPLOYER_ADDR"
 
 VERIFY_FLAG="--verify"; [ "${SKIP_VERIFY:-}" = "1" ] && VERIFY_FLAG=""
 # The output is printed whether forge succeeds or fails, and FORGE_GAS_MULTIPLIER
@@ -61,7 +73,8 @@ VERIFY_FLAG="--verify"; [ "${SKIP_VERIFY:-}" = "1" ] && VERIFY_FLAG=""
 # than forge's own simulation — the same two rules as the stack wrappers.
 FORGE_OUT=$(forge script script/DeploySwapCoordinator.s.sol:DeploySwapCoordinator \
     --rpc-url "$RPC_URL" --broadcast --slow --via-ir $VERIFY_FLAG \
-    ${FORGE_GAS_MULTIPLIER:+--gas-estimate-multiplier "$FORGE_GAS_MULTIPLIER"} ${FORGE_SKIP_SIMULATION:+--skip-simulation} 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
+    ${FORGE_GAS_MULTIPLIER:+--gas-estimate-multiplier "$FORGE_GAS_MULTIPLIER"} ${FORGE_SKIP_SIMULATION:+--skip-simulation} \
+    ${FORGE_SIGNER_ARGS[@]+"${FORGE_SIGNER_ARGS[@]}"} 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
 echo "$FORGE_OUT"
 COORD=$(echo "$FORGE_OUT" | grep 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=' | grep -oE '0x[0-9a-fA-F]{40}' | head -1)
 if [ -z "$COORD" ]; then

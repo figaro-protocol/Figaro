@@ -3,7 +3,8 @@
 // expectations file states.
 //
 //   node scripts/safe-treasury.mjs address <expected.json> --rpc-url <rpc>
-//   node scripts/safe-treasury.mjs ensure  <expected.json> --rpc-url <rpc>   (signs with PRIVATE_KEY)
+//   node scripts/safe-treasury.mjs ensure  <expected.json> --rpc-url <rpc>   (signs with PRIVATE_KEY,
+//                                                                              or a Ledger: DEPLOYER_LEDGER_HD_PATH)
 //   node scripts/safe-treasury.mjs check   <expected.json> --rpc-url <rpc>
 //
 // The treasury is a Safe, on every public chain. Its address is not a value
@@ -21,7 +22,14 @@
 //   address  derives the Safe's address and prints it; sends nothing.
 //   ensure   derives it, creates the Safe when no code stands there, checks
 //            it, and prints the address. Anyone may send the creation; the
-//            owners sign nothing. A Safe already standing there is accepted
+//            owners sign nothing. The creation is signed with PRIVATE_KEY on
+//            the local chain and a fork rehearsal, and on a public chain by
+//            the Ledger account at DEPLOYER_LEDGER_HD_PATH (`cast send
+//            --ledger`, frontend/scripts/populate-clauses.mjs
+//            ledgerWalletClient), whose address must be DEPLOYER_ADDRESS when
+//            that is set. On an Anvil node with DEPLOYER_IMPERSONATE set, the
+//            node signs for that address (the fork rehearsal). More than one
+//            signer set is refused (signerChoice). A Safe already standing there is accepted
 //            when it passes the check, and refused when it does not.
 //   check    derives it and checks the Safe that stands there.
 //
@@ -52,6 +60,18 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { withUrlHosts } from "./url-host.mjs";
+
+/** Which signer `ensure` creates the Safe with, read from the environment:
+ *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
+ *  more than one is set. An empty value is no value. */
+export function signerChoice(env) {
+    const set = ["PRIVATE_KEY", "DEPLOYER_LEDGER_HD_PATH", "DEPLOYER_IMPERSONATE"].filter((name) => env[name]);
+    if (set.length > 1) return { error: `${set.join(" and ")} are ${set.length} signers: set one` };
+    if (env.PRIVATE_KEY) return { kind: "key" };
+    if (env.DEPLOYER_LEDGER_HD_PATH) return { kind: "ledger", hdPath: env.DEPLOYER_LEDGER_HD_PATH };
+    if (env.DEPLOYER_IMPERSONATE) return { kind: "impersonate", address: env.DEPLOYER_IMPERSONATE };
+    return { kind: "none" };
+}
 
 /** Safe v1.4.1 as its registry publishes it for chains 1, 11155111 and 560048. */
 export const SAFE_1_4_1 = {
@@ -191,7 +211,7 @@ export async function treasurySafe({ command, expected, client, wallet, log = ()
     let state = await checkSafe(client, address, spec);
     let created = false;
     if (!state.exists && command === "ensure") {
-        if (!wallet) return { address, errors: ["creating the Safe needs a signer: set PRIVATE_KEY"] };
+        if (!wallet) return { address, errors: ["creating the Safe needs a signer: set PRIVATE_KEY, DEPLOYER_LEDGER_HD_PATH for a Ledger, or DEPLOYER_IMPERSONATE on an Anvil node"] };
         log(`no code at ${address}: creating the Safe through ${SAFE_1_4_1.proxyFactory}`);
         // Anyone may create this Safe, so a creation that fails here may have
         // lost to another's: what stands at the address afterwards decides.
@@ -230,9 +250,32 @@ async function main() {
         process.exit(1);
     }
     let wallet;
-    if (command === "ensure" && process.env.PRIVATE_KEY) {
+    const signer = signerChoice(process.env);
+    if (signer.error) {
+        console.error(`❌ ${signer.error}`);
+        process.exit(1);
+    }
+    if (command === "ensure" && signer.kind === "key") {
         const account = privateKeyToAccount(process.env.PRIVATE_KEY);
         wallet = createWalletClient({ account, chain: { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, transport: http(rpcUrl) });
+    }
+    if (command === "ensure" && signer.kind === "ledger") {
+        // The device signs through `cast send --ledger`; the address is read
+        // from it before anything is sent. Every line goes to stderr: stdout
+        // carries the Safe's address alone.
+        const { ledgerWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
+        wallet = ledgerWalletClient({ hdPath: signer.hdPath, rpcUrl, log: (line) => console.error(line) });
+        const want = process.env.DEPLOYER_ADDRESS;
+        if (want && wallet.account.address.toLowerCase() !== want.toLowerCase()) {
+            console.error(`❌ the Ledger's account at ${signer.hdPath} is ${wallet.account.address}, not DEPLOYER_ADDRESS=${want}`);
+            process.exit(1);
+        }
+    }
+    if (command === "ensure" && signer.kind === "impersonate") {
+        // Refused unless the node answers as Anvil: a public chain is never
+        // asked to sign for an address.
+        const { impersonatedWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
+        wallet = await impersonatedWalletClient({ address: signer.address, chain: { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, rpcUrl });
     }
     const result = await treasurySafe({ command, expected, client, wallet, log: (line) => console.error(`   ${line}`) });
     if (result.errors.length) {

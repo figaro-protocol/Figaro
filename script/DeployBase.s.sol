@@ -197,6 +197,51 @@ abstract contract DeployBase is Script {
         require(sum == GENESIS_ALLOC, "the genesis mints must exhaust the genesis allocation");
         florin.renounceDeployerMint();
     }
+
+    // ── The signer ──────────────────────────────────────────────────
+
+    /// @dev PRIVATE_KEY as forge hands it to the script: unset or empty reads
+    ///      as zero, any other value must parse as a key. Forge also loads the
+    ///      repository's `.env`, which is how a key can reach a run the
+    ///      wrapper signs on a Ledger; `_signer` refuses that key unless it is
+    ///      the sender's, and the wrapper refuses such a `.env` before forge
+    ///      runs (scripts/deploy-common.sh, select_signer).
+    function _envKey() internal view returns (uint256) {
+        return _keyFrom(vm.envOr("PRIVATE_KEY", string("")));
+    }
+
+    /// @dev A key from its text: empty is zero.
+    function _keyFrom(string memory raw) internal pure returns (uint256) {
+        return bytes(raw).length == 0 ? 0 : vm.parseUint(raw);
+    }
+
+    /// @dev Who signs a run, from the key in the environment and the sender
+    ///      forge names (`msg.sender` of `run`). With no key, the run
+    ///      broadcasts as the sender: a Ledger signs on a public chain
+    ///      (`--ledger --sender`), the fork signs for an impersonated address
+    ///      in the fork rehearsal (`--unlocked --sender`), and forge's default
+    ///      sender, which holds no key, is refused. With a key, a sender forge
+    ///      names must be the key's own address, so a key never signs in a
+    ///      named sender's place. Returns the key to broadcast with, zero to
+    ///      broadcast as `deployer`.
+    function _signer(uint256 envKey, address sender) internal pure returns (uint256 key, address deployer) {
+        if (envKey == 0) {
+            require(sender != DEFAULT_SENDER, "no signer: set PRIVATE_KEY, or pass forge --ledger --sender <address>");
+            return (0, sender);
+        }
+        deployer = vm.addr(envKey);
+        require(
+            sender == DEFAULT_SENDER || sender == deployer,
+            "PRIVATE_KEY is not the address forge sends as: unset PRIVATE_KEY (and any .env that sets it)"
+        );
+        return (envKey, deployer);
+    }
+
+    /// @dev The broadcast `_signer` names: with the key, or as the deployer.
+    function _startBroadcast(uint256 key, address deployer) internal {
+        if (key != 0) vm.startBroadcast(key);
+        else vm.startBroadcast(deployer);
+    }
 }
 
 /// @title DeployPublicStack — the full stack on a public network
@@ -207,7 +252,10 @@ abstract contract DeployBase is Script {
 ///         devnet's job). No mock is deployed.
 ///
 /// Required environment variables:
-///   PRIVATE_KEY        — deployer private key
+///   PRIVATE_KEY        — deployer private key, on an Anvil fork rehearsal
+///                        alone. Unset on a public chain: the script
+///                        broadcasts as the sender forge names (`--ledger
+///                        --sender <address>`), and the device signs
 ///   FOUNDER_WALLET     — receives the 70M founder allocation at genesis
 ///   SUPPORTERS_WALLET  — receives the 30M supporters allocation at genesis
 ///   DAO_WALLET         — receives the 300M DAO allocation: the treasury's Safe,
@@ -238,24 +286,26 @@ abstract contract DeployBase is Script {
 ///      can ever be registered afterward.
 abstract contract DeployPublicStack is DeployBase {
     function run() external {
-        address router = vm.envOr("SWAP_ROUTER", address(0));
-        address permit2 = router == address(0) ? address(0) : vm.envAddress("PERMIT2");
-        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
+        _run(msg.sender, _envKey());
     }
 
-    /// @dev The deployment with its swap venue named. A router of zero deploys
-    ///      no swap coordinator; every other contract is deployed the same.
+    /// @dev `run` for the sender forge names and the key in the environment
+    ///      (`_signer`): with the key, or broadcast as the sender.
+    function _run(address sender, uint256 envKey) internal {
+        address router = vm.envOr("SWAP_ROUTER", address(0));
+        address permit2 = router == address(0) ? address(0) : vm.envAddress("PERMIT2");
+        (uint256 key, address deployer) = _signer(envKey, sender);
+        if (key != 0) _runWith(key, permit2, router);
+        else _runAs(deployer, permit2, router);
+    }
+
+    /// @dev The deployment with its swap venue named, signed with a key. A
+    ///      router of zero deploys no swap coordinator; every other contract
+    ///      is deployed the same. `_runAs` is the same, broadcast as a sender.
     function _runWith(uint256 privateKey, address permit2, address router) internal {
         _validateEnv();
-
         vm.startBroadcast(privateKey);
-
-        _deployProtocol(privateKey, permit2, router);
-        _deployFlorinEcosystem(privateKey);
-
-        vm.stopBroadcast();
-
-        _logAddresses(permit2, router);
+        _deployAs(vm.addr(privateKey), permit2, router);
     }
 
     /// @dev A chain's treasury line, printed after the minter is registered.
@@ -275,7 +325,7 @@ abstract contract DeployPublicStack is DeployBase {
 
     // ── The Core + compositions ────────────────────────────────
 
-    function _deployProtocol(uint256 privateKey, address permit2, address router) internal {
+    function _deployProtocol(address deployer, address permit2, address router) internal {
         _deployCore();
         console.log("FigaroCore:             ", _core);
         console.log("AttestationCoordinator: ", _attestation);
@@ -351,7 +401,7 @@ abstract contract DeployPublicStack is DeployBase {
         require(vm.envAddress("SP1_VERIFIER") != address(0), "SP1_VERIFIER not set");
         require(vm.envBytes32("SP1_PROGRAM_VKEY") != bytes32(0), "SP1_PROGRAM_VKEY not set");
         _deployPair(
-            vm.addr(privateKey),
+            deployer,
             vm.envAddress("SP1_VERIFIER"),
             vm.envBytes32("SP1_PROGRAM_VKEY"),
             uint64(vm.envUint("RPGF_GENESIS"))
@@ -362,7 +412,7 @@ abstract contract DeployPublicStack is DeployBase {
 
     // ── florin token + genesis distribution ─────────────────────────
 
-    function _deployFlorinEcosystem(uint256 privateKey) internal {
+    function _deployFlorinEcosystem(address deployer) internal {
         _deployFlorinAndMinter();
         console.log("FlorinToken:               ", _florin);
         console.log("RpgfMinter:             ", _rpgfMinter);
@@ -374,7 +424,7 @@ abstract contract DeployPublicStack is DeployBase {
         (to[0], amounts[0]) = (vm.envAddress("FOUNDER_WALLET"), FOUNDER_ALLOC);
         (to[1], amounts[1]) = (vm.envAddress("SUPPORTERS_WALLET"), SUPPORTERS_ALLOC);
         (to[2], amounts[2]) = (vm.envAddress("DAO_WALLET"), DAO_ALLOC);
-        _mintGenesisAndRenounce(vm.addr(privateKey), to, amounts);
+        _mintGenesisAndRenounce(deployer, to, amounts);
         console.log("FlorinToken: genesis mint complete (founder + supporters + DAO)");
         // The balances the wrapper reads back from the chain, printed from
         // the one allocation above rather than restated in the wrapper.
@@ -382,6 +432,24 @@ abstract contract DeployPublicStack is DeployBase {
         console.log("  FLORIN_GENESIS_SUPPORTERS_WEI=", SUPPORTERS_ALLOC);
         console.log("  FLORIN_GENESIS_DAO_WEI=", DAO_ALLOC);
         console.log("FlorinToken: deployer mint renounced (permanent)");
+    }
+
+    /// @dev The same deployment as `_runWith`, broadcast as `deployer`: the
+    ///      sender forge names, whose device signs each transaction.
+    function _runAs(address deployer, address permit2, address router) internal {
+        _validateEnv();
+        vm.startBroadcast(deployer);
+        _deployAs(deployer, permit2, router);
+    }
+
+    /// @dev Everything after the broadcast starts, the same for both signers.
+    function _deployAs(address deployer, address permit2, address router) private {
+        _deployProtocol(deployer, permit2, router);
+        _deployFlorinEcosystem(deployer);
+
+        vm.stopBroadcast();
+
+        _logAddresses(permit2, router);
     }
 
     // ── Address summary ──────────────────────────────────────────────
