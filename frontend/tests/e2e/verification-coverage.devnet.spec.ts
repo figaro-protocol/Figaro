@@ -202,9 +202,13 @@ test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader
         await page.getByTestId('verify-search-input').fill(checkoutHash);
         await expect(page.getByTestId('verify-search-hit-0'), 'the checkoutHash resolves to its on-chain anchor')
             .toContainText(/checkoutHash/i, { timeout: 30000 });
-        // The anchor is this walk's order, named by the orderHash its commit event carries.
-        await expect(page.getByTestId('verify-search-hit-0'), "the hit names the order whose commit carries the checkoutHash")
-            .toContainText(new RegExp(event.args.orderHash!, 'i'));
+        // One hit is this walk's order, named by the orderHash its commit event carries.
+        // Orders that sign the same agreement content carry one checkoutHash, so the
+        // chain may hold other hits beside it.
+        await expect(
+            page.locator('[data-testid^="verify-search-hit-"]').filter({ hasText: new RegExp(event.args.orderHash!, 'i') }),
+            "one hit names the order whose commit carries the checkoutHash",
+        ).toHaveCount(1, { timeout: 10000 });
         await page.getByTestId('verify-search-input').fill('0x' + 'ab'.repeat(32));
         await expect(page.getByTestId('verify-search-no-hits'), 'a junk hash reports no-hits — no false match')
             .toBeVisible({ timeout: 10000 });
