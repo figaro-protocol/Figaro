@@ -20,6 +20,9 @@ const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
     callbacks: [] as Array<(payload: string, orderId: string) => Promise<void> | void>,
 }));
 
+// The token's contract panel reads the chain on its own; it is held by
+// `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
+vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ME, client: () => CLIENT }, {
     useWalletClient: () => ({ data: undefined }),
     useWatchContractEvent: () => undefined,

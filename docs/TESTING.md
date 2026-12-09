@@ -15,7 +15,7 @@ never a variant of success.
 
 **No test skips.** A test whose prerequisite is missing fails and names it. The
 Foundry fork suites fail without `MAINNET_RPC_URL` or `SEPOLIA_RPC_URL`
-(§ Foundry); the SDK's six chain files are left out of `npm test` and run
+(§ Foundry); the SDK's seven chain files are left out of `npm test` and run
 under `npm run test:chain`, failing without their Anvil or relay binary
 (§ "Rust — the proof apparatus"); the `devnet-relay` Playwright project fails
 without the relay binary (§ Playwright).
@@ -580,11 +580,11 @@ the buyer's signed resolve pays out through it, and the verifier's
 `OrderCommitted` and `OrderResolved` events name the order. A further case
 points `proveAndSettle` at a contract that is no batch verifier: the relay
 refuses to start, the call rejects with the relay's own output, and no batch
-lands. It is one of the SDK's six chain files (`sdk/vitest.chain.config.ts`
+lands. It is one of the SDK's seven chain files (`sdk/vitest.chain.config.ts`
 `CHAIN_TEST_FILES`), which `npm test` leaves out and `npm run test:chain`
 runs; with no Anvil reachable or no relay binary built, the file fails at
 collection naming what is missing, and never skips (`sdk/tests/batchHarness.ts`).
-`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the six
+`prover-ci`'s `sp1` job starts the Anvil, builds the binary and runs the seven
 files, one `npm run test:chain` process per file. The same test, after the
 batches land, reads the verifier's real events back through the SDK's readers
 (`fetchCoreEvents`, `fetchProcessesResolved`, `fetchRunningTotal`,
@@ -606,6 +606,20 @@ clock past the period, finalizes it and claims, and holds `PeriodFinalized`
 read through `fetchPeriodFinalizations` to the SDK's mirror of the release
 rule (`finalizeRpgfPeriods`) and `Claimed` to the whole allocation. Every
 expected figure is worked by hand in the file.
+
+`sdk/tests/token-report-e2e.test.ts` reads the repository's mock tokens
+through the token report (`readTokenReport`) on an Anvil it starts itself on
+port 18575 and stops after. It deploys `MockERC20`, `MockERC20FeeOnTransfer`,
+`MockERC20Blocklist` and `MockERC20Rebasing` from out/, and holds that the
+plain token and the rebasing token have no property, that for the token that keeps a part of each transfer the
+`transferFrom` leg is a fact and its `transfer` leg nothing, that the
+blocklist token's `blocked(address)` and `setBlocked(address,bool)` are
+guesses with the view's answer for the holder, and that the part kept is not
+determined once the holder is blocked. A plain token whose EIP-1967
+implementation storage key Anvil sets to the blocklist token holds the key as
+a fact and the blocklist found in the implementation's code. No mock pauses,
+so `paused()` is held by the stub node of `sdk/tests/tokenReport.test.ts`
+alone.
 
 `sdk/tests/batch-revoke-e2e.test.ts` drives the relay's deterministic-revert
 arm on the same harness (`sdk/tests/batchHarness.ts`, which both files share):
@@ -1327,9 +1341,9 @@ Per workflow, what it runs and when:
   minutes (§ "cargo-fuzz"); `sp1` on every push/PR and dispatch — installs the SP1
   toolchain the way `sequencer-release` does, builds the sequencer, runs
   Clippy and `cargo test` on `figaro-sequencer` and `figaro-prove-test`, then
-  starts an Anvil and runs the SDK's six chain files (`integration`,
+  starts an Anvil and runs the SDK's seven chain files (`integration`,
   `direct-readers-e2e`, `batch-e2e`, `batch-revoke-e2e`,
-  `batch-accrual-skip-e2e`, `batch-traces-e2e`), each through
+  `batch-accrual-skip-e2e`, `batch-traces-e2e`, `token-report-e2e`), each through
   `npm run test:chain`; a missing chain or binary fails a file, never skips
   it. Its pull-request trigger names the same paths as its push trigger, the
   SDK's source and tests among them, so a change the chain files read is

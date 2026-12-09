@@ -14,11 +14,11 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
 import {
-    BaseError, createPublicClient, encodeFunctionData, http, numberToHex,
+    createPublicClient, http,
     type Address, type Hex, type PublicClient, type TransactionSerializable,
 } from "viem";
 import { keyCustody, type SignerCustody } from "./custody.js";
-import { ERC20_ABI } from "../abis.js";
+import { traceBalanceDelta } from "../balanceTrace.js";
 import {
     evaluateSimulation, evaluateTransaction, evaluateTypedData,
     type GateDecision, type SimulationOutcome, type TypedDataRequest,
@@ -89,30 +89,10 @@ function reviveTx(params: Record<string, unknown>): TransactionSerializable {
     return out as unknown as TransactionSerializable;
 }
 
-/** JSON-RPC codes a node answers with when it does not serve a method:
- *  method not found (-32601) and method not supported (-32004). */
-const METHOD_UNSERVED_CODES = new Set([-32601, -32004]);
-
-function isMethodUnserved(e: unknown): boolean {
-    if (!(e instanceof BaseError)) return false;
-    return e.walk((err) => METHOD_UNSERVED_CODES.has((err as { code?: unknown }).code as number)) !== null;
-}
-
-/** One call's result in an `eth_simulateV1` block. */
-interface SimulatedCall { status?: unknown; returnData?: unknown; error?: { message?: unknown } }
-
-/** Read a `balanceOf` result: exactly one 32-byte word from a call that
- *  succeeded. Anything else is no balance. */
-function balanceWord(call: SimulatedCall | undefined): bigint | null {
-    if (call?.status !== "0x1") return null;
-    if (typeof call.returnData !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(call.returnData)) return null;
-    return BigInt(call.returnData);
-}
-
 /**
  * The asset trace: the wallet's balance of the policy's token, read before
- * and after the transaction inside one `eth_simulateV1` block, whose calls
- * run in order on one state. The daemon names the token it measures, so the
+ * and after the transaction inside one `eth_simulateV1` block
+ * (`traceBalanceDelta`). The daemon names the token it measures, so the
  * trace depends on no discovery of which assets the transaction touches.
  *
  * A node that does not serve `eth_simulateV1` yields no delta, and the
@@ -126,49 +106,12 @@ async function traceTokenDelta(
     token: Address,
     tx: { to: Address; data: Hex; value: bigint },
 ): Promise<{ tokenDelta?: bigint; traceError?: string }> {
-    const balanceOf = {
-        from: wallet,
-        to: token,
-        data: encodeFunctionData({ abi: ERC20_ABI, functionName: "balanceOf", args: [wallet] }),
-    };
-    let result: unknown;
-    try {
-        result = await client.request({
-            method: "eth_simulateV1",
-            params: [{
-                blockStateCalls: [{
-                    calls: [
-                        balanceOf,
-                        { from: wallet, to: tx.to, data: tx.data, value: numberToHex(tx.value) },
-                        balanceOf,
-                    ],
-                }],
-            }, "latest"],
-        });
-    } catch (e) {
-        if (isMethodUnserved(e)) return {};
-        const why = e instanceof BaseError
-            ? `${e.shortMessage}${e.details ? ` (${e.details})` : ""}`
-            : e instanceof Error ? e.message.split("\n")[0] : String(e);
-        return { traceError: `eth_simulateV1 failed: ${why.replace(/\s*\n\s*/g, " ")}` };
-    }
-    const calls = Array.isArray(result) && result.length === 1
-        ? (result[0] as { calls?: unknown }).calls
-        : undefined;
-    if (!Array.isArray(calls) || calls.length !== 3) {
-        return { traceError: "eth_simulateV1 answered with a shape other than one block of three calls" };
-    }
-    const [pre, call, post] = calls as SimulatedCall[];
-    if (call?.status !== "0x1") {
-        const reason = typeof call?.error?.message === "string" ? `: ${call.error.message}` : "";
-        return { traceError: `the transaction reverted in eth_simulateV1${reason}` };
-    }
-    const before = balanceWord(pre);
-    const after = balanceWord(post);
-    if (before === null || after === null) {
-        return { traceError: "eth_simulateV1 returned no balance of the token before and after the transaction" };
-    }
-    return { tokenDelta: after - before };
+    const trace = await traceBalanceDelta(client, token, wallet, [
+        { from: wallet, to: tx.to, data: tx.data, value: tx.value, label: "the transaction" },
+    ]);
+    if (trace.kind === "unserved") return {};
+    if (trace.kind === "failed") return { traceError: trace.reason };
+    return { tokenDelta: trace.delta };
 }
 
 export function createSignerDaemon(opts: SignerDaemonOptions): SignerDaemon {

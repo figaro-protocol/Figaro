@@ -1066,6 +1066,11 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <td>The priced lines an agreement commits, read through each clause spec's <code>block.checkout.pricedLines</code> mark; <code>pricedLinesSum</code> sums quantity × unit price, which nothing holds equal to the payment.</td>
 </tr>
 <tr>
+<td><code>readTokenReport</code></td>
+<td>root</td>
+<td>What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a <code>paused()</code> that answers (facts), a part kept from a <code>transferFrom</code> or a <code>transfer</code>, measured by <code>eth_simulateV1</code> for the holder and amount a probe names (a fact), and blocklist functions found in the code or answering (a guess). A read that fails, or a node that serves no <code>eth_simulateV1</code>, leaves its property <code>not-determined</code> with the reason; a rebase is not read. It never scores a token or calls one safe.</td>
+</tr>
+<tr>
 <td><code>readUtilityTokenPin</code></td>
 <td>root</td>
 <td>The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled <code>address-hex</code> field of a clause that binds the whole process design (<code>scope: &quot;assembly&quot;</code>) of the denomination article (<code>specDenominationPinField</code>).</td>

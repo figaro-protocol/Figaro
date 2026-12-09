@@ -67,6 +67,7 @@ import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
+import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -171,6 +172,15 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
                     <span className="text-ink-muted ml-1">{words.bondNote}</span>
                 </p>
             </div>
+            {/* What the token's own contract can do to this party's bond,
+                before the act: read-only, it blocks nothing. */}
+            <TokenContractPanel
+                token={commitment.token as `0x${string}`}
+                holder={address}
+                amount={myBond}
+                path={orderPath}
+                testId="orders-token-contract"
+            />
             {ownSellerSignature && <OneWalletBothSidesNote testId="orders-one-wallet-both-sides" />}
             {onBatchPath && (
                 <RelayPanel

@@ -97,6 +97,18 @@ give the detail of each change.
   (the one parser of an entry, which the frontend's spec parser calls), with the types
   `HeldValuesHint`, `HeldValuesHintParse`, `HeldValues`, `HeldValuesOutcome`, `HeldValuesReader`, `HeldValuesReadContext`
   and `HeldValuesContractRead`. The reader moved from the frontend, which now imports it.
+- At the root, the token report: `readTokenReport` reads what an ERC-20 token's own contract can do
+  to a bond, from that contract on the chain, with no list of tokens. It reads the EIP-1967
+  implementation, admin and beacon storage keys and EIP-1822's (a non-zero one is a fact), a
+  `paused()` view that answers a boolean (a fact), a fee on transfer by simulating the Core's
+  `transferFrom` and `transfer` in `eth_simulateV1` for a named holder and amount (a fact), and
+  blocklist functions found in the code or answering as views (a guess). A failed read, a node that
+  does not serve `eth_simulateV1` and a report asked with no holder leave the property
+  `not-determined`, with the reason. It does not read a rebase, and it never scores a token. With it:
+  `codePushesSelector`, `BLOCKLIST_SIGNATURES`, `UPGRADE_STORAGE_KEYS` and the types `TokenReport`,
+  `TokenFinding`, `TokenProperty`, `TokenReportProbe`, `TokenReportClient` and `UpgradeStorageName`.
+  The policy signer's asset trace and the token report send the same `eth_simulateV1` request,
+  built in one place.
 - The buyer's checkout fields, derived from each fetched spec: `buyerFieldNames` (every content
   field named in no fills list, no catalog measure, no mark the checkout walk fills, and not a
   blinding field) and `fillBuyerFields`, which writes the buyer's values into every order of a
