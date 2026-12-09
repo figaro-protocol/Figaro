@@ -141,6 +141,11 @@ jobs:
         # GitHub's current macOS image: the account's plan offers no pinned
         # macOS version (a job on `macos-14` is canceled as unsupported).
         runs-on: macos-latest
+        # A hang in the tests fails here, named, in place of GitHub's limit.
+        # A job canceled with no step run is no hang: GitHub found no macOS
+        # runner ("The job was not acquired by Runner of type hosted"), and
+        # no setting in this file reaches that queue.
+        timeout-minutes: 10
         steps:
             - name: Checkout code
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -165,4 +170,5 @@ jobs:
 
             - name: Run the macOS sandbox tests
               working-directory: ./ecosystem-agents/runtime
+              timeout-minutes: 5
               run: npm run test:macos

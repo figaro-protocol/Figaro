@@ -53,6 +53,7 @@ import {
     usageGates,
     waitForConnected,
     acceptOrderAs,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
@@ -127,6 +128,9 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             if (msg.type() === 'error') console.log(`[tradelens-rt][console.error] ${msg.text()}`);
         });
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: sign the six orders, relay to the shipper. ──
         await gotoAsWallet(page, BUYER, `/s/view?seller=${SHIPPER.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

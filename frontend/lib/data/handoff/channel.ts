@@ -15,7 +15,7 @@
  * one in CI). `next.config.mjs` refuses the setting in a deploy build.
  */
 
-import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
+import type { FigaroHandoffChannel as HandoffChannel } from "./sealedOrders";
 import { isE2EMockSession, isE2EDevnetSession } from "@/lib/shared/e2e";
 
 /** The e2e build's devnet sessions cross the real XMTP channel, not the mock

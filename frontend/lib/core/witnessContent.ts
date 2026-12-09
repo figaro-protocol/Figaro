@@ -59,6 +59,21 @@
  * witnesses, and with the raw device captures the holder made, which
  * `lib/shared/deviceEvidence.ts` keeps under the same holder.
  *
+ * The same store keeps the holder's sealing keys (`keepSealingKey`,
+ * `heldSealingKeys`), under the same holder prefix, each at a place of its
+ * own (`sealing-key:` and its public half), with one marked current
+ * (`sealing-key-current`). The current key is the one a member profile
+ * publishes as `handoffSealingKey` when the member publishes this browser's
+ * key, and the one any wallet that sends an order signs in as its reply key,
+ * so the answer comes back sealed to it. Every kept key opens what was sealed
+ * to it. Making a key adds one and marks it current; nothing is overwritten.
+ * The export carries every kept key and which is current, so the file opens
+ * everything those keys open; the import adds the keys the browser lacks;
+ * the removal of one key (`forgetSealingKey`) or of everything makes what
+ * was sealed to it unopenable wherever no other copy is kept. Keys are kept
+ * per wallet and chain, as every entry here: an export names its chain, and
+ * an import refuses another chain's file.
+ *
  * Erasure mirrors `profileErasure`/`unpinAgreement` (wallet pins → wallet
  * erases): best-effort unpin of the derived CID, idempotent, never throwing —
  * content addressing means only THIS node's copy is erased, and a resolved-
@@ -78,6 +93,7 @@ import {
     type Anchored,
 } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
+import { isCanonicalPublicKey, isSealingKeyPair } from "@figaro-protocol/sdk/handoff";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
     DEFAULT_IPFS_SERVICE,
@@ -474,10 +490,133 @@ export function readHeldAgreement<T extends Agreement>(holder: WitnessHolder | n
     return restored ? { ...agreement, clauses } : agreement;
 }
 
+// ── The private half of the holder's sealing keys ──
+
+/** The first part of a sealing key's place in its storage key, after the
+ *  holder: a witness's place starts with an order hash, never with it. */
+const SEALING_KEY_PLACE = "sealing-key";
+/** The place of the mark that names the current key. */
+const SEALING_KEY_CURRENT_PLACE = "sealing-key-current";
+
+/** A sealing keypair as the holder keeps it: the public half its profile
+ *  may publish (`handoffSealingKey`) and the private half that opens what is
+ *  sealed to it, including an answer sealed to the reply key it signs into an
+ *  order it sends. Both are hex with no `0x`: the public half compressed. */
+export interface HeldSealingKey {
+    publicKeyHex: string;
+    privateKeyHex: string;
+}
+
+function sealingKeyKey(holder: WitnessHolder, publicKeyHex: string): string {
+    return keptPrefix(holder) + SEALING_KEY_PLACE + ":" + publicKeyHex;
+}
+
+function currentMarkKey(holder: WitnessHolder): string {
+    return keptPrefix(holder) + SEALING_KEY_CURRENT_PLACE;
+}
+
+/** A stored sealing key, checked by the SDK (`isSealingKeyPair`). Null
+ *  otherwise. */
+function checkedSealingKey(stored: unknown): HeldSealingKey | null {
+    if (!stored || typeof stored !== "object") return null;
+    const { publicKeyHex, privateKeyHex } = stored as { publicKeyHex?: unknown; privateKeyHex?: unknown };
+    return isSealingKeyPair(publicKeyHex, privateKeyHex) ? { publicKeyHex: publicKeyHex as string, privateKeyHex: privateKeyHex as string } : null;
+}
+
+/** The public half the current mark names, or null. */
+function currentMark(holder: WitnessHolder): string | null {
+    const mark = readJsonStorage<unknown>(currentMarkKey(holder), null);
+    const publicKeyHex = mark && typeof mark === "object" ? (mark as { publicKeyHex?: unknown }).publicKeyHex : undefined;
+    return isCanonicalPublicKey(publicKeyHex) ? publicKeyHex : null;
+}
+
+/** What became of a sealing key handed to the store: kept and marked
+ *  current; kept and not current (the browser refused the mark's write, or
+ *  no mark was asked); or not kept. */
+export type SealingKeyKept = "current" | "kept-not-current" | "not-kept";
+
+/** Add a checked key to the holder's set, unless it is kept already. Marks
+ *  it current when `markCurrent`. */
+function addSealingKey(holder: WitnessHolder, key: HeldSealingKey, markCurrent: boolean): SealingKeyKept {
+    const kept = checkedSealingKey(readJsonStorage<unknown>(sealingKeyKey(holder, key.publicKeyHex), null));
+    if (!kept && !writeJsonStorage(sealingKeyKey(holder, key.publicKeyHex), key)) return "not-kept";
+    if (!markCurrent) return "kept-not-current";
+    return writeJsonStorage(currentMarkKey(holder), { publicKeyHex: key.publicKeyHex }) ? "current" : "kept-not-current";
+}
+
+/**
+ * Keep a sealing key the holder made in this browser, beside its other
+ * private entries, and mark it current; given a key it keeps already, mark
+ * that key current. The keys it kept before stay kept, and still open what
+ * was sealed to them. `not-kept` where no wallet is connected, the pair does
+ * not check, or the browser refuses the key's write; `kept-not-current`
+ * where the browser kept the key and refused the mark's write.
+ */
+export function keepSealingKey(holder: WitnessHolder | null | undefined, key: HeldSealingKey): SealingKeyKept {
+    const owner = usableHolder(holder);
+    const checked = checkedSealingKey(key);
+    if (!owner || !checked) return "not-kept";
+    return addSealingKey(owner, checked, true);
+}
+
+/** Every sealing key the holder keeps in this browser whose pair checks,
+ *  the current one first, and which one is current (null when none is
+ *  marked, or the marked key is not kept). Empty where no wallet is
+ *  connected. */
+export function heldSealingKeys(holder: WitnessHolder | null | undefined): { keys: HeldSealingKey[]; current: HeldSealingKey | null } {
+    const owner = usableHolder(holder);
+    if (!owner) return { keys: [], current: null };
+    const prefix = keptPrefix(owner) + SEALING_KEY_PLACE + ":";
+    const keys: HeldSealingKey[] = [];
+    for (const storageKey of listStorageKeys(prefix)) {
+        const key = checkedSealingKey(readJsonStorage<unknown>(storageKey, null));
+        if (key && storageKey === sealingKeyKey(owner, key.publicKeyHex)) keys.push(key);
+    }
+    const mark = currentMark(owner);
+    const current = keys.find((k) => k.publicKeyHex === mark) ?? null;
+    return { keys: current ? [current, ...keys.filter((k) => k !== current)] : keys, current };
+}
+
+/** The current sealing key the holder keeps in this browser; null where it
+ *  keeps none marked current or no wallet is connected. */
+export function heldSealingKey(holder: WitnessHolder | null | undefined): HeldSealingKey | null {
+    return heldSealingKeys(holder).current;
+}
+
+/** The kept sealing key whose public half is `publicKeyHex`, current or
+ *  not; null where this browser keeps none such for the holder. */
+export function heldSealingKeyFor(holder: WitnessHolder | null | undefined, publicKeyHex: string | null | undefined): HeldSealingKey | null {
+    if (!publicKeyHex) return null;
+    const wanted = publicKeyHex.toLowerCase();
+    return heldSealingKeys(holder).keys.find((k) => k.publicKeyHex === wanted) ?? null;
+}
+
+/**
+ * Remove one sealing key from this browser. What was sealed to it then
+ * opens nowhere that keeps no other copy of its private half. Removing the
+ * current key leaves no key current. Returns true when it found the key and
+ * the key is gone; false when the browser kept it (`removeStorage` reports
+ * no refusal, so the key's place is read again).
+ */
+export function forgetSealingKey(holder: WitnessHolder | null | undefined, publicKeyHex: string): boolean {
+    const owner = usableHolder(holder);
+    if (!owner || !heldSealingKeyFor(owner, publicKeyHex)) return false;
+    const place = sealingKeyKey(owner, publicKeyHex.toLowerCase());
+    removeStorage(place);
+    if (readJsonStorage<unknown>(place, null) !== null) return false;
+    if (currentMark(owner) === publicKeyHex.toLowerCase()) removeStorage(currentMarkKey(owner));
+    return true;
+}
+
 // ── The holder's export, import and removal ──
 
-/** The format an export names, so an import reads only its own files. */
-export const KEPT_WITNESS_EXPORT_FORMAT = "figaro-kept-witness-content/1";
+/** The format an export names, so an import reads only its own files. It
+ *  carries every kept sealing key (`sealingKeys`) and the public half of the
+ *  current one (`currentSealingKey`). */
+export const KEPT_WITNESS_EXPORT_FORMAT = "figaro-kept-witness-content/2";
+/** The earlier format an import still reads: its entries, committed clauses
+ *  and captures. It carries no sealing key. */
+const KEPT_WITNESS_EXPORT_FORMAT_EARLIER = "figaro-kept-witness-content/1";
 
 /** One exported entry: its place, its bytes and how the holder came by it. */
 interface ExportedWitness extends WitnessPlace {
@@ -517,39 +656,61 @@ function heldCommittedClauses(holder: WitnessHolder): ExportedCommittedClause[] 
 }
 
 /** How many private entries the holder keeps in this browser: its private
- *  witnesses, its private committed clauses and its raw device captures. */
+ *  witnesses, its private committed clauses, its raw device captures and its
+ *  sealing keys. */
 export function countHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
     const owner = usableHolder(holder);
-    return owner ? heldEntries(owner).length + heldCommittedClauses(owner).length + heldRawCaptures(owner).length : 0;
+    return owner
+        ? heldEntries(owner).length + heldCommittedClauses(owner).length + heldRawCaptures(owner).length + heldSealingKeys(owner).keys.length
+        : 0;
 }
 
 /**
  * The holder's own export of every private entry it keeps in this browser,
  * as JSON text: the chain, the wallet, each witness's place, bytes and
  * `received` mark (`entries`), each committed clause's place and clause
- * entry (`committed`), and each raw device capture with the URI of its
- * pinned artifact (`captures`, `lib/shared/deviceEvidence.ts`). Null where no
- * wallet is connected or it keeps none. The file holds the content, the raw
- * captures and their blinding values in plaintext: it is the holder's to keep.
+ * entry (`committed`), each raw device capture with the URI of its
+ * pinned artifact (`captures`, `lib/shared/deviceEvidence.ts`), every sealing
+ * key pair (`sealingKeys`) and the public half of the current one
+ * (`currentSealingKey`, null when none is current). Null where no wallet is
+ * connected or it keeps none. The file holds the content, the raw captures,
+ * their blinding values and the private half of every sealing key in
+ * plaintext, so it opens every order sealed to those keys: it is the
+ * holder's to keep.
  */
 export function exportKeptWitnessContent(holder: WitnessHolder | null | undefined): string | null {
     const owner = usableHolder(holder);
     const entries = owner ? heldEntries(owner) : [];
     const committed = owner ? heldCommittedClauses(owner) : [];
     const captures = owner ? heldRawCaptures(owner) : [];
-    if (!owner || entries.length + committed.length + captures.length === 0) return null;
-    return JSON.stringify({ format: KEPT_WITNESS_EXPORT_FORMAT, chainId: owner.chainId, address: owner.address.toLowerCase(), entries, committed, captures }, null, 2);
+    const sealing = heldSealingKeys(owner);
+    if (!owner || entries.length + committed.length + captures.length + sealing.keys.length === 0) return null;
+    return JSON.stringify({
+        format: KEPT_WITNESS_EXPORT_FORMAT,
+        chainId: owner.chainId,
+        address: owner.address.toLowerCase(),
+        entries,
+        committed,
+        captures,
+        sealingKeys: sealing.keys,
+        currentSealingKey: sealing.current?.publicKeyHex ?? null,
+    }, null, 2);
 }
 
 /**
  * Bring an export back into this browser for the holder that made it. The
  * file must name this format, this chain and this wallet; each entry is
  * checked again (its place, and its bytes against its reference; a raw
- * capture against the hash it names) and kept with its `received` mark.
- * A copy the holder already keeps is never
- * overwritten. Returns how many entries the holder now keeps from the file,
- * how many it leaves out, and the refusal of a file that is not this
- * holder's (no entry is read then).
+ * capture against the hash it names; a sealing key pair against itself)
+ * and kept with its `received` mark. A copy the holder already keeps is never
+ * overwritten. Sealing keys the browser lacks are added beside those it
+ * keeps, and none is marked current: the current mark stays as it stood,
+ * and the holder marks an imported key current by its own act
+ * (`keepSealingKey`), since a file proves nothing of who made it. A file in
+ * the earlier format (`figaro-kept-witness-content/1`) is read for its
+ * entries. Returns how many entries the holder now keeps from the file, how
+ * many it leaves out, and the refusal of a file that is not this holder's
+ * (no entry is read then).
  */
 export function importKeptWitnessContent(
     holder: WitnessHolder | null | undefined,
@@ -563,8 +724,11 @@ export function importKeptWitnessContent(
     } catch {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
-    const file = (parsed && typeof parsed === "object" ? parsed : {}) as { format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; captures?: unknown };
-    if (file.format !== KEPT_WITNESS_EXPORT_FORMAT || !Array.isArray(file.entries)) {
+    const file = (parsed && typeof parsed === "object" ? parsed : {}) as {
+        format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; captures?: unknown;
+        sealingKeys?: unknown;
+    };
+    if ((file.format !== KEPT_WITNESS_EXPORT_FORMAT && file.format !== KEPT_WITNESS_EXPORT_FORMAT_EARLIER) || !Array.isArray(file.entries)) {
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
     if (file.chainId !== owner.chainId || typeof file.address !== "string" || !hexEqual(file.address, owner.address)) {
@@ -598,15 +762,26 @@ export function importKeptWitnessContent(
         if (typeof uri === "string" && findRetainedRawCapture(owner, uri)) { kept += 1; continue; }
         if (retainRawCapture(owner, raw as RetainedRawCapture)) kept += 1;
     }
-    return { kept, dropped: file.entries.length + committed.length + captures.length - kept, refusal: null };
+    // The sealing keys, kept and never marked current.
+    const fileKeys: unknown[] = file.format === KEPT_WITNESS_EXPORT_FORMAT && Array.isArray(file.sealingKeys) ? file.sealingKeys : [];
+    for (const raw of fileKeys) {
+        const key = checkedSealingKey(raw);
+        if (key && addSealingKey(owner, key, false) !== "not-kept") kept += 1;
+    }
+    return { kept, dropped: file.entries.length + committed.length + captures.length + fileKeys.length - kept, refusal: null };
 }
 
 /** Remove from this browser every private entry the holder keeps, its
- *  witnesses, its committed clauses and its raw device captures. Returns how
- *  many entries it deletes. The content is then gone from this browser: its
- *  export, where the holder made one, is the copy left. */
+ *  witnesses, its committed clauses, its raw device captures and every
+ *  sealing key. Returns how many entries it deletes. The content is then
+ *  gone from this browser: its export, where the holder made one, is the
+ *  copy left, and an order sealed to a removed key opens nowhere that keeps
+ *  no other copy of it. */
 export function forgetHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
-    return forgetHolderEntries(KEPT_WITNESS_STORAGE_KEY, holder) + forgetHeldRawCaptures(holder);
+    const owner = usableHolder(holder);
+    // The current mark is a storage entry and no private entry: not counted.
+    const marked = owner !== null && readJsonStorage<unknown>(currentMarkKey(owner), null) !== null;
+    return forgetHolderEntries(KEPT_WITNESS_STORAGE_KEY, holder) - (marked ? 1 : 0) + forgetHeldRawCaptures(holder);
 }
 
 /** The content a party holds for one attestation, checked against its

@@ -13,12 +13,17 @@
  * - The step drives the page: "signing" and "committing" hold the button,
  *   "error" shows the flow's message, "awaiting-buyer" shows the returned
  *   offer and "done" the submitted commitment, each in place of the review.
+ * - An order sealed to the connected wallet's sealing key opens with the key
+ *   this browser keeps for it; the page says when no wallet is connected to
+ *   open it with, or when no kept key opens it. Before a seller answers a
+ *   draft, the page shows where the answer goes, read from the buyer's
+ *   member profile (stood in) or the reply key the buyer signed into it.
  */
 import React from "react";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, publicForm, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -35,7 +40,7 @@ const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
     search: "",
     flow: undefined as unknown as { step: Step; error: string | null; acceptOrder: (...a: unknown[]) => Promise<unknown>; reset: () => void },
-    inbox: { entries: [] as unknown[], status: "listening" as "idle" | "listening" | "error", error: null as string | null },
+    inbox: { entries: [] as unknown[], status: "listening" as "idle" | "listening" | "error", error: null as string | null, unopenedSealed: [] as Array<{ threadId: string; reason: string }> },
     swap: undefined as unknown as { fundingToken: Hex | null; authorization: string },
     // What the seller typed in the chooser's slippage margin field (null: untouched).
     marginText: null as string | null,
@@ -47,6 +52,21 @@ const m = vi.hoisted(() => ({
     // The seller-binding gate's answer (`readSellerBinding`), and the paths it was read on.
     binding: { ok: true } as { ok: true } | { ok: false; reason: string },
     bindingReads: [] as Array<string | undefined>,
+    // The answer to a draft: the flow's counter-sign-and-return, recorded.
+    counterSign: undefined as unknown as (...a: unknown[]) => Promise<unknown>,
+    // The unsigned answer to a public form: the flow's answer-and-return, recorded.
+    answer: undefined as unknown as (...a: unknown[]) => Promise<unknown>,
+    // The buyer's member profile, read for where an answer goes: no profile,
+    // a profile publishing `buyerKey`, or a read that fails.
+    buyerProfile: "absent" as "absent" | "with-key" | "failed",
+    buyerKey: "",
+}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => {
+        if (m.buyerProfile === "failed") throw new Error("the node did not answer");
+        return m.buyerProfile === "with-key" ? "ipfs://bafybuyer" : null;
+    },
 }));
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
@@ -58,6 +78,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
     profileReaderForChain: () => async () => null,
+    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(BUYER, m.buyerKey) }),
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(m.search) }));
 // One client for every render, as wagmi's hook keeps it.
@@ -72,7 +93,8 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
     },
     useOrderCommitmentFlow: () => ({
         ...m.flow,
-        counterSignAndReturn: vi.fn(), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
+        counterSignAndReturn: (...a: unknown[]) => m.counterSign(...a), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
+        answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
@@ -123,6 +145,20 @@ vi.mock("@/components/runtime/TokenApprovalFlow", () => ({
 }));
 
 import SignPage from "@/app/(app)/sign/page";
+import { privateKeyToAccount } from "viem/accounts";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { orderLinkText, prepareOrder, resetSealedOrderRoutes, signReplyKey, unopenedSealedLine } from "@/lib/data/handoff/sealedOrders";
+import { keepSealingKey } from "@/lib/core/witnessContent";
+import { sealedLinkSearch } from "../support/sealedLink";
+import { signedKeyRead } from "../support/signedSealingKey";
+import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+
+/** The `/sign?payload=` search a link carries: the order sealed to the
+ *  connected wallet's published key, which this browser keeps. A link
+ *  carries a sealed order only. */
+function sealedLink(order: CommitmentPayload, to: string = m.address ?? SELLER): Promise<string> {
+    return sealedLinkSearch(order, to);
+}
 
 /** A buyer-signed order awaiting the seller, its agreement merkling to its
  *  checkoutHash unless `tamper` changes the signed hash. */
@@ -150,13 +186,19 @@ beforeEach(() => {
     m.address = SELLER;
     m.search = "";
     m.flow = { step: "idle", error: null, acceptOrder: vi.fn(async () => `0x${"cc".repeat(32)}`), reset: vi.fn() };
-    m.inbox = { entries: [], status: "listening", error: null };
+    m.inbox = { entries: [], status: "listening", error: null, unopenedSealed: [] };
     m.swap = { fundingToken: null, authorization: "none" };
     m.marginText = null;
     m.registryRows = [];
     m.path = { status: "present", value: "direct" };
     m.binding = { ok: true };
     m.bindingReads = [];
+    m.counterSign = vi.fn(async (p: unknown) => p);
+    m.answer = vi.fn(async (p: unknown) => p);
+    m.buyerProfile = "absent";
+    m.buyerKey = "";
+    localStorage.clear();
+    resetSealedOrderRoutes();
 });
 
 describe("/sign — the coordination-channel inbox", () => {
@@ -167,7 +209,7 @@ describe("/sign — the coordination-channel inbox", () => {
 
     it("loads a payload from the inbox and says it arrived over the channel", async () => {
         const p = payload();
-        m.inbox = { entries: [{ payload: p, json: serializeCommitmentPayload(p), orderId: "order-1", witnessed: true }], status: "listening", error: null };
+        m.inbox = { entries: [{ payload: p, json: serializeCommitmentPayload(p), orderId: "order-1", witnessed: true }], status: "listening", error: null, unopenedSealed: [] };
         render(<SignPage />);
         await flush();
         expect(screen.getByText("Received via XMTP secure channel.")).toBeTruthy();
@@ -175,14 +217,29 @@ describe("/sign — the coordination-channel inbox", () => {
     });
 
     it("a payload that does not parse says so", async () => {
-        m.inbox = { entries: [{ payload: {}, json: "{not json", orderId: "order-x", witnessed: true }], status: "listening", error: null };
+        m.inbox = { entries: [{ payload: {}, json: "{not json", orderId: "order-x", witnessed: true }], status: "listening", error: null, unopenedSealed: [] };
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("Received an invalid commitment payload over XMTP.");
     });
 
+    it("sealed messages the page could not open are counted by their reason, one line each", () => {
+        m.inbox = {
+            entries: [], status: "listening", error: null,
+            unopenedSealed: [
+                { threadId: "0x01", reason: "no-key" }, { threadId: "0x02", reason: "no-key" },
+                { threadId: "0x03", reason: "failed" },
+            ],
+        };
+        render(<SignPage />);
+        const lines = screen.getAllByTestId("sign-sealed-unopened");
+        expect(lines.map((l) => l.getAttribute("data-reason"))).toEqual(["no-key", "failed"]);
+        expect(lines[0]!.textContent).toBe(unopenedSealedLine("no-key", 2));
+        expect(lines[1]!.textContent).toBe(unopenedSealedLine("failed", 1));
+    });
+
     it("a channel that could not be opened shows its reason", () => {
-        m.inbox = { entries: [], status: "error", error: "XMTP is unreachable" };
+        m.inbox = { entries: [], status: "error", error: "XMTP is unreachable", unopenedSealed: [] };
         render(<SignPage />);
         expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("XMTP is unreachable");
     });
@@ -190,7 +247,7 @@ describe("/sign — the coordination-channel inbox", () => {
 
 describe("/sign — the terms check", () => {
     it("terms that merkle to the signed checkoutHash are verified", async () => {
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        m.search = await sealedLink(payload());
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-agreement-verified")).toBeTruthy();
@@ -198,7 +255,7 @@ describe("/sign — the terms check", () => {
     });
 
     it("terms that do not are the do-not-proceed warning", async () => {
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ tamper: true })))}`;
+        m.search = await sealedLink(payload({ tamper: true }));
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-agreement-refused").textContent).toBe("These terms do NOT match the signed checkoutHash — do not proceed.");
@@ -214,7 +271,7 @@ describe("/sign — the terms check", () => {
         // A root order of the design: its topology leaf is the empty list.
         const agreement = { ...p.agreement, follows: [], provenance: { agreementHash: `0x${"a1".repeat(32)}` as Hex, processDesignHash } };
         const unread: CommitmentPayload = { ...p, agreement, commitment: { ...p.commitment, checkoutHash: computeCheckoutHash(agreement) } };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(unread))}`;
+        m.search = await sealedLink(unread);
         render(<SignPage />);
         await flush();
         const block = screen.getByTestId("sign-agreement-invalid").textContent ?? "";
@@ -234,7 +291,7 @@ describe("/sign — the terms check", () => {
         const clauses = p.agreement.clauses.map((c) => ({ ...c, data: { ...(c as { data?: object }).data, lineItems: "not a list" } }));
         const agreement = { ...p.agreement, clauses, follows: [], provenance: { agreementHash: `0x${"a1".repeat(32)}` as Hex, processDesignHash } };
         const both: CommitmentPayload = { ...p, agreement: agreement as CommitmentPayload["agreement"], commitment: { ...p.commitment, checkoutHash: `0x${"ee".repeat(32)}` as Hex } };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(both))}`;
+        m.search = await sealedLink(both);
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-agreement-unread").textContent).toMatch(/was not read/);
@@ -250,7 +307,7 @@ describe("/sign — the terms check", () => {
         const agreement = { ...p.agreement, clauses } as CommitmentPayload["agreement"];
         const checkoutHash = computeCheckoutHash(agreement);
         const refused: CommitmentPayload = { ...p, agreement, commitment: { ...p.commitment, checkoutHash } };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(refused))}`;
+        m.search = await sealedLink(refused);
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-agreement-refused").textContent).toBe("These terms are refused — do not proceed.");
@@ -263,7 +320,7 @@ describe("/sign — the terms check", () => {
         const p = payload();
         const agreement = { ...p.agreement, follows: [], provenance: { agreementHash: `0x${"6f".repeat(32)}` as Hex, processDesignHash: "0x5e" as Hex } };
         const malformed: CommitmentPayload = { ...p, agreement, commitment: { ...p.commitment, checkoutHash: computeCheckoutHash(p.agreement) } };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(malformed))}`;
+        m.search = await sealedLink(malformed);
         render(<SignPage />);
         await flush();
         expect(screen.queryByTestId("sign-agreement-unread")).toBeNull();
@@ -308,7 +365,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
             { args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } },
             { args: { kind: CLAUSE_KIND, key: EXTRA.clauseKey, contentURI: "mem://extra" } },
         ];
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(p))}`;
+        m.search = await sealedLink(p);
         render(<SignPage />);
         await flush();
         await flush();
@@ -319,7 +376,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     it("a clause spec no registry holds stays unloaded: the review names that clause beside the unread design", async () => {
         const { payload: p, commerce } = await unreadPayloadWithColdCache();
         m.registryRows = [{ args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } }];
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(p))}`;
+        m.search = await sealedLink(p);
         render(<SignPage />);
         await flush();
         await flush();
@@ -333,7 +390,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
 
 describe("/sign — the path of the commitment, before the counter-signature", () => {
     async function open() {
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        m.search = await sealedLink(payload());
         render(<SignPage />);
         await flush();
     }
@@ -368,7 +425,7 @@ describe("/sign — the path of the commitment, before the counter-signature", (
 describe("/sign — the refusals that need no signature come before the bond's approval", () => {
     it("a seller whose profile does not bind the order's process design reads the refusal and is offered no approval and no counter-sign", async () => {
         m.binding = { ok: false, reason: "Refusing this order — the seller has not bound this process design in its member profile" };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        m.search = await sealedLink(payload());
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-binding-refused").textContent).toBe("Refusing this order — the seller has not bound this process design in its member profile");
@@ -379,7 +436,7 @@ describe("/sign — the refusals that need no signature come before the bond's a
 
     it("the binding is read on the path the buyer signed for, and a bound seller is offered the approval", async () => {
         m.path = { status: "present", value: "batch" };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        m.search = await sealedLink(payload());
         render(<SignPage />);
         await flush();
         expect(m.bindingReads).toContain("batch");
@@ -388,7 +445,7 @@ describe("/sign — the refusals that need no signature come before the bond's a
     });
 
     it("terms that do not match the signed checkoutHash are offered no approval", async () => {
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ tamper: true })))}`;
+        m.search = await sealedLink(payload({ tamper: true }));
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-agreement-refused")).toBeTruthy();
@@ -399,8 +456,11 @@ describe("/sign — the refusals that need no signature come before the bond's a
 describe("/sign — the seller's counter-signature and the flow's step", () => {
     async function reviewing(step: Step = "idle", error: string | null = null) {
         m.flow = { ...m.flow, step, error };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        m.search = await sealedLink(payload());
         const view = render(<SignPage />);
+        // The sealed link is opened, then its terms and binding are read.
+        await flush();
+        await flush();
         await flush();
         if (screen.queryByRole("button", { name: "approve the bond" })) fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
         return view;
@@ -418,17 +478,18 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         m.address = BUYER;
         const p = payload();
         const sellerSigned: CommitmentPayload = { ...p, buyerSig: undefined, sellerSig: `0x${"33".repeat(65)}` as Hex };
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(sellerSigned))}`;
+        m.search = await sealedLink(sellerSigned);
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-my-bond").textContent).toBe("0.002 TKN");
         expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
     });
 
-    it("no wallet, read present: the linked order's token, payment and terms check show; only the counter-signature asks for a wallet", async () => {
+    it("no wallet, read present: a pasted order's token, payment and terms check show; only the counter-signature asks for a wallet", async () => {
         m.address = undefined;
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
         render(<SignPage />);
+        fireEvent.change(screen.getByTestId("input-commitment-payload"), { target: { value: serializeCommitmentPayload(payload()) } });
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-parse-payload")); });
         await flush();
         expect(screen.getByTestId("sign-token").textContent).toBe(CURRENCY);
         expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
@@ -445,7 +506,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         // Earlier orders of the process committed 2000; this one pays 1000, so its running total is 3000.
         const p = payload({ processId: `0x${"5b".repeat(32)}` as Hex, runningTotal: 3000n });
         const awaiting: CommitmentPayload = wallet === BUYER ? { ...p, buyerSig: undefined, sellerSig: `0x${"33".repeat(65)}` as Hex } : p;
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(awaiting))}`;
+        m.search = await sealedLink(awaiting);
         render(<SignPage />);
         await flush();
         const bonds = calculateBonds(3000n, 1000n);
@@ -515,7 +576,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         const refusal = "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.";
         m.flow = { ...m.flow, step: "error", error: refusal };
         const { buyerSig: _b, ...draft } = payload();
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(draft as CommitmentPayload))}`;
+        m.search = await sealedLink(draft as CommitmentPayload);
         render(<SignPage />);
         await flush();
         expect(screen.getByTestId("sign-error").textContent).toBe(refusal);
@@ -560,8 +621,9 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
             },
             getGasPrice: async () => 2_000_000_000n,
         } as typeof m.client;
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload({ ...payload(), sellerSig: SELLER_SIG }))}`;
+        m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
         render(<SignPage />);
+        await flush();
         await flush();
         await flush();
     }
@@ -589,5 +651,272 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
         expect(screen.queryByTestId("sign-broadcast-gas-cost")).toBeNull();
         expect(screen.queryByTestId("sign-broadcast-gas-cost-reading")).toBeNull();
         expect(estimated).toHaveLength(0);
+    });
+});
+
+describe("/sign — an order sealed to this wallet's sealing key", () => {
+    const sellerKey = generateOrderKeypair();
+    const keepSellerKey = () => keepSealingKey({ address: SELLER, chainId: 31337 }, { publicKeyHex: sellerKey.publicKeyHex, privateKeyHex: sellerKey.privateKeyHex });
+    async function sealedText(order: CommitmentPayload, reply?: Awaited<ReturnType<typeof signReplyKey>>): Promise<string> {
+        return orderLinkText(await prepareOrder({
+            payload: order, recipientAddress: SELLER, orderId: commitmentOrderHash(order.commitment, 31337), chainId: 31337,
+            readKey: async () => signedKeyRead(SELLER, sellerKey.publicKeyHex),
+            ...(reply ? { reply } : {}),
+        }));
+    }
+
+    it("a sealed order in the link opens with the key this browser keeps, and its terms check as the unsealed order's", async () => {
+        keepSellerKey();
+        const text = await sealedText(payload());
+        expect(text).not.toContain("item-1");
+        m.search = `payload=${encodeURIComponent(text)}`;
+        render(<SignPage />);
+        await flush();
+        await flush();
+        expect(screen.getByTestId("sign-agreement-verified")).toBeTruthy();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+    });
+
+    it("with no key kept in this browser, the page says so and shows no terms", async () => {
+        const text = await sealedText(payload());
+        m.search = `payload=${encodeURIComponent(text)}`;
+        render(<SignPage />);
+        await flush();
+        expect((await screen.findByTestId("parse-error")).textContent).toBe(
+            `This browser keeps no sealing key that opens this order for ${SELLER}. Import the keys you exported from your member profile's Agents page, or connect the wallet the order is sealed to.`,
+        );
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+    });
+
+    it("with no wallet connected, the page says a sealed order opens only for the wallet it is sealed to", async () => {
+        keepSellerKey();
+        m.address = undefined;
+        const text = await sealedText(payload());
+        m.search = `payload=${encodeURIComponent(text)}`;
+        render(<SignPage />);
+        await flush();
+        expect((await screen.findByTestId("parse-error")).textContent).toBe(
+            "This order is sealed to a member's sealing key. Connect the wallet it is sealed to, in the browser that keeps that key, to open it.",
+        );
+    });
+
+    it("a sealed order linked before the wallet connects opens when the wallet it is sealed to connects", async () => {
+        keepSellerKey();
+        m.address = undefined;
+        const text = await sealedText(payload());
+        m.search = `payload=${encodeURIComponent(text)}`;
+        const { rerender } = render(<SignPage />);
+        await flush();
+        expect((await screen.findByTestId("parse-error")).textContent).toContain("Connect the wallet it is sealed to");
+        m.address = SELLER;
+        rerender(<SignPage />);
+        await flush();
+        await flush();
+        expect(screen.getByTestId("sign-agreement-verified")).toBeTruthy();
+        expect(screen.queryByTestId("parse-error")).toBeNull();
+    });
+});
+
+describe("/sign — where the answer to a draft goes", () => {
+    const BUYER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+    const draft = () => { const { buyerSig: _b, ...d } = payload(); return d as CommitmentPayload; };
+    async function answering(search: string) {
+        m.search = search;
+        const view = render(<SignPage />);
+        // The sealed link is opened, then its terms and binding are read.
+        await flush();
+        await flush();
+        await flush();
+        if (screen.queryByRole("button", { name: "approve the bond" })) fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
+        await flush();
+        return view;
+    }
+
+    it("the buyer publishes no key and signed none: no answer is signed or sent, the page offers no other way, and it goes once the buyer publishes one", async () => {
+        await answering(await sealedLink(draft()));
+        const notice = await screen.findByTestId("answer-destination");
+        expect(notice.getAttribute("data-destination")).toBe("no-key");
+        expect(notice.textContent).toContain("must publish its sealing key in its member profile first.");
+        expect(screen.getByTestId("btn-counter-sign-return")).toBeDisabled();
+        expect(screen.queryByRole("checkbox")).toBeNull();
+        expect(m.counterSign).not.toHaveBeenCalled();
+        // The buyer publishes its key; a read again finds it, and the answer goes sealed.
+        m.buyerProfile = "with-key";
+        m.buyerKey = generateOrderKeypair().publicKeyHex;
+        fireEvent.click(screen.getByTestId("answer-destination-retry"));
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("profile-key"));
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign-return")); });
+        expect(m.counterSign).toHaveBeenCalledTimes(1);
+    });
+
+    it("the buyer publishes a key: the answer goes sealed to it", async () => {
+        m.buyerProfile = "with-key";
+        m.buyerKey = generateOrderKeypair().publicKeyHex;
+        await answering(await sealedLink(draft()));
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("profile-key"));
+        expect(screen.getByTestId("answer-destination").textContent).toContain("published sealing key");
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign-return")); });
+        expect((m.counterSign as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBeUndefined();
+    });
+
+    it("the buyer's profile cannot be read: never no key; nothing is answered, and a retry reads again", async () => {
+        m.buyerProfile = "failed";
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        await answering(await sealedLink(draft()));
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("failed"));
+        expect(screen.getByTestId("btn-counter-sign-return")).toBeDisabled();
+        m.buyerProfile = "absent";
+        fireEvent.click(screen.getByTestId("answer-destination-retry"));
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("no-key"));
+    });
+
+    it("a sealed draft carrying the buyer's signed reply key: the answer goes to that key, though the buyer publishes none", async () => {
+        const sellerKey = generateOrderKeypair();
+        keepSealingKey({ address: SELLER, chainId: 31337 }, { publicKeyHex: sellerKey.publicKeyHex, privateKeyHex: sellerKey.privateKeyHex });
+        const d = draft();
+        // The buyer's side, in its own browser: it signs its reply key.
+        const reply = await signReplyKey({
+            payload: d, holder: { address: BUYER, chainId: 31337 }, recipientAddress: SELLER,
+            signer: { sign: (typedData) => BUYER_ACCOUNT.signTypedData(typedData as Parameters<typeof BUYER_ACCOUNT.signTypedData>[0]) },
+        });
+        const text = orderLinkText(await prepareOrder({
+            payload: d, recipientAddress: SELLER, orderId: commitmentOrderHash(d.commitment, 31337), chainId: 31337,
+            readKey: async () => signedKeyRead(SELLER, sellerKey.publicKeyHex), reply,
+        }));
+        await answering(`payload=${encodeURIComponent(text)}`);
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("reply-key"));
+        expect(screen.getByTestId("btn-counter-sign-return")).toBeEnabled();
+    });
+});
+
+describe("/sign — a link carries a sealed order only", () => {
+    // Mutation caught: dropping the `sealedMessageFromText` check in the
+    // link effect of `app/(app)/sign/page.tsx` reads the unsealed order and
+    // shows its terms.
+    it("an unsealed order in the link is refused: nothing of it is read, and the paste box stays empty", async () => {
+        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload()))}`;
+        render(<SignPage />);
+        await flush();
+        await flush();
+        expect(screen.getByTestId("parse-error").textContent).toBe(
+            "This link carries an order that is not sealed, so this page does not read it. A link carries only an order sealed to your wallet's published sealing key: ask the sender to send it again sealed.",
+        );
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+        expect((screen.getByTestId("input-commitment-payload") as HTMLTextAreaElement).value).toBe("");
+    });
+});
+
+describe("/sign — a race draft in its public form", () => {
+    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+    const PRIVATE = pinSpec({
+        clauseId: "test-sign-drop-off",
+        version: 1,
+        title: "Drop-off place",
+        description: "Where the goods are left, known to the counterparty alone.",
+        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+    });
+    const SECRET = "Back door of 41 Quay Street";
+
+    beforeAll(async () => {
+        setClauseSpecFetcher(async (uri) => (uri === "mem://sign-drop-off" ? PRIVATE.bytes : canonicalFileBytes(uri)));
+        await loadClauseSpec(PRIVATE.clauseKey, "mem://sign-drop-off");
+    });
+    beforeEach(() => {
+        m.buyerProfile = "with-key";
+        m.buyerKey = generateOrderKeypair().publicKeyHex;
+    });
+
+    /** The draft whole (no signature), and the same draft in its public form:
+     *  the private clause withheld, the commitment unchanged. */
+    function drafts(opts: { quote?: boolean } = {}): { whole: CommitmentPayload; publicDraft: CommitmentPayload } {
+        const { agreement } = buildOrderAgreement(BUYER, SELLER, {
+            [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
+            [PRIVATE.clauseKey]: { place: SECRET, blinding: `0x${"5c".repeat(32)}` },
+        }, specSource());
+        const commitment: Commitment = {
+            processId: `0x${"00".repeat(32)}` as Hex, buyer: BUYER, seller: SELLER, token: CURRENCY,
+            payment: 1000n, runningTotal: 1000n, checkoutHash: computeCheckoutHash(agreement), salt: 1n, commitDeadline: 9_999_999_999n,
+        };
+        const quoteRequest = opts.quote ? { quoteRequest: { pricedFields: [] } } : {};
+        const whole: CommitmentPayload = { commitment, agreement, ...quoteRequest };
+        const publicDraft: CommitmentPayload = { ...whole, agreement: publicForm(agreement, specSource()) };
+        return { whole, publicDraft };
+    }
+
+    async function opened(search: string) {
+        m.search = search;
+        const view = render(<SignPage />);
+        await flush();
+        await flush();
+        await flush();
+        await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("profile-key"));
+        return view;
+    }
+
+    // Mutation caught: removing the public-form answer block of the page
+    // leaves no act for a public form (the approval and the counter-sign
+    // are never offered for it).
+    it("is answered unsigned: an answer act, no bond approval and no counter-signature", async () => {
+        const { publicDraft } = drafts();
+        expect(JSON.stringify(publicDraft.agreement)).not.toContain(SECRET);
+        await opened(await sealedLink(publicDraft));
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.queryByTestId("btn-counter-sign-return")).toBeNull();
+        expect(screen.queryByTestId("quote-price-input")).toBeNull();
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-answer-return")); });
+        expect(m.answer).toHaveBeenCalledTimes(1);
+        const [sent, figure] = (m.answer as ReturnType<typeof vi.fn>).mock.calls[0]!;
+        expect((sent as CommitmentPayload).commitment).toEqual(publicDraft.commitment);
+        expect(figure).toBeUndefined();
+    });
+
+    // Mutation caught: answering a quote request with no figure (passing
+    // `undefined` in place of the parsed price) fails the figure assertion.
+    it("a quote request in its public form asks for a figure first, and answers with it", async () => {
+        const { publicDraft } = drafts({ quote: true });
+        await opened(await sealedLink(publicDraft));
+        const act_ = screen.getByTestId("btn-answer-return");
+        expect(act_).toBeDisabled();
+        fireEvent.change(screen.getByTestId("quote-price-input"), { target: { value: "0.0008" } });
+        expect(act_).toBeEnabled();
+        await act(async () => { fireEvent.click(act_); });
+        expect((m.answer as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(800n);
+    });
+
+    // Mutations caught: not clearing the answered order (the page stops
+    // listening), not skipping the answered public form (it loads again
+    // from the inbox), and keying what was answered by the order id alone
+    // (the whole draft under the same order id is skipped).
+    it("after the answer it listens again, skips the public form it answered, and reads the whole draft that follows under the same order id", async () => {
+        const { whole, publicDraft } = drafts();
+        const view = await opened(await sealedLink(publicDraft));
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-answer-return")); });
+        await flush();
+        expect(screen.getByTestId("sign-answered").textContent).toContain("This page keeps listening.");
+        expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("Listening for incoming commitment payloads over XMTP…");
+
+        // The public form reaches the inbox again: it is skipped.
+        const orderId = commitmentOrderHash(publicDraft.commitment, 31337);
+        m.inbox = { entries: [{ payload: publicDraft, json: serializeCommitmentPayload(publicDraft), orderId, witnessed: false }], status: "listening", error: null, unopenedSealed: [] };
+        view.rerender(<SignPage />);
+        await flush();
+        expect(screen.queryByTestId("sign-public-form")).toBeNull();
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+
+        // The buyer picked this wallet: the whole draft arrives under the same order id.
+        m.inbox = {
+            entries: [
+                { payload: publicDraft, json: serializeCommitmentPayload(publicDraft), orderId, witnessed: false },
+                { payload: whole, json: serializeCommitmentPayload(whole), orderId, witnessed: false },
+            ],
+            status: "listening", error: null, unopenedSealed: [],
+        };
+        view.rerender(<SignPage />);
+        await flush();
+        await flush();
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+        expect(screen.queryByTestId("sign-public-form")).toBeNull();
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
     });
 });

@@ -13,7 +13,7 @@
  * WITHOUT loading or initializing the XMTP chunk, while callers keep the same
  * interface they use for the mock and XMTP channels.
  */
-import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
+import type { FigaroHandoffChannel } from "./sealedOrders";
 
 /** The refusal's text. The floor serves a wallet with no XMTP inbox and a
  *  wallet not yet asked to sign (`getHandoffChannel` does not cache the
@@ -31,16 +31,17 @@ export class NoPushChannelError extends Error {
 }
 
 /** Create an inert coordination channel (no push transport). */
-export function createNullChannel(): HandoffChannel {
+export function createNullChannel(): FigaroHandoffChannel {
     const noopUnsubscribe = () => {};
     return {
         async sendEcdhPubkey() { throw new NoPushChannelError(); },
         onEcdhPubkey() { return noopUnsubscribe; },
         async sendWrappedKey() { throw new NoPushChannelError(); },
         onWrappedKey() { return noopUnsubscribe; },
-        async sendCommitmentPayload() { throw new NoPushChannelError(); },
         onCommitmentPayload() { return noopUnsubscribe; },
         onAnyCommitmentPayload() { return noopUnsubscribe; },
+        async sendSealedOrder() { throw new NoPushChannelError(); },
+        onAnySealedOrder() { return noopUnsubscribe; },
         destroy() {},
     };
 }

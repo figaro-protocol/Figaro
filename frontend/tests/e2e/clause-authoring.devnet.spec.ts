@@ -58,7 +58,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { makeProbeSpec } from './probeAssembly';
 import { calculateBonds, computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -252,6 +252,9 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
             balanceOf(AUTHOR), balanceOf(SELLER), balanceOf(core),
         ]);
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         await gotoAsWallet(page, AUTHOR, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

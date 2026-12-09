@@ -38,6 +38,7 @@ import {
     composeCommerceOn,
     openFreshDesigner,
     onboardSeller,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
@@ -202,6 +203,9 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
             timeout: 60000, message: "the hauler's pinned profile carries the binding",
         }).toBe(true);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [LEAD, HAULER]);
         // The hauler's public page reads the item as a rate, not a price.
         await gotoAsWallet(page, BUYER, `/s/view?seller=${HAULER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

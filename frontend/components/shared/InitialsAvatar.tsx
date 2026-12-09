@@ -1,5 +1,4 @@
 import { cn } from "@/lib/shared/utils";
-import { colorTokens } from "@/lib/shared/designTokenValues";
 
 /**
  * A square initials badge — the fallback shown when a member has no logo
@@ -46,8 +45,10 @@ export function InitialsAvatar({
             className={cn(
                 "flex items-center justify-center font-semibold",
                 fontSize === undefined && "text-xs",
+                // `ink.body`, not `ink.muted`: the initials sit in `text-paper`
+                // on this fill, and muted drops the pair below AA.
                 tone === "accent"
-                    ? "text-paper"
+                    ? "bg-ink-body text-paper"
                     : "bg-subtle border border-default text-ink-body",
                 className,
             )}
@@ -56,12 +57,6 @@ export function InitialsAvatar({
                 height: size,
                 borderRadius: radius,
                 ...(fontSize !== undefined ? { fontSize } : {}),
-                // `ink.body`, not `ink.muted`: the initials sit in `text-paper`
-                // on this fill, and muted drops the pair below AA.
-                // Taken from the palette module rather than spelled
-                // as a hex — the sibling values here are numeric, so the fill
-                // stays in the same `style` object.
-                ...(tone === "accent" ? { backgroundColor: colorTokens.ink.body } : {}),
             }}
             aria-hidden={ariaHidden}
         >

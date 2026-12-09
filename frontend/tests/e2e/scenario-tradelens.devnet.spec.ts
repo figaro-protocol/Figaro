@@ -47,6 +47,7 @@ import {
     isBindingOf,
     composeCommerceOn,
     openFreshDesigner,
+    publishSealingKeys,
 } from './devnet-helpers';
 import {
     C,
@@ -207,6 +208,9 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         });
         await publicClient.waitForTransactionReceipt({ hash: mintHash });
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: the importer-of-record signs the whole chain. ──
         await gotoAsWallet(page, BUYER, `/s/view?seller=${SHIPPER.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

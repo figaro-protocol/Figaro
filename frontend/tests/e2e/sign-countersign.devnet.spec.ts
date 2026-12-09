@@ -23,7 +23,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, maxUint256, type Hex } from 'viem';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 
 
@@ -56,8 +56,12 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
             publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] }) as Promise<bigint>;
         const allowanceBefore = await allowanceOf();
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
+
         // ── Buyer (anvil[0], the fixture's DEFAULT) — cart → checkout → sign → relay ──
-        await page.goto(`/s/view?seller=${SELLER}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();

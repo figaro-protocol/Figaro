@@ -16,9 +16,9 @@
 // order is off-chain until the seller counter-signs and commits (covered by the
 // checkout specs); the fact this spec is responsible for is the tab's copy of the
 // signed payload and its hand-off to the channel, both read from the page.
-import { test, expect } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
-import { holdIpfsApi, waitForConnected, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { holdIpfsApi, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys } from './devnet-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -28,11 +28,16 @@ test.beforeAll(async () => {
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const STATIONER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 5 }).address;
+const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
 
 test.describe('signed, not yet sent (devnet)', () => {
     test('the buyer finds the signed order on /orders after navigating away, sends it, and can dismiss it if the seller never accepts', async ({ page }) => {
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [STATIONER]);
+
         // ── Buyer signs at checkout, then leaves before Send ──
-        await page.goto(`/s/view?seller=${STATIONER}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${STATIONER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();

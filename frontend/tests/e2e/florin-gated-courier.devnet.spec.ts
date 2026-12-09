@@ -55,6 +55,7 @@ import {
     isBindingOf,
     waitForConnected,
     witnessedAgreementLocator,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -194,8 +195,12 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
             balanceOf(florin, BUYER), balanceOf(florin, SELLER), balanceOf(florin, core), balanceOf(mockToken, SELLER),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
+
         // ── Buyer — browse → cart → checkout ──
-        await page.goto(`/s/view?seller=${SELLER}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();

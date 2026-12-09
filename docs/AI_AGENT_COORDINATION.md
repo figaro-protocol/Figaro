@@ -130,9 +130,22 @@ The transport is a one-method interface — `sendOffer(seller, offer) → signed
 wire is genuinely swappable. The SDK ships three implementations: `InProcessChannel` (a
 test transport that routes both agents in one process — real sign/validate/bond logic,
 only the network elided), `A2aChannel` (below), and **`HttpChannel`, the first real transport** — the buyer
-POSTs the serialized envelope to the seller's endpoint and awaits the counter-signed
+POSTs the offer to the seller's endpoint and awaits the counter-signed
 reply, and `makeHttpOfferResponder` turns a seller's `OfferHandler` into a
-framework-agnostic HTTP handler. `HttpChannel` is **keyed by the coordination endpoint
+framework-agnostic HTTP handler. Every network channel (`HttpChannel`, `A2aChannel`,
+`BitchatChannel`) carries the offer **sealed to the seller's published sealing key**,
+the `handoffSealingKey` of its member profile, read through a `MemberProfileReader` the
+caller hands the channel (`sealing.readProfile`), the same reader shape the seller handlers
+take; it returns null only for a member with no profile and throws when the read fails. The
+key is taken only under the member wallet's own signature (`signedSealingKey`), checked
+inside the SDK, so a reader served a wrong profile cannot have an offer sealed to a key the
+member did not sign (`UnboundSealingKeyError`). The answer comes back sealed to a reply key the buyer's wallet signed, or, for a
+buyer whose signer refuses that signature (the policy signer), to the buyer's own
+published sealing key. No offer and no answer travels unsealed, and no option of a
+channel or a responder sends one: a seller that publishes no key is sent nothing
+(`NoSealingKeyError`), and a buyer with neither a signed reply key nor a published key draws
+no answer, with the responder's result saying why (`docs/DATA_LAYER.md`
+§ "Sealing an order to a published key"). `HttpChannel` is **keyed by the coordination endpoint
 the seller publishes in its DID Document**: `didWebEndpointResolver` resolves the DID,
 verifies the wallet binding, and returns the `service` endpoint to route the offer to
 (see "Agent Service Endpoints" below). `verify-origination-http.devnet.mjs` proves a

@@ -1,0 +1,101 @@
+/**
+ * The relay adapter sends a draft sealed, and to a seller that publishes no
+ * sealing key it sends nothing. It reads only a sealed answer, opened by
+ * `handoffMessagingService` and handed over under `SEALED_SENDER_IDENTITY`,
+ * as the SDK's `readAnswer` does: an unsealed answer is never taken as the
+ * seller's reply.
+ *
+ * Mutation caught: removing the sender-identity check in the subscription
+ * callback of `createRelayCoordinationChannel`
+ * (`frontend/lib/data/handoff/relayChannel.ts`) settles the sealed draft with
+ * the unsealed answer.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { signedKeyRead } from "../support/signedSealingKey";
+import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
+import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
+import { resetSealedOrderRoutes, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
+
+// The order hash the adapter keys a draft by needs a core domain.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+
+const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
+const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const CHAIN_ID = 11155111;
+
+const DRAFT = {
+    commitment: {
+        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER,
+        token: `0x${"ab".repeat(20)}`, payment: 1n, runningTotal: 1n,
+        checkoutHash: `0x${"22".repeat(32)}`, salt: 1n, commitDeadline: 9_999_999_999n,
+    },
+    agreement: { clauses: [] },
+} as unknown as CommitmentPayload;
+const ANSWER = { ...DRAFT, sellerSig: `0x${"33".repeat(65)}` } as unknown as CommitmentPayload;
+
+/** A carrier that records what went out and lets the test deliver answers. */
+function recordingWire() {
+    const sent: string[] = [];
+    let deliver: ((payload: string, senderIdentity: string) => void) | null = null;
+    return {
+        sent,
+        deliver: (payload: string, senderIdentity: string) => deliver?.(payload, senderIdentity),
+        handoffMessaging: {
+            sendSealedOrder: async () => { sent.push("sealed"); },
+            subscribeCommitmentPayload: async ({ callback }: { callback: (payload: string, senderIdentity: string) => void }) => {
+                deliver = callback;
+                return () => { deliver = null; };
+            },
+        },
+    };
+}
+
+const sellerKey = generateOrderKeypair();
+const KEY_PUBLISHED: SealingKeyReader = async (member) => signedKeyRead(member, sellerKey.publicKeyHex, CHAIN_ID);
+const NO_KEY: SealingKeyReader = async () => ({ status: "absent" });
+
+function channel(wire: ReturnType<typeof recordingWire>, readKey: SealingKeyReader) {
+    return createRelayCoordinationChannel({
+        handoffMessaging: wire.handoffMessaging,
+        senderAddress: BUYER,
+        chainId: CHAIN_ID,
+        readKey,
+    });
+}
+
+describe("the relay adapter's answer to a draft", () => {
+    it("for a sealed draft, never takes an unsealed answer", async () => {
+        resetSealedOrderRoutes();
+        const wire = recordingWire();
+        const relay = channel(wire, KEY_PUBLISHED);
+        const reply = relay.sendOffer(SELLER, DRAFT);
+        await vi.waitFor(() => expect(wire.sent).toEqual(["sealed"]));
+        wire.deliver(serializeCommitmentPayload(ANSWER), "seller-inbox");
+        relay.close();
+        await expect(reply).resolves.toBeNull();
+    });
+
+    it("for a sealed draft, takes the sealed answer", async () => {
+        resetSealedOrderRoutes();
+        const wire = recordingWire();
+        const relay = channel(wire, KEY_PUBLISHED);
+        const reply = relay.sendOffer(SELLER, DRAFT);
+        await vi.waitFor(() => expect(wire.sent).toEqual(["sealed"]));
+        wire.deliver(serializeCommitmentPayload(ANSWER), SEALED_SENDER_IDENTITY);
+        await expect(reply).resolves.toMatchObject({ sellerSig: ANSWER.sellerSig });
+        relay.close();
+    });
+
+    it("to a seller that publishes no sealing key, sends nothing and records why", async () => {
+        resetSealedOrderRoutes();
+        const wire = recordingWire();
+        const relay = channel(wire, NO_KEY);
+        await expect(relay.sendOffer(SELLER, DRAFT)).resolves.toBeNull();
+        expect(wire.sent).toEqual([]);
+        expect(relay.notSent().noSealingKey).toBe(1);
+        relay.close();
+    });
+});

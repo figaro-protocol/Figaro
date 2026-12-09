@@ -10,7 +10,10 @@
  * own golden vectors (docs/wire-format-test-vectors.json in
  * https://github.com/permissionlesstech/bitchat), copied below.
  */
+import { generateOrderKeypair } from "../src/handoff/index.js";
+import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { describe, it, expect } from "vitest";
+import type { MemberProfileReader } from "../src/memberProfile.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { bytesToHex, createWalletClient, hexToBytes, http, verifyTypedData, type Hex } from "viem";
 import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
@@ -28,6 +31,7 @@ import {
     type BitchatTransport,
 } from "../src/agent/bitchatChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
+import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
@@ -38,6 +42,31 @@ const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 const PAYMENT = 1000n;
 const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
 const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+
+/** Both wallets publish a sealing key in their member profiles: the offer
+ *  goes sealed to the seller's key and the answer to the reply key the
+ *  buyer signs. No offer and no answer ever goes unsealed. The exchange's
+ *  refusals are tests/agentSealedOffer.test.ts. */
+const SELLER_KEY = generateOrderKeypair();
+const BUYER_KEY = generateOrderKeypair();
+const PUBLISHED: MemberProfileReader = async (member) => {
+    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
+        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
+        : null;
+    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
+};
+const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
+const SEALED_SEND = {
+    sealing: {
+        readProfile: PUBLISHED,
+        deployment: DEPLOYMENT,
+        signReplyKey: (td: Parameters<typeof BUYER.signTypedData>[0]) => BUYER.signTypedData(td),
+    },
+};
+const SEALED_ANSWER: OfferResponderOptions = {
+    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_KEY.privateKeyHex, deployment: DEPLOYMENT },
+    readProfile: PUBLISHED,
+};
 const STRANGER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"); // anvil[2]
 
 const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
@@ -123,12 +152,12 @@ function startPair(handler: OfferHandler, tap?: (frame: Uint8Array) => Uint8Arra
     const { a, b } = meshPair(tap);
     const refused: BitchatFrameError[] = [];
     const stop = serveBitchatOffers({
-        transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, handler,
+        transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, handler, ...SEALED_ANSWER,
         onRefused: (e) => refused.push(e),
     });
     const channel = new BitchatChannel({
         transport: a, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY,
-        replyTimeoutMs: 2_000, onRefused: (e) => refused.push(e),
+        replyTimeoutMs: 2_000, onRefused: (e) => refused.push(e), ...SEALED_SEND,
     });
     return { channel, buyerEnd: a, sellerEnd: b, refused, stop };
 }
@@ -271,7 +300,7 @@ describe("BitchatChannel over an in-memory mesh", () => {
         try {
             const quick = new BitchatChannel({
                 transport: buyerEnd,
-                localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 50,
+                localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 50, ...SEALED_SEND,
             });
             expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
         } finally {
@@ -302,7 +331,7 @@ async function refusalsFor(tap: (frame: Uint8Array, n: number) => Uint8Array[]):
     try {
         const quick = new BitchatChannel({
             transport: buyerEnd,
-            localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 300,
+            localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 300, ...SEALED_SEND,
         });
         expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
         expect(calls).toEqual([]);

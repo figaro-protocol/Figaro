@@ -26,8 +26,29 @@ const mocks = vi.hoisted(() => ({
 const unsent = vi.hoisted(() => ({
     entries: [] as unknown[],
     forget: vi.fn(),
-    /** A channel that accepts a Send, when a case sets one; the links-only floor otherwise. */
-    accepting: null as null | ((message: { recipientAddress: string; orderId: string; payload: string }) => Promise<void>),
+    /** Whether the channel refuses a Send, as the links-only floor does. */
+    refusing: false,
+    /** The sealed orders the channel was handed. */
+    sealed: [] as Array<{ recipientAddress: string; message: unknown }>,
+    /** What the seller's member profile read answers: no profile (so no
+     *  sealing key), a profile publishing `sealingKey`, or a failure. */
+    profile: "absent" as "absent" | "with-key" | "failed",
+    sealingKey: "",
+}));
+// The seller's member profile, read for its sealing key before a Send.
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => {
+        if (unsent.profile === "failed") throw new Error("the node did not answer");
+        return unsent.profile === "with-key" ? "ipfs://bafyprofile" : null;
+    },
+}));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
+    fetchMemberProfile: async () => ({
+        name: "Seller",
+        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", unsent.sealingKey),
+    }),
 }));
 
 vi.mock("wagmi", () => ({
@@ -65,14 +86,20 @@ vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => unsent.entries,
     forgetSignedUnsent: (...a: unknown[]) => unsent.forget(...a),
 }));
-// The channel behind a Send is the links-only floor; the agreement's public
-// pin is not this test's subject.
+// The channel behind a Send records each sealed order, or refuses it as the
+// links-only floor does; it has no other send. The agreement's public pin is
+// not this test's subject.
 vi.mock("@/lib/data/runtimeServicesContext", async () => {
     const { createNullChannel } = await import("@/lib/data/handoff/nullChannel");
     const floor = createNullChannel();
     return {
         useRuntimeServices: () => ({
-            handoffMessaging: { sendCommitmentPayload: ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) => (unsent.accepting ? unsent.accepting({ recipientAddress, orderId, payload }) : floor.sendCommitmentPayload({ recipientAddress, orderId, payload })) },
+            handoffMessaging: {
+                sendSealedOrder: async ({ recipientAddress, message }: { recipientAddress: string; message: unknown }) => {
+                    if (unsent.refusing) return floor.sendSealedOrder({ recipientAddress, message: message as never });
+                    unsent.sealed.push({ recipientAddress, message });
+                },
+            },
             evidenceTransport: {},
         }),
     };
@@ -86,6 +113,8 @@ vi.mock("@/lib/data/agreementPublish", () => ({
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 import OrdersListPage from "@/app/(app)/orders/page";
+import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
@@ -149,7 +178,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
             mocks.coreEvents.mockResolvedValue(history({
                     orderCommitted: [{
                         orderHash: `0x${"0d".repeat(32)}`, processId: PROCESS, buyer: ADDRESS,
-                        seller: "0x00000000000000000000000000000000000000a1", token: "0x00000000000000000000000000000000000000c1",
+                        seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", token: "0x00000000000000000000000000000000000000c1",
                         payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
                         blockNumber: 4, transactionHash: null,
                     }],
@@ -174,7 +203,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             orderId,
             payload: {
                 commitment: {
-                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: "0x00000000000000000000000000000000000000a1",
+                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
                     token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
                     checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
                 },
@@ -183,17 +212,24 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             },
         }];
         unsent.forget.mockClear();
+        unsent.profile = "with-key";
+        unsent.sealingKey = generateOrderKeypair().publicKeyHex;
+        unsent.refusing = true;
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
             render(<OrdersListPage />);
+            // The seller publishes a sealing key: the order goes sealed to the floor, which refuses.
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
-            expect((await screen.findByTestId("order-unsent-error")).textContent).toBe(
+            // The send reads the seller's profile and checks its key's signature first.
+            expect((await screen.findByTestId("order-unsent-error", {}, { timeout: 10000 })).textContent).toBe(
                 "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.",
             );
             expect(unsent.forget).not.toHaveBeenCalled();
             expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();
         } finally {
             unsent.entries = [];
+            unsent.profile = "absent";
+            unsent.refusing = false;
         }
     });
 });
@@ -219,9 +255,9 @@ describe("/orders — no wallet and no ?wallet=", () => {
     });
 });
 
-describe("/orders — Send of a signed order the channel accepts", () => {
-    it("hands the channel the order for its seller, then forgets the tab's copy of that same order", async () => {
-        const SELLER = "0x00000000000000000000000000000000000000a1";
+describe("/orders — Send of a signed order to a seller that publishes no sealing key", () => {
+    it("sends nothing, keeps the tab's copy, says the seller must publish its key first, and offers no other way to send", async () => {
+        const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
         const commitment = {
             processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
             token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
@@ -229,24 +265,76 @@ describe("/orders — Send of a signed order the channel accepts", () => {
         };
         unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { commitment, agreement: { clauses: [] }, buyerSig: "0xabcdef" } }];
         unsent.forget.mockClear();
-        const sent: Array<{ recipientAddress: string; orderId: string; payload: string }> = [];
-        unsent.accepting = async (message) => { sent.push(message); };
+        unsent.sealed = [];
+        unsent.profile = "absent";
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
         try {
             render(<OrdersListPage />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
-            await waitFor(() => expect(unsent.forget).toHaveBeenCalledTimes(1));
-            expect(sent).toHaveLength(1);
-            expect(sent[0]!.recipientAddress).toBe(SELLER);
-            // The channel carries the commitment the buyer signed, with its signature.
-            expect(sent[0]!.payload).toContain(commitment.checkoutHash);
-            expect(sent[0]!.payload).toContain("0xabcdef");
-            // The copy the tab forgets is the order the channel was handed, for this wallet on this chain.
-            expect(unsent.forget.mock.calls[0]).toEqual([{ address: ADDRESS, chainId: 31337, orderId: sent[0]!.orderId }]);
-            expect(screen.queryByTestId("order-unsent-error")).toBeNull();
+            expect((await screen.findByTestId("order-unsent-no-key")).textContent).toContain("must publish its sealing key in its member profile first.");
+            expect(unsent.sealed).toHaveLength(0);
+            expect(unsent.forget).not.toHaveBeenCalled();
+            expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();
         } finally {
             unsent.entries = [];
-            unsent.accepting = null;
+        }
+    });
+});
+
+describe("/orders — Send of a signed order to a seller that publishes a sealing key", () => {
+    const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+    const entry = () => ({
+        orderId: `0x${"0e".repeat(32)}`,
+        payload: {
+            commitment: {
+                processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
+                token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
+                checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
+            },
+            agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
+            buyerSig: "0xabcdef",
+        },
+    });
+
+    it("hands the channel the order sealed to that key, holding none of the agreement's text", async () => {
+        unsent.entries = [entry()];
+        unsent.forget.mockClear();
+        unsent.sealed = [];
+        unsent.profile = "with-key";
+        unsent.sealingKey = generateOrderKeypair().publicKeyHex;
+        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        try {
+            render(<OrdersList />);
+            fireEvent.click(await screen.findByTestId("btn-send-unsent"));
+            await waitFor(() => expect(unsent.forget).toHaveBeenCalledTimes(1));
+            expect(unsent.sealed).toHaveLength(1);
+            expect(unsent.sealed[0]!.recipientAddress).toBe(SELLER);
+            const wire = JSON.stringify(unsent.sealed[0]!.message);
+            expect(wire).toContain("SEALED_COMMITMENT_PAYLOAD");
+            expect(wire).not.toContain("AGREEMENT-TEXT-MARKER");
+            expect(wire).not.toContain(`0x${"cd".repeat(32)}`);
+        } finally {
+            unsent.entries = [];
+            unsent.profile = "absent";
+        }
+    });
+
+    it("a failed read of the seller's profile sends nothing and says the read failed", async () => {
+        unsent.entries = [entry()];
+        unsent.forget.mockClear();
+        unsent.sealed = [];
+        unsent.profile = "failed";
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        mocks.coreEvents.mockResolvedValue({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] });
+        try {
+            render(<OrdersList />);
+            fireEvent.click(await screen.findByTestId("btn-send-unsent"));
+            await screen.findByTestId("order-unsent-key-read-failed");
+            expect(unsent.sealed).toHaveLength(0);
+            expect(unsent.forget).not.toHaveBeenCalled();
+        } finally {
+            unsent.entries = [];
+            unsent.profile = "absent";
         }
     });
 });

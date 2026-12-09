@@ -34,14 +34,14 @@ import { SWAP_FUNDING_BIGINT_FIELDS, type SwapFundingLeg } from "../swapFunding.
  *  route is bound into the buyer's Permit2 witness signature.
  *
  *  PRIVACY POSTURE: the envelope carries the FULL plaintext `agreement` — the
- *  counterparty must read the terms to sign them, so this is by design — but
- *  the shipped transports give it point-to-point TLS to the counterparty's
- *  own endpoint, NOT the end-to-end property the frontend's XMTP relay has.
- *  Route the envelope only to the counterparty; a third-party relay or queue
- *  in between needs its own E2E layer, or it reads every term. A race asks
- *  several candidates and only one becomes the counterparty, so each
- *  candidate receives the agreement in its public form, and the winner alone
- *  receives it whole (`startRace`). */
+ *  counterparty must read the terms to sign them, so this is by design. The
+ *  network channels (`HttpChannel`, `A2aChannel`, `BitchatChannel`) never
+ *  hand it to a carrier as it is: they seal it to the counterparty's
+ *  published sealing key (`./sealedOffer.js`), and send nothing to a
+ *  counterparty that publishes none. `InProcessChannel` has no carrier. A
+ *  race asks several candidates and only one becomes the counterparty, so
+ *  each candidate receives the agreement in its public form, and the winner
+ *  alone receives it whole (`startRace`); both go sealed. */
 export interface CommitmentPayload {
     commitment: Commitment;
     agreement: Agreement;

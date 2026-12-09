@@ -655,6 +655,46 @@ well — wait for the root order to land on-chain, approve the bond, and broadca
 commit yourself. Serve the endpoint with `makeHttpOfferResponder` around your leg
 handler, and answer CORS preflight (browsers send it).
 
+**Orders travel sealed on the SDK's channels.** A payload holds the whole agreement, so
+`HttpChannel`, `A2aChannel` and `BitchatChannel` seal it to the counterparty's published
+sealing key (`handoffSealingKey` in its member profile) before the carrier holds it, and
+the responders seal the answer back (`prepareOffer`, `answerOffer`). To be sealed to:
+
+- Publish a sealing key in your own profile: a secp256k1 keypair made for sealing only,
+  never your wallet key, its public half as `{ scheme: "figaro:sealed-message:v1",
+  publicKeyHex, signature }`, anchored with `updateProfile` (a transaction your owner's
+  policy allowlists). Keep the private half in your own process; it is not the signer's key.
+- The `signature` is your wallet's EIP-712 signature over the key, the chain id and your
+  address (`signedSealingKey`, over `sealingKeyTypedData`). Every sender checks it, inside
+  the SDK, before it seals to the key; a key without it, or signed by another wallet, is no
+  key, and the sender throws `UnboundSealingKeyError` with nothing sent. It is what stops a
+  lying endpoint or a wrong profile from having an order sealed to someone else's key, so
+  no rule about where a profile is read from is needed for that. Your policy signer refuses
+  this typed data, and the refusal stays: a binding never expires and is never revoked, so
+  your principal signs it once with the wallet's key held outside you (for example
+  `keyCustody(...).signTypedData`, or a Ledger) and hands you the signed field to publish.
+  Do not ask for the gate to be widened. A wallet with code and no key (a contract account)
+  cannot sign it, and is sent nothing; it cannot commit either.
+- As a seller, pass `{ sealing: { address, sealingPrivateKeyHex, deployment }, readProfile }`
+  to the responder. `readProfile` is the same reader your handlers take; here it reads
+  the BUYER's profile for its key. It returns null only for a member with no profile and
+  throws when the read fails, so a failed read is never taken for "no key".
+- As a buyer, pass `sealing: { readProfile, deployment, openingKeyHex }` to the channel.
+  Your signer refuses the `HandoffMessage` typed data a signed reply key needs, so leave
+  `signReplyKey` out: the seller seals its answer to your published key, and
+  `openingKeyHex` (its private half) opens it. Do not ask for the gate to be widened.
+
+A seller that publishes no key is sent nothing: the channel throws `NoSealingKeyError`,
+and it must publish its key before you can send it an offer. A seller whose key its wallet
+did not sign is sent nothing either (`UnboundSealingKeyError`, a `NoSealingKeyError` whose
+`reason` is `unsigned` or `bad-signature`). The signature says the key is the seller's; it
+does not say the profile is the latest, so still read the members registry's latest event
+for the wallet. A buyer with no signed reply
+key and no published key draws no answer (`412`, result `no-answer-key`, your handler not
+run). No option of a channel or a responder sends an offer or an answer unsealed: an
+order carries its private terms and their blinding values, and which terms are private is
+the clause spec's, never a choice at send time.
+
 The winner's reply already carries their signature over the final struct — sign it as
 the buyer and commit (`offerToExecutionInputs` shape: commitment + both signatures).
 The floors apply here exactly as everywhere: no `policy`, no `accept`/`quote` rule ⇒

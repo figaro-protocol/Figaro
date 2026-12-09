@@ -45,6 +45,20 @@ import { assertPublicClauseValues } from "@figaro-protocol/sdk";
 
 type MemberProfilePatch = Partial<MemberProfileMetadata>;
 
+/** Thrown by `save` when the profile update confirmed on the chain and a
+ *  later step failed: the unpin of the files the new profile replaces. The
+ *  new profile stands; `step` names what failed and `reason` why. Any other
+ *  error from `save` means the update did not confirm. */
+export class ProfileUpdatedStepFailedError extends Error {
+    readonly step = "unpin";
+    readonly reason: string;
+    constructor(reason: string) {
+        super(`Your profile is updated; its superseded files stay pinned. ${reason}`);
+        this.name = "ProfileUpdatedStepFailedError";
+        this.reason = reason;
+    }
+}
+
 interface SaveOptions {
     /**
      * Fields to explicitly clear in the merged profile. Useful for
@@ -62,7 +76,9 @@ export interface UseUpdateMemberProfileResult {
     /**
      * Build the merged profile, validate, pin, and dispatch
      * `updateProfile`. Resolves once the on-chain transaction has
-     * confirmed; rejects with a typed error otherwise.
+     * confirmed and the superseded files are unpinned; rejects with
+     * `ProfileUpdatedStepFailedError` when the update confirmed and the
+     * unpin failed, and with another error when the update did not confirm.
      */
     save: (patch: MemberProfilePatch, options?: SaveOptions) => Promise<void>;
     /** True while pinning OR while the on-chain transaction is in flight. */
@@ -171,9 +187,7 @@ export function useUpdateMemberProfile(
                 nextProfile: merged,
             });
         } catch (err) {
-            const e = new Error(
-                `Your profile is updated; its superseded files stay pinned. ${toError(err).message}`,
-            );
+            const e = new ProfileUpdatedStepFailedError(toError(err).message);
             setPinError(e);
             throw e;
         }

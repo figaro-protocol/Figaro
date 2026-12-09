@@ -4,50 +4,61 @@
  *
  * The dispatch race races over `CoordinationChannel`, period: agent
  * candidates answer over HTTP/A2A, wallet candidates answer over THIS
- * adapter — publish the draft on the relay keyed by the commitment's order
- * hash, await the counterparty's reply on the same key. The adapter covers
- * ONLY the pre-commit offer exchange; everything else the handoff family
- * carries (ECDH ceremonies, address detail, post-commit delivery) is its own
- * and never enters a race.
+ * adapter — send the draft to the candidate, await the counterparty's reply
+ * under the draft's order hash. The adapter covers ONLY the pre-commit offer
+ * exchange; everything else the handoff family carries (ECDH ceremonies,
+ * address detail, post-commit delivery) is its own and never enters a race.
+ *
+ * Every draft and every answer goes in the form `prepareOrder`
+ * (`./sealedOrders`) gives: sealed to the recipient's published key, and
+ * not sent at all to a recipient that publishes none. A draft travels on a
+ * random thread id; its answer comes back on that thread, is opened with the
+ * sealing key this browser keeps for the buyer, and is handed to the listener
+ * under the draft's order hash (`handoffMessagingService`).
  *
  * `sendOffer` resolves with the counterparty's first WELL-FORMED reply
  * (deserializable, size-capped, and of the kind the payload sent asks for —
  * transport-level shape filtering; cryptographic verification is the race
  * engine's, one path). A whole draft asks for a countersignature; a draft in
  * its public form (a private clause withheld) asks for an unsigned answer
- * that says the candidate is available (`expectedReply`). The winner of a
- * public-form race then receives the draft whole under the same key, so the
- * kind is what tells its countersignature from its earlier answer. It
- * resolves `null` only at `close()` — the caller's race window, not this
- * adapter, decides when waiting ends.
+ * that says the candidate is available (`expectedReply`). Both go sealed, by
+ * the same rule. The winner of a public-form race then receives the draft
+ * whole under the same order hash, so the kind is what tells its
+ * countersignature from its earlier answer. It resolves `null` only at
+ * `close()` — the caller's race window, not this adapter, decides when
+ * waiting ends — or when the draft was not sent; `notSent()` says why.
  */
 import {
     deserializeCommitmentPayload,
-    serializeCommitmentPayload,
     withholdsContent,
     MAX_COMMITMENT_PAYLOAD_BYTES,
     type CommitmentPayload,
     type CoordinationChannel,
 } from "@figaro-protocol/sdk/agent";
+import type { SealedReplyKey } from "@figaro-protocol/sdk/handoff";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import type { HandoffMessagingService, WalletMessageSigner } from "./handoffMessagingService";
+import { SEALED_SENDER_IDENTITY, type HandoffMessagingService, type WalletMessageSigner } from "./handoffMessagingService";
 import { NoPushChannelError } from "./nullChannel";
+import {
+    NoSealingKeyError,
+    SealingKeyReadFailedError,
+    sendOrder,
+    type OrderForm,
+    type SealingKeyReader,
+} from "./sealedOrders";
 
 /** The two relay capabilities the pre-commit cell uses — structural, so the
  *  adapter names no concrete transport. */
-type CommitmentPayloadWire = Pick<
-    HandoffMessagingService,
-    "sendCommitmentPayload" | "subscribeCommitmentPayload"
->;
+type CommitmentPayloadWire = Pick<HandoffMessagingService, "sendSealedOrder" | "subscribeCommitmentPayload">;
 
 /**
- * Relay one commitment payload to a counterparty, keyed by the commitment's
- * order hash — the ONE relay-send mechanic (race drafts out, countersigned
- * replies back, the fully-signed last mile). Delivered INLINE over the
- * handoff channel (audit F Arm 2), never a public IPFS pin. Confidentiality
- * is the transport's own: the XMTP channel encrypts end to end, the mock and
- * null channels do not, and nothing here encrypts the payload. What the
- * counterparty checks is the payload's signatures, never its secrecy.
+ * Relay one order to a counterparty — the ONE relay-send mechanic (race
+ * drafts out, countersigned replies back). Delivered INLINE over the handoff
+ * channel, never a public IPFS pin, in the form `prepareOrder` gives: sealed
+ * to the counterparty's published key, or to the reply key it signed into the
+ * order this answers; never unsealed. An XMTP direct message also encrypts
+ * it end to end. Returns the order id and the form it went in. Throws `SealingKeyReadFailedError`,
+ * `NoSealingKeyError` or `ReplyKeyRefusedError` with nothing sent.
  *
  * A QUOTE answers under the REQUEST's id (`threadOrderId`): a counter-draft
  * is a different struct by construction (the candidate re-priced it), and the
@@ -59,22 +70,27 @@ export async function relayCommitmentPayload(params: {
     senderAddress: string;
     walletClient?: WalletMessageSigner | null;
     chainId: number;
-    handoffMessaging: Pick<HandoffMessagingService, "sendCommitmentPayload">;
+    handoffMessaging: Pick<HandoffMessagingService, "sendSealedOrder">;
+    readKey: SealingKeyReader;
     threadOrderId?: string;
-}): Promise<string> {
+    /** A draft asks for an answer: the thread is awaited, and `reply` is the
+     *  buyer's signed reply key when its profile publishes none it keeps. */
+    awaitAnswer?: boolean;
+    reply?: SealedReplyKey;
+}): Promise<{ orderId: string; form: OrderForm["form"] }> {
     const orderId = params.threadOrderId ?? commitmentOrderHash(params.payload.commitment, params.chainId);
-    const serialized = serializeCommitmentPayload(params.payload);
-    if (new TextEncoder().encode(serialized).length > MAX_COMMITMENT_PAYLOAD_BYTES) {
-        throw new Error("Payload too large to relay over the coordination channel.");
-    }
-    await params.handoffMessaging.sendCommitmentPayload({
-        address: params.senderAddress,
-        walletClient: params.walletClient,
+    return sendOrder({
+        payload: params.payload,
         recipientAddress: params.recipientAddress,
+        senderAddress: params.senderAddress,
+        walletClient: params.walletClient,
+        carrier: params.handoffMessaging,
+        readKey: params.readKey,
+        chainId: params.chainId,
         orderId,
-        payload: serialized,
+        ...(params.awaitAnswer ? { awaitAnswer: true } : {}),
+        ...(params.reply ? { reply: params.reply } : {}),
     });
-    return orderId;
 }
 
 /**
@@ -93,23 +109,35 @@ export interface RelayChannelDeps {
     senderAddress: string;
     walletClient?: WalletMessageSigner | null;
     chainId: number;
+    readKey: SealingKeyReader;
+    /** The buyer's signed reply key for each draft, by seller; absent when
+     *  its profile publishes the key this browser keeps. */
+    replyFor?: (seller: string) => SealedReplyKey | undefined;
+}
+
+/** Why a draft was never sent: no push channel open for this wallet, a
+ *  candidate that publishes no sealing key, or a
+ *  candidate whose profile could not be read. */
+export interface RelayNotSent {
+    noPushChannel: boolean;
+    noSealingKey: number;
+    keyReadFailed: number;
 }
 
 /** A `CoordinationChannel` whose lifetime the caller owns: `close()` releases
  *  every relay subscription and resolves still-waiting `sendOffer`s null.
- *  `noPushChannel()` says whether a send was refused because no push channel
- *  is open for the sender (`NoPushChannelError`): that draft was never sent,
- *  which a race reports apart from a seller that did not answer. */
+ *  `notSent()` says which drafts were never sent and why, which a race
+ *  reports apart from a seller that did not answer. */
 export interface RelayCoordinationChannel extends CoordinationChannel {
     close(): void;
-    noPushChannel(): boolean;
+    notSent(): RelayNotSent;
 }
 
 export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoordinationChannel {
     const unsubs: Array<() => void> = [];
     const settles: Array<(p: CommitmentPayload | null) => void> = [];
     let closed = false;
-    let refusedNoPush = false;
+    const notSent: RelayNotSent = { noPushChannel: false, noSealingKey: 0, keyReadFailed: 0 };
 
     return {
         async sendOffer(seller, draft) {
@@ -130,8 +158,12 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                         const unsub = await deps.handoffMessaging.subscribeCommitmentPayload({
                             address: deps.senderAddress,
                             walletClient: deps.walletClient ?? null,
+                            chainId: () => deps.chainId,
                             orderId,
-                            callback: (payloadJson: string) => {
+                            callback: (payloadJson: string, senderIdentity: string) => {
+                                // A draft goes sealed, so only a sealed
+                                // answer, opened here, is read.
+                                if (senderIdentity !== SEALED_SENDER_IDENTITY) return;
                                 try {
                                     if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
                                     const payload = deserializeCommitmentPayload(payloadJson);
@@ -148,6 +180,7 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                             },
                         });
                         unsubs.push(unsub);
+                        const reply = deps.replyFor?.(seller);
                         await relayCommitmentPayload({
                             payload: draft,
                             recipientAddress: seller,
@@ -155,15 +188,20 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                             walletClient: deps.walletClient,
                             chainId: deps.chainId,
                             handoffMessaging: deps.handoffMessaging,
+                            readKey: deps.readKey,
+                            awaitAnswer: true,
+                            ...(reply ? { reply } : {}),
                         });
                     } catch (cause: unknown) {
-                        if (cause instanceof NoPushChannelError) refusedNoPush = true;
+                        if (cause instanceof NoPushChannelError) notSent.noPushChannel = true;
+                        else if (cause instanceof NoSealingKeyError) notSent.noSealingKey += 1;
+                        else if (cause instanceof SealingKeyReadFailedError) notSent.keyReadFailed += 1;
                         settle(null);
                     }
                 })();
             });
         },
-        noPushChannel() { return refusedNoPush; },
+        notSent() { return { ...notSent }; },
         close() {
             closed = true;
             for (const unsub of unsubs.splice(0)) unsub();

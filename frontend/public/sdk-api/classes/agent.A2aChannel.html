@@ -12,11 +12,13 @@
 <li><a href="" aria-current="page">A2aChannel</a></li></ul>
 <h1>Class A2aChannel</h1></div>
 <section class="tsd-panel tsd-comment">
-<div class="tsd-comment tsd-typography"><p>A network <code>CoordinationChannel</code> over the A2A wire. <code>sendOffer</code> resolves
-the seller's A2A endpoint, sends <code>message/send</code> with the offer as the data
-part, and reads the counter-signed envelope out of the result message.</p>
+<div class="tsd-comment tsd-typography"><p>A network <code>CoordinationChannel</code> over the A2A wire. <code>sendOffer</code> resolves the
+seller's A2A endpoint, prepares the offer (<code>prepareOffer</code>: sealed to the
+seller's published key; a seller with none draws <code>NoSealingKeyError</code>
+before any request), sends <code>message/send</code> with
+the offer as the data part, and opens the answer out of the result message.</p>
 <ul>
-<li>result with a data part → counter-signed (deserialize and return);</li>
+<li>result with a data part → counter-signed (open and return);</li>
 <li>result with no data part → the seller DECLINED (return null);</li>
 <li>unresolvable endpoint → null (absence, no counterparty);</li>
 <li>JSON-RPC error or non-2xx → THROW (a rejection is not a decline).</li>
@@ -27,7 +29,7 @@ part, and reads the counter-signed envelope out of the result message.</p>
 <ul class="tsd-hierarchy">
 <li><a href="../interfaces/agent.CoordinationChannel.html" class="tsd-signature-type tsd-kind-interface">CoordinationChannel</a></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L120">agent/a2aChannel.ts:120</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L133">agent/a2aChannel.ts:133</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -56,7 +58,7 @@ part, and reads the counter-signed envelope out of the result message.</p>
 <li><span><span class="tsd-kind-parameter">opts</span>: <a href="../interfaces/agent.A2aChannelOptions.html" class="tsd-signature-type tsd-kind-interface">A2aChannelOptions</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">A2aChannel</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L126">agent/a2aChannel.ts:126</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L140">agent/a2aChannel.ts:140</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -80,7 +82,7 @@ answered unsigned, with <code>available</code> set (<code>CommitmentPayload.avai
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/agent.CoordinationChannel.html">CoordinationChannel</a>.<a href="../interfaces/agent.CoordinationChannel.html#sendoffer">sendOffer</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L132">agent/a2aChannel.ts:132</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/a2aChannel.ts#L147">agent/a2aChannel.ts:147</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

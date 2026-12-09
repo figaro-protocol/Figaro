@@ -73,6 +73,7 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
     swapCoordinatorStated,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -281,6 +282,9 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // ── CHECKOUT: the buyer orders from the lead, PICKS the chain assembly
         //    (the seller offers two), reviews the P&L breakdown, and places —
         //    signing all three orders through the same confirm gate. ──
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [LEAD.address, COURIER, SUPPLIER]);
         await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

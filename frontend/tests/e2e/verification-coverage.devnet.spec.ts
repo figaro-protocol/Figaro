@@ -30,7 +30,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds, computeClauseLeaf, ERC20_ABI } from '@figaro-protocol/sdk';
@@ -70,6 +70,9 @@ test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader
         });
         const committedBefore = (await queryCommitted()).length;
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

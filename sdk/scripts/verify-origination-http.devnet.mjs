@@ -28,6 +28,7 @@ import {
     anchorProcessDesign, computeDeadline, hydrateProcessDesign, parseProjectionHints, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { bindAssemblyAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -87,6 +88,9 @@ const hydrate = async (a) => {
     });
 };
 
+// The seller's sealing key: its profile publishes the public half below.
+const SELLER_SEALING_KEY = generateOrderKeypair();
+
 // ── Seller: run its offer handler behind a REAL HTTP endpoint ─────────────────
 // Refuse-all floor: the proof script IS the operator — explicit accept + policy.
 // The readers give the gate the seller's own profile (the offer's assembly
@@ -98,7 +102,12 @@ const responder = makeHttpOfferResponder(makeSellerOfferHandler(sellerW, pub, ad
     specs, // the merkle-leaf seam on the counter-sign side of the socket
     readDesign,
     readProfile,
-}));
+}), {
+    // The seller opens the offer with the sealing key its profile publishes,
+    // and seals its answer to the reply key the buyer's wallet signed.
+    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_SEALING_KEY.privateKeyHex, deployment: { chainId, contract: addresses.core } },
+    readProfile,
+});
 const server = createServer((req, res) => {
     let body = ""; req.on("data", (c) => (body += c));
     req.on("end", async () => {
@@ -132,12 +141,23 @@ check("located the commerce clause by its declared field", !!commerceClauseId);
 await bindAssemblyAsSeller({
     pub, wallet: sellerW, membersRegistry: addresses.membersRegistry, processDesignHash: chosen.processDesignHash,
     ipfsApiUrl: IPFS_API, readProfile, name: "Origination proof seller",
+    sealingPublicKeyHex: SELLER_SEALING_KEY.publicKeyHex,
 });
 check("the seller's own profile binds the assembly", (await readProfile(SELLER.address))?.processBindings
     ?.some((b) => b.processDesignHash.toLowerCase() === chosen.processDesignHash.toLowerCase()) === true);
 
 // ── Buyer LOOP: originate over HttpChannel (the seller is reached via the socket) ─
-const channel = new HttpChannel({ resolveEndpoint: async () => sellerUrl });
+// The offer goes sealed to the key the seller's profile publishes, read
+// through the same profile reader; the buyer's wallet signs the reply key its
+// answer is sealed to. A seller with no key would be sent nothing.
+const channel = new HttpChannel({
+    resolveEndpoint: async () => sellerUrl,
+    sealing: {
+        readProfile,
+        deployment: { chainId, contract: addresses.core },
+        signReplyKey: (typedData) => BUYER.signTypedData(typedData),
+    },
+});
 const result = await originateProcess(buyerW, pub, addresses, {
     channel, assembly, seller: SELLER.address, currency: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline,
     specs, // the merkle-leaf seam before the buyer signs

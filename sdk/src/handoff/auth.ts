@@ -20,13 +20,29 @@
  * signed for another recipient, chain, contract, kind, time or body fails
  * the last check. A refused message is SKIPPED — listeners keep listening;
  * garbage cannot win a race or end the ceremony.
+ *
+ * The same typed data, of kind `SEALED_REPLY_KEY`, binds a reply key to an
+ * order (`sealedReplyKeyTypedData`): its ceremony is the order hash, its
+ * recipient the wallet asked to answer, and its body the reply key. A
+ * recipient answers to a reply key only when `verifySealedReplyKey` finds it
+ * signed by the order's counterparty, so a copy of a signed order sealed again
+ * with another party's reply key draws no answer.
+ *
+ * The same struct, of kind `SEALING_KEY`, binds a published sealing key to
+ * its member's wallet (`sealingKeyTypedData`, `verifyPublishedSealingKey`).
  */
 import { keccak256, toBytes, verifyTypedData, type Address, type Hex } from "viem";
 import { buildDomain } from "../commitments.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
+import type { SealedReplyKey } from "./ecdh.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
 
 /** The two ECDH ceremony messages carry wallet authentication. */
 export type AuthenticatedEcdhMessage = EcdhPubkeyMessage | EcdhWrappedKeyMessage;
+
+/** The kinds a `HandoffMessage` signature names: the two ceremony messages,
+ *  and a reply key sealed inside an order. */
+export type HandoffMessageKind = AuthenticatedEcdhMessage["type"] | "SEALED_REPLY_KEY" | "SEALING_KEY";
 
 /** The EIP-712 type a sender's wallet signs for each ceremony message. */
 export const HANDOFF_MESSAGE_TYPES = {
@@ -49,14 +65,15 @@ export interface HandoffDeployment {
 
 /** What a ceremony message's signature covers, before hashing. */
 export interface HandoffMessageFields {
-    kind: AuthenticatedEcdhMessage["type"];
+    kind: HandoffMessageKind;
     /** The ceremony's correlation id — the wire's `orderId` field. */
     ceremony: string;
     sender: Address;
     recipient: Address;
     /** The sender's time in Unix milliseconds — the message's counter. */
     ts: number;
-    /** The body: the public key hex for an offer, the blob for an answer. */
+    /** The body: the public key hex for an offer or a reply key, the blob
+     *  for an answer. */
     body: string;
 }
 
@@ -109,28 +126,240 @@ export async function verifyHandoffMessage(
     msg: AuthenticatedEcdhMessage,
     expect: HandoffExpectation,
 ): Promise<HandoffVerdict> {
+    // Only the two ceremony kinds are verified here. A message whose type
+    // names another kind, such as a reply key's signature handed in as a
+    // ceremony message, is refused before any check of its signature.
+    if (msg.type !== "ECDH_PUBKEY" && msg.type !== "ECDH_WRAPPED_KEY") {
+        return { accepted: false, refusal: "bad-signature" };
+    }
+    return verifySigned({
+        kind: msg.type,
+        ceremony: msg.orderId,
+        senderAddress: msg.senderAddress,
+        ts: msg.ts,
+        sig: msg.sig,
+        body: ecdhMessageBody(msg),
+    }, expect);
+}
+
+/** The checks of `verifyHandoffMessage`, in its order, on any signed kind. */
+async function verifySigned(
+    msg: { kind: HandoffMessageKind; ceremony: string; senderAddress: unknown; ts: number; sig: string; body: string },
+    expect: HandoffExpectation,
+): Promise<HandoffVerdict> {
     const refuse = (refusal: HandoffRefusal): HandoffVerdict => ({ accepted: false, refusal });
-    if (msg.orderId !== expect.ceremony) return refuse("wrong-ceremony");
+    if (msg.ceremony !== expect.ceremony) return refuse("wrong-ceremony");
     if (typeof msg.senderAddress !== "string" || msg.senderAddress.toLowerCase() !== expect.sender.toLowerCase()) {
         return refuse("wrong-sender");
     }
     if (!Number.isSafeInteger(msg.ts) || msg.ts < 0 || BigInt(msg.ts) > MAX_UINT64) return refuse("bad-time");
     if (expect.after !== undefined && msg.ts <= expect.after) return refuse("not-newer");
+    // The typed data takes each address in lowercase: the 20 bytes signed are
+    // the same in any spelling, and a mixed-case spelling whose checksum is
+    // off would otherwise throw inside the typed-data encoder.
+    const sender = expect.sender.toLowerCase() as Address;
+    const recipient = expect.recipient.toLowerCase() as Address;
     try {
         const ok = await verifyTypedData({
-            address: expect.sender,
+            address: sender,
             ...handoffMessageTypedData({
-                kind: msg.type,
+                kind: msg.kind,
                 ceremony: expect.ceremony,
-                sender: expect.sender,
-                recipient: expect.recipient,
+                sender,
+                recipient,
                 ts: msg.ts,
-                body: ecdhMessageBody(msg),
+                body: msg.body,
             }, expect.deployment),
             signature: msg.sig as Hex,
         });
         return ok ? { accepted: true } : refuse("bad-signature");
     } catch {
         return refuse("bad-signature");
+    }
+}
+
+// ── A reply key bound to an order ──────────────────────────────
+
+/** What a sender's wallet signs to ask for an answer sealed to `replyPublicKeyHex`. */
+export interface SealedReplyKeyFields {
+    /** The order the answer is about: `computeOrderHash` of its commitment
+     *  under the deployment. */
+    orderHash: Hex;
+    /** The signing wallet: the order's party that sends it. */
+    sender: Address;
+    /** The wallet asked to answer: the order's other party. */
+    recipient: Address;
+    /** Unix milliseconds. */
+    ts: number;
+    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    replyPublicKeyHex: string;
+}
+
+/** The typed data a sender passes to `signTypedData` to bind a reply key to
+ *  an order: a `HandoffMessage` of kind `SEALED_REPLY_KEY` under the order's
+ *  domain, with the order hash as ceremony and the reply key as body. */
+export function sealedReplyKeyTypedData(fields: SealedReplyKeyFields, deployment: HandoffDeployment) {
+    if (!isCanonicalPublicKey(fields.replyPublicKeyHex)) {
+        throw new Error("The reply key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+    }
+    return handoffMessageTypedData({
+        kind: "SEALED_REPLY_KEY",
+        ceremony: fields.orderHash.toLowerCase(),
+        sender: fields.sender,
+        recipient: fields.recipient,
+        ts: fields.ts,
+        body: fields.replyPublicKeyHex,
+    }, deployment);
+}
+
+/**
+ * Is `reply` signed by the order's counterparty, for this order and for this
+ * recipient? `expect.sender` is the order's other party as the commitment
+ * names it, and `expect.recipient` the answering wallet. Never throws.
+ */
+export async function verifySealedReplyKey(
+    reply: SealedReplyKey,
+    expect: { deployment: HandoffDeployment; orderHash: Hex; sender: Address; recipient: Address },
+): Promise<HandoffVerdict> {
+    const ceremony = expect.orderHash.toLowerCase();
+    return verifySigned({
+        kind: "SEALED_REPLY_KEY",
+        ceremony,
+        senderAddress: reply.senderAddress,
+        ts: reply.ts,
+        sig: reply.sig,
+        body: reply.publicKeyHex,
+    }, { deployment: expect.deployment, ceremony, sender: expect.sender, recipient: expect.recipient });
+}
+
+// ── A published sealing key bound to its wallet ─────────────────────────────
+
+/**
+ * The EIP-712 domain a published sealing key is signed under: the chain
+ * alone. A key serves the member's orders on either path, so its signature
+ * names no verifying contract; the chain id keeps a signature made for one
+ * chain from standing on another.
+ */
+export function sealingKeyDomain(chainId: number) {
+    return { name: "Figaro sealing key", version: "1", chainId } as const;
+}
+
+/** What a member's wallet signs to publish `publicKeyHex` as its sealing key. */
+export interface SealingKeyFields {
+    /** The member: the wallet whose profile publishes the key. */
+    member: Address;
+    chainId: number;
+    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    publicKeyHex: string;
+}
+
+/**
+ * The typed data a member's wallet signs to bind a sealing key to itself: a
+ * `HandoffMessage`, the struct a reply key is signed as, of kind
+ * `SEALING_KEY`, whose ceremony is the key's scheme, whose sender and
+ * recipient are both the member, whose time is zero (the binding has no
+ * time), and whose body is the key, under `sealingKeyDomain`. It moves no
+ * token.
+ */
+export function sealingKeyTypedData(fields: SealingKeyFields) {
+    if (!isCanonicalPublicKey(fields.publicKeyHex)) {
+        throw new Error("The sealing key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+    }
+    const member = fields.member.toLowerCase() as Address;
+    return {
+        domain: sealingKeyDomain(fields.chainId),
+        types: HANDOFF_MESSAGE_TYPES,
+        primaryType: "HandoffMessage" as const,
+        message: {
+            kind: "SEALING_KEY",
+            ceremony: SEALING_KEY_SCHEME,
+            sender: member,
+            recipient: member,
+            ts: 0n,
+            bodyHash: keccak256(toBytes(fields.publicKeyHex)),
+        },
+    };
+}
+
+/** A sealing key as a member profile publishes it (`MemberSealingKey`). */
+export interface PublishedSealingKeyField {
+    scheme: string;
+    publicKeyHex: string;
+    /** The member's EIP-712 signature over `sealingKeyTypedData`. */
+    signature?: string;
+}
+
+/**
+ * The profile field that publishes `publicKeyHex` as `member`'s sealing key:
+ * `sign` is the member wallet's typed-data signer, asked once over
+ * `sealingKeyTypedData`. The signature is checked here before the field is
+ * returned, so a signer that signs for another wallet yields no field.
+ *
+ * The SDK's policy signer refuses this struct (`evaluateTypedData` in
+ * `../signer/gate.js`: its domain names no allowlisted contract, and
+ * `HandoffMessage` is no type it signs). A binding never expires and is never
+ * revoked, so a prompt-driven agent that could get one signed could bind a key
+ * of anyone's choosing for good. The principal signs it once with the wallet's
+ * key held outside the agent (`keyCustody(...).signTypedData`), and the agent
+ * publishes the field in its profile.
+ */
+export async function signedSealingKey(params: SealingKeyFields & {
+    sign: (typedData: ReturnType<typeof sealingKeyTypedData>) => Promise<Hex>;
+}): Promise<PublishedSealingKeyField & { signature: string }> {
+    const field = {
+        scheme: SEALING_KEY_SCHEME,
+        publicKeyHex: params.publicKeyHex,
+        signature: await params.sign(sealingKeyTypedData(params)),
+    };
+    const verdict = await verifyPublishedSealingKey(field, { member: params.member, chainId: params.chainId });
+    if (verdict.status !== "present") {
+        throw new Error(`The signature over the sealing key does not recover to ${params.member} on chain ${params.chainId}.`);
+    }
+    return field;
+}
+
+/** Why a published key is not taken: it carries no signature, or its
+ *  signature does not recover to the member on this chain. */
+export type UnboundSealingKeyReason = "unsigned" | "bad-signature";
+
+/** What a sender may seal to: the key (`present`); nothing published
+ *  (`absent`: no key, a key under another scheme, or one in a spelling not the
+ *  canonical one); or a key its member's wallet did not sign (`unbound`). */
+export type PublishedSealingKey =
+    | { status: "present"; publicKeyHex: string }
+    | { status: "absent" }
+    | { status: "unbound"; reason: UnboundSealingKeyReason };
+
+const SIGNATURE_65_RE = /^0x[0-9a-fA-F]{130}$/;
+const MEMBER_RE = /^0x[0-9a-fA-F]{40}$/;
+
+/**
+ * Is `key` the sealing key `expect.member` published on `expect.chainId`? Its
+ * signature must recover to the member over `sealingKeyTypedData`. The check
+ * reads nothing but its arguments, so it holds whatever source handed the
+ * profile over: a profile served by a lying endpoint, or found through a
+ * poisoned event cache, names a key its member never signed. Recovery is
+ * ECDSA alone, so a wallet that holds no key (a contract account) cannot bind
+ * a key, and every key its profile names is `unbound`. Never throws.
+ */
+export async function verifyPublishedSealingKey(
+    key: PublishedSealingKeyField | null | undefined,
+    expect: { member: string; chainId: number },
+): Promise<PublishedSealingKey> {
+    if (!key || key.scheme !== SEALING_KEY_SCHEME || !isCanonicalPublicKey(key.publicKeyHex)) return { status: "absent" };
+    if (key.signature === undefined) return { status: "unbound", reason: "unsigned" };
+    if (typeof key.signature !== "string" || !SIGNATURE_65_RE.test(key.signature) || !MEMBER_RE.test(expect.member)) {
+        return { status: "unbound", reason: "bad-signature" };
+    }
+    try {
+        const member = expect.member.toLowerCase() as Address;
+        const ok = await verifyTypedData({
+            address: member,
+            ...sealingKeyTypedData({ member, chainId: expect.chainId, publicKeyHex: key.publicKeyHex }),
+            signature: key.signature as Hex,
+        });
+        return ok ? { status: "present", publicKeyHex: key.publicKeyHex } : { status: "unbound", reason: "bad-signature" };
+    } catch {
+        return { status: "unbound", reason: "bad-signature" };
     }
 }

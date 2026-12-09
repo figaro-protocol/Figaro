@@ -14,9 +14,10 @@
  */
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { sealedLinkSearch } from "../support/sealedLink";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
@@ -177,8 +178,10 @@ afterEach(() => {
 describe("/sign — before this party's own signature", () => {
     it("the seller of a buyer-signed order: the panel stands before the authorization and the counter-sign, probed with the seller's bond", async () => {
         m.address = SELLER;
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ buyer: true })))}`;
+        m.search = await sealedLinkSearch(payload({ buyer: true }), SELLER);
         render(<SignPage />);
+        await flush();
+        await flush();
         await flush();
         const panel = screen.getByTestId("sign-token-contract");
         expect(screen.getByTestId("sign-token-contract-loading").textContent).toBe("Reading this token's contract…");
@@ -189,8 +192,10 @@ describe("/sign — before this party's own signature", () => {
 
     it("the buyer of a seller-signed order: the panel stands before the buyer's authorization, probed with twice the payment", async () => {
         m.address = BUYER;
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ seller: true })))}`;
+        m.search = await sealedLinkSearch(payload({ seller: true }), BUYER);
         render(<SignPage />);
+        await flush();
+        await flush();
         await flush();
         expect(precedes(screen.getByTestId("sign-token-contract"), screen.getByTestId("token-approval-flow"))).toBe(true);
         expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: { holder: BUYER, amount: 2000n } });
@@ -198,8 +203,16 @@ describe("/sign — before this party's own signature", () => {
     });
 
     it("no wallet: the panel still reads the token, with no probe", async () => {
-        m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(payload({ buyer: true })))}`;
+        // A sealed link opens only for the wallet it is sealed to, so with no
+        // wallet the order is pasted.
+        m.search = "";
         render(<SignPage />);
+        await flush();
+        fireEvent.change(screen.getByTestId("input-commitment-payload"), {
+            target: { value: serializeCommitmentPayload(payload({ buyer: true })) },
+        });
+        fireEvent.click(screen.getByTestId("btn-parse-payload"));
+        await flush();
         await flush();
         expect(screen.getByTestId("sign-token-contract")).toBeTruthy();
         expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: undefined });

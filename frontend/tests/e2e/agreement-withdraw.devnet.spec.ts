@@ -70,6 +70,7 @@ import {
     waitForConnected,
     RPC_URL,
     LOCAL_ANVIL,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
@@ -374,6 +375,9 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
         });
         const committedBefore = (await queryCommitted()).length;
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [seller.address]);
         await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);

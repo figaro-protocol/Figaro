@@ -37,7 +37,7 @@ import {
     processDesignHashOf,
     readSwapCoordinatorContracts,
     readUtilityTokenPin,
-    tryParseMemberProfileDocument,
+    parseMemberProfileDocument,
     verifyCommitmentSignature,
     type ProcessDesign,
     type BuiltProcessDesign,
@@ -48,7 +48,8 @@ import {
     type ProjectionSpecView,
     type SpecSource,
 } from '@figaro-protocol/sdk';
-import { deserializeCommitmentPayload } from '@figaro-protocol/sdk/agent';
+import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
+import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
@@ -808,13 +809,13 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
     const config = readLocalDeploymentConfig();
     const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as `0x${string}`;
     const [registrations, updates] = await Promise.all([
-        publicClient.getContractEvents({
+        scanContractEvents(publicClient, {
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered',
-            args: { member }, fromBlock: 0n,
+            args: { member },
         }),
-        publicClient.getContractEvents({
+        scanContractEvents(publicClient, {
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberProfileUpdated',
-            args: { member }, fromBlock: 0n,
+            args: { member },
         }),
     ]);
     return [...registrations, ...updates]
@@ -825,17 +826,107 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
 /** A member's OWN profile read from the chain at the moment it is needed —
  *  MembersRegistry's latest metadataURI for the member → the pinned document
  *  → the SDK's parse: the `readProfile` a seller handler takes. Null when the
- *  member has no profile or the read fails. */
+ *  member has no profile; a read that fails throws (`MemberProfileReader`). */
 export function chainProfileReader(): MemberProfileReader {
     return async (member) => {
         const uri = await latestMemberProfileURI(member);
         if (!uri) return null;
-        try {
-            return tryParseMemberProfileDocument(await (await fetch(resolveIpfsURI(uri))).json());
-        } catch {
-            return null;
-        }
+        return parseMemberProfileDocument(await (await fetch(resolveIpfsURI(uri))).json());
     };
+}
+
+/**
+ * Publish a sealing key for each wallet that will receive an order, before any
+ * order is sent to it: every order goes sealed to the recipient's published
+ * key, and nothing is sent to a wallet that publishes none. Each wallet does it
+ * by its own act, on its Agents page (`MemberSealingKeyPanel`): the page makes
+ * a key, keeps its private half in this browser context, and publishes the
+ * public half in the profile. The tabs of one context share that storage, so
+ * the wallet opens there what is sealed to it. A wallet whose published key
+ * this context already keeps as current is left as it is. The chain fact read
+ * back, out of band, is the key the wallet's latest profile publishes. The
+ * wallet must already be a registered member.
+ *
+ * With `onlyWhenUnpublished` (the Sepolia specs, whose browser profile
+ * persists across runs), the helper first reads the wallet's latest profile
+ * on the chain. When it publishes a sealing key, nothing is published: the
+ * context must keep that key's private half, found by its shape, a public and
+ * a private half (`keptSealingPublicKeys`), and the helper fails, saying so,
+ * when it does not. Only a profile that carries no sealing key gets one, so a
+ * run re-pins the profile once, on the first run, and never after.
+ */
+export async function publishSealingKeys(
+    page: Page,
+    wallets: readonly Hex[],
+    opts: { onlyWhenUnpublished?: boolean } = {},
+): Promise<void> {
+    const readProfile = chainProfileReader();
+    // The key a wallet's profile publishes under that wallet's own signature
+    // (`signedSealingKey`): the only key a sender seals to. An unsigned key
+    // counts as none, and the wallet publishes again.
+    const signedKeyOf = async (who: Hex): Promise<string | null> => {
+        const field = (await readProfile(who))?.handoffSealingKey;
+        const read = await verifyPublishedSealingKey(field, { member: who, chainId: 31337 });
+        return read.status === 'present' ? read.publicKeyHex.toLowerCase() : null;
+    };
+    for (const who of wallets) {
+        if (opts.onlyWhenUnpublished) {
+            const published = await signedKeyOf(who);
+            if (published) {
+                expect(await keptSealingPublicKeys(page),
+                    `the profile of ${who} publishes a sealing key; this browser profile must keep its private half to open what is sealed to it`)
+                    .toContain(published);
+                continue;
+            }
+        }
+        await gotoAsWallet(page, who, '/members/edit/agents?e2e=devnet');
+        await waitForConnected(page);
+        const standing = page.getByTestId('member-sealing-key-standing');
+        await standing.waitFor({ state: 'visible', timeout: 30000 });
+        // The page checks the published key's signature before it states a
+        // standing; it says "checking" until then.
+        await expect(standing).not.toHaveAttribute('data-standing', 'checking', { timeout: 30000 });
+        if ((await standing.getAttribute('data-standing')) !== 'published-here') {
+            // Publishing asks the wallet for one signature over the key; the
+            // e2e wallet signs it.
+            await page.getByTestId('member-sealing-key-make').click();
+            await expect(standing).toHaveAttribute('data-standing', 'published-here', { timeout: 60000 });
+        }
+        await expect.poll(async () => signedKeyOf(who), {
+            timeout: 60000, message: `the profile of ${who} publishes a sealing key its wallet signed`,
+        }).not.toBeNull();
+    }
+}
+
+/** The public halves of the sealing keys this browser context keeps, found
+ *  by the shape of the stored value (a public and a private half), so the
+ *  reader names no storage key of the app's. Lowercase. */
+export async function keptSealingPublicKeys(page: Page): Promise<string[]> {
+    const stored = await page.evaluate(() => Object.keys(window.localStorage).map((k) => window.localStorage.getItem(k) ?? ''));
+    return stored.flatMap((value) => {
+        try {
+            const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
+            return typeof v?.publicKeyHex === 'string' && typeof v?.privateKeyHex === 'string' ? [v.publicKeyHex.toLowerCase()] : [];
+        } catch { return []; }
+    });
+}
+
+/** Clear this origin's storage, sparing the sealing keys it keeps (found by
+ *  their shape, as in `keptSealingPublicKeys`): a run starts with no state of
+ *  an earlier run, and still opens what is sealed to the key its profile
+ *  published then. */
+export async function clearStorageKeepingSealingKeys(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        for (const key of Object.keys(window.localStorage)) {
+            const value = window.localStorage.getItem(key) ?? '';
+            let isKeyPair = false;
+            try {
+                const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
+                isKeyPair = typeof v?.publicKeyHex === 'string' && typeof v?.privateKeyHex === 'string';
+            } catch { isKeyPair = false; }
+            if (!isKeyPair) window.localStorage.removeItem(key);
+        }
+    });
 }
 
 /** The design a payload's provenance names, read from the chain when it is
@@ -1146,32 +1237,57 @@ export function ladderLabelsOf(clauseKey: Hex): string[] {
 }
 
 /** Assert the order the buyer signed and relayed to `seller`, read from the
- *  relayed bytes themselves rather than the checkout screen: exactly one
- *  commitment payload the page relayed names this buyer and seller, its
+ *  relayed bytes themselves rather than the checkout screen. Every order goes
+ *  sealed, so each sealed order on the bus is opened with the sealing keys
+ *  this browser keeps (`publishSealingKeys` made the seller's here): exactly
+ *  one of them opens to an order naming this buyer and seller, its
  *  `commitment.payment` is `payment` to the wei, and its buyer signature
  *  recovers to the buyer under this chain's FigaroCore domain. An e2e session
  *  relays over the mock coordination channel (`lib/data/handoff/channel.ts`), which
  *  persists each message under `lib/data/handoff/mockChannel.ts`'s
- *  MOCK_STORAGE_KEY in the page origin's localStorage. */
+ *  MOCK_STORAGE_KEY in the page origin's localStorage. The kept keys are
+ *  found by their shape, a public and a private half, so the reader names no
+ *  storage key of the app's. */
 export async function expectRelayedOrder(
     page: Page,
     order: { buyer: Hex; seller: Hex; payment: bigint },
 ): Promise<void> {
-    const raw = await page.evaluate(
-        (key) => window.localStorage.getItem(key),
-        '__FIGARO_COORDINATION_MOCK_MESSAGES__',
-    );
-    const messages = (raw ? JSON.parse(raw) : []) as Array<{ type?: string; payload?: unknown }>;
-    const relayed = messages
-        .filter((m) => m.type === 'COMMITMENT_PAYLOAD' && typeof m.payload === 'string')
-        .map((m) => deserializeCommitmentPayload(m.payload as string))
-        .filter((p) => p.commitment.buyer.toLowerCase() === order.buyer.toLowerCase()
-            && p.commitment.seller.toLowerCase() === order.seller.toLowerCase());
-    expect(relayed, `exactly one order from ${order.buyer} to ${order.seller} was relayed`).toHaveLength(1);
-    const [{ commitment, buyerSig }] = relayed;
-    expect(commitment.payment, 'the relayed order carries the payment the buyer signed').toBe(order.payment);
+    const { raw, stored } = await page.evaluate((key) => ({
+        raw: window.localStorage.getItem(key),
+        stored: Object.keys(window.localStorage).map((k) => window.localStorage.getItem(k) ?? ''),
+    }), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
+    const keptKeys = stored.flatMap((value) => {
+        try {
+            const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
+            return typeof v?.privateKeyHex === 'string' && typeof v?.publicKeyHex === 'string' ? [v.privateKeyHex] : [];
+        } catch { return []; }
+    });
+    expect(keptKeys.length, 'this browser keeps a sealing key to open the relayed orders with').toBeGreaterThan(0);
     const core = readLocalDeploymentConfig().figaroCore;
     expect(core, 'the deployment names FigaroCore').toBeTruthy();
+    const messages = (raw ? JSON.parse(raw) : []) as Array<{ type?: string; recipientIdentity?: string }>;
+    expect(messages.some((m) => m.type === 'COMMITMENT_PAYLOAD'), 'no order crossed the bus unsealed').toBe(false);
+    const relayed: CommitmentPayload[] = [];
+    const toSeller = messages.filter((x) => x.type === 'SEALED_COMMITMENT_PAYLOAD'
+        && x.recipientIdentity === order.seller.toLowerCase());
+    for (const m of toSeller) {
+        for (const privateKeyHex of keptKeys) {
+            // openSealedOrder checks the message's shape and takes only the
+            // sealed fields; the bus's own fields beside them are not read.
+            const opened = await openSealedOrder({
+                message: m as unknown as SealedCommitmentPayloadMessage,
+                recipientAddress: order.seller,
+                recipientPrivateKeyHex: privateKeyHex,
+                deployment: { chainId: LOCAL_ANVIL.id, contract: core as Hex },
+            }).catch(() => null);
+            if (opened) { relayed.push(opened.order); break; }
+        }
+    }
+    const named = relayed.filter((p) => p.commitment.buyer.toLowerCase() === order.buyer.toLowerCase()
+        && p.commitment.seller.toLowerCase() === order.seller.toLowerCase());
+    expect(named, `exactly one order from ${order.buyer} to ${order.seller} was relayed, sealed to the seller`).toHaveLength(1);
+    const [{ commitment, buyerSig }] = named;
+    expect(commitment.payment, 'the relayed order carries the payment the buyer signed').toBe(order.payment);
     expect(buyerSig, 'the relayed order carries the buyer signature').toBeTruthy();
     expect(
         await verifyCommitmentSignature(commitment, buyerSig!, order.buyer, { chainId: LOCAL_ANVIL.id, core: core! }),

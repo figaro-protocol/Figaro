@@ -14,6 +14,10 @@ import { withholdClauseContent, type Agreement } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
+import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
+import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
+import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
+import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 
 const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
 const A = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
@@ -306,5 +310,69 @@ describe("the candidate's check of a public form beside the sign gate", () => {
         const check = validatePublicFormAgreement(hidden, c.checkoutHash, SPECS, c, withPrivate);
         expect(check.ok).toBe(false);
         expect(check.issues.map((i) => i.message).join(" ")).toMatch(/declares no private field/);
+    });
+});
+
+describe("a two-step race over the HTTP channel: every message sealed", () => {
+    it("the public form and the draft whole both go sealed to each candidate's published key; the winner counter-signs, and no byte on the wire carries a term", async () => {
+        const deployment = { chainId: CHAIN, contract: CORE };
+        const keys = new Map([A, B, C].map((a) => [a.address.toLowerCase(), generateOrderKeypair()]));
+        const readSealingProfile: MemberProfileReader = async (member) => {
+            const key = keys.get(member.toLowerCase());
+            const document = { name: "Member", ...(key ? { handoffSealingKey: await signedKeyFieldFor([A, B, C], member, key.publicKeyHex, CHAIN) } : {}) };
+            return parseMemberProfileDocument(JSON.parse(JSON.stringify(document)), `profile of ${member}`);
+        };
+        // What each candidate's handler was handed, once opened.
+        const opened = new Map<string, CommitmentPayload[]>();
+        const responders = new Map([A, B, C].map((account) => {
+            const handler = raceHandler(account, withPrivate);
+            const respond = makeHttpOfferResponder(async (offer) => {
+                const k = account.address.toLowerCase();
+                opened.set(k, [...(opened.get(k) ?? []), offer]);
+                return handler(offer);
+            }, {
+                sealing: { address: account.address, sealingPrivateKeyHex: keys.get(account.address.toLowerCase())!.privateKeyHex, deployment },
+            });
+            return [`https://${account.address.toLowerCase()}.example/offer`, respond] as const;
+        }));
+        const onWire: string[] = [];
+        const fetchFn = (async (url: unknown, init?: { body?: unknown }) => {
+            const body = String(init?.body ?? "");
+            onWire.push(body);
+            const out = await responders.get(String(url) as `https://${string}.example/offer`)!(body);
+            onWire.push(out.body);
+            return new Response(out.status === 204 ? null : out.body, { status: out.status });
+        }) as unknown as typeof fetch;
+        const channel = new HttpChannel({
+            resolveEndpoint: async (seller) => `https://${seller.toLowerCase()}.example/offer`,
+            fetchFn,
+            sealing: { readProfile: readSealingProfile, deployment, signReplyKey: (td) => BUYER.signTypedData(td) },
+        });
+        const drafts = [
+            await draftFor(withPrivate, A.address, 3000n),
+            await draftFor(withPrivate, B.address, 1000n),
+            await draftFor(withPrivate, C.address, 2000n),
+        ];
+
+        const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
+
+        expect(replies.map((r) => r.reply.available)).toEqual([true, true, true]);
+        expect(winner?.draft.commitment.seller.toLowerCase()).toBe(B.address.toLowerCase());
+        expect((await verifyRaceReply(winner!.reply, drafts[1], RACE_CTX)).ok).toBe(true);
+        // Each candidate opened the public form; the winner alone the draft whole.
+        for (const account of [A, C]) {
+            const got = opened.get(account.address.toLowerCase())!;
+            expect(got).toHaveLength(1);
+            expect(isWhole(got[0])).toBe(false);
+        }
+        expect(opened.get(B.address.toLowerCase())!.map(isWhole)).toEqual([false, true]);
+        // Eight bodies: three asks, three answers, the confirmation and its answer.
+        expect(onWire).toHaveLength(8);
+        for (const body of onWire) {
+            expect(() => parseSealedOrderMessage(body)).not.toThrow();
+            expect(body).not.toContain(SECRET);
+            expect(body.toLowerCase()).not.toContain(BUYER.address.slice(2).toLowerCase());
+            expect(body.toLowerCase()).not.toContain(drafts[1].commitment.checkoutHash.slice(2).toLowerCase());
+        }
     });
 });

@@ -2,21 +2,28 @@
  * Mock HandoffChannel for e2e tests.
  *
  * Messages are persisted in same-origin localStorage so separate pages in the
- * same browser context can exchange keys and commitment payloads without a real
- * XMTP network.
+ * same browser context can exchange keys and sealed orders without a real
+ * XMTP network. It sends no unsealed order, and receives one already in the
+ * store as another builder's sender would have left it.
  */
 
-import type { HandoffChannel, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage } from "@figaro-protocol/sdk/handoff";
+import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage } from "@figaro-protocol/sdk/handoff";
 import { readStorage, writeJsonStorage } from "@/lib/shared/storage";
+import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
 
 type StoredEcdhPubkeyMessage = EcdhPubkeyMessage & { senderIdentity: string };
 type StoredEcdhWrappedKeyMessage = EcdhWrappedKeyMessage & { senderIdentity: string };
 type StoredCommitmentSignatureMessage = CommitmentSignatureMessage & { senderIdentity: string };
+/** A sealed order on the bus, with the wallet it is addressed to: the bus is
+ *  its carrier, and a carrier knows whom it delivers to, as an XMTP direct
+ *  message does. */
+type StoredSealedOrderMessage = SealedOrderWireMessage & { senderIdentity: string; recipientIdentity: string };
 
 type StoredMockMessage = (
     StoredEcdhPubkeyMessage
     | StoredEcdhWrappedKeyMessage
     | StoredCommitmentSignatureMessage
+    | StoredSealedOrderMessage
 );
 
 const MOCK_STORAGE_KEY = "__FIGARO_COORDINATION_MOCK_MESSAGES__";
@@ -62,6 +69,10 @@ function isStoredCommitmentSignatureMessage(message: StoredMockMessage): message
     return message.type === "COMMITMENT_PAYLOAD";
 }
 
+function isStoredSealedOrderMessage(message: StoredMockMessage): message is StoredSealedOrderMessage {
+    return message.type === "SEALED_COMMITMENT_PAYLOAD";
+}
+
 function readPersistedMessages(): StoredMockMessage[] {
     return parseStoredMessages(readStorage(MOCK_STORAGE_KEY));
 }
@@ -98,6 +109,9 @@ function notifyMessage(
             return;
         case "COMMITMENT_PAYLOAD":
             notify("COMMITMENT_PAYLOAD", message.orderId, message.payload, message.senderIdentity, message.orderId);
+            return;
+        case "SEALED_COMMITMENT_PAYLOAD":
+            notify("SEALED_COMMITMENT_PAYLOAD", message.threadId, message);
             return;
     }
 }
@@ -136,7 +150,7 @@ function ensureStore() {
     return window.__FIGARO_COORDINATION_MOCK__;
 }
 
-export function createMockChannel(ownerAddress: string): HandoffChannel {
+export function createMockChannel(ownerAddress: string): FigaroHandoffChannel {
     const store = ensureStore();
 
     if (!store) {
@@ -217,18 +231,7 @@ export function createMockChannel(ownerAddress: string): HandoffChannel {
             return subscribe("ECDH_WRAPPED_KEY", (m, s) => callback(m as StoredEcdhWrappedKeyMessage, s as string), orderId);
         },
 
-        // ── Commitment payload exchange ──
-
-        async sendCommitmentPayload({ recipientAddress: _, orderId, payload }) {
-            const msg: StoredMockMessage = {
-                type: "COMMITMENT_PAYLOAD",
-                orderId,
-                payload,
-                ts: Date.now(),
-                senderIdentity: ownerAddress,
-            };
-            deliver(msg);
-        },
+        // ── Unsealed commitment payloads, received only ──
 
         onCommitmentPayload(orderId, callback) {
             const existing = readPersistedMessages().find(
@@ -252,6 +255,27 @@ export function createMockChannel(ownerAddress: string): HandoffChannel {
                 "COMMITMENT_PAYLOAD",
                 (payload, _senderIdentity, orderId) => callback(payload as string, orderId as string),
             );
+        },
+
+        // ── Sealed order exchange ──
+
+        async sendSealedOrder({ recipientAddress, message }) {
+            deliver({ ...message, ts: Date.now(), senderIdentity: ownerAddress, recipientIdentity: recipientAddress.toLowerCase() });
+        },
+
+        onAnySealedOrder(callback) {
+            const mine = (message: StoredSealedOrderMessage) => message.recipientIdentity === ownerAddress.toLowerCase();
+            const hand = (message: StoredSealedOrderMessage) => {
+                const checked = checkedSealedMessage(message);
+                if (checked) callback(checked);
+            };
+            for (const message of readPersistedMessages().filter(isStoredSealedOrderMessage).filter(mine)) {
+                queueMicrotask(() => hand(message));
+            }
+            return subscribe("SEALED_COMMITMENT_PAYLOAD", (m) => {
+                const message = m as StoredSealedOrderMessage;
+                if (mine(message)) hand(message);
+            });
         },
 
         destroy() {

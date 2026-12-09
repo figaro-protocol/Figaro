@@ -35,10 +35,10 @@
  * Bitchat client:
  *   - Bluetooth, the Nostr path, relaying, flood control and Bitchat's own
  *     deduplication of relayed copies.
- *   - Confidentiality. Bitchat carries private traffic inside a Noise XX
- *     session as `noiseEncrypted` packets; the SDK has no Noise and adds no
- *     encryption, so an offer's plaintext stays between the parties only when
- *     the transport seals each frame inside the peer's session.
+ *   - The session. Bitchat carries private traffic inside a Noise XX session
+ *     as `noiseEncrypted` packets; the SDK has no Noise. The SDK sends no
+ *     offer and no answer unsealed, so the session adds to a seal that is
+ *     already there.
  *   - The packet signature. A packet whose signature flag is set is parsed and
  *     its 64 bytes are skipped; checking a device's Ed25519 signature is the
  *     client's. The offer envelope carries its own EIP-712 signatures, and the
@@ -55,9 +55,16 @@
  *     relay its fragments, so a message that must cross more than one hop is
  *     sent with a `maxFrameBytes` small enough to fragment it.
  *   - The payload. It is one kind byte (offer, counter-signed, declined,
- *     rejected), an 8-byte request ID, then the UTF-8 body: the serialized
- *     offer envelope, nothing for a decline, or the reason for a rejection.
- *     The three outcomes mirror `HttpChannel`'s 200, 204 and 422.
+ *     rejected), an 8-byte request ID, then the UTF-8 body: the offer or the
+ *     answer in the form `./sealedOffer.js` gives it (sealed to the
+ *     recipient's published key or the buyer's signed reply key), nothing for a
+ *     decline, or
+ *     the text of a refusal. The outcomes mirror `HttpChannel`'s 200, 204
+ *     and its refusals.
+ *   - Confidentiality without a Noise session. The offer and the answer are
+ *     sealed before they reach the transport, so a relay that reads the
+ *     frames sees the sealed bytes, the two peer IDs and the request ID, and
+ *     never the agreement.
  *   - The wait for a reply. `sendOffer` returns `null` (no counterparty) when
  *     no reply arrives within `replyTimeoutMs`; the wait is this channel's
  *     own and binds nothing.
@@ -66,7 +73,15 @@
 import { bytesToHex, concatBytes, hexToBytes } from "viem";
 import type { Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import { serializeCommitmentPayload, deserializeCommitmentPayload, MAX_COMMITMENT_PAYLOAD_BYTES } from "./coordination.js";
+import {
+    answerOffer,
+    answerRefusalText,
+    MAX_OFFER_WIRE_BYTES,
+    prepareOffer,
+    type OfferAnswer,
+    type OfferResponderOptions,
+    type OfferSendOptions,
+} from "./sealedOffer.js";
 
 // ── Bitchat's packet format ──────────────────────────────────────────────────
 
@@ -392,10 +407,12 @@ const KIND_DECLINED = 0x03;
 const KIND_REJECTED = 0x04;
 const REQUEST_ID_BYTES = 8;
 
-/** The largest packet this channel sends or reassembles: an offer envelope at
- *  `MAX_COMMITMENT_PAYLOAD_BYTES` in a version 2 packet with every field. */
+/** The largest packet this channel sends or reassembles: an offer or an
+ *  answer at the carrier ceiling `MAX_OFFER_WIRE_BYTES` (a sealed order
+ *  message) in a version 2 packet with every field. A longer assembly is
+ *  refused before its body is decoded. */
 export const MAX_BITCHAT_OFFER_PACKET_BYTES =
-    V2_HEADER + 2 * PEER_ID_BYTES + 1 + REQUEST_ID_BYTES + MAX_COMMITMENT_PAYLOAD_BYTES + SIGNATURE_BYTES;
+    V2_HEADER + 2 * PEER_ID_BYTES + 1 + REQUEST_ID_BYTES + MAX_OFFER_WIRE_BYTES + SIGNATURE_BYTES;
 
 interface OfferMessage {
     kind: number;
@@ -531,7 +548,7 @@ class BitchatEnd {
 
 // ── Buyer side: the channel ──────────────────────────────────────────────────
 
-export interface BitchatChannelOptions extends BitchatEndOptions {
+export interface BitchatChannelOptions extends BitchatEndOptions, OfferSendOptions {
     /** How long `sendOffer` waits for a reply before it returns `null`.
      *  Default 60,000 ms. */
     replyTimeoutMs?: number;
@@ -544,32 +561,35 @@ interface Pending {
 
 /**
  * A `CoordinationChannel` over a Bitchat mesh. `sendOffer` maps the seller's
- * address to its peer ID, sends the serialized offer, and waits for the reply
- * that carries the same request ID from that peer:
- *   - counter-signed → the deserialized envelope;
+ * address to its peer ID, prepares the offer (`prepareOffer`: sealed to the
+ * seller's published key; a seller with none draws `NoSealingKeyError`
+ * before any frame is sent), sends it, and waits
+ * for the reply that carries the same request ID from that peer:
+ *   - counter-signed → the opened answer;
  *   - declined → `null`;
- *   - rejected (the seller's anti-tamper gate threw) → THROW;
+ *   - rejected (the seller's anti-tamper gate threw, the offer was not
+ *     opened, or no key to seal the answer to) → THROW;
  *   - no peer for the address, or no reply in time → `null` (absence).
  */
 export class BitchatChannel implements CoordinationChannel {
     private readonly end: BitchatEnd;
     private readonly replyTimeoutMs: number;
+    private readonly sendOptions: OfferSendOptions;
     private readonly pending = new Map<string, Pending>();
     private unsubscribe: (() => void) | null = null;
 
     constructor(opts: BitchatChannelOptions) {
         this.end = new BitchatEnd(opts);
         this.replyTimeoutMs = opts.replyTimeoutMs ?? 60_000;
+        this.sendOptions = { sealing: opts.sealing };
     }
 
     async sendOffer(seller: Hex, offer: CommitmentPayload): Promise<CommitmentPayload | null> {
         const peerId = await this.end.peers.peerOf(seller);
         if (!peerId) return null;
+        const prepared = await prepareOffer(seller, offer, this.sendOptions);
         const requestId = bytesToHex(this.end.randomId()).slice(2);
-        const body = new TextEncoder().encode(serializeCommitmentPayload(offer));
-        if (body.length > MAX_COMMITMENT_PAYLOAD_BYTES) {
-            throw new Error(`BitchatChannel: offer exceeds ${MAX_COMMITMENT_PAYLOAD_BYTES}-byte cap`);
-        }
+        const body = new TextEncoder().encode(prepared.wire);
         this.subscribe();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const reply = new Promise<OfferMessage | null>((resolve) => {
@@ -580,10 +600,9 @@ export class BitchatChannel implements CoordinationChannel {
             await this.end.send(peerId, { kind: KIND_OFFER, requestId, body });
             const got = await reply;
             if (!got) return null;
-            const text = new TextDecoder().decode(got.body);
-            if (got.kind === KIND_SIGNED) return deserializeCommitmentPayload(text);
+            if (got.kind === KIND_SIGNED) return prepared.readAnswer(got.body);
             if (got.kind === KIND_DECLINED) return null;
-            throw new Error(`BitchatChannel: offer rejected — ${text}`);
+            throw new Error(`BitchatChannel: offer rejected — ${new TextDecoder().decode(got.body)}`);
         } finally {
             clearTimeout(timer);
             this.pending.delete(requestId);
@@ -609,37 +628,31 @@ export class BitchatChannel implements CoordinationChannel {
 
 /**
  * Serve a seller's {@link OfferHandler} on a Bitchat transport, the sibling
- * of `makeHttpOfferResponder`. Each offer from a peer the directory knows is
- * answered to that peer under the offer's request ID:
- *   - handler returned a signed envelope → counter-signed;
+ * of `makeHttpOfferResponder`, with the same options and the same result
+ * (`answerOffer`). Each offer from a peer the directory knows is answered to
+ * that peer under the offer's request ID:
+ *   - handler returned a signed offer → counter-signed, the answer sealed to
+ *     the buyer's reply key or published key;
  *   - handler returned `null` (policy decline) → declined;
- *   - handler THREW, or the envelope does not deserialize → rejected, with
- *     the reason.
- * Returns a function that stops serving.
+ *   - the offer was not read or opened, no key to seal the answer to (the
+ *     handler is not run), or the handler THREW → rejected, with the text of
+ *     the refusal; a sealed offer's rejection reason stays with the seller.
+ * `onAnswer` is told each result. Returns a function that stops serving.
  */
-export function serveBitchatOffers(opts: BitchatEndOptions & { handler: OfferHandler }): () => void {
+export function serveBitchatOffers(
+    opts: BitchatEndOptions & OfferResponderOptions & { handler: OfferHandler; onAnswer?: (answer: OfferAnswer) => void },
+): () => void {
     const end = new BitchatEnd(opts);
     const reply = (peerId: string, requestId: string, kind: number, text: string) =>
         end.send(peerId, { kind, requestId, body: new TextEncoder().encode(text) });
     return end.listen((message, peerId) => {
         if (message.kind !== KIND_OFFER) return;
         void (async () => {
-            let offer: CommitmentPayload;
-            try {
-                offer = deserializeCommitmentPayload(new TextDecoder().decode(message.body));
-            } catch {
-                await reply(peerId, message.requestId, KIND_REJECTED, "malformed offer envelope");
-                return;
-            }
-            let signed: CommitmentPayload | null;
-            try {
-                signed = await opts.handler(offer);
-            } catch (e) {
-                await reply(peerId, message.requestId, KIND_REJECTED, e instanceof Error ? e.message : "offer rejected");
-                return;
-            }
-            if (!signed) await reply(peerId, message.requestId, KIND_DECLINED, "");
-            else await reply(peerId, message.requestId, KIND_SIGNED, serializeCommitmentPayload(signed));
+            const answer = await answerOffer(message.body, opts.handler, opts);
+            opts.onAnswer?.(answer);
+            if (answer.outcome === "signed") await reply(peerId, message.requestId, KIND_SIGNED, answer.wire);
+            else if (answer.outcome === "declined") await reply(peerId, message.requestId, KIND_DECLINED, "");
+            else await reply(peerId, message.requestId, KIND_REJECTED, answerRefusalText(answer));
         })().catch((e: unknown) =>
             opts.onRefused?.(new BitchatFrameError("malformed", `reply not sent: ${e instanceof Error ? e.message : String(e)}`)),
         );

@@ -31,6 +31,7 @@ import {
     type Hex,
 } from "@figaro-protocol/sdk";
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { SIGNED_UNSENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
@@ -68,6 +69,21 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
             return `0x${"11".repeat(65)}`;
         },
     }),
+}));
+// The buyer's member profile, read before a seller answers for where the
+// answer goes: no profile (so no sealing key), a profile publishing `key`, or
+// a read that fails.
+const buyerProfile = vi.hoisted(() => ({ read: "absent" as "absent" | "with-key" | "failed", key: "" }));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => {
+        if (buyerProfile.read === "failed") throw new Error("the node did not answer");
+        return buyerProfile.read === "with-key" ? "ipfs://buyer-profile" : null;
+    },
+}));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
+    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", buyerProfile.key) }),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
@@ -293,6 +309,8 @@ describe("signAndShare — the signed order relayed to the seller", () => {
             chainId: 31337,
             handoffMessaging: services.handoffMessaging,
             evidenceTransport: services.evidenceTransport,
+            // The seller's sealing key is read when the order is shared.
+            readKey: expect.any(Function),
         });
         expect(s.acts).toEqual(["confirm", "sign:Commitment", "share"]);
         expect(value).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
@@ -338,7 +356,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         sessionStorage.clear();
         // The floor's own send, behind the real share's last step.
         shareSignedOrder.mockImplementationOnce(async () => {
-            await createNullChannel().sendCommitmentPayload({ recipientAddress: SELLER, orderId: "o", payload: "{}" });
+            await createNullChannel().sendSealedOrder({ recipientAddress: SELLER, message: {} as never });
             return "ipfs://shared";
         });
         const p = preview();
@@ -347,9 +365,22 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         const { value, caught } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
         expect(caught).toBeUndefined();
         expect(value).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
-        expect(onNotSent).toHaveBeenCalledWith(value);
+        expect(onNotSent).toHaveBeenCalledWith(value, "no-push-channel");
         expect(Object.keys(keptOrders())).toHaveLength(1);
         expect(result.current.error).toBeNull();
+    });
+
+    it("a share held for a seller with no sealing key keeps the sub-order and tells onNotSent why", async () => {
+        sessionStorage.clear();
+        const { NoSealingKeyError } = await import("@/lib/data/handoff/sealedOrders");
+        shareSignedOrder.mockImplementationOnce(async () => { throw new NoSealingKeyError(SELLER); });
+        const p = preview();
+        const onNotSent = vi.fn();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { value, caught } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
+        expect(caught).toBeUndefined();
+        expect(onNotSent).toHaveBeenCalledWith(value, "no-sealing-key");
+        expect(Object.keys(keptOrders())).toHaveLength(1);
     });
 });
 
@@ -357,8 +388,11 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
     it("stands at error with the refusal and never at awaiting-buyer", async () => {
         s.address = SELLER;
         const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendCommitmentPayload = ({ recipientAddress, orderId, payload }: { recipientAddress: string; orderId: string; payload: string }) =>
-            createNullChannel().sendCommitmentPayload({ recipientAddress, orderId, payload });
+        handoff.sendSealedOrder = (message: Parameters<ReturnType<typeof createNullChannel>["sendSealedOrder"]>[0]) =>
+            createNullChannel().sendSealedOrder(message);
+        // The buyer publishes a sealing key: the answer goes sealed, to the floor.
+        buyerProfile.read = "with-key";
+        buyerProfile.key = generateOrderKeypair().publicKeyHex;
         try {
             const p = preview();
             const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
@@ -371,7 +405,37 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
             expect(result.current.error).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
             expect(steps).not.toContain("awaiting-buyer");
         } finally {
-            delete handoff.sendCommitmentPayload;
+            delete handoff.sendSealedOrder;
+            buyerProfile.read = "absent";
+        }
+    });
+});
+
+describe("counterSignAndReturn — where the answer goes is known before the signature", () => {
+    it("the buyer publishes no sealing key: nothing is signed or sent, and the flow offers no other way", async () => {
+        s.address = SELLER;
+        const p = preview();
+        const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => result.current.counterSignAndReturn(draft));
+        expect((caught as Error).name).toBe("NoSealingKeyError");
+        expect(s.acts).toEqual([]);
+        expect(result.current.step).toBe("error");
+    });
+
+    it("the buyer's profile cannot be read: never taken for no key; nothing is signed or sent", async () => {
+        s.address = SELLER;
+        buyerProfile.read = "failed";
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        try {
+            const p = preview();
+            const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
+            const { result } = renderHook(() => useOrderCommitmentFlow());
+            const { caught } = await run(() => result.current.counterSignAndReturn(draft));
+            expect((caught as Error).name).toBe("SealingKeyReadFailedError");
+            expect(s.acts).toEqual([]);
+        } finally {
+            buyerProfile.read = "absent";
         }
     });
 });

@@ -11,6 +11,8 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import * as race from "@/lib/checkout/dispatchRace";
 import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { signedKeyRead } from "../support/signedSealingKey";
 
 // The order hash the adapter keys a draft by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -117,18 +119,22 @@ describe("the race with no push channel open for the buyer's wallet", () => {
 
     it("the relay adapter settles the offer null at once and records that the floor refused it", async () => {
         const floor = createNullChannel();
+        // The seller publishes a sealing key, so the draft is sealed and the
+        // floor refuses the sealed send.
+        const sellerKey = generateOrderKeypair();
         const relay = createRelayCoordinationChannel({
             handoffMessaging: {
-                sendCommitmentPayload: ({ recipientAddress, orderId, payload }) => floor.sendCommitmentPayload({ recipientAddress, orderId, payload }),
+                sendSealedOrder: ({ recipientAddress, message }) => floor.sendSealedOrder({ recipientAddress, message }),
                 subscribeCommitmentPayload: async ({ orderId, callback }) => floor.onCommitmentPayload(orderId, callback),
             },
             senderAddress: OTHER,
             chainId: CHAIN_ID,
-        }) as ReturnType<typeof createRelayCoordinationChannel> & { noPushChannel?: () => boolean };
-        expect(relay.noPushChannel?.()).toBe(false);
+            readKey: async (member) => signedKeyRead(member, sellerKey.publicKeyHex, CHAIN_ID),
+        });
+        expect(relay.notSent().noPushChannel).toBe(false);
         // No window closes the race here: the refusal itself settles the offer.
         await expect(relay.sendOffer(CANDIDATE, DRAFT)).resolves.toBeNull();
-        expect(relay.noPushChannel?.()).toBe(true);
+        expect(relay.notSent().noPushChannel).toBe(true);
         relay.close();
     });
 

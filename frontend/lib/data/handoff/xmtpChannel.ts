@@ -6,9 +6,11 @@
  * `import('./xmtpChannel')` inside the channel factory.
  */
 
-import type { HandoffChannel, EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage, ChannelMessage } from "@figaro-protocol/sdk/handoff";
+import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage, ChannelMessage } from "@figaro-protocol/sdk/handoff";
+import { MAX_SEALED_ORDER_MESSAGE_BYTES } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
 import { safeJsonParse } from "@/lib/shared/safeJson";
+import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
 
 /** Domain-separated message the wallet signs to DERIVE the OPFS database
  *  encryption key. A wallet's ECDSA signature over a fixed message is
@@ -28,8 +30,25 @@ async function deriveDbEncryptionKey(
     return hexToBytes(keccak256(sig));
 }
 
-function parseChannelMessage(content: unknown): ChannelMessage | null {
-    return safeJsonParse<ChannelMessage>(content);
+/** Every message this channel carries: the SDK's three, and a sealed order
+ *  with the time it was sent (`SealedOrderWireMessage`). */
+type WireMessage = ChannelMessage | SealedOrderWireMessage;
+
+/** The longest text a message takes: a sealed order and its time, which is
+ *  longer than any other. A longer text is dropped before it is parsed. */
+const MAX_WIRE_MESSAGE_CHARS = MAX_SEALED_ORDER_MESSAGE_BYTES + 64;
+
+function parseChannelMessage(content: unknown): WireMessage | null {
+    if (typeof content === "string" && content.length > MAX_WIRE_MESSAGE_CHARS) return null;
+    return safeJsonParse<WireMessage>(content);
+}
+
+/** A message's dedup key when the transport gives no message id: its kind,
+ *  its order id or, for a sealed order, its thread id, and its time. A sealed
+ *  order's key names no order. */
+function contentKey(parsed: WireMessage): string {
+    const id = parsed.type === "SEALED_COMMITMENT_PAYLOAD" ? parsed.threadId : parsed.orderId;
+    return `${parsed.type}:${id}:${parsed.ts}`;
 }
 
 /** Messages fetched per conversation poll. */
@@ -133,7 +152,7 @@ export async function walletHasXmtpInbox(address: string): Promise<boolean> {
 export async function createXmtpChannel(
     address: string,
     signMessage: (message: string) => Promise<`0x${string}`>,
-): Promise<HandoffChannel> {
+): Promise<FigaroHandoffChannel> {
     // Dynamic import — keeps WASM out of the server bundle.
     const { Client, IdentifierKind, generateInboxId } = await import("@xmtp/browser-sdk");
 
@@ -230,7 +249,7 @@ export async function createXmtpChannel(
     // however late it mounts — sees recent history before live traffic.
 
     interface PumpedMessage {
-        parsed: ChannelMessage;
+        parsed: WireMessage;
         senderInboxId: string;
     }
     type PumpSubscriber = (msg: PumpedMessage) => void;
@@ -252,7 +271,7 @@ export async function createXmtpChannel(
         if (!parsed) return;
         // Dedup on the wire message id (catch-up and stream overlap by
         // design); fall back to a content-derived key for safety.
-        const key = msg.id ?? `${parsed.type}:${"orderId" in parsed ? parsed.orderId : ""}:${parsed.ts}`;
+        const key = msg.id ?? contentKey(parsed);
         if (seenMessageIds.has(key)) return;
         seenMessageIds.add(key);
         if (seenMessageIds.size > SEEN_IDS_MAX) {
@@ -346,7 +365,9 @@ export async function createXmtpChannel(
         let done = false;
         const unsubscribe = subscribe(({ parsed, senderInboxId }) => {
             if (done) return;
-            if (parsed.type !== type || !("orderId" in parsed) || parsed.orderId !== orderId) return;
+            // A sealed order names no order id; it reaches its readers
+            // through `onAnySealedOrder`, never here.
+            if (parsed.type === "SEALED_COMMITMENT_PAYLOAD" || parsed.type !== type || parsed.orderId !== orderId) return;
             onMatch(parsed as T, senderInboxId);
             if (once) {
                 done = true;
@@ -411,21 +432,7 @@ export async function createXmtpChannel(
             );
         },
 
-        // ── Commitment payload exchange via XMTP DM ──
-
-        async sendCommitmentPayload({ recipientAddress, orderId, payload }) {
-            const dm = await client.conversations.createDmWithIdentifier({
-                identifier: recipientAddress.toLowerCase(),
-                identifierKind: IdentifierKind.Ethereum,
-            });
-            const message: CommitmentSignatureMessage = {
-                type: "COMMITMENT_PAYLOAD",
-                orderId,
-                payload,
-                ts: Date.now(),
-            };
-            await dm.sendText(JSON.stringify(message));
-        },
+        // ── Unsealed commitment payloads, received only, via XMTP DM ──
 
         onCommitmentPayload(orderId, callback) {
             return listenForMessage<CommitmentSignatureMessage>(
@@ -450,6 +457,35 @@ export async function createXmtpChannel(
                 if (seen.has(messageKey)) return;
                 seen.add(messageKey);
                 callback(parsed.payload, parsed.orderId);
+            });
+        },
+
+        // ── Sealed order via XMTP DM ──
+
+        async sendSealedOrder({ recipientAddress, message }) {
+            const dm = await client.conversations.createDmWithIdentifier({
+                identifier: recipientAddress.toLowerCase(),
+                identifierKind: IdentifierKind.Ethereum,
+            });
+            const wire: SealedOrderWireMessage = { ...message, ts: Date.now() };
+            await dm.sendText(JSON.stringify(wire));
+        },
+
+        onAnySealedOrder(callback) {
+            // Per-subscriber dedup on (threadId, ts), as for the readable
+            // order: the thread id is random, so the key names no order.
+            // The pump delivers this wallet's own sent messages too: one it
+            // sealed to its counterparty is no order that reached it, so it
+            // is skipped by its sender's inbox.
+            const seen = new Set<string>();
+            return subscribe(({ parsed, senderInboxId }) => {
+                if (parsed.type !== "SEALED_COMMITMENT_PAYLOAD") return;
+                if (client.inboxId !== undefined && senderInboxId === client.inboxId) return;
+                const messageKey = `${parsed.threadId}:${parsed.ts}`;
+                if (seen.has(messageKey)) return;
+                seen.add(messageKey);
+                const message = checkedSealedMessage(parsed);
+                if (message) callback(message);
             });
         },
 

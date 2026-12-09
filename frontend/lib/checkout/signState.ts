@@ -96,3 +96,16 @@ export function deriveSignState(
         awaitsOwnSellerSignature: awaitsOwnSellerSignature(parsed, address),
     };
 }
+
+/**
+ * The key the sign page reads a received order under: its channel order id
+ * and its form. A race's winner receives the draft whole under the same order
+ * id as the public form it answered, so the form tells the two apart: the
+ * page skips a public form it already answered, and still reads the whole
+ * draft that follows it.
+ */
+export function receivedOrderKey(orderId: string, payload: Pick<CommitmentPayload, "agreement">): string {
+    // A payload with no clause list is read as whole: the parse refuses it.
+    const withheld = Array.isArray(payload.agreement?.clauses) && withholdsContent(payload.agreement);
+    return `${orderId.toLowerCase()}:${withheld ? "public" : "whole"}`;
+}

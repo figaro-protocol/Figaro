@@ -26,7 +26,7 @@
 
 import Link from "@/components/shared/Link";
 import { useCallback, useMemo, useState } from "react";
-import { useAccount, useChainId, useWalletClient } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
@@ -43,7 +43,16 @@ import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orde
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { forgetSignedUnsent, useSignedUnsentOrders, type SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import {
+    NoSealingKeyError,
+    SealingKeyReadFailedError,
+    UnboundSealingKeyError,
+    orderLinkText,
+    prepareOrder,
+    sealingKeyReaderFor,
+    type SealingKeyReader,
+} from "@/lib/data/handoff/sealedOrders";
 import { copyToClipboard } from "@/lib/shared/clipboard";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -236,9 +245,22 @@ function counterpartyOf(commitment: CommitmentPayload["commitment"], address: st
     return hexEqual(address, commitment.seller) ? commitment.buyer : commitment.seller;
 }
 
+/** Why a signed order did not leave: the counterparty publishes no sealing
+ *  key (nothing leaves until it publishes one), or its profile could not be
+ *  read (nothing leaves until it is). */
+export type UnsentHold = "no-key" | "unbound-key" | "read-failed";
+
+/** The hold a send or a copy ran into, or null for any other failure. */
+export function unsentHoldOf(error: unknown): UnsentHold | null {
+    if (error instanceof UnboundSealingKeyError) return "unbound-key";
+    if (error instanceof NoSealingKeyError) return "no-key";
+    if (error instanceof SealingKeyReadFailedError) return "read-failed";
+    return null;
+}
+
 // ── Signed, not yet sent: I signed, the relay has not happened — Send / Discard ──
 export function SignedUnsentRow({
-    entry, address, listings, onSend, onDiscard, sending, error,
+    entry, address, listings, onSend, onDiscard, sending, error, readKey, hold, onHold,
 }: {
     entry: SignedUnsentOrder;
     address: string | undefined;
@@ -247,18 +269,39 @@ export function SignedUnsentRow({
     onDiscard: () => void;
     sending: boolean;
     error: string | null;
+    /** Reads the counterparty's sealing key from its member profile. */
+    readKey: SealingKeyReader;
+    hold: UnsentHold | null;
+    onHold: (hold: UnsentHold | null) => void;
 }) {
     const { commitment } = entry.payload;
+    const chainId = useChainId();
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
-    const counterpartyName = displayNameForAddress(listings, counterpartyOf(commitment, address));
+    const counterparty = counterpartyOf(commitment, address);
+    const counterpartyName = displayNameForAddress(listings, counterparty);
     // The signed order as the counterparty's /sign page reads it: the way to
-    // hand it over when no push channel carries it.
+    // hand it over when no push channel carries it. It is the sealed message;
+    // to a counterparty that publishes no sealing key nothing is copied.
     const [copied, setCopied] = useState(false);
     const handleCopy = useCallback(async () => {
-        if (!(await copyToClipboard(serializeCommitmentPayload(entry.payload)))) return;
+        let text: string;
+        try {
+            text = orderLinkText(await prepareOrder({
+                payload: entry.payload,
+                recipientAddress: counterparty,
+                readKey,
+                chainId,
+                orderId: entry.orderId,
+            }));
+        } catch (cause) {
+            onHold(unsentHoldOf(cause));
+            return;
+        }
+        onHold(null);
+        if (!(await copyToClipboard(text))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
-    }, [entry.payload]);
+    }, [entry.payload, entry.orderId, counterparty, readKey, chainId, onHold]);
     return (
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
@@ -282,6 +325,22 @@ export function SignedUnsentRow({
                         </p>
                     )}
                     {error && <p className="mt-1 text-xs text-error-fg" data-testid="order-unsent-error">{error}</p>}
+                    {hold === "read-failed" && (
+                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-key-read-failed">
+                            {counterpartyName}&apos;s member profile could not be read, so it is not known whether it
+                            publishes a sealing key. Nothing was sent or copied; try again.
+                        </p>
+                    )}
+                    {hold === "no-key" && (
+                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-no-key">
+                            Nothing was sent or copied: {counterpartyName} must publish its sealing key in its member profile first.
+                        </p>
+                    )}
+                    {hold === "unbound-key" && (
+                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-unbound-key">
+                            Nothing was sent or copied: the sealing key in {counterpartyName}&rsquo;s member profile is not signed by its wallet, so it may not be theirs. They must publish it again from their member profile&rsquo;s Agents page.
+                        </p>
+                    )}
                 </div>
                 <div className="text-right shrink-0 space-y-2">
                     <p className="text-xs text-ink-muted">Order value</p>
@@ -472,13 +531,24 @@ export function OrdersList() {
     // SIGNED, NOT YET SENT — the tab's copy of what I signed but never relayed.
     const unsent = useSignedUnsentOrders(address, chainId);
     const { data: walletClient } = useWalletClient();
+    const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
+    const readSealingKey = useMemo(() => sealingKeyReaderFor(publicClient, chainId), [publicClient, chainId]);
     const [sendingUnsent, setSendingUnsent] = useState<string | null>(null);
     const [unsentError, setUnsentError] = useState<Record<string, string>>({});
+    // Per order: why the last send or copy held it back.
+    const [unsentHold, setUnsentHold] = useState<Record<string, UnsentHold>>({});
+    const holdUnsent = useCallback((orderId: string, hold: UnsentHold | null) => {
+        setUnsentHold((prev) => {
+            const { [orderId]: _h, ...rest } = prev;
+            return hold ? { ...rest, [orderId]: hold } : rest;
+        });
+    }, []);
     const sendUnsent = useCallback(async (entry: SignedUnsentOrder) => {
         if (!address || !chainId) return;
         setSendingUnsent(entry.orderId);
         setUnsentError((prev) => { const { [entry.orderId]: _e, ...rest } = prev; return rest; });
+        holdUnsent(entry.orderId, null);
         try {
             const orderId = await shareSignedOrder({
                 payload: entry.payload,
@@ -488,14 +558,17 @@ export function OrdersList() {
                 chainId,
                 handoffMessaging,
                 evidenceTransport,
+                readKey: readSealingKey,
             });
             forgetSignedUnsent({ address, chainId, orderId });
         } catch (error) {
-            setUnsentError((prev) => ({ ...prev, [entry.orderId]: extractErrorMessage(error, "Failed to send the order.") }));
+            const hold = unsentHoldOf(error);
+            if (hold) holdUnsent(entry.orderId, hold);
+            else setUnsentError((prev) => ({ ...prev, [entry.orderId]: extractErrorMessage(error, "Failed to send the order.") }));
         } finally {
             setSendingUnsent(null);
         }
-    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport]);
+    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent]);
 
     // The pending lists above already drop every payload whose order is on-chain
     // (`usePendingSellerSignature`); the tab's unsent copies go through the
@@ -598,6 +671,9 @@ export function OrdersList() {
                                             sending={sendingUnsent === entry.orderId}
                                             error={unsentError[entry.orderId] ?? null}
                                             onSend={() => void sendUnsent(entry)}
+                                            readKey={readSealingKey}
+                                            hold={unsentHold[entry.orderId] ?? null}
+                                            onHold={(hold) => holdUnsent(entry.orderId, hold)}
                                             onDiscard={() => chainId && forgetSignedUnsent({ address, chainId, orderId: entry.orderId })}
                                         />
                                     </li>

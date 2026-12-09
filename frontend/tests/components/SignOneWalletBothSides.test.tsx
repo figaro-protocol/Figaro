@@ -11,7 +11,8 @@ import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
-import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { sealedLinkSearch } from "../support/sealedLink";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
@@ -100,9 +101,10 @@ function payload(buyer: Hex, seller: Hex, sigs: { buyer?: boolean; seller?: bool
 }
 
 async function renderSign(p: CommitmentPayload) {
-    m.search = `payload=${encodeURIComponent(serializeCommitmentPayload(p))}`;
+    // A link carries an order sealed to the connected wallet.
+    m.search = await sealedLinkSearch(p, m.address!);
     render(<SignPage />);
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    for (let i = 0; i < 3; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(screen.getByTestId("sign-payment")).toBeTruthy();
 }
 

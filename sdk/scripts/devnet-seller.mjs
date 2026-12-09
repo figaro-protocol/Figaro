@@ -9,18 +9,21 @@
  * own act of binding an assembly: pin a profile that binds it and point
  * `MembersRegistry` at it (register, or update a profile already registered).
  */
-import { MEMBERS_REGISTRY_ABI, tryParseMemberProfileDocument } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
+import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
  *  latest metadataURI for the member (folded from the registry's events by a
  *  fresh sync) → the pinned document → the SDK's parse. Null when the member
- *  has no live profile or any read fails. */
+ *  has no live profile; a read that fails throws (`MemberProfileReader`). */
 export function memberProfileReader(ctx, readDocument) {
     return async (member) => {
         await ctx.sync();
         const entry = ctx.getMembers().find((m) => m.member.toLowerCase() === member.toLowerCase());
         if (!entry?.metadataURI) return null;
-        return tryParseMemberProfileDocument(await readDocument(entry.metadataURI));
+        const document = await readDocument(entry.metadataURI);
+        if (document === null || document === undefined) throw new Error(`The profile at ${entry.metadataURI} could not be fetched.`);
+        return parseMemberProfileDocument(document);
     };
 }
 
@@ -50,18 +53,35 @@ async function pinJson(ipfsApiUrl, doc) {
  * The seller binds `processDesignHash` in its own member profile — skipped when
  * its profile already binds it. The profile it already has is kept and the
  * binding added; a wallet with none publishes a profile that names it and
- * binds the assembly. Returns once `MembersRegistry` points at the new pin.
+ * binds the assembly. With `sealingPublicKeyHex`, the profile also publishes
+ * that sealing key, signed by the seller's wallet (`signedSealingKey`): a buyer
+ * takes a key only when its signature recovers to the seller, whichever
+ * source served the profile. Offers to the seller travel sealed to it. Returns once
+ * `MembersRegistry` points at the new pin.
  */
-export async function bindAssemblyAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name }) {
+export async function bindAssemblyAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name, sealingPublicKeyHex }) {
     const seller = wallet.account.address;
     const current = await readProfile(seller);
-    if ((current?.processBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase())) return false;
+    const bound = (current?.processBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+    const chainId = await pub.getChainId();
+    // Keyed only when the profile publishes this key under the seller's own
+    // signature: a buyer refuses a key the wallet did not sign.
+    const published = current ? await profileSealingKey(current, { member: seller, chainId }) : { status: "absent" };
+    const keyed = !sealingPublicKeyHex || (published.status === "present" && published.publicKeyHex === sealingPublicKeyHex.toLowerCase());
+    if (bound && keyed) return false;
+    const handoffSealingKey = sealingPublicKeyHex && !keyed
+        ? await signedSealingKey({
+            member: seller, chainId, publicKeyHex: sealingPublicKeyHex.toLowerCase(),
+            sign: (typedData) => wallet.signTypedData({ account: wallet.account, ...typedData }),
+        })
+        : current?.handoffSealingKey;
     const profile = {
         ...(current ?? { name }),
         subjectAddress: seller,
+        ...(handoffSealingKey ? { handoffSealingKey } : {}),
         processBindings: [
             ...(current?.processBindings ?? []),
-            { bindingId: `binding:${seller.toLowerCase()}:${processDesignHash}`, subjectAddress: seller, processDesignHash },
+            ...(bound ? [] : [{ bindingId: `binding:${seller.toLowerCase()}:${processDesignHash}`, subjectAddress: seller, processDesignHash }]),
         ],
     };
     const metadataURI = await pinJson(ipfsApiUrl, profile);

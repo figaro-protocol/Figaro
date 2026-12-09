@@ -63,9 +63,9 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 const signRoot = vi.fn(async (_p: unknown, funding: unknown) => { H.attempts[H.attempts.length - 1].push(funding); return {}; });
 // With `H.floor` set, each sub-order's share meets the links-only floor: the
 // flow keeps it for the tab and tells `onNotSent` (`signAndShare`).
-const signAndShare = vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotSent?: (p: unknown) => void }) => {
+const signAndShare = vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotSent?: (p: unknown, reason: string) => void }) => {
     H.attempts[H.attempts.length - 1].push(funding);
-    if (H.floor) opts?.onNotSent?.({});
+    if (H.floor) opts?.onNotSent?.({}, "no-push-channel");
     return {};
 });
 vi.mock("@/lib/checkout", () => ({

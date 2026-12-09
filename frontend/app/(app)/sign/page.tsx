@@ -3,21 +3,37 @@
 /**
  * /sign — Counter-sign an incoming commitment.
  *
- * The initiating party (typically the buyer) shares a serialized
- * CommitmentPayload via QR or clipboard. The counter-party opens
- * this page, pastes the payload, reviews the terms, counter-signs
- * with their wallet, and broadcasts the fully-signed commitment.
+ * The initiating party (typically the buyer) shares a signed order by XMTP,
+ * a QR code or copied text. The counter-party opens this page, pastes the
+ * text or follows the link, reviews the terms, counter-signs with their
+ * wallet, and broadcasts the fully-signed commitment.
+ *
+ * An order sealed to the connected wallet's sealing key is opened here with
+ * the sealing keys this browser keeps for the wallet (`openOrderText`,
+ * `lib/data/handoff/sealedOrders.ts`); a linked order is opened again when
+ * the wallet or the chain changes. The page says when no wallet is connected
+ * to open it with, when this browser keeps no key that opens it, and why any
+ * other sealed order was not opened. Before a seller signs an answer to a draft or a quote request, the
+ * page shows where the answer goes (`AnswerDestinationNotice`).
+ *
+ * A `/sign?payload=` link carries a sealed order only; a link whose text is
+ * an order that is not sealed is refused, and nothing of it is read or put in
+ * the paste box. A race draft or a quote request in its public form (a
+ * private clause withheld) is answered unsigned (`answerAndReturn`): no
+ * approval, no signature. After that answer the page goes back to listening
+ * and skips the public form it answered, so the whole draft that reaches a
+ * winner under the same order id is read (`receivedOrderKey`).
  */
 
 import { Suspense, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
-import { useAccount, useChainId } from "wagmi";
+import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
-import { deriveSignState } from "@/lib/checkout/signState";
+import { deriveSignState, receivedOrderKey } from "@/lib/checkout/signState";
 import { commitBroadcastCall, readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
@@ -26,7 +42,7 @@ import {
 import { hexEqual } from "@/lib/shared/evm";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import { followedOrderIssues, validateCommitmentAgreement, type FollowedOrderRead, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import { followedOrderIssues, validateCommitmentAgreement, validatePublicFormAgreement, type FollowedOrderRead, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
@@ -53,13 +69,35 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
+import {
+    answerDestination,
+    openOrderText,
+    sealedMessageFromText,
+    sealedOpeningLine,
+    unopenedSealedLine,
+    type SealedUnopenedReason,
+    sealingKeyReaderFor,
+    type AnswerDestination,
+} from "@/lib/data/handoff/sealedOrders";
+import { AnswerDestinationNotice } from "@/components/runtime/AnswerDestinationNotice";
+import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+
+/** The reasons a sealed order that reached the wallet was not opened, in
+ *  the order /sign states them. */
+const UNOPENED_REASONS: readonly SealedUnopenedReason[] = ["no-key", "refused", "no-deployment", "no-chain", "failed"];
+
+/** What the page says of a link whose text is not a sealed order. */
+const UNSEALED_LINK_LINE =
+    "This link carries an order that is not sealed, so this page does not read it. A link carries only an order sealed to your wallet's published sealing key: ask the sender to send it again sealed.";
 
 function SignPageContent() {
     const { address } = useAccount();
     const searchParams = useSearchParams();
-    const { acceptOrder, counterSignAndReturn, quoteAndReturn, commitOrder, step, error: commitError, relayReceipt, commitHash, reset } = useOrderCommitmentFlow();
+    const { acceptOrder, counterSignAndReturn, quoteAndReturn, answerAndReturn, commitOrder, step, error: commitError, relayReceipt, commitHash, reset } = useOrderCommitmentFlow();
+    const publicClient = usePublicClient();
+    const chainId = useChainId();
     const hydratedPayloadRef = useRef<string | null>(null);
-    const receivedTransportOrderIdsRef = useRef<Set<string>>(new Set());
+    const receivedKeysRef = useRef<Set<string>>(new Set());
 
     const [rawInput, setRawInput] = useState("");
     const [parsed, setParsed] = useState<CommitmentPayload | null>(null);
@@ -77,7 +115,15 @@ function SignPageContent() {
     const parseSerializedPayload = useCallback(async (serialized: string) => {
         try {
             setParseError(null);
-            const p = deserializeCommitmentPayload(serialized);
+            // A sealed order is opened with this browser's kept key for the
+            // connected wallet before it is read.
+            const opening = await openOrderText(serialized, address ? { address, chainId } : null);
+            if (opening.status !== "readable" && opening.status !== "opened") {
+                setParseError(sealedOpeningLine(opening, address));
+                setParsed(null);
+                return null;
+            }
+            const p = deserializeCommitmentPayload(opening.text);
             // Basic validation
             if (!p.commitment?.buyer || !p.commitment?.seller) {
                 throw new Error("Invalid commitment: missing buyer or seller");
@@ -95,24 +141,38 @@ function SignPageContent() {
             setParsed(null);
             return null;
         }
-    }, []);
+    }, [address, chainId]);
 
     const handleParse = async () => {
         setLoadedFromChannel(false);
         await parseSerializedPayload(rawInput.trim());
     };
 
+    // The link is read once per payload, wallet and chain: a sealed order
+    // opened before the wallet connects (or on another wallet or chain) is
+    // opened again when the wallet that holds its key connects. A link carries
+    // a sealed order only: any other text is neither read nor put in the
+    // paste box (`linkRefused` says why).
     useEffect(() => {
         const linkedPayload = searchParams.get("payload");
-        if (!linkedPayload || hydratedPayloadRef.current === linkedPayload) {
+        const readFor = `${linkedPayload}\n${address?.toLowerCase() ?? ""}\n${chainId}`;
+        if (!linkedPayload || hydratedPayloadRef.current === readFor || !sealedMessageFromText(linkedPayload)) {
             return;
         }
 
-        hydratedPayloadRef.current = linkedPayload;
-        setRawInput((current) => current || linkedPayload);
+        hydratedPayloadRef.current = readFor;
         setLoadedFromChannel(false);
+        setRawInput((current) => current || linkedPayload);
         void parseSerializedPayload(linkedPayload);
-    }, [parseSerializedPayload, searchParams]);
+    }, [parseSerializedPayload, searchParams, address, chainId]);
+
+    // A link whose text is no sealed order is refused, and the page says so
+    // until an order is read from elsewhere.
+    const linkRefused = useMemo(() => {
+        const linked = searchParams.get("payload");
+        return !!linked && !sealedMessageFromText(linked);
+    }, [searchParams]);
+    const shownParseError = parseError ?? (linkRefused && !parsed ? UNSEALED_LINK_LINE : null);
 
     // Listening: a connected wallet with nothing pasted, linked or parsed.
     // The page reads the wallet's ONE shared coordination-channel inbox
@@ -122,7 +182,14 @@ function SignPageContent() {
     // keeps only payloads naming this wallet. Each listening spell reads the
     // inbox afresh, oldest first, so the newest payload not yet loaded is the
     // one on screen.
-    const listening = !!address && !parsed && !rawInput.trim() && !searchParams.get("payload");
+    //
+    // A public form this wallet answered is skipped for the life of the page
+    // (`answeredKeysRef`), and the page listens again after the answer, the
+    // linked order's included: the whole draft a winner receives arrives
+    // under the same order id, in the other form (`receivedOrderKey`).
+    const answeredKeysRef = useRef<Set<string>>(new Set());
+    const [answered, setAnswered] = useState<{ count: number; linkAnswered: boolean }>({ count: 0, linkAnswered: false });
+    const listening = !!address && !parsed && !rawInput.trim() && (!searchParams.get("payload") || answered.linkAnswered);
     const inbox = useCommitmentPayloadInbox(listening);
     const readEntriesRef = useRef<WeakSet<InboxEntry>>(new WeakSet());
     const wasListeningRef = useRef(false);
@@ -139,13 +206,14 @@ function SignPageContent() {
         for (const entry of inbox.entries) {
             if (readEntriesRef.current.has(entry)) continue;
             readEntriesRef.current.add(entry);
-            if (receivedTransportOrderIdsRef.current.has(entry.orderId)) continue;
+            const key = receivedOrderKey(entry.orderId, entry.payload);
+            if (receivedKeysRef.current.has(key) || answeredKeysRef.current.has(key)) continue;
             void parseSerializedPayload(entry.json).then((nextPayload) => {
                 if (!nextPayload) {
                     setChannelPayloadError("Received an invalid commitment payload over XMTP.");
                     return;
                 }
-                receivedTransportOrderIdsRef.current.add(entry.orderId);
+                receivedKeysRef.current.add(key);
                 setLoadedFromChannel(true);
                 setRawInput(entry.json);
             });
@@ -173,7 +241,7 @@ function SignPageContent() {
     };
 
     const handleCounterSignReturn = async () => {
-        if (!parsed) return;
+        if (!parsed || !answerCanGo) return;
         try {
             // A race draft: counter-sign and relay BACK to the buyer — no
             // broadcast (the buyer's signature does not exist yet). The
@@ -189,7 +257,7 @@ function SignPageContent() {
     // The RFQ leg: this wallet names its price under the buyer's ceiling.
     const [quotePrice, setQuotePrice] = useState("");
     const handleQuoteReturn = async () => {
-        if (!parsed || !quotePrice.trim() || tokenDecimals === undefined) return;
+        if (!parsed || !answerCanGo || !quotePrice.trim() || tokenDecimals === undefined) return;
         try {
             const returned = await quoteAndReturn(parsed, parseToken(quotePrice.trim(), tokenDecimals));
             setParsed(returned);
@@ -198,13 +266,40 @@ function SignPageContent() {
         }
     };
 
+    // A public form (a private clause withheld): answer unsigned that this
+    // wallet is available, at the drafted price or, on a quote request, at
+    // its own figure. Then listen again, skipping this public form, for the
+    // whole draft a winner receives.
+    const handleAnswerReturn = async () => {
+        if (!parsed || !answerCanGo) return;
+        let quoted: bigint | undefined;
+        if (parsed.quoteRequest) {
+            if (!quotePrice.trim() || tokenDecimals === undefined) return;
+            quoted = parseToken(quotePrice.trim(), tokenDecimals);
+        }
+        try {
+            await answerAndReturn(parsed, quoted);
+        } catch {
+            // Error state handled by the order commitment flow.
+            return;
+        }
+        answeredKeysRef.current.add(receivedOrderKey(commitmentOrderHash(parsed.commitment, chainId), parsed));
+        const fromLink = rawInput.trim() === (searchParams.get("payload") ?? "").trim() && !loadedFromChannel;
+        setAnswered((a) => ({ count: a.count + 1, linkAnswered: a.linkAnswered || fromLink }));
+        setRawInput("");
+        setParsed(null);
+        setQuotePrice("");
+        setLoadedFromChannel(false);
+        reset();
+    };
+
     const handleReset = () => {
         setRawInput("");
         setParsed(null);
         setParseError(null);
         setChannelPayloadError(null);
         setLoadedFromChannel(false);
-        receivedTransportOrderIdsRef.current.clear();
+        receivedKeysRef.current.clear();
         reset();
     };
 
@@ -213,9 +308,31 @@ function SignPageContent() {
     // RFQ), seat discrimination, and the seat's 2× bond — lives in
     // lib/checkout/signState; this page keeps only the React-bound rest.
     const {
-        isRoot, hasBuyerSig, hasSellerSig, isDraft, quoteTerms, isQuoteRequest,
+        isRoot, hasBuyerSig, hasSellerSig, isDraft, quoteTerms, isQuoteRequest, isPublicForm,
         isBuyer, isSeller, needsMySignature: signatureOwed, myBondLabel, myBondAmount, awaitsOwnSellerSignature,
     } = useMemo(() => deriveSignState(parsed, address), [parsed, address]);
+    // Where an answer to a draft or a quote request goes, read before the
+    // seller signs it. Only a sealed destination lets the answer go.
+    const answersBuyer = !!parsed && (isDraft || isQuoteRequest);
+    const [answerDest, setAnswerDest] = useState<AnswerDestination | "pending">("pending");
+    const [answerReadRound, setAnswerReadRound] = useState(0);
+    const answerInputsChanged = useDepsChanged([parsed, chainId, answerReadRound]);
+    if (answerInputsChanged) setAnswerDest("pending");
+    useEffect(() => {
+        if (!parsed || !answersBuyer) return;
+        let canceled = false;
+        void answerDestination({
+            orderId: commitmentOrderHash(parsed.commitment, chainId),
+            counterparty: parsed.commitment.buyer,
+            readKey: sealingKeyReaderFor(publicClient, chainId),
+            chainId,
+        }).then((d) => { if (!canceled) setAnswerDest(d); }, () => { if (!canceled) setAnswerDest("failed"); });
+        return () => { canceled = true; };
+        // publicClient is read once per round.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [parsed, answersBuyer, chainId, answerReadRound]);
+    const answerCanGo = answerDest === "reply-key" || answerDest === "profile-key";
+
     // The signature this page can add. One wallet on both sides of a
     // buyer-signed order owes the seller's, which this frontend cannot add
     // (`awaitsOwnSellerSignature`): the page says so in one line and offers
@@ -319,7 +436,6 @@ function SignPageContent() {
     // specs through the registry, then the design it names. The check waits
     // for both, and runs again once they have landed, so a spec that loads is
     // never reported as unloaded.
-    const chainId = useChainId();
     const [designRead, setDesignRead] = useState<{ agreement: unknown; design: HydratedProcessDesign | null; followed: FollowedOrderRead[] } | null>(null);
     useEffect(() => {
         const agreement = parsed?.agreement;
@@ -340,7 +456,11 @@ function SignPageContent() {
         // validator's own refusal (its verdict names the unread assembly), and
         // the review shows it before any signature: the gate refuses what it
         // cannot read, and the party reads why rather than no verdict at all.
-        const check = validateCommitmentAgreement(parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.design);
+        // A public form is checked for what a candidate can read of it
+        // (`validatePublicFormAgreement`): it is answered, never signed.
+        const check = (isPublicForm ? validatePublicFormAgreement : validateCommitmentAgreement)(
+            parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.design,
+        );
         // The design read resolved empty: the review says which design was
         // not read, apart from the other issues. With no design in hand, the
         // validator's one `(provenance) processDesignHash` issue is that unread
@@ -362,7 +482,7 @@ function SignPageContent() {
         // signed checkoutHash.
         const mismatch = issues.some((issue) => issue.clause === "(merkle)");
         return { ok: check.ok && followedIssues.length === 0, unreadDesign, issues, mismatch };
-    }, [parsed, commitment, designRead, isSeller]);
+    }, [parsed, commitment, designRead, isSeller, isPublicForm]);
 
     // The seller's own binding of the process design the order names, read
     // from its profile as its accept reads it (`readSellerBinding`): on the
@@ -383,7 +503,10 @@ function SignPageContent() {
     }, [bindingReadable, parsed, commitment, chainId, bindingPath]);
     const sellerBinding = bindingRead && bindingRead.parsed === parsed && bindingRead.path === bindingPath ? bindingRead.result : null;
     // What the approval waits on: the terms check, and for a seller its binding.
-    const approvalOffered = agreementCheck?.ok === true && (!isSeller || sellerBinding?.ok === true);
+    const approvalOffered = !isPublicForm && agreementCheck?.ok === true && (!isSeller || sellerBinding?.ok === true);
+    // A public form asks no approval and no signature: the answer is offered
+    // once what can be read of it passes and the seller binds its design.
+    const publicAnswerOffered = isPublicForm && isSeller && agreementCheck?.ok === true && sellerBinding?.ok === true;
 
     // The seller's own listed prices beside the amounts it is asked to sign,
     // when the denomination is not the token its catalog is priced in: the
@@ -412,9 +535,9 @@ function SignPageContent() {
                 You can still paste a payload manually or open a share link that preloads it.
             </p>
 
-            {!parsed && !rawInput.trim() && !searchParams.get("payload") && address && (
+            {listening && (
                 <Card className="p-4 space-y-2">
-                    <h2 className="text-sm font-semibold text-ink-primary">Secure Channel</h2>
+                    <h2 className="text-sm font-semibold text-ink-primary">Coordination channel</h2>
                     {!channelError && inbox.status === "listening" && (
                         <p className="text-xs text-info-fg" data-testid="xmtp-commitment-channel-status">
                             Listening for incoming commitment payloads over XMTP…
@@ -425,10 +548,25 @@ function SignPageContent() {
                             {channelError}
                         </p>
                     )}
+                    {UNOPENED_REASONS.map((reason) => {
+                        const count = inbox.unopenedSealed.filter((u) => u.reason === reason).length;
+                        return count > 0 ? (
+                            <p key={reason} className="text-xs text-warning-fg" data-testid="sign-sealed-unopened" data-reason={reason}>
+                                {unopenedSealedLine(reason, count)}
+                            </p>
+                        ) : null;
+                    })}
                     <p className="text-xs text-ink-muted">
                         Manual paste remains available below as a fallback.
                     </p>
                 </Card>
+            )}
+
+            {answered.count > 0 && !parsed && (
+                <p className="text-xs text-success-fg" data-testid="sign-answered" data-count={answered.count}>
+                    {answered.count === 1 ? "Your answer went" : `${answered.count} answers went`} to the buyer, sealed.
+                    If the buyer picks you, the whole order arrives here for your counter-signature. This page keeps listening.
+                </p>
             )}
 
             {/* Step 1: Paste payload */}
@@ -441,12 +579,12 @@ function SignPageContent() {
                         data-testid="input-commitment-payload"
                         className="rounded-lg font-mono resize-none"
                         rows={6}
-                        placeholder='Paste the JSON payload here…'
+                        placeholder='Paste the order here…'
                         value={rawInput}
                         onChange={(e) => setRawInput(e.target.value)}
                     />
-                    {parseError && (
-                        <p className="text-error-fg text-xs" data-testid="parse-error">{parseError}</p>
+                    {shownParseError && (
+                        <p className="text-error-fg text-xs" data-testid="parse-error">{shownParseError}</p>
                     )}
                     <Button
                         onClick={handleParse}
@@ -678,7 +816,7 @@ function SignPageContent() {
                         swapAndCommit. Optional and collapsed by default (the
                         treasury choice); auto-opened when the seller is short
                         of the denomination. Absent when unconfigured. */}
-                    {needsMySignature && isSeller && sellerFundingCandidates.length > 0 && (
+                    {needsMySignature && isSeller && !isPublicForm && sellerFundingCandidates.length > 0 && (
                         <div className="space-y-2">
                             <Button
                                 type="button"
@@ -717,9 +855,65 @@ function SignPageContent() {
                         </div>
                     )}
 
+                    {/* A public form: a private clause is withheld, so this
+                        wallet answers unsigned that it is available, at the
+                        drafted price or at its own figure on a quote request.
+                        Nothing is signed and no bond is approved; if the
+                        buyer picks this answer, the whole order arrives here
+                        and is counter-signed through the full gate. */}
+                    {needsMySignature && publicAnswerOffered && pathReady && commitment && (
+                        <div className="space-y-2" data-testid="sign-public-form">
+                            <p className="text-xs text-ink-body">
+                                The buyer holds back the private terms of this order until it picks a seller.
+                                Answer that you are available. Nothing is signed now; if the buyer picks you,
+                                the whole order arrives on this page for your counter-signature.
+                            </p>
+                            <AnswerDestinationNotice
+                                destination={answerDest}
+                                buyerName={truncateHex(commitment.buyer)}
+                                onRetry={() => setAnswerReadRound((n) => n + 1)}
+                            />
+                            {isQuoteRequest && (
+                                <>
+                                    <p className="text-xs text-ink-body">
+                                        The buyer asks for your price, at most{" "}
+                                        <span className="font-semibold" data-testid="quote-ceiling">
+                                            {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol}
+                                        </span>.
+                                    </p>
+                                    <Input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={quotePrice}
+                                        onChange={(e) => setQuotePrice(e.target.value)}
+                                        placeholder="Your price"
+                                        className="rounded focus-visible:border-transparent"
+                                        data-testid="quote-price-input"
+                                    />
+                                </>
+                            )}
+                            <Button
+                                onClick={handleAnswerReturn}
+                                disabled={step === "sharing" || !address || !answerCanGo
+                                    || (isQuoteRequest && (!quotePrice.trim() || tokenDecimals === undefined))}
+                                data-testid="btn-answer-return"
+                                className="w-full"
+                            >
+                                {step === "sharing" ? "Answering…" : isQuoteRequest ? "Quote & Answer" : "Answer: Available"}
+                            </Button>
+                        </div>
+                    )}
+
                     {/* Counter-sign button — a draft (no signatures) returns to
                         the buyer; a QUOTE REQUEST names a price first; a
                         buyer-signed order counter-signs & submits. */}
+                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest || isDraft) && commitment && (
+                        <AnswerDestinationNotice
+                            destination={answerDest}
+                            buyerName={truncateHex(commitment.buyer)}
+                            onRetry={() => setAnswerReadRound((n) => n + 1)}
+                        />
+                    )}
                     {needsMySignature && approvalDone && pathReady && (isQuoteRequest ? (
                         <div className="space-y-2">
                             <p className="text-xs text-ink-body">
@@ -740,7 +934,7 @@ function SignPageContent() {
                             />
                             <Button
                                 onClick={handleQuoteReturn}
-                                disabled={step === "signing" || step === "sharing" || !address || !quotePrice.trim() || tokenDecimals === undefined}
+                                disabled={step === "signing" || step === "sharing" || !address || !answerCanGo || !quotePrice.trim() || tokenDecimals === undefined}
                                 data-testid="btn-quote-return"
                                 className="w-full"
                             >
@@ -750,7 +944,7 @@ function SignPageContent() {
                     ) : isDraft ? (
                         <Button
                             onClick={handleCounterSignReturn}
-                            disabled={step === "signing" || step === "sharing" || !address}
+                            disabled={step === "signing" || step === "sharing" || !address || !answerCanGo}
                             data-testid="btn-counter-sign-return"
                             className="w-full"
                         >

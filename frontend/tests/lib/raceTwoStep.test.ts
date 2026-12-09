@@ -4,11 +4,14 @@
  * candidate in its public form over the relay channel; each answers unsigned,
  * and the winner alone receives the draft whole, passes the full sign gate
  * and counter-signs it. These tests run the checkout's own drafts through the
- * relay adapter and the SDK's race engine, and read the bytes each candidate
- * was sent.
+ * relay adapter and the SDK's race engine, and read what each candidate
+ * could read of what it was sent. Every message goes sealed to the
+ * candidate's published key, the public form included: the bytes on the
+ * wire carry neither the private value nor a public term.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
+import { signedKeyRead } from "../support/signedSealingKey";
 import {
     COMMITMENT_TYPES, agreementHashOf, assertAgreementSignable, buildDomain, hashCommitmentStruct,
     type Hex, type HydratedProcessDesign,
@@ -21,7 +24,10 @@ import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/c
 import { withCheckoutBlinding } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
 import { deriveSignState } from "@/lib/checkout/signState";
+import { generateOrderKeypair, openSealedOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
+import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
+import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
@@ -125,22 +131,39 @@ const blindingOf = (draft: CommitmentPayload): string =>
 
 type Behavior = "answer-and-sign" | "answer-then-silent";
 
+/** Each candidate's sealing key, which its profile publishes. */
+const SEALING = new Map(ACCOUNTS.map((a) => [a.address.toLowerCase(), generateOrderKeypair()]));
+const readKey: SealingKeyReader = async (member) => {
+    const key = SEALING.get(member.toLowerCase());
+    return key ? signedKeyRead(member, key.publicKeyHex) : { status: "absent" };
+};
+
 /**
- * The relay double: every payload sent is recorded as the bytes that cross
- * the wire, echoed back to the buyer's own subscription under its key (as a
- * conversation does), and handed to the candidate it names. A candidate
- * answers a public form unsigned, and counter-signs a whole draft only after
- * the sign gate passes on it, unless it stays silent on the whole draft.
+ * The relay double: every message sent is recorded twice, as the bytes that
+ * cross the wire and as what the candidate reads once it opens them with its
+ * own sealing key. The candidate answers a public form unsigned, and
+ * counter-signs a whole draft only after the sign gate passes on it, unless
+ * it stays silent on the whole draft. An answer reaches the buyer's
+ * subscription under the draft's order hash as a sealed answer the service
+ * opened (`SEALED_SENDER_IDENTITY`).
  */
 function relayDouble(design: HydratedProcessDesign, behavior: Record<string, Behavior>) {
-    const sent = new Map<string, string[]>();
+    const wire = new Map<string, string[]>();
+    const read = new Map<string, string[]>();
     const subscribers = new Map<string, Array<(payload: string) => void>>();
     const deliver = (orderId: string, payload: string) => {
         for (const cb of subscribers.get(orderId) ?? []) cb(payload);
     };
-    const candidateReceives = async (to: string, orderId: string, json: string) => {
+    const record = (into: Map<string, string[]>, key: string, value: string) => into.set(key, [...(into.get(key) ?? []), value]);
+    const candidateReceives = async (to: string, message: SealedCommitmentPayloadMessage) => {
         const account = ACCOUNTS.find((a) => a.address.toLowerCase() === to.toLowerCase())!;
-        const p = deserializeCommitmentPayload(json);
+        const opened = await openSealedOrder({
+            message, recipientAddress: account.address, recipientPrivateKeyHex: SEALING.get(account.address.toLowerCase())!.privateKeyHex,
+            deployment: { chainId: CHAIN_ID, contract: CORE },
+        });
+        record(read, account.address.toLowerCase(), opened.payload);
+        const p = deserializeCommitmentPayload(opened.payload);
+        const orderId = commitmentOrderHash(p.commitment, CHAIN_ID);
         if (withholdsContent(p.agreement)) {
             deliver(orderId, serializeCommitmentPayload(availabilityAnswer(p)));
             return;
@@ -154,21 +177,20 @@ function relayDouble(design: HydratedProcessDesign, behavior: Record<string, Beh
     };
     const relay = createRelayCoordinationChannel({
         handoffMessaging: {
-            sendCommitmentPayload: async ({ recipientAddress, orderId, payload }) => {
-                const key = recipientAddress.toLowerCase();
-                sent.set(key, [...(sent.get(key) ?? []), payload]);
-                deliver(orderId, payload);
-                void candidateReceives(recipientAddress, orderId, payload);
+            sendSealedOrder: async ({ recipientAddress, message }) => {
+                record(wire, recipientAddress.toLowerCase(), JSON.stringify(message));
+                void candidateReceives(recipientAddress, message);
             },
             subscribeCommitmentPayload: async ({ orderId, callback }) => {
-                subscribers.set(orderId, [...(subscribers.get(orderId) ?? []), (p) => callback(p, "transport")]);
+                subscribers.set(orderId, [...(subscribers.get(orderId) ?? []), (p) => callback(p, SEALED_SENDER_IDENTITY)]);
                 return () => {};
             },
         },
         senderAddress: BUYER,
         chainId: CHAIN_ID,
+        readKey,
     });
-    return { relay, sent };
+    return { relay, wire, read };
 }
 
 describe("a race whose raced order holds a private clause", () => {
@@ -177,7 +199,7 @@ describe("a race whose raced order holds a private clause", () => {
     it("no message to a losing candidate carries the private value or a blinding value; the winner receives the order whole and its countersignature verifies", async () => {
         const drafts = await draftsFor(design(), { [PRIVATE.clauseKey]: { place: SECRET } });
         const blindings = drafts.map(blindingOf);
-        const { relay, sent } = relayDouble(design(), {});
+        const { relay, wire, read: sent } = relayDouble(design(), {});
 
         const outcome = await startRace(() => relay, drafts, { chainId: CHAIN_ID, core: CORE, specs: specSource() }).done;
         relay.close();
@@ -200,11 +222,17 @@ describe("a race whose raced order holds a private clause", () => {
         expect(toWinner[0]).not.toContain(SECRET);
         expect(toWinner[1]).toContain(SECRET);
         expect(toWinner[1]).toContain(blindings[1]);
+        for (const account of ACCOUNTS) {
+            for (const bytes of wire.get(account.address.toLowerCase())!) {
+                expect(bytes).not.toContain(SECRET);
+                expect(bytes.toLowerCase()).not.toContain(account.address.slice(2).toLowerCase());
+            }
+        }
     });
 
     it("a winner that stays silent on the order whole gives way to the next answer when the surface skips it", async () => {
         const drafts = await draftsFor(design(), { [PRIVATE.clauseKey]: { place: SECRET } });
-        const { relay, sent } = relayDouble(design(), { [B.address.toLowerCase()]: "answer-then-silent" });
+        const { relay, read: sent } = relayDouble(design(), { [B.address.toLowerCase()]: "answer-then-silent" });
         const confirming: string[] = [];
         const run = startRace(() => relay, drafts, { chainId: CHAIN_ID, core: CORE, specs: specSource() }, {
             onConfirming: (seller) => {
@@ -228,7 +256,7 @@ describe("a race whose raced order holds no private clause", () => {
     it("each candidate receives the draft whole, once, and the cheapest countersignature wins, as before", async () => {
         const design = designWith(PUBLIC.clauseKey);
         const drafts = await draftsFor(design, { [PUBLIC.clauseKey]: { note: "Leave at the front desk" } });
-        const { relay, sent } = relayDouble(design, {});
+        const { relay, wire, read } = relayDouble(design, {});
 
         const outcome = await startRace(() => relay, drafts, { chainId: CHAIN_ID, core: CORE, specs: specSource() }).done;
         relay.close();
@@ -236,7 +264,8 @@ describe("a race whose raced order holds no private clause", () => {
         expect(outcome.replies.every((r) => !!r.reply.sellerSig)).toBe(true);
         expect(outcome.winner?.draft.commitment.seller.toLowerCase()).toBe(B.address.toLowerCase());
         for (const [i, account] of ACCOUNTS.entries()) {
-            expect(sent.get(account.address.toLowerCase())).toEqual([serializeCommitmentPayload(drafts[i])]);
+            expect(read.get(account.address.toLowerCase())).toEqual([serializeCommitmentPayload(drafts[i])]);
+            expect(wire.get(account.address.toLowerCase())![0]).not.toContain("Leave at the front desk");
         }
     });
 });

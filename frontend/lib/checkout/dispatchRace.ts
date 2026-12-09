@@ -44,14 +44,18 @@
  * declares `services.did` — see `resolveAgentEndpoint`; no endpoint → the
  * relay adapter,
  * `@/lib/data/handoff/relayChannel`), renders progress, and owns the window timer
- * and the buyer's overrides. Race payloads travel INLINE over the relay —
+ * and the buyer's overrides. Every draft goes sealed to its candidate's
+ * published key (`lib/data/handoff/sealedOrders.ts`); a candidate that
+ * publishes none is sent nothing. A buyer whose profile publishes no
+ * sealing key this browser keeps signs one reply key per sealed draft, before
+ * the race sends it; the page says how many first. Race payloads travel INLINE over the relay —
  * deliberately NOT `shareSignedOrder` (whose documented precondition is a
  * BUYER-signed, final order): a draft or countersigned-only reply is
  * ephemeral coordination state, not evidence.
  */
 
 import { useCallback, useRef, useState } from "react";
-import { useChainId, useWalletClient } from "wagmi";
+import { useChainId, usePublicClient, useWalletClient } from "wagmi";
 import {
     processDesignHashOf,
     derivePricedFields,
@@ -61,6 +65,7 @@ import {
     type SubOrderPricing,
 } from "@figaro-protocol/sdk";
 import {
+    candidateForm,
     startRace,
     postOffer,
     didWebEndpointResolver,
@@ -75,7 +80,24 @@ import { planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/a
 import { redrawNodeBlinding } from "@/lib/checkout/checkoutBlinding";
 import { chainDeadline } from "@/lib/checkout/orderPreview";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { createRelayCoordinationChannel, type RelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
+import { createRelayCoordinationChannel, type RelayCoordinationChannel, type RelayNotSent } from "@/lib/data/handoff/relayChannel";
+import {
+    agentOfferSending,
+    NoSealingKeyError,
+    readCheckedMemberProfile,
+    SealingKeyReadFailedError,
+    signsReplyKey,
+    checkedSealingKey,
+    sealingKeyOf,
+    signReplyKey,
+    type AgentOfferSending,
+    type SealingKeyReader,
+} from "@/lib/data/handoff/sealedOrders";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
+import type { SealedReplyKey } from "@figaro-protocol/sdk/handoff";
+import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { NetworkRead } from "@/lib/shared/networkRead";
 import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -131,7 +153,7 @@ export async function resolveAgentEndpoint(
     return services?.rest;
 }
 
-export type DispatchRaceStep = "idle" | "drafting" | "racing" | "done" | "error";
+export type DispatchRaceStep = "idle" | "drafting" | "signing" | "racing" | "done" | "error";
 
 /**
  * The race's candidate set for one node: the live discovered-seller catalogs
@@ -274,6 +296,7 @@ export interface DispatchRaceResult {
 export async function postToAgentEndpoint(
     endpoint: string,
     payload: CommitmentPayload,
+    sending: AgentOfferSending,
 ): Promise<CommitmentPayload | null> {
     // `endpoint` comes from an attacker-authorable, permissionless member
     // profile (raw `services.rest`, or a DID document's `RESTEndpoint` — a
@@ -297,9 +320,11 @@ export async function postToAgentEndpoint(
         throw new Error(`Agent endpoint must be https — refusing ${parsed.protocol}//`);
     }
     // The wire itself is the SDK's — one implementation of the offer POST
-    // (204 = decline, capped read, empty = decline); only the browser-edge
-    // https policy above is this caller's own.
-    return postOffer(endpoint, payload);
+    // (204 = decline, capped read, empty = decline), and so is the seal
+    // (`prepareOffer`): the offer goes sealed to the seller's published key,
+    // and a seller with none is sent nothing. Only the browser-edge https
+    // policy above is this caller's own.
+    return postOffer(endpoint, payload, await agentOfferSending(payload.commitment.seller, sending));
 }
 
 interface RaceCandidateState {
@@ -330,17 +355,116 @@ const DEFAULT_RACE_WINDOW_MS = 30_000;
  * race says that, never that the seller did not answer. `anyEndpoint`: some
  * candidate was raced at its agent endpoint, which needs no push channel.
  */
-export function raceNoWinnerMessage(args: { noPushChannel: boolean; anyEndpoint: boolean }): string {
-    if (!args.noPushChannel) return "No candidate countersigned within the race window — try again, or pick a seller directly.";
+export function raceNoWinnerMessage(args: { noPushChannel: boolean; anyEndpoint: boolean; noSealingKey?: number; keyReadFailed?: number }): string {
+    const unsent = [
+        args.noSealingKey ? `${args.noSealingKey === 1 ? "1 draft was" : `${args.noSealingKey} drafts were`} not sent: the seller publishes no sealing key signed by its wallet, and must publish one before it can be sent a draft.` : "",
+        args.keyReadFailed ? `${args.keyReadFailed === 1 ? "1 draft was" : `${args.keyReadFailed} drafts were`} not sent: the seller's member profile could not be read.` : "",
+    ].filter(Boolean).join(" ");
+    const tail = unsent ? ` ${unsent}` : "";
+    if (!args.noPushChannel) return `No candidate countersigned within the race window — try again, or pick a seller directly.${tail}`;
     return args.anyEndpoint
-        ? `No candidate countersigned. The sellers with no agent endpoint could not be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.`
-        : `No seller could be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.`;
+        ? `No candidate countersigned. The sellers with no agent endpoint could not be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.${tail}`
+        : `No seller could be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.${tail}`;
+}
+
+/** The reply-key signatures one race asks of the buyer's wallet, counted
+ *  under the condition the signing code uses (`signsReplyKey`): one for each
+ *  seller reached through the channel whose profile publishes a sealing key,
+ *  asked before the race starts; one for each agent seller whose profile
+ *  publishes one, asked by the SDK as the draft goes to its endpoint during
+ *  the race; where any such agent seller is in a race whose drafts go out in
+ *  their public form, one more if it wins, asked when the draft whole goes to
+ *  its endpoint for its countersignature; and, where any such agent seller is
+ *  in the race, one more if it wins, asked when the signed order is delivered
+ *  to its endpoint. A seller reached through the channel is sent the draft
+ *  whole under the reply key signed before the race. */
+export interface ReplySignatureCount {
+    beforeRace: number;
+    duringRace: number;
+    atConfirmation: number;
+    atDelivery: number;
+}
+
+const NO_REPLY_SIGNATURES: ReplySignatureCount = { beforeRace: 0, duringRace: 0, atConfirmation: 0, atDelivery: 0 };
+
+/**
+ * The reply-key signatures a race asks of the buyer's wallet, counted where
+ * they are signed (`ReplySignatureCount`), and the sellers reached through
+ * the channel whose draft carries one. None when the buyer's own profile
+ * publishes a key this browser keeps (`signsReplyKey`). A seller counts only
+ * when the read of its profile found a key: one with no key, or whose read
+ * failed, is sent nothing.
+ */
+export async function countReplySignatures<D extends { address: string; endpoint?: string | undefined }>(
+    holder: WitnessHolder,
+    drafts: readonly D[],
+    readKey: SealingKeyReader,
+    publicFormRace = false,
+): Promise<{ count: ReplySignatureCount; channelKeyed: D[] }> {
+    const count = { ...NO_REPLY_SIGNATURES };
+    const channelKeyed: D[] = [];
+    if (!(await signsReplyKey(holder, await readKey(holder.address)))) return { count, channelKeyed };
+    for (const d of drafts) {
+        // A draft goes only to a key its seller's wallet signed.
+        if ((await checkedSealingKey(await readKey(d.address), d.address, holder.chainId)).status !== "present") continue;
+        if (d.endpoint) count.duringRace += 1;
+        else channelKeyed.push(d);
+    }
+    count.beforeRace = channelKeyed.length;
+    count.atConfirmation = publicFormRace && count.duringRace > 0 ? 1 : 0;
+    count.atDelivery = count.duringRace > 0 ? 1 : 0;
+    return { count, channelKeyed };
+}
+
+const signatures = (n: number) => `${n} signature${n === 1 ? "" : "s"}`;
+
+/** The line that states every reply-key signature a race may ask, before
+ *  the first is asked; empty when it asks none. */
+export function replyKeySignaturesLine(count: ReplySignatureCount): string {
+    const parts: string[] = [];
+    if (count.beforeRace > 0) {
+        parts.push(`Before the race starts, your wallet asks ${signatures(count.beforeRace)}, one for each seller without an agent endpoint whose profile publishes a sealing key.`);
+    }
+    if (count.duringRace > 0) {
+        parts.push(`${count.beforeRace > 0 ? "During the race it asks" : "During the race your wallet asks"} ${signatures(count.duringRace)}, one for each agent seller whose profile publishes a sealing key, as the draft goes to its endpoint.`);
+    }
+    if (count.atConfirmation > 0) {
+        parts.push("If an agent seller wins, your wallet asks one more signature when the whole order goes to its endpoint for its countersignature.");
+    }
+    if (count.atDelivery > 0) {
+        parts.push("If an agent seller wins, your wallet asks one more signature when the signed order is delivered to its endpoint.");
+    }
+    if (parts.length === 0) return "";
+    parts.push("Each signs a reply key, so the answer comes back sealed to you. None moves any token.");
+    return parts.join(" ");
+}
+
+/** The line the checkout shows right before the wallet signs the reply key
+ *  of the signed order it delivers to an agent winner. */
+export const AGENT_DELIVERY_SIGNATURE_LINE =
+    "Your wallet now asks one signature: a reply key for the signed order going to the winning agent's endpoint, so its answer comes back sealed to you. It moves no token.";
+
+/** Why the signed order did not reach an agent winner's endpoint, as the
+ *  checkout states it: nothing was sent to the endpoint in any of these. */
+export function agentDeliveryFailureLine(cause: unknown): string {
+    if (cause instanceof SealingKeyReadFailedError) {
+        return "The signed order was not delivered to the winning agent's endpoint: the seller's member profile could not be read, so it is not known whether it publishes a sealing key. Nothing was sent to the endpoint.";
+    }
+    if (cause instanceof NoSealingKeyError) {
+        return "The signed order was not delivered to the winning agent's endpoint: the seller's member profile publishes no sealing key, and the seller must publish one first. Nothing was sent to the endpoint.";
+    }
+    return `The signed order did not reach the winning agent's endpoint: ${extractErrorMessage(cause, "the delivery failed")}.`;
 }
 
 export function useDispatchRace() {
     const chainId = useChainId();
+    const publicClient = usePublicClient();
     const { data: walletClient } = useWalletClient();
+    const handoffSigner = useHandoffMessageSigner();
     const services = useRuntimeServices();
+    // How many reply keys the wallet is asked to sign for this run, and
+    // when, stated on the page before the first is asked.
+    const [replySignatures, setReplySignatures] = useState<ReplySignatureCount>(NO_REPLY_SIGNATURES);
 
     const [step, setStep] = useState<DispatchRaceStep>("idle");
     const [error, setError] = useState<string | null>(null);
@@ -355,6 +479,9 @@ export function useDispatchRace() {
     const draftsRef = useRef<RaceCandidateState[]>([]);
     const runRef = useRef<RaceRun | null>(null);
     const relayRef = useRef<RelayCoordinationChannel | null>(null);
+    /** The agent endpoints' drafts this run held back: no sealing key, or a
+     *  profile that could not be read. */
+    const agentNotSentRef = useRef({ noSealingKey: 0, keyReadFailed: 0 });
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // The wait for a winner's countersignature over the draft whole (a draft
     // that went out in its public form): one window, then the next answer.
@@ -387,13 +514,25 @@ export function useDispatchRace() {
         finishedRef.current = true;
         // Read before cleanup releases the adapter: whether a draft was never
         // sent because no push channel is open for this wallet.
-        const noPushChannel = relayRef.current?.noPushChannel() ?? false;
+        const relayNotSent: RelayNotSent = relayRef.current?.notSent() ?? { noPushChannel: false, noSealingKey: 0, keyReadFailed: 0 };
+        // The agent endpoints' drafts held back for the same two reasons.
+        const notSent: RelayNotSent = {
+            noPushChannel: relayNotSent.noPushChannel,
+            noSealingKey: relayNotSent.noSealingKey + agentNotSentRef.current.noSealingKey,
+            keyReadFailed: relayNotSent.keyReadFailed + agentNotSentRef.current.keyReadFailed,
+        };
+        const noPushChannel = notSent.noPushChannel;
         cleanup();
         setConfirming(null);
         const ctx = ctxRef.current;
         const winner = outcome.winner;
         if (!ctx || !winner || !winner.reply.sellerSig) {
-            setError(raceNoWinnerMessage({ noPushChannel, anyEndpoint: draftsRef.current.some((d) => d.endpoint) }));
+            setError(raceNoWinnerMessage({
+                noPushChannel,
+                anyEndpoint: draftsRef.current.some((d) => d.endpoint),
+                noSealingKey: notSent.noSealingKey,
+                keyReadFailed: notSent.keyReadFailed,
+            }));
             setStep("error");
             return;
         }
@@ -494,6 +633,51 @@ export function useDispatchRace() {
             draftsRef.current = drafts;
             setCandidates(drafts.map((d) => ({ address: d.address, itemName: d.item.name, payment: d.payment, replied: false })));
 
+            // Each member's profile is read once for the run: the sealing key
+            // each draft is sealed to, and the buyer's own.
+            const holder = { address: checkout.buyer, chainId };
+            agentNotSentRef.current = { noSealingKey: 0, keyReadFailed: 0 };
+            const profiles = new Map<string, Promise<NetworkRead<MemberProfileMetadata>>>();
+            const readProfile = (member: string) => {
+                const key = member.toLowerCase();
+                let read = profiles.get(key);
+                if (!read) {
+                    read = readCheckedMemberProfile(publicClient, chainId, member);
+                    profiles.set(key, read);
+                }
+                return read;
+            };
+            const readKey = async (member: string) => sealingKeyOf(await readProfile(member));
+            // A buyer whose profile publishes no sealing key this browser
+            // keeps signs a reply key for each sealed draft: before the race
+            // for a seller reached through the channel, during it (by the
+            // SDK, `agentOfferSending`) for an agent seller, and once more at
+            // the delivery of the signed order to an agent winner. The page
+            // states every one before the wallet asks the first, counted under
+            // the condition the signing code uses (`signsReplyKey`).
+            const replies = new Map<string, SealedReplyKey>();
+            const { count, channelKeyed } = await countReplySignatures(
+                holder,
+                drafts,
+                readKey,
+                drafts.some((d) => candidateForm(d.draft, specs) !== d.draft),
+            );
+            if (count.beforeRace + count.duringRace > 0) {
+                if (!handoffSigner) throw new Error("Connect a wallet that can sign: each sealed draft carries a reply key your wallet signs.");
+                setReplySignatures(count);
+                setStep("signing");
+                // Let the line render before the wallet asks.
+                await new Promise((r) => setTimeout(r, 0));
+                for (const d of channelKeyed) {
+                    replies.set(d.address.toLowerCase(), await signReplyKey({ payload: d.draft, holder, recipientAddress: d.address, signer: handoffSigner }));
+                }
+            }
+            const agentSending: AgentOfferSending = {
+                readProfile,
+                holder,
+                signer: handoffSigner,
+            };
+
             // THE race — the SDK engine runs the one choreography
             // (fan-out, verification, arrival-order accumulation, selection);
             // this surface supplies only the per-candidate channel and renders
@@ -510,13 +694,27 @@ export function useDispatchRace() {
                 senderAddress: checkout.buyer,
                 walletClient: walletClient ?? null,
                 chainId,
+                readKey,
+                replyFor: (seller) => replies.get(seller.toLowerCase()),
             });
             relayRef.current = relay;
             const channelFor = (draft: CommitmentPayload) => {
                 const d = draftsRef.current.find((s) => s.draft === draft);
                 if (d?.endpoint) {
                     const endpoint = d.endpoint;
-                    return { sendOffer: (_seller: Hex, dr: CommitmentPayload) => postToAgentEndpoint(endpoint, dr) };
+                    return {
+                        sendOffer: async (_seller: Hex, dr: CommitmentPayload) => {
+                            try {
+                                return await postToAgentEndpoint(endpoint, dr, agentSending);
+                            } catch (cause) {
+                                // Nothing left the page: counted, so the
+                                // race's end says why this seller had no draft.
+                                if (cause instanceof NoSealingKeyError) agentNotSentRef.current.noSealingKey += 1;
+                                else if (cause instanceof SealingKeyReadFailedError) agentNotSentRef.current.keyReadFailed += 1;
+                                throw cause;
+                            }
+                        },
+                    };
                 }
                 return relay;
             };
@@ -551,7 +749,7 @@ export function useDispatchRace() {
             setError(extractErrorMessage(e, "The race could not start"));
             setStep("error");
         }
-    }, [chainId, walletClient, services, applyOutcome, cleanup]);
+    }, [chainId, publicClient, walletClient, handoffSigner, services, applyOutcome, cleanup]);
 
     /** Buyer override: close the race now on the best reply so far. */
     const selectNow = useCallback(() => { runRef.current?.finish(); }, []);
@@ -570,8 +768,9 @@ export function useDispatchRace() {
         setResult(null);
         setQuoting(false);
         setConfirming(null);
+        setReplySignatures(NO_REPLY_SIGNATURES);
     }, [cleanup]);
 
     const repliedCount = candidates.filter((c) => c.replied).length;
-    return { step, error, candidates, repliedCount, result, quoting, confirming, start, selectNow, pick, reset };
+    return { step, error, candidates, repliedCount, result, quoting, confirming, replySignatures, start, selectNow, pick, reset };
 }

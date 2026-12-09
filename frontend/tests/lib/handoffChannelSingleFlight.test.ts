@@ -101,7 +101,7 @@ describe("getHandoffChannel single-flight", () => {
         // The probe runs only for a caller with a signer.
         if (signer) walletHasXmtpInboxMock.mockResolvedValueOnce(false);
         const floor = await getHandoffChannel(addr, signer);
-        const send = floor.sendCommitmentPayload({ recipientAddress: "0xabc", orderId: "o1", payload: "{}" });
+        const send = floor.sendSealedOrder({ recipientAddress: "0xabc", message: {} as never });
         await expect(send).rejects.toBeInstanceOf(NoPushChannelError);
         await expect(send).rejects.toThrow(NO_PUSH_CHANNEL_LINE);
         expect(NO_PUSH_CHANNEL_LINE).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");

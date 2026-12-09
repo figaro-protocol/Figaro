@@ -64,6 +64,7 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
     witnessedAgreementLocator,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -213,6 +214,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
             return (JSON.parse(stored ?? '[]') as Array<{ type?: string }>).map((m) => m.type);
         };
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
         // Over a real broker the buyer can open a conversation only with a
         // wallet that already holds an inbox there. The seller's page opens
         // its channel with the wallet's signer, which registers the inbox;
@@ -266,7 +270,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await expect.poll(() => brokerHoldsInbox(BUYER), {
             timeout: 60000, message: `the local XMTP broker ${E2E_HANDOFF_OVER_XMTP ? 'holds' : 'runs no'} inbox for the buyer`,
         }).toBe(E2E_HANDOFF_OVER_XMTP);
-        expect((await mockBusTypes()).includes('COMMITMENT_PAYLOAD'),
+        expect((await mockBusTypes()).includes('SEALED_COMMITMENT_PAYLOAD'),
             E2E_HANDOFF_OVER_XMTP ? 'the order crossed the broker, not the mock bus' : 'the order crossed the mock bus')
             .toBe(!E2E_HANDOFF_OVER_XMTP);
 

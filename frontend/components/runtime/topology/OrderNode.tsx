@@ -5,7 +5,7 @@ import { Order, OrderState } from "@/lib/core/store";
 import { tokenFigure } from "@/lib/shared/utils";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { describeClause, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { colorTokens } from "@/lib/shared/designTokenValues";
+import { colorVar } from "@/lib/shared/designTokenValues";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/Button";
 
 // State (unlike the buyer/seller pair above) IS a status reading — Active
 // means live-and-well — so it rides `success`, matching the active-edge
-// stroke TopologyCanvas draws from colorTokens.success: one meaning, one hue.
+// stroke TopologyCanvas draws from colorVar.success: one meaning, one hue.
 const STATE_COLORS: Record<OrderState, string> = {
     [OrderState.Active]: "bg-paper border-success",
     [OrderState.Resolved]: "bg-paper border-default opacity-60",
@@ -249,9 +249,9 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
                 type="source"
                 position={Position.Bottom}
                 // React Flow's `Handle` takes a style object, not a class — so
-                // the border comes from the palette module rather than a hex
-                // (the same reason TopologyCanvas imports it).
-                style={{ background: "transparent", border: `1px solid ${colorTokens.default}`, width: 8, height: 8 }}
+                // the border is the token's theme variable rather than a hex
+                // (the same reason TopologyCanvas imports `colorVar`).
+                style={{ background: "transparent", border: `1px solid ${colorVar.default}`, width: 8, height: 8 }}
             />
         </div>
     );

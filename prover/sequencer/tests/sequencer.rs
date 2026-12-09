@@ -3930,25 +3930,33 @@ async fn the_in_flight_cap_is_one_count_across_every_route() {
             app.clone()
                 .oneshot(from_ip(submit_request(&ops[0]), [10, 0, 0, 9])),
         );
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let mut second = second;
         if cap == 1 {
+            // Nothing can answer it while the read holds the one place, so
+            // a wait of any length shows the same: it is still waiting.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             assert!(
                 !second.is_finished(),
                 "cap 1: the submission waits for the one place the read holds"
             );
         } else {
-            assert!(
-                second.is_finished(),
-                "cap 2: the submission is answered while the read is held"
-            );
+            // Answered while the read is still held, however slow the
+            // machine: the wait ends on the answer, not on a clock.
+            let answered = tokio::time::timeout(std::time::Duration::from_secs(20), &mut second)
+                .await
+                .expect("cap 2: the submission is answered while the read is held");
+            assert_eq!(answered.unwrap().unwrap().status(), StatusCode::OK);
+            assert!(!first.is_finished(), "cap 2: the read is still held");
         }
         drop(held);
         assert_eq!(first.await.unwrap().unwrap().status(), StatusCode::OK);
-        assert_eq!(
-            second.await.unwrap().unwrap().status(),
-            StatusCode::OK,
-            "cap {cap}: the submission lands"
-        );
+        if cap == 1 {
+            assert_eq!(
+                second.await.unwrap().unwrap().status(),
+                StatusCode::OK,
+                "cap 1: the submission lands once the read is let go"
+            );
+        }
     }
 }
 

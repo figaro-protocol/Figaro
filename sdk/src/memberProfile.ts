@@ -4,7 +4,8 @@
  * The profile is the stable identity envelope a member pins to IPFS and
  * points `MembersRegistry.metadataURI` at: name, branding, location,
  * accepted-token list, default pricing token, assembly bindings, agent
- * endpoints, and the URI of the volatile catalog document. Item lists
+ * endpoints, the public key an order is sealed to, and the URI of the
+ * volatile catalog document. Item lists
  * live in the catalog (`memberCatalog.ts` — the member's price list:
  * goods, services, and data) so item edits re-pin one
  * small JSON instead of the whole identity envelope.
@@ -43,6 +44,8 @@ import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 import type { Agreement } from "./agreement.js";
 import { deriveProcessDesignSlug } from "./assembly.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
+import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/auth.js";
 
 // ── Dependent identity types ──────────────────────────────────────────────────
 
@@ -85,6 +88,34 @@ export type MemberAgentServices = Record<string, string>;
 /** Asset URIs associated with the member's branding. */
 export interface MemberAssetReferences {
     imageBaseURI?: string;
+}
+
+/**
+ * The public key an order is sealed to before any carrier holds it
+ * (`sealToKey`, `sealOrder` in `@figaro-protocol/sdk/handoff`). The member's
+ * tooling makes the keypair for sealing alone and keeps the private half; the
+ * profile carries the public half.
+ *
+ * What binds the key to the wallet: the wallet's own EIP-712 signature over
+ * the key, the chain id and the wallet's address (`signature`, over
+ * `sealingKeyTypedData` in `./handoff/auth.js`). `profileSealingKey` takes a
+ * key only when that signature recovers to the member the caller names, so a
+ * profile that reached the caller from a lying endpoint, a poisoned event
+ * cache or an `https://` host names no key the member did not sign. The
+ * signature does not say the profile is the member's latest: a source that
+ * serves an older profile of the same member serves a key the member once
+ * signed. No contract reads the key.
+ */
+// lint-allow-duplicate-symbol: the profile's field type; MemberSealingKeyPanel is the frontend panel that publishes one
+export interface MemberSealingKey {
+    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`. */
+    scheme: string;
+    /** Compressed secp256k1 point: 66 lowercase hex characters, no `0x`. */
+    publicKeyHex: string;
+    /** The member's EIP-712 signature over `sealingKeyTypedData` for this key
+     *  and chain: 65 bytes as `0x` hex. A key without one is parsed and never
+     *  sealed to. */
+    signature?: string;
 }
 
 /** Geographic anchor for the member. */
@@ -237,6 +268,9 @@ export interface MemberProfileMetadata {
     buyerAssemblies?: BuyerProcessSubscription[];
     /** ERC-8004 agent service endpoints, keyed by transport (an open set). */
     services?: MemberAgentServices;
+    /** The public key an order is sealed to (`MemberSealingKey`); read it
+     *  with `profileSealingKey`. */
+    handoffSealingKey?: MemberSealingKey;
     /** IPFS URI of the wallet's catalog document. */
     catalogURI?: string;
 }
@@ -402,6 +436,28 @@ function parseAgentServicesField(value: unknown, path: string): MemberAgentServi
     return services;
 }
 
+/** The published sealing key. A key under a scheme this reader does not know
+ *  is left out, so a profile written for a later reader still parses. Under
+ *  `SEALING_KEY_SCHEME`, a key in any spelling but the one canonical one
+ *  (compressed, unprefixed lowercase hex, a point of secp256k1) is refused,
+ *  never rewritten. */
+function parseSealingKeyField(value: unknown, path: string): MemberSealingKey | undefined {
+    if (value === undefined) return undefined;
+    const record = asRecord(value, path);
+    const scheme = asString(record.scheme, `${path}.scheme`);
+    if (scheme !== SEALING_KEY_SCHEME) return undefined;
+    if (!isCanonicalPublicKey(record.publicKeyHex)) {
+        throw new Error(
+            `${path}.publicKeyHex must be a compressed secp256k1 public key: 66 lowercase hex characters, no 0x prefix, a point of the curve.`,
+        );
+    }
+    if (record.signature === undefined) return { scheme, publicKeyHex: record.publicKeyHex };
+    if (typeof record.signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(record.signature)) {
+        throw new Error(`${path}.signature must be a 65-byte signature as 0x hex.`);
+    }
+    return { scheme, publicKeyHex: record.publicKeyHex, signature: record.signature };
+}
+
 function parseBrandingField(value: unknown, path: string): MemberBrandingMetadata | undefined {
     if (value === undefined) return undefined;
     const record = asRecord(value, path);
@@ -482,6 +538,7 @@ export function parseMemberProfileDocument(
         processBindings: parseProcessBindings(record.processBindings, `${sourceLabel}.processBindings`),
         buyerAssemblies: parseBuyerAssemblies(record.buyerAssemblies, `${sourceLabel}.buyerAssemblies`),
         services: parseAgentServicesField(record.services, `${sourceLabel}.services`),
+        handoffSealingKey: parseSealingKeyField(record.handoffSealingKey, `${sourceLabel}.handoffSealingKey`),
         catalogURI: asOptionalString(record.catalogURI, `${sourceLabel}.catalogURI`),
     };
 }
@@ -575,11 +632,32 @@ export function profileRelayUrl(profile: Pick<MemberProfileMetadata, "services">
     return typeof url === "string" && url.trim() !== "" ? url.trim() : null;
 }
 
+// ── The key an order is sealed to ────────────────────────────────────────────
+
+/**
+ * The key `member`'s profile publishes for sealing, checked
+ * (`verifyPublishedSealingKey`): `present` only when the key's signature
+ * recovers to `member` on `chainId`; `absent` when the profile publishes none,
+ * one under another scheme, or one in any spelling but the canonical one;
+ * `unbound` when it publishes a key its wallet did not sign. A key is
+ * returned as published and never rewritten.
+ */
+export function profileSealingKey(
+    profile: Pick<MemberProfileMetadata, "handoffSealingKey">,
+    expect: { member: string; chainId: number },
+): Promise<PublishedSealingKey> {
+    return verifyPublishedSealingKey(profile.handoffSealingKey, expect);
+}
+
 // ── The seller's bound assemblies, checked at acceptance ─────────────────────
 
 /** Reads a member's OWN profile document at the edge: MembersRegistry →
- *  the member's current metadataURI → the pinned document, parsed. Null when
- *  the member has no live profile or the read fails. */
+ *  the member's current metadataURI → the pinned document, parsed. Null only
+ *  when the chain answers that the member publishes no live profile. A read
+ *  that reaches no answer (no chain connection, a fetch that fails, bytes
+ *  that are not the content address's, a document the parser refuses)
+ *  throws: a failed read is never a profile that publishes nothing, since a
+ *  caller reads "no profile" as "no sealing key". */
 export type MemberProfileReader = (member: Address) => Promise<MemberProfileMetadata | null>;
 
 /** The bound-assembly check's verdict; `reason` names a refusal. */
@@ -620,10 +698,10 @@ export async function checkSellerBindsProcess(
     try {
         profile = await readProfile(seller);
     } catch {
-        profile = null;
+        return { ok: false, reason: `the seller's profile could not be read (MembersRegistry → metadataURI → IPFS), so whether it has bound ${named} cannot be checked` };
     }
     if (!profile) {
-        return { ok: false, reason: `the seller's profile could not be read (MembersRegistry → metadataURI → IPFS), so whether it has bound ${named} cannot be checked` };
+        return { ok: false, reason: `the seller ${seller} publishes no member profile, so it has bound no process design, ${named} included` };
     }
     const bound = (profile.processBindings ?? [])
         .some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());

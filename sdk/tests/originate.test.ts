@@ -480,7 +480,7 @@ describe("the seller's bound assemblies — the offer leg refuses an order under
 
     it("counterSignOffer refuses when the seller's profile cannot be read, or no reader is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly, async () => null))
+        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly, async () => { throw new Error("gateway down"); }))
             .rejects.toThrow(/could not be read/);
         await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly))
             .rejects.toThrow(/no member-profile reader/);

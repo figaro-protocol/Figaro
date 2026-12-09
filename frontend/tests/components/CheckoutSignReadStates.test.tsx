@@ -24,7 +24,8 @@ import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
-import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { sealedLinkSearch } from "../support/sealedLink";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
@@ -57,6 +58,8 @@ vi.mock("wagmi", () => ({
     useChainId: () => 31337,
     // One client for every render, as wagmi's hook keeps it.
     usePublicClient: () => m.client,
+    // No wallet client: the order flow's HandoffMessage signer is then null.
+    useWalletClient: () => ({ data: undefined }),
 }));
 vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(m.search),
@@ -126,6 +129,9 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => 
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => m.profile() }));
 vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => null }));
+// A link carries a sealed order, and its order id is read under the Core.
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
 
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
@@ -251,8 +257,9 @@ describe("/s/checkout — a failed or in-flight read", () => {
 
 // ── /sign ───────────────────────────────────────────────────────────────────
 
-/** A buyer-signed order awaiting the seller, linked into the page. */
-function linkedPayload(processId: Hex = `0x${"00".repeat(32)}` as Hex): string {
+/** A buyer-signed order awaiting the seller, linked into the page sealed to
+ *  the seller, the connected wallet (a link carries a sealed order only). */
+function linkedPayload(processId: Hex = `0x${"00".repeat(32)}` as Hex): Promise<string> {
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {
         [keyOf("figaro-commerce")]: {
             lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }],
@@ -265,7 +272,7 @@ function linkedPayload(processId: Hex = `0x${"00".repeat(32)}` as Hex): string {
         salt: 1n, commitDeadline: 9_999_999_999n,
     };
     const payload: CommitmentPayload = { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
-    return `payload=${encodeURIComponent(serializeCommitmentPayload(payload))}`;
+    return sealedLinkSearch(payload, SELLER);
 }
 
 const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
@@ -276,6 +283,8 @@ const LISTED_ELSEWHERE = { ...CATALOG, defaultTokenAddress: OTHER_TOKEN, accepte
 async function renderSign() {
     const { container } = render(<SignPage />);
     await flush();
+    await flush();
+    await flush();
     // The review renders whatever the reads: proof the page read the payload.
     expect(screen.getByTestId("sign-payment")).toBeTruthy();
     return container.textContent ?? "";
@@ -283,9 +292,9 @@ async function renderSign() {
 
 describe("/sign — the seller's profile read and the catalog read", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
-    beforeEach(() => {
+    beforeEach(async () => {
         m.address = SELLER;
-        m.search = linkedPayload();
+        m.search = await linkedPayload();
         m.decimals = 6;
         m.symbol = "TKN";
         m.registration = REGISTERED;
@@ -329,9 +338,9 @@ const SUB_PROCESS = `0x${"5b".repeat(32)}` as Hex;
 
 describe("/sign — the denomination's decimals and symbol, and the process's capacity", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
-    beforeEach(() => {
+    beforeEach(async () => {
         m.address = SELLER;
-        m.search = linkedPayload();
+        m.search = await linkedPayload();
         m.decimals = 6;
         m.symbol = "TKN";
         m.registration = REGISTERED;
@@ -341,7 +350,7 @@ describe("/sign — the denomination's decimals and symbol, and the process's ca
     });
 
     it("all three present: the figure, its symbol and the capacity row show (the reads reach the page)", async () => {
-        m.search = linkedPayload(SUB_PROCESS);
+        m.search = await linkedPayload(SUB_PROCESS);
         m.capacity = { activeOrderCount: 3, cap: 100, remaining: 97 };
         await renderSign();
         expect(screen.getByTestId("sign-payment").textContent?.trim()).toBe("0.001 TKN");
@@ -364,7 +373,7 @@ describe("/sign — the denomination's decimals and symbol, and the process's ca
     });
 
     it("the capacity read of a sub-order's process resolves empty: no capacity row, and no error text", async () => {
-        m.search = linkedPayload(SUB_PROCESS);
+        m.search = await linkedPayload(SUB_PROCESS);
         const text = await renderSign();
         expect(screen.queryByTestId("sign-process-capacity")).toBeNull();
         expect(text).not.toMatch(/resolvable/);

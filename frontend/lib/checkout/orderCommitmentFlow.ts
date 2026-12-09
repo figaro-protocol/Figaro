@@ -71,6 +71,7 @@ import {
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
+import { answerDestination, NoSealingKeyError, SealingKeyReadFailedError, sealingKeyReaderFor } from "@/lib/data/handoff/sealedOrders";
 import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -88,6 +89,12 @@ import { profileReaderForChain } from "@/lib/registries/profileFetcher";
  *  accepted token to fund from. Threaded through the sign step so EVERY
  *  payload the checkout produces (root and sub-orders alike) carries its own
  *  witness-signed leg. */
+/** Why a signed sub-order was kept and not sent (`signAndShare`'s
+ *  `onNotSent`): no push channel is open for this wallet, its seller publishes
+ *  no sealing key, or its
+ *  seller's member profile could not be read. */
+export type NotSentReason = "no-push-channel" | "no-sealing-key" | "key-read-failed";
+
 export interface BuyerFundingRequest {
     inputToken: Hex;
     /** The slippage margin the buyer set in the funding-token chooser, in
@@ -612,7 +619,12 @@ export function useOrderCommitmentFlow() {
      *
      * A share that fails keeps the signed payload for the tab
      * (`rememberSignedUnsent`), so `/orders` lists it under "Signed, not yet
-     * sent". The links-only floor's refusal (`NoPushChannelError`: no push
+     * sent". A send that did not leave is no failure of the checkout either:
+     * the seller publishes no sealing key its wallet signed (`NoSealingKeyError`,
+     * `UnboundSealingKeyError` among them), or the
+     * seller's profile could not be read (`SealingKeyReadFailedError`); the
+     * party sends it from the share panel or /orders once the seller publishes
+     * its key or the read succeeds. The links-only floor's refusal (`NoPushChannelError`: no push
      * channel is open for this wallet) is no failure of the checkout: the
      * payload is kept, `opts.onNotSent` is told, and the walk goes on. Any
      * other failure propagates after the payload is kept.
@@ -620,7 +632,7 @@ export function useOrderCommitmentFlow() {
     const signAndShare = useCallback(async (
         preview: OrderPreview,
         funding?: BuyerFundingRequest,
-        opts?: { sellerSig?: Hex; onNotSent?: (payload: CommitmentPayload) => void },
+        opts?: { sellerSig?: Hex; onNotSent?: (payload: CommitmentPayload, reason: NotSentReason) => void },
     ): Promise<CommitmentPayload> => {
         if (!address) throw new Error("Connect a wallet first.");
         const signed = await signCommitment(preview, funding);
@@ -639,17 +651,22 @@ export function useOrderCommitmentFlow() {
                     chainId,
                     handoffMessaging: services.handoffMessaging,
                     evidenceTransport: services.evidenceTransport,
+                    readKey: sealingKeyReaderFor(publicClient, chainId),
                 });
             } catch (cause: unknown) {
                 rememberSignedUnsent({ address, chainId, payload });
-                if (!(cause instanceof NoPushChannelError)) throw cause;
-                opts?.onNotSent?.(payload);
+                const reason: NotSentReason | null = cause instanceof NoPushChannelError ? "no-push-channel"
+                    : cause instanceof NoSealingKeyError ? "no-sealing-key"
+                    : cause instanceof SealingKeyReadFailedError ? "key-read-failed"
+                    : null;
+                if (!reason) throw cause;
+                opts?.onNotSent?.(payload, reason);
             }
 
             setStep("awaiting-seller");
             return payload;
         });
-    }, [address, chainId, walletClient, services, signCommitment, runStep]);
+    }, [address, chainId, walletClient, services, signCommitment, runStep, publicClient]);
 
     // Broadcast routing (`broadcastFundingLegs`): a payload carrying a
     // witness-signed buyer funding leg — or an accept carrying the seller's —
@@ -786,6 +803,23 @@ export function useOrderCommitmentFlow() {
      * SAME off-chain validation + confirm gate as every other signature. The bond is
      * already approved (the page gated this) — being committed later pulls it.
      */
+    /** Before the seller signs an answer: where it would go
+     *  (`answerDestination`). A failed read of the buyer's profile, a refused
+     *  reply key, or no key to seal the answer to throws here, with nothing
+     *  signed and nothing sent. */
+    const assertAnswerCanGo = useCallback(async (incoming: CommitmentPayload) => {
+        const destination = await answerDestination({
+            orderId: commitmentOrderHash(incoming.commitment, chainId),
+            counterparty: incoming.commitment.buyer,
+            readKey: sealingKeyReaderFor(publicClient, chainId),
+            chainId,
+        });
+        if (destination === "failed") throw new SealingKeyReadFailedError(incoming.commitment.buyer);
+        if (destination === "unbound-key") throw new Error("The buyer's published sealing key is not signed by its wallet, so no answer can go to it.");
+        if (destination === "reply-refused") throw new Error("The buyer's reply key failed its signature check, so no answer can go to it.");
+        if (destination === "no-key") throw new NoSealingKeyError(incoming.commitment.buyer);
+    }, [chainId, publicClient]);
+
     const counterSignAndReturn = useCallback(async (
         incoming: CommitmentPayload,
     ): Promise<CommitmentPayload> => {
@@ -797,10 +831,14 @@ export function useOrderCommitmentFlow() {
             const design = await readSigningInputs(incoming.agreement, chainId);
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+            await assertAnswerCanGo(incoming);
             setStep("signing");
             const sellerSig = await signAs(incoming.commitment, incoming.agreement);
             const returned: CommitmentPayload = { ...incoming, sellerSig };
             setStep("sharing");
+            // The answer goes to the reply key the buyer signed into its
+            // draft, else to its published key (`prepareOrder`); with
+            // neither, `assertAnswerCanGo` stopped it above.
             await relayCommitmentPayload({
                 payload: returned,
                 recipientAddress: incoming.commitment.buyer,
@@ -808,11 +846,12 @@ export function useOrderCommitmentFlow() {
                 walletClient: walletClient ?? null,
                 chainId,
                 handoffMessaging: services.handoffMessaging,
+                readKey: sealingKeyReaderFor(publicClient, chainId),
             });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, runStep]);
+    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
 
     /**
      * CANDIDATE side (RFQ): an inbound QUOTE REQUEST → the person names their
@@ -845,6 +884,7 @@ export function useOrderCommitmentFlow() {
                 throw new Error("Your quote is above the buyer's ceiling — they asked for at most the figure shown.");
             }
             const counter = buildCounterDraft(incoming, terms, quotedPayment);
+            await assertAnswerCanGo(incoming);
             setStep("signing");
             const sellerSig = await signAs(counter.commitment, counter.agreement);
             const returned: CommitmentPayload = { commitment: counter.commitment, agreement: counter.agreement, sellerSig };
@@ -856,15 +896,17 @@ export function useOrderCommitmentFlow() {
                 walletClient: walletClient ?? null,
                 chainId,
                 handoffMessaging: services.handoffMessaging,
+                readKey: sealingKeyReaderFor(publicClient, chainId),
                 // A quote is a DIFFERENT struct than the request (the whole
                 // point) — it answers on the REQUEST's conversation id, where
-                // the buyer is listening.
+                // the buyer is listening, and the sealed answer's route is
+                // found under it.
                 threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
             });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, runStep]);
+    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
 
     /**
      * CANDIDATE side (a race draft or a quote request in its PUBLIC form): a
@@ -893,8 +935,13 @@ export function useOrderCommitmentFlow() {
                     throw new Error("Your quote is above the buyer's ceiling — they asked for at most the figure shown.");
                 }
             }
+            await assertAnswerCanGo(incoming);
             const returned = availabilityAnswer(incoming, incoming.quoteRequest ? quotedPayment : undefined);
             setStep("sharing");
+            // The answer goes sealed, by the same rule as a countersignature:
+            // to the reply key the buyer signed into its draft, else to its
+            // published key (`prepareOrder`); with neither,
+            // `assertAnswerCanGo` stopped it above.
             await relayCommitmentPayload({
                 payload: returned,
                 recipientAddress: incoming.commitment.buyer,
@@ -902,6 +949,7 @@ export function useOrderCommitmentFlow() {
                 walletClient: walletClient ?? null,
                 chainId,
                 handoffMessaging: services.handoffMessaging,
+                readKey: sealingKeyReaderFor(publicClient, chainId),
                 // A quoted answer carries another figure: it answers on the
                 // draft's conversation id, where the buyer is listening.
                 threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
@@ -909,7 +957,7 @@ export function useOrderCommitmentFlow() {
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, chainId, walletClient, services, runStep]);
+    }, [address, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
 
     /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the

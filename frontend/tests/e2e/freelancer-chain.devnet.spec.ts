@@ -74,6 +74,7 @@ import {
     setVenueRate,
     VENUE_ABI,
     swapCoordinatorStated,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -205,8 +206,12 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             base.set(who.toLowerCase(), await balanceOf(who));
         }
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [...sellers.map((s) => s.address)]);
+
         // ── CHECKOUT: the client signs the three-order chain. ──
-        await page.goto(`/s/view?seller=${lead.address}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${lead.address}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();
@@ -455,6 +460,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             }
             const c1OtherBefore = await balanceOf(otherToken, c1.address);
 
+            // Every order goes sealed to its recipient's published key: each wallet
+            // this run sends an order to publishes one first, in this context.
+            await publishSealingKeys(page, [lead.address, c2.address, c1.address]);
             // ── CHECKOUT: the buyer picks MOCK; contributor-1's listed price is
             //    translated into it from the venue's exact-output quote. ──
             await gotoAsWallet(page, BUYER, `/s/view?seller=${lead.address}&e2e=devnet`);

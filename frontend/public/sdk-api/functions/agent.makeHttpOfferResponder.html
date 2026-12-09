@@ -14,18 +14,25 @@
 <section class="tsd-panel">
 <ul class="tsd-signatures">
 <li class="">
-<div class="tsd-signature tsd-anchor-link" id="makehttpofferresponder"><span class="tsd-kind-call-signature">makeHttpOfferResponder</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">handler</span><span class="tsd-signature-symbol">:</span> <a href="../types/agent.OfferHandler.html" class="tsd-signature-type tsd-kind-type-alias">OfferHandler</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">requestBody</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.HttpOfferResponse.html" class="tsd-signature-type tsd-kind-interface">HttpOfferResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#makehttpofferresponder" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="makehttpofferresponder"><span class="tsd-kind-call-signature">makeHttpOfferResponder</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">handler</span><span class="tsd-signature-symbol">:</span> <a href="../types/agent.OfferHandler.html" class="tsd-signature-type tsd-kind-type-alias">OfferHandler</a><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">opts</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/agent.OfferResponderOptions.html" class="tsd-signature-type tsd-kind-interface">OfferResponderOptions</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">requestBody</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.HttpOfferResponse.html" class="tsd-signature-type tsd-kind-interface">HttpOfferResponse</a><span class="tsd-signature-symbol">&gt;</span><a href="#makehttpofferresponder" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Turn a seller's <a href="../types/agent.OfferHandler.html" class="tsd-kind-type-alias">OfferHandler</a> into a framework-agnostic HTTP responder.
-Any server passes the raw request body; this deserializes, runs the handler,
-and maps the result to the status contract <code>HttpChannel</code> expects:</p>
+Any server passes the raw request body; this opens it, picks where the
+answer goes, runs the handler and seals the answer (<code>answerOffer</code>), then
+maps the result to the status contract <code>HttpChannel</code> expects:</p>
 <ul>
-<li>malformed envelope        → <code>400</code>;</li>
-<li>handler THREW (tampered/forged offer — the anti-tamper gate) → <code>422</code>;</li>
+<li>body longer than <code>MAX_SEALED_ORDER_MESSAGE_BYTES</code> → <code>413</code>, before it is
+decoded or parsed;</li>
+<li>malformed offer                                    → <code>400</code>;</li>
+<li>a sealed offer this seller cannot open, or is no party to → <code>422</code>;</li>
+<li>no key to seal the answer to                       → <code>412</code>; the
+handler is not run;</li>
+<li>handler THREW (tampered/forged offer — the anti-tamper gate) → <code>422</code>;
+for a sealed offer the body says only &quot;offer rejected&quot;;</li>
 <li>handler returned <code>null</code> (policy declined a clean offer)      → <code>204</code>;</li>
-<li>handler returned a signed envelope                           → <code>200</code>;</li>
-<li>handler returned an unsigned answer (<code>available</code>) to a race draft
-sent in its public form                                      → <code>200</code>.
+<li>handler returned a signed offer, or an unsigned answer
+(<code>available</code>) to a race draft sent in its public form        → <code>200</code>,
+sealed to the buyer's reply key or published key.
 A tampered offer is a <code>422</code>, never a silent <code>204</code> — the buyer must see the
 difference between &quot;declined&quot; and &quot;rejected as forged&quot;.</li>
 </ul>
@@ -33,10 +40,11 @@ difference between &quot;declined&quot; and &quot;rejected as forged&quot;.</li>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">handler</span>: <a href="../types/agent.OfferHandler.html" class="tsd-signature-type tsd-kind-type-alias">OfferHandler</a></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">handler</span>: <a href="../types/agent.OfferHandler.html" class="tsd-signature-type tsd-kind-type-alias">OfferHandler</a></span></li>
+<li><span><span class="tsd-kind-parameter">opts</span>: <a href="../interfaces/agent.OfferResponderOptions.html" class="tsd-signature-type tsd-kind-interface">OfferResponderOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">requestBody</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.HttpOfferResponse.html" class="tsd-signature-type tsd-kind-interface">HttpOfferResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/httpChannel.ts#L183">agent/httpChannel.ts:183</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/httpChannel.ts#L210">agent/httpChannel.ts:210</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

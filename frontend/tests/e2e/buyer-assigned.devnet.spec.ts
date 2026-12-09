@@ -61,6 +61,7 @@ import {
     acceptOrderAs,
     RPC_URL,
     LOCAL_ANVIL,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -139,6 +140,9 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
 
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [MERCHANT, COURIER]);
         // ── CHECKOUT: the unbound path. The picker is the NEW coverage. ──
         await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });

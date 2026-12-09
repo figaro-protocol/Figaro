@@ -106,7 +106,7 @@
     }
 
     /* Keyboard focus indicator — only on focus-visible so mouse clicks
-       don't draw rings. Uses the focus token (deep warm khaki, #8c7f5f):
+       don't draw rings. Uses the focus token (deep warm khaki; lighter in the dark theme):
        solved to clear WCAG 1.4.11's 3:1 on every surface a ring can land
        on, subtle-hover included. Not `default-strong`, which is lighter. */
     :focus-visible {
@@ -130,22 +130,19 @@
    buyer/seller nodes with default green/blue. Node-specific colors are
    set via inline style props in components/runtime/TopologyCanvas.tsx.
 
-   The hexes below MIRROR lib/shared/designTokenValues.ts — paper, ink.primary
-   and default, in that order. A stylesheet cannot import the module, and these
-   rules must carry `!important` to beat the vendor sheet, so the values are
-   spelled out. If a palette value moves there, move it here in the same edit. */
+   The values are the theme's custom properties (paper, ink.primary and
+   default), which tailwind.config.ts writes from lib/shared/designTokenValues.ts,
+   so the canvas follows the light or the dark theme. These rules carry
+   `!important` to beat the vendor sheet. */
 .react-flow__node,
 .react-flow__node.buyer,
 .react-flow__node.seller,
 .react-flow__node.active,
 .react-flow__edge.active,
 .react-flow__edge.resolved {
-    background: #ffffff !important;
-    /* colorTokens.paper */
-    color: #3a322a !important;
-    /* colorTokens.ink.primary */
-    border-color: #e0dccf !important;
-    /* colorTokens.default */
+    background: rgb(var(--color-paper)) !important;
+    color: rgb(var(--color-ink-primary)) !important;
+    border-color: rgb(var(--color-default)) !important;
     box-shadow: none !important;
     opacity: 1 !important;
 }
@@ -157,10 +154,10 @@
     overflow: visible !important;
 }
 
-/* Default edge path stroke when an inline style isn't supplied. Mirrors
-   colorTokens.ink.body — the same value TopologyCanvas passes inline. */
+/* Default edge path stroke when an inline style isn't supplied: ink.body,
+   the same token TopologyCanvas passes inline. */
 .react-flow__edge-path {
-    stroke: #5a4f42;
+    stroke: rgb(var(--color-ink-body));
     stroke-width: 2;
     fill: none;
 }

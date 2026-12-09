@@ -34,16 +34,22 @@ export const fetchMemberProfile = profileFetcher.fetch;
  *  `MemberProfileReader` a seller's accept gate takes
  *  (`checkSellerBindsProcess`): MembersRegistry's current metadataURI for
  *  the member, folded from the registry's events on this read, then the
- *  pinned document through the cached parse above. Null when the member
- *  has no live profile; rejects when the registry's events could not be
- *  read or no gateway answered with the document, which the gate reports as
- *  a profile that could not be read. The registry's events are compared with
+ *  pinned document through the cached parse above. Null only when the
+ *  member has no live profile; rejects when the registry's events could not
+ *  be read, no gateway answered with the document, or the profile the
+ *  registry names cannot be taken (bytes that are not its content address's,
+ *  an `https://` URI, a shape the parser refuses), which the gate reports as
+ *  a profile that could not be read: a failed read is never a member with no
+ *  profile (`MemberProfileReader`). The registry's events are compared with
  *  a second reading, and a disagreement rejects: the chain never checks a
  *  seller's binding again, and a dropped profile update would pass a process
  *  design the seller has unbound. */
 export function profileReaderForChain(chainId: number): MemberProfileReader {
     return async (member) => {
         const metadataURI = await getMemberMetadataURI(chainId, member);
-        return metadataURI ? fetchMemberProfile(metadataURI) : null;
+        if (!metadataURI) return null;
+        const profile = await fetchMemberProfile(metadataURI);
+        if (!profile) throw new Error(`The member profile at ${metadataURI} could not be taken: it is not a document this reader accepts.`);
+        return profile;
     };
 }

@@ -470,6 +470,7 @@ export {
     checkSellerBindsProcess,
     acceptedPaths,
     profileRelayUrl,
+    profileSealingKey,
     RELAY_SERVICE_KEY,
 } from "./memberProfile.js";
 export type {
@@ -478,6 +479,7 @@ export type {
     MemberBrandingMetadata,
     MemberAgentServices,
     MemberAssetReferences,
+    MemberSealingKey,
     CoSellerBinding,
     ProcessBindingRecord,
     BuyerProcessSubscription,

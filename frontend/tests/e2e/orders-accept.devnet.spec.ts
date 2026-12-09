@@ -38,6 +38,7 @@ import {
     waitForConnected,
     RPC_URL,
     LOCAL_ANVIL,
+    publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -162,7 +163,10 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // Plain goto auto-connects the default account via ClientInit (as
         // designer-publish does); gotoAsWallet's switch-to-default is a no-op that
         // leaves wagmi unconnected — reserve the switch for the non-default seller.
-        await page.goto(`/s/view?seller=${SELLER}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER]);
+        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const addBtn = page.locator('[data-testid^="btn-add-"]').first();

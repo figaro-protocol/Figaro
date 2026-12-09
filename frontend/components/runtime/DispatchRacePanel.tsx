@@ -13,10 +13,17 @@
  * selection authority stays with the buyer (buyer dominance); the mechanism
  * only supplies the default. Presentational: the race state machine lives in
  * `useDispatchRace`, threaded in whole from the checkout surface.
+ *
+ * Each draft goes sealed to its seller's published key, and a seller that
+ * publishes none gets no draft; the panel offers no choice to send one
+ * unsealed. Before the wallet is asked to sign reply keys, the panel says how
+ * many it asks before the race, how many during it, and whether one more
+ * may come at the delivery to an agent winner (`replyKeySignaturesLine`),
+ * and keeps saying it while the race runs.
  */
 
 import { useState } from "react";
-import type { useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { replyKeySignaturesLine, type useDispatchRace } from "@/lib/checkout/dispatchRace";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -85,6 +92,13 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                         />
                     </label>
                 </div>
+                <p className="text-xs text-ink-muted" data-testid="race-sealing-line">
+                    Each draft goes sealed to the seller&apos;s published sealing key. Unless your
+                    profile publishes a sealing key this browser keeps, your wallet signs one reply
+                    key per such seller before its draft goes; the race says how many first, and no
+                    signature moves any token. A seller that publishes no sealing key gets no
+                    draft: it must publish its key first.
+                </p>
                 <Button type="button" onClick={() => onStart(policy)} className="w-full" data-testid="race-start">
                     Race at posted prices
                 </Button>
@@ -123,9 +137,21 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
         );
     }
 
+    if (step === "signing") {
+        return (
+            <Card className="rounded-lg p-4" data-testid="race-panel">
+                <p className="text-sm text-ink-body" data-testid="race-reply-signatures">{replyKeySignaturesLine(race.replySignatures)}</p>
+            </Card>
+        );
+    }
+
     if (step === "racing") {
+        const signaturesLine = replyKeySignaturesLine(race.replySignatures);
         return (
             <Card className="rounded-lg p-4 space-y-3" data-testid="race-panel">
+                {signaturesLine && (
+                    <p className="text-xs text-ink-body" data-testid="race-reply-signatures">{signaturesLine}</p>
+                )}
                 <p className="text-xs font-semibold text-ink-muted">
                     {quoting ? "Requesting quotes from" : "Racing"} {candidates.length} candidate{candidates.length === 1 ? "" : "s"} — {repliedCount} {quoting ? "quoted" : "available"}
                 </p>

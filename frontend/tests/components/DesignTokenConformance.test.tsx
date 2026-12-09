@@ -15,6 +15,8 @@
  * - `ink.muted` clears WCAG 1.4.3 as text on every ground prose sits on (§1);
  * - `warning-fg` clears WCAG 1.4.3 on `bg-warning/10` and `/20` over those
  *   grounds (§1 Status);
+ * - the dark theme holds every key of the light one, and each of its text,
+ *   focus and fill pairs clears its WCAG floor (§1 Dark theme);
  * - a field's focus indicator is the `focus` token, never the CTA-only
  *   accent (§1 Focus, §1 Accent);
  * - the base side-padding rule pads the page container only, so a
@@ -25,7 +27,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { colorTokens } from "@/lib/shared/designTokenValues";
+import { colorTokens, darkColorTokens } from "@/lib/shared/designTokenValues";
 import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 import { OrderState, orderFromSdk } from "@/lib/core/store";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
@@ -142,6 +144,52 @@ describe("warning-fg on its own tint — §1 Status, WCAG 1.4.3 text contrast", 
     it.each(cases)("clears 4.5:1 on bg-warning at %s over %s", (alpha, ground) => {
         const surface = over(colorTokens.warning, alpha, colorTokens[ground]);
         expect(contrast(colorTokens["warning-fg"], surface)).toBeGreaterThanOrEqual(4.5);
+    });
+});
+
+describe("dark theme — §1 Dark theme, every pair at its WCAG floor", () => {
+    const d = darkColorTokens;
+    const grounds = ["canvas", "paper", "subtle"] as const;
+    const statuses = ["success", "warning", "error", "info"] as const;
+
+    it("has every key of the light palette, so no utility goes undefined in dark", () => {
+        expect(Object.keys(d).sort()).toEqual(Object.keys(colorTokens).sort());
+        expect(Object.keys(d.ink).sort()).toEqual(Object.keys(colorTokens.ink).sort());
+    });
+
+    const texts: Array<[string, string]> = [
+        ...(["heading", "primary", "body", "muted"] as const).map((ink): [string, string] => [`ink.${ink}`, d.ink[ink]]),
+        ...statuses.map((s): [string, string] => [`${s}-fg`, d[`${s}-fg`]]),
+    ];
+    const textOnGround = texts.flatMap(([name, fg]) => grounds.map((ground) => [name, fg, ground] as const));
+    it.each(textOnGround)("text %s clears 4.5:1 on %s (WCAG 1.4.3)", (_name, fg, ground) => {
+        expect(contrast(fg, d[ground])).toBeGreaterThanOrEqual(4.5);
+    });
+
+    const textOnTint = statuses.flatMap((s) =>
+        ([0.1, 0.2] as const).flatMap((alpha) => grounds.map((ground) => [s, alpha, ground] as const)),
+    );
+    it.each(textOnTint)("%s-fg clears 4.5:1 on its own tint at %s over %s (WCAG 1.4.3)", (s, alpha, ground) => {
+        expect(contrast(d[`${s}-fg`], over(d[s], alpha, d[ground]))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it.each(["canvas", "paper", "subtle", "subtle-hover"] as const)("focus clears 3:1 on %s (WCAG 1.4.11)", (ground) => {
+        expect(contrast(d.focus, d[ground])).toBeGreaterThanOrEqual(3);
+    });
+
+    const fills = ([...statuses, "accent"] as const).flatMap((s) => (["canvas", "paper"] as const).map((g) => [s, g] as const));
+    it.each(fills)("the %s fill clears 3:1 on %s (WCAG 1.4.11)", (s, ground) => {
+        expect(contrast(d[s], d[ground])).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each([
+        ["ink.primary", d.ink.primary],
+        ["ink.body", d.ink.body],
+        ["error", d.error],
+        ["error/90 over paper", over(d.error, 0.9, d.paper)],
+        ["accent", d.accent],
+    ])("text-paper clears 4.5:1 on bg-%s (WCAG 1.4.3)", (_name, fill) => {
+        expect(contrast(d.paper, fill)).toBeGreaterThanOrEqual(4.5);
     });
 });
 

@@ -42,7 +42,7 @@ const JSON_RULE = {
 const INNER_HTML_RULE = {
     selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
     message:
-        "Raw HTML is the one XSS sink React leaves open, and this app renders permissionless registry and IPFS content. Only components/papers/Math.tsx (KaTeX output of the site's own formulas) may use it.",
+        "Raw HTML is the one XSS sink React leaves open, and this app renders permissionless registry and IPFS content. Only components/papers/Math.tsx (KaTeX output of the site's own formulas) and components/ui/ThemeScript.tsx (the theme script, a constant of the build) may use it.",
 };
 
 const SIGN_RULE = {
@@ -105,7 +105,7 @@ const eslintConfig = [
         },
     },
     {
-        files: ["components/papers/Math.tsx"],
+        files: ["components/papers/Math.tsx", "components/ui/ThemeScript.tsx"],
         rules: {
             "no-restricted-syntax": ["error", JSON_RULE, SIGN_RULE],
         },

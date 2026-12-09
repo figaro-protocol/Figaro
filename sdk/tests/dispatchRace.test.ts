@@ -574,7 +574,7 @@ describe("the seller's bound assemblies — the race and quote legs refuse a dra
     it("validateDraft refuses a draft under an assembly the candidate has not bound, and one whose profile is unreadable", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
         expect((await validateDraft(draft, COURIER_A.address, undefined, undefined, null, NOT_BINDING)).reason).toMatch(named);
-        expect((await validateDraft(draft, COURIER_A.address, undefined, undefined, null, async () => null)).reason).toMatch(/could not be read/);
+        expect((await validateDraft(draft, COURIER_A.address, undefined, undefined, null, async () => { throw new Error("gateway down"); })).reason).toMatch(/could not be read/);
         expect((await validateDraft(draft, COURIER_A.address)).reason).toMatch(/no member-profile reader/);
     });
 

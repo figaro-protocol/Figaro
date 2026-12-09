@@ -19,6 +19,11 @@ import {
     exportKeptWitnessContent,
     fetchWitnessContent,
     forgetHeldWitnessContent,
+    heldSealingKey,
+    heldSealingKeyFor,
+    heldSealingKeys,
+    forgetSealingKey,
+    keepSealingKey,
     importKeptWitnessContent,
     keepPrivateWitnessContent,
     keepReceivedWitnessContent,
@@ -31,6 +36,7 @@ import {
     unpinWitnessContent,
 } from "@/lib/core/witnessContent";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "@figaro-protocol/sdk";
+import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
@@ -574,5 +580,175 @@ describe("a kept copy belongs to its wallet on its chain", () => {
         expect(readKeptWitnessContent(H, placeOf(a))).toBeNull();
         expect(readKeptWitnessContent(OTHER_WALLET, placeOf(a))).toBe(a);
         expect(keptEntries().every(([key]) => !key.includes(H.address))).toBe(true);
+    });
+});
+
+describe("the wallet's sealing keys, kept beside its private content", () => {
+    const OTHER_CHAIN = { address: H.address, chainId: 11155111 };
+    const keyA = generateOrderKeypair();
+    const keyB = generateOrderKeypair();
+    const keyC = generateOrderKeypair();
+    const asHeld = (k: { publicKeyHex: string; privateKeyHex: string }) => ({ publicKeyHex: k.publicKeyHex, privateKeyHex: k.privateKeyHex });
+    const kept = () => heldSealingKeys(H).keys.map((k) => k.publicKeyHex).sort();
+
+    it("is kept for one wallet on one chain, and read back only there", () => {
+        window.localStorage.clear();
+        expect(heldSealingKey(H)).toBeNull();
+        expect(keepSealingKey(H, asHeld(keyA))).toBe("current");
+        expect(heldSealingKey(H)).toEqual(asHeld(keyA));
+        expect(heldSealingKey(OTHER_CHAIN)).toBeNull();
+        expect(heldSealingKey(null)).toBeNull();
+        expect(countHeldWitnessContent(H)).toBe(1);
+    });
+
+    it("keeping a second key adds it and marks it current; the first stays kept and is found by its public half", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        keepSealingKey(H, asHeld(keyB));
+        expect(heldSealingKey(H)).toEqual(asHeld(keyB));
+        expect(kept()).toEqual([keyA.publicKeyHex, keyB.publicKeyHex].sort());
+        expect(heldSealingKeys(H).keys[0]).toEqual(asHeld(keyB));
+        expect(heldSealingKeyFor(H, keyA.publicKeyHex)).toEqual(asHeld(keyA));
+        expect(heldSealingKeyFor(H, keyC.publicKeyHex)).toBeNull();
+        expect(countHeldWitnessContent(H)).toBe(2);
+    });
+
+    it("a key whose public half is not its private half's is refused, and a stored one that does not match is read as none", () => {
+        window.localStorage.clear();
+        expect(keepSealingKey(H, { publicKeyHex: keyB.publicKeyHex, privateKeyHex: keyA.privateKeyHex })).toBe("not-kept");
+        expect(heldSealingKey(H)).toBeNull();
+        expect(keepSealingKey(H, { publicKeyHex: "02" + "00".repeat(32), privateKeyHex: "zz" })).toBe("not-kept");
+    });
+
+    // Mutation caught: `addSealingKey` reporting a refused write of the
+    // current mark as a key not kept (`not-kept`), or as a current key.
+    it("a key kept whose current mark the browser refuses is reported kept and not current, apart from a key not kept", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        const setItem = Storage.prototype.setItem;
+        const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+            if (key.endsWith("sealing-key-current")) throw new Error("QuotaExceededError");
+            setItem.call(this, key, value);
+        });
+        try {
+            expect(keepSealingKey(H, asHeld(keyB))).toBe("kept-not-current");
+            expect(heldSealingKeyFor(H, keyB.publicKeyHex)).toEqual(asHeld(keyB));
+            expect(heldSealingKey(H)).toEqual(asHeld(keyA));
+        } finally {
+            spy.mockRestore();
+        }
+        // A key the browser refuses to write at all is not kept.
+        const refuseAll = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("QuotaExceededError"); });
+        try {
+            expect(keepSealingKey(H, asHeld(keyC))).toBe("not-kept");
+            expect(heldSealingKeyFor(H, keyC.publicKeyHex)).toBeNull();
+        } finally {
+            refuseAll.mockRestore();
+        }
+    });
+
+    // Mutation caught: `forgetSealingKey` returning true without reading the
+    // key's place again after `removeStorage`, which reports no refusal.
+    it("a removal the browser refuses is reported, and the key stays kept", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("SecurityError"); });
+        try {
+            expect(forgetSealingKey(H, keyA.publicKeyHex)).toBe(false);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(heldSealingKey(H)).toEqual(asHeld(keyA));
+    });
+
+    it("removing one key leaves the others; removing the current one leaves none current", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        keepSealingKey(H, asHeld(keyB));
+        expect(forgetSealingKey(H, keyA.publicKeyHex)).toBe(true);
+        expect(kept()).toEqual([keyB.publicKeyHex]);
+        expect(heldSealingKey(H)).toEqual(asHeld(keyB));
+        expect(forgetSealingKey(H, keyA.publicKeyHex)).toBe(false);
+        expect(forgetSealingKey(H, keyB.publicKeyHex)).toBe(true);
+        expect(heldSealingKeys(H)).toEqual({ keys: [], current: null });
+    });
+
+    // Mutation caught: deleting the removal of the current mark in
+    // `forgetSealingKey`: the mark then still names the removed key, and the
+    // key, added back by an import, is current again with no act of the holder.
+    it("removing the current key while another stays kept leaves none current, and adding it back does not make it current", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        keepSealingKey(H, asHeld(keyB));
+        const fileB = exportKeptWitnessContent(H)!;
+        expect(forgetSealingKey(H, keyB.publicKeyHex)).toBe(true);
+        expect(kept()).toEqual([keyA.publicKeyHex]);
+        expect(heldSealingKey(H)).toBeNull();
+        expect(importKeptWitnessContent(H, fileB)).toEqual({ kept: 2, dropped: 0, refusal: null });
+        expect(kept()).toEqual([keyA.publicKeyHex, keyB.publicKeyHex].sort());
+        expect(heldSealingKey(H)).toBeNull();
+        // The holder marks one current by its own act.
+        expect(keepSealingKey(H, asHeld(keyA))).toBe("current");
+        expect(heldSealingKey(H)).toEqual(asHeld(keyA));
+    });
+
+    // Mutation caught: an import that marks the file's current key current
+    // in a browser that kept no key.
+    it("the export carries every key and the current one; an import into a browser that keeps none brings them back and marks none current", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        keepSealingKey(H, asHeld(keyB));
+        const file = exportKeptWitnessContent(H)!;
+        const parsed = JSON.parse(file);
+        expect(parsed.format).toBe("figaro-kept-witness-content/2");
+        expect(parsed.sealingKeys).toHaveLength(2);
+        expect(parsed.currentSealingKey).toBe(keyB.publicKeyHex);
+        window.localStorage.clear();
+        expect(importKeptWitnessContent(OTHER_CHAIN, file).refusal).toMatch(/another wallet or on another chain/);
+        expect(heldSealingKey(OTHER_CHAIN)).toBeNull();
+        expect(importKeptWitnessContent(H, file)).toEqual({ kept: 2, dropped: 0, refusal: null });
+        expect(kept()).toEqual([keyA.publicKeyHex, keyB.publicKeyHex].sort());
+        expect(heldSealingKey(H)).toBeNull();
+    });
+
+    it("an import adds the keys this browser lacks, refuses none for a conflict, and leaves the current key as it was", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        const fileA = exportKeptWitnessContent(H)!;
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyB));
+        expect(importKeptWitnessContent(H, fileA)).toEqual({ kept: 1, dropped: 0, refusal: null });
+        expect(kept()).toEqual([keyA.publicKeyHex, keyB.publicKeyHex].sort());
+        expect(heldSealingKey(H)).toEqual(asHeld(keyB));
+        // The same file again adds nothing new and moves nothing.
+        expect(importKeptWitnessContent(H, fileA)).toEqual({ kept: 1, dropped: 0, refusal: null });
+        expect(heldSealingKey(H)).toEqual(asHeld(keyB));
+    });
+
+    // Mutation caught: reading a sealing key from a file in the earlier
+    // format, which never carried one.
+    it("a file in the earlier format is read for its entries, and carries no sealing key: a key field in it is not read", () => {
+        const earlier = JSON.stringify({ format: "figaro-kept-witness-content/1", chainId: H.chainId, address: H.address.toLowerCase(), entries: [], committed: [], sealingKey: asHeld(keyC) });
+        window.localStorage.clear();
+        expect(importKeptWitnessContent(H, earlier)).toEqual({ kept: 0, dropped: 0, refusal: null });
+        expect(heldSealingKeys(H)).toEqual({ keys: [], current: null });
+    });
+
+    it("an imported key that fails its check is dropped", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        const parsed = JSON.parse(exportKeptWitnessContent(H)!);
+        parsed.sealingKeys[0].publicKeyHex = keyB.publicKeyHex;
+        window.localStorage.clear();
+        expect(importKeptWitnessContent(H, JSON.stringify(parsed))).toEqual({ kept: 0, dropped: 1, refusal: null });
+        expect(heldSealingKey(H)).toBeNull();
+    });
+
+    it("removing the holder's content removes every key too, and counts the keys, not the current mark", () => {
+        window.localStorage.clear();
+        keepSealingKey(H, asHeld(keyA));
+        keepSealingKey(H, asHeld(keyB));
+        expect(forgetHeldWitnessContent(H)).toBe(2);
+        expect(heldSealingKeys(H)).toEqual({ keys: [], current: null });
     });
 });
