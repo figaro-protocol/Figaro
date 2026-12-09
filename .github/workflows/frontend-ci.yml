@@ -128,6 +128,15 @@ jobs:
           # A build that is not a deploy: next.config.mjs requires the network named.
           NEXT_PUBLIC_XMTP_ENV: dev
 
+      # The marketing pages load no wallet code: every chunk the prerendered
+      # HTML of a (marketing) route names is searched for markers of wagmi, its
+      # connectors, EIP-6963 discovery and viem's wallet client
+      # (scripts/check-marketing-bundle-no-wallet.mjs; its fixtures first).
+      - name: Check the marketing bundle holds no wallet code
+        run: |
+          node ../scripts/check-marketing-bundle-no-wallet.mjs --self-test
+          node ../scripts/check-marketing-bundle-no-wallet.mjs .next
+
       # Nothing the site ships carries personal information: every text file
       # and every paper PDF of the export just built, scanned by
       # scripts/check-export-no-personal-info.mjs (emails, tokens that carry a

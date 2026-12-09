@@ -18,6 +18,9 @@ import {
 
 const m = vi.hoisted(() => ({ model: null as unknown }));
 
+// The party transfer panel reads the token and opens a write; what it shows is
+// PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
+vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
     useSemanticProcessWorkspace: () => ({
