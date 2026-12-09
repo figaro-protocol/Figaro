@@ -36,6 +36,7 @@ type Coverage =
 const NO_WALLET: Record<string, Coverage> = {
     "/audit": { kind: "input", why: "the hash verifier computes the hash of what the visitor pastes in the browser, with no read; its search mode runs over the connected wallet's own orders (useWalletOrders), so with no wallet it searches none; a process's audit opens walletless at /audit/view" },
     "/audit/view": { kind: "case", file: "tests/components/AppPagesReadStates.test.tsx", title: "no wallet, the read present: its content shows" },
+    "/contracts": { kind: "case", file: "tests/components/ContractsPageReadStates.test.tsx", title: "the /contracts page, with no wallet connected > says the row's state" },
     "/data/explore": { kind: "case", file: "tests/lib/graphCorpusBatchAttestations.test.tsx", title: "the page's corpus line and attestation layer show the count" },
     "/discover": { kind: "case", file: "tests/components/MemberDiscovery.test.tsx", title: "no wallet, read present: the registry's members show" },
     "/endpoints": { kind: "case", file: "tests/components/EndpointsRoute.test.tsx", title: "a visitor with no wallet and no registration reaches the form from a page outside the member pages, enters an endpoint, reloads, and the page reads through it" },

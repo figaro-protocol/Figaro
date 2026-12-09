@@ -1,2 +1,6 @@
 .smoke-profiles/
 batch-records/
+# The /contracts page's copies of deployments/code/*.json and
+# deployments/*.expected.json, written by scripts/copy-release-files.mjs.
+public/release-code/
+public/expected/

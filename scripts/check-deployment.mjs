@@ -84,6 +84,7 @@ import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
+import { CONTRACTS, LINKS, masked } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { withUrlHosts } from "./url-host.mjs";
 
@@ -112,20 +113,6 @@ const ok = (label) => { passed++; console.log(`  ✓ ${label}`); };
 const bad = (label, why) => { failures.push(`${label}: ${why}`); console.log(`  ✗ ${label}: ${why}`); };
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-/** The record key → the contract compiled for it. `keyRegistry` is the list of
- *  keys: clauses, agreements and process designs, each entry under its kind. */
-const CONTRACTS = {
-    figaroCore: "FigaroCore",
-    attestationCoordinator: "AttestationCoordinator",
-    keyRegistry: "KeyRegistry",
-    membersRegistry: "MembersRegistry",
-    florinToken: "FlorinToken",
-    usageCounter: "UsageCounter",
-    rpgfMinter: "RpgfMinter",
-    batchVerifier: "FigaroBatchVerifier",
-    witnessSwapAndCommitCoordinator: "WitnessSwapAndCommitCoordinator",
-};
-
 /** The record key → the contract's own ABI: the tracked bundle of compiled
  *  ABIs (`abi/<Contract>.json`), which carries every function and event of
  *  the contract. The SDK's ABIs are a client's selection and lack getters
@@ -153,15 +140,6 @@ function artifact(name) {
     const file = path.join(artifactsDir, `${name}.sol`, `${name}.json`);
     if (!fs.existsSync(file)) return null;
     return JSON.parse(fs.readFileSync(file, "utf8"));
-}
-
-/** Runtime code with every immutable's bytes zeroed, as hex without 0x. */
-function masked(hex, immutableReferences) {
-    const bytes = Buffer.from(hex.replace(/^0x/, ""), "hex");
-    for (const refs of Object.values(immutableReferences ?? {})) {
-        for (const { start, length } of refs) bytes.fill(0, start, start + length);
-    }
-    return bytes.toString("hex");
 }
 
 /** Whether `address` holds the compiled `name`'s code. A reason string when not. */
@@ -294,21 +272,7 @@ async function main() {
     else if (fingerprintFailures.length === 0) ok("every field the fingerprint hashes that the record holds is an address");
 
     console.log("\nThe links the deploy wires");
-    const links = [
-        ["attestationCoordinator", "core", "figaroCore"],
-        ["usageCounter", "core", "figaroCore"],
-        ["usageCounter", "members", "membersRegistry"],
-        ["usageCounter", "processDesigns", "keyRegistry"],
-        ["usageCounter", "batchVerifier", "batchVerifier"],
-        ["batchVerifier", "usageCounter", "usageCounter"],
-        ["rpgfMinter", "florin", "florinToken"],
-        ["rpgfMinter", "counter", "usageCounter"],
-        ["rpgfMinter", "members", "membersRegistry"],
-        ["rpgfMinter", "processDesigns", "keyRegistry"],
-        ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
-        ["witnessSwapAndCommitCoordinator", "permit2", "permit2"],
-        ["witnessSwapAndCommitCoordinator", "router", "swapRouter"],
-    ];
+    const links = LINKS;
     // A link the expectations file lists under "links" must read as that
     // literal instead of the record's address — the stated divergence (on
     // Sepolia, rpgfMinter.counter keeps the counter it was deployed with
