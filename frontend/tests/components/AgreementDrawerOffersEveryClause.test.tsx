@@ -84,9 +84,9 @@ beforeAll(async () => {
     await loadClauseSpec(strangersShared, "mem://strangers-shared");
 });
 
-function renderDrawer() {
+function renderDrawer(onToggleClause?: (key: string, on: boolean) => void) {
     const order = createSyntheticRootOrder(startSyntheticSession()).order;
-    render(<AgreementDrawer embedded order={order} onClose={() => {}} />);
+    render(<AgreementDrawer embedded order={order} onClose={() => {}} onToggleClause={onToggleClause} />);
     fireEvent.click(screen.getByTestId("drawer-tab-registry"));
 }
 
@@ -97,9 +97,14 @@ describe("AgreementDrawer — every live agreement-scoped clause is the designer
         expect(screen.getByTestId(`drawer-registry-clause-${keyOf("figaro-schedule")}`)).toBeTruthy();
     });
 
-    it("shows no section of clauses written in without a choice", () => {
-        renderDrawer();
-        expect(screen.queryByTestId("drawer-mandatory-article")).toBeNull();
+    it("writes no clause in without a choice: every offered clause starts unchecked, and ticking one hands the choice up", () => {
+        const toggled: Array<[string, boolean]> = [];
+        renderDrawer((key, on) => toggled.push([key, on]));
+        const boxes = screen.getAllByTestId(/^drawer-registry-clause-/) as HTMLInputElement[];
+        expect(boxes.length).toBeGreaterThan(1);
+        expect(boxes.filter((b) => b.checked)).toEqual([]);
+        fireEvent.click(screen.getByTestId(`drawer-registry-clause-${keyOf("figaro-commerce")}`));
+        expect(toggled).toEqual([[keyOf("figaro-commerce"), true]]);
     });
 
     it("offers a stranger's clause whose article is `mandatory` as an ordinary clause", () => {

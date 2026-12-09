@@ -15,12 +15,34 @@
  * answer that the wallet is not registered redirects and shows nothing.
  */
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import { buildOrderAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
+import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { pinSpec } from "../lib/primeClauseSpecs";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const ORDER = `0x${"0d".repeat(32)}` as const;
+const BUYER = "0x00000000000000000000000000000000000000b1" as const;
+const SELLER = "0x00000000000000000000000000000000000000a1" as const;
+
+// One committed clause puts an order's evidence block on the page: the agreement
+// is the one the SDK builds over a pinned spec, and the page reads it through its
+// real extraction.
+const spec = pinSpec({
+    clauseId: "figaro-test-read-state",
+    version: 1,
+    title: "A committed clause",
+    description: "A made-up clause with one committed field.",
+    fields: [{ name: "term", type: "string", required: true }],
+});
+let AGREEMENT: Agreement;
+beforeAll(async () => {
+    setClauseSpecFetcher(async () => spec.bytes);
+    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    AGREEMENT = buildOrderAgreement(BUYER, SELLER, { [spec.clauseKey]: { term: "agreed" } }, specSource()).agreement;
+});
 
 const m = vi.hoisted(() => ({
     client: { chain: { id: 31337 } },
@@ -46,11 +68,6 @@ vi.mock("@/lib/core/attestationIndexer", async (importOriginal) => ({
 vi.mock("@/lib/data/audit/signatureVerdicts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/data/audit/signatureVerdicts")>()),
     verifyOrderCommitSignatures: () => m.verdicts(),
-}));
-// The committed clause data an order's evidence block shows; its extraction
-// is its own tests'. One committed clause puts the order's block on the page.
-vi.mock("@/lib/data/audit/clauseDataExtract", () => ({
-    extractClauseData: () => ({ clauses: [{ clauseKey: "0xc1", title: "A committed clause", fields: [], withheld: false }], missing: [] }),
 }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: () => ({ read: m.registration }),
@@ -89,7 +106,7 @@ describe("/audit/view — the signature read of an order fails", () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const checkoutHash = `0x${"c0".repeat(32)}`;
         m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present({ clauses: [] })]]);
+        m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => { throw new Error("fetch failed: RPC unreachable"); };
         render(<ProcessClauseEvidence processId={ORDER} />);
@@ -110,7 +127,7 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
         // a failure.
         const checkoutHash = `0x${"c0".repeat(32)}`;
         m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present({ clauses: [] })]]);
+        m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
         render(<ProcessClauseEvidence processId={ORDER} />);
@@ -163,7 +180,7 @@ describe("/audit/view — the agreement read of an order", () => {
             { orderHash: ORDER, checkoutHash, processId: ORDER },
             { orderHash: OTHER, checkoutHash: otherHash, processId: ORDER },
         ]);
-        m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present({ clauses: [] })]]);
+        m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
         render(<ProcessClauseEvidence processId={ORDER} />);

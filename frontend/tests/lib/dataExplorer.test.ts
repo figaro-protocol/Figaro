@@ -69,7 +69,7 @@ describe("the layers carry their truth boundaries", () => {
         expect(unbounded.map((layer) => layer.view)).toEqual(["trade"]);
         for (const layer of GRAPH_LAYERS) {
             if (layer.boundary === null) continue;
-            expect(BOUNDARY_GLOSS[layer.boundary]).toBeTruthy();
+            expect(BOUNDARY_GLOSS[layer.boundary]).toMatch(/\S{3,}/);
         }
         expect(graphLayer("value-flow").boundary).toBe("composition-derived");
         expect(graphLayer("wallet").boundary).toBe("protocol-enforced");

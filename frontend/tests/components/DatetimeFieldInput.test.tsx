@@ -42,5 +42,13 @@ describe("DatetimeFieldInput", () => {
         render(<Harness initial="2026-07-22T09:00:00Z" />);
         fireEvent.change(screen.getByTestId("dt"), { target: { value: "" } });
         expect(screen.getByTestId("stored").textContent).toBe("");
+        expect((screen.getByTestId("dt") as HTMLInputElement).value).toBe("");
+    });
+
+    it("hands undefined, not an empty string, up when emptied", () => {
+        const seen: Array<string | undefined> = [];
+        render(<DatetimeFieldInput value="2026-07-22T09:00:00Z" onChange={(v) => seen.push(v)} testId="dt" />);
+        fireEvent.change(screen.getByTestId("dt"), { target: { value: "" } });
+        expect(seen).toEqual([undefined]);
     });
 });

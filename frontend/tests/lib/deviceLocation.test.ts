@@ -28,8 +28,9 @@ describe("readDeviceGeohash", () => {
     it("encodes the reported position at the asked precision", async () => {
         stubGeolocation({ lat: 52.3702, lon: 4.8952 });
         const hash = await readDeviceGeohash(6);
-        expect(hash).toBe(encodeGeohash(52.3702, 4.8952, 6));
-        expect(hash).toHaveLength(6);
+        // Amsterdam's center, the geohash cell at precision 6, spelled out.
+        expect(hash).toBe("u173zm");
+        expect(encodeGeohash(52.3702, 4.8952, 6)).toBe("u173zm");
     });
 
     it("yields null when the device refuses", async () => {

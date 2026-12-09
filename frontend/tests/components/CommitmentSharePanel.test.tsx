@@ -89,7 +89,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         // A second click while the channel holds the send relays nothing more.
         fireEvent.click(send);
         expect(shareCalls).toHaveLength(1);
-        expect(shareCalls[0]).toMatchObject({ recipientAddress: SELLER, senderAddress: BUYER });
+        expect(shareCalls[0]).toMatchObject({ payload: PAYLOAD, recipientAddress: SELLER, senderAddress: BUYER });
 
         // The tab's copy stands while the channel holds the send.
         expect(forgetSignedUnsent).not.toHaveBeenCalled();

@@ -93,7 +93,7 @@ describe('discoveryService', () => {
             version: '1.0.0',
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', role: 1, metadataURI: uriOf(catalogDoc) },
+            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', metadataURI: uriOf(catalogDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(catalogDoc));
 
@@ -124,7 +124,7 @@ describe('discoveryService', () => {
             catalogURI: uriOf(catalogDoc),
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', metadataURI: uriOf(profileDoc) },
         ]);
         // First fetch: member profile
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
@@ -151,7 +151,7 @@ describe('discoveryService', () => {
             catalogURI: uriOf(badCatalogDoc),
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(badCatalogDoc));
@@ -167,7 +167,7 @@ describe('discoveryService', () => {
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
@@ -196,7 +196,7 @@ describe('discoveryService', () => {
             catalogURI: 'https://member-chosen.example/catalog.json',
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
@@ -213,7 +213,7 @@ describe('discoveryService', () => {
             processBindings: anchoredBinding('0xaabbccddaabbccddaabbccddaabbccddaabbccdd'),
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0xaabbccddaabbccddaabbccddaabbccddaabbccdd', metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
@@ -238,7 +238,7 @@ describe('discoveryService', () => {
             processBindings: anchoredBinding(WALLET),
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: WALLET.toLowerCase(), role: 1, metadataURI: uriOf(profileDoc) },
+            { address: WALLET.toLowerCase(), metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockImplementation(async (u: string) =>
             (u.includes('cdcdcd') ? new Response('', { status: 504 }) : makeJsonResponse(profileDoc)));
@@ -262,7 +262,7 @@ describe('discoveryService', () => {
             }],
         };
         getActiveMembersMock.mockResolvedValueOnce([
-            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', role: 1, metadataURI: uriOf(profileDoc) },
+            { address: '0x70997970c51812dc3a010c7d01b50e0d17dc79c8', metadataURI: uriOf(profileDoc) },
         ]);
         fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(profileDoc));
 
@@ -297,7 +297,7 @@ describe('discoveryService', () => {
                 version: '1.0.0',
             };
             getActiveMembersMock.mockResolvedValueOnce([
-                { address: WALLET.toLowerCase(), role: 1, metadataURI: uriOf(doc) },
+                { address: WALLET.toLowerCase(), metadataURI: uriOf(doc) },
             ]);
             fetchDocumentMock.mockResolvedValueOnce(makeJsonResponse(doc));
             const result = await discoveryService.listCatalogs(31337, ANCHORED);

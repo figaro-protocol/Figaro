@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeTransactionCapabilityAction } from "@/lib/semantic/executeTransactionCapability";
+import { executeTransactionCapabilityAction, type TransactionCapabilityExecutors } from "@/lib/semantic/executeTransactionCapability";
 
 describe("executeTransactionCapabilityAction", () => {
     it("dispatches a generic clause attestation, passing the whole action through", async () => {
@@ -8,7 +8,7 @@ describe("executeTransactionCapabilityAction", () => {
         const action = {
             executionType: "transaction" as const,
             kind: "submit-clause-attestation" as const,
-            orderHash: "merchant-order",
+            orderHash: `0x${"1a".repeat(32)}`,
             clauseKey: `0x${"a1".repeat(32)}`,
             stage: 2,
             eventCode: "handed-off",
@@ -29,7 +29,7 @@ describe("executeTransactionCapabilityAction", () => {
         const action = {
             executionType: "transaction" as const,
             kind: "submit-clause-attestation" as const,
-            orderHash: "courier-order",
+            orderHash: `0x${"2b".repeat(32)}`,
             clauseKey: `0x${"a2".repeat(32)}`,
             stage: 1,
             party: "seller" as const,
@@ -49,12 +49,53 @@ describe("executeTransactionCapabilityAction", () => {
         const action = {
             executionType: "transaction" as const,
             kind: "attest-provenance-leaf" as const,
-            orderHash: "an-order",
+            orderHash: `0x${"3c".repeat(32)}`,
             agreementHash: `0x${"8b".repeat(32)}` as const,
             processDesignHash: `0x${"9a".repeat(32)}` as const,
             party: "buyer" as const,
         };
         await executeTransactionCapabilityAction(action, { attestProvenanceLeaf });
         expect(attestProvenanceLeaf).toHaveBeenCalledWith(action);
+    });
+
+    describe("the dispatch table: each kind reaches its own executor, with its own arguments, and no other", () => {
+        const PROCESS = `0x${"5e".repeat(32)}`;
+        const cases: {
+            name: string;
+            executor: keyof TransactionCapabilityExecutors;
+            action: Parameters<typeof executeTransactionCapabilityAction>[0];
+            input?: Parameters<typeof executeTransactionCapabilityAction>[2];
+            args: unknown[];
+        }[] = [
+            { name: "resolve-process", executor: "resolveProcess", action: { executionType: "transaction", kind: "resolve-process", processId: PROCESS }, args: [PROCESS] },
+            { name: "register-member", executor: "registerMember", action: { executionType: "transaction", kind: "register-member" }, input: { kind: "register-member", metadataURI: "ipfs://new" }, args: ["ipfs://new"] },
+            { name: "update-member-profile", executor: "updateMemberProfile", action: { executionType: "transaction", kind: "update-member-profile" }, input: { kind: "update-member-profile", metadataURI: "ipfs://next" }, args: ["ipfs://next"] },
+            { name: "withdraw-member-deposit", executor: "withdrawMemberDeposit", action: { executionType: "transaction", kind: "withdraw-member-deposit" }, args: [] },
+        ];
+
+        for (const c of cases) {
+            it(`${c.name} reaches only its own executor`, async () => {
+                const executors = {
+                    resolveProcess: vi.fn(async () => undefined),
+                    registerMember: vi.fn(async () => undefined),
+                    updateMemberProfile: vi.fn(async () => undefined),
+                    withdrawMemberDeposit: vi.fn(async () => undefined),
+                    submitClauseAttestation: vi.fn(async () => undefined),
+                    attestProvenanceLeaf: vi.fn(async () => undefined),
+                };
+                await executeTransactionCapabilityAction(c.action, executors, c.input);
+                const called = Object.entries(executors).filter(([, fn]) => fn.mock.calls.length > 0).map(([name]) => name);
+                expect(called).toEqual([c.executor]);
+                expect(executors[c.executor as keyof typeof executors]).toHaveBeenCalledExactlyOnceWith(...c.args);
+            });
+
+            it(`${c.name} with no executor given is refused in words, never skipped`, async () => {
+                await expect(executeTransactionCapabilityAction(c.action, {}, c.input)).rejects.toThrow(/unavailable/);
+            });
+        }
+
+        it("a prototype action is not a transaction and is refused", async () => {
+            await expect(executeTransactionCapabilityAction({ executionType: "prototype", kind: "x" }, {})).rejects.toThrow(/not a transaction action/);
+        });
     });
 });

@@ -416,7 +416,11 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
     it("counter-signs the parsed order with no funding leg", async () => {
         await reviewing();
         await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign")); });
-        expect(m.flow.acceptOrder).toHaveBeenCalledWith(expect.objectContaining({ commitment: expect.objectContaining({ seller: SELLER }) }), undefined, { relay: null });
+        // The order the seller counter-signs is the linked one, every signed field of it:
+        // a different payment, running total or terms hash would be another commitment.
+        const linked = payload();
+        expect(m.flow.acceptOrder).toHaveBeenCalledWith(
+            expect.objectContaining({ commitment: linked.commitment, buyerSig: linked.buyerSig }), undefined, { relay: null });
     });
 
     it("counter-signs with the chosen funding token's leg once it is authorized", async () => {

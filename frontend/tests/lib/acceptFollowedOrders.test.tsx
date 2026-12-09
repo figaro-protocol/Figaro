@@ -17,6 +17,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
+    AGREEMENT_KIND,
+    PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
     buildOrderAgreement,
@@ -63,7 +65,7 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
         ...actual,
         publicClient: {
             readContract: async ({ args }: { args: [Hex, Hex] }) => {
-                const uri = bindings.get(args[1].toLowerCase());
+                const uri = bindings.get(`${args[0]}:${args[1]}`.toLowerCase());
                 return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
             },
         },
@@ -157,12 +159,13 @@ function anchorDesign(): void {
         ],
     };
     processDesignHash = processDesignHashOf(assembly);
-    for (const [key, uri, body] of [
-        [processDesignHash, "ipfs://two-step-assembly", assembly],
-        [ROOT_HASH, "ipfs://root-agreement", ROOT_REGISTERED],
-        [CHILD_HASH, "ipfs://child-agreement", CHILD_REGISTERED],
+    // Each key is bound under its own kind: a read under the other kind finds nothing.
+    for (const [kind, key, uri, body] of [
+        [PROCESS_DESIGN_KIND, processDesignHash, "ipfs://two-step-assembly", assembly],
+        [AGREEMENT_KIND, ROOT_HASH, "ipfs://root-agreement", ROOT_REGISTERED],
+        [AGREEMENT_KIND, CHILD_HASH, "ipfs://child-agreement", CHILD_REGISTERED],
     ] as const) {
-        bindings.set(key.toLowerCase(), uri);
+        bindings.set(`${kind}:${key}`.toLowerCase(), uri);
         pinned.set(uri, JSON.stringify(body));
     }
 }

@@ -63,6 +63,7 @@ describe("useSemanticProcessWorkspace — failed reads take no action", () => {
         await new Promise((r) => setTimeout(r, 20));
         expect(result.current.processModel).toBeNull();
         expect(result.current.runtimeCapabilities).toEqual([]);
-        expect(mocks.derive).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(), []);
+        // The model is derived from what was read, never from a stand-in empty list.
+        expect(mocks.derive).not.toHaveBeenCalled();
     });
 });

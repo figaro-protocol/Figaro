@@ -86,17 +86,16 @@ const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", 
 vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
     checkoutMeasureRefusals: () => [],
-    // The walk builds three orders, prepares their signatures, signs two
-    // sub-orders, then the root, and the attempt fails so the buyer can
-    // place again.
+    // The design has two agreements: the walk builds two orders (the root
+    // and one sub-order), prepares their signatures, signs the sub-order,
+    // then the root, and the attempt fails so the buyer can place again.
     executeAssemblyCheckout: async (_params: unknown, deps: {
         prepareSignatures?: (previews: unknown[]) => Promise<void>;
         signRoot: (p: unknown) => Promise<unknown>;
         signAndShare: (p: unknown) => Promise<unknown>;
     }) => {
         H.attempts.push([]);
-        await deps.prepareSignatures?.([{}, {}, {}]);
-        await deps.signAndShare({});
+        await deps.prepareSignatures?.([{}, {}]);
         await deps.signAndShare({});
         await deps.signRoot({});
         throw new Error("the relay refused");
@@ -170,16 +169,16 @@ describe("CheckoutView — the swap legs of one checkout", () => {
         H.quoted = [];
         const view = render(<CheckoutView sellerAddress={SELLER} />);
         fireEvent.click(await screen.findByTestId("btn-place-order"));
-        await waitFor(() => expect(H.attempts[0]).toHaveLength(3));
+        await waitFor(() => expect(H.attempts[0]).toHaveLength(2));
         expect(H.quoted).toHaveLength(1);
-        expect(H.quoted[0].orders).toBe(3);
+        expect(H.quoted[0].orders).toBe(2);
         expect(H.quoted[0].request).toMatchObject({ inputToken: FUNDING_TOKEN, approvedInput: 1000n });
         for (const funding of H.attempts[0]) expect(funding).toBe(H.quoted[0].request);
 
         await waitFor(() => expect(screen.getByText(/the relay refused/)).toBeTruthy());
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
         fireEvent.click(screen.getByTestId("btn-place-order"));
-        await waitFor(() => expect(H.attempts[1]).toHaveLength(3));
+        await waitFor(() => expect(H.attempts[1]).toHaveLength(2));
         expect(H.quoted).toHaveLength(2);
         for (const funding of H.attempts[1]) expect(funding).toBe(H.quoted[1].request);
         expect(H.quoted[1].request).not.toBe(H.quoted[0].request);
@@ -192,7 +191,7 @@ describe("CheckoutView — sub-orders signed with no push channel open", () => {
         H.attempts = [];
         const sent = render(<CheckoutView sellerAddress={SELLER} />);
         fireEvent.click(await screen.findByTestId("btn-place-order"));
-        await waitFor(() => expect(H.attempts[0]).toHaveLength(3));
+        await waitFor(() => expect(H.attempts[0]).toHaveLength(2));
         await waitFor(() => expect(screen.getByText(/the relay refused/)).toBeTruthy());
         expect(screen.queryByTestId("checkout-sub-orders-not-sent")).toBeNull();
         sent.unmount();
@@ -201,10 +200,10 @@ describe("CheckoutView — sub-orders signed with no push channel open", () => {
         try {
             const view = render(<CheckoutView sellerAddress={SELLER} />);
             fireEvent.click(await screen.findByTestId("btn-place-order"));
-            // The walk went on past both sub-orders to the root.
-            await waitFor(() => expect(H.attempts[1]).toHaveLength(3));
+            // The walk went on past the sub-order to the root.
+            await waitFor(() => expect(H.attempts[1]).toHaveLength(2));
             expect((await screen.findByTestId("checkout-sub-orders-not-sent")).textContent).toBe(
-                "2 sub-orders were signed and not sent: no push channel is open for this wallet. Your Orders page lists them under “Signed, not yet sent”; copy each one there and hand it to its seller.",
+                "One sub-order was signed and not sent: no push channel is open for this wallet. Your Orders page lists it under “Signed, not yet sent”; copy each one there and hand it to its seller.",
             );
             view.unmount();
         } finally {

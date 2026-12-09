@@ -95,12 +95,13 @@ describe("strippingReviver (used directly by callers that need throws on parse e
     });
 
     it("composes with downstream revivers (e.g. bigint rehydration)", () => {
-        const json = '{"amount":"0xnff","__proto__":{"polluted":"yes"}}';
+        const json = '{"amount":"0xff","__proto__":{"polluted":"yes"}}';
         const result = JSON.parse(json, (key, value) => {
             const stripped = strippingReviver(key, value);
             if (stripped === undefined) return undefined;
-            return typeof stripped === "string" && stripped.startsWith("0xn")
-                ? BigInt(`0x${stripped.slice(3)}`)
+            // The hex form the SDK writes a bigint in (`serializeCommitmentPayload`).
+            return typeof stripped === "string" && /^0x[0-9a-f]+$/.test(stripped)
+                ? BigInt(stripped)
                 : stripped;
         });
 

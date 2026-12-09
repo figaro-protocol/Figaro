@@ -23,7 +23,6 @@ describe("addressIntegrity", () => {
 
     it("returns 'zero' on the all-zero address", () => {
         expect(addressIntegrity(ZERO_ADDRESS)).toBe("zero");
-        expect(addressIntegrity(ZERO_ADDRESS.toUpperCase().replace("X", "x"))).toBe("zero");
     });
 
     it("returns 'lowercase' on an all-lowercase valid address", () => {

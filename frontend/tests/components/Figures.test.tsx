@@ -8,7 +8,6 @@ import { MarketFormationSwimlaneFigure } from "@/components/figures/MarketFormat
 import { RegistryLifecycleFigure } from "@/components/figures/RegistryLifecycleFigure";
 import { WholeSystemFigure } from "@/components/figures/WholeSystemFigure";
 import { DisciplineIntersectionFigure } from "@/components/figures/DisciplineIntersectionFigure";
-import { readFile } from "node:fs/promises";
 
 afterEach(() => {
     cleanup();
@@ -171,9 +170,8 @@ describe("DesignGraphCollapseFigure", () => {
     });
 });
 
-/** Mirrors the prop set verified-resolution-kernel §5.5 passes. The companion
- *  source-level assertion below is what stops this fixture drifting from the
- *  page: a banned identifier reaching the real call site fails there. */
+/** Identifiers of the contracts and the batch path that a figure's own text
+ *  never names: the figure is read by people, not by a reader of the code. */
 const BANNED_IDENTIFIERS = [
     "SP1",
     "KernelOp",
@@ -192,6 +190,7 @@ const BANNED_IDENTIFIERS = [
     "BatchSettled",
 ];
 
+/** The market-formation figure's further bans: no function or payload field either. */
 const BANNED_FORMATION_IDENTIFIERS = [
     "startRace",
     "counterSignDraft",

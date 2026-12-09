@@ -314,6 +314,17 @@ describe("witness-stage cards — several orders in one process", () => {
         expect(cards).toHaveLength(1);
         expect(cards[0].orderLabel).toBe(`Order 2 of 2 · seller ${truncateHex(SELLER_B)}`);
     });
+
+    // The card comes from the committed agreement the page read, never from
+    // the clause's spec alone: a seller whose browser keeps no address for
+    // its order's agreement has no clause to offer a stage of.
+    it("an order whose agreement the page did not read offers its seller no witness card", () => {
+        const unread = new Map<string, Agreement>([[CHECKOUT_HASH, { ...agreement, clauses: [witnessClause] }]]);
+        const cards = deriveProcessModelFromRuntime(summary, [orderB, order], unread, SELLER_B, undefined, [])
+            .orders.flatMap((o) => o.capabilities)
+            .filter((c) => c.actionKind === "submit-clause-attestation");
+        expect(cards).toHaveLength(0);
+    });
 });
 
 // A process-log ladder (a clause under the `attestations` article) is each

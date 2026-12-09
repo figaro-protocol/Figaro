@@ -44,9 +44,16 @@ describe("useAgentServices — the metadata document is read IPFS-only", () => {
     });
 
     it("reads an http(s) metadataURI as absent, with no request to the member-chosen host", async () => {
-        const result = await captured.fetcher!("https://tracker.example/agent.json");
-        expect(result).toMatchObject({ reachable: false });
-        expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
+        const direct = vi.fn(async () => new Response(EMPTY));
+        vi.stubGlobal("fetch", direct);
+        try {
+            const result = await captured.fetcher!("https://tracker.example/agent.json");
+            expect(result).toMatchObject({ reachable: false });
+            expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
+            expect(direct).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("reads an ipfs:// metadataURI through the viewer's gateway", async () => {

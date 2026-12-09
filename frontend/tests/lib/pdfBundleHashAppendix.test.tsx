@@ -38,7 +38,7 @@ describe("AuditBundlePdf — the hash appendix page", () => {
             <AuditBundlePdf data={{
                 processId: ORDER.processId, buyer: BUYER, missing: [], generatedAt: new Date(0),
                 perOrderBundles: [buildAuditBundle(ORDER, AGREEMENT, [])], documents: [],
-            } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
+            }} />,
         );
         const text = container.textContent ?? "";
         expect(text).toContain(
@@ -53,7 +53,7 @@ describe("AuditBundlePdf — the hash appendix page", () => {
                 processId: ORDER.processId, buyer: BUYER, generatedAt: new Date(0),
                 missing: [{ part: "Process timeline", reason: "the read of the chain's events failed" }],
                 perOrderBundles: [buildAuditBundle(ORDER, AGREEMENT, [])], documents: [],
-            } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
+            }} />,
         );
         const text = container.textContent ?? "";
         expect(text).toContain("What this evidence file does not contain");

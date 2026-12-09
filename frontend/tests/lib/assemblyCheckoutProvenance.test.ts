@@ -50,6 +50,9 @@ describe("assembly checkout — the provenance leaf", () => {
         );
         const processDesignHash = processDesignHashOf(assembly);
         expect(orders.length).toBe(assembly.agreements.length);
+        // The root names the design, never one agreement: it differs from every agreement hash.
+        expect(processDesignHash).toMatch(/^0x[0-9a-f]{64}$/);
+        for (const a of assembly.agreements) expect(a.agreementHash).not.toBe(processDesignHash);
         for (const order of orders) {
             const entry = assembly.agreements.find((s) => s.id === order.nodeId)!;
             expect(order.agreement.provenance).toEqual({ agreementHash: entry.agreementHash, processDesignHash });

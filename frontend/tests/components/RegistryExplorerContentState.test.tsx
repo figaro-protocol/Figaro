@@ -128,6 +128,16 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
         expect(document.querySelectorAll("main li, ul li")).toHaveLength(0);
     });
 
+    it("a PENDING registry read shows the loading line and no count, no empty state, no failure line", () => {
+        searchParams = "family=clauses";
+        clauseEventsMock.mockReturnValue({ read: { status: "pending" } });
+        render(<RegistryExplorer />);
+        expect(screen.getByTestId("registry-loading").textContent).toBe("Reading the registry\u2026");
+        expect(screen.queryByTestId("registry-count")).toBeNull();
+        expect(screen.queryByTestId("registry-empty")).toBeNull();
+        expect(screen.queryByTestId("registry-read-failed")).toBeNull();
+    });
+
     it("\"assemblies composing it\" carries the clause facet INTO the assemblies family — the family change resets only what the click did not set", async () => {
         searchParams = "family=clauses&article=logistics";
         const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
@@ -207,7 +217,7 @@ describe("RegistryExplorer — the family tabs are a WAI-ARIA tab set with 44px 
         expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`family=${familyOf(tabs.at(-1)!)}`);
     });
 
-    it("every tab is a 44px target (WCAG 2.5.5) on the tile radius", () => {
+    it("every tab carries the class tokens of a 44px target on the tile radius (a style guard of the class list, not of layout)", () => {
         render(<RegistryExplorer />);
         for (const tab of screen.getAllByRole("tab")) {
             const cls = tab.getAttribute("class") ?? "";
@@ -222,7 +232,7 @@ describe("RegistryExplorer — the search field and the facet selects are the §
     beforeEach(() => { _resetClauseSpecCache_TESTING_ONLY(); assembliesMock.mockReturnValue(present([])); });
     afterEach(() => { _resetClauseSpecCache_TESTING_ONLY(); });
 
-    it("each is a 44px target (WCAG 2.5.5) on the tile radius, with the focus token's ring", async () => {
+    it("each carries the class tokens of a 44px target on the tile radius and the focus token's ring (a style guard of the class list)", async () => {
         searchParams = "family=clauses";
         const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
         setClauseSpecFetcher(async () => cargo.bytes);

@@ -91,11 +91,14 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
 
 // IPFS: the bytes pinned at each URI.
 const pinned = new Map<string, string>();
+/** The URIs the gate fetched, so a refusal says which read it stopped at. */
+const fetched: string[] = [];
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
     return {
         ...actual,
         fetchCappedContent: async (url: string) => {
+            fetched.push(url);
             const body = pinned.get(url);
             return body === undefined ? new Response("", { status: 404 }) : new Response(body, { status: 200 });
         },
@@ -181,7 +184,7 @@ const signed = (p: CommitmentPayload): CommitmentPayload => ({ ...p, sellerSig: 
 
 describe("both sign flows read and verify the design the agreement names", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce", "figaro-consent"]); });
-    beforeEach(() => { commitSignedOrder.mockClear(); });
+    beforeEach(() => { commitSignedOrder.mockClear(); fetched.length = 0; });
 
     it("signs and broadcasts an agreement whose design is read, verified and kept", async () => {
         const d = design();
@@ -198,6 +201,8 @@ describe("both sign flows read and verify the design the agreement names", () =>
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
+        // Nothing is bound in the list of keys, so nothing was fetched.
+        expect(fetched).toEqual([]);
     });
 
     it("refuses an agreement whose assembly does not verify against its assembly root", async () => {
@@ -208,6 +213,9 @@ describe("both sign flows read and verify the design the agreement names", () =>
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
+        // The gate fetched the pinned design, found it unverified, and read no agreement under it.
+        expect(fetched).toContain(`ipfs://assembly-${d.id}`);
+        expect(fetched).not.toContain(`ipfs://agreement-${d.id}`);
     });
 
     it("refuses an agreement whose registered agreement's content does not match its key", async () => {
@@ -218,6 +226,9 @@ describe("both sign flows read and verify the design the agreement names", () =>
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
+        // Both pinned documents were fetched; the agreement's content failed its key.
+        expect(fetched).toContain(`ipfs://assembly-${d.id}`);
+        expect(fetched).toContain(`ipfs://agreement-${d.id}`);
     });
 
     it("refuses an agreement carrying a designer value a party changed", async () => {

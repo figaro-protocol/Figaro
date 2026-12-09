@@ -39,6 +39,20 @@ describe("a refused clipboard write", () => {
         await expect(copyToClipboard("c")).resolves.toBe(false);
     });
 
+    it("the global error page shows Copied after a write that succeeded, and copies the error's text", async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        stubClipboard(writeText);
+        render(<GlobalError error={new Error("boom")} reset={() => {}} />);
+        await act(async () => {
+            fireEvent.click(screen.getByText("Copy Error Details"));
+            await new Promise((r) => setTimeout(r, 20));
+        });
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(writeText.mock.calls[0][0]).toMatch(/^Error: boom/);
+        expect(screen.getByText("Copied")).toBeInTheDocument();
+        expect(screen.queryByText("Copy Error Details")).toBeNull();
+    });
+
     it("the global error page handles the rejection and never shows Copied", async () => {
         stubClipboard(() => Promise.reject(new DOMException("Document is not focused.", "NotAllowedError")));
         render(<GlobalError error={new Error("boom")} reset={() => {}} />);
