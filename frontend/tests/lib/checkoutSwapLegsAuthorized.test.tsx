@@ -53,7 +53,6 @@ vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommit
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { capWithSlippage } from "@/lib/composability/swapVenue";
 import { executeAssemblyCheckout, planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
@@ -147,11 +146,14 @@ describe("a swap-funded checkout of several orders under one allowance", () => {
     it("the panel asks for the sum of each leg's own cap, above one cap over the whole locked total", async () => {
         const { cap, bps, bonds } = await panelCap();
         const quote = (b: bigint) => (b * 3n + 6n) / 7n;
-        expect(cap).toBe(bonds.reduce((sum, b) => sum + capWithSlippage(quote(b), bps), 0n));
+        // A leg's cap written out here, not taken from the code under test:
+        // the quote plus its margin, the margin rounded up to a whole unit.
+        const legCap = (q: bigint) => q + (q * BigInt(bps) + 9_999n) / 10_000n;
+        expect(cap).toBe(bonds.reduce((sum, b) => sum + legCap(quote(b)), 0n));
         const total = bonds.reduce((sum, b) => sum + b, 0n);
-        expect(cap).toBeGreaterThan(capWithSlippage(quote(total), bps));
+        expect(cap).toBeGreaterThan(legCap(quote(total)));
         // Each leg's margin is rounded up on its own, as each leg's cap is.
-        expect(cap).toBeGreaterThan(capWithSlippage(bonds.reduce((sum, b) => sum + quote(b), 0n), bps));
+        expect(cap).toBeGreaterThan(legCap(bonds.reduce((sum, b) => sum + quote(b), 0n)));
     });
 
     it("an authorization of exactly the panel's cap lets every order sign, each with its own quote, the quotes summing to the cap", async () => {

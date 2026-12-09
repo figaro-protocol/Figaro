@@ -73,6 +73,7 @@ import {
     anchoredProcessDesignHash,
     setVenueRate,
     VENUE_ABI,
+    swapCoordinatorStated,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -384,9 +385,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const mockToken = config.tokenAddress as Hex;      // MOCK — the lead's and contributor-2's listing token
         const otherToken = config.permitTokenAddress as Hex; // MPMT — contributor-1's listing token
         const swapCoordinator = config.witnessSwapAndCommitCoordinator as Hex;
-        const venue = config.swapRouter as Hex;
-        expect(core && mockToken && otherToken && swapCoordinator && venue,
-            'full deployment record with a swap venue (run ./scripts/deploy-local.sh)').toBeTruthy();
+        expect(core && mockToken && otherToken && swapCoordinator,
+            'full deployment record with a swap coordinator (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { router: venue } = await swapCoordinatorStated();
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (erc20: Hex, who: Hex) =>
             publicClient.readContract({ address: erc20, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;

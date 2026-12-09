@@ -108,7 +108,9 @@ export interface HttpChannelOptions {
  * A network `CoordinationChannel` over HTTP. `sendOffer` resolves the seller's
  * endpoint, POSTs the serialized offer, and returns the counter-signed envelope.
  * Status contract mirrors the handshake's own semantics:
- *   - `200` + body → the seller counter-signed (return the deserialized envelope);
+ *   - `200` + body → the seller counter-signed (return the deserialized envelope),
+ *     or, for a race draft sent in its public form, answered unsigned with
+ *     `available` set (`CommitmentPayload.available`);
  *   - `204`        → the seller DECLINED a clean offer (return `null`);
  *   - unreachable endpoint → `null` (absence, no counterparty);
  *   - any other non-2xx → THROW (a transport/protocol error is not a decline).
@@ -131,7 +133,8 @@ export class HttpChannel implements CoordinationChannel {
 
 /**
  * THE offer wire, as a free function: POST the serialized envelope to an
- * endpoint URL — 200-with-body = the counter-signed reply, 204 (or an empty
+ * endpoint URL — 200-with-body = the counter-signed reply (or the unsigned
+ * answer to a race draft sent in its public form), 204 (or an empty
  * body) = a clean decline, any other non-2xx = a thrown transport/protocol
  * error. `HttpChannel.sendOffer` is this plus the `EndpointResolver` seam;
  * the frontend race's agent leg is this plus its browser-edge https guard
@@ -171,7 +174,9 @@ export interface HttpOfferResponse {
  *   - malformed envelope        → `400`;
  *   - handler THREW (tampered/forged offer — the anti-tamper gate) → `422`;
  *   - handler returned `null` (policy declined a clean offer)      → `204`;
- *   - handler returned a signed envelope                           → `200`.
+ *   - handler returned a signed envelope                           → `200`;
+ *   - handler returned an unsigned answer (`available`) to a race draft
+ *     sent in its public form                                      → `200`.
  * A tampered offer is a `422`, never a silent `204` — the buyer must see the
  * difference between "declined" and "rejected as forged".
  */

@@ -16,9 +16,10 @@
 // Cases: the field set is read from the real helper, between its markers; a record
 // holding every field passes; a missing, an empty and a non-address field each fail
 // by name with no list; a field named in the list is reported when absent and still
-// fails when malformed; a field absent and not named fails; the real expectations
-// files: the devnet's names the quoter, Sepolia's and mainnet's name nothing, and
-// Hoodi's names the four fields no contract on Hoodi stands for; a
+// fails when malformed; a field absent and not named fails; the helper hashes
+// only Figaro's own contracts, never an outside contract a record does not name;
+// the real expectations files: the devnet's, Sepolia's and mainnet's name
+// nothing, and Hoodi's names the swap coordinator its deploy creates none of; a
 // helper with no markers fails; a list naming a field the helper does not hash is
 // refused; a contract is stated absent only when the record holds nothing there
 // and the list names it (the swap coordinator of a deployment with no router).
@@ -62,52 +63,60 @@ test("with no list, a missing, an empty and a non-address field each fail by nam
     assert.deepEqual(withheld, []);
 });
 
+const COORDINATOR = "witnessSwapAndCommitCoordinator";
+
+test("the helper hashes only Figaro's own contracts, never an outside contract or an endpoint", () => {
+    const fields = fingerprintFields(helper);
+    for (const key of ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"]) {
+        assert.ok(!fields.includes(key), `the fingerprint hashes ${key}`);
+    }
+});
+
 test("a field the expectations name as absent is reported when absent, and fails when malformed", () => {
     const fields = fingerprintFields(helper);
-    const expected = { fingerprintAbsent: ["swapQuoter"] };
+    const expected = { fingerprintAbsent: [COORDINATOR] };
     const record = recordWith(fields);
-    delete record.swapQuoter;
-    assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: ["swapQuoter"] });
-    record.swapQuoter = "";
-    assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: ["swapQuoter"] });
-    record.swapQuoter = "0xnot";
+    delete record[COORDINATOR];
+    assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: [COORDINATOR] });
+    record[COORDINATOR] = "";
+    assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: [COORDINATOR] });
+    record[COORDINATOR] = "0xnot";
     const malformed = fingerprintCheck(helper, record, expected);
-    assert.deepEqual(malformed.failures.map((b) => b.field), ["swapQuoter"]);
+    assert.deepEqual(malformed.failures.map((b) => b.field), [COORDINATOR]);
     assert.deepEqual(malformed.withheld, []);
 });
 
 test("a field absent and not named by the expectations still fails", () => {
     const fields = fingerprintFields(helper);
     const record = recordWith(fields);
-    delete record.swapQuoter;
+    delete record[COORDINATOR];
     delete record.keyRegistry;
-    const { failures, withheld } = fingerprintCheck(helper, record, { fingerprintAbsent: ["swapQuoter"] });
+    const { failures, withheld } = fingerprintCheck(helper, record, { fingerprintAbsent: [COORDINATOR] });
     assert.deepEqual(failures.map((b) => b.field), ["keyRegistry"]);
-    assert.deepEqual(withheld, ["swapQuoter"]);
+    assert.deepEqual(withheld, [COORDINATOR]);
 });
 
-test("the devnet's expectations name the quoter; the public networks' require the whole set", () => {
-    assert.deepEqual(readExpected(31337).fingerprintAbsent, ["swapQuoter"]);
-    for (const chainId of [11155111, 1]) {
+test("the devnet's and the public networks' expectations require the whole set", () => {
+    for (const chainId of [31337, 11155111, 1]) {
         assert.equal(readExpected(chainId).fingerprintAbsent, undefined, `${chainId}.expected.json names no absent field`);
         const fields = fingerprintFields(helper);
         const record = recordWith(fields);
-        delete record.swapQuoter;
-        assert.deepEqual(fingerprintCheck(helper, record, readExpected(chainId)).failures.map((b) => b.field), ["swapQuoter"]);
+        delete record[COORDINATOR];
+        assert.deepEqual(fingerprintCheck(helper, record, readExpected(chainId)).failures.map((b) => b.field), [COORDINATOR]);
     }
 });
 
-test("Hoodi's expectations name the four fields no contract on Hoodi stands for", () => {
+test("Hoodi's expectations name the swap coordinator, which its deploy does not create", () => {
     const hoodi = readExpected(560048);
-    assert.deepEqual([...hoodi.fingerprintAbsent].sort(), ["multisender", "swapQuoter", "swapRouter", "witnessSwapAndCommitCoordinator"]);
+    assert.deepEqual(hoodi.fingerprintAbsent, [COORDINATOR]);
     const fields = fingerprintFields(helper);
     const record = recordWith(fields);
-    for (const f of hoodi.fingerprintAbsent) delete record[f];
+    delete record[COORDINATOR];
     const { failures, withheld } = fingerprintCheck(helper, record, hoodi);
     assert.deepEqual(failures, []);
-    assert.deepEqual(withheld.sort(), [...hoodi.fingerprintAbsent].sort());
-    delete record.permit2;
-    assert.deepEqual(fingerprintCheck(helper, record, hoodi).failures.map((b) => b.field), ["permit2"], "Permit2 stands on Hoodi, so the record must hold it");
+    assert.deepEqual(withheld, [COORDINATOR]);
+    delete record.florinToken;
+    assert.deepEqual(fingerprintCheck(helper, record, hoodi).failures.map((b) => b.field), ["florinToken"], "Hoodi's deploy creates the florin, so the record must hold it");
 });
 
 test("a helper with no markers is refused", () => {
@@ -116,11 +125,11 @@ test("a helper with no markers is refused", () => {
 
 test("a list naming a field the helper does not hash is refused", () => {
     assert.throws(() => fingerprintCheck(helper, {}, { fingerprintAbsent: ["clauseRegistry"] }), /clauseRegistry/);
-    assert.throws(() => fingerprintCheck(helper, {}, { fingerprintAbsent: "swapQuoter" }), /list/);
+    assert.throws(() => fingerprintCheck(helper, {}, { fingerprintAbsent: COORDINATOR }), /list/);
 });
 
 test("a contract is stated absent only when the record holds nothing there and the list names it", () => {
-    const expected = { fingerprintAbsent: ["swapRouter", "witnessSwapAndCommitCoordinator"] };
+    const expected = { fingerprintAbsent: [COORDINATOR] };
     assert.equal(statedAbsent({}, expected, "witnessSwapAndCommitCoordinator"), true);
     assert.equal(statedAbsent({ witnessSwapAndCommitCoordinator: "" }, expected, "witnessSwapAndCommitCoordinator"), true);
     assert.equal(statedAbsent({ witnessSwapAndCommitCoordinator: ADDRESS }, expected, "witnessSwapAndCommitCoordinator"), false);

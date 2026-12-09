@@ -254,7 +254,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
         await expect(evidence.getByText('Commerce terms'), 'the commerce leaf surfaces generically').toBeVisible({ timeout: 30000 });
         await expect(
-            evidence.getByText('Cargo'),
+            evidence.getByRole('heading', { name: 'Cargo', exact: true }),
             'the folded cargo leaf surfaces GENERICALLY by its spec title — no genre code',
         ).toBeVisible({ timeout: 15000 });
 

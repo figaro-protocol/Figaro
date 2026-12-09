@@ -68,7 +68,9 @@ part, and reads the counter-signed envelope out of the result message.</p>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Send a buyer-signed offer to <code>seller</code> and await the outcome: the same
 envelope with <code>sellerSig</code> filled (accepted), or <code>null</code> (declined / no
-counterparty). The buyer then submits it via <code>executeAction</code>.</p>
+counterparty). The buyer then submits it via <code>executeAction</code>. A race
+draft travels the same way; a draft sent in its public form is
+answered unsigned, with <code>available</code> set (<code>CommitmentPayload.available</code>).</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>

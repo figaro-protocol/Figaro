@@ -49,6 +49,9 @@ const BOUND = profileBinding(assembly);
 // Every signing leg runs the sign gate: the specs, and the design the drafts name.
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 const GATE = { specs: SPECS, readDesign: async () => assembly };
+/** The race's context: the domain, and the specs that say which clauses a
+ *  candidate receives withheld (here none: every draft travels whole). */
+const RACE_CTX = { chainId: CHAIN, core: CORE, specs: SPECS };
 
 /** A race draft for `candidate` at `payment` — the same payload the buyer's
  *  walk produces, with NO signatures (a draft binds nobody). Built through the
@@ -426,7 +429,7 @@ describe("requestCounterSignatures over the coordination channel", () => {
             await draftFor(COURIER_B.address, 1000n),
             await draftFor(silent, 2000n),
         ];
-        const { replies, winner } = await requestCounterSignatures(channel, drafts, CTX);
+        const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
         expect(replies).toHaveLength(2);
         expect(winner?.reply.commitment.seller.toLowerCase()).toBe(COURIER_B.address.toLowerCase());
         expect(winner?.reply.commitment.payment).toBe(1000n);
@@ -435,7 +438,7 @@ describe("requestCounterSignatures over the coordination channel", () => {
     it("a race handler refuses a quote request (throw → dropped), never countersigns the ceiling", async () => {
         const channel = new InProcessChannel();
         channel.register(COURIER_A.address, makeSellerRaceHandler(courierAW, CTX, { chainClient: CLOCK, accept: () => true, policy: quotePolicy, ...GATE, readProfile: BOUND }));
-        const { replies, winner } = await requestCounterSignatures(channel, [requestFor(COURIER_A.address)], CTX);
+        const { replies, winner } = await requestCounterSignatures(channel, [requestFor(COURIER_A.address)], RACE_CTX);
         expect(replies).toHaveLength(0);
         expect(winner).toBeNull();
     });
@@ -448,7 +451,7 @@ describe("requestQuotes over the coordination channel", () => {
         channel.register(COURIER_B.address, makeSellerQuoteHandler(courierBW, CTX, { chainClient: CLOCK, quote: () => 500n, policy: quotePolicy, ...GATE, readProfile: BOUND }));
         const silent = "0x000000000000000000000000000000000000dEaD" as Address;
         const drafts = [requestFor(COURIER_A.address), requestFor(COURIER_B.address), requestFor(silent)];
-        const { replies, winner } = await requestQuotes(channel, drafts, CTX);
+        const { replies, winner } = await requestQuotes(channel, drafts, RACE_CTX);
         expect(replies).toHaveLength(2);
         expect(winner?.reply.commitment.seller.toLowerCase()).toBe(COURIER_B.address.toLowerCase());
         expect(winner?.reply.commitment.payment).toBe(500n);
@@ -612,7 +615,7 @@ describe("the seller's bound assemblies — the race and quote legs refuse a dra
         const { replies, winner } = await requestCounterSignatures(channel, [
             await draftFor(COURIER_A.address, 500n),
             await draftFor(COURIER_B.address, 1000n),
-        ], CTX);
+        ], RACE_CTX);
         expect(replies).toHaveLength(1);
         expect(winner?.reply.commitment.seller.toLowerCase()).toBe(COURIER_B.address.toLowerCase());
     });

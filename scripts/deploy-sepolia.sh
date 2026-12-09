@@ -15,8 +15,8 @@ set -e
 # The same wrapper deploys to every chain of its table below, the chain named
 # by DEPLOY_CHAIN_ID (default 11155111, Sepolia; 560048, Hoodi): the same
 # script, guards, parameters and read-back. The table holds only what the
-# chains differ in: the name, the confirmation variable, the Disperse
-# contract the record names, and whether a Uniswap QuoterV2 is required.
+# chains differ in: the name, the confirmation variable, and whether a
+# Uniswap SwapRouter02 stands there for the swap coordinator.
 # Each chain's expectations file is deployments/<chainId>.expected.json.
 #
 #   - refuses to run, in every mode, unless RELEASE_COMMIT names the full sha
@@ -47,6 +47,11 @@ set -e
 #   - refuses, before any transaction, when SWAP_ROUTER is set and it or
 #     PERMIT2 holds no code on the chain: script/DeployBase.s.sol then requires both
 #     (_requireSwapVenue), and the treasury's Safe is created before forge runs
+#   - refuses, before any transaction, a SWAP_ROUTER or PERMIT2 that differs
+#     from the router and the Permit2 the expectations file states for the swap
+#     coordinator, a file that leaves either undecided while SWAP_ROUTER is set,
+#     and a file that states a router while it is unset (guard_swap_venue,
+#     scripts/deploy-common.sh; the pair-only deploy builds no coordinator)
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, constructor arguments read from
 #     forge's broadcast file), unless SKIP_VERIFY=1 (fork rehearsal only: a
@@ -105,25 +110,20 @@ DEPLOY_DIR="$REPO_ROOT/deployments"
 # ── The chains this wrapper deploys to, and what they differ in ─────────────
 #   CHAIN_NAME          the name the messages use
 #   CONFIRM_VAR         the variable that must read "yes" (Guard 1)
-#   CHAIN_MULTISENDER   the Disperse multisender the record names; empty where
-#                       none stands on the chain, and the record then holds no
-#                       `multisender` (deployments/<chainId>.expected.json
-#                       names it under fingerprintAbsent)
 #   ROUTER_REQUIRED     1 where a Uniswap SwapRouter02 stands on the chain.
 #                       Empty where none does: SWAP_ROUTER must then be unset,
 #                       the script deploys no swap coordinator, and the record
-#                       holds no `swapRouter` and no
-#                       `witnessSwapAndCommitCoordinator`
-#   QUOTER_REQUIRED     1 where Uniswap publishes a QuoterV2 on the chain, which
-#                       the record carries as `swapQuoter` for the site's venue
+#                       holds no `witnessSwapAndCommitCoordinator`
+#                       (deployments/<chainId>.expected.json names it under
+#                       fingerprintAbsent)
 DEPLOY_CHAIN_ID="${DEPLOY_CHAIN_ID:-11155111}"
 case "$DEPLOY_CHAIN_ID" in
   11155111)
     CHAIN_NAME=Sepolia; CONFIRM_VAR=SEPOLIA_DEPLOY_CONFIRM
-    CHAIN_MULTISENDER=0xD152f549545093347A162Dce210e7293f1452150; ROUTER_REQUIRED=1; QUOTER_REQUIRED=1 ;;
+    ROUTER_REQUIRED=1 ;;
   560048)
     CHAIN_NAME=Hoodi; CONFIRM_VAR=HOODI_DEPLOY_CONFIRM
-    CHAIN_MULTISENDER=; ROUTER_REQUIRED=; QUOTER_REQUIRED= ;;
+    ROUTER_REQUIRED= ;;
   *)
     echo "❌ DEPLOY_CHAIN_ID=$DEPLOY_CHAIN_ID is not a chain this wrapper deploys to (11155111, 560048)."
     exit 1 ;;
@@ -171,8 +171,6 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #   SWAP_ROUTER             — where ROUTER_REQUIRED: the Uniswap SwapRouter02.
 #                             The script deploys the swap coordinator only
 #                             where it is set, and _deployProtocol() probes it
-#   SWAP_QUOTER             — where QUOTER_REQUIRED: the Uniswap QuoterV2 the
-#                             record carries as `swapQuoter` for the site's venue
 #   ETHERSCAN_API_KEY       — unless SKIP_VERIFY=1 (fork rehearsal)
 #   DEPLOYER_ADDRESS        — the deployer's address on the Ledger; checked by
 #                             choose_signer below, once the chain is known
@@ -183,7 +181,7 @@ if [ "${PAIR_ONLY:-}" = "1" ]; then
 else
   require_env FOUNDER_WALLET SUPPORTERS_WALLET \
               SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL \
-              ${ROUTER_REQUIRED:+SWAP_ROUTER} ${QUOTER_REQUIRED:+SWAP_QUOTER}
+              ${ROUTER_REQUIRED:+SWAP_ROUTER}
   # The script deploys a swap coordinator wherever SWAP_ROUTER is set, so on a
   # chain whose table row names no router a set SWAP_ROUTER is refused: the
   # record would hold a field its expectations file names as absent.
@@ -224,6 +222,10 @@ resolve_sp1_verifier
 
 # ── The verification key is this checkout's relay's ──────────────────────────
 guard_program_vkey
+
+# ── SWAP_ROUTER and PERMIT2 are the ones the expectations file states ────────
+# The pair-only deploy builds no swap coordinator.
+[ "${PAIR_ONLY:-}" = "1" ] || guard_swap_venue
 
 # ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
@@ -381,16 +383,10 @@ select_record_dir
 echo ""
 echo "✍️  Writing $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json ..."
 mkdir -p "$DEPLOY_DIR"
-# The record's `rpcUrl` is a KEYLESS public endpoint a reader with no provider
-# of its own reads the chain through (the site serves it to every visitor of
-# this deployment's pages). PUBLIC_RPC_URL names it; unset, the endpoint the
-# record already carried is kept. It is never the deploy's own endpoint, which
-# carries the deployer's provider key.
-RECORD_RPC_URL="${PUBLIC_RPC_URL:-$(jq -r '.rpcUrl // empty' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" 2>/dev/null || true)}"
-if [ -n "$RECORD_RPC_URL" ] && { [ "$RECORD_RPC_URL" = "$RPC_URL" ] || [ "$RECORD_RPC_URL" = "${SEPOLIA_RPC_URL:-}" ]; }; then
-  echo "❌ PUBLIC_RPC_URL is the deploy's own RPC_URL or SEPOLIA_RPC_URL — the record is public and must not carry a provider key."
-  exit 1
-fi
+# The record names what this deploy deployed, and nothing else: no contract
+# Figaro did not deploy (the swap coordinator states its router and Permit2
+# on the chain) and no endpoint (a reader brings its own; the site's build
+# names the site's).
 cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
 {
   "chainId": $ACTUAL_CHAIN_ID,
@@ -404,25 +400,17 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
   "programVKey": "$PROGRAM_VKEY_ONCHAIN",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
-  "swapRouter": "${SWAP_ROUTER:-}",
-  "swapQuoter": "${SWAP_QUOTER:-}",
-  "permit2": "$PERMIT2",
-  "multisender": "$CHAIN_MULTISENDER",
   "daoTreasury": "$DAO_TREASURY_ADDR",
   "deploymentBlock": $DEPLOYMENT_BLOCK,
   "releaseCommit": "$RELEASE_COMMIT"
 }
 EOF
-# A chain that holds no multisender, no quoter or no router (the table above)
-# has a record without that field, and without the swap coordinator the script
-# did not deploy, never an empty one: the expectations file names it under
-# fingerprintAbsent (scripts/check-deployment-fingerprint.mjs).
-jq 'del(.multisender | select(. == "")) | del(.swapQuoter | select(. == "")) | del(.swapRouter | select(. == "")) | del(.witnessSwapAndCommitCoordinator | select(. == ""))' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
+# A chain with no router (the table above) has a record without the swap
+# coordinator the script did not deploy, never an empty field: the
+# expectations file names it under fingerprintAbsent
+# (scripts/check-deployment-fingerprint.mjs).
+jq 'del(.witnessSwapAndCommitCoordinator | select(. == ""))' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
 mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-if [ -n "$RECORD_RPC_URL" ]; then
-  jq --arg url "$RECORD_RPC_URL" '. + {rpcUrl: $url}' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
-  mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-fi
 echo "   record written: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 write_signer_policy "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 keep_gamma_point "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"

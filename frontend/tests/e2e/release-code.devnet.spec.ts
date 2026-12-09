@@ -106,8 +106,7 @@ test.describe('/contracts (devnet)', () => {
         await openWith(page, file);
 
         const unaddressed = Object.keys(file.contracts).filter((key) => !deployment[key]);
-        expect(expected31337.fingerprintAbsent as string[], 'every contract the deployment record names no address for is stated absent')
-            .toEqual(expect.arrayContaining(unaddressed));
+        expect(unaddressed, 'the devnet deployment record names every contract of the release').toEqual([]);
         for (const [key, entry] of Object.entries(file.contracts).filter(([key]) => deployment[key])) {
             const address = deployment[key]!;
             const row = page.getByTestId(`contracts-row-${key}`);
@@ -140,9 +139,13 @@ test.describe('/contracts (devnet)', () => {
         const separator = domainSeparator({ domain: { name, version, chainId, verifyingContract } });
         await expect(page.getByTestId('contracts-row-figaroCore').getByTestId('contracts-constants')).toContainText(`_cachedDomainSeparator (read from the code): ${separator}`);
 
-        expect(deployment.swapQuoter ?? '', 'the devnet deployment record names no swap quoter').toBe('');
-        expect(expected31337.fingerprintAbsent).toContain('swapQuoter');
-        await expect(page.getByTestId('contracts-outside-swapQuoter')).toHaveCount(0);
+        // The record names no contract Figaro's deploy did not create, so the
+        // page lists none of them outside the release.
+        for (const key of ['permit2', 'swapRouter', 'swapQuoter', 'multisender']) {
+            expect(Object.keys(deployment), `the devnet deployment record names no ${key}`).not.toContain(key);
+            await expect(page.getByTestId(`contracts-outside-${key}`)).toHaveCount(0);
+        }
+        expect(Object.keys(expected31337), 'the devnet expectations file states no contract absent').not.toContain('fingerprintAbsent');
     });
 
     test('a file whose hashes differ by one byte reads "differs" and shows both hashes', async ({ page }) => {

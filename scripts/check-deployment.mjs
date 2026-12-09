@@ -23,8 +23,8 @@
 // A file without the key is the devnet's, whose treasury is a mock vault.
 //
 // "fingerprintAbsent" lists the record keys the checkout's deployment
-// fingerprint hashes that this deployment does not hold (the devnet deploys no
-// quoter). Each is reported, and the checkout shows no fingerprint for that
+// fingerprint hashes that this deployment does not hold (a chain with no
+// SwapRouter02 has no swap coordinator). Each is reported, and the checkout shows no fingerprint for that
 // deployment; a file without the key requires every such field, so a public
 // network's record that lacks one fails (scripts/check-deployment-fingerprint.mjs).
 // A contract the record does not hold and the list names (the swap coordinator,
@@ -32,6 +32,11 @@
 // code read and none of its links read, each reported (statedAbsent). A
 // contract the record holds still has every link read: one whose target the
 // record lacks fails, whatever the list names.
+//
+// "witnessSwapAndCommitCoordinator" states the router and the Permit2 the swap
+// coordinator must read: outside contracts, which no record names. Each is a
+// value of the forms above; a deployment whose record holds no coordinator,
+// as its fingerprintAbsent states, has neither read.
 //
 // "links" maps "<contract>.<getter>" to a literal address a wired link must
 // read INSTEAD of the record's — a stated divergence, never a skip — or to
@@ -315,6 +320,16 @@ async function main() {
     }
 
     const e = expected;
+    console.log("\nThe swap coordinator's outside contracts");
+    if (statedAbsent(record, expected, "witnessSwapAndCommitCoordinator")) {
+        console.log("  · not read — the record holds no witnessSwapAndCommitCoordinator, as the expectations state (fingerprintAbsent)");
+    } else if (record.witnessSwapAndCommitCoordinator) {
+        for (const getter of ["router", "permit2"]) {
+            await expectValue(`witnessSwapAndCommitCoordinator.${getter}()`, e.witnessSwapAndCommitCoordinator?.[getter],
+                await read("witnessSwapAndCommitCoordinator", getter));
+        }
+    }
+
     console.log("\nThe batch verifier");
     await expectValue("batchVerifier.programVKey()", e.batchVerifier?.programVKey, await read("batchVerifier", "programVKey"));
     if (e.batchVerifier?.gateway) {

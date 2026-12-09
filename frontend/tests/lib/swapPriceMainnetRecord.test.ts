@@ -1,7 +1,7 @@
 /**
  * A page built from a deployment record in the mainnet deploy script's shape
- * (`scripts/deploy-mainnet.sh`: a coordinator, a router and Permit2, and no
- * quoter) gets a swap price in all three places the app asks for one: the
+ * (`scripts/deploy-mainnet.sh`: a coordinator, and no router, Permit2 or
+ * quoter, which the coordinator states on the chain) gets a swap price in all three places the app asks for one: the
  * bond's margin before signing, a seller's listed price in the process token,
  * and the leg at signing.
  *
@@ -19,7 +19,8 @@ const COORDINATOR = ("0x" + "c0".repeat(20)) as `0x${string}`;
 const MAINNET_ROUTER = "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45" as `0x${string}`;
 const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 
-// The record the mainnet deploy script writes: no `swapQuoter` key.
+// The record the mainnet deploy script writes: Figaro's own contracts, and no
+// outside contract.
 const MAINNET_SHAPED_RECORD = {
     chainId: 1,
     figaroCore: "0x" + "01".repeat(20),
@@ -33,9 +34,6 @@ const MAINNET_SHAPED_RECORD = {
     batchVerifier: "0x" + "09".repeat(20),
     programVKey: "0x" + "0a".repeat(32),
     witnessSwapAndCommitCoordinator: COORDINATOR,
-    swapRouter: MAINNET_ROUTER,
-    permit2: PERMIT2,
-    multisender: "0xD152f549545093347A162Dce210e7293f1452150",
     deploymentBlock: 1,
     releaseCommit: "0".repeat(40),
 };

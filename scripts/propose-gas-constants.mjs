@@ -25,7 +25,7 @@
 // test/core/verifier/BatchGasCeilingTest.t.sol (the batch path) — and the
 // chain-gas guard holds them equal.
 //
-//   RPC_URL     the chain (default: the record's rpcUrl); never printed
+//   RPC_URL     the chain, required (a deployment record names no endpoint); never printed
 //   LOG_CHUNK   blocks per log query (default the SDK's DEFAULT_LOG_CHUNK_SIZE;
 //               public RPCs cap the range)
 //
@@ -118,8 +118,8 @@ async function main() {
     const [recordPath] = args;
     if (!recordPath) { console.error("usage: propose-gas-constants.mjs <record.json> [--from-block N] [--to-block M]"); process.exit(2); }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
-    const rpc = process.env.RPC_URL || record.rpcUrl;
-    if (!rpc) { console.error("RPC_URL is not set and the record names no rpcUrl"); process.exit(2); }
+    const rpc = process.env.RPC_URL;
+    if (!rpc) { console.error("RPC_URL is not set: a deployment record names no endpoint"); process.exit(2); }
     const client = createPublicClient({ transport: http(rpc, { retryCount: 5, retryDelay: 1500 }) });
     const chainId = await client.getChainId();
     if (chainId !== record.chainId) { console.error(`the RPC is chain ${chainId}, the record chain ${record.chainId}`); process.exit(1); }

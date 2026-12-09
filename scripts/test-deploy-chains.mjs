@@ -8,12 +8,16 @@
 // chain of the table passes the table and reaches the release-revision guard,
 // which refuses with no RELEASE_COMMIT; every chain of the table has its
 // expectations file, naming that chain; the fork rehearsal maps every chain of
-// the table to this wrapper; a chain whose table entry names no multisender or
-// requires no quoter has an expectations file that names the field the record
-// then lacks under fingerprintAbsent.
+// the table to this wrapper; a chain whose table entry names no router has an
+// expectations file that names the swap coordinator the record then lacks
+// under fingerprintAbsent; no deploy script writes into a record a contract
+// Figaro did not deploy, or an endpoint; before any transaction, a wrapper
+// that can deploy a swap coordinator holds SWAP_ROUTER and PERMIT2 to the
+// router and the Permit2 its expectations file states (guard_swap_venue).
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -81,10 +85,94 @@ test("the fork rehearsal runs every chain of the table through this wrapper", ()
     }
 });
 
-test("a field the table leaves out is named absent in that chain's expectations", () => {
+test("a chain whose table entry names no router names the swap coordinator absent in its expectations", () => {
     for (const [id, vars] of Object.entries(table())) {
         const absent = JSON.parse(fs.readFileSync(path.join(root, `deployments/${id}.expected.json`), "utf8")).fingerprintAbsent ?? [];
-        assert.equal(absent.includes("multisender"), vars.CHAIN_MULTISENDER === "", `${id}: multisender`);
-        assert.equal(absent.includes("swapQuoter"), vars.QUOTER_REQUIRED !== "1", `${id}: swapQuoter`);
+        assert.equal(absent.includes("witnessSwapAndCommitCoordinator"), vars.ROUTER_REQUIRED !== "1", `${id}: witnessSwapAndCommitCoordinator`);
+    }
+});
+
+/** What Figaro's deploy did not deploy, and an endpoint: no deployment record
+ *  names them (deployments/README.md). */
+const NEVER_RECORDED = ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"];
+
+test("no deploy script writes into a record a contract Figaro did not deploy, or an endpoint", () => {
+    const scripts = ["deploy-sepolia.sh", "deploy-mainnet.sh", "deploy-local.sh", "deploy-swap-coordinator.sh"];
+    for (const name of scripts) {
+        const text = fs.readFileSync(path.join(root, "scripts", name), "utf8");
+        for (const key of NEVER_RECORDED) {
+            // A heredoc line `"key": …`, or a jq object `{key: …}` / `, key: …`.
+            assert.doesNotMatch(text, new RegExp(`"${key}"\\s*:`), `${name} writes "${key}"`);
+            assert.doesNotMatch(text, new RegExp(`[{,]\\s*${key}\\s*:`), `${name} adds ${key} with jq`);
+        }
+    }
+    for (const [id, vars] of Object.entries(table())) {
+        assert.ok(!("CHAIN_MULTISENDER" in vars) && !("QUOTER_REQUIRED" in vars), `${id}: the table names no multisender and no quoter`);
+    }
+});
+
+/** guard_swap_venue (scripts/deploy-common.sh) on an expectations file built
+ *  from `coordinator`, with SWAP_ROUTER and PERMIT2 as given; no node is asked. */
+const guard = (coordinator, env) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "swap-venue-"));
+    const file = path.join(dir, "expected.json");
+    const expected = coordinator === undefined ? { chainId: 11155111 } : { chainId: 11155111, witnessSwapAndCommitCoordinator: coordinator };
+    fs.writeFileSync(file, JSON.stringify(expected));
+    const r = spawnSync("bash", ["-c", `set -euo pipefail; source scripts/deploy-common.sh; cast() { echo "cast reached"; }; guard_swap_venue; echo "passed"`], {
+        cwd: root, encoding: "utf8",
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, EXPECTED_FILE: file, SWAP_ROUTER: "", PERMIT2: "", ...env },
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { status: r.status, out: r.stdout + r.stderr };
+};
+const ROUTER = "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E";
+const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const OTHER = "0x1111111111111111111111111111111111111111";
+
+test("before any broadcast, SWAP_ROUTER and PERMIT2 are the router and the Permit2 the expectations file states", () => {
+    const stated = { router: ROUTER, permit2: PERMIT2 };
+    const same = guard(stated, { SWAP_ROUTER: ROUTER.toLowerCase(), PERMIT2 });
+    assert.equal(same.status, 0, same.out);
+    assert.match(same.out, /passed/);
+    assert.doesNotMatch(same.out, /cast reached/);
+
+    const otherRouter = guard(stated, { SWAP_ROUTER: OTHER, PERMIT2 });
+    assert.notEqual(otherRouter.status, 0, otherRouter.out);
+    assert.match(otherRouter.out, /SWAP_ROUTER=0x1{40} is not the router .* states/);
+    const otherPermit2 = guard(stated, { SWAP_ROUTER: ROUTER, PERMIT2: OTHER });
+    assert.notEqual(otherPermit2.status, 0, otherPermit2.out);
+    assert.match(otherPermit2.out, /PERMIT2=0x1{40} is not the permit2 .* states/);
+
+    // A coordinator is to be deployed, and the file leaves its router or its Permit2 undecided.
+    const undecided = guard({ router: null, permit2: PERMIT2 }, { SWAP_ROUTER: ROUTER, PERMIT2 });
+    assert.notEqual(undecided.status, 0, undecided.out);
+    assert.match(undecided.out, /states no router for the swap coordinator/);
+    const undecidedPermit2 = guard({ router: ROUTER, permit2: null }, { SWAP_ROUTER: ROUTER, PERMIT2 });
+    assert.notEqual(undecidedPermit2.status, 0, undecidedPermit2.out);
+    assert.match(undecidedPermit2.out, /states no permit2 for the swap coordinator/);
+    const unstated = guard(undefined, { SWAP_ROUTER: ROUTER, PERMIT2 });
+    assert.notEqual(unstated.status, 0, unstated.out);
+    assert.match(unstated.out, /states no router for the swap coordinator/);
+
+    // No coordinator is to be deployed: a file that states a router is a difference.
+    const none = guard(undefined, { SWAP_ROUTER: "", PERMIT2 });
+    assert.equal(none.status, 0, none.out);
+    const unasked = guard(stated, { SWAP_ROUTER: "", PERMIT2 });
+    assert.notEqual(unasked.status, 0, unasked.out);
+    assert.match(unasked.out, /states the router .* and SWAP_ROUTER is unset/);
+});
+
+test("each wrapper that can deploy a swap coordinator runs guard_swap_venue before its first transaction", () => {
+    const firstTransaction = {
+        "scripts/deploy-mainnet.sh": "\nensure_treasury_safe\n",
+        "scripts/deploy-sepolia.sh": "\nensure_treasury_safe\n",
+        "scripts/deploy-swap-coordinator.sh": "forge script",
+    };
+    for (const [file, first] of Object.entries(firstTransaction)) {
+        const text = fs.readFileSync(path.join(root, file), "utf8");
+        const call = text.search(/^[^#\n]*\bguard_swap_venue\b/m);
+        assert.ok(call >= 0, `${file} runs guard_swap_venue`);
+        const tx = text.indexOf(first);
+        assert.ok(tx > call, `${file} runs guard_swap_venue before ${first.trim()}`);
     }
 });

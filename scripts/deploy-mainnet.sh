@@ -39,6 +39,10 @@ set -e
 #     Anvil, such as the fork rehearsal) signs otherwise: with PRIVATE_KEY,
 #     or as DEPLOYER_ADDRESS through the node (`--unlocked --sender`)
 #     (choose_signer, select_signer, confirm_signer: scripts/deploy-common.sh)
+#   - refuses, before any transaction, a SWAP_ROUTER or PERMIT2 that differs
+#     from the router and the Permit2 the expectations file states for the swap
+#     coordinator, and a file that leaves either undecided (guard_swap_venue,
+#     scripts/deploy-common.sh)
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, Etherscan's multichain API, constructor
 #     arguments read from forge's broadcast file), so ETHERSCAN_API_KEY is
@@ -146,6 +150,9 @@ resolve_sp1_verifier
 # ── The verification key is this checkout's relay's ──────────────────────────
 guard_program_vkey
 
+# ── SWAP_ROUTER and PERMIT2 are the ones the expectations file states ────────
+guard_swap_venue
+
 # ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
 
@@ -176,27 +183,17 @@ read_back_stack_wiring
 # ── Write deployments/<chainId>.json ─────────────────────────────────────────
 # Same shape as .deployments/local.json, minus the devnet-only mocks
 # DeployMainnet.s.sol never deploys (no MockERC20/MockPermitToken/swap mocks/
-# MockTreasuryMultisig/MockDisperse — mainnet uses real wallets and no mocks).
+# MockTreasuryMultisig — mainnet uses real wallets and no mocks).
 # See deployments/README.md: this is the machine-readable address-publication
 # channel, source-of-truth from the first public deploy onward.
 select_record_dir
 echo ""
 echo "✍️  Writing $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json ..."
 mkdir -p "$DEPLOY_DIR"
-# The record's `rpcUrl` is a KEYLESS public endpoint a reader with no provider
-# of its own reads the chain through (the site serves it to every visitor of
-# this deployment's pages). PUBLIC_RPC_URL names it; unset, the endpoint the
-# record already carried is kept. It is never the deploy's own endpoint, which
-# carries the deployer's provider key.
-RECORD_RPC_URL="${PUBLIC_RPC_URL:-$(jq -r '.rpcUrl // empty' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" 2>/dev/null || true)}"
-if [ -z "$RECORD_RPC_URL" ]; then
-  echo "❌ PUBLIC_RPC_URL is unset and the record carries no rpcUrl — name the keyless public endpoint the site reads mainnet through."
-  exit 1
-fi
-if [ -n "$RECORD_RPC_URL" ] && [ "$RECORD_RPC_URL" = "${MAINNET_RPC_URL:-}" ]; then
-  echo "❌ PUBLIC_RPC_URL is the deploy's own MAINNET_RPC_URL — the record is public and must not carry a provider key."
-  exit 1
-fi
+# The record names what this deploy deployed, and nothing else: no contract
+# Figaro did not deploy (the swap coordinator states its router and Permit2
+# on the chain) and no endpoint (a reader brings its own; the site's build
+# names the site's).
 cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
 {
   "chainId": $ACTUAL_CHAIN_ID,
@@ -211,17 +208,10 @@ cat > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" <<EOF
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
   "programVKey": "$PROGRAM_VKEY_ONCHAIN",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
-  "swapRouter": "$SWAP_ROUTER",
-  "permit2": "$PERMIT2",
-  "multisender": "0xD152f549545093347A162Dce210e7293f1452150",
   "deploymentBlock": $DEPLOYMENT_BLOCK,
   "releaseCommit": "$RELEASE_COMMIT"
 }
 EOF
-if [ -n "$RECORD_RPC_URL" ]; then
-  jq --arg url "$RECORD_RPC_URL" '. + {rpcUrl: $url}' "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json" > "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp"
-  mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-fi
 echo "   record written: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 write_signer_policy "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 keep_gamma_point "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"

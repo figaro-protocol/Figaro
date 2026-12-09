@@ -325,6 +325,44 @@ resolve_sp1_verifier() {
 # EXPECTED_FILE names another expectations file; scripts/fork-rehearsal.sh
 # passes its rehearsal copy. Sets EXPECTED_FILE and RELAY_KEY.
 same_hex() { [ "$(printf '%s' "$1" | tr 'A-F' 'a-f')" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ]; }
+
+# ── The swap coordinator's outside contracts are the ones the file states ────
+# The record names no outside contract, so the expectations file states the
+# router and the Permit2 a swap coordinator holds (witnessSwapAndCommitCoordinator
+# .router and .permit2), and scripts/check-deployment.mjs reads them back after
+# the deploy. Before any transaction, a deploy that will build a coordinator
+# (SWAP_ROUTER set) refuses a SWAP_ROUTER or a PERMIT2 that differs from the
+# file's, and a file that leaves either undecided (null, or not stated); a
+# deploy that builds none refuses a file that states a router. Reads
+# EXPECTED_FILE, SWAP_ROUTER and PERMIT2; asks no node.
+guard_swap_venue() {
+  [ -f "${EXPECTED_FILE:-}" ] || { echo "❌ Refusing to deploy — no expectations file ${EXPECTED_FILE:-(EXPECTED_FILE unset)} to state the swap coordinator's router and Permit2"; exit 1; }
+  local getter var stated
+  if [ -z "${SWAP_ROUTER:-}" ]; then
+    stated=$(jq -r '.witnessSwapAndCommitCoordinator.router? // empty | strings' "$EXPECTED_FILE")
+    if [ -n "$stated" ]; then
+      echo "❌ Refusing to deploy — $EXPECTED_FILE states the router $stated for the swap coordinator, and SWAP_ROUTER is unset."
+      exit 1
+    fi
+    echo "   swap coordinator              = none: SWAP_ROUTER is unset"
+    return 0
+  fi
+  for getter in router permit2; do
+    if [ "$getter" = router ]; then var=SWAP_ROUTER; else var=PERMIT2; fi
+    stated=$(jq -r --arg g "$getter" '.witnessSwapAndCommitCoordinator[$g]? // empty | strings' "$EXPECTED_FILE")
+    if [[ ! "$stated" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+      echo "❌ Refusing to deploy — $EXPECTED_FILE states no $getter for the swap coordinator (witnessSwapAndCommitCoordinator.$getter), and SWAP_ROUTER asks for one."
+      echo "   Write the address there before the deploy."
+      exit 1
+    fi
+    if ! same_hex "${!var:-}" "$stated"; then
+      echo "❌ Refusing to deploy — $var=${!var:-(unset)} is not the $getter $stated that $EXPECTED_FILE states."
+      exit 1
+    fi
+  done
+  echo "   swap coordinator's router     = $SWAP_ROUTER, Permit2 = $PERMIT2 (as $EXPECTED_FILE states)"
+}
+
 guard_program_vkey() {
   EXPECTED_FILE="${EXPECTED_FILE:-$REPO_ROOT/deployments/${ACTUAL_CHAIN_ID}.expected.json}"
   RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
@@ -608,21 +646,35 @@ select_record_dir() {
 # the SDK's allowed functions by record key (sdk/src/signer/operatedCalls.ts),
 # paired with THIS record's addresses (sdk/scripts/signer-policy-from-record.mjs),
 # and checked against the same source before it replaces the published one.
-# The token, the ceilings and the egress carry over from the chain's published
-# policy; a chain with none needs POLICY_TOKEN and POLICY_EGRESS. Its RPC is
-# the record's keyless rpcUrl, never the deploy's own RPC_URL.
+# The token, the ceilings, the egress and the endpoint carry over from the
+# chain's published policy; a chain with none needs POLICY_TOKEN,
+# POLICY_EGRESS and POLICY_RPC_URL. The endpoint is a keyless public one: the
+# record names no endpoint, and the policy never names the deploy's own
+# RPC_URL, SEPOLIA_RPC_URL or MAINNET_RPC_URL.
 write_signer_policy() { # <record path>
-  local record="$1" chain policy previous
+  local record="$1" chain policy previous endpoint var
   chain=$(jq -r .chainId "$record")
   policy="$(dirname "$record")/signer-policy.$chain.json"
   previous="$REPO_ROOT/deployments/signer-policy.$chain.json"
-  local again="   Write it alone: PREVIOUS_POLICY=$previous node sdk/scripts/signer-policy-from-record.mjs $record > $policy"
-  if [ -z "$(jq -r '.rpcUrl // empty' "$record")" ]; then
-    echo "❌ No signer policy: $record carries no rpcUrl, and the policy never names the deploy's own endpoint."
-    echo "   Set PUBLIC_RPC_URL and write the record again, or add its rpcUrl, then:"
+  local again="   Write it alone: PREVIOUS_POLICY=$previous POLICY_RPC_URL=<keyless endpoint> node sdk/scripts/signer-policy-from-record.mjs $record > $policy"
+  endpoint="${POLICY_RPC_URL:-}"
+  if [ -z "$endpoint" ] && [ -f "$previous" ]; then
+    endpoint=$(jq -r '.rpcUrl // empty' "$previous")
+  fi
+  if [ -z "$endpoint" ]; then
+    echo "❌ No signer policy: chain $chain has no published policy to carry the endpoint from."
+    echo "   Set POLICY_RPC_URL to a keyless public endpoint, then:"
     echo "$again"
     exit 1
   fi
+  for var in RPC_URL SEPOLIA_RPC_URL MAINNET_RPC_URL; do
+    if [ -n "${!var:-}" ] && [ "$endpoint" = "${!var}" ]; then
+      echo "❌ No signer policy: its endpoint is the deploy's own $var, and a policy is published."
+      echo "   Set POLICY_RPC_URL to a keyless public endpoint, then:"
+      echo "$again"
+      exit 1
+    fi
+  done
   if [ ! -f "$previous" ] && { [ -z "${POLICY_TOKEN:-}" ] || [ -z "${POLICY_EGRESS:-}" ]; }; then
     echo "❌ No signer policy: chain $chain has no published policy to carry the token and the egress from."
     echo "   Set POLICY_TOKEN and POLICY_EGRESS (comma-separated), then:"
@@ -632,6 +684,7 @@ write_signer_policy() { # <record path>
   echo ""
   echo "✍️  Writing $policy ..."
   if ( [ -f "$previous" ] && export PREVIOUS_POLICY="$previous"
+       export POLICY_RPC_URL="$endpoint"
        node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" "$record" > "$policy.tmp" &&
        node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$policy.tmp" "$record" ); then
     mv "$policy.tmp" "$policy"

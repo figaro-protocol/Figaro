@@ -93,8 +93,8 @@ never silently declines — on a tampered one:
   pin contradiction is treated as TAMPER — it throws, exactly like a forged signature.**
   `validateOffer` called without a `SpecSource` skips this half: the check is only as
   present as the specs the checker loaded. `counterSignOffer` takes the `SpecSource` as a
-  required argument and throws without one (`requireSpecs` `sdk/src/agent/originate.ts:504`,
-  reached through `gateSellerLeg` `sdk/src/agent/originate.ts:467`), so no offer is counter-signed unchecked.
+  required argument and throws without one (`requireSpecs` `sdk/src/agent/originate.ts:337`,
+  reached through `gateSellerLeg` `sdk/src/agent/originate.ts:504`), so no offer is counter-signed unchecked.
 
 A clean offer a *decision floor* rejects returns "declined" (no signature); only a
 malformed, forged, or term-contradicting one throws. This gate is the whole reason the
@@ -150,7 +150,13 @@ per-candidate channels (a declared service endpoint routes to `HttpChannel`/`A2a
 a wallet counterparty routes through the frontend's relay adapter,
 `frontend/lib/data/handoff/relayChannel.ts`, the handoff relay's pre-commit cell speaking
 this same interface). Window duration, buyer overrides, and progress rendering are
-caller policy; the choreography is never written twice.
+caller policy; the choreography is never written twice. A draft whose agreement
+holds a private clause goes to each candidate in its public form, and each
+candidate answers unsigned (`CommitmentPayload.available`), since the sign gate
+refuses a clause it cannot read. The engine then sends the cheapest answer
+alone the draft whole and takes its countersignature, or asks the next answer;
+the caller times that wait through `onConfirming` and `skip`
+(`docs/DATA_LAYER.md` § "A private fingerprint carries a blinding value").
 
 ---
 

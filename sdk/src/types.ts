@@ -359,34 +359,25 @@ export interface FigaroAddresses {
     usageCounter?: Address;
     /** RpgfMinter — rewards the designers of record of clauses, assemblies and agreements pro rata to recorded usage. */
     rpgfMinter?: Address;
-    /** Permit2 — the permit layer WitnessSwapAndCommitCoordinator pulls swap input tokens through. */
-    permit2?: Address;
-    /** Uniswap SwapRouter02 (or devnet mock) — the swap venue the coordinator routes
-     *  through. SwapRouter02, NOT the Universal Router: the coordinator approves the
-     *  router for your input token and forwards your signed `swapData` verbatim, so the
-     *  venue must PULL by ERC-20 allowance (`exactOutputSingle` does; the Universal
-     *  Router pulls through Permit2 or spends pre-sent balances). Encode against the
-     *  `SWAP_ROUTER_02_ABI` export of `@figaro-protocol/sdk/uniswap-v3`. */
-    swapRouter?: Address;
     /** WitnessSwapAndCommitCoordinator — off-protocol multi-token bond funding via Permit2 witness + swap + commit. */
     witnessSwapAndCommitCoordinator?: Address;
-    /** Disperse (or devnet mock) — composed post-resolution batch dispersal. */
-    multisender?: Address;
     /** DAO treasury multisig — holds the 300M-florin DAO genesis allocation. */
     daoTreasury?: Address;
 }
 
-/** The key names a PUBLISHED DEPLOYMENT RECORD uses (the etherscan-equivalent
- *  document a live deployment publishes: chain id, RPC, contract addresses).
- *  They are NOT the `FigaroAddresses` field names — `figaroCore` vs `core`,
+/** The key names a PUBLISHED DEPLOYMENT RECORD uses (`deployments/<chainId>.json`).
+ *  The record names what Figaro's deploy deployed: the chain, Figaro's own
+ *  contracts, the block of the deploy, the program key its batch verifier
+ *  pins and the treasury its genesis mint pays. It names no contract Figaro
+ *  did not deploy and no endpoint: a swap coordinator's router and Permit2 are
+ *  read from the coordinator (`readSwapCoordinatorContracts`), and a reader
+ *  brings its own endpoint.
+ *  The keys are NOT the `FigaroAddresses` field names — `figaroCore` vs `core`,
  *  `tokenAddress` vs `token` — so a record spread verbatim into an SDK call
  *  yields undefined contract addresses. Map it through
- *  `addressesFromDeploymentRecord` instead. This type is the full published
- *  record (mirrors `.deployments/*.json` and the `/spec` route-key table:
- *  FigaroCore, registries, and coordinators/routers/RPGF surface); core reads
- *  require only the five — `figaroCore`, `tokenAddress`, `attestationCoordinator`,
- *  `keyRegistry`, `membersRegistry`. The rest are optional
- *  and pass through only when present. */
+ *  `addressesFromDeploymentRecord` instead. Core reads require only the five —
+ *  `figaroCore`, `tokenAddress`, `attestationCoordinator`, `keyRegistry`,
+ *  `membersRegistry`. The rest are optional and pass through only when present. */
 export interface FigaroDeploymentRecord {
     /** The chain the deployment is on. With `figaroCore` it is the
      *  deployment's identity: the pair every EIP-712 domain is bound to. */
@@ -394,16 +385,11 @@ export interface FigaroDeploymentRecord {
     figaroCore: Address;
     /** The florin, the protocol's own token on this deployment. */
     florinToken?: Address;
-    /** The swap venue's quoter (Uniswap QuoterV2), beside `swapRouter`. */
-    swapQuoter?: Address;
     /** The guest fingerprint the batch verifier pins. */
     programVKey?: `0x${string}`;
     /** The block the deploy read just before broadcasting: an event scan of
      *  this deployment starts here. */
     deploymentBlock?: number;
-    /** A keyless public JSON-RPC endpoint for the chain, for a reader that
-     *  brings none of its own. Never an endpoint that carries a key. */
-    rpcUrl?: string;
     tokenAddress?: Address;
     attestationCoordinator?: Address;
     keyRegistry?: Address;
@@ -411,10 +397,7 @@ export interface FigaroDeploymentRecord {
     batchVerifier?: Address;
     usageCounter?: Address;
     rpgfMinter?: Address;
-    permit2?: Address;
-    swapRouter?: Address;
     witnessSwapAndCommitCoordinator?: Address;
-    multisender?: Address;
     daoTreasury?: Address;
 }
 
@@ -435,10 +418,7 @@ export function addressesFromDeploymentRecord(record: FigaroDeploymentRecord): F
         ...(record.batchVerifier ? { batchVerifier: record.batchVerifier } : {}),
         ...(record.usageCounter ? { usageCounter: record.usageCounter } : {}),
         ...(record.rpgfMinter ? { rpgfMinter: record.rpgfMinter } : {}),
-        ...(record.permit2 ? { permit2: record.permit2 } : {}),
-        ...(record.swapRouter ? { swapRouter: record.swapRouter } : {}),
         ...(record.witnessSwapAndCommitCoordinator ? { witnessSwapAndCommitCoordinator: record.witnessSwapAndCommitCoordinator } : {}),
-        ...(record.multisender ? { multisender: record.multisender } : {}),
         ...(record.daoTreasury ? { daoTreasury: record.daoTreasury } : {}),
     };
 }

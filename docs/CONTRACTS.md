@@ -715,18 +715,38 @@ deploy script wires and under which environment variable.
 
 ## Composed, not owned
 
-**Multisender.** Batch dispersal — one payment, many recipients, one
-transaction — is a wallet splitting its own receipts after resolution to
-earmarked addresses. It reads neither
-the Core nor any registry, and the network already supplies it: the
-canonical public Disperse deployment
-(`0xD152f549545093347A162Dce210e7293f1452150`, the same address
-across chains) is composed, never duplicated. `MockDisperse.sol` mirrors its
-interface so a devnet rehearses the composition.
+A deployment record (`deployments/<chainId>.json`) names the contracts the
+deploy deployed and nothing else. A contract someone else deployed, and an
+endpoint, is read from the chain or is the party's own choice. Such contracts
+are an open set: no field is named for one.
 
-**Permit2, the Uniswap router, the pinned SP1 verifier, the DAO's Safe** — external
-canonical contracts the coordinators, the verifier, and the treasury compose;
-addresses are deployment configuration, never code written here.
+**The swap coordinator's Permit2 and router.** `WitnessSwapAndCommitCoordinator`
+holds both as immutables, and a reader asks the coordinator: `permit2()` and
+`router()` (the SDK's `readSwapCoordinatorContracts`). The expectations file
+(`deployments/<chainId>.expected.json`) states the two values, and
+`scripts/check-deployment.mjs` reads them back from the coordinator.
+
+**The SP1 verifier.** `FigaroBatchVerifier` binds the routed verifier at
+construction and refuses a gateway; its expectations file states the gateway
+the verifier is read from.
+
+**A contract that splits a payment.** Batch dispersal (one payment, many
+recipients, one transaction) is a wallet splitting its own receipts after
+resolution. It reads neither the Core nor any registry. The seller names the
+contract it trusts, and the reference frontend keeps that address in the
+browser (`frontend/lib/composability/payoutRoutingSetting.ts`). The public
+Disperse deployment is one such contract; `MockDisperse.sol` mirrors its
+interface; a devnet test deploys it alone (`deployPayoutRoutingStandIn`,
+`scripts/devnet-payout-routing.sh`), and the devnet's deploy names none.
+
+**A JSON-RPC endpoint.** The reader chooses its own. The site's build names
+the endpoints it reads by (`NEXT_PUBLIC_RPC_URL_BY_CHAIN`), and a visitor may
+set its own (`frontend/lib/shared/userEndpoints.ts`).
+
+**The DAO's Safe.** On a public chain the deploy creates it through Safe's
+own factory, at the address the expectations file's `treasurySafe` derives;
+on the devnet `MockTreasuryMultisig.sol` stands in. The deployment record names it as
+`daoTreasury`.
 
 ## What the protocol has no contract for
 

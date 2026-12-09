@@ -62,8 +62,9 @@ the single mistake that makes an analyst wrong about a market it has never seen.
 
 **Venues are DISCOVERED, never listed.** You find them from three places, all of them
 live: the fields a clause DECLARES (an arbitration clause naming its forum), the
-deployment record you mapped your addresses out of (its payout-splitting contract among them),
-and the process events themselves. A hardcoded venue list in an analyst is the same error
+deployment record's swap coordinator, which states its router and Permit2 (`permit2()`,
+`router()`; the deployment record names no outside contract), and the process events themselves: a
+payout split shows up as the token transfers out of a paid seller's wallet. A hardcoded venue list in an analyst is the same error
 as a hardcoded clause list in a UI: it silently reports zero for every market that
 composed something else. Note one shape while you are there — the swap-and-commit
 coordinator deliberately emits **nothing of its own**; the composed pool's `Swap` events

@@ -47,10 +47,6 @@ export function buildRecord(chainId: number): DeploymentRecord {
         rpgfMinter: address(process.env.NEXT_PUBLIC_RPGF_MINTER),
         batchVerifier: address(process.env.NEXT_PUBLIC_BATCH_VERIFIER),
         witnessSwapAndCommitCoordinator: address(process.env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR),
-        swapRouter: address(process.env.NEXT_PUBLIC_SWAP_ROUTER),
-        swapQuoter: address(process.env.NEXT_PUBLIC_SWAP_QUOTER),
-        permit2: address(process.env.NEXT_PUBLIC_PERMIT2),
-        multisender: address(process.env.NEXT_PUBLIC_MULTISENDER),
         deploymentBlock: block ? Number(block) : undefined,
     };
 }

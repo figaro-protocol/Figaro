@@ -125,7 +125,7 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, swapCoordinatorStated } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 
@@ -668,8 +668,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const legCount = legEdges.reduce((n, e) => n + e.legCount, 0);
         const posture: string[] = legEdges.length > 0
             ? [`${plural(legCount, 'swap leg', 'swap legs')} read from the venue's own transfers`]
-            : config.swapRouter
-                ? [`A swap venue is composed at ${config.swapRouter}`, 'No commit receipt this site read carries a funding leg']
+            : config.witnessSwapAndCommitCoordinator
+                ? [`A swap venue is composed at ${(await swapCoordinatorStated(publicClient)).router}`, 'No commit receipt this site read carries a funding leg']
                 : ['No swap venue is composed'];
         for (const text of posture) {
             await expect(venuePosture, 'the venue posture states what the receipts hold').toContainText(text, { timeout: 60_000 });

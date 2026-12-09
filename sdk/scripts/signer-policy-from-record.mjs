@@ -12,9 +12,10 @@
 //   node sdk/scripts/signer-policy-from-record.mjs .deployments/local.json > .deployments/signer-policy.31337.json
 //
 // Derive: the policy's token (the approve target) is POLICY_TOKEN, else the
-// record's `tokenAddress`, else the previous policy's. The RPC is the record's
-// own keyless `rpcUrl` when it carries one, else RPC_URL (a devnet's record
-// carries none). The egress is that RPC, then POLICY_EGRESS (comma-separated)
+// record's `tokenAddress`, else the previous policy's. The RPC is POLICY_RPC_URL,
+// else the previous policy's keyless `rpcUrl`, else, on the devnet (chainId
+// 31337) alone, RPC_URL: a record names no endpoint, and on any other chain
+// with neither the run stops and asks for POLICY_RPC_URL. The egress is that RPC, then POLICY_EGRESS (comma-separated)
 // or the previous policy's other entries, or a local run's Kubo API. Every
 // record key the source names must stand in the record as an address, or
 // nothing is written. Ceilings are the owner's choice, not the code's: they are
@@ -71,12 +72,22 @@ if (!token) { console.error("no token: set POLICY_TOKEN, or the record names no 
 
 const calls = policyCallsFromRecord(record, token);
 if (calls.missing.length) { console.error(`cannot map: ${calls.missing.map((k) => `${k} (not in ${recordPath})`).join(", ")}`); process.exit(1); }
-const rpcUrl = record.rpcUrl ?? process.env.RPC_URL ?? "http://127.0.0.1:8545";
+// A record names no endpoint, and a deploy's RPC_URL may carry a provider key,
+// so RPC_URL serves only the devnet; any other chain needs a keyless one named.
+const DEVNET_CHAIN_ID = 31337;
+if (record.chainId === undefined || record.chainId === null) { console.error(`${recordPath} names no chainId, so no policy is written for it`); process.exit(1); }
+const isDevnet = Number(record.chainId) === DEVNET_CHAIN_ID;
+const rpcUrl = process.env.POLICY_RPC_URL || previous?.rpcUrl
+    || (isDevnet ? process.env.RPC_URL || "http://127.0.0.1:8545" : undefined);
+if (!rpcUrl) {
+    console.error(`no endpoint for chain ${record.chainId}: set POLICY_RPC_URL to a keyless public endpoint (RPC_URL serves only the devnet, chain ${DEVNET_CHAIN_ID})`);
+    process.exit(1);
+}
 const rest = process.env.POLICY_EGRESS
     ? process.env.POLICY_EGRESS.split(",").map((s) => s.trim()).filter(Boolean)
     : previous?.egress ?? [process.env.IPFS_API_URL ?? "http://127.0.0.1:5001"];
 const policy = {
-    chainId: Number(record.chainId ?? 31337),
+    chainId: Number(record.chainId),
     verifyingContracts: calls.verifyingContracts,
     contracts: calls.contracts,
     token,

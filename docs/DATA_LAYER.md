@@ -213,7 +213,7 @@ fields, and the blinding field").
   content: these hold where the SDK's fill and gate run.
 - **Each draft draws its own.** The reference checkout draws once per draft
   and keeps the value while the draft is rebuilt. Each candidate of a
-  dispatch race receives a draft with values of its own, and the winner's are
+  dispatch race is drafted with values of its own, and the winner's are
   the ones signed. A new attempt after a failed one draws again, since an
   order the failed attempt signed may already be in a seller's hands. After
   a race, the new attempt keeps every value: the race fixed every salt and
@@ -230,6 +230,25 @@ fields, and the blinding field").
   resets the race, so a value is never signed under a seed an earlier attempt
   signed with other values; a retry with nothing changed signs the same
   orders again.
+- **A race candidate receives the public form.** A dispatch race or a request
+  for quotes asks several candidates, and only one becomes the counterparty.
+  So a draft whose agreement holds a private clause goes to each candidate in
+  its public form (`candidateForm`, `startRace` in
+  `sdk/src/agent/dispatchRace.ts`): the clause is withheld, and its
+  fingerprint keeps the `checkoutHash`. The sign gate refuses a clause it
+  cannot read, so a candidate checks what it can read
+  (`validatePublicFormAgreement` in `sdk/src/projection.ts`) and answers
+  unsigned that it is available, at the drafted price or at its own figure
+  (`CommitmentPayload.available`). The buyer then sends the draft whole, its
+  content and blinding value included, to the cheapest answer alone; that
+  candidate passes the full gate and counter-signs. If it declines, or does
+  not countersign within the race window in the reference checkout, the next
+  answer is asked. A losing candidate never receives the content or the
+  blinding value; it holds a fingerprint drawn under a value of its own draft.
+  A draft with no private clause goes out whole and is countersigned in one
+  step. The reference checkout relays the whole draft over the same channel
+  as every payload (`relayCommitmentPayload`), so its confidentiality is that
+  channel's.
 - **It travels with the content.** It is a field of the set, so it is inside
   the committed `data` the counterparty receives in the commitment payload,
   inside the encoded bytes of a witness, and inside whatever a party discloses

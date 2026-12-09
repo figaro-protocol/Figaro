@@ -1,11 +1,12 @@
 /**
  * signState — the pure derivation behind the counter-sign surface: what the
- * payload's SIGNATURE ABSENCE means (a race draft, an RFQ quote request),
+ * payload's SIGNATURE ABSENCE means (a race draft, an RFQ quote request, a
+ * draft in its public form that is answered unsigned, a candidate's answer),
  * which seat the connected wallet fills, and the bond that seat locks.
  * Everything here is derived from (payload, address) alone — never stored,
  * never React — so the sign page renders it and a test drives it directly.
  */
-import type { CommitmentPayload, QuoteRequestTerms } from "@figaro-protocol/sdk/agent";
+import { withholdsContent, type CommitmentPayload, type QuoteRequestTerms } from "@figaro-protocol/sdk/agent";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { hexEqual, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 
@@ -22,6 +23,15 @@ export interface SignState {
      *  as-is. */
     quoteTerms: QuoteRequestTerms | undefined;
     isQuoteRequest: boolean;
+    /** A draft or a quote request in its public form: a private clause is
+     *  withheld, so this wallet cannot sign under the gate. It answers
+     *  unsigned that it is available (`answerAndReturn`), at the drafted
+     *  price or at its own figure under the ceiling; if it wins, the buyer
+     *  sends the draft whole, and it counter-signs that. */
+    isPublicForm: boolean;
+    /** A candidate's unsigned answer (`available`): nothing on it is this
+     *  wallet's to sign. */
+    isAnswer: boolean;
     isBuyer: boolean;
     isSeller: boolean;
     needsMySignature: boolean;
@@ -62,13 +72,15 @@ export function deriveSignState(
     const isRoot = commitment?.processId === ZERO_PROCESS_ID;
     const hasBuyerSig = !!parsed?.buyerSig;
     const hasSellerSig = !!parsed?.sellerSig;
-    const isDraft = !!parsed && !hasBuyerSig && !hasSellerSig;
+    const isAnswer = parsed?.available === true;
+    const isDraft = !!parsed && !hasBuyerSig && !hasSellerSig && !isAnswer;
     const quoteTerms = isDraft ? parsed?.quoteRequest : undefined;
     const isQuoteRequest = !!quoteTerms;
+    const isPublicForm = isDraft && !!parsed && withholdsContent(parsed.agreement);
 
     const isBuyer = hexEqual(address, commitment?.buyer);
     const isSeller = hexEqual(address, commitment?.seller);
-    const needsMySignature = (isBuyer && !hasBuyerSig) || (isSeller && !hasSellerSig);
+    const needsMySignature = !isAnswer && ((isBuyer && !hasBuyerSig) || (isSeller && !hasSellerSig));
     const myBondLabel = isBuyer ? "Your Buyer Bond (2x)" : isSeller ? "Your Seller Bond (2x)" : "Your Bond (2x)";
 
     const myBondAmount = (() => {
@@ -79,7 +91,7 @@ export function deriveSignState(
     })();
 
     return {
-        isRoot, hasBuyerSig, hasSellerSig, isDraft, quoteTerms, isQuoteRequest,
+        isRoot, hasBuyerSig, hasSellerSig, isDraft, quoteTerms, isQuoteRequest, isPublicForm, isAnswer,
         isBuyer, isSeller, needsMySignature, myBondLabel, myBondAmount,
         awaitsOwnSellerSignature: awaitsOwnSellerSignature(parsed, address),
     };

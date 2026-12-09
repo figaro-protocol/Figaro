@@ -36,10 +36,10 @@ import {
     expectRelayedOrder,
     composeCommerceOn,
     openFreshDesigner,
+    onboardSeller,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
-import type { Page } from '@playwright/test';
 
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
@@ -99,66 +99,6 @@ async function findRateAssembly(): Promise<string | undefined> {
         const root = keysets.find((k) => !k.includes(PROCESS_CLAUSE));
         return !!sub && sub.length === 3 && !!root && root.length === 1;
     })?.slug;
-}
-
-/** Walk the registration wizard for a wallet — catalog item per `product`,
- *  including the rate-pricing fields when `product.rate` is set. Idempotent:
- *  callers gate on a conformance check before invoking. */
-async function onboardSeller(page: Page, opts: {
-    wallet: Hex;
-    name: string;
-    specialty: string;
-    geohash: string;
-    slug: string;
-    product: { name: string; price: string; rate?: { unit: string; source: string } };
-    designate?: { clauseKey: Hex; coSeller: Hex };
-}) {
-    await gotoAsWallet(page, opts.wallet, '/members/identity?e2e=devnet');
-    await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-    await page.locator('#profile-name').fill(opts.name);
-    await page.locator('#profile-specialty').fill(opts.specialty);
-    await page.locator('#profile-geohash').fill(opts.geohash);
-    await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-    await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
-
-    const row = page.getByTestId(`seller-assembly-row-${opts.slug}`);
-    await row.waitFor({ state: 'visible', timeout: 30000 });
-    await row.locator('input[type="checkbox"]').first().check();
-    if (opts.designate) {
-        const coSellers = page.getByTestId(`seller-assembly-co-sellers-${opts.slug}`);
-        await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-        await coSellers
-            .getByTestId(`co-seller-${opts.designate.clauseKey}-input-0`)
-            .fill(opts.designate.coSeller);
-    }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
-
-    await page.locator('[id^="item-"][id$="-name"]').first().fill(opts.product.name);
-    await page.locator('[id^="item-"][id$="-price"]').first().fill(opts.product.price);
-    if (opts.product.rate) {
-        // The wizard's pricing-policy axis: rate per unit, quantity from the
-        // declared source — the UI this feature added.
-        await page.locator('[data-testid^="item-"][data-testid$="-pricing-policy"]').first()
-            .selectOption('rate');
-        await page.locator('[data-testid^="item-"][data-testid$="-rate-unit"]').first()
-            .fill(opts.product.rate.unit);
-        await page.locator('[data-testid^="item-"][data-testid$="-rate-source"]').first()
-            .selectOption(opts.product.rate.source);
-    }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
-        .toBeVisible({ timeout: 60000 });
 }
 
 test.describe('RATE PRICING — a contributor prices per started km of the committed leg (devnet)', () => {

@@ -181,26 +181,51 @@ describe("the rows", () => {
         const a = file("a", { attestationCoordinator: entry() });
         const b = file("b", { attestationCoordinator: entry(), someContract: entry() });
         expect(releaseKeys([a, b])).toEqual(["attestationCoordinator", "someContract"]);
-        expect(keysOutsideRelease(deployment({ attestationCoordinator: CORE, permit2: OTHER, figaroCore: CORE }), [a]))
-            .toEqual(["permit2", "figaroCore"]);
+        expect(keysOutsideRelease(deployment({ attestationCoordinator: CORE, daoTreasury: OTHER, figaroCore: CORE }), [a]))
+            .toEqual(["daoTreasury", "figaroCore"]);
     });
 
     // Fails if a missing address is marked a failure, or the expected-values
     // file's silence about it is passed over.
     it("say whether the expected-values file states a missing address absent", () => {
-        expect(noAddressOf("swapQuoter", expectedValuesOf({ fingerprintAbsent: ["swapQuoter"] }))).toBe("stated");
-        expect(noAddressOf("batchVerifier", expectedValuesOf({ fingerprintAbsent: ["swapQuoter"] }))).toBe("disagree");
+        expect(noAddressOf("witnessSwapAndCommitCoordinator", expectedValuesOf({ fingerprintAbsent: ["witnessSwapAndCommitCoordinator"] }))).toBe("stated");
+        expect(noAddressOf("batchVerifier", expectedValuesOf({ fingerprintAbsent: ["witnessSwapAndCommitCoordinator"] }))).toBe("disagree");
         expect(noAddressOf("batchVerifier", expectedValuesOf({}))).toBe("disagree");
         expect(noAddressOf("batchVerifier", null)).toBe("unstated");
     });
 
     it("read a deployment record's addresses, chain, guest key and release commit", () => {
         const d = deploymentInputOf({
-            chainId: 11155111, figaroCore: CORE.toLowerCase(), rpcUrl: "https://x", deploymentBlock: 1,
+            chainId: 11155111, figaroCore: CORE.toLowerCase(), deploymentBlock: 1,
             programVKey: `0x${"AB".repeat(32)}`, releaseCommit: "c".repeat(40),
         });
         expect(d).toEqual({ chainId: 11155111, addresses: { figaroCore: CORE }, programVKey: `0x${"ab".repeat(32)}`, releaseCommit: "c".repeat(40) });
         expect(deploymentInputOf({ chainId: 1 })).toBeNull();
+    });
+});
+
+describe("the swap coordinator's outside contracts", () => {
+    // The same build's code, its immutable named as the coordinator's router.
+    const routerArtifact = { ...artifact, methodIdentifiers: { "router()": "f887ea40" } };
+    const routerDeclarations = new Map(Object.keys(refs).map((id) => [Number(id), { name: "router", declaredIn: "WitnessSwapAndCommitCoordinator", source: "src/composability/WitnessSwapAndCommitCoordinator.sol" }]));
+    const { entry: routerEntry } = contractEntry(routerArtifact, routerDeclarations);
+    const candidate = file("1", { witnessSwapAndCommitCoordinator: routerEntry! });
+    const routerLines = (addresses: Record<string, Address>, expectedRaw: unknown) => {
+        const v = compareCode(present(deployed), entriesFor("witnessSwapAndCommitCoordinator", [candidate]));
+        const words = constantWords(v, deployed, candidate.file.contracts.witnessSwapAndCommitCoordinator, {});
+        return constantLines({
+            key: "witnessSwapAndCommitCoordinator", address: COORDINATOR, chainId: 31337, words,
+            deployment: deployment(addresses), expected: expectedValuesOf(expectedRaw), reads: NO_CONSTANT_READS,
+        });
+    };
+
+    // Fails if the router is compared with a key of the deployment record, which
+    // names no outside contract, or not compared with the expected-values file.
+    it("compares the router with the expected-values file, never with the record", () => {
+        const stated = routerLines({}, { witnessSwapAndCommitCoordinator: { router: CORE } });
+        expect(stated[0]).toMatchObject({ name: "router" });
+        expect(stated[0].comparisons).toEqual([{ against: "the expected-values file's witnessSwapAndCommitCoordinator.router", value: CORE, result: "same" }]);
+        expect(routerLines({ swapRouter: CORE }, {})[0].comparisons).toEqual([]);
     });
 });
 

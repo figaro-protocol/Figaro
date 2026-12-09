@@ -30,7 +30,7 @@ import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, pa
 import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, waitForConnected, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
 import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
@@ -54,10 +54,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         const core = config.figaroCore as Hex;
         const currency = config.tokenAddress as Hex;                       // the process denomination (Sepolia: USDC)
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
-        const router = config.swapRouter as Hex;
         const membersRegistry = config.membersRegistry as Hex;
-        if (!core || !currency || !coordinator || !router || !membersRegistry) {
-            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency} coordinator=${coordinator} router=${router}`);
+        if (!core || !currency || !coordinator || !membersRegistry) {
+            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency} coordinator=${coordinator}`);
         }
         const keys = smokeKeys();
         const seller = privateKeyToAccount(keys.seller);
@@ -65,6 +64,8 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const walletFor = (key: Hex) => createWalletClient({ account: privateKeyToAccount(key), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (token: Hex, who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        // The router and Permit2 the coordinator states: no record names them.
+        const { router, permit2 } = await swapCoordinatorStated(publicClient);
 
         // The funding token: on a public chain the venue's own wrapped ETH
         // (read from SwapRouter02 — a fact of the router, not a constant);
@@ -201,7 +202,6 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // Permit2 authorization for the funding token — decided from CHAIN
             // state, not from whether the button happens to be rendered yet (it
             // stays hidden while the allowance is still being read).
-            const permit2 = config.permit2 as Hex;
             const allowance = () => publicClient.readContract({ address: fundingToken, abi: ERC20_ABI, functionName: 'allowance', args: [buyer.address, permit2] }) as Promise<bigint>;
             const authorizeFunding = async () => {
                 const authorize = page.getByTestId('funding-authorize');

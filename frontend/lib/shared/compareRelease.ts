@@ -194,8 +194,6 @@ export const LINKS: readonly (readonly [string, string, string])[] = [
     ["rpgfMinter", "members", "membersRegistry"],
     ["rpgfMinter", "processDesigns", "keyRegistry"],
     ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
-    ["witnessSwapAndCommitCoordinator", "permit2", "permit2"],
-    ["witnessSwapAndCommitCoordinator", "router", "swapRouter"],
 ];
 
 /** The fixed parameters the expected-values file states: [record key,
@@ -211,6 +209,10 @@ const STATED: readonly (readonly [string, string, readonly string[]])[] = [
     ["rpgfMinter", "divisor", ["rpgfMinter", "divisor"]],
     ["batchVerifier", "programVKey", ["batchVerifier", "programVKey"]],
     ["florinToken", "deployer", ["wallets", "deployer"]],
+    // The swap coordinator's router and Permit2 are outside contracts, which
+    // no deployment record names: the expected-values file states them.
+    ["witnessSwapAndCommitCoordinator", "router", ["witnessSwapAndCommitCoordinator", "router"]],
+    ["witnessSwapAndCommitCoordinator", "permit2", ["witnessSwapAndCommitCoordinator", "permit2"]],
 ];
 
 /** Where a constant's value was read. */

@@ -299,7 +299,14 @@ function claimed(uint8 p, bytes32 processDesignHash) external view returns (bool
 
 ## Composed, not owned
 
-The deployment record also wires external canonical contracts `FigaroCore` neither knows nor depends on: Uniswap's **Permit2** and **SwapRouter02** (the swap coordinator composes these), the **SP1 verifier** Succinct's gateway routes for this release's proofs (the batch verifier binds that routed contract, never the gateway: its constructor probes `VERIFIER_HASH()` and refuses a contract without one, so no route owner can freeze a proven batch's resolution), the **DAO treasury Safe**, and the canonical **Disperse** multisender at `0xD152f549545093347A162Dce210e7293f1452150` (the same address across chains) — post-resolution batch dispersal a wallet composes to split its own receipts. Addresses are deployment configuration, never code. On a local development run these are stood in by interface-matching mocks; wherever a network names the real one, the record wires it.
+A deployment record names the contracts the deploy deployed, and nothing else. A contract someone else deployed, and a JSON-RPC endpoint, is read from the chain or is your own choice. These outside contracts are an open set, and none has a slot named for it.
+
+- **Permit2 and the swap router.** `WitnessSwapAndCommitCoordinator` holds both as immutables. Ask the coordinator: `permit2()` and `router()`, or the SDK's `readSwapCoordinatorContracts(client, coordinator)`. The expectations file `deployments/<chainId>.expected.json` states the values a check reads back.
+- **The SP1 verifier.** The batch verifier binds the contract Succinct's gateway routes for this release's proofs, never the gateway: its constructor probes `VERIFIER_HASH()` and refuses a contract without one, so no route owner can freeze a proven batch's resolution.
+- **A contract that splits a payment.** A wallet that splits its own receipts after resolution names the contract it trusts; the public Disperse deployment is one. Nothing in the trade routes the split.
+- **The DAO treasury Safe.** The deploy creates it through Safe's own factory, and the deployment record names it as `daoTreasury`.
+
+On a local development run, interface-matching mocks stand in for these.
 
 ## Canonical deployments
 
@@ -307,7 +314,7 @@ Addresses are deploy-time configuration, published in a per-chain deployment rec
 
 Each deployment record is a file under [`deployments/`](https://github.com/figaro-protocol/Figaro/tree/main/deployments) in the public repository, named by its chain id: `deployments/<chainId>.json`. Read the chain id from your node and open that file. A local run writes its own deployment record and hands it to you.
 
-A deployment is one set of the contracts on one chain, and its identity is the pair `chainId` and `figaroCore`: the pair every EIP-712 domain of the deployment is bound to. The site serves every deployment record its build carries, one deployment per page, and a link to the site names the one it shows with two query parameters, `chainID` and `coreAddress` (for chain 11155111, `?chainID=11155111&coreAddress=<figaroCore>`). A link that names neither shows the site's default deployment; a link that names a deployment the site does not carry shows none. The deployment record also carries `rpcUrl`, a keyless public JSON-RPC endpoint for the chain, and `deploymentBlock`, where an event scan of the deployment starts.
+A deployment is one set of the contracts on one chain, and its identity is the pair `chainId` and `figaroCore`: the pair every EIP-712 domain of the deployment is bound to. The site serves every deployment record its build carries, one deployment per page, and a link to the site names the one it shows with two query parameters, `chainID` and `coreAddress` (for chain 11155111, `?chainID=11155111&coreAddress=<figaroCore>`). A link that names neither shows the site's default deployment; a link that names a deployment the site does not carry shows none. The deployment record also carries `deploymentBlock`, where an event scan of the deployment starts. It names no JSON-RPC endpoint: you read the chain through a node you choose.
 
 Fetch the public deployment record and hash it to confirm the site and the repository serve the same bytes:
 
@@ -315,17 +322,17 @@ Fetch the public deployment record and hash it to confirm the site and the repos
 curl -s https://raw.githubusercontent.com/figaro-protocol/Figaro/main/deployments/11155111.json | shasum -a 256
 ```
 
-Before you sign a commit, the checkout shows a fingerprint of the on-chain addresses the site was built with — the `sha256:` value beneath the place-order button. It is derived, never stored, over the exact thirteen address fields below; reproduce it from the canonical deployment record and compare:
+Before you sign a commit, the checkout shows a fingerprint of the on-chain addresses the site was built with — the `sha256:` value beneath the place-order button. It is derived, never stored, over the exact nine address fields below, each a contract Figaro's deploy created; reproduce it from the canonical deployment record and compare:
 
 ```bash
 curl -s https://raw.githubusercontent.com/figaro-protocol/Figaro/main/deployments/11155111.json \
-  | jq -j '{attestationCoordinator,batchVerifier,figaroCore,florinToken,keyRegistry,membersRegistry,multisender,permit2,rpgfMinter,swapQuoter,swapRouter,usageCounter,witnessSwapAndCommitCoordinator}
+  | jq -j '{attestationCoordinator,batchVerifier,figaroCore,florinToken,keyRegistry,membersRegistry,rpgfMinter,usageCounter,witnessSwapAndCommitCoordinator}
       | to_entries | map(select(.value != null)) | sort_by(.key)
       | map("\(.key)=\(.value|ascii_downcase)") | join("\n")' \
   | shasum -a 256
 ```
 
-If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped. The site computes the fingerprint only when the deployment record carries all thirteen fields; for a deployment record that lacks one, it shows none, and the recipe's hash then matches nothing. `deployments/11155111.json` has no `keyRegistry` field, so its checkout shows no fingerprint.
+If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped. The site computes the fingerprint only when the deployment record carries all nine fields; for a deployment record that lacks one, it shows none, and the recipe's hash then matches nothing. `deployments/11155111.json` has no `keyRegistry` field, so its checkout shows no fingerprint.
 
 Then map it into the SDK's address type in one call — the record keys are **not** the SDK's field names, and spreading a record verbatim leaves renamed fields `undefined`, silently:
 
@@ -334,6 +341,6 @@ import { addressesFromDeploymentRecord } from "@figaro-protocol/sdk";
 const addresses = addressesFromDeploymentRecord(record);   // never { ...record }
 ```
 
-Two keys are renamed (`figaroCore → core`, `tokenAddress → token`), six carry no SDK field (`chainId`, `florinToken`, `swapQuoter`, `programVKey`, `deploymentBlock`, `rpcUrl`), and the other address keys the deployment record type names pass through under their own names (`sdk/src/types.ts`, `addressesFromDeploymentRecord`). Only a missing `figaroCore` throws; every unknown key is ignored, never an error. Start every `getLogs` scan at the deployment record's `deploymentBlock` — there are no getters to fall back on, so the event log is the read path, and scanning from block `0` on a public network is a great deal of range for nothing.
+Two keys are renamed (`figaroCore → core`, `tokenAddress → token`), five carry no SDK field (`chainId`, `florinToken`, `programVKey`, `deploymentBlock`, `releaseCommit`), and the other address keys the deployment record type names pass through under their own names (`sdk/src/types.ts`, `addressesFromDeploymentRecord`). Only a missing `figaroCore` throws; every unknown key is ignored, never an error. Start every `getLogs` scan at the deployment record's `deploymentBlock` — there are no getters to fall back on, so the event log is the read path, and scanning from block `0` on a public network is a great deal of range for nothing.
 
 The audit scope, its baseline commit and the change policy for a change inside it are in [`docs/AUDITOR_HANDOVER.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/AUDITOR_HANDOVER.md).

@@ -24,7 +24,8 @@ that is not its leg's (tamper protection — a quote request or a buyer-signed
 offer is refused, never silently mis-handled); a wallet serving several legs
 on one address composes a dispatcher on payload shape — <code>buyerSig</code> present →
 <code>makeSellerOfferHandler</code>, <code>quoteRequest</code> present → <code>makeSellerQuoteHandler</code>,
-else this.</p>
+else this. A draft in its public form (a clause withheld) is answered
+unsigned (<code>answerPublicDraft</code>); a whole draft is countersigned.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -58,7 +59,7 @@ no clock would decline every draft.</p>
 </div></li></ul></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">offer</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.CommitmentPayload.html" class="tsd-signature-type tsd-kind-interface">CommitmentPayload</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L558">agent/dispatchRace.ts:558</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/dispatchRace.ts#L756">agent/dispatchRace.ts:756</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

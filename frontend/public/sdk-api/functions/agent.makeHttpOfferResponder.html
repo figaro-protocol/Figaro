@@ -23,7 +23,9 @@ and maps the result to the status contract <code>HttpChannel</code> expects:</p>
 <li>malformed envelope        → <code>400</code>;</li>
 <li>handler THREW (tampered/forged offer — the anti-tamper gate) → <code>422</code>;</li>
 <li>handler returned <code>null</code> (policy declined a clean offer)      → <code>204</code>;</li>
-<li>handler returned a signed envelope                           → <code>200</code>.
+<li>handler returned a signed envelope                           → <code>200</code>;</li>
+<li>handler returned an unsigned answer (<code>available</code>) to a race draft
+sent in its public form                                      → <code>200</code>.
 A tampered offer is a <code>422</code>, never a silent <code>204</code> — the buyer must see the
 difference between &quot;declined&quot; and &quot;rejected as forged&quot;.</li>
 </ul>
@@ -34,7 +36,7 @@ difference between &quot;declined&quot; and &quot;rejected as forged&quot;.</li>
 <li><span><span class="tsd-kind-parameter">handler</span>: <a href="../types/agent.OfferHandler.html" class="tsd-signature-type tsd-kind-type-alias">OfferHandler</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">requestBody</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/agent.HttpOfferResponse.html" class="tsd-signature-type tsd-kind-interface">HttpOfferResponse</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/httpChannel.ts#L178">agent/httpChannel.ts:178</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/agent/httpChannel.ts#L183">agent/httpChannel.ts:183</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

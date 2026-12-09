@@ -362,6 +362,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildProcessUsageClaims` | root | The usage claims of a resolved process: one for each seller, the first order's first, naming the process design; an order whose claim does not build is reported and skipped. |
 | `buildSignedClauseInclusionProof` | root | Merkle proof that one clause sits under a signed `checkoutHash`. |
 | `buildSwapWitnessTypedData` | root | Permit2 witness typed data for the swap-and-commit funding leg. |
+| `readSwapCoordinatorContracts` | root | Reads the router and Permit2 a swap coordinator holds, from the coordinator on the chain. |
 | `buyerFieldNames` | root | The content fields of one clause the buyer fills at checkout, derived from its fetched spec: every field named in no fills list (`block.design.fills`, `block.checkout.catalogueFills`, `block.checkout.profileFills`), no catalog measure, no mark the checkout walk fills (`mechanicallyFilledFieldNames`), and not a blinding field. None for a clause that signs the empty anchor. |
 | `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's, with its clause when it was addressed to one), `unread` (each composed clause whose spec was not fetched) and `ambiguous` (each bare field name that more than one clause of an order makes the buyer's, with those clauses, when not every one of them is addressed by key). |
 | `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
@@ -488,8 +489,8 @@ definition) and `RPGF_*` constant is a **root** export.
 | `provenanceLeafAttestation` | root | The provenance leaf's attestation inputs — reserved key, fingerprint, proof, content ref — for `attestAsBuyer`. |
 | `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): `recordUse` for the first order with its provenance, then each other seller; a seller not yet seasoned is `deferred`, a call that reverts lands in `failures`, never thrown. |
 | `registerRateQuantitySource` | root | Register a resolver for a catalog's rate-quantity source (a composition tenant, no core edit). |
-| `requestCounterSignatures` | `/agent` | Fan out race drafts, verify each reply by exact struct match, rank cheapest first. |
-| `requestQuotes` | `/agent` | Fan out RFQ requests, verify each reply by reconstruction, rank cheapest first. |
+| `requestCounterSignatures` | `/agent` | Fan out race drafts, verify each reply by exact struct match, rank cheapest first. A draft holding a private clause goes out in its public form and only the winner receives it whole. |
+| `requestQuotes` | `/agent` | Fan out RFQ requests, verify each reply by reconstruction, rank cheapest first. A request holding a private clause goes out in its public form and only the winner receives it whole. |
 | `resolveDidWeb` | `/agent` | Resolve a `did:web` identifier — https-only, no redirects, size-capped (SSRF-hardened). |
 | `resolveInputFormat` | `/clauses` | A string field's resolved format, static or named by a sibling: the static `format`, or, under `formatFromField`, the named sibling's value, then that sibling's default, then `format`. |
 | `resolveProcess` | `/agent` | The low-level buyer-only resolve. Does NOT restore signed root ids — prefer `executeAction`. |
@@ -608,8 +609,12 @@ const addresses = addressesFromDeploymentRecord(deploymentRecord);
 // and by design: a record carrying extras the SDK has never heard of (a local
 // development record's own keys, a future deployment's additions) maps cleanly.
 // Only a missing `figaroCore` throws. Keys that carry no SDK field at all —
-// `florinToken`, `swapQuoter`, `chainId`, `programVKey`, `deploymentBlock`, `rpcUrl` —
+// `chainId`, `florinToken`, `programVKey`, `deploymentBlock`, `releaseCommit` —
 // you read off the deployment record yourself; `deploymentBlock` is the `fromBlock` every scan below wants.
+// The record names only what the deploy deployed: no outside contract and no endpoint.
+// The swap coordinator's Permit2 and router come from the coordinator itself
+// (`readSwapCoordinatorContracts(client, addresses.witnessSwapAndCommitCoordinator)`),
+// and the JSON-RPC endpoint is your own choice.
 // WHICH TOKEN CAN YOU SPEND? On a devnet record the denomination balances sit in the
 // MOCK tokens — `tokenAddress` (MOCK) and `permitTokenAddress` (MPMT), 100,000 of
 // each pre-funded to the standard Anvil test keys. `florinToken` is not the
@@ -818,10 +823,15 @@ counterparty. The SDK ships the off-chain half — the typed data whose hash IS 
 digest Permit2 verifies:
 
 ```ts
-import { buildSwapWitnessTypedData, DISABLED_SWAP_FUNDING_LEG,
+import { buildSwapWitnessTypedData, DISABLED_SWAP_FUNDING_LEG, readSwapCoordinatorContracts,
          WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { quoteExactOutputFromPools, SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { encodeFunctionData } from "viem";
+
+// The coordinator states the Permit2 it pulls through and the router it
+// swaps at; the deployment record names neither.
+const coordinator = addresses.witnessSwapAndCommitCoordinator!;
+const { permit2, router } = await readSwapCoordinatorContracts(publicClient, coordinator);
 
 // `swapData` IS THE VENUE'S OWN CALLDATA, forwarded verbatim after the
 // coordinator approves the router for your input token — so the venue must PULL
@@ -899,11 +909,12 @@ remittance, a savings address, a co-worker's share, an obligation. The network
 already supplies the contract, so the protocol owns none of it: **Disperse**
 (`0xD152f549545093347A162Dce210e7293f1452150`), verified, live since
 2018 at the same address across 16 chains. It reads no `FigaroCore` state, no
-bond and no registry; it is composition, not protocol. So the SDK carries the
-ADDRESS but not the interface: `addressesFromDeploymentRecord` maps a deployment record's `multisender` key onto `addresses.multisender`, and there is no `DISPERSE_ABI`
-export — you declare the three functions yourself. A deployment record that omits the key is not a missing deployment (`deployments/11155111.json` carries it): the canonical
-contract sits at the same address on every chain it is on, so read it off the deployment record when it is there and use the canonical address when it is not — after
-checking `getCode` is non-empty on the chain you are actually on.
+bond and no registry; it is composition, not protocol. So the SDK carries
+neither its address nor its interface: a deployment record names no outside
+contract, and there is no `DISPERSE_ABI` export — you declare the three
+functions yourself. The splitting contract is the wallet's own choice: Disperse
+is one, and any contract with the same surface serves. Check `getCode` is
+non-empty at the address you chose, on the chain you are actually on.
 
 ```ts
 import { ERC20_ABI } from "@figaro-protocol/sdk";
@@ -922,21 +933,23 @@ const legs = [                                   // shares of the resolved recei
   { recipient: partnerAddress, amount: parseEther("49") },
 ];
 const total = legs.reduce((sum, leg) => sum + leg.amount, 0n);
+// The splitting contract you chose; here the public Disperse deployment.
+const splitter = "0xD152f549545093347A162Dce210e7293f1452150";
 
 // `disperseToken` PULLS the aggregate with transferFrom, then pays each leg —
 // so it needs an allowance for the TOTAL, and the approval target is the
-// multisender, never FigaroCore. (`disperseTokenSimple` pulls per leg instead:
+// splitting contract, never FigaroCore. (`disperseTokenSimple` pulls per leg instead:
 // same allowance, one transferFrom per recipient — cheaper for two legs,
 // dearer for ten. `disperseEther` is the native-token form and refunds any
 // remainder to the caller.)
 const allowance = await publicClient.readContract({
   address: token, abi: ERC20_ABI, functionName: "allowance",
-  args: [account.address, multisender],
+  args: [account.address, splitter],
 });
 if (allowance < total) {
   await publicClient.waitForTransactionReceipt({
     hash: await walletClient.writeContract({
-      address: token, abi: ERC20_ABI, functionName: "approve", args: [multisender, total],
+      address: token, abi: ERC20_ABI, functionName: "approve", args: [splitter, total],
     }),
   });
 }
@@ -945,10 +958,10 @@ if (allowance < total) {
 // whole call — better before the wallet prompt than after it.
 const args = [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)] as const;
 await publicClient.simulateContract({
-  address: multisender, abi: DISPERSE_ABI, functionName: "disperseToken", args, account,
+  address: splitter, abi: DISPERSE_ABI, functionName: "disperseToken", args, account,
 });
 const hash = await walletClient.writeContract({
-  address: multisender, abi: DISPERSE_ABI, functionName: "disperseToken", args,
+  address: splitter, abi: DISPERSE_ABI, functionName: "disperseToken", args,
 });
 ```
 
@@ -1289,7 +1302,11 @@ channel.register(courierAddr, makeSellerRaceHandler(courierWallet, { chainId, co
 // each payload, the now the policy's `maxDeadlineSeconds` cap is measured from
 // (a direct `counterSignDraft` / `quoteDraft` call passes it as `ctx.chainNow`,
 // `readChainTimestamp(publicClient)`; without it every draft is declined).
-const race = await requestCounterSignatures(channel, drafts, { chainId, core }); // { replies, winner }
+// `specs` says which clauses are private: a draft holding one goes to each
+// candidate in its public form (`candidateForm`), each answers unsigned
+// (`available`), and the winner alone receives the draft whole and
+// counter-signs it. The mounted handlers answer either form.
+const race = await requestCounterSignatures(channel, drafts, { chainId, core, specs }); // { replies, winner }
 
 // The RFQ leg — same choreography, the CANDIDATE authors the price (bespoke
 // jobs, thin markets — no posted figure fits). The request goes out at the
@@ -1325,7 +1342,7 @@ const drafts = candidates.map((seller) => buildQuoteRequest({
     deadline,                                      // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
     specs,                                         // required: each private clause's blinding value is drawn here, once
 }));
-const { winner: quoted } = await requestQuotes(channel, drafts, { chainId, core });
+const { winner: quoted } = await requestQuotes(channel, drafts, { chainId, core, specs });
 
 // A relayed offer envelope is untrusted input. `deserializeCommitmentPayload`
 // parses through the root-exported `strippingReviver`, dropping any
@@ -1718,7 +1735,7 @@ const rec   = walletRecord(process, "0x…");        // empty arrays = no histor
 The graphs above are one presentation grouping; **the class is open**.
 Process and Resolution fall out of the must-have clauses by construction, overlays are spec-derived one per attestable
 clause family in use, and composition graphs come from whatever on-network
-venues a deployment record touches — so `extractOverlays` groups by the attestation's
+venues the processes of a deployment touch — so `extractOverlays` groups by the attestation's
 opaque on-chain clause key and decodes through the spec you loaded, and a family
 registered after this SDK shipped flows through unchanged.
 
@@ -2085,6 +2102,11 @@ chain id, the RPC, the egress and the ceilings, which are the owner's
 ```bash
 node sdk/scripts/signer-policy-from-record.mjs .deployments/local.json > .deployments/signer-policy.31337.json
 ```
+
+The policy's endpoint is `POLICY_RPC_URL`, else the previous policy's
+(`PREVIOUS_POLICY`). `RPC_URL` serves only the devnet (chain 31337): on any
+other chain the script stops and asks for `POLICY_RPC_URL`, since a deploy's
+own endpoint may carry a provider key.
 
 A reference policy for the live public deployment ships at
 `deployments/signer-policy.11155111.json`. It is checked against the same

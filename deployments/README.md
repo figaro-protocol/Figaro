@@ -22,8 +22,7 @@ One file per network, named `<chainId>.json`, in the same shape
   "batchVerifier": "0x...",
   "programVKey": "0x...",
   "deploymentBlock": 0,
-  "releaseCommit": "<full sha>",
-  "rpcUrl": "https://..."
+  "releaseCommit": "<full sha>"
 }
 ```
 
@@ -48,12 +47,15 @@ written before the wrappers stored it has none. `scripts/check-deployment.mjs`
 prints it, and fails when its own checkout differs from it in the code, the
 guest, the proofs or the build.
 
-`rpcUrl` is a keyless public JSON-RPC endpoint for the chain. The site does not
-read it: the site's endpoint for each chain is named by its build
-(`NEXT_PUBLIC_RPC_URL_BY_CHAIN`, `docs/LOCAL_DEV.md`), and a visitor may set its
-own. It never carries a provider key: the deployment record is public. The deploy scripts write it from `PUBLIC_RPC_URL`,
-keep the one the record already carried when that is unset, and refuse the
-deploy's own endpoint.
+The record names the contracts the deploy deployed, and nothing else: no
+contract someone else deployed and no JSON-RPC endpoint. The swap
+coordinator's Permit2 and router are read from the coordinator (`permit2()`,
+`router()`; the SDK's `readSwapCoordinatorContracts`), and the expectations
+file states them for the check. A contract that splits a payment is the
+seller's own choice. The site's endpoint for each chain is named by its build
+(`NEXT_PUBLIC_RPC_URL_BY_CHAIN`, `docs/LOCAL_DEV.md`), and a visitor may set
+its own. The signer policy's endpoint comes from `POLICY_RPC_URL` or the
+published policy (`write_signer_policy`, `scripts/deploy-common.sh`).
 
 ## Who reads the records
 
@@ -64,8 +66,7 @@ adding its record here and its import there
 (`frontend/tests/lib/pageDeployment.test.ts` fails while the two differ).
 
 A public deployment's record carries the contracts
-`script/DeployMainnet.s.sol` actually deploys and the canonical externals it
-wires (Permit2, the swap router and quoter, the Disperse multisender) — no devnet mocks
+`script/DeployMainnet.s.sol` actually deploys and the treasury's Safe — no devnet mocks
 (`MockERC20`, `MockPermitToken`, the swap/permit2 mocks, `MockTreasuryMultisig`,
 `MockDisperse`). `scripts/deploy-mainnet.sh` writes the mainnet deployment record (chain id 1) in
 this shape as part of a mainnet deploy.
@@ -137,23 +138,26 @@ A field the record does not hold is named, never skipped. `fingerprintAbsent`
 lists the record keys the checkout's deployment fingerprint hashes that this
 deployment does not hold. `script/DeployBase.s.sol` deploys the swap
 coordinator only where `SWAP_ROUTER` is set, so a chain with no Uniswap
-SwapRouter02 has a record with no `witnessSwapAndCommitCoordinator` and no
-`swapRouter`, and its file names both there. The check then reads no code and
-no link of the coordinator, and says so for each; `scripts/verify-etherscan.mjs`
-verifies no coordinator for a record that holds neither field; and the deploy
+SwapRouter02 has a record with no `witnessSwapAndCommitCoordinator`, and its
+file names it there. The check then reads no code and neither outside
+contract of the coordinator, and says so for each; `scripts/verify-etherscan.mjs`
+verifies no coordinator for a record that holds none; and the deploy
 wrapper's read-back (`_expect_swap_wiring`, `scripts/deploy-common.sh`) holds
 that the script printed no coordinator. A file that does not name a field
-requires it, and the files below name neither.
+requires it. Where a coordinator stands, the file states the router and the
+Permit2 it holds under `witnessSwapAndCommitCoordinator`, and the check reads
+both back from the coordinator. Before any transaction, the deploy wrappers
+refuse a `SWAP_ROUTER` or a `PERMIT2` that differs from those two values, and
+a file that leaves either `null` where a coordinator is to be deployed
+(`guard_swap_venue`, `scripts/deploy-common.sh`).
 
-- `1.expected.json` — mainnet. The deposits, the cooldown, the wallets and
-  `treasurySafe` are `null` today.
+- `1.expected.json` — mainnet. The deposits, the cooldown, the wallets,
+  `treasurySafe` and the coordinator's router are `null` today.
 - `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`
   with `DEPLOY_CHAIN_ID=560048`. The wallets, `treasurySafe`, the guest key and
-  `assemblyToken` are `null` today. No Uniswap SwapRouter02 or QuoterV2 and no
-  Disperse multisender stands on Hoodi: the file names those record fields
-  under `fingerprintAbsent`, and `script/DeployBase.s.sol` still requires a
-  SwapRouter02, so the wrapper refuses until one stands there or the script
-  takes none.
+  `assemblyToken` are `null` today. No Uniswap SwapRouter02 stands on Hoodi,
+  so the deploy builds no swap coordinator there, and the file names
+  `witnessSwapAndCommitCoordinator` under `fingerprintAbsent`.
 - `31337.expected.json` — the devnet, where `scripts/deploy-local.sh` runs the
   check after every deploy: the rehearsal. Its `programVKey` is written
   `{ "guest": "<constant>" }`: the key the sequencer this tree built carries

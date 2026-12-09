@@ -24,13 +24,12 @@ export const CONTRACTS = {
     witnessSwapAndCommitCoordinator: "WitnessSwapAndCommitCoordinator",
 };
 
-/** The record keys of CONTRACTS that a deployment creates only where the
- *  record names another key: script/DeployBase.s.sol deploys the swap
- *  coordinator only where SWAP_ROUTER is set, so a record with neither the
- *  coordinator nor `swapRouter` has none. Record key → the key it needs. */
-export const CREATED_ONLY_WITH = {
-    witnessSwapAndCommitCoordinator: "swapRouter",
-};
+/** The record keys of CONTRACTS that a deployment creates only where its
+ *  deploy was given an outside contract to bind: script/DeployBase.s.sol
+ *  deploys the swap coordinator only where SWAP_ROUTER is set. The record
+ *  names no outside contract, so it names the coordinator exactly where the
+ *  deploy created one. */
+export const OPTIONAL_CONTRACTS = ["witnessSwapAndCommitCoordinator"];
 
 /** The links the deploy wires: [record key, getter, record key it must read].
  *  Each getter is a public immutable of the first contract, so the word read
@@ -49,8 +48,6 @@ export const LINKS = [
     ["rpgfMinter", "members", "membersRegistry"],
     ["rpgfMinter", "processDesigns", "keyRegistry"],
     ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
-    ["witnessSwapAndCommitCoordinator", "permit2", "permit2"],
-    ["witnessSwapAndCommitCoordinator", "router", "swapRouter"],
 ];
 
 /** Runtime code with every immutable's bytes zeroed, as hex without 0x. */

@@ -20,11 +20,15 @@ const VOCABULARY: Record<string, string> = {
     figaroCore: "core", tokenAddress: "token", attestationCoordinator: "attestationCoordinator",
     keyRegistry: "keyRegistry", membersRegistry: "membersRegistry",
     batchVerifier: "batchVerifier", usageCounter: "usageCounter",
-    rpgfMinter: "rpgfMinter", permit2: "permit2", swapRouter: "swapRouter",
-    witnessSwapAndCommitCoordinator: "witnessSwapAndCommitCoordinator", multisender: "multisender", daoTreasury: "daoTreasury",
+    rpgfMinter: "rpgfMinter",
+    witnessSwapAndCommitCoordinator: "witnessSwapAndCommitCoordinator", daoTreasury: "daoTreasury",
 };
 /** The record's keys that name no address the SDK maps. */
-const NOT_ADDRESSES = ["chainId", "florinToken", "programVKey", "swapQuoter", "deploymentBlock", "rpcUrl"];
+const NOT_ADDRESSES = ["chainId", "florinToken", "programVKey", "deploymentBlock", "releaseCommit"];
+/** What the deploy did not deploy, which the record never names: an outside
+ *  contract is read from the chain (a coordinator states its router and
+ *  Permit2), and a reader brings its own endpoint. */
+const NEVER_IN_THE_RECORD = ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"];
 /** The live Sepolia record was written by a deployment made before the one
  *  list of keys: it names three registries the SDK no longer maps, and its
  *  next deploy writes `keyRegistry` in their place. */
@@ -37,15 +41,12 @@ const RECORD = {
     attestationCoordinator: "0xc66312DDc3CFe8e224C1904d05170226D650F159",
     keyRegistry: "0x33599bF469bE8cB082919a22b6efFC46bD00F0Ba",
     membersRegistry: "0x6FbDc4b41Bc30713F08A4c82350e203934E97D3e",
-    permit2: "0x09D3bbF6fF8DC6567a9eCD92F6f38AB88be8070d",
     florinToken: "0xE62860dC192eB92f0b270aA8E46E17731c0Ad56e",
-    swapRouter: "0x8F52DD8ACfAB2d9696F0FE6a51D99abd4443eC1B",
     witnessSwapAndCommitCoordinator: "0x67F046CAfa8Bd95d84AF7c5Dfc7F67966C2B20DF",
     usageCounter: "0x90C38DB6b140cA7376a319a8461c4fB6bE602805",
     rpgfMinter: "0xD92369889aE21b4B6245148aBdBDa028728Af5c2",
     batchVerifier: "0x17e331C83621abB5702735c992a2FCB769DC51C7",
     daoTreasury: "0xA683d1B0Ba731A3993397706579DF152671E2d7E",
-    multisender: "0xb27F1A1973B0CdFAe53216425DCaa6d039d1b5AD",
 } as const;
 
 describe("addressesFromDeploymentRecord — the real Sepolia record", () => {
@@ -53,6 +54,10 @@ describe("addressesFromDeploymentRecord — the real Sepolia record", () => {
         for (const key of Object.keys(SEPOLIA)) {
             expect(key in VOCABULARY || NOT_ADDRESSES.includes(key) || BEFORE_THE_ONE_LIST.includes(key), `deployments/11155111.json: ${key}`).toBe(true);
         }
+    });
+
+    it("names no contract the deploy did not deploy and no endpoint", () => {
+        for (const key of NEVER_IN_THE_RECORD) expect(key in SEPOLIA, `deployments/11155111.json: ${key}`).toBe(false);
     });
 
     it("maps each address the record carries, and nothing it lacks", () => {
@@ -77,17 +82,18 @@ describe("addressesFromDeploymentRecord", () => {
             attestationCoordinator: RECORD.attestationCoordinator,
             keyRegistry: RECORD.keyRegistry,
             membersRegistry: RECORD.membersRegistry,
-            permit2: RECORD.permit2,
-            swapRouter: RECORD.swapRouter,
             witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator,
             usageCounter: RECORD.usageCounter,
             rpgfMinter: RECORD.rpgfMinter,
             batchVerifier: RECORD.batchVerifier,
             daoTreasury: RECORD.daoTreasury,
-            multisender: RECORD.multisender,
         });
         // Extra record keys not in FigaroDeploymentRecord (florinToken, chainId, …) never leak.
         expect("florinToken" in addresses).toBe(false);
+        // A record written before the deploy stopped naming outside contracts
+        // passes none of them through.
+        const older = addressesFromDeploymentRecord({ ...RECORD, permit2: RECORD.figaroCore, swapRouter: RECORD.figaroCore } as FigaroDeploymentRecord);
+        for (const key of NEVER_IN_THE_RECORD) expect(key in older, key).toBe(false);
         expect("figaroCore" in addresses).toBe(false);
     });
 
@@ -99,10 +105,7 @@ describe("addressesFromDeploymentRecord", () => {
         expect("batchVerifier" in addresses).toBe(false);
         expect("usageCounter" in addresses).toBe(false);
         expect("rpgfMinter" in addresses).toBe(false);
-        expect("permit2" in addresses).toBe(false);
-        expect("swapRouter" in addresses).toBe(false);
         expect("witnessSwapAndCommitCoordinator" in addresses).toBe(false);
-        expect("multisender" in addresses).toBe(false);
         expect("daoTreasury" in addresses).toBe(false);
     });
 
@@ -115,16 +118,10 @@ describe("addressesFromDeploymentRecord", () => {
             .toEqual({ core: RECORD.figaroCore, usageCounter: RECORD.usageCounter });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, rpgfMinter: RECORD.rpgfMinter }))
             .toEqual({ core: RECORD.figaroCore, rpgfMinter: RECORD.rpgfMinter });
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, permit2: RECORD.permit2 }))
-            .toEqual({ core: RECORD.figaroCore, permit2: RECORD.permit2 });
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, swapRouter: RECORD.swapRouter }))
-            .toEqual({ core: RECORD.figaroCore, swapRouter: RECORD.swapRouter });
         expect(addressesFromDeploymentRecord({
             figaroCore: RECORD.figaroCore,
             witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator,
         })).toEqual({ core: RECORD.figaroCore, witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator });
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, multisender: RECORD.multisender }))
-            .toEqual({ core: RECORD.figaroCore, multisender: RECORD.multisender });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, daoTreasury: RECORD.daoTreasury }))
             .toEqual({ core: RECORD.figaroCore, daoTreasury: RECORD.daoTreasury });
     });

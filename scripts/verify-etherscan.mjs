@@ -40,22 +40,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CONTRACTS, CREATED_ONLY_WITH } from "./release-code-lib.mjs";
+import { CONTRACTS, OPTIONAL_CONTRACTS } from "./release-code-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The record key → the contract created for it, read from CONTRACTS
  *  (scripts/release-code-lib.mjs). The record's `daoTreasury` is not among
  *  them: the treasury is a Safe that stood before the deployment, on every
- *  public chain, and is not this deployment's code. An entry with `onlyWith`
- *  is created only where the deployment names that record key
- *  (CREATED_ONLY_WITH). */
+ *  public chain, and is not this deployment's code. An `optional` entry is
+ *  created only where the deploy was given what it binds, and the record
+ *  names it exactly there (OPTIONAL_CONTRACTS). */
 export const VERIFIED_CONTRACTS = Object.entries(CONTRACTS).map(([key, name]) =>
-    CREATED_ONLY_WITH[key] ? { key, name, onlyWith: CREATED_ONLY_WITH[key] } : { key, name });
+    OPTIONAL_CONTRACTS.includes(key) ? { key, name, optional: true } : { key, name });
 
 /** The entries of VERIFIED_CONTRACTS this record's deployment created. */
 export const contractsOf = (record) =>
-    VERIFIED_CONTRACTS.filter(({ key, onlyWith }) => !onlyWith || record[key] || record[onlyWith]);
+    VERIFIED_CONTRACTS.filter(({ key, optional }) => !optional || record[key]);
 
 export const etherscanUrl = (chainId) => `https://api.etherscan.io/v2/api?chainid=${chainId}`;
 

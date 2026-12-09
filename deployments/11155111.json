@@ -12,11 +12,6 @@
   "batchVerifier": "0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a",
   "programVKey": "0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9",
   "witnessSwapAndCommitCoordinator": "0xE44C16623f1998802eE837ee224Ffc1eE03D0fA6",
-  "swapRouter": "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E",
-  "swapQuoter": "0xEd1f6473345F45b75F8179591dd5bA1888cf2FB3",
-  "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
-  "multisender": "0xD152f549545093347A162Dce210e7293f1452150",
   "daoTreasury": "0x37b197AB88a144cf0d8C42B3C9A9d78EaCBec795",
-  "deploymentBlock": 12106154,
-  "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com"
+  "deploymentBlock": 12106154
 }

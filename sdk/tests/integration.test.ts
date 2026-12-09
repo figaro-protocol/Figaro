@@ -312,7 +312,7 @@ describe("SDK Integration (Anvil)", () => {
         channel.register(sellerAccount.address, makeSellerQuoteHandler(sellerWallet, ctx, { quote: () => WINNING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => assembly, readProfile: profileBinding(assembly), chainClient: publicClient }));
         channel.register(loserAccount.address, makeSellerQuoteHandler(loserWallet, ctx, { quote: () => LOSING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => assembly, readProfile: profileBinding(assembly), chainClient: publicClient }));
         const drafts = [requestFor(sellerAccount.address), requestFor(loserAccount.address)];
-        const { replies, winner } = await requestQuotes(channel, drafts, ctx);
+        const { replies, winner } = await requestQuotes(channel, drafts, { ...ctx, specs: GATE_SPECS });
         expect(replies).toHaveLength(2);
         expect(winner!.reply.commitment.seller.toLowerCase()).toBe(sellerAccount.address.toLowerCase());
         expect(winner!.reply.commitment.payment).toBe(WINNING_QUOTE);
