@@ -177,8 +177,19 @@ function payload(opts: { tamper?: boolean; salt?: bigint; processId?: Hex; runni
     return { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
 }
 
+/** Waits until the page has settled: a sealed order is opened and its terms
+ *  are checked by asynchronous cryptography whose time varies with the
+ *  machine, so one tick is no bound. The page is settled once its markup
+ *  stands unchanged over two waits in a row. */
 async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    let last = "";
+    let quiet = 0;
+    for (let i = 0; i < 200 && quiet < 2; i++) {
+        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        const now = document.body.innerHTML;
+        quiet = now === last ? quiet + 1 : 0;
+        last = now;
+    }
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
