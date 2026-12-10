@@ -21,7 +21,7 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { checkContentAddress } from '@/lib/shared/contentAddress';
-import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublish.mjs';
+import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
     MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI,
@@ -613,7 +613,7 @@ export async function pinClauseSpec(spec: unknown): Promise<{ clauseKey: Hex; ci
 }
 
 /** Pin `text` through the app's own publishers (`contentPublishers.ts`), at
- *  the target the environment names (`scripts/contentPublish.mjs`): on a
+ *  the target the environment names (`scripts/contentPublishTarget.ts`): on a
  *  public network the pinning service its variables name, beside or in
  *  place of the node; on the devnet the local Kubo alone. */
 async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }> {
