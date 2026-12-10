@@ -115,9 +115,13 @@ const quoteFundingLeg = vi.fn(async (args: { inputToken: Hex; currency: Hex; bon
         permit2: `0x${"a2".repeat(20)}`, coordinator: `0x${"c0".repeat(20)}`, swapData: "0xdead",
     };
 });
+// The check of a relayed leg against this browser's coordinator is pinned by
+// its own tests (swapFundingQuoteSign); here it passes unless a test sets a refusal.
+const legCheck = vi.hoisted(() => ({ refusal: null as string | null, calls: [] as unknown[][] }));
 vi.mock("@/lib/composability/swapFunding", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/swapFunding")>()),
     quoteFundingLeg: (args: Parameters<typeof quoteFundingLeg>[0]) => quoteFundingLeg(args),
+    carriedLegRefusal: async (...args: unknown[]) => { legCheck.calls.push(args); return legCheck.refusal; },
 }));
 const shareSignedOrder = vi.fn(async (..._args: unknown[]) => { s.acts.push("share"); return "ipfs://shared"; });
 vi.mock("@/lib/checkout/orderSignedAndShared", () => ({ shareSignedOrder: (...args: unknown[]) => shareSignedOrder(...args) }));
@@ -172,6 +176,8 @@ beforeEach(() => {
     commitSignedOrder.mockClear();
     commit.mockClear();
     swapAndCommit.mockClear();
+    legCheck.refusal = null;
+    legCheck.calls = [];
 });
 
 describe("signCommitment — the buyer's signature", () => {
@@ -443,6 +449,37 @@ describe("counterSignAndReturn — a countersignature that leaves", () => {
     });
 });
 
+describe("quoteAndReturn — a quote that leaves", () => {
+    it("keeps the seller's own copy of the quoted order as sent, in the tab's store, since the sealed answer never comes back to it", async () => {
+        s.address = SELLER;
+        const sent: unknown[] = [];
+        const handoff = services.handoffMessaging as Record<string, unknown>;
+        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
+        buyerProfile.read = "with-key";
+        buyerProfile.key = generateOrderKeypair().publicKeyHex;
+        try {
+            const p = preview(500n, 500n);
+            const request: CommitmentPayload = {
+                commitment: p.commitment, agreement: p.agreement,
+                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
+            };
+            const { result } = renderHook(() => useOrderCommitmentFlow());
+            const { value, caught } = await run(() => result.current.quoteAndReturn(request, 300n));
+            expect(caught).toBeUndefined();
+            expect(sent).toHaveLength(1);
+            expect(result.current.step).toBe("awaiting-buyer");
+            // The kept copy is the quoted order, at the seller's price, with its signature.
+            const kept = Object.values(sentOrders(SELLER)).map(deserializeCommitmentPayload);
+            expect(kept).toEqual([value]);
+            expect(kept[0].commitment.payment).toBe(300n);
+            expect(kept[0].sellerSig).toBe(SIG);
+        } finally {
+            delete handoff.sendSealedOrder;
+            buyerProfile.read = "absent";
+        }
+    });
+});
+
 describe("counterSignAndReturn — where the answer goes is known before the signature", () => {
     it("the buyer publishes no sealing key: nothing is signed or sent, and the flow offers no other way", async () => {
         s.address = SELLER;
@@ -534,6 +571,35 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);
         expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, BUYER_LEG, expect.objectContaining({ maxInput: 607n }));
+    });
+});
+
+describe("a relayed buyer leg signed for another swap coordinator than this browser's", () => {
+    const REFUSAL = "The buyer's swap leg was not signed for the swap coordinator this browser names.";
+
+    it("acceptOrder checks the buyer's leg against this browser's coordinator, and on a refusal signs and sends nothing and says why", async () => {
+        s.address = SELLER;
+        legCheck.refusal = REFUSAL;
+        const p = preview();
+        const incoming: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, buyerFunding: BUYER_LEG };
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => result.current.acceptOrder(incoming));
+        expect((caught as Error).message).toBe(REFUSAL);
+        expect(legCheck.calls).toEqual([[s.client, 31337, p.commitment, BUYER_LEG, "buyer"]]);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(s.typedData).toEqual([]);
+        expect(swapAndCommit).not.toHaveBeenCalled();
+        expect(result.current.error).toBe(REFUSAL);
+    });
+
+    it("commitOrder refuses before the confirm, and broadcasts nothing", async () => {
+        legCheck.refusal = REFUSAL;
+        const p = preview();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => result.current.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG, buyerFunding: BUYER_LEG }));
+        expect((caught as Error).message).toBe(REFUSAL);
+        expect(commitConfirm).not.toHaveBeenCalled();
+        expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 });
 

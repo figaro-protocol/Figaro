@@ -19,6 +19,9 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
+import * as appPublishers from '@/lib/shared/contentPublishers';
+import { checkContentAddress } from '@/lib/shared/contentAddress';
+import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublish.mjs';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
     MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI,
@@ -609,31 +612,15 @@ export async function pinClauseSpec(spec: unknown): Promise<{ clauseKey: Hex; ci
     return { clauseKey: computeClauseKey(spec), cid, uri };
 }
 
+/** Pin `text` through the app's own publishers (`contentPublishers.ts`), at
+ *  the target the environment names (`scripts/contentPublish.mjs`): on a
+ *  public network the pinning service its variables name, beside or in
+ *  place of the node; on the devnet the local Kubo alone. */
 async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }> {
-    const form = new FormData();
-    form.append('file', new Blob([text], { type: 'application/json' }));
-    // A public network pins through the managed pin service (the same
-    // two-backend adapter `lib/shared/ipfsService.ts` and the seeding scripts
-    // use); the devnet pins to local Kubo.
-    const jwt = process.env.IPFS_PIN_SERVICE_JWT ?? '';
-    if (E2E_CHAIN === 'sepolia' && jwt) {
-        const api = (process.env.IPFS_PIN_SERVICE_API ?? 'https://api.pinata.cloud').replace(/\/$/, '');
-        const res = await fetch(`${api}/pinning/pinFileToIPFS`, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, body: form });
-        if (!res.ok) throw new Error(`pin service pin failed: ${res.status} ${res.statusText}`);
-        const result = await res.json() as { IpfsHash?: string };
-        if (typeof result.IpfsHash !== 'string' || !result.IpfsHash) throw new Error('pin service returned no CID');
-        return { cid: result.IpfsHash, uri: `ipfs://${result.IpfsHash}` };
-    }
-    const apiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    const res = await fetch(`${apiUrl}/api/v0/add?pin=true`, { method: 'POST', body: form });
-    if (!res.ok) {
-        throw new Error(`IPFS pin failed: ${res.status} ${res.statusText}`);
-    }
-    const result = await res.json() as { Hash?: string };
-    if (typeof result.Hash !== 'string' || !result.Hash) {
-        throw new Error('IPFS pin returned no CID');
-    }
-    return { cid: result.Hash, uri: `ipfs://${result.Hash}` };
+    const nodeApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    const target = publishTargetFromEnv(appPublishers, nodeApi, E2E_CHAIN === 'sepolia' ? process.env : {});
+    const cid: string = await publishBytesWith(target, checkContentAddress, new TextEncoder().encode(text));
+    return { cid, uri: `ipfs://${cid}` };
 }
 
 // ── Standard scenario-authoring verification ────────────────────────────────

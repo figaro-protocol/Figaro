@@ -1,15 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { usePublicClient } from "wagmi";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import { activeChain } from "@/lib/shared/chains";
 import { useMounted } from "@/lib/shared/useMounted";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { checkSwapCoordinator, type SwapCoordinatorCheck } from "@/lib/composability/swapFunding";
 import { readSwapCoordinatorSetting, writeSwapCoordinatorSetting } from "@/lib/composability/swapCoordinatorSetting";
+import { useContractSettingForm, type ContractSettingFormArgs } from "@/lib/composability/useContractSettingForm";
 
 /** What the visitor is told before any address is accepted, in this order. */
 const BEFORE_NAMING = [
@@ -20,6 +18,14 @@ const BEFORE_NAMING = [
     "The setting is kept in this browser only.",
     "Clearing it returns to the deployment record's coordinator.",
 ] as const;
+
+/** The role's own read, write and check, for the card's form. */
+const SWAP_COORDINATOR_FORM: ContractSettingFormArgs<Extract<SwapCoordinatorCheck, { status: "answers" }>> = {
+    read: readSwapCoordinatorSetting,
+    write: writeSwapCoordinatorSetting,
+    check: checkSwapCoordinator,
+    addressOf: (answer) => answer.coordinator,
+};
 
 /**
  * SwapCoordinatorSetting — the swap-and-commit coordinator this browser names
@@ -40,50 +46,12 @@ const BEFORE_NAMING = [
  */
 export function SwapCoordinatorSetting() {
     const mounted = useMounted();
-    // The address being typed, and what the page read of it.
-    const [draft, setDraft] = useState("");
-    const [check, setCheck] = useState<SwapCoordinatorCheck | null>(null);
-    const [checking, setChecking] = useState(false);
-    const [editing, setEditing] = useState(false);
-    // The coordinator this browser names, and the deployment record's own.
-    const [named, setNamed] = useState<`0x${string}` | null>(() => readSwapCoordinatorSetting());
+    const { draft, type, check, checking, editing, named, runCheck, accept, clear, startEditing, cancel } = useContractSettingForm(SWAP_COORDINATOR_FORM);
+    // The deployment record's own coordinator.
     const recorded = getWitnessSwapAndCommitCoordinator();
-    const publicClient = usePublicClient({ chainId: activeChain.id });
 
     // The setting lives in this browser's storage: nothing renders before mount.
     if (!mounted) return null;
-
-    const showForm = editing;
-
-    const runCheck = async () => {
-        if (!publicClient) {
-            setCheck({ status: "refused", reason: "This page has no reader of the chain open, so the address cannot be checked." });
-            return;
-        }
-        setChecking(true);
-        setCheck(null);
-        try {
-            setCheck(await checkSwapCoordinator(publicClient, draft));
-        } finally {
-            setChecking(false);
-        }
-    };
-
-    const accept = () => {
-        if (check?.status !== "answers") return;
-        if (writeSwapCoordinatorSetting(check.coordinator)) {
-            setNamed(readSwapCoordinatorSetting());
-            setEditing(false);
-            setDraft("");
-            setCheck(null);
-        } else {
-            setCheck({ status: "refused", reason: "This browser's storage refused the setting, so nothing was saved." });
-        }
-    };
-
-    const clear = () => {
-        if (writeSwapCoordinatorSetting(null)) setNamed(null);
-    };
 
     return (
         <Card className="p-6 space-y-3" data-testid="swap-coordinator-setting">
@@ -109,9 +77,9 @@ export function SwapCoordinatorSetting() {
                     so no swap is offered.
                 </p>
             )}
-            {!showForm && (
+            {!editing && (
                 <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => { setDraft(named ?? ""); setEditing(true); }} data-testid="swap-coordinator-change">
+                    <Button type="button" size="sm" variant="outline" onClick={startEditing} data-testid="swap-coordinator-change">
                         {named ? "Change" : "Name a coordinator"}
                     </Button>
                     {named && (
@@ -121,7 +89,7 @@ export function SwapCoordinatorSetting() {
                     )}
                 </div>
             )}
-            {showForm && (
+            {editing && (
                 <div className="space-y-2" data-testid="swap-coordinator-form">
                     <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-body" data-testid="swap-coordinator-before">
                         {BEFORE_NAMING.map((line) => <li key={line}>{line}</li>)}
@@ -130,7 +98,7 @@ export function SwapCoordinatorSetting() {
                         <Input
                             type="text"
                             value={draft}
-                            onChange={(e) => { setDraft(e.target.value); setCheck(null); }}
+                            onChange={(e) => type(e.target.value)}
                             placeholder="0x swap-and-commit coordinator"
                             data-testid="swap-coordinator-input"
                             className="flex-1 rounded px-2 py-1 text-xs font-mono"
@@ -138,7 +106,7 @@ export function SwapCoordinatorSetting() {
                         <Button type="button" size="sm" variant="outline" disabled={checking} onClick={() => void runCheck()} data-testid="swap-coordinator-check">
                             {checking ? "Checking…" : "Check"}
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => { setEditing(false); setCheck(null); }} data-testid="swap-coordinator-cancel">
+                        <Button type="button" size="sm" variant="ghost" onClick={cancel} data-testid="swap-coordinator-cancel">
                             Cancel
                         </Button>
                     </div>

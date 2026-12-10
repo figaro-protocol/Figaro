@@ -19,7 +19,7 @@
  * SwapRouter02 as siblings, the venue DERIVED by probing the router). This
  * module owns what is venue-neutral: the quote → witness → leg choreography.
  */
-import { getAddress, parseAbi, type PublicClient } from "viem";
+import { parseAbi, recoverTypedDataAddress, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
     generateSalt,
@@ -32,7 +32,8 @@ import {
 } from "@figaro-protocol/sdk";
 import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
-import { hexEqual, isEmptyHex, isValidAddress } from "@/lib/shared/evm";
+import { checkContractCode, type ContractCheckRefusal } from "@/lib/composability/contractSetting";
+import { hexEqual, isEmptyHex } from "@/lib/shared/evm";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
 
 const ERC20_DECIMALS_ABI = parseAbi(["function decimals() view returns (uint8)"]);
@@ -94,7 +95,7 @@ export async function readSwapFundingContracts(
  *  answers; it says nothing of what the contract does. */
 export type SwapCoordinatorCheck =
     | { status: "answers"; coordinator: `0x${string}`; permit2: `0x${string}`; router: `0x${string}` }
-    | { status: "refused"; reason: string };
+    | ContractCheckRefusal;
 
 /** Check `address` before a party names it as its swap coordinator on the
  *  chain `publicClient` reads: it has code there, it answers `permit2()` and
@@ -105,16 +106,9 @@ export async function checkSwapCoordinator(
     publicClient: Pick<PublicClient, "readContract" | "getCode">,
     address: string,
 ): Promise<SwapCoordinatorCheck> {
-    const trimmed = address.trim();
-    if (!isValidAddress(trimmed)) return { status: "refused", reason: `Not an address: ${trimmed || "(empty)"}.` };
-    const coordinator = getAddress(trimmed);
-    let code: `0x${string}` | undefined;
-    try {
-        code = await publicClient.getCode({ address: coordinator });
-    } catch {
-        return { status: "refused", reason: "The chain could not be read for this address's code. Try again." };
-    }
-    if (isEmptyHex(code)) return { status: "refused", reason: "No contract code is at this address on the connected chain." };
+    const at = await checkContractCode(publicClient, address);
+    if (at.status === "refused") return at;
+    const coordinator = at.address;
     let stated: { permit2: `0x${string}`; router: `0x${string}` };
     try {
         stated = await readSwapCoordinatorContracts(publicClient, coordinator);
@@ -183,6 +177,38 @@ export async function quoteFundingInput(
     if (!venue || !quote) return null;
     return { venue: venue.kind, slippageBps: venue.slippageBps, quotedInput: quote.amountIn };
 }
+
+/** A quote of one payment in another token: the input of `quoteToken` the
+ *  venue says it takes now to buy exactly the payment's amount of the
+ *  process's token, with the venue it comes from. It is a figure one venue
+ *  gives at one moment, not the payment's worth. */
+export interface PaymentQuote {
+    /** The input of the quote token, in its own units. */
+    amount: bigint;
+    source: { venue: SwapVenue["kind"]; router: Hex };
+}
+
+/** Quote `amount` of `token` in `quoteToken` through the venue behind
+ *  `router`: the input of `quoteToken` that buys exactly `amount` of `token`
+ *  (`quoteFundingInput`, the venue's exact-output quote). The direction is
+ *  the buying one, since the venues quote exact output only. Null when the
+ *  two tokens are one, the amount is zero, the router is no venue, the venue
+ *  gives no price for the pair, or a read fails: nothing is shown then. */
+export async function quotePaymentInToken(
+    publicClient: PublicClient,
+    router: Hex,
+    args: { token: Hex; amount: bigint; quoteToken: Hex },
+): Promise<PaymentQuote | null> {
+    if (hexEqual(args.token, args.quoteToken) || args.amount <= 0n) return null;
+    try {
+        const quote = await quoteFundingInput(publicClient, router, { inputToken: args.quoteToken, currency: args.token, bondAmount: args.amount });
+        if (!quote || quote.quotedInput <= 0n) return null;
+        return { amount: quote.quotedInput, source: { venue: quote.venue, router } };
+    } catch {
+        return null;
+    }
+}
+
 
 export interface QuoteFundingLegArgs {
     publicClient: PublicClient;
@@ -298,4 +324,53 @@ export async function signFundingLeg(
         permitSignature,
         swapData: quote.swapData,
     };
+}
+
+/** Why a leg already signed (the buyer's, relayed in the payload) cannot be
+ *  sent through the coordinator this browser names, or null when it can. The
+ *  commitment names no coordinator and the leg carries none: each party's
+ *  browser names its own (`namedSwapCoordinator`), and Permit2 checks the
+ *  leg's signature with its `spender` set to the coordinator that sends the
+ *  transaction and its witness `router` set to that coordinator's. So the
+ *  leg's signature is recovered against this browser's coordinator, its
+ *  Permit2 and its router; a signer other than the party refuses. A party
+ *  whose address holds code is answered by that code in Permit2, which no
+ *  recovery here can stand in for, so the transaction's own dry run decides
+ *  for it. Throws, as `readSwapFundingContracts` does, when this browser
+ *  names no coordinator or its read fails. */
+export async function carriedLegRefusal(
+    publicClient: Pick<PublicClient, "readContract" | "getCode">,
+    chainId: number,
+    commitment: Commitment,
+    leg: SwapFundingLeg | undefined,
+    role: SwapWitnessTypedDataArgs["role"],
+): Promise<string | null> {
+    if (!leg?.enabled) return null;
+    const contracts = await readSwapFundingContracts(publicClient);
+    const party = role === "buyer" ? commitment.buyer : commitment.seller;
+    let signer: string | null = null;
+    try {
+        signer = await recoverTypedDataAddress({
+            ...buildSwapWitnessTypedData({
+                chainId,
+                permit2: contracts.permit2,
+                coordinator: contracts.coordinator,
+                router: contracts.router,
+                inputToken: leg.inputToken,
+                maxInput: leg.maxInput,
+                nonce: leg.permitNonce,
+                deadline: leg.permitDeadline,
+                swapData: leg.swapData,
+                commitment,
+                role,
+            }),
+            signature: leg.permitSignature,
+        });
+    } catch {
+        signer = null;
+    }
+    if (signer && hexEqual(signer, party)) return null;
+    const code = await publicClient.getCode({ address: party as `0x${string}` });
+    if (!isEmptyHex(code)) return null;
+    return `The ${role}'s swap leg was not signed for the swap coordinator this browser names (${contracts.coordinator}, with its router ${contracts.router}). The order names no coordinator, and each party's browser names its own, so the ${role} signed its leg for another one. Sent through ${contracts.coordinator}, Permit2 would refuse the leg and the commit would revert, so nothing was signed or sent. Name on /endpoints the coordinator the ${role} used, and send the order again.`;
 }

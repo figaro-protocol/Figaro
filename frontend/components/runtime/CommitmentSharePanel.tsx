@@ -22,6 +22,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { drawQrCode } from "@/lib/shared/qrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
@@ -74,18 +75,6 @@ function resolveRecipientAddress(
     }
 
     return null;
-}
-
-// ── QR code generation ─────────────────────────────────────────
-
-async function generateQRDataURL(payload: string, size: number): Promise<string> {
-    const QRCode = await import("qrcode");
-    return QRCode.toDataURL(payload, {
-        width: size,
-        margin: 2,
-        errorCorrectionLevel: "L", // Lower correction → more data capacity
-        color: { dark: "#000000", light: "#ffffff" },
-    });
 }
 
 // ── Props ──────────────────────────────────────────────────────
@@ -205,7 +194,7 @@ export function CommitmentSharePanel({
         if (!serialized || step !== "awaiting-seller") return;
 
         let canceled = false;
-        generateQRDataURL(serialized, qrSize)
+        drawQrCode(serialized, qrSize)
             .then((url) => {
                 if (!canceled) {
                     setQrDataUrl(url);

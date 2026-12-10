@@ -5,7 +5,7 @@ import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk
 import { sha256 } from "viem";
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
 import { checkContentAddress, parseIpfsUri } from "@/lib/shared/contentAddress";
-import { DEFAULT_PIN_SERVICE_INTERFACE, registerPinServiceInterface } from "@/lib/shared/contentPublishers";
+import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 
 /** The CIDv1 of `bytes` as one raw block under sha2-256, in base 16: the
  *  address a node or a service answers for a one-chunk file. */
@@ -229,6 +229,7 @@ describe("ipfsService", () => {
                     if (url === "http://my-node:5001/api/v0/add?pin=true") return jsonAnswer({ Hash: await addressOfFormFile(init?.body) });
                     if (url === "http://my-node:5001/api/v0/id") return jsonAnswer({ Addresses: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWPeer", peer] });
                     if (url === "https://psa.example.net/pins") return jsonAnswer({ requestid: "r1", status: "queued", created: "", pin: {}, delegates: [] }, 202);
+                    if (url === "https://psa.example.net/pins/r1") return jsonAnswer({ requestid: "r1", status: "pinned", created: "", pin: {}, delegates: [] });
                     return jsonAnswer({}, 500);
                 });
                 globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -860,5 +861,83 @@ describe("ipfsService", () => {
         it("contentRetryDelayMs: 10 s, 20 s, 40 s, then a 60 s ceiling", () => {
             expect([0, 1, 2, 3, 4, 9].map(contentRetryDelayMs)).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
         });
+    });
+});
+
+/**
+ * The IPFS Pinning Service API answers a pin request with a status: `queued`,
+ * `pinning`, `pinned` or `failed`. A pin is published only once it reads
+ * `pinned`: the pinner reads `GET /pins/<requestid>` again, a bounded number
+ * of times, and past the bound the publish fails, saying the service has not
+ * fetched the content and the visitor's node must stay online.
+ */
+describe("the Pinning Service API pin: published only once it reads pinned", () => {
+    const API = "https://psa.example.net";
+    const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
+    const status = (s: string) => jsonAnswer({ requestid: "r1", status: s, created: "", pin: { cid: CID }, delegates: [] }, 202);
+
+    function pinner(): AddressPinner {
+        const iface = pinServiceInterface("pinning-service-api");
+        if (!iface || iface.takes !== "address") throw new Error("the Pinning Service API interface is not registered");
+        return iface.pinner({ api: API, token: "t" });
+    }
+
+    /** A service that answers the request with `first`, then each read of
+     *  the request with the next status of `reads` (the last one repeats). */
+    function service(first: string, reads: string[]) {
+        let n = 0;
+        const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url === `${API}/pins` && init?.method === "POST") return status(first);
+            if (url === `${API}/pins/r1` && init?.method === "GET") return status(reads[Math.min(n++, reads.length - 1)]);
+            return jsonAnswer({}, 500);
+        });
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        return fetchMock;
+    }
+    const reads = (fetchMock: ReturnType<typeof service>) => fetchMock.mock.calls.filter(([url]) => url === `${API}/pins/r1`).length;
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("pinned at once: resolves with no read of the request", async () => {
+        const fetchMock = service("pinned", []);
+        await expect(pinner().pin(CID, [])).resolves.toBeUndefined();
+        expect(reads(fetchMock)).toBe(0);
+    });
+
+    it("queued, then pinning, then pinned: reads the request until it reads pinned", async () => {
+        vi.useFakeTimers();
+        const fetchMock = service("queued", ["pinning", "pinned"]);
+        const done = pinner().pin(CID, []);
+        await vi.advanceTimersByTimeAsync(PIN_STATUS_INTERVAL_MS * 2);
+        await expect(done).resolves.toBeUndefined();
+        expect(reads(fetchMock)).toBe(2);
+    });
+
+    it("queued past the bound: fails, says the service has not fetched the content and the node must stay online, and never reports success", async () => {
+        vi.useFakeTimers();
+        const fetchMock = service("queued", ["queued"]);
+        const done = pinner().pin(CID, []);
+        const outcome = done.then(() => "resolved", (e: Error) => e.message);
+        await vi.advanceTimersByTimeAsync(PIN_STATUS_INTERVAL_MS * (PIN_STATUS_READS + 1));
+        const message = await outcome;
+        expect(message).toMatch(new RegExp(`has not fetched ${CID} yet`));
+        expect(message).toMatch(/Keep your IPFS node online/);
+        expect(reads(fetchMock)).toBe(PIN_STATUS_READS);
+    });
+
+    it("failed on a later read: fails with the service's reason", async () => {
+        vi.useFakeTimers();
+        globalThis.fetch = vi.fn(async (url: string) =>
+            url === `${API}/pins`
+                ? status("queued")
+                : jsonAnswer({ requestid: "r1", status: "failed", info: { status_details: "could not find providers" } })) as unknown as typeof fetch;
+        const outcome = pinner().pin(CID, []).then(() => "resolved", (e: Error) => e.message);
+        await vi.advanceTimersByTimeAsync(PIN_STATUS_INTERVAL_MS);
+        expect(await outcome).toMatch(/could not pin .* — could not find providers/);
+    });
+
+    it("a status the specification does not define is not taken as pinned", async () => {
+        service("done", []);
+        await expect(pinner().pin(CID, [])).rejects.toThrow(/does not define/);
     });
 });

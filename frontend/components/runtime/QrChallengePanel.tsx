@@ -21,6 +21,7 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
 import { applyUntilCleanup } from "@/lib/shared/networkRead";
+import { drawQrCode } from "@/lib/shared/qrCode";
 import { Textarea } from "@/components/ui/Textarea";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
@@ -43,23 +44,13 @@ function tryDecodeIdentity(raw: string): QrOrderIdentity | null {
     }
 }
 
-async function generateQRDataURL(payload: string): Promise<string> {
-    const QRCode = await import("qrcode");
-    return QRCode.toDataURL(payload, {
-        width: 180,
-        margin: 2,
-        errorCorrectionLevel: "L",
-        color: { dark: "#000000", light: "#ffffff" },
-    });
-}
-
 export function QrChallengePanel({ processId, orderHash, clauseKey }: InteractionSurfaceProps) {
     const identity = encodeIdentity({ processId, orderHash });
     const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
     const [scanned, setScanned] = useState("");
 
     useEffect(() => {
-        return applyUntilCleanup(generateQRDataURL(identity), setQrDataUrl);
+        return applyUntilCleanup(drawQrCode(identity, 180), setQrDataUrl);
     }, [identity]);
 
     const decoded = scanned.trim() ? tryDecodeIdentity(scanned.trim()) : null;

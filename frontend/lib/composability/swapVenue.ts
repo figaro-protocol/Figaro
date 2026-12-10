@@ -28,6 +28,7 @@
 import { encodeFunctionData, parseAbi, type PublicClient } from "viem";
 import type { Hex } from "@figaro-protocol/sdk";
 import { quoteExactOutputFromPools, SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
+import { loadOncePerKey } from "@/lib/shared/networkRead";
 
 export type SwapVenueKind = "devnet-mock" | "uniswap-v3";
 
@@ -180,28 +181,21 @@ const VENUE_CACHE = new Map<string, Promise<SwapVenue | null>>();
  *  no swap offered, since the coordinator would forward calldata a stranger
  *  contract cannot execute. */
 export function detectSwapVenue(publicClient: PublicClient, router: Hex): Promise<SwapVenue | null> {
-    const key = router.toLowerCase();
-    let pending = VENUE_CACHE.get(key);
-    if (!pending) {
-        pending = (async () => {
-            const answers = async (abi: typeof MOCK_VENUE_ABI | typeof SWAP_ROUTER_02_ABI, functionName: "rateNumerator" | "factory") => {
-                try {
-                    await publicClient.readContract({ address: router, abi, functionName } as never);
-                    return true;
-                } catch {
-                    return false;
-                }
-            };
-            if (await answers(MOCK_VENUE_ABI, "rateNumerator")) return mockVenue(publicClient, router);
-            if (await answers(SWAP_ROUTER_02_ABI, "factory")) return uniswapV3Venue(publicClient, router);
-            return null;
-        })();
-        // A probe that found no venue may have met a read that failed: it is
-        // asked again next time.
-        void pending.then((venue) => { if (!venue) VENUE_CACHE.delete(key); });
-        VENUE_CACHE.set(key, pending);
-    }
-    return pending;
+    // A probe that found no venue may have met a read that failed: it is
+    // asked again next time (`loadOncePerKey`).
+    return loadOncePerKey(VENUE_CACHE, router.toLowerCase(), async () => {
+        const answers = async (abi: typeof MOCK_VENUE_ABI | typeof SWAP_ROUTER_02_ABI, functionName: "rateNumerator" | "factory") => {
+            try {
+                await publicClient.readContract({ address: router, abi, functionName } as never);
+                return true;
+            } catch {
+                return false;
+            }
+        };
+        if (await answers(MOCK_VENUE_ABI, "rateNumerator")) return mockVenue(publicClient, router);
+        if (await answers(SWAP_ROUTER_02_ABI, "factory")) return uniswapV3Venue(publicClient, router);
+        return null;
+    });
 }
 
 /** Test-only — forget probed venues. @internal */

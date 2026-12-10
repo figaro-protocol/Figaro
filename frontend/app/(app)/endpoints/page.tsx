@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
 import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
+import { QuoteTokenSetting } from "@/components/runtime/QuoteTokenSetting";
+import { WalletConnectSetting } from "@/components/runtime/WalletConnectSetting";
 
 export const metadata: Metadata = withOg({
     title: "Your endpoints — Figaro",
@@ -15,6 +17,9 @@ export const metadata: Metadata = withOg({
  * member wizard keeps the same form as its own step (`/members/endpoints`).
  * The swap coordinator this browser names for the page's chain sits below
  * the endpoints (`SwapCoordinatorSetting`): it is this browser's setting too.
+ * Below it, the token the checkout quotes the payment in (`QuoteTokenSetting`)
+ * and the WalletConnect project id that lets a wallet on another device
+ * connect by QR code (`WalletConnectSetting`), each kept in this browser.
  */
 export default function EndpointsPage() {
     return (
@@ -34,6 +39,8 @@ export default function EndpointsPage() {
             </div>
             <OnboardingEndpointsForm />
             <SwapCoordinatorSetting />
+            <QuoteTokenSetting />
+            <WalletConnectSetting />
         </section>
     );
 }

@@ -32,6 +32,7 @@ import { CartLineList } from "@/components/runtime/CartLineList";
 import { CheckoutSigningNote } from "@/components/runtime/CheckoutSigningNote";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
+import { PaymentQuoteLine } from "@/app/(app)/s/checkout/_components/PaymentQuoteLine";
 import { useCommerce, useCheckout } from "@/lib/checkout";
 import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
@@ -1317,14 +1318,20 @@ export function CheckoutView({ sellerAddress }: Props) {
                                             </span>
                                         </div>
                                     )}
+                                    {/* A quote of the payment alone, never of a bond. */}
+                                    <PaymentQuoteLine token={currency} amount={kitBreakdown.total} router={swapFundingContracts?.router} />
                                 </div>
                             ) : planTotal !== null && (
-                                <div className="flex justify-between">
-                                    <span className="text-ink-body">Payment to seller</span>
-                                    <span className="text-ink-primary tabular-nums">
-                                        {tokenFigure(planTotal, tokenDecimals)}
-                                    </span>
-                                </div>
+                                <>
+                                    <div className="flex justify-between">
+                                        <span className="text-ink-body">Payment to seller</span>
+                                        <span className="text-ink-primary tabular-nums">
+                                            {tokenFigure(planTotal, tokenDecimals)}
+                                        </span>
+                                    </div>
+                                    {/* A quote of the payment alone, never of a bond. */}
+                                    <PaymentQuoteLine token={currency} amount={planTotal} router={swapFundingContracts?.router} />
+                                </>
                             )}
                             {/* The doubling on ONE line. Split across a payment
                                 row and a bond row it read as 1:1 — the eye takes

@@ -103,3 +103,17 @@ export function applyUntilCleanup<T>(pending: Promise<T>, apply: (value: T) => v
         canceled = true;
     };
 }
+
+/** The load kept in `cache` under `key`, started by `load` the first time it
+ *  is asked for. A load that resolves to null may have met a read that
+ *  failed, so it is forgotten and asked again the next time; any other
+ *  answer is kept. */
+export function loadOncePerKey<K, V>(cache: Map<K, Promise<V | null>>, key: K, load: () => Promise<V | null>): Promise<V | null> {
+    let pending = cache.get(key);
+    if (!pending) {
+        pending = load();
+        void pending.then((value) => { if (value === null) cache.delete(key); });
+        cache.set(key, pending);
+    }
+    return pending;
+}

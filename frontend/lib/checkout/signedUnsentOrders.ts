@@ -15,7 +15,8 @@
  * `lib/data/handoff/sealedOrders.ts`). So a successful send moves the payload
  * from the unsent collection to the sent collection (`keepSentOrder`), and
  * /orders shows the sent order from there. Which sent order still awaits the
- * counterparty is never stored: /orders reads it from the payload's
+ * counterparty, and which carries both signatures and awaits its commit, is
+ * never stored: /orders reads it from the payload's
  * signatures (`awaitsCounterpartySignature`) and from the chain
  * (`useIsUncommitted`), and forgets the copy when the order is committed,
  * when the counterparty's answer reaches the inbox, or on Dismiss.

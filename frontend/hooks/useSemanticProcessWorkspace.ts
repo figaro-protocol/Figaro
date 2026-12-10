@@ -71,6 +71,22 @@ export function resolvePayoutLines(
     return lines;
 }
 
+/**
+ * What the resolve confirm says of the usage writes the buyer's app sends
+ * after the resolve (`planUsageRecords`): how many, what each counts, that
+ * the buyer earns nothing by them, and that any wallet may send one later,
+ * since `UsageCounter.recordUse` asks nothing of its caller. No line when none
+ * is planned. Their gas is not shown: the counter refuses an order that is
+ * not yet resolved, so no estimate exists before the resolve.
+ */
+export function usageWritesLines(planned: number): string[] {
+    if (planned <= 0) return [];
+    return [
+        `Your wallet then signs up to ${planned} more ${planned === 1 ? "transaction" : "transactions"} that count each seller of this process as a use of the process design it ran from, so its designer is rewarded.`,
+        "You earn nothing by sending them, and you may decline them: any wallet may send them later.",
+    ];
+}
+
 interface Options {
     processId: string | null;
 }
@@ -292,9 +308,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
             ...(onBatchPath && knownRelay
                 ? [`Your wallet signs the resolve for the batch verifier ${CONTRACTS.batchVerifier}, and the relay ${knownRelay.url} has it proved. It lands when its batch does.`]
                 : []),
-            ...(plannedUsageWrites > 0
-                ? [`Your wallet then signs up to ${plannedUsageWrites} more ${plannedUsageWrites === 1 ? "transaction" : "transactions"} that count each seller of this process as a use of the process design it ran from, so its designer is rewarded.`]
-                : []),
+            ...usageWritesLines(plannedUsageWrites),
             "Continue?",
         ].join("\n")),
         confirmWithdraw: () => window.confirm(`Leave the registry for this address? You are de-listed from discovery straight away and can register again at once — but the stake is released ${cooldownPhrase(withdrawalCooldown as bigint | undefined)}, so coming back costs a fresh one.`),

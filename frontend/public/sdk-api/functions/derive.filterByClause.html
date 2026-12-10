@@ -36,6 +36,12 @@ spec-decoded via the caller's SpecSource, fingerprint-only on absence</li>
 graph over resolution denominations + swap legs</li>
 <li>Funding legs: the swap legs one commit transaction carries, read from its
 receipt's ERC-20 transfers (the coordinator emits nothing of its own)</li>
+<li>Read scope: where a result was read (<code>ReadScope</code>) and what it could not
+read (<code>Unread</code>)</li>
+<li>Wallet ledger: per token and side, what one wallet locked, paid,
+received, had refunded and still has locked</li>
+<li>Holdings: a copy of a wallet's own private holdings, checked against
+the public data</li>
 <li>Queries: market-shape, a process's edges (its commits in order, and the
 edges its parties signed where the caller holds the agreement) and
 wallet-record, thin folds over the graphs</li>

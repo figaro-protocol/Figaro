@@ -61,7 +61,7 @@
 #   FORK_PORT       default 8546
 #   FORK_CUPS       default 100; the compute units a second the fork asks of FORK_URL
 #   REHEARSAL_DIR   default ${TMPDIR:-/tmp}/figaro-fork-rehearsal-<chainId>
-#   NEXT_PUBLIC_IPFS_API_URL / IPFS_PIN_SERVICE_JWT   where the seeding pins
+#   NEXT_PUBLIC_IPFS_API_URL / IPFS_PIN_SERVICE_JWT with IPFS_PIN_SERVICE_API   where the seeding pins
 #                   (default: the local Kubo node, http://127.0.0.1:5001)
 #   IPFS_GATEWAY_URL  read back each member profile (default http://127.0.0.1:8080)
 #   STOP_AFTER      deploy | check | seed — stop after that step (default: run all)

@@ -35,7 +35,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
-import { deriveSignState, receivedOrderKey } from "@/lib/checkout/signState";
+import { chainStanding, chooseReceivedOrder, deriveSignState, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
 import { commitBroadcastCall, readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
@@ -66,7 +66,9 @@ import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseToken, tokenFigure } from "@/lib/shared/utils";
-import { useCommitmentPayloadInbox, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
+import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
+import { CONTRACTS } from "@/lib/core/contracts";
+import { isE2EMockSession } from "@/lib/shared/e2e";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
@@ -92,6 +94,29 @@ const UNOPENED_REASONS: readonly SealedUnopenedReason[] = ["no-key", "refused", 
 const UNSEALED_LINK_LINE =
     "This link carries an order that is not sealed, so this page does not read it. A link carries only an order sealed to your wallet's published sealing key: ask the sender to send it again sealed.";
 
+/** Read text as an order: a sealed order is opened with this browser's kept
+ *  key for the connected wallet first. A payload with no signatures is a race
+ *  draft, derived from signature absence downstream (`deriveSignState`). */
+async function readOrderText(
+    serialized: string,
+    address: `0x${string}` | undefined,
+    chainId: number,
+): Promise<{ ok: true; payload: CommitmentPayload } | { ok: false; error: string }> {
+    try {
+        const opening = await openOrderText(serialized, address ? { address, chainId } : null);
+        if (opening.status !== "readable" && opening.status !== "opened") {
+            return { ok: false, error: sealedOpeningLine(opening, address) };
+        }
+        const p = deserializeCommitmentPayload(opening.text);
+        if (!p.commitment?.buyer || !p.commitment?.seller) {
+            throw new Error("Invalid commitment: missing buyer or seller");
+        }
+        return { ok: true, payload: p };
+    } catch (e: unknown) {
+        return { ok: false, error: extractErrorMessage(e, "Invalid payload") };
+    }
+}
+
 function SignPageContent() {
     const { address } = useAccount();
     const searchParams = useSearchParams();
@@ -99,14 +124,13 @@ function SignPageContent() {
     const publicClient = usePublicClient();
     const chainId = useChainId();
     const hydratedPayloadRef = useRef<string | null>(null);
-    const receivedKeysRef = useRef<Set<string>>(new Set());
+    // The received orders this page has put on screen, by `receivedOrderKey`.
+    const [receivedKeys, setReceivedKeys] = useState<ReadonlySet<string>>(new Set());
 
     const [rawInput, setRawInput] = useState("");
     const [parsed, setParsed] = useState<CommitmentPayload | null>(null);
     const [parseError, setParseError] = useState<string | null>(null);
     const [approvalDone, setApprovalDone] = useState(false);
-    // A payload received over the channel that does not parse.
-    const [channelPayloadError, setChannelPayloadError] = useState<string | null>(null);
     const [loadedFromChannel, setLoadedFromChannel] = useState(false);
 
     // Reset approval state when a new commitment is parsed: during render, on
@@ -114,35 +138,17 @@ function SignPageContent() {
     const parsedChanged = useDepsChanged([parsed]);
     if (parsedChanged) setApprovalDone(false);
 
+    // A pasted or linked order: read, and shown or its refusal said.
     const parseSerializedPayload = useCallback(async (serialized: string) => {
-        try {
-            setParseError(null);
-            // A sealed order is opened with this browser's kept key for the
-            // connected wallet before it is read.
-            const opening = await openOrderText(serialized, address ? { address, chainId } : null);
-            if (opening.status !== "readable" && opening.status !== "opened") {
-                setParseError(sealedOpeningLine(opening, address));
-                setParsed(null);
-                return null;
-            }
-            const p = deserializeCommitmentPayload(opening.text);
-            // Basic validation
-            if (!p.commitment?.buyer || !p.commitment?.seller) {
-                throw new Error("Invalid commitment: missing buyer or seller");
-            }
-            // A payload with NO signatures is a race DRAFT — the dispatch
-            // race relays unsigned structs and asks for a countersignature
-            // (the candidate's availability answer). Derived from signature
-            // absence, never a stored flag; everything downstream branches on
-            // the same derived state.
-            setParsed(p);
-            return p;
-        } catch (e: unknown) {
-            const msg = extractErrorMessage(e, "Invalid payload");
-            setParseError(msg);
-            setParsed(null);
-            return null;
+        setParseError(null);
+        const read = await readOrderText(serialized, address, chainId);
+        if (read.ok) {
+            setParsed(read.payload);
+            return read.payload;
         }
+        setParseError(read.error);
+        setParsed(null);
+        return null;
     }, [address, chainId]);
 
     const handleParse = async () => {
@@ -182,19 +188,37 @@ function SignPageContent() {
     // With the dispatch race, k drafts are in flight at once, each naming a
     // different candidate; every candidate parses THEIR draft, since the inbox
     // keeps only payloads naming this wallet. Each listening spell reads the
-    // inbox afresh, oldest first, so the newest payload not yet loaded is the
-    // one on screen.
+    // inbox afresh and opens every payload not yet loaded. It shows the
+    // newest by arrival that opened and whose commit the chain does not hold,
+    // once every newer one has finished opening and the chain read answers
+    // (`chooseReceivedOrder`), and says how many others wait. An opening
+    // that finishes late, or fails, never replaces or clears the order on screen, and an order the user
+    // pasted or linked is never replaced: the page listens only while
+    // nothing is pasted, linked or shown.
     //
     // A public form this wallet answered is skipped for the life of the page
-    // (`answeredKeysRef`), and the page listens again after the answer, the
+    // (`answeredKeys`), and the page listens again after the answer, the
     // linked order's included: the whole draft a winner receives arrives
     // under the same order id, in the other form (`receivedOrderKey`).
-    const answeredKeysRef = useRef<Set<string>>(new Set());
+    const [answeredKeys, setAnsweredKeys] = useState<ReadonlySet<string>>(new Set());
     const [answered, setAnswered] = useState<{ count: number; linkAnswered: boolean }>({ count: 0, linkAnswered: false });
     const listening = !!address && !parsed && !rawInput.trim() && (!searchParams.get("payload") || answered.linkAnswered);
     const inbox = useCommitmentPayloadInbox(listening);
     const readEntriesRef = useRef<WeakSet<InboxEntry>>(new WeakSet());
     const wasListeningRef = useRef(false);
+    // The openings of one listening spell, by entry. A spell ends when the
+    // page stops listening: its openings are dropped on that render, and a
+    // late result of it is dropped by its spell number.
+    const [openings, setOpenings] = useState<{ spell: number; byEntry: ReadonlyMap<InboxEntry, ReceivedOpening> }>({ spell: 0, byEntry: new Map() });
+    const listeningChanged = useDepsChanged([listening]);
+    if (listeningChanged && !listening) setOpenings({ spell: openings.spell + 1, byEntry: new Map() });
+    const spell = openings.spell;
+    // A received order already put on screen, or a public form already
+    // answered, is not opened again.
+    const skippedReceived = useCallback((entry: InboxEntry) => {
+        const key = receivedOrderKey(entry.orderId, entry.payload);
+        return receivedKeys.has(key) || answeredKeys.has(key);
+    }, [receivedKeys, answeredKeys]);
     useEffect(() => {
         if (!listening) {
             wasListeningRef.current = false;
@@ -203,25 +227,59 @@ function SignPageContent() {
         if (!wasListeningRef.current) {
             wasListeningRef.current = true;
             readEntriesRef.current = new WeakSet();
-            setChannelPayloadError(null);
         }
         for (const entry of inbox.entries) {
             if (readEntriesRef.current.has(entry)) continue;
             readEntriesRef.current.add(entry);
-            const key = receivedOrderKey(entry.orderId, entry.payload);
-            if (receivedKeysRef.current.has(key) || answeredKeysRef.current.has(key)) continue;
-            void parseSerializedPayload(entry.json).then((nextPayload) => {
-                if (!nextPayload) {
-                    setChannelPayloadError("Received an invalid commitment payload over your wallet's message channel.");
-                    return;
-                }
-                receivedKeysRef.current.add(key);
-                setLoadedFromChannel(true);
-                setRawInput(entry.json);
+            if (skippedReceived(entry)) continue;
+            void readOrderText(entry.json, address, chainId).then((read) => {
+                const finished: ReceivedOpening = read.ok ? { status: "opened", payload: read.payload } : { status: "failed" };
+                setOpenings((prev) => (prev.spell === spell ? { spell, byEntry: new Map(prev.byEntry).set(entry, finished) } : prev));
             });
         }
-    }, [listening, inbox.entries, parseSerializedPayload]);
-    const channelError = channelPayloadError ?? (inbox.status === "error" ? inbox.error : null);
+    }, [listening, inbox.entries, address, chainId, spell, skippedReceived]);
+
+    // Which received orders the chain already holds, read as `/orders` reads
+    // it (`useIsUncommitted`): a committed order is not offered for
+    // counter-signature, and while the read is in flight or has failed no
+    // received order is chosen.
+    const { isUncommitted, known: uncommittedKnown } = useIsUncommitted();
+    const readsChain = !isE2EMockSession() && !!CONTRACTS.core;
+    const standingOf = useCallback(
+        (p: CommitmentPayload) => chainStanding(p, { readsChain, known: uncommittedKnown, isUncommitted }),
+        [readsChain, uncommittedKnown, isUncommitted],
+    );
+    const receivedChoice = useMemo(() => {
+        // Every received order not skipped is opened while the page listens:
+        // one with no result yet is still opening.
+        const candidates: ReceivedCandidate[] = listening
+            ? inbox.entries.filter((entry) => !skippedReceived(entry)).map((entry) => ({
+                key: receivedOrderKey(entry.orderId, entry.payload),
+                json: entry.json,
+                opening: openings.byEntry.get(entry) ?? { status: "opening" },
+            }))
+            : [];
+        return chooseReceivedOrder(candidates, standingOf);
+    }, [listening, openings, inbox.entries, standingOf, skippedReceived]);
+    // The chosen order is put on screen on the render it is chosen in
+    // (`useDepsChanged`); the page then stops listening.
+    const [othersWaiting, setOthersWaiting] = useState(0);
+    const chosenKey = receivedChoice.kind === "chosen" ? receivedChoice.key : null;
+    const choiceChanged = useDepsChanged([chosenKey, listening]);
+    if (choiceChanged && listening && receivedChoice.kind === "chosen") {
+        setParseError(null);
+        setLoadedFromChannel(true);
+        setOthersWaiting(receivedChoice.others);
+        setRawInput(receivedChoice.json);
+        setParsed(receivedChoice.payload);
+        setReceivedKeys(new Set(receivedKeys).add(receivedChoice.key));
+    }
+    const channelError = (listening && receivedChoice.kind === "failed"
+        ? "Received an invalid commitment payload over your wallet's message channel."
+        : null) ?? (inbox.status === "error" ? inbox.error : null);
+    // The order on screen, when the chain read shows its commit: it is not
+    // offered for counter-signature or submission.
+    const parsedOnChain = !!parsed && standingOf(parsed) === "committed";
 
     const handleCounterSign = async () => {
         if (!parsed) return;
@@ -285,13 +343,15 @@ function SignPageContent() {
             // Error state handled by the order commitment flow.
             return;
         }
-        answeredKeysRef.current.add(receivedOrderKey(commitmentOrderHash(parsed.commitment, chainId), parsed));
+        const answeredKey = receivedOrderKey(commitmentOrderHash(parsed.commitment, chainId), parsed);
+        setAnsweredKeys((keys) => new Set(keys).add(answeredKey));
         const fromLink = rawInput.trim() === (searchParams.get("payload") ?? "").trim() && !loadedFromChannel;
         setAnswered((a) => ({ count: a.count + 1, linkAnswered: a.linkAnswered || fromLink }));
         setRawInput("");
         setParsed(null);
         setQuotePrice("");
         setLoadedFromChannel(false);
+        setOthersWaiting(0);
         reset();
     };
 
@@ -299,9 +359,9 @@ function SignPageContent() {
         setRawInput("");
         setParsed(null);
         setParseError(null);
-        setChannelPayloadError(null);
         setLoadedFromChannel(false);
-        receivedKeysRef.current.clear();
+        setOthersWaiting(0);
+        setReceivedKeys(new Set());
         reset();
     };
 
@@ -339,7 +399,7 @@ function SignPageContent() {
     // buyer-signed order owes the seller's, which this frontend cannot add
     // (`awaitsOwnSellerSignature`): the page says so in one line and offers
     // no authorization and no counter-sign that would end in a refusal.
-    const needsMySignature = signatureOwed && !awaitsOwnSellerSignature;
+    const needsMySignature = signatureOwed && !awaitsOwnSellerSignature && !parsedOnChain;
     // Sub-orders only — the hook itself returns null for roots/zero ids.
     const processCapacity = useProcessResolveCapacity(commitment?.processId);
 
@@ -543,6 +603,11 @@ function SignPageContent() {
                     {!channelError && inbox.status === "listening" && (
                         <p className="text-xs text-info-fg" data-testid="commitment-channel-status">
                             Listening for incoming commitment payloads on your wallet&apos;s message channel…
+                        </p>
+                    )}
+                    {!channelError && receivedChoice.kind === "waiting" && (
+                        <p className="text-xs text-ink-muted" data-testid="sign-received-reading">
+                            Reading the orders received and which of them the chain already holds…
                         </p>
                     )}
                     {channelError && (
@@ -775,6 +840,19 @@ function SignPageContent() {
                             Received over your wallet&apos;s message channel.
                         </p>
                     )}
+                    {loadedFromChannel && othersWaiting > 0 && (
+                        <p className="text-xs text-ink-body" data-testid="sign-others-waiting" data-count={othersWaiting}>
+                            {othersWaiting === 1 ? "One more received order waits" : `${othersWaiting} more received orders wait`}{" "}
+                            beside this one, the newest. Your{" "}
+                            <a href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</a>{" "}
+                            page lists each order that awaits your signature.
+                        </p>
+                    )}
+                    {parsedOnChain && (
+                        <p className="text-xs text-warning-fg" data-testid="sign-order-committed">
+                            This order is already committed on the chain, so there is nothing to sign or submit.
+                        </p>
+                    )}
 
                     {/* Warning if connected wallet is not a party */}
                     {address && !isBuyer && !isSeller && (
@@ -969,7 +1047,7 @@ function SignPageContent() {
                     ))}
 
                     {/* Already signed — show broadcast button if both sigs present */}
-                    {!needsMySignature && hasBuyerSig && hasSellerSig && (
+                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && (
                         <Button
                             onClick={() => commitOrder(parsed, { relay: signRelay })}
                             disabled={step === "committing" || !pathReady}
@@ -984,7 +1062,7 @@ function SignPageContent() {
                         submits the batch pays its gas. The commit pulls both
                         bonds, so its estimate fails, and nothing shows, until
                         both approvals are on the chain. */}
-                    {!needsMySignature && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
+                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
                         <GasCostLine call={commitBroadcastCall(parsed, address)} testId="sign-broadcast-gas-cost" />
                     )}
 

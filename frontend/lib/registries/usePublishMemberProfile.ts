@@ -37,10 +37,9 @@
  */
 
 import { usePublicClient } from "wagmi";
-import type { Abi } from "viem";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
-import { membersRegistryRevertMessage, readRegistrationDeposit } from "@/lib/registries/useMembersRegistry";
+import { membersRegistryCall, readRegistrationDeposit } from "@/lib/registries/useMembersRegistry";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import {
     parseMemberProfileDocument,
@@ -121,9 +120,7 @@ export function usePublishMemberProfile() {
         //     `false` would call `register` on an already-registered wallet
         //     and revert `AlreadyRegistered`; a stale deposit would revert
         //     on `msg.value`. The chain is the authority for both.
-        // (e) Simulate before opening the wallet, then submit. Split
-        //     by branch so the non-payable `updateProfile` doesn't
-        //     receive a `value` arg (wagmi's type would reject it).
+        // (e) Simulate before opening the wallet, then submit.
         const alreadyRegistered = (await client.readContract({
             address: registry,
             abi: MEMBERS_REGISTRY_ABI,
@@ -132,35 +129,18 @@ export function usePublishMemberProfile() {
         })) as boolean;
         // Simulate → write → verify (`simulateWriteVerify`, the one write
         // sequence): a mined-but-reverted tx must surface, not flow on as
-        // success — `writeContractAsync` only confirms broadcast.
-        let txHash: `0x${string}`;
-        if (alreadyRegistered) {
-            txHash = await simulateWriteVerify({
-                client,
-                writeContractAsync,
-                address: registry,
-                abi: MEMBERS_REGISTRY_ABI as Abi,
-                functionName: "updateProfile",
-                args: [profileURI],
-                account: input.wallet,
-                revertMessage: membersRegistryRevertMessage,
-                failureMessage: "The profile was not published.",
-            });
-        } else {
-            const deposit = await readRegistrationDeposit(client, registry);
-            txHash = await simulateWriteVerify({
-                client,
-                writeContractAsync,
-                address: registry,
-                abi: MEMBERS_REGISTRY_ABI as Abi,
-                functionName: "register",
-                args: [profileURI],
-                value: deposit,
-                account: input.wallet,
-                revertMessage: membersRegistryRevertMessage,
-                failureMessage: "The profile was not published.",
-            });
-        }
+        // success — `writeContractAsync` only confirms broadcast. The call is
+        // the registry's one builder (`membersRegistryCall`): `updateProfile`
+        // carries no value, and `register` the stake read just now.
+        const call = alreadyRegistered
+            ? membersRegistryCall(registry, input.wallet, "updateProfile", [profileURI], undefined)
+            : membersRegistryCall(registry, input.wallet, "register", [profileURI], await readRegistrationDeposit(client, registry));
+        const txHash = await simulateWriteVerify({
+            client,
+            writeContractAsync,
+            ...call,
+            failureMessage: "The profile was not published.",
+        });
 
         return { hash: txHash, profileURI, catalogURI };
     }

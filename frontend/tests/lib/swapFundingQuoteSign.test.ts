@@ -13,7 +13,8 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 import { decodeFunctionData } from "viem";
 import { hashCommitmentStruct, type Commitment } from "@figaro-protocol/sdk";
 import { mockSwapVenueSwapAbi } from "../support/mockSwapVenueAbi";
-import { quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
+import { privateKeyToAccount } from "viem/accounts";
+import { carriedLegRefusal, quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
 import { _resetSwapVenueCache_TESTING_ONLY } from "@/lib/composability/swapVenue";
 
 /** The one commitment a signed leg funds, in the buyer's place. */
@@ -112,5 +113,58 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
     it("refuses a margin below 0 or above the 10% cap, and builds no quote", async () => {
         await expect(quoteFundingLeg({ publicClient, ...leg, slippageBps: -1 })).rejects.toThrow(/out of range/);
         await expect(quoteFundingLeg({ publicClient, ...leg, slippageBps: 1_001 })).rejects.toThrow(/out of range/);
+    });
+});
+
+/**
+ * A leg already signed, relayed to whoever broadcasts: Permit2 checks it with
+ * `spender` the coordinator that sends the transaction. The commitment names
+ * no coordinator, so the broadcaster's browser may name another one than the
+ * signer's; the leg is checked against the coordinator this browser names
+ * (here the deployment record's, 0xc0…, with Permit2 0xa2… and router 0xd0…).
+ */
+describe("carriedLegRefusal — a relayed leg against this browser's coordinator", () => {
+    const BUYER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+    const commitment: Commitment = { ...COMMITMENT, buyer: BUYER.address };
+    const THIS_COORDINATOR = ("0x" + "c0".repeat(20)) as `0x${string}`;
+    const OTHER_COORDINATOR = ("0x" + "ee".repeat(20)) as `0x${string}`;
+    const getCode = vi.fn(async (): Promise<`0x${string}` | undefined> => undefined);
+    const client = { readContract: vi.fn(), getCode } as never;
+
+    async function legSignedFor(coordinator: `0x${string}`) {
+        return signFundingLeg({
+            inputToken: ("0x" + "11".repeat(20)) as `0x${string}`, currency: commitment.token, router: ("0x" + "d0".repeat(20)) as `0x${string}`,
+            slippageBps: 0, maxInput: 5_100n, nonce: 77n, deadline: 9_999_999_999n, chainId: 31337,
+            permit2: ("0x" + "a2".repeat(20)) as `0x${string}`, coordinator, swapData: "0xbeef",
+        }, { commitment, role: "buyer" }, (typedData) => BUYER.signTypedData(typedData));
+    }
+
+    beforeEach(() => { getCode.mockReset(); getCode.mockResolvedValue(undefined); });
+
+    it("passes a leg the buyer signed for this browser's coordinator", async () => {
+        expect(await carriedLegRefusal(client, 31337, commitment, await legSignedFor(THIS_COORDINATOR), "buyer")).toBeNull();
+    });
+
+    it("passes no leg, and a disabled one, with nothing read", async () => {
+        expect(await carriedLegRefusal(client, 31337, commitment, undefined, "buyer")).toBeNull();
+        expect(await carriedLegRefusal(client, 31337, commitment, { ...(await legSignedFor(OTHER_COORDINATOR)), enabled: false }, "buyer")).toBeNull();
+        expect(getCode).not.toHaveBeenCalled();
+    });
+
+    it("refuses a leg the buyer signed for another coordinator, and names the one this browser sends through", async () => {
+        const refusal = await carriedLegRefusal(client, 31337, commitment, await legSignedFor(OTHER_COORDINATOR), "buyer");
+        expect(refusal).toMatch(/buyer's swap leg was not signed for the swap coordinator this browser names/);
+        expect(refusal).toContain(THIS_COORDINATOR);
+        expect(refusal).toMatch(/nothing was signed or sent/);
+    });
+
+    it("refuses a leg signed for another commitment, since the witness binds the one it funds", async () => {
+        const leg = await legSignedFor(THIS_COORDINATOR);
+        expect(await carriedLegRefusal(client, 31337, { ...commitment, salt: 2n }, leg, "buyer")).not.toBeNull();
+    });
+
+    it("leaves a buyer whose address holds code to the transaction's own dry run, since Permit2 asks that code", async () => {
+        getCode.mockResolvedValue("0xef0100" as `0x${string}`);
+        expect(await carriedLegRefusal(client, 31337, commitment, await legSignedFor(OTHER_COORDINATOR), "buyer")).toBeNull();
     });
 });

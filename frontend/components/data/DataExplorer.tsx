@@ -42,6 +42,7 @@ import {
     filterRows,
     graphLayer,
     marketRows,
+    memberCover,
     overlayRows,
     overlaysForMarket,
     parseDataExplorerQuery,
@@ -62,6 +63,8 @@ import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { formatToken } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { ContentImage } from "@/components/shared/ContentImage";
+import { useMemberBranding } from "@/lib/registries/useMemberBranding";
 
 /** An amount in its own denomination — the token's decimals when the token
  *  answered, else base units against the address. Amounts in different
@@ -579,6 +582,20 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
 
 // ── Wallet data ────────────────────────────────────────────────────────────
 
+/** The wallet's member cover, when its own profile names one (`memberCover`).
+ *  A wallet with no cover, a read that fails, or an image that does not load
+ *  shows nothing in its place. */
+function MemberCover({ wallet }: { wallet: `0x${string}` }) {
+    const { branding } = useMemberBranding(wallet);
+    const cover = memberCover(branding);
+    if (!cover) return null;
+    return (
+        <span className="block max-w-md" data-testid="wallet-member-cover">
+            <ContentImage src={cover.uri} alt={cover.alt} className="w-full h-28 rounded object-cover" fallback={null} />
+        </span>
+    );
+}
+
 function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
     const subject = state.wallet.trim();
     const valid = isValidAddress(subject);
@@ -600,6 +617,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 data-testid="wallet-input"
                 className="max-w-md font-mono text-xs"
             />
+            {valid ? <MemberCover wallet={subject as `0x${string}`} /> : null}
             {!subject ? (
                 <p className="text-sm text-ink-muted" data-testid="wallet-prompt">
                     Paste any address. This data is public by construction, so no wallet

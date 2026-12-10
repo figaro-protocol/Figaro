@@ -204,7 +204,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                         {figure(bonds.sellerBond)} <span className="text-ink-muted text-xs">(raw: {bonds.sellerBond.toString()} — twice the running total, locked at commit)</span>
                     </dd>
                     <dt className="text-ink-muted">Salt</dt>
-                    <dd className="font-mono text-xs text-ink-muted break-all">{commitment.salt.toString()}</dd>
+                    <dd className="font-mono text-xs text-ink-muted break-all" data-testid="preview-salt">{commitment.salt.toString()}</dd>
                 </dl>
             </section>
 

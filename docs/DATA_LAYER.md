@@ -142,10 +142,10 @@ each reader cell's pointer on the line of its symbol; no test checks that the li
 | `FigaroCore`, `FigaroBatchVerifier` | `EIP712DomainChanged` | — | — | — | no reader found: OpenZeppelin's `EIP712` declares the event and nothing in `src/` emits it. It answers the question ERC-5267 asks: did the signing domain change? The domain is fixed at construction, so the answer is never (`constructor` `src/core/kernel/FigaroCore.sol:100`) | No field |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 0 | `orderHash` | `bytes32 indexed` | Any reader groups attestations by order (`filterByOrder` `sdk/src/derive/attestation.ts:37`) | A fingerprint |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`filterByProcess` `sdk/src/derive/attestation.ts:27`); the data explorer attributes a process to its process design when the counter has not (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:364`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | The wallet's address |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:366`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:86`) | A small number |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:398`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:392`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
 | `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`) | A counter |
 | `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A time in seconds |
 | `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`) | A period number |
@@ -157,8 +157,8 @@ each reader cell's pointer on the line of its symbol; no test checks that the li
 | `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | no reader found. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`BatchSettled` `src/core/verifier/FigaroBatchVerifier.sol:491`) | A count |
 | `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`); the Sepolia monitor (`scripts/monitor-sepolia.mjs`) | A counter |
 | `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:393`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs`) | The counter's revert data |
-| `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`); the data explorer's graph reads it (`readCounterAttributions` `frontend/lib/data/graphCorpus.ts:295`) | A fingerprint |
-| `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`, `readCounterAttributions` `frontend/lib/data/graphCorpus.ts:295`) | A fingerprint: the process design the first order's provenance leaf names |
+| `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`); the data explorer's graph reads it (`readCounterAttributions` `frontend/lib/data/graphCorpus.ts:293`) | A fingerprint |
+| `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`, `readCounterAttributions` `frontend/lib/data/graphCorpus.ts:293`) | A fingerprint: the process design the first order's provenance leaf names |
 | `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`computeUsageAccruals` `sdk/src/rpgf/index.ts:88`) | A fingerprint: a `processDesignHash` |
 | `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`computeUsageAccruals` `sdk/src/rpgf/index.ts:88`) | A period number |
 | `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each seller of a process once, and keeps the process in one period (`computeUsageAccruals` `sdk/src/rpgf/index.ts:88`) | A fingerprint |
@@ -795,6 +795,36 @@ refuses to mark it current, the page says the key is kept and not current, and
 publishes nothing. The panel's removal of everything it keeps removes every
 key, after a warning that names them.
 
+The same panel also exports the file encrypted (`lib/data/holdingsFile.ts`,
+format `figaro-holdings/2`), so the holder can carry it through storage it does
+not trust. The key is derived by HKDF-SHA256 from the wallet's signature over a
+message used for nothing else, which names its purpose, the site's origin, the
+chain and the wallet; the export is encrypted under it with AES-256-GCM. The
+wallet is asked to sign twice, and a wallet whose two signatures differ is
+refused, since it could not open the file again: it keeps the plaintext export.
+An import opens an encrypted file with a key derived the same way, refuses a
+file named for another wallet or chain before it decrypts, and then checks each
+entry as it checks a plaintext file. No service holds the file, the key or the
+signature. A page that obtains the same signature obtains the key, which is why
+the message names the origin.
+
+Under its count, the panel shows what the browser says of the storage that
+holds these entries (`StorageStandingLine`, `readStorageStanding` and
+`askStoragePersistence` in `lib/shared/storage.ts`). With at least one entry
+kept, it asks the browser to keep the storage when it runs short of space
+(`persist()`), then shows the browser's answer and the usage and quota it
+reports (`estimate()`). Where the browser offers no such call, the line says so
+and shows no value. The answer covers this browser only; the export is the copy
+that leaves it.
+
+A stranger's tool checks such a copy with `checkHoldings`
+(`sdk/src/derive/holdings.ts`), against the public data it read: each report's
+bytes against its `contentRef` and against an `Attestation` at its order, clause
+and stage; each committed private clause against its data hash and against the
+public form of its agreement, anchored to its `checkoutHash`; each raw capture
+against the hash it names. An item that fails is listed with its reason and
+never kept, and a copy made for another wallet or chain is refused whole.
+
 A profile save whose chain update did not confirm leaves the key kept and
 unpublished, and the page offers to publish it again; so does a wallet that
 refuses to sign the key, and nothing is saved. With no profile loaded
@@ -1077,6 +1107,20 @@ That is what levels the field.
 ---
 
 ## Truth boundaries — what a row is worth
+
+A label names the kind of guarantee, and never where a result was read.
+`ReadScope` (`sdk/src/derive/scope.ts`) names that: the chain, the endpoint, the
+block range, the contracts whose logs were read, and the endpoints' agreement on
+that range where a second endpoint was read. `Unread` names each part a result
+lacks, with its reason. `walletLedger` (`sdk/src/derive/ledger.ts`) carries both:
+for one wallet, per token and per side, what it locked, paid, received, had
+refunded and still has locked, read from the bonds the Core pulls and the
+payouts each `OrderResolved` carries. An observed payout that differs from the
+Core's arithmetic is listed, never corrected, and an order of a resolved process
+whose `OrderResolved` was not read is listed as unread. Amounts in different
+tokens are never summed. In the browser, `crossCheckEmitters`
+(`frontend/lib/data/endpointCrossCheck.ts`) runs the SDK's endpoint check over
+both order emitters for one pinned range.
 
 A reader that folds everything into one surface has lost the only distinction that
 matters: what backs each row. There are four boundaries, and they are a closed set

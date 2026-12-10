@@ -341,7 +341,7 @@ const NO_FIELDS: ReadonlySet<string> = new Set();
 
 /** The content fields a clause reads from its order's catalog items
  *  (`block.checkout.catalogueMeasures`), from the exact spec its key names. */
-function clauseCatalogueMeasureFields(clauseKey: string): readonly string[] {
+export function clauseCatalogueMeasureFields(clauseKey: string): readonly string[] {
     const spec = specSource().get(clauseKey as `0x${string}`);
     return spec ? Object.keys(specCatalogueMeasures(spec)) : [];
 }

@@ -23,8 +23,11 @@
  *     `IpfsHash`, and an erasure at `/pinning/unpin/<address>`.
  *   - `pinning-service-api`: the IPFS Pinning Service API
  *     (https://ipfs.github.io/pinning-services-api-spec/): `POST /pins` with
- *     the address and the node's own addresses as `origins`, `GET /pins?cid=`
- *     and `DELETE /pins/<requestid>` to erase.
+ *     the address and the node's own addresses as `origins`, then
+ *     `GET /pins/<requestid>` until the pin reads `pinned` (the spec's four
+ *     statuses are `queued`, `pinning`, `pinned` and `failed`), within a
+ *     bounded number of reads; `GET /pins?cid=` and
+ *     `DELETE /pins/<requestid>` to erase.
  *
  * The publishers report addresses. The caller (`ipfsService.ts`) checks each
  * address against the bytes it sent before anything uses it.
@@ -79,6 +82,14 @@ export type PinServiceInterface =
     | { takes: "address"; label: string; pinner(access: PinServiceAccess): AddressPinner };
 
 const REQUEST_TIMEOUT_MS = 8000;
+
+/** How many times a pin the Pinning Service API answers as `queued` or
+ *  `pinning` is read again, and the wait between two reads: together about
+ *  a minute for the service to fetch the content from the visitor's node. */
+export const PIN_STATUS_READS = 30;
+export const PIN_STATUS_INTERVAL_MS = 2000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function fetchWithin(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     const controller = new AbortController();
@@ -219,10 +230,34 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                     const answer = await answerText(res);
                     throw new Error(`The pinning service refused to pin ${cid}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}`);
                 }
-                const status = await safeJsonFromResponse<{ status?: unknown; info?: { status_details?: unknown } }>(res);
-                if (status?.status === "failed") {
-                    const details = typeof status.info?.status_details === "string" ? ` — ${status.info.status_details}` : "";
-                    throw new Error(`The pinning service could not pin ${cid}${details}`);
+                type PinStatus = { requestid?: unknown; status?: unknown; info?: { status_details?: unknown } };
+                let answer = await safeJsonFromResponse<PinStatus>(res);
+                const requestid = typeof answer?.requestid === "string" ? answer.requestid : "";
+                // A pin is published only once the service reads it as
+                // pinned; until then the content is retrievable only from the
+                // visitor's own node.
+                for (let read = 0; ; read++) {
+                    const status = answer?.status;
+                    if (status === "pinned") return;
+                    if (status === "failed") {
+                        const details = typeof answer?.info?.status_details === "string" ? ` — ${answer.info.status_details}` : "";
+                        throw new Error(`The pinning service could not pin ${cid}${details}`);
+                    }
+                    if (status !== "queued" && status !== "pinning") {
+                        throw new Error(`The pinning service answered the pin of ${cid} with a status the Pinning Service API does not define (${String(status)}), so it is not taken as pinned.`);
+                    }
+                    if (!requestid || read >= PIN_STATUS_READS) {
+                        throw new Error(
+                            `The pinning service has not fetched ${cid} yet: its pin still reads "${status}"${requestid ? ` after ${read} reads over about ${Math.round((read * PIN_STATUS_INTERVAL_MS) / 1000)} seconds` : ", and it named no request to read again"}. Nothing is published until it reads "pinned". Keep your IPFS node online, since the service fetches the content from it, and publish again.`,
+                        );
+                    }
+                    if (read > 0) await wait(PIN_STATUS_INTERVAL_MS);
+                    const next = await fetchWithin(`${api}/pins/${encodeURIComponent(requestid)}`, { method: "GET", headers: auth }, REQUEST_TIMEOUT_MS);
+                    if (!next.ok) {
+                        const text = await answerText(next);
+                        throw new Error(`The pinning service did not answer for the pin of ${cid}: ${next.status} ${next.statusText}${text ? ` — ${text}` : ""}. Nothing is published until it reads "pinned".`);
+                    }
+                    answer = await safeJsonFromResponse<PinStatus>(next);
                 }
             },
             async unpin(cid) {

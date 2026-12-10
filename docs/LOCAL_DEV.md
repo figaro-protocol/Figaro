@@ -214,8 +214,9 @@ NEXT_PUBLIC_ANALYST_URL=
 
 # Wallet + dev helpers — browser wallets only: each wallet the browser
 # announces by EIP-6963, and the bare injected() connector for window.ethereum
-# (lib/shared/connectors.ts); no WalletConnect package is installed, so there
-# is no WalletConnect project id to configure.
+# (lib/shared/connectors.ts). The build carries no WalletConnect project id: a
+# visitor enters its own on /endpoints, kept in its browser
+# (lib/shared/walletConnectSetting.ts), and nothing is configured here.
 NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 
 # Chain reads — public networks only. NEXT_PUBLIC_CHAIN names the build's own

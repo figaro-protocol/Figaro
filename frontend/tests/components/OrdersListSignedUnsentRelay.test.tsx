@@ -216,6 +216,30 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         expect(screen.queryByTestId("order-pending-row")).toBeNull();
     });
 
+    it("a sent copy that carries both signatures shows as signed by both until the chain read returns its commit, then goes", async () => {
+        const winnerSig = `0x${"33".repeat(65)}` as const;
+        const payload = { ...(await signedPayload()), sellerSig: winnerSig };
+        const id = keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
+        // The race winner's countersigned draft is in the inbox under the same
+        // order hash: an answer to a copy that awaits none, so it stays.
+        m.inbox = [{ payload: { commitment: COMMITMENT, agreement: AGREEMENT, sellerSig: winnerSig }, json: "", orderId: "x", witnessed: true }];
+
+        const first = render(<OrdersList />);
+        const row = await screen.findByTestId("order-signed-both-row");
+        expect(row).toHaveTextContent("Signed by both");
+        expect(row).toHaveTextContent("not yet seen on the chain");
+        expect(screen.queryByTestId("order-pending-row")).toBeNull();
+        expect(screen.queryByTestId("orders-empty")).toBeNull();
+        expect(Object.keys(sentCopies())).toEqual([id]);
+        first.unmount();
+
+        // The chain read now returns the commit: the row and the copy go.
+        m.committed = [id];
+        render(<OrdersList />);
+        await waitFor(() => expect(sentCopies()).toEqual({}));
+        expect(screen.queryByTestId("order-signed-both-row")).toBeNull();
+    });
+
     it("another wallet in the same tab sees none of the buyer's signed orders", async () => {
         rememberSignedUnsent({ address: BUYER.address, chainId: CHAIN_ID, payload: await signedPayload() });
         m.address = "0x0000000000000000000000000000000000000b02";

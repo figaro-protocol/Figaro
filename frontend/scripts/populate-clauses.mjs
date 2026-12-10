@@ -121,10 +121,13 @@
  *                           clauses first, assemblies get the remainder; an
  *                           assembly's own agreements register with it and
  *                           are not counted apart)
- *   IPFS_PIN_SERVICE_JWT  — pin via a managed pinning service instead of local
- *                           Kubo (public seeding: the Pinata DAO key, so seed
- *                           specs outlive the maintainer's laptop)
- *   IPFS_PIN_SERVICE_API  — service API base (default https://api.pinata.cloud)
+ *   IPFS_PIN_SERVICE_JWT  — pin via a pinning service as well as, or in place
+ *                           of, local Kubo (public seeding: the DAO's own
+ *                           token, so seed specs outlive any one laptop)
+ *   IPFS_PIN_SERVICE_API  — that service's endpoint, required with the token
+ *   IPFS_PIN_SERVICE_INTERFACE — the interface it speaks, by its registered
+ *                           role name (`lib/shared/contentPublishers.ts`);
+ *                           unset, the app's default (`scripts/contentPublish.mjs`)
  *   IPFS_WARM_GATEWAY_URL — after every pin-service pin, fetch the CID once
  *                           through this public gateway so it resolves and
  *                           caches the content BEFORE a visitor asks (a fresh
@@ -132,6 +135,7 @@
  *                           provider record propagates). Default https://ipfs.io
  *                           when a pin service is used; empty disables.
  */
+import { loadAppPublishing, publishBytesWith, publishTargetFromEnv } from './contentPublish.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -566,38 +570,27 @@ export function readEnvLocal() {
     return out;
 }
 
-/** The pin backend, resolved from env once per run. Public (testnet/mainnet)
- *  seeding pins through a managed pinning service under the DAO's OWN
- *  credential (`IPFS_PIN_SERVICE_JWT` — pass the Pinata DAO key), so seed
- *  specs survive the maintainer's laptop; devnet leaves it unset and pins to
- *  local Kubo. Mirrors the two-backend adapter in `lib/shared/ipfsService.ts`
- *  (mirror-by-necessity: the SDK is viem-only and .mjs cannot import frontend
- *  TS — keep the endpoint shapes in lockstep). */
+/** The pinning service the environment names (`IPFS_PIN_SERVICE_JWT` with
+ *  `IPFS_PIN_SERVICE_API`), or null when it names none and the bytes go to
+ *  the node alone. Public seeding pins under the DAO's own token, so seed
+ *  specs outlive any one laptop; the devnet leaves it unset and pins to local
+ *  Kubo. The publish itself goes through the app's own publishers
+ *  (`scripts/contentPublish.mjs`). */
 export function pinService() {
-    const jwt = process.env.IPFS_PIN_SERVICE_JWT ?? '';
-    if (!jwt) return null;
-    const api = (process.env.IPFS_PIN_SERVICE_API || 'https://api.pinata.cloud').replace(/\/$/, '');
-    return { api, jwt };
+    if (!(process.env.IPFS_PIN_SERVICE_JWT ?? '')) return null;
+    return { api: (process.env.IPFS_PIN_SERVICE_API ?? '').replace(/\/$/, '') };
 }
 
-async function pinForm(apiUrl, form) {
-    const service = pinService();
-    const res = service
-        ? await fetch(`${service.api}/pinning/pinFileToIPFS`, {
-              method: 'POST', headers: { Authorization: `Bearer ${service.jwt}` }, body: form,
-          })
-        : await fetch(`${apiUrl}/api/v0/add?pin=true`, { method: 'POST', body: form });
-    if (!res.ok) {
-        throw new Error(service
-            ? `pin service pin failed: ${res.status} ${res.statusText} (${service.api})`
-            : `IPFS pin failed: ${res.status} ${res.statusText} (is Kubo running at ${apiUrl}?)`);
-    }
-    const result = await res.json();
-    const cid = service ? result?.IpfsHash : result?.Hash;
-    if (typeof cid !== 'string' || !cid) {
-        throw new Error('IPFS pin returned no CID');
-    }
-    if (service) await warmGateway(cid);
+/** Publish `bytes` through the app's publishers, at the target the
+ *  environment names over the node at `apiUrl`; warm the gateway for content
+ *  that sits at a service. Returns the checked address. */
+async function pinBytes(apiUrl, bytes) {
+    const { publishers, checkContentAddress } = await loadAppPublishing();
+    const target = publishTargetFromEnv(publishers, apiUrl);
+    const cid = await publishBytesWith(target, checkContentAddress, bytes).catch((err) => {
+        throw new Error(target.service ? err.message : `${err.message} (is Kubo running at ${apiUrl}?)`);
+    });
+    if (target.service) await warmGateway(cid);
     return cid;
 }
 
@@ -630,17 +623,13 @@ export async function warmGateway(cid, log = console.log) {
 
 /** Pin an already-serialized JSON string; return the ipfs:// URI. */
 export async function pinJSON(apiUrl, json) {
-    const form = new FormData();
-    form.append('file', new Blob([json], { type: 'application/json' }), 'doc.json');
-    return `ipfs://${await pinForm(apiUrl, form)}`;
+    return `ipfs://${await pinBytes(apiUrl, new TextEncoder().encode(json))}`;
 }
 
 /** Pin a file's RAW BYTES (byte-exact — an affixed document's keccak and CID
  *  must reproduce wherever it pins). Returns the bare CID. */
 export async function pinFile(apiUrl, filePath) {
-    const form = new FormData();
-    form.append('file', new Blob([fs.readFileSync(filePath)]), path.basename(filePath));
-    return pinForm(apiUrl, form);
+    return pinBytes(apiUrl, new Uint8Array(fs.readFileSync(filePath)));
 }
 
 /** Resolve the signing account on chain `chainId`: REGISTRAR_PRIVATE_KEY,

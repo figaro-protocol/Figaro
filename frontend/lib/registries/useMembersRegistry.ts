@@ -171,16 +171,11 @@ interface MembersRegistryWriteConfig {
     failureMessage: string;
 }
 
-/**
- * Internal — the wagmi scaffold + guard-triple shared by the four
- * MembersRegistry write hooks below, sending through `simulateWriteVerify`.
- * Each public hook wraps `run` with its own argument shape and failure
- * message; the reactive `isPending`/`isConfirming`/`isSuccess`/`error`/`hash`
- * state lives here once.
- */
-/** One members-registry write as it is sent: the call `run` simulates and
- *  sends, and the one a gas estimate reads. */
-function membersRegistryCall(
+/** One members-registry write as it is sent: the call `run` and the
+ *  onboarding publish (`usePublishMemberProfile`) simulate and send, and the
+ *  one a gas estimate reads. `value` is the stake `register` carries, and
+ *  undefined for every other write. */
+export function membersRegistryCall(
     address: `0x${string}`,
     account: `0x${string}`,
     functionName: MembersRegistryWriteConfig["functionName"],
@@ -190,6 +185,13 @@ function membersRegistryCall(
     return { address, abi: MEMBERS_REGISTRY_ABI as Abi, functionName, args, value, account, revertMessage: membersRegistryRevertMessage };
 }
 
+/**
+ * Internal — the wagmi scaffold + guard-triple shared by the four
+ * MembersRegistry write hooks below, sending through `simulateWriteVerify`.
+ * Each public hook wraps `run` with its own argument shape and failure
+ * message; the reactive `isPending`/`isConfirming`/`isSuccess`/`error`/`hash`
+ * state lives here once.
+ */
 function useMembersRegistryWrite() {
     const client = usePublicClient();
     const { address: account } = useAccount();
