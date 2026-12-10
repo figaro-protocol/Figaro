@@ -176,8 +176,10 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
 
     /** Place the order and relay it over the channel. `expectSwap` asserts the
      *  confirm modal's funding-leg clause (the Permit2 leg's maxInput) is
-     *  surfaced before the approval; when false, that clause is absent. */
-    async function placeAndShare(page: Page, { expectSwap = false }: { expectSwap?: boolean } = {}) {
+     *  surfaced before the approval; when false, that clause is absent.
+     *  Returns the salt of the order sent, read from the confirm: every order
+     *  of one item from one buyer carries the same terms and differs only by it. */
+    async function placeAndShare(page: Page, { expectSwap = false }: { expectSwap?: boolean } = {}): Promise<string> {
         const place = page.getByTestId('btn-place-order');
         await expect(place, 'buyer connected + order ready → "Place order"')
             .toHaveText(/Place order/, { timeout: 20000 });
@@ -189,10 +191,13 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         } else {
             await expect(page.getByTestId('preview-swap'), 'no funding leg ⇒ no swap clause').toHaveCount(0);
         }
+        const salt = (await page.getByTestId('agreement-preview-modal').getByTestId('preview-salt').innerText()).trim();
+        expect(salt, 'the confirm shows the salt of the order it signs').toMatch(/^\d+$/);
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         await page.getByTestId('send-commitment-sealed').click();
         await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        return salt;
     }
 
     /** The seller accepts on /orders (its countersignature, no funding leg). */
@@ -207,12 +212,15 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     }
 
     /** The seller opens /sign; the channel delivers the buyer-signed payload.
-     *  Asserts the listed price is read beside the amount it is asked to
-     *  sign, then authorizes the bond when the allowance is short. */
-    async function sellerReviewsAtSign(page: Page, itemId: string, listedPrice: string, signedAmount: string) {
+     *  Waits until the order on screen is the one the buyer just sent (its
+     *  `salt`), asserts the listed price is read beside the amount it is
+     *  asked to sign, then authorizes the bond when the allowance is short. */
+    async function sellerReviewsAtSign(page: Page, itemId: string, listedPrice: string, signedAmount: string, salt: string) {
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
         await waitForConnected(page);
         await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
+        await expect(page.getByTestId('agreement-review').getByTestId('preview-salt'), 'the order on screen is the one the buyer just sent')
+            .toHaveText(salt, { timeout: 60000 });
         await expect(page.getByTestId('sign-listed-prices'), 'the seller reads its listed price beside the amount')
             .toBeVisible({ timeout: 60000 });
         await expect(page.getByTestId(`sign-listed-price-listed-${itemId}`), 'its listed price, read from its catalog')
@@ -419,10 +427,10 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
 
         const itemId = await buyerPicksPayment(page, 'MPMT');
         const { signed } = await readTranslation(page, itemId);
-        await placeAndShare(page);
+        const salt = await placeAndShare(page);
 
         const listed = await pinnedCatalogPrice(itemId);
-        const counterSign = await sellerReviewsAtSign(page, itemId, listed.price, signed);
+        const counterSign = await sellerReviewsAtSign(page, itemId, listed.price, signed, salt);
         // The seller's funding leg: collapsed by default (the seller holds
         // MPMT and still bonds from MOCK); the toggle discloses the panel.
         await page.getByTestId('seller-funding-toggle').click();
@@ -497,9 +505,9 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
             const expectedQuote = (listedBefore.amount * 7n + 3n - 1n) / 3n;
             expect(quote, 'the quote is the venue\'s exact-output input for the listed amount')
                 .toBe(formatToken(expectedQuote, 18));
-            await placeAndShare(page);
+            const salt = await placeAndShare(page);
 
-            const counterSign = await sellerReviewsAtSign(page, itemId, listedBefore.price, signed);
+            const counterSign = await sellerReviewsAtSign(page, itemId, listedBefore.price, signed, salt);
             await expect(counterSign).toBeEnabled({ timeout: 60000 });
             await counterSign.click();
             await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });

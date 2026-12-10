@@ -179,8 +179,8 @@ export interface ProcessBindingRecord {
 }
 
 /**
- * One buyer-side assembly SUBSCRIPTION — the assembly this member buys
- * through and monetizes records from. Subscribing is the buyer's verb;
+ * One buyer-side process design SUBSCRIPTION — the process design this
+ * member buys through and sells the data of. Subscribing is the buyer's verb;
  * BINDING (`ProcessBindingRecord`) stays the seller's, and the two lists
  * are independent: a wallet does not buy through the assemblies it sells
  * through. Deliberately minimal — no co-seller bindings, no role
@@ -261,8 +261,8 @@ export interface MemberProfileMetadata {
      */
     processBindings?: ProcessBindingRecord[];
     /**
-     * The buyer's assembly subscriptions — which registered assemblies
-     * this member buys through and monetizes records from. Independent
+     * The buyer's process design subscriptions — which registered process
+     * designs this member buys through and sells the data of. Independent
      * of `processBindings` (the seller's list).
      */
     buyerAssemblies?: BuyerProcessSubscription[];

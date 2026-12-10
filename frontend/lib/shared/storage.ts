@@ -84,3 +84,62 @@ export function writeJsonStorage<T>(key: string, value: T, area: StorageArea = "
     }
     return writeStorage(key, text, area);
 }
+
+// ── Whether this browser keeps the origin's storage under pressure ──────────
+// A browser may clear an origin's storage when it runs short of space, unless
+// the origin's storage is persistent (WHATWG Storage Standard, `persist()`).
+// Firefox asks the user; Chromium and Safari decide with no prompt. The answer
+// is the browser's, read from it, and never assumed.
+
+/** What the browser says of this origin's storage: whether it is persistent,
+ *  and the bytes used and the quota it reports. A field is null where the
+ *  browser does not offer the call or the call fails. */
+export interface StorageStanding {
+    persisted: boolean | null;
+    usage: number | null;
+    quota: number | null;
+}
+
+function storageManager(): StorageManager | null {
+    return typeof navigator !== "undefined" && navigator.storage ? navigator.storage : null;
+}
+
+/** The browser's own account of this origin's storage (`persisted()` and
+ *  `estimate()`), or null where it offers neither call. */
+export async function readStorageStanding(): Promise<StorageStanding | null> {
+    const manager = storageManager();
+    const canPersisted = typeof manager?.persisted === "function";
+    const canEstimate = typeof manager?.estimate === "function";
+    if (!manager || (!canPersisted && !canEstimate)) return null;
+    let persisted: boolean | null = null;
+    let usage: number | null = null;
+    let quota: number | null = null;
+    try {
+        if (canPersisted) persisted = await manager.persisted();
+    } catch {
+        persisted = null;
+    }
+    try {
+        if (canEstimate) {
+            const estimate = await manager.estimate();
+            usage = typeof estimate.usage === "number" ? estimate.usage : null;
+            quota = typeof estimate.quota === "number" ? estimate.quota : null;
+        }
+    } catch {
+        usage = null;
+        quota = null;
+    }
+    return { persisted, usage, quota };
+}
+
+/** Ask the browser to keep this origin's storage under pressure (`persist()`).
+ *  The browser's answer; null where it offers no such call or the call fails. */
+export async function askStoragePersistence(): Promise<boolean | null> {
+    const manager = storageManager();
+    if (!manager || typeof manager.persist !== "function") return null;
+    try {
+        return await manager.persist();
+    } catch {
+        return null;
+    }
+}

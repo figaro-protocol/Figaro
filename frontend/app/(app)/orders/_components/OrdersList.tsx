@@ -19,6 +19,10 @@
  *                            order never comes back to its sender, so the
  *                            row reads the tab's own sent copy
  *                            (`useSentOrders`) beside the channel.
+ *      Signed by both     — a sent copy that carries both signatures (a
+ *                            race winner's) while the chain read says its
+ *                            order is not committed; the chain's row takes
+ *                            its place once the commit is read.
  *   4. In progress         — active on-chain processes (buyer OR seller).
  *   5. Completed           — resolved processes (buyer OR seller).
  *
@@ -374,12 +378,14 @@ export function SignedUnsentRow({
 }
 
 // ── Outbound pending row: I signed and relayed, awaiting the counterparty ──
-export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss }: { payload: CommitmentPayload; address: string | undefined; listings: ReadonlyArray<Listing>; onDismiss: () => void }) {
+/** A sent order: awaiting the counterparty's signature, or, with both
+ *  signatures, awaiting its commit on the chain (`signedByBoth`). */
+export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, signedByBoth = false }: { payload: CommitmentPayload; address: string | undefined; listings: ReadonlyArray<Listing>; onDismiss: () => void; signedByBoth?: boolean }) {
     const { commitment } = payload;
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
     const counterpartyName = displayNameForAddress(listings, counterpartyOf(commitment, address));
     return (
-        <Card className="block rounded-lg p-4" data-testid="order-pending-row">
+        <Card className="block rounded-lg p-4" data-testid={signedByBoth ? "order-signed-both-row" : "order-pending-row"}>
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-3">
@@ -388,11 +394,13 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss }:
                             className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning-fg"
                             data-testid="order-pending-status"
                         >
-                            Awaiting acceptance
+                            {signedByBoth ? "Signed by both" : "Awaiting acceptance"}
                         </span>
                     </div>
                     <p className="mt-1 text-xs text-ink-muted" data-testid="order-pending-no-bond">
-                        Waiting for {counterpartyName} to counter-sign. Nothing has moved: no bond is locked until the order is committed.
+                        {signedByBoth
+                            ? <>Signed by you and {counterpartyName}, and not yet seen on the chain. Nothing has moved: no bond is locked until the order is committed.</>
+                            : <>Waiting for {counterpartyName} to counter-sign. Nothing has moved: no bond is locked until the order is committed.</>}
                     </p>
                     <p className="mt-1 text-xs text-ink-muted" data-testid="order-pending-deadline">
                         After its deadline, {formatBlockTimestamp(commitment.commitDeadline)}, it can no longer be committed.
@@ -611,17 +619,30 @@ export function OrdersList() {
         }
         return ids;
     }, [inbox, address, orderHashOf]);
-    // A copy whose order is committed, or whose answer arrived, is forgotten.
-    // A page that reads nothing from the chain (a mock session, or no Core
-    // named for the chain) forgets no copy for being committed.
+    // A copy whose order is committed is forgotten, and so is a copy that
+    // awaited the counterparty once its answer arrived. A copy that already
+    // carries both signatures awaits no answer, so an answer in the inbox
+    // (a race winner's countersigned draft, under the same order hash) leaves
+    // it. A page that reads nothing from the chain (a mock session, or no
+    // Core named for the chain) forgets no copy for being committed.
     const readsChain = !isMock && !!CONTRACTS.core;
     useEffect(() => {
         if (!address || !chainId) return;
         for (const copy of sent) {
             const committed = readsChain && uncommittedKnown && !isUncommitted(copy.payload);
-            if (committed || answeredIds.has(copy.orderId.toLowerCase())) forgetSentOrder({ address, chainId, orderId: copy.orderId });
+            const answered = awaitsCounterpartySignature(copy.payload, address) && answeredIds.has(copy.orderId.toLowerCase());
+            if (committed || answered) forgetSentOrder({ address, chainId, orderId: copy.orderId });
         }
     }, [sent, address, chainId, readsChain, uncommittedKnown, isUncommitted, answeredIds]);
+
+    // SIGNED BY BOTH, from the tab's own sent copies: both signatures are in
+    // the copy and the chain read says its order is not committed. Until the
+    // read answers, nothing is shown; once it reads the commit, the copy is
+    // forgotten above and the chain's row stands in its place.
+    const signedByBoth = useMemo(
+        () => sent.filter((copy) => !!copy.payload.buyerSig && !!copy.payload.sellerSig && isUncommitted(copy.payload)),
+        [sent, isUncommitted],
+    );
 
     // One row per order: the tab's copy, and a channel entry for an order the
     // tab does not hold (another builder's sender may relay one unsealed, and
@@ -655,7 +676,7 @@ export function OrdersList() {
     const completedRows = rows.filter((r) => r.isResolved);
 // The empty state needs every read it rests on to have answered: the orders and the
     // pending predicate's read of them; a failed read of either shows no sentence.
-    const nothing = ordersRead.status === "present" && uncommittedKnown && rows.length === 0 && incoming.length === 0 && awaiting.length === 0 && readyToSubmit.length === 0 && visibleUnsent.length === 0;
+    const nothing = ordersRead.status === "present" && uncommittedKnown && rows.length === 0 && incoming.length === 0 && awaiting.length === 0 && readyToSubmit.length === 0 && visibleUnsent.length === 0 && signedByBoth.length === 0;
 
     return (
         <div data-testid="orders-list" className="container mx-auto px-6 py-10 max-w-3xl space-y-8">
@@ -758,6 +779,25 @@ export function OrdersList() {
                                 {awaiting.map((row) => (
                                     <li key={`pending-${row.id}`}>
                                         <AwaitingAcceptanceRow payload={row.payload} address={address} listings={listings} onDismiss={() => dismissAwaiting(row)} />
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+
+                    {signedByBoth.length > 0 && address && (
+                        <section className="space-y-3" data-testid="orders-signed-both-section">
+                            <p className="text-xs font-semibold text-ink-muted">Signed by both, not yet on the chain</p>
+                            <ul className="space-y-3" data-testid="orders-signed-both">
+                                {signedByBoth.map((copy) => (
+                                    <li key={`signed-both-${copy.orderId}`}>
+                                        <AwaitingAcceptanceRow
+                                            payload={copy.payload}
+                                            address={address}
+                                            listings={listings}
+                                            signedByBoth
+                                            onDismiss={() => chainId && forgetSentOrder({ address, chainId, orderId: copy.orderId })}
+                                        />
                                     </li>
                                 ))}
                             </ul>

@@ -109,3 +109,71 @@ export function receivedOrderKey(orderId: string, payload: Pick<CommitmentPayloa
     const withheld = Array.isArray(payload.agreement?.clauses) && withholdsContent(payload.agreement);
     return `${orderId.toLowerCase()}:${withheld ? "public" : "whole"}`;
 }
+
+/** Where the chain stands on one order, as `/orders` reads it: `committed`
+ *  only when the chain read has answered and holds the order's commit;
+ *  `unknown` while that read is in flight or has failed. A page that reads
+ *  nothing from the chain (a mock session, or no Core named for the chain)
+ *  holds every order uncommitted. */
+export type ChainStanding = "uncommitted" | "committed" | "unknown";
+
+export function chainStanding(
+    payload: CommitmentPayload,
+    read: { readsChain: boolean; known: boolean; isUncommitted: (payload: CommitmentPayload) => boolean },
+): ChainStanding {
+    if (!read.readsChain || read.isUncommitted(payload)) return "uncommitted";
+    return read.known ? "committed" : "unknown";
+}
+
+/** One received order's opening: still opening, opened and read, or failed. */
+export type ReceivedOpening =
+    | { status: "opening" }
+    | { status: "opened"; payload: CommitmentPayload }
+    | { status: "failed" };
+
+/** A received order the sign page started to open, in arrival order. */
+export interface ReceivedCandidate {
+    key: string;
+    json: string;
+    opening: ReceivedOpening;
+}
+
+export type ReceivedChoice =
+    /** A newer order is still opening, or the chain read of an opened one
+     *  has not answered: nothing is chosen yet. */
+    | { kind: "waiting" }
+    /** The newest opened order the chain does not hold, and how many older
+     *  orders are known to wait beside it. */
+    | { kind: "chosen"; key: string; json: string; payload: CommitmentPayload; others: number }
+    /** Every order failed to open and none opened. */
+    | { kind: "failed" }
+    /** Nothing to show: no order, or every opened one is committed. */
+    | { kind: "none" };
+
+/**
+ * Which received order the sign page shows: the newest by arrival that opened
+ * and that the chain does not hold (`chainStanding`). It is chosen once every
+ * order newer than it has finished opening and been read against the chain,
+ * so the choice never depends on which opening finished first; an older
+ * order still opening cannot displace it. A failed opening is reported only
+ * when no order opened.
+ */
+export function chooseReceivedOrder(
+    candidates: readonly ReceivedCandidate[],
+    standing: (payload: CommitmentPayload) => ChainStanding,
+): ReceivedChoice {
+    for (let i = candidates.length - 1; i >= 0; i--) {
+        const { key, json, opening } = candidates[i]!;
+        if (opening.status === "opening") return { kind: "waiting" };
+        if (opening.status === "failed") continue;
+        const own = standing(opening.payload);
+        if (own === "unknown") return { kind: "waiting" };
+        if (own === "committed") continue;
+        const others = candidates
+            .slice(0, i)
+            .filter((c) => c.opening.status === "opened" && standing(c.opening.payload) === "uncommitted").length;
+        return { kind: "chosen", key, json, payload: opening.payload, others };
+    }
+    if (candidates.length > 0 && candidates.every((c) => c.opening.status === "failed")) return { kind: "failed" };
+    return { kind: "none" };
+}

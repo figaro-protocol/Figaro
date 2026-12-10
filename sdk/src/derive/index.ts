@@ -24,6 +24,12 @@
  *   graph over resolution denominations + swap legs
  * - Funding legs: the swap legs one commit transaction carries, read from its
  *   receipt's ERC-20 transfers (the coordinator emits nothing of its own)
+ * - Read scope: where a result was read (`ReadScope`) and what it could not
+ *   read (`Unread`)
+ * - Wallet ledger: per token and side, what one wallet locked, paid,
+ *   received, had refunded and still has locked
+ * - Holdings: a copy of a wallet's own private holdings, checked against
+ *   the public data
  * - Queries: market-shape, a process's edges (its commits in order, and the
  *   edges its parties signed where the caller holds the agreement) and
  *   wallet-record, thin folds over the graphs
@@ -71,6 +77,22 @@ export {
 
 export { TRUTH_BOUNDARY_GLOSS } from "./truth.js";
 export type { TruthBoundary } from "./truth.js";
+export type { ReadScope, Unread } from "./scope.js";
+
+// ── One wallet's ledger, and its own holdings checked ───────────────────────
+
+export { walletLedger } from "./ledger.js";
+export type { LedgerSide, LedgerOrder, LedgerTotals, LedgerToken, WalletLedger } from "./ledger.js";
+export { checkHoldings } from "./holdings.js";
+export type {
+    HoldingsOwner,
+    ReportPlace,
+    HoldingsPublicRecord,
+    CheckedReport,
+    CheckedCommittedClause,
+    CheckedCapture,
+    HoldingsCheck,
+} from "./holdings.js";
 
 // ── Base-graph projections (Process + Resolution) ───────────────────────────
 

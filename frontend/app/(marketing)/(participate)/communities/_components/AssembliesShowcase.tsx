@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
@@ -82,6 +83,11 @@ function AssemblyCard({ choice, sellers }: { choice: AssemblyChoice; sellers: Se
             {choice.summary && <p className="text-base text-ink-body leading-relaxed mb-2">{choice.summary}</p>}
             <AssemblyShapeLine choice={choice} className="text-xs" />
             <p className="text-sm text-ink-muted mt-2 grow">{line}</p>
+            <p className="text-sm mt-2">
+                <Link href={`/communities/agreements?hash=${choice.processDesignHash}`} className="text-ink-heading font-medium hover:underline">
+                    Read the agreements
+                </Link>
+            </p>
             <div className="mt-4">
                 {faqCount > 0 ? (
                     <CtaLink href={`/communities?slug=${encodeURIComponent(choice.slug)}#faq`}>FAQ</CtaLink>
@@ -107,6 +113,10 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                 <p className="text-sm mt-4">
                     <Link href="/communities" className="text-ink-heading font-medium hover:underline">
                         Every process
+                    </Link>
+                    {" · "}
+                    <Link href={`/communities/agreements?hash=${choice.processDesignHash}`} className="text-ink-heading font-medium hover:underline">
+                        Read the agreements
                     </Link>
                     {" · "}
                     <Link href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
@@ -154,21 +164,27 @@ export function AssembliesShowcase() {
     const slug = params?.get("slug") ?? null;
     const { read } = useAssemblyChoices();
     const sellersByAssembly = useSellersByAssembly();
-    const choices = useMemo(
+    // A card only for a row whose document loaded: a row still loading has
+    // only its slug to show. A row whose document failed is dropped by
+    // `useAssemblyChoices`, so a slug missing here is not shown as unpublished.
+    const rows = useMemo(
         () => (read.status === "present" ? read.value.filter((c) => !c.stakeWithdrawn) : []),
         [read],
     );
-    // A failed registry read renders nothing: never "nothing is published".
+    const choices = rows.filter((c) => c.state === "loaded");
+    // A registry read that answered nothing renders nothing, and one that
+    // failed says so: never "nothing is published".
     if (read.status === "absent") return null;
-    const isLoading = read.status === "pending";
+    if (read.status === "failed") return <NetworkReadFailedNotice what="the published processes" testId="showcase-unread" />;
+    const isLoading = read.status === "pending" || rows.some((c) => c.state === "loading");
 
     if (slug) {
         const choice = choices.find((c) => c.slug === slug);
         if (!choice) {
             return (
-                <MarketingSection title={isLoading ? "Reading the registry…" : "Not published."} sectionId="assembly">
+                <MarketingSection title={isLoading ? "Reading the registry…" : "Not read."} sectionId="assembly">
                     <p className="text-base text-ink-body leading-relaxed">
-                        {isLoading ? null : "No published process has this address."}{" "}
+                        {isLoading ? null : "No process at this address could be read from the network: none is registered under it, or its document could not be read."}{" "}
                         <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every process</Link>
                     </p>
                 </MarketingSection>

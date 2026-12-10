@@ -6,16 +6,19 @@
  * (`lib/core/witnessContent.ts`): the private terms it signed, the content
  * of its private filings, the copies it received from a counterparty, the
  * raw device captures behind its evidence (`lib/shared/deviceEvidence.ts`),
- * and its sealing keys, whose private halves open orders sealed to it. Three
+ * and its sealing keys, whose private halves open orders sealed to it. Four
  * controls, each the
- * holder's own act: export them to a file it keeps, import such a file back
- * (each entry checked again against its fingerprint), and remove them from
- * this browser. No page shows these copies to another wallet; the bytes
+ * holder's own act: export them to a file it keeps, in plaintext or encrypted
+ * with a key the wallet's signature gives (`lib/data/holdingsFile.ts`), import
+ * such a file back (each entry checked again against its fingerprint), and
+ * remove them from this browser. Under the count, what this browser says of
+ * the storage that holds them (`StorageStandingLine`). No page shows these copies to another wallet; the bytes
  * still sit in this browser's storage until the holder removes them.
  *
  * Names no clause, prints no content: it counts entries.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useWalletClient } from "wagmi";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { saveBlob } from "@/lib/shared/download";
 import {
@@ -26,8 +29,10 @@ import {
     importKeptWitnessContent,
 } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { holdingsKeyFromWallet, isHoldingsFile, openHoldings, sealHoldings } from "@/lib/data/holdingsFile";
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
+import { StorageStandingLine } from "@/components/runtime/StorageStandingLine";
 
 interface Props {
     holder: WitnessHolder;
@@ -45,6 +50,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
     const [note, setNote] = useState<string | null>(null);
     const [confirmRemove, setConfirmRemove] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
+    const { data: walletClient } = useWalletClient();
 
     // Read again during render, on the render the holder or the key changes
     // (`useDepsChanged`), as the initial count is.
@@ -64,13 +70,48 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
         setNote(`Exported ${plural(count, "entry", "entries")}. The file holds the content in plaintext: keep it where only you can open it.`);
     }, [holder, count]);
 
+    /** The file's key from the connected wallet's signature, or the reason none is given. */
+    const keyFromWallet = useCallback(async () => {
+        if (!walletClient) return { refusal: "Connect the wallet to encrypt or open an encrypted file." };
+        try {
+            return await holdingsKeyFromWallet((message) => walletClient.signMessage({ message }), holder, window.location.origin);
+        } catch {
+            return { refusal: "The wallet did not sign, so no key was derived." };
+        }
+    }, [walletClient, holder]);
+
+    const handleEncryptedExport = useCallback(async () => {
+        const text = exportKeptWitnessContent(holder);
+        if (!text) return;
+        const derived = await keyFromWallet();
+        if ("refusal" in derived) {
+            setNote(derived.refusal);
+            return;
+        }
+        saveBlob(
+            new Blob([await sealHoldings(text, derived.key, holder)], { type: "application/json" }),
+            `figaro-private-filings-encrypted-${holder.chainId}-${holder.address.slice(0, 10).toLowerCase()}.json`,
+        );
+        setNote(`Exported ${plural(count, "entry", "entries")}, encrypted with a key only this wallet's signature gives.`);
+    }, [holder, count, keyFromWallet]);
+
     const handleImport = useCallback(async (file: File) => {
-        const result = importKeptWitnessContent(holder, await file.text());
+        let text = await file.text();
+        if (isHoldingsFile(text)) {
+            const derived = await keyFromWallet();
+            const opened = "refusal" in derived ? derived : await openHoldings(text, derived.key, holder);
+            if ("refusal" in opened) {
+                setNote(opened.refusal);
+                return;
+            }
+            text = opened.plaintext;
+        }
+        const result = importKeptWitnessContent(holder, text);
         setNote(result.refusal ?? `Imported ${plural(result.kept, "entry", "entries")}${result.dropped > 0 ? `; ${plural(result.dropped, "entry", "entries")} failed a check and ${result.dropped === 1 ? "was" : "were"} dropped` : ""}.`);
         setCount(countHeldWitnessContent(holder));
         setKeysHeld(heldSealingKeys(holder).keys.length);
         onChanged?.();
-    }, [holder, onChanged]);
+    }, [holder, onChanged, keyFromWallet]);
 
     const handleRemove = useCallback(() => {
         const removed = forgetHeldWitnessContent(holder);
@@ -89,6 +130,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
                 which you need to show a forum what you agreed and what you attested.
                 No page shows it to another wallet. Export it to keep it; remove it from a browser others use.
             </p>
+            <StorageStandingLine count={count} />
             {keysHeld > 0 && (
                 <p className="text-xs text-ink-body" data-testid="kept-private-content-sealing-key">
                     Among them {keysHeld === 1 ? "is your sealing key" : `are your ${keysHeld} sealing keys`} for this chain: the
@@ -102,6 +144,9 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
             <div className="flex flex-wrap gap-2">
                 <Button type="button" size="compact" variant="outline" onClick={handleExport} disabled={count === 0} data-testid="kept-private-content-export" className="py-1.5 rounded">
                     Export
+                </Button>
+                <Button type="button" size="compact" variant="outline" onClick={() => void handleEncryptedExport()} disabled={count === 0} data-testid="kept-private-content-export-encrypted" className="py-1.5 rounded">
+                    Export encrypted
                 </Button>
                 <Button type="button" size="compact" variant="outline" onClick={() => fileInput.current?.click()} data-testid="kept-private-content-import" className="py-1.5 rounded">
                     Import a file

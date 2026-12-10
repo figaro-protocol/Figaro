@@ -7,9 +7,10 @@
  * Never pinned, never published: device configuration, like the reader's own
  * endpoints (`lib/shared/userEndpoints.ts`).
  */
+import { getAddress, type PublicClient } from "viem";
 import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { activeChain } from "@/lib/shared/chains";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isEmptyHex, isValidAddress } from "@/lib/shared/evm";
 
 type Stored = Record<string, unknown>;
 
@@ -44,4 +45,33 @@ export function contractSetting(storageKey: string): ContractSetting {
             return writeJsonStorage(storageKey, next);
         },
     };
+}
+
+/** A check of an address a party would name that refused it, with the reason
+ *  the page shows. */
+export interface ContractCheckRefusal {
+    status: "refused";
+    reason: string;
+}
+
+/** The first step of every check of an address a party would name for a
+ *  role: the text is an address, and the chain `publicClient` reads holds
+ *  code there. Answers the checksummed address, or a refusal with its reason.
+ *  Code proves only that a contract is there; each role's own check reads
+ *  what the contract answers. */
+export async function checkContractCode(
+    publicClient: Pick<PublicClient, "getCode">,
+    address: string,
+): Promise<{ status: "code"; address: `0x${string}` } | ContractCheckRefusal> {
+    const trimmed = address.trim();
+    if (!isValidAddress(trimmed)) return { status: "refused", reason: `Not an address: ${trimmed || "(empty)"}.` };
+    const checksummed = getAddress(trimmed);
+    let code: `0x${string}` | undefined;
+    try {
+        code = await publicClient.getCode({ address: checksummed });
+    } catch {
+        return { status: "refused", reason: "The chain could not be read for this address's code. Try again." };
+    }
+    if (isEmptyHex(code)) return { status: "refused", reason: "No contract code is at this address on the connected chain." };
+    return { status: "code", address: checksummed };
 }

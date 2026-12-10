@@ -20,8 +20,11 @@ import { isE2EMockSession, isE2EDevnetSession } from "./e2e";
  * itself by EIP-6963 becomes a connector of its own, under the name and icon
  * it announced. The bare connector stays for a provider that sets
  * `window.ethereum` and announces nothing, as the development and test
- * shims do (`devShims.ts`). No WalletConnect package is installed, so a
- * wallet with no browser extension cannot connect here.
+ * shims do (`devShims.ts`). A wallet on another device connects by QR
+ * code only while the visitor has entered a WalletConnect project id of its
+ * own on `/endpoints`: that connector is built at runtime and loaded by
+ * dynamic import (`qrWalletConnector.ts`), never registered here, and the
+ * build carries no project id.
  */
 export const connectors = [injected()];
 

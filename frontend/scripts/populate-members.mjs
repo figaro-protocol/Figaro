@@ -36,7 +36,7 @@
  *                               for a profile in members/ (the treasury wallet
  *                               holds no profile: docs/DAO.md § "Who holds the
  *                               treasury")
- *   IPFS_PIN_SERVICE_JWT / NEXT_PUBLIC_IPFS_API_URL — pinning, as populate-clauses
+ *   IPFS_PIN_SERVICE_JWT with IPFS_PIN_SERVICE_API / NEXT_PUBLIC_IPFS_API_URL — pinning, as populate-clauses
  *
  * Idempotent: an already-registered wallet is reported and skipped (a profile
  * refresh is `updateProfile`, the member's own runtime act — not seeding).

@@ -81,6 +81,7 @@ import { fetchWitnessContent } from "@/lib/core/witnessContent";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { getUsageCounter } from "@/lib/rewards/contracts";
 import { specSource } from "@/lib/shared/clauseSpecSource";
+import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
@@ -101,10 +102,7 @@ const SUBSTANCE_RECOVERY_CAP = 250;
 /** The token-metadata read every denomination row wants. Resolved-null when
  *  the token does not answer — the row then shows base units and the address,
  *  which is honest, rather than assuming 18 decimals. */
-export interface TokenMeta {
-    symbol: string;
-    decimals: number;
-}
+export type TokenMeta = TokenSymbolAndDecimals;
 
 export interface GraphCorpus {
     chainId: number;
@@ -340,11 +338,7 @@ async function readTokenMeta(
     await Promise.all(
         tokens.map(async (token) => {
             try {
-                const [symbol, decimals] = await Promise.all([
-                    client.readContract({ address: token, abi: ERC20_ABI, functionName: "symbol" }),
-                    client.readContract({ address: token, abi: ERC20_ABI, functionName: "decimals" }),
-                ]);
-                out.set(token.toLowerCase(), { symbol: String(symbol), decimals: Number(decimals) });
+                out.set(token.toLowerCase(), await readTokenSymbolAndDecimals(client, token));
             } catch {
                 // Unreadable token metadata is absence — the row shows base
                 // units against the address, never a guessed 18.

@@ -114,4 +114,19 @@ describe("usePublishMemberProfile — the registry write", () => {
         expect(sent()).toEqual([{ address: REGISTRY, functionName: "updateProfile", args: ["ipfs://bafyprofile"], value: undefined }]);
         expect(simulated()).toEqual(sent());
     });
+
+    it("the call sent for register and for updateProfile is the registry's one builder's, membersRegistryCall, with its revert table", async () => {
+        const { membersRegistryCall } = await import("@/lib/registries/useMembersRegistry");
+        await publish();
+        w.registered = true;
+        await publish();
+        const built = [
+            membersRegistryCall(REGISTRY, w.wallet, "register", ["ipfs://bafyprofile"], 10n ** 16n),
+            membersRegistryCall(REGISTRY, w.wallet, "updateProfile", ["ipfs://bafyprofile"], undefined),
+        ];
+        const fields = (c: Record<string, unknown>) => ({ address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, value: c.value, account: c.account });
+        expect(w.write.mock.calls.map(([c]) => fields(c))).toEqual(built.map((c) => fields(c as unknown as Record<string, unknown>)));
+        // The builder carries the registry's revert table.
+        expect(built[0].revertMessage?.("AlreadyRegistered", [])).toMatch(/already registered/);
+    });
 });

@@ -80,7 +80,7 @@ import { committedRowCommitment, commitmentOrderHash, pathContract } from "@/lib
 import { signedPath } from "@/lib/core/relayTransport";
 import { payloadPath } from "@/lib/checkout/pathChoice";
 import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/core/useRelayActions";
-import { quoteFundingLeg, signFundingLeg, type FundingQuote, type QuoteFundingLegArgs } from "@/lib/composability/swapFunding";
+import { carriedLegRefusal, quoteFundingLeg, signFundingLeg, type FundingQuote, type QuoteFundingLegArgs } from "@/lib/composability/swapFunding";
 import { swapAndCommitCall, useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
@@ -459,6 +459,17 @@ export function useOrderCommitmentFlow() {
         }
     }, [chainId]);
 
+    /** Before a direct-path broadcast that carries the buyer's relayed leg:
+     *  the leg must have been signed for the coordinator this browser sends
+     *  through (`carriedLegRefusal`). A refusal throws, with nothing signed
+     *  or sent. */
+    const assertCarriedLegSendable = useCallback(async (payload: CommitmentPayload): Promise<void> => {
+        if (!payload.buyerFunding?.enabled) return;
+        if (!publicClient) throw new Error("No chain connection — cannot check the buyer's swap leg.");
+        const refusal = await carriedLegRefusal(publicClient, chainId, payload.commitment, payload.buyerFunding, "buyer");
+        if (refusal) throw new Error(refusal);
+    }, [publicClient, chainId]);
+
     /** Every act of the flow runs through here: the previous error clears; a
      *  throw records its message (`fallback` when it carries none), moves the
      *  flow to "error" and rethrows to the caller. */
@@ -720,6 +731,7 @@ export function useOrderCommitmentFlow() {
             throw new Error("The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.");
         }
         await assertPathAccepted(incoming.commitment, path, funding !== undefined || !!incoming.buyerFunding?.enabled, opts?.relay);
+        if (path !== "batch") await assertCarriedLegSendable(incoming);
         // A seller accepts only an order under an assembly its own
         // profile binds, on a path its binding accepts — read now, from
         // the registry, never from the payload.
@@ -792,7 +804,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [address, broadcasterFor, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted]);
+    }), [address, broadcasterFor, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
 
     /**
      * CANDIDATE side (dispatch race): an inbound UNSIGNED draft → counter-sign
@@ -997,6 +1009,7 @@ export function useOrderCommitmentFlow() {
         const path = await payloadPath(payload, chainId);
         if (!path) throw new Error("The order's buyer signature is missing or verifies under neither path's domain, so it was not sent.");
         await assertPathAccepted(payload.commitment, path, !!payload.buyerFunding?.enabled, opts?.relay);
+        if (path !== "batch") await assertCarriedLegSendable(payload);
         // Every swap leg the broadcast carries is shown before it is sent.
         const approved = await requestCommitConfirmation(
             payload.commitment,
@@ -1023,7 +1036,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [broadcasterFor, publicClient, chainId, runStep, assertPathAccepted]);
+    }), [broadcasterFor, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
 
     return {
         step,

@@ -30,6 +30,8 @@ import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import type { ResolvedMemberBranding } from "@/lib/registries/memberBranding";
 
 export { filterRows };
 
@@ -565,6 +567,17 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
     push("buyer", record.ordersAsBuyer);
     push("seller", record.ordersAsSeller);
     return rows.sort((a, b) => b.blockNumber - a.blockNumber || a.orderHash.localeCompare(b.orderHash));
+}
+
+/** The cover image a wallet's own member profile names, read through the
+ *  member's branding (`fetchMemberBranding`), for the wallet layer's member
+ *  row; null when the wallet has no profile, its profile names no cover, or
+ *  the cover is no IPFS address (a raw http(s) locator is never fetched).
+ *  No image stands in for a cover the member did not choose. */
+export function memberCover(branding: ResolvedMemberBranding | null): { uri: string; alt: string } | null {
+    const uri = branding?.branding.coverImageURI;
+    if (!uri || !/^(ipfs:\/\/|\/ipfs\/)/.test(uri) || !resolveMemberDocumentUri(uri)) return null;
+    return { uri, alt: branding.branding.coverImageAlt ?? "" };
 }
 
 // ── Breadcrumb ──────────────────────────────────────────────────────────────

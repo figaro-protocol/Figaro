@@ -41,7 +41,7 @@ const m = vi.hoisted(() => ({
     search: "",
     flow: undefined as unknown as { step: Step; error: string | null; acceptOrder: (...a: unknown[]) => Promise<unknown>; reset: () => void },
     inbox: { entries: [] as unknown[], status: "listening" as "idle" | "listening" | "error", error: null as string | null, unopenedSealed: [] as Array<{ threadId: string; reason: string }> },
-    swap: undefined as unknown as { fundingToken: Hex | null; authorization: string },
+    swap: undefined as unknown as { fundingToken: Hex | null; authorization: string; candidates?: Array<{ address: Hex; symbol: string }> },
     // What the seller typed in the chooser's slippage margin field (null: untouched).
     marginText: null as string | null,
     // The clause registrations in the list of keys the review reads a spec's address from.
@@ -60,7 +60,22 @@ const m = vi.hoisted(() => ({
     // a profile publishing `buyerKey`, or a read that fails.
     buyerProfile: "absent" as "absent" | "with-key" | "failed",
     buyerKey: "",
+    // The chain read of which orders are committed (`useIsUncommitted`).
+    uncommitted: { isUncommitted: (_p: unknown) => true, known: true } as { isUncommitted: (p: CommitmentPayload) => boolean; known: boolean },
+    // Holds an opening of a received order until the test releases it, by its text.
+    held: new Map<string, Promise<void>>(),
 }));
+vi.mock("@/lib/data/handoff/sealedOrders", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/data/handoff/sealedOrders")>();
+    return {
+        ...actual,
+        openOrderText: async (...a: Parameters<typeof actual.openOrderText>) => {
+            const opening = await actual.openOrderText(...a);
+            await m.held.get(a[0]);
+            return opening;
+        },
+    };
+});
 vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
     getMemberMetadataURI: async () => {
@@ -109,11 +124,11 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     cachedGetContractEvents: async () => m.registryRows,
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({ useCommitmentPayloadInbox: () => m.inbox }));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({ useCommitmentPayloadInbox: () => m.inbox, useIsUncommitted: () => m.uncommitted }));
 vi.mock("@/lib/composability/useSwapFunding", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/useSwapFunding")>()),
     useSwapFunding: () => ({
-        contracts: null, candidates: [], fundingToken: m.swap.fundingToken, setFundingToken: () => {},
+        contracts: null, candidates: m.swap.candidates ?? [], fundingToken: m.swap.fundingToken, setFundingToken: () => {},
         authorizationFor: () => m.swap.authorization, authorize: () => {}, authorizeFailed: false,
     }),
 }));
@@ -162,7 +177,7 @@ function sealedLink(order: CommitmentPayload, to: string = m.address ?? SELLER):
 
 /** A buyer-signed order awaiting the seller, its agreement merkling to its
  *  checkoutHash unless `tamper` changes the signed hash. */
-function payload(opts: { tamper?: boolean; salt?: bigint; processId?: Hex; runningTotal?: bigint } = {}): CommitmentPayload {
+function payload(opts: { tamper?: boolean; salt?: bigint; processId?: Hex; runningTotal?: bigint; payment?: bigint } = {}): CommitmentPayload {
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {
         [keyOf("figaro-commerce")]: {
             lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }],
@@ -170,7 +185,7 @@ function payload(opts: { tamper?: boolean; salt?: bigint; processId?: Hex; runni
     }, specSource());
     const commitment: Commitment = {
         processId: opts.processId ?? (`0x${"00".repeat(32)}` as Hex), buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: 1000n, runningTotal: opts.runningTotal ?? 1000n,
+        payment: opts.payment ?? 1000n, runningTotal: opts.runningTotal ?? opts.payment ?? 1000n,
         checkoutHash: opts.tamper ? (`0x${"ee".repeat(32)}` as Hex) : computeCheckoutHash(agreement),
         salt: opts.salt ?? 1n, commitDeadline: 9_999_999_999n,
     };
@@ -208,6 +223,8 @@ beforeEach(() => {
     m.answer = vi.fn(async (p: unknown) => p);
     m.buyerProfile = "absent";
     m.buyerKey = "";
+    m.uncommitted = { isUncommitted: () => true, known: true };
+    m.held = new Map();
     localStorage.clear();
     resetSealedOrderRoutes();
 });
@@ -253,6 +270,131 @@ describe("/sign — the coordination-channel inbox", () => {
         m.inbox = { entries: [], status: "error", error: "XMTP is unreachable", unopenedSealed: [] };
         render(<SignPage />);
         expect(screen.getByTestId("commitment-channel-status").textContent).toBe("XMTP is unreachable");
+    });
+});
+
+describe("/sign — which received order the page shows", () => {
+    /** Holds the opening of `text` until the returned release is called. */
+    function hold(text: string): () => void {
+        let release!: () => void;
+        m.held.set(text, new Promise<void>((r) => { release = r; }));
+        return release;
+    }
+    const received = (p: CommitmentPayload, orderId: string, json = serializeCommitmentPayload(p)) => ({ payload: p, json, orderId, witnessed: true });
+    const inboxOf = (...entries: ReturnType<typeof received>[]) => ({ entries, status: "listening" as const, error: null, unopenedSealed: [] });
+    // A (older) pays 1000, B (newer) pays 2000.
+    const older = () => payload({ salt: 1n });
+    const newer = () => payload({ salt: 2n, payment: 2000n });
+
+    // Mutation caught: letting each finished opening set the order on screen
+    // shows A, which finished last, in place of B.
+    it("two orders whose openings finish newest first: the newest stays, and its controls are the same nodes after the older one opens", async () => {
+        m.swap = { ...m.swap, candidates: [{ address: FUNDING_TOKEN, symbol: "AAA" }] };
+        const a = older();
+        const releaseA = hold(serializeCommitmentPayload(a));
+        m.inbox = inboxOf(received(a, "order-a"), received(newer(), "order-b"));
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+        const toggle = screen.getByTestId("seller-funding-toggle");
+        await act(async () => { releaseA(); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+        expect(screen.getByTestId("seller-funding-toggle")).toBe(toggle);
+    });
+
+    // Mutation caught: a failed opening clearing the order on screen.
+    it("an older order that fails to open after the newest opened: the newest stays, and no error replaces it", async () => {
+        const releaseA = hold("{not json");
+        m.inbox = inboxOf(received(older(), "order-a", "{not json"), received(newer(), "order-b"));
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+        await act(async () => { releaseA(); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+        expect(screen.queryByTestId("parse-error")).toBeNull();
+        expect(screen.queryByTestId("commitment-channel-status")).toBeNull();
+    });
+
+    it("only orders that fail to open: the error shows", async () => {
+        m.inbox = inboxOf(received(older(), "order-a", "{not json"), received(newer(), "order-b", "{not json either"));
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("commitment-channel-status").textContent).toBe("Received an invalid commitment payload over your wallet's message channel.");
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+    });
+
+    it("the newest order is chosen once it opens, and the line counts the older ones known to wait", async () => {
+        const b = newer();
+        const releaseB = hold(serializeCommitmentPayload(b));
+        m.inbox = inboxOf(received(older(), "order-a"), received(b, "order-b"));
+        render(<SignPage />);
+        await flush();
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+        await act(async () => { releaseB(); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+        expect(screen.getByTestId("sign-others-waiting").getAttribute("data-count")).toBe("1");
+    });
+
+    // Mutation caught: offering every opened order whatever the chain read
+    // says shows B, whose commit the chain holds.
+    it("a newer order the chain holds committed is not offered: the older one still waiting is", async () => {
+        m.uncommitted = { isUncommitted: (p) => p.commitment.salt !== 2n, known: true };
+        const b = newer();
+        const releaseB = hold(serializeCommitmentPayload(b));
+        m.inbox = inboxOf(received(older(), "order-a"), received(b, "order-b"));
+        render(<SignPage />);
+        await flush();
+        await act(async () => { releaseB(); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+        expect(screen.queryByTestId("sign-others-waiting")).toBeNull();
+    });
+
+    // As `/orders` lists no order while the read is in flight or failed.
+    it("while the chain read is in flight, no received order is offered; once it answers, the order is", async () => {
+        m.uncommitted = { isUncommitted: () => false, known: false };
+        m.inbox = inboxOf(received(newer(), "order-b"));
+        const view = render(<SignPage />);
+        await flush();
+        expect(screen.queryByTestId("sign-payment")).toBeNull();
+        expect(screen.getByTestId("sign-received-reading")).toBeTruthy();
+        m.uncommitted = { isUncommitted: () => true, known: true };
+        view.rerender(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.002 TKN");
+    });
+
+    it("a linked order the chain holds committed says so, and offers no approval, counter-signature or submission", async () => {
+        m.uncommitted = { isUncommitted: () => false, known: true };
+        m.search = await sealedLink(payload());
+        render(<SignPage />);
+        await flush();
+        await flush();
+        expect(screen.getByTestId("sign-order-committed").textContent).toBe("This order is already committed on the chain, so there is nothing to sign or submit.");
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+        expect(screen.queryByTestId("btn-broadcast")).toBeNull();
+    });
+
+    // Mutation caught: a channel opening that finishes after the user's own
+    // paste setting the order on screen.
+    it("a pasted order is not replaced by a channel order whose opening finishes later", async () => {
+        const b = newer();
+        const releaseB = hold(serializeCommitmentPayload(b));
+        m.inbox = inboxOf(received(b, "order-b"));
+        render(<SignPage />);
+        await flush();
+        fireEvent.change(screen.getByTestId("input-commitment-payload"), { target: { value: serializeCommitmentPayload(older()) } });
+        await act(async () => { fireEvent.click(screen.getByTestId("btn-parse-payload")); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+        await act(async () => { releaseB(); });
+        await flush();
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+        expect(screen.queryByText("Received over your wallet's message channel.")).toBeNull();
     });
 });
 

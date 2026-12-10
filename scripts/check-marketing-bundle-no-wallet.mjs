@@ -18,10 +18,12 @@
  *
  * In those chunks it searches markers of the wallet stack that survive
  * minification: package-unique error names and string literals of wagmi,
- * wagmi's connector set, EIP-6963 discovery and viem's wallet client. No
- * marker names WalletConnect: no WalletConnect package is in the build, and
- * the word itself is in viem's RPC error classes
+ * wagmi's connector set, EIP-6963 discovery and viem's wallet client. The
+ * word WalletConnect is no marker: it is in viem's RPC error classes
  * (`WalletConnectSessionSettlementError`), which a public client carries.
+ * The QR connector's marker is the storage key of the visitor's project id
+ * (`frontend/lib/shared/walletConnectSetting.ts`): its loader reads it, so a
+ * page that carries the loader, and so its dynamic import, carries the key.
  *
  * A marker only counts if it can fire: the script first searches the chunks
  * of every `(app)` and `(tools)` page, and fails when a marker is found in
@@ -53,6 +55,7 @@ export const MARKERS = [
     ["wagmi connectors", "coinbaseWallet"],
     ["EIP-6963 discovery", "eip6963:announceProvider"],
     ["viem wallet client", "wallet_watchAsset"],
+    ["QR wallet connector", "figaro.walletconnect-project-id"],
 ];
 
 function walk(dir, keep) {

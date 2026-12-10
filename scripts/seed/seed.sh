@@ -31,7 +31,7 @@
 #   RPC_URL                 the chain (required); never printed
 #   DEPLOYMENT_RECORD       default deployments/<chainId>.json
 #   EXPECTED                default deployments/<chainId>.expected.json
-#   IPFS_PIN_SERVICE_JWT    the pinning service key, or NEXT_PUBLIC_IPFS_API_URL for a Kubo node
+#   IPFS_PIN_SERVICE_JWT    the pinning service key, with IPFS_PIN_SERVICE_API its endpoint, or NEXT_PUBLIC_IPFS_API_URL for a Kubo node
 # Signers, by the wallet name the plan uses:
 #   founder                 FOUNDER_LEDGER_HD_PATH (Ledger Live path m/44'/60'/N'/0/0)
 #   daoOperator             DAO_OPERATOR_KEY

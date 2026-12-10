@@ -83,6 +83,8 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
 }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),
+    // The chain read of which orders are committed has answered: none is.
+    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
 }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));

@@ -14,6 +14,10 @@
  * Each approval the checkout can send shows its gas cost before the act: the
  * funding token's Permit2 approval beside its Authorize button, and the
  * bond's approval beside Place order while the allowance is short.
+ *
+ * The quote of the payment in a token this browser names (`PaymentQuoteLine`)
+ * is asked for the payment and the coordinator's router, once, and never for
+ * the locked total or beside the bond.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,6 +190,12 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loa
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
+// The quote of the payment, stood in by what it was asked to quote.
+vi.mock("@/app/(app)/s/checkout/_components/PaymentQuoteLine", () => ({
+    PaymentQuoteLine: ({ token, amount, router }: { token?: string | null; amount: bigint | null; router?: string | null }) => (
+        <p data-testid="payment-quote-asked">{`${token}|${String(amount)}|${router}`}</p>
+    ),
+}));
 
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
@@ -261,5 +271,23 @@ describe("CheckoutView — authorizing the funding token", () => {
         } finally {
             W.allowanceFor = before;
         }
+    });
+});
+
+describe("CheckoutView — a quote of the payment, never of a bond", () => {
+    it("asks the quote once, for the payment in the process's token through the coordinator's router, and not beside the bond", async () => {
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        const locked = parseEther((await screen.findByTestId("checkout-locked-total")).textContent ?? "");
+        const asked = await screen.findAllByTestId("payment-quote-asked");
+        expect(asked).toHaveLength(1);
+        const [token, amount, router] = (asked[0].textContent ?? "").split("|");
+        const payment = parseEther((screen.queryByTestId("cart-kit-total") ?? screen.getByText("Payment to seller").nextElementSibling)?.textContent ?? "");
+        expect(token).toBe("0x00000000000000000000000000000000000000d2");
+        expect(BigInt(amount)).toBe(payment);
+        expect(BigInt(amount)).not.toBe(locked);
+        expect(router).toBe("0x00000000000000000000000000000000000000d0");
+        expect(screen.getByTestId("checkout-bond-arithmetic").querySelector("[data-testid='payment-quote-asked']")).toBeNull();
+        expect(screen.getByTestId("checkout-locked-total").parentElement?.querySelector("[data-testid='payment-quote-asked']")).toBeNull();
+        view.unmount();
     });
 });

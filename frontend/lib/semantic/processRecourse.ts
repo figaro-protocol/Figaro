@@ -26,6 +26,12 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
  *  job (see the clause model); recourse reads that group, nothing narrower. */
 const RECOURSE_ARTICLE = "dispute-resolution";
 
+/** The clause declares the dispute-resolution article in the spec its key
+ *  names; false while that spec is not loaded. */
+export function isRecourseClause(clauseKey: string): boolean {
+    return getClauseSpec(clauseKey)?.block?.design.article === RECOURSE_ARTICLE;
+}
+
 /** A dispute-resolution clause a process carries — the clause key the
  *  agreement committed, plus its committed data. Surfaced generically (rendered via `describeClause` at the
  *  edge); the reader never interprets the fields itself. */
@@ -52,7 +58,7 @@ export function deriveProcessRecourse(
         const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
         if (!agreement) continue;
         for (const clauseEntry of agreement.clauses) {
-            if (getClauseSpec(clauseEntry.clause)?.block?.design.article !== RECOURSE_ARTICLE) continue;
+            if (!isRecourseClause(clauseEntry.clause)) continue;
             const data = ((clauseEntry as { data?: Record<string, unknown> }).data) ?? {};
             const key = `${clauseEntry.clause.toLowerCase()}:${JSON.stringify(data)}`;
             if (seen.has(key)) continue;

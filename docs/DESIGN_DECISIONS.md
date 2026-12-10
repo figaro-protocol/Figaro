@@ -1877,8 +1877,8 @@ clause's place empty (`docs/OPEN_WORLD.md` § 1).
 
 The forms it recomputes are the ones the project's pinning produces: Kubo's
 `add` with its defaults (`pinBlob` and `pinJSON` in
-`frontend/lib/shared/ipfsService.ts`, `pinForm` in
-`frontend/scripts/populate-clauses.mjs`), which gives a CIDv0 over UnixFS
+`frontend/lib/shared/ipfsService.ts`, which the seeding scripts call through
+`publishBytesWith` in `frontend/scripts/contentPublish.mjs`), which gives a CIDv0 over UnixFS
 dag-pb blocks under sha2-256; `add --cid-version=1`, which gives a raw block
 or a UnixFS root with raw leaves; and `block/put` with the raw codec under
 sha2-256 or keccak-256. A UnixFS file is rebuilt with Kubo's default import,
@@ -2745,6 +2745,121 @@ such a bundle first reads, on the chain it runs on, that the batching contract i
 
 ---
 
+## 54. A sender's copy of an order it sent lives for the tab, never past it
+
+**Pattern**: the reference frontend keeps the order a party signed and sent
+sealed in session storage (`SIGNED_SENT_STORAGE_KEY`,
+`frontend/lib/checkout/signedUnsentOrders.ts`), and `/orders` shows it from
+there: as awaiting the counterparty while one signature is in it, and as
+signed by both while both are in it and the chain read has not returned its
+commit (`frontend/app/(app)/orders/_components/OrdersList.tsx`). The copy is
+gone when the tab closes, so a row of an order signed by both and not yet
+committed is shown nowhere in a new tab until the chain read returns the
+commit.
+
+**Why it looks wrong**: the receiver's opened copy of private content
+outlives the tab (`frontend/lib/core/witnessContent.ts`, kept in
+localStorage with no expiry), so the sender's copy looks like it should too,
+and a row that vanishes with the tab reads as lost state.
+
+**Why it is correct**:
+
+1. The copy carries the agreement's private plaintext. A signed payload holds
+   the whole agreement, its private terms included, and the store's header
+   states that it is never durable at rest. Session storage is the posture
+   the per-order ceremony keys take (`frontend/lib/data/handoff/ecdh.ts`,
+   `"session"`), which the resolution purge and the age sweep bound further
+   (`useHandoffCleanup.ts`, `handoffPersistenceService.ts`). Keeping the copy
+   in localStorage would add a durable plaintext copy of the private terms
+   for every order sent, in every sending browser.
+2. Nothing would forget it. A copy is forgotten when `/orders` reads its
+   commit, when the counterparty's answer reaches the inbox, or on Dismiss.
+   An order that is never committed has no event, so a durable copy of it
+   would stay for good. The kept witness content outlives the tab because it
+   is evidence of a process that is open; a sent order that never committed
+   bonds nothing and is evidence of nothing.
+3. The row is a view, never a source. The counterparty holds the payload with
+   both signatures and commits it; once committed, `/orders` shows the
+   chain's row in its place. So a closed tab loses a reminder, never an order.
+4. The state is derived. The row reads the copy's signatures and the chain
+   read (`useIsUncommitted`), and stores nothing new.
+
+**Tests**: `frontend/tests/components/OrdersListSignedUnsentRelay.test.tsx`
+holds the row signed by both and its removal once the chain read returns the
+commit; `frontend/tests/lib/signedUnsentOrders.test.ts` holds the store.
+
+---
+
+## 55. Each party names its own swap coordinator, and no term of the order names one
+
+**Pattern**: a party that swaps into the tokens of its bond builds its leg against the
+coordinator its own browser names, else the one the deployment record names
+(`namedSwapCoordinator` `frontend/lib/composability/swapCoordinatorSetting.ts:43`), and the
+broadcast goes to that same coordinator
+(`swapAndCommitCall` `frontend/lib/composability/useSwapAndCommitActions.ts:33`). The commitment
+both parties sign names no coordinator
+(`Commitment` `src/core/kernel/CommitmentTypes.sol:20`), the relayed leg carries none
+(`SwapFundingLeg`, `sdk/src/swapFunding.ts`), and a clause's spec cannot name
+one. So a buyer's browser and a seller's browser can name different ones.
+
+**Why it looks wrong**: the coordinator runs inside the commit transaction,
+so it looks like part of the order the two parties should agree on, and two
+browsers that disagree look like a broken order.
+
+**Why it is correct**:
+
+1. The coordinator is never a party. It pulls a party's input token, swaps
+   it, forwards the bond currency to that party's own address, and calls
+   `FigaroCore.commit`, which pulls each bond from the party the commitment
+   names
+   (`WitnessSwapAndCommitCoordinator` `src/composability/WitnessSwapAndCommitCoordinator.sol:102`, its NatSpec,
+   and `commit` `WitnessSwapAndCommitCoordinator.sol:230`). The bilateral signature is unchanged by it.
+2. Each party obtains the tokens of its own bond. How a party comes to hold the bond currency
+   is its own act, as its wallet is: the Core reads only that the tokens are
+   there at the pull. So the coordinator is the funding party's own choice,
+   and no counterparty, designer or term has a say in it.
+3. What a party signs fixes its own route. The party's Permit2 witness binds
+   the router, the input token, the cap, the route, the commitment and the
+   party's place in it, and Permit2's `spender` binds the coordinator
+   (`SwapWitness` `WitnessSwapAndCommitCoordinator.sol:122`). Whoever
+   submits cannot change any of them.
+4. The page guards the approval it gives. A coordinator a browser names must
+   state the Permit2 the deployment record's coordinator states, since the
+   page approves the party's input token to that Permit2
+   (`permit2Refusal` `frontend/lib/composability/swapFunding.ts:58`).
+5. `docs/OPEN_WORLD.md` § "Where a composed contract may stand" places it.
+   Funding is placement 2, inside the `commit` transaction, delivering the
+   bond currency to the party's own address; terms are placement 1, content
+   both parties sign under `checkoutHash`. A clause that named a coordinator
+   would put a funding choice among the terms: the Core never reads it, the
+   coordinator never checks it, and only a frontend that chose to honor it
+   would. The section decides where funding stands; this entry adds that the
+   reference tooling therefore reads no coordinator from a clause.
+
+**What happens when the two browsers differ**: one commit transaction calls
+one coordinator's `swapAndCommit`, which runs both legs and then the commit
+(`swapAndCommit` `WitnessSwapAndCommitCoordinator.sol:209`). Both legs therefore go
+through one coordinator. A buyer's leg signed for coordinator A, sent by a
+seller's browser through coordinator B, names A as Permit2's `spender`, so
+Permit2 refuses it and the whole transaction reverts. Before the seller
+signs, and before a fully signed order is sent, the page checks the buyer's
+relayed leg against the coordinator this browser names, its Permit2 and its
+router, and refuses with a sentence that names the coordinator and says to
+name the buyer's one on `/endpoints`
+(`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:341`; called from `acceptOrder`
+and `commitOrder` through
+`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:466`). A
+buyer whose address holds code is answered by that code in Permit2, so the
+check leaves it to the transaction's dry run.
+
+**Tests**: `frontend/tests/lib/swapFundingQuoteSign.test.ts` (a leg signed for
+this browser's coordinator passes; one signed for another coordinator or
+another commitment is refused; a buyer with code is left to the dry run);
+`frontend/tests/lib/orderCommitmentFlowSign.test.tsx` (on a refusal,
+`acceptOrder` and `commitOrder` sign and send nothing).
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2802,3 +2917,5 @@ such a bundle first reads, on the chain it runs on, that the batching contract i
 | 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to, whose counter no minter pays once the florin's deployer has renounced; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
 | 52 | Two checks no call can reach are kept: `DuplicateCommitment` and `UnknownPeriod` | Core-critical/reward-path | A check that cannot fire reads as dead code | Each states a bound at the place it guards that holds only by a rule elsewhere; a status written twice would pay an order twice, and a period past the counter's would pay a period that does not exist; one read each, no outcome changes |
 | 53 | No contract of the project sends a token's EIP-2612 permit with the commit | composability | One signature could replace the first approval, and a permit-and-commit contract beside the swap coordinator looks missing | Neither `permit` nor `commit` checks its sender, so any batching contract or the party's own wallet sends both in one transaction; a contract of the project would add audited surface for nothing; a stranger may build one, and the Core does not change |
+| 54 | A sender's copy of an order it sent lives for the tab, never past it | frontend/data | The receiver's opened copy outlives the tab, and a row signed by both vanishes with it | The copy carries the agreement's private plaintext; no event forgets an order never committed; the row is a view, the counterparty holds the payload and the chain's row replaces it once committed |
+| 55 | Each party names its own swap coordinator, and no term of the order names one | composability | The coordinator runs inside the commit, so it looks like a term both should agree on | It is never a party and delivers the tokens of the party's own bond, the party's own act; the party's witness binds its route and coordinator; a clause naming one is a term the Core never reads; two browsers that differ are refused by the page before any signature |
