@@ -40,7 +40,7 @@ export default function AuditPage() {
                     holding a process ID can read any trade&apos;s data.
                 </p>
                 <p className="text-sm text-ink-muted max-w-2xl">
-                    That record opens at <code>/audit/view?process=&lt;processId&gt;</code> &mdash; the
+                    That audit opens at <code>/audit/view?process=&lt;processId&gt;</code> &mdash; the
                     id is the whole handle, so the URL is shareable as it stands; a{" "}
                     process{" "}
                     is one buyer&apos;s whole chain of orders, resolving together or not at all.

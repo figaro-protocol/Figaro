@@ -33,7 +33,7 @@ resolution correctness) across all reachable states.
 | **TokenConservation** | Sum of all wallets + contract balance = initial supply. No tokens created or destroyed. |
 | **CumulativeIntegrity** | Process runningTotal = sum of all order payments in the process. |
 | **ActiveCountCorrect** | Process activeCount = number of committed (not yet resolved) orders. |
-| **ResolutionAlwaysPossible** | Contract always holds sufficient funds to resolve any active process. |
+| **ResolutionAlwaysPossible** | Contract always holds sufficient tokens to resolve any active process. |
 | **DeterrentEscrowMagnitudes** | Everything the contract holds is the two bonds of the committed orders, at 2× on both sides — the deterrent magnitude the equilibrium argument reasons over, not merely "enough to pay out". |
 | **SettledNetPositions** | Every wallet = its starting balance − what it currently has locked + what it has resolved. Resolution moved exactly `payment` buyer → seller and refunded both bonds whole. |
 | **TypeOK** | All variables stay within their expected domains. |

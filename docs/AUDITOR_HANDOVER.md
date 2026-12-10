@@ -322,7 +322,7 @@ relay's behaviour, each with its test, is `prover/sequencer/README.md`. What
 neither covers:
 
 - `FigaroCore` accepts a signature with `v` of 27 or 28 only, as OpenZeppelin's `ECDSA` does; the mirror refuses any other `v` itself (`eip712.rs`, `recover_signer`), and the differential fuzz feeds both sides high-s and 0/1 recovery-id signatures. The high-s twin `(r, n − s, v')` of a valid signature is refused by name natively (`prover/lib/tests/signature_malleability.rs`) and inside the zkVM, where the guest runs on SP1's patched `ecdsa`/`k256` (`prover/script/tests/guest_program.rs`, `guest_program_rejects_the_high_s_twin_of_the_buyer_signature`; on the host the twin recovers the same buyer, so the abort is the s check's).
-- The Core's parties are recovered ECDSA signers: a contract wallet transacts through a key it controls (`DESIGN_DECISIONS.md` #4 covers code a buyer's wallet installed).
+- The Core's parties are recovered ECDSA signers, so a contract wallet is never a party: it transacts through a key it controls (`DESIGN_DECISIONS.md` #4 covers code a buyer's wallet installed).
 - `resolveProcess`'s `RunningTotalOverflow` guard is unreachable while the token keeps the Core's balance: the process's bonds already held total at least four times the value.
 - `FlorinToken.renounceDeployerMint` emits `DeployerRenounced` and sets `deployerMintRenounced`, the state a contract reads.
 - `FlorinToken` reads a cap of zero as "not a minter": a minter registered with a zero cap is indistinguishable from an unregistered one, and can be registered again.

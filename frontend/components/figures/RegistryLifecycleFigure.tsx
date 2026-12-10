@@ -16,7 +16,7 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    EXACTLY (`WrongStake`), sets the dedup guard, emits
  *    `MemberRegistered`. A second call reverts `AlreadyRegistered`.
  *  - `updateProfile(metadataURI)` is a self-loop on the live state, callable
- *    only while registered, and changes no deposit.
+ *    only while registered, and changes no stake.
  *  - `requestWithdrawal()` DELETES the dedup guard immediately — `registered()`
  *    reads false from that block, which is the de-surfacing signal readers
  *    fold — while `pendingDeposit` accrues and `releaseAt = block.timestamp +
@@ -86,7 +86,7 @@ const MEMBER: Machine = {
     states: [
         { label: "unregistered", note: "invisible to discovery" },
         { label: "live", note: "registered(wallet) == true", live: true },
-        { label: "withdrawal requested", note: "de-surfaced; deposit still locked" },
+        { label: "withdrawal requested", note: "de-surfaced; stake still locked" },
         { label: "withdrawn", note: "ETH back in the wallet" },
     ],
     edges: [
@@ -178,11 +178,11 @@ export function RegistryLifecycleFigure({
             desc={
                 <>
                     Two state machines. A participant registration moves from
-                    unregistered to live on an exact deposit, updates its own
+                    unregistered to live on an exact stake, updates its own
                     profile while live, de-surfaces the instant a withdrawal is
-                    requested, and releases the deposit only after a cooldown
+                    requested, and returns the stake only after a cooldown
                     fixed at deployment; re-registering is open immediately and
-                    costs a second deposit while the first stays locked. A
+                    costs a second stake while the first stays locked. A
                     clause, keyed by the hash of its spec without its block, an agreement,
                     keyed by the merkle root over its composed clauses, or a
                     process design, keyed by the hash of its pinned document, moves from

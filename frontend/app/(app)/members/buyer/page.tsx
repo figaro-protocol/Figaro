@@ -16,7 +16,7 @@ export default function OnboardingBuyerPage() {
             description={
                 <p>
                     Subscribe the process designs you buy through and choose which of
-                    the records those trades co-produce you offer for sale — your
+                    the data those trades co-produce you offer for sale — your
                     side of every purchase is yours to sell, on your terms.
                 </p>
             }

@@ -8,7 +8,7 @@ import { PinErasureControl } from "@/components/runtime/PinErasureControl";
  *
  * Public-disposition attestation content publishes at its fingerprint-derived
  * keccak-CID (`lib/core/witnessContent`); this is the erasure half of
- * that publish story — the same author-pins → author-erases symmetry as the
+ * that publish story — the same publisher-pins → publisher-erases symmetry as the
  * member profile, device evidence, and committed-agreement pins. Deliberate,
  * never automatic: the values are runtime evidence a dispute forum may want,
  * so a party erases them once the process's data are no longer needed.

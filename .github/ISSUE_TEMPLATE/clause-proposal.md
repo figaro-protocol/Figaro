@@ -32,7 +32,7 @@ labels: clause-proposal
 ## Staked-registration acknowledgment
 
 <!-- Registration on the list of keys under the clause kind requires a live ETH stake tied to the
-     registering wallet (see docs/CONTRACTS.md § RPGF and
+     registering wallet (see docs/CONTRACTS.md § "`src/registries/` — the two registries" and
      script/DeployBase.s.sol for current sizing) — confirm you understand
      registration is permissionless, first-write-wins, and immutable, and
      that usage/reward accrual requires the stake to stay live. -->

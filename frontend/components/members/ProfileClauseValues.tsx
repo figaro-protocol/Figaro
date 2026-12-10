@@ -9,7 +9,7 @@
  * registry, never hardcoded — restricted to each spec's DECLARED
  * profile-filled field subset (`clauseProfileFills`; the rest belong to
  * designer fills or checkout derivation). Optional throughout: a member
- * authors what applies and leaves the rest blank, so a field's checkout
+ * fills what applies and leaves the rest blank, so a field's checkout
  * `required` never marks it here. Scoped by `clauseKeys` to the clauses the
  * member's bound assemblies compose — the same derivation the catalog
  * step makes — so a member is asked only what its own assemblies read.
