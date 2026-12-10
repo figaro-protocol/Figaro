@@ -10,7 +10,7 @@ import useTokenApproval from "@/lib/core/useTokenApproval";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateResolution } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
-import { CONTRACTS } from "@/lib/core/contracts";
+import { CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
 import { OrderState, useOrderStore, type Order } from "@/lib/core/store";
 import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -23,7 +23,7 @@ import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { useRegisterMember, useUpdateProfile, useWithdrawDeposit, useWithdrawalCooldown } from "@/lib/registries/useMembersRegistry";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
-import { activeProcessCommitments, createCapabilityExecutors } from "@/lib/semantic/createCapabilityExecutors";
+import { activeProcessCommitments, attestationGasCall, createCapabilityExecutors } from "@/lib/semantic/createCapabilityExecutors";
 import { getAttestationsByProcess, type RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CapabilityActionDescriptor, CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
@@ -343,10 +343,22 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
      *  gas cost before the send, or null where none is known before the
      *  click. The buyer's resolve on the direct path is one: FigaroCore's
      *  `resolveProcess` over the commitments the resolve itself rebuilds
-     *  (`activeProcessCommitments`). The batch path's resolve is a signature
-     *  sent to a relay and has none. */
+     *  (`activeProcessCommitments`). A report whose content is fixed before
+     *  the click is another: the AttestationCoordinator call built from the
+     *  order and agreement the page holds (`attestationGasCall`). The batch
+     *  path's resolve and reports are signatures sent to a relay and have
+     *  none. */
     const gasCallFor = (capability: CapabilityModel): ContractCall | null => {
         const action = capability.action;
+        if (action.executionType === "transaction" && (action.kind === "submit-clause-attestation" || action.kind === "attest-provenance-leaf")) {
+            return attestationGasCall(action, {
+                processOrders,
+                processAgreements,
+                chainId: publicClient?.chain?.id,
+                coordinator: getAttestationCoordinator(),
+                account: address,
+            });
+        }
         if (action.executionType !== "transaction" || action.kind !== "resolve-process" || !address) return null;
         try {
             const { commitments, onBatchPath: batched } = activeProcessCommitments(processOrders, action.processId, publicClient?.chain?.id);

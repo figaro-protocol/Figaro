@@ -5,13 +5,20 @@ import type { CapabilityModel } from "@/lib/semantic/models";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 
 // The page's public client, one object as wagmi's is: it prices a call at
-// 90,000 gas at 1 gwei, and records each call it was asked to estimate.
+// 90,000 gas at 1 gwei, and records each call it was asked to estimate. An
+// estimate of a call whose function is named in `refused` fails, as the
+// chain's does for a call that would revert.
 const gas = vi.hoisted(() => {
     const g = {
         estimated: [] as unknown[],
+        refused: new Set<string>(),
         client: {
             chain: { id: 31337 },
-            estimateContractGas: async (call: unknown) => { g.estimated.push(call); return 90_000n; },
+            estimateContractGas: async (call: { functionName: string }) => {
+                g.estimated.push(call);
+                if (g.refused.has(call.functionName)) throw new Error("execution reverted");
+                return 90_000n;
+            },
             getGasPrice: async () => 1_000_000_000n,
         },
     };
@@ -192,5 +199,58 @@ describe("CapabilityRail — the gas cost beside an act that sends a transaction
         await flushReads();
         expect(screen.queryByTestId("capability-gas-cost-resolve-process")).toBeNull();
         expect(gas.estimated).toEqual([]);
+    });
+});
+
+// A re-assert is its own transaction, one per clause, sent from the chooser:
+// its gas cost shows beside its own button there, for the call the page hands
+// in, and a failed estimate shows nothing.
+describe("CapabilityRail — the gas cost beside each re-assert in the chooser", () => {
+    const choice = (clauseId: string): CapabilityModel => ({
+        id: `p:o:${clauseId}-buyer-reassert`,
+        label: clauseId,
+        actionKind: "reassert-committed-clause",
+        action: { executionType: "transaction", kind: "submit-clause-attestation", orderHash: "o", clauseKey: clauseId, stage: 0, party: "buyer", reasserts: true },
+        preconditions: [],
+    } as unknown as CapabilityModel);
+    const a = choice("never-seen-a");
+    const b = choice("never-seen-b");
+    const card = {
+        id: "p:o:buyer-reassert-committed-clauses",
+        label: "Re-assert committed clauses (2)",
+        actionKind: "reassert-committed-clauses",
+        action: { executionType: "choice", kind: "choose-capability", choices: [a, b] },
+        preconditions: [],
+    } as unknown as CapabilityModel;
+    const callOf = (clauseId: string) => ({
+        address: "0x00000000000000000000000000000000000a7701", abi: [], functionName: "attestAsBuyer",
+        args: [{}, clauseId, 0, `0x${"cd".repeat(32)}`, [], `0x${"cd".repeat(32)}`], account: "0x1111111111111111111111111111111111111111",
+    } as unknown as ContractCall);
+    const flushReads = () => new Promise((r) => setTimeout(r, 0));
+
+    it("shows the figure beside the choice whose call was handed in, and nothing beside the card", async () => {
+        gas.estimated = [];
+        gas.refused = new Set();
+        const gasCallFor = (c: CapabilityModel) => (c.id === a.id ? callOf("never-seen-a") : null);
+        render(<CapabilityRail capabilities={[card]} executableCapabilityIds={new Set([card.id])} onExecute={() => {}} gasCallFor={gasCallFor} />);
+        fireEvent.click(screen.getByTestId("capability-execute-reassert-committed-clauses"));
+        expect((await screen.findByTestId("capability-choice-gas-cost-never-seen-a-figure")).textContent).toBe("0.00009");
+        expect(gas.estimated).toEqual([expect.objectContaining({ functionName: "attestAsBuyer", args: expect.arrayContaining(["never-seen-a"]) })]);
+        expect(screen.queryByTestId("capability-choice-gas-cost-never-seen-b")).toBeNull();
+        expect(screen.queryByTestId("capability-gas-cost-reassert-committed-clauses")).toBeNull();
+    });
+
+    it("shows nothing beside a choice whose estimate fails", async () => {
+        gas.estimated = [];
+        gas.refused = new Set(["attestAsBuyer"]);
+        const gasCallFor = (c: CapabilityModel) => (c.id === b.id ? callOf("never-seen-b") : null);
+        render(<CapabilityRail capabilities={[card]} executableCapabilityIds={new Set([card.id])} onExecute={() => {}} gasCallFor={gasCallFor} />);
+        fireEvent.click(screen.getByTestId("capability-execute-reassert-committed-clauses"));
+        await flushReads();
+        await flushReads();
+        expect(gas.estimated).toHaveLength(1);
+        expect(screen.queryByTestId("capability-choice-gas-cost-never-seen-b")).toBeNull();
+        expect(screen.queryByTestId("capability-choice-gas-cost-never-seen-b-reading")).toBeNull();
+        gas.refused = new Set();
     });
 });

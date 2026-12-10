@@ -10,8 +10,6 @@ import type { Abi } from "viem";
 
 const mocks = vi.hoisted(() => ({
     cachedGetContractEvents: vi.fn(),
-    getAllMemberRegistered: vi.fn(),
-    getActiveMembers: vi.fn(),
     getMemberState: vi.fn(),
     getCoreEvents: vi.fn(),
     published: { status: "present", value: [] } as unknown,
@@ -28,8 +26,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
     cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
 }));
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({
-    getAllMemberRegistered: (...a: unknown[]) => mocks.getAllMemberRegistered(...a),
-    getActiveMembers: (...a: unknown[]) => mocks.getActiveMembers(...a),
     getMemberState: (...a: unknown[]) => mocks.getMemberState(...a),
 }));
 vi.mock("@/lib/core/indexer", () => ({
@@ -41,7 +37,11 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x2222222222222222222222222222222222222222" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, membersRegistry: "0x1111111111111111111111111111111111111111" } };
+    return {
+        ...actual,
+        REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, membersRegistry: "0x1111111111111111111111111111111111111111" },
+        getMembersRegistry: () => "0x1111111111111111111111111111111111111111",
+    };
 });
 vi.mock("@/lib/registries/useProcessRegistry", () => ({
     usePublishedAssemblies: () => ({ read: mocks.published, refetch: () => undefined }),
@@ -55,7 +55,6 @@ import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { useProcessOrders, useWalletOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
-import type { DiscoveryService } from "@/lib/registries/discoveryService";
 
 const RPC_DOWN = new Error("fetch failed: RPC unreachable");
 const PROCESS_ID = `0x${"ab".repeat(32)}`;
@@ -72,8 +71,6 @@ describe("a failed network read is `failed` in every shared reader", () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         mocks.cachedGetContractEvents.mockRejectedValue(RPC_DOWN);
-        mocks.getAllMemberRegistered.mockRejectedValue(RPC_DOWN);
-        mocks.getActiveMembers.mockRejectedValue(RPC_DOWN);
         mocks.getMemberState.mockRejectedValue(RPC_DOWN);
         mocks.getCoreEvents.mockRejectedValue(RPC_DOWN);
         mocks.published = { status: "present", value: [] };
@@ -104,24 +101,18 @@ describe("a failed network read is `failed` in every shared reader", () => {
         expectFailed(result.current.read);
     });
 
-    it("R2 registered catalogs: a failed catalog read is failed, never an empty catalog list", async () => {
-        const service = {
-            isRegistryConfigured: () => true,
-            listCatalogs: vi.fn().mockRejectedValue(RPC_DOWN),
-        } as unknown as DiscoveryService;
-        const { result } = renderHook(() => useRegisteredCatalogs({ service }));
+    it("R2 registered catalogs: a failed members registry read is failed, never an empty catalog list", async () => {
+        const { result } = renderHook(() => useRegisteredCatalogs());
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
         expectFailed(result.current.read);
     });
 
     it("R2 registered catalogs: a failed assembly scan is failed, never 'every member rejected'", async () => {
         mocks.published = { status: "failed" };
-        const listCatalogs = vi.fn().mockResolvedValue({ catalogs: [] });
-        const service = { isRegistryConfigured: () => true, listCatalogs } as unknown as DiscoveryService;
-        const { result } = renderHook(() => useRegisteredCatalogs({ service }));
+        mocks.cachedGetContractEvents.mockResolvedValue([]);
+        const { result } = renderHook(() => useRegisteredCatalogs());
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
         expectFailed(result.current.read);
-        expect(listCatalogs).not.toHaveBeenCalled();
     });
 
     it("R3 member profile: a failed getMemberState is failed, never 'unregistered'", async () => {

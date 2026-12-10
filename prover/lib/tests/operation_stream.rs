@@ -17,6 +17,49 @@ use figaro_kernel::types::{
     UsageProvenance,
 };
 
+/// Why the decoder refused a stream. A refusal is asserted by its reason, so a
+/// stream refused for another reason than the one a test names fails it. The
+/// messages are the decoder's own (`decode_operation_stream`).
+enum Refusal {
+    /// The exact message.
+    Exact(String),
+    /// A read past the end of a stream of this many bytes (`Reader::take`),
+    /// wherever the read began.
+    EndsAt(usize),
+}
+
+const COMMIT_AFTER: &str = "a commit after a usage claim or a wallet-code attestation";
+const RESOLVE_AFTER: &str = "a resolve after a usage claim or a wallet-code attestation";
+const ATTESTATION_AFTER_CLAIM: &str = "a wallet-code attestation after a usage claim";
+
+fn exact(message: &str) -> Refusal {
+    Refusal::Exact(message.to_string())
+}
+
+fn unknown_tag(tag: u8, at: usize) -> Refusal {
+    Refusal::Exact(format!("unknown stream tag 0x{tag:02x} at byte {at}"))
+}
+
+fn ends_at(len: usize, needed: usize, at: usize) -> Refusal {
+    Refusal::Exact(format!(
+        "stream ends at byte {len} while {needed} more were needed at byte {at}"
+    ))
+}
+
+fn assert_refused(bytes: &[u8], expected: Refusal, what: &str) {
+    let err = match decode_operation_stream(bytes) {
+        Err(e) => e,
+        Ok(_) => panic!("{what}: the stream decoded"),
+    };
+    match expected {
+        Refusal::Exact(message) => assert_eq!(err, message, "{what}: the reason"),
+        Refusal::EndsAt(len) => assert!(
+            err.starts_with(&format!("stream ends at byte {len} while ")),
+            "{what}: expected a read past the stream's end, got: {err}"
+        ),
+    }
+}
+
 fn commitment(seed: u8) -> Commitment {
     Commitment {
         process_id: B256::repeat_byte(seed),
@@ -221,22 +264,24 @@ fn the_hash_is_keccak_of_the_bytes_and_the_empty_stream_hashes_to_keccak_empty()
 fn the_decoder_refuses_a_truncated_stream_an_unknown_tag_and_a_claim_before_an_operation() {
     let (ops, claims) = sample();
     let bytes = encode_operation_stream(&ops, &claims);
-    assert!(
-        decode_operation_stream(&bytes[..bytes.len() - 1]).is_err(),
-        "one byte short"
+    let len = bytes.len();
+    // The sample ends on a claim whose proof is empty: its two-byte count is
+    // the last read, and one byte short leaves one of the two.
+    assert_refused(
+        &bytes[..len - 1],
+        ends_at(len - 1, 2, len - 2),
+        "one byte short",
     );
-    assert!(decode_operation_stream(&[0x09]).is_err(), "unknown tag");
+    assert_refused(&[0x09], unknown_tag(0x09, 0), "unknown tag");
     let mut swapped = encode_operation_stream(&[], &claims[..1]);
     swapped.extend(encode_operation_stream(&ops[..1], &[]));
-    assert!(
-        decode_operation_stream(&swapped).is_err(),
-        "a commit after a claim"
-    );
+    assert_refused(&swapped, exact(COMMIT_AFTER), "a commit after a claim");
     let mut trailing = bytes.clone();
     trailing.push(0x00);
-    assert!(
-        decode_operation_stream(&trailing).is_err(),
-        "a trailing byte is an unknown tag"
+    assert_refused(
+        &trailing,
+        unknown_tag(0x00, len),
+        "a trailing byte is an unknown tag",
     );
 }
 
@@ -269,18 +314,28 @@ fn a_commit_followed_by_a_funding_leg_does_not_decode() {
     abi_leg.extend_from_slice(&U256::from(10u64).pow(U256::from(21u64)).to_be_bytes::<32>());
     let mut with_abi_leg = commit.clone();
     with_abi_leg.extend_from_slice(&abi_leg);
-    assert!(
-        decode_operation_stream(&with_abi_leg).is_err(),
-        "a commit followed by an ABI-encoded funding leg"
+    assert_refused(
+        &with_abi_leg,
+        unknown_tag(0x00, commit.len()),
+        "a commit followed by an ABI-encoded funding leg",
     );
 
+    // Led by a tag, the leg is read as that entry and runs out of bytes, but
+    // for 0x05, whose role byte 0xab is refused first; led by any other byte,
+    // the byte is an unknown tag.
     for lead in 0..=u8::MAX {
         let mut stream = commit.clone();
         stream.push(lead);
         stream.extend_from_slice(&[0xab; 95]);
-        assert!(
-            decode_operation_stream(&stream).is_err(),
-            "a commit followed by a 96-byte leg led by 0x{lead:02x}"
+        let expected = match lead {
+            0x01..=0x04 => Refusal::EndsAt(stream.len()),
+            0x05 => exact("unknown attester role 0xab"),
+            _ => unknown_tag(lead, commit.len()),
+        };
+        assert_refused(
+            &stream,
+            expected,
+            &format!("a commit followed by a 96-byte leg led by 0x{lead:02x}"),
         );
     }
 }
@@ -347,8 +402,14 @@ fn a_wallet_code_resolve_round_trips_with_its_authorization() {
         }
         other => panic!("expected the wallet-code resolve, got {other:?}"),
     }
-    // A short authorization length is refused, never re-split.
-    assert!(decode_operation_stream(&bytes[..1 + 32 + 2 + 50]).is_err());
+    // A short authorization length is refused, never re-split: the read of
+    // the 97 bytes it names, after the tag, the process and the length, runs
+    // past the end.
+    assert_refused(
+        &bytes[..1 + 32 + 2 + 50],
+        ends_at(1 + 32 + 2 + 50, 97, 1 + 32 + 2),
+        "an authorization cut short",
+    );
 }
 
 fn wallet_code_attestation(seed: u8, role: AttesterRole, len: usize) -> KernelOp {
@@ -428,25 +489,27 @@ fn the_decoder_refuses_a_0x05_out_of_place_or_with_an_unknown_role() {
         encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)], &[]);
     let mut after_claim = encode_operation_stream(&[], &claims[..1]);
     after_claim.extend(&entry);
-    assert!(
-        decode_operation_stream(&after_claim).is_err(),
-        "a 0x05 after a claim"
+    assert_refused(
+        &after_claim,
+        exact(ATTESTATION_AFTER_CLAIM),
+        "a 0x05 after a claim",
     );
     let mut op_after = entry.clone();
     op_after.extend(encode_operation_stream(&ops[..1], &[]));
-    assert!(
-        decode_operation_stream(&op_after).is_err(),
-        "a commit after a 0x05"
-    );
+    assert_refused(&op_after, exact(COMMIT_AFTER), "a commit after a 0x05");
     let mut bad_role = entry.clone();
     bad_role[1] = 0x02;
-    assert!(
-        decode_operation_stream(&bad_role).is_err(),
-        "role byte 0x02"
+    assert_refused(
+        &bad_role,
+        exact("unknown attester role 0x02"),
+        "role byte 0x02",
     );
-    assert!(
-        decode_operation_stream(&entry[..entry.len() - 1]).is_err(),
-        "one byte short"
+    // The entry ends on its three-byte authorization, the last read.
+    let len = entry.len();
+    assert_refused(
+        &entry[..len - 1],
+        ends_at(len - 1, 3, len - 3),
+        "one byte short",
     );
 }
 
@@ -487,9 +550,10 @@ fn the_decoder_refuses_a_resolve_after_a_claim_alone_or_a_wallet_code_attestatio
         ] {
             let mut stream = before.clone();
             stream.extend(resolve.iter());
-            assert!(
-                decode_operation_stream(&stream).is_err(),
-                "a {form} resolve after {what} alone"
+            assert_refused(
+                &stream,
+                exact(RESOLVE_AFTER),
+                &format!("a {form} resolve after {what} alone"),
             );
         }
     }
@@ -707,17 +771,27 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
             "seed {seed}: re-encoding is the identity"
         );
         if !bytes.is_empty() {
-            assert!(
-                decode_operation_stream(&bytes[..bytes.len() - 1]).is_err(),
-                "seed {seed}: one byte short"
+            assert_refused(
+                &bytes[..bytes.len() - 1],
+                Refusal::EndsAt(bytes.len() - 1),
+                &format!("seed {seed}: one byte short"),
             );
         }
+        // The extra byte is read as a tag: an entry out of its place is
+        // refused by the order rule before it is read, an entry in its place
+        // runs past the end, and any other byte is an unknown tag.
+        let extra = g.u64() as u8;
         let mut long = bytes.clone();
-        long.push(g.u64() as u8);
-        assert!(
-            decode_operation_stream(&long).is_err(),
-            "seed {seed}: one byte long"
-        );
+        long.push(extra);
+        let after = !claims.is_empty() || !entries.is_empty();
+        let expected = match extra {
+            0x01 if after => exact(COMMIT_AFTER),
+            0x02 | 0x04 if after => exact(RESOLVE_AFTER),
+            0x05 if !claims.is_empty() => exact(ATTESTATION_AFTER_CLAIM),
+            0x01..=0x05 => Refusal::EndsAt(long.len()),
+            _ => unknown_tag(extra, bytes.len()),
+        };
+        assert_refused(&long, expected, &format!("seed {seed}: one byte long"));
 
         for op in &written {
             seen[match op {

@@ -1,69 +1,74 @@
 /**
  * lib/registries/useRegisteredCatalogs.ts
  *
- * Hook that discovers every member with a live stake from MembersRegistry
- * events (via the indexer), fetches their catalogs from IPFS, and
- * projects them to the `MemberCatalog` UI type for the discovery module.
- * A member lists whether its profile has a seller side, a buyer side or
- * both. Plural-of-wallets — each wallet has at most one catalog.
+ * The members as `MemberCatalog`s, for `/s`, the checkout's seller picker and
+ * the sign page: a projection of the one member read (`useRegisteredMembers`,
+ * with each profile's catalog). It reads nothing itself. A member lists
+ * whether its profile has a seller side, a buyer side or both. Its claimed
+ * process designs are narrowed to the ones the list of keys holds under the
+ * process design kind (`projectCheckedMembers`), and an order is offered to a
+ * member only under one of those (`bindsAssembly`).
  *
- * The result is a `NetworkRead<MemberCatalog[]>`: `present([])` only when
- * the registry really holds no catalog; a failed registry read, a failed
- * catalog read, or a failed cross-check against the list of keys (process
- * design kind) is `failed`, and no registry configured is `absent` — the
- * caller shows no member for either, never "no members".
+ * A member whose profile or catalog no gateway answered with is left out on
+ * its own, never listed with no items in place of the ones that could not be
+ * read. A profile that names no catalog lists the member with no items.
  */
 "use client";
 
-import { useEffect } from "react";
+import { useMemo } from "react";
 import type { MemberCatalog } from "@/lib/registries/types";
-import {
-    DEFAULT_DISCOVERY_SERVICE,
-    type DiscoveryService,
-} from "@/lib/registries/discoveryService";
-import { usePublishedCheckedRead } from "@/lib/registries/usePublishedCheckedRead";
-import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
-import type { NetworkRead } from "@/lib/shared/networkRead";
+import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
+import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } from "@/lib/registries/useRegisteredMembers";
+import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
+import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 
-export interface UseRegisteredCatalogsOptions {
-    service?: DiscoveryService;
-    /** The caller acts on the list (checkout's choice of a member), and a
-     *  disagreement with a second reading never fails the read
-     *  (`HistoryReadOptions`). */
-    ownAct?: boolean;
+function profileToCatalog(
+    profile: MemberProfileMetadata,
+    address: string,
+    catalog: MemberCatalogMetadata | null,
+): MemberCatalog {
+    return {
+        name: profile.name,
+        address: profile.subjectAddress ?? address,
+        description: profile.description ?? "",
+        specialty: profile.specialty ?? "",
+        // A logo only when the member declared one IPFS resolves: an http(s)
+        // logo is a server the reader cannot verify, so it reads as absent.
+        image: profile.branding?.logoURI && resolveMemberDocumentUri(profile.branding.logoURI)
+            ? profile.branding.logoURI
+            : undefined,
+        geohash: profile.location?.geohash,
+        addressText: profile.location?.addressText,
+        items: catalog?.items ?? [],
+        acceptedTokens: profile.acceptedTokens,
+        defaultTokenAddress: profile.defaultTokenAddress,
+        profileClauseValues: profile.profileClauseValues,
+        agentServices: profile.services,
+        processBindings: profile.processBindings,
+        unitSystem: catalog?.unitSystem,
+    };
 }
 
-export function useRegisteredCatalogs(
-    options: UseRegisteredCatalogsOptions = {},
-): { read: NetworkRead<MemberCatalog[]> } {
-    const service = options.service ?? DEFAULT_DISCOVERY_SERVICE;
-    // Re-read generation — bumped when the tab regains focus so a long-open
-    // discovery surface refreshes from the chain instead of going stale.
-    const { generation, refetch: bump } = useRefetchGeneration();
-    // Each member's claimed bindings are checked against the list of keys
-    // under the process design kind, as useMemberListings checks them.
-    const read = usePublishedCheckedRead(
-        "useRegisteredCatalogs",
-        service.isRegistryConfigured(),
-        async (chainId, publishedHashes, history) => (await service.listCatalogs(chainId, publishedHashes, history)).catalogs,
-        [service, generation],
-        { ownAct: options.ownAct },
-    );
+function catalogOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>): MemberCatalog | null {
+    if (row.catalog.status !== "present") return null;
+    const processBindings = row.profile.processBindings
+        ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
+    return profileToCatalog({ ...row.profile, processBindings }, row.address.toLowerCase(), row.catalog.value);
+}
 
-    // A long-open tab's catalog goes stale as members register/de-surface.
-    // Refresh on focus (returning to the tab) and on tab re-visibility.
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const onVisible = () => {
-            if (document.visibilityState === "visible") bump();
-        };
-        window.addEventListener("focus", bump);
-        document.addEventListener("visibilitychange", onVisible);
-        return () => {
-            window.removeEventListener("focus", bump);
-            document.removeEventListener("visibilitychange", onVisible);
-        };
-    }, [bump]);
-
+export function useRegisteredCatalogs(options: { ownAct?: boolean } = {}): { read: NetworkRead<MemberCatalog[]> } {
+    const ownAct = options.ownAct === true;
+    const { read: members } = useRegisteredMembers({ catalogs: true, ownAct });
+    const { read: published } = usePublishedAssemblies(undefined, { ownAct });
+    const read = useMemo((): NetworkRead<MemberCatalog[]> => {
+        // A member whose catalog's first read is in flight holds the list, as
+        // its profile's does.
+        if (members.status === "present" && members.value.some((r) => r.profile && r.catalog.status === "pending")) {
+            return PENDING;
+        }
+        return projectCheckedMembers(members, published, catalogOf);
+    }, [members, published]);
     return { read };
 }

@@ -6,7 +6,8 @@
 /// and sets its status to resolved (2) inside the loop: an order listed twice is
 /// read the second time as not committed. `apply_resolve` (`src/kernel.rs`) does
 /// the same. These tests hold each refusal: a repeated order at the true length
-/// and longer, a dropped order, an order of another process, an empty list, a
+/// and longer, a dropped order, an order of another process, a wallet-code
+/// resolve listing another buyer's orders, an empty list, a
 /// resolve signed by a wallet that is not the root buyer, a resolve of a
 /// process already resolved, and a resolve of a process never committed. The
 /// sequence of a correct list is free on both paths.
@@ -40,11 +41,11 @@ fn ether(n: u64) -> U256 {
     U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
 }
 
-fn commit_op(c: &Commitment, seller_key: u64) -> KernelOp {
+fn commit_op(c: &Commitment, buyer_key: u64, seller_key: u64) -> KernelOp {
     let digest = typed_data_hash(&domain(), &commitment_struct_hash(c));
     KernelOp::Commit {
         commitment: c.clone(),
-        buyer_sig: sign(BUYER_KEY, &digest),
+        buyer_sig: sign(buyer_key, &digest),
         seller_sig: sign(seller_key, &digest),
     }
 }
@@ -74,11 +75,17 @@ struct Process {
 }
 
 fn process(n: usize, salt: u64) -> Process {
+    process_of(BUYER_KEY, n, salt)
+}
+
+/// The same process, committed by the buyer whose key is `buyer_key`.
+fn process_of(buyer_key: u64, n: usize, salt: u64) -> Process {
+    let buyer = address_of(buyer_key);
     let sellers = [SELLER1_KEY, SELLER2_KEY, SELLER3_KEY];
     let payments = [100u64, 50, 30];
     let root = Commitment {
         process_id: B256::ZERO,
-        buyer: BUYER,
+        buyer,
         seller: address_of(SELLER1_KEY),
         token: TOKEN,
         payment: ether(100),
@@ -94,7 +101,7 @@ fn process(n: usize, salt: u64) -> Process {
         total += payments[i];
         orders.push(Commitment {
             process_id: id,
-            buyer: BUYER,
+            buyer,
             seller: address_of(sellers[i]),
             token: TOKEN,
             payment: ether(payments[i]),
@@ -107,7 +114,7 @@ fn process(n: usize, salt: u64) -> Process {
     let commits = orders
         .iter()
         .enumerate()
-        .map(|(i, c)| commit_op(c, sellers[i]))
+        .map(|(i, c)| commit_op(c, buyer_key, sellers[i]))
         .collect();
     Process {
         id,
@@ -243,6 +250,52 @@ fn a_resolve_list_naming_an_order_of_another_process_is_refused() {
 /// The code fixes no sequence: each listed order is checked and paid on its
 /// own, and the authorization signs the process and its value, not the list.
 /// A correct set in another sequence resolves with the same positions.
+/// The wallet-code form carries no signature the guest recovers: the
+/// verifier asks the code of the buyer it reads from the listed orders
+/// (`FigaroBatchVerifier._resolveByWalletCode`). So the guest must refuse a
+/// list whose orders another buyer committed, or the verifier would ask that
+/// buyer's code to resolve this process. Such an order, hashed under this
+/// process, names no committed order: the refusal is `OrderNotCommitted`.
+/// The guest has no `NotProcessBuyer` for this form; the root buyer's code
+/// refusing bytes it did not give is the verifier's
+/// `WalletCodeAuthorizationRefused`, tested in Foundry.
+#[test]
+fn a_wallet_code_resolve_listing_another_buyer_s_orders_is_refused() {
+    let p = process(2, 11);
+    let other = process_of(SELLER3_KEY, 2, 12);
+    assert_ne!(other.orders[0].buyer, BUYER, "the other process's buyer");
+    assert_eq!(
+        other.value(),
+        p.value(),
+        "the listed payments sum to the value"
+    );
+    let wallet_code_resolve = |list: Vec<Commitment>| KernelOp::ResolveByWalletCode {
+        process_id: p.id,
+        running_total: p.value(),
+        commitments: list,
+        authorization: alloy_primitives::Bytes::from(vec![0xab; 65]),
+    };
+    let mut ops = p.commits.clone();
+    ops.extend(other.commits.clone());
+    ops.push(wallet_code_resolve(other.orders.clone()));
+    match run_both(&batch(ops)) {
+        Err(KernelError::OrderNotCommitted(h)) => assert_eq!(
+            h,
+            order_hash(&p.id, &other.orders[0]),
+            "the first listed order"
+        ),
+        other => panic!("expected OrderNotCommitted, got {other:?}"),
+    }
+    // The same entry listing the process's own orders resolves.
+    let mut ops = p.commits.clone();
+    ops.extend(other.commits.clone());
+    ops.push(wallet_code_resolve(p.orders.clone()));
+    assert!(
+        run_both(&batch(ops)).is_ok(),
+        "the process's own orders resolve"
+    );
+}
+
 #[test]
 fn a_correct_resolve_list_in_another_sequence_resolves_alike() {
     let p = process(3, 6);

@@ -80,7 +80,7 @@ export function RegistryExplorer() {
     const { read: clausesRead } = useAllRegisteredClauses();
     const { version: specVersion } = useClauseSpecs();
     const { read: assembliesRead } = useAssemblyChoices(undefined, { includeWithdrawn: true });
-    const { read: membersRead } = useRegisteredMembers();
+    const { read: membersRead } = useRegisteredMembers({ includeWithdrawn: true });
     const { read: agreementsRead } = usePublishedAgreements(undefined, { includeWithdrawn: true });
     const clauseEvents = clausesRead.status === "present" ? clausesRead.value : null;
     const assemblies = assembliesRead.status === "present" ? assembliesRead.value : null;

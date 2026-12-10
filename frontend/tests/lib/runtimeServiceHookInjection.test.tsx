@@ -10,11 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
-import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { RuntimeServicesProvider, useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { DEFAULT_RUNTIME_SERVICES, type RuntimeServices } from "@/lib/data/runtimeServices";
 import type { MemberCatalog } from "@/lib/registries/types";
-import type { DiscoveryService } from "@/lib/registries/discoveryService";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import type { IpfsService } from "@/lib/shared/ipfsService";
 import { computeCheckoutHash, type Agreement, type CoreEvents } from "@figaro-protocol/sdk";
@@ -34,15 +32,11 @@ vi.mock("@/lib/core/useWatchOrderEvents", () => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 
-// The list of keys (process design kind) the members' claimed bindings are
-// checked against — resolved (empty) so the catalog read proceeds. One stable reference: the hook keys on its identity.
-const PUBLISHED = vi.hoisted(() => ({ read: { status: "present", value: [] as unknown[] } }));
-vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => PUBLISHED }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 const injectedMember: MemberCatalog = {
     name: "Injected Member",
-    description: "Injected discovery result",
+    description: "Injected member",
     specialty: "Ceramics",
     image: "",
     address: "0x0000000000000000000000000000000000000011",
@@ -63,33 +57,6 @@ afterEach(() => {
 });
 
 describe("runtime service injection", () => {
-    it("useRegisteredCatalogs reads through the injected discovery service, never the default", async () => {
-        const defaultList = vi.spyOn(DEFAULT_RUNTIME_SERVICES.discovery, "listCatalogs");
-        const defaultConfigured = vi.spyOn(DEFAULT_RUNTIME_SERVICES.discovery, "isRegistryConfigured");
-        const service = {
-            isRegistryConfigured: vi.fn(() => true),
-            listCatalogs: vi.fn(async () => ({ catalogs: [injectedMember] })),
-        } satisfies DiscoveryService;
-
-        const { result } = renderHook(() => useRegisteredCatalogs({ service }));
-
-        await waitFor(() => expect(result.current.read).toEqual({ status: "present", value: [injectedMember] }));
-        expect(service.listCatalogs).toHaveBeenCalledWith(31337, new Set(), { ownAct: false });
-        expect(defaultList).not.toHaveBeenCalled();
-        expect(defaultConfigured).not.toHaveBeenCalled();
-    });
-
-    it("an injected discovery service that says the registry is unconfigured is not read", async () => {
-        const service = {
-            isRegistryConfigured: vi.fn(() => false),
-            listCatalogs: vi.fn(async () => ({ catalogs: [injectedMember] })),
-        } satisfies DiscoveryService;
-        const { result } = renderHook(() => useRegisteredCatalogs({ service }));
-        await waitFor(() => expect(result.current.read).toEqual({ status: "absent" }));
-        expect(service.isRegistryConfigured).toHaveBeenCalled();
-        expect(service.listCatalogs).not.toHaveBeenCalled();
-    });
-
     it("an agreement a consumer pins goes through the injected evidence transport, never the default", async () => {
         // A distinct object with the real IpfsService's methods; its pin answers with its own address.
         const evidenceTransport: IpfsService = Object.create(DEFAULT_RUNTIME_SERVICES.evidenceTransport);

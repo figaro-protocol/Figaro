@@ -24,11 +24,15 @@ import {
 } from "@figaro-protocol/sdk";
 import { prepareAttestationContent, type SequencerUsageClaim } from "@figaro-protocol/sdk/agent";
 import { OrderState, type Order } from "@/lib/core/store";
-import { restoreSignedProcessId } from "@/lib/core/signedCommitment";
+import { committedRowCommitment, restoreSignedProcessId } from "@/lib/core/signedCommitment";
+import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
+import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import type { ContractCall } from "@/lib/shared/contractWrite";
+import { hexEqual } from "@/lib/shared/evm";
 import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { UsageWrite } from "@/lib/rewards/useUsageRecorder";
 import { planUsageRecords, type PlannedUsageWrite, type UsagePlanEntry } from "@/lib/semantic/planUsageRecords";
-import type { AttestProvenanceLeafCapabilityAction, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
+import type { AttestProvenanceLeafCapabilityAction, CapabilityActionDescriptor, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
 import { revertErrorName } from "@/lib/shared/errors";
 
 /** The attestation submitter's argument shape (both parties share it). */
@@ -122,6 +126,85 @@ export function activeProcessCommitments(processOrders: readonly Order[], target
         commitDeadline: order.commitDeadline,
     }, chainId, onBatchPath ? "batch" : "direct"));
     return { activeOrders, commitments, onBatchPath };
+}
+
+/**
+ * The attestation a capability files when nothing typed or drawn at the
+ * click enters its content: a re-assert, whose content is the committed
+ * clause (omitted, so the content reference is the clause's own
+ * fingerprint), and the buyer's provenance leaf, whose content is the leaf's
+ * own bytes. Null for every other capability: a ladder event or a witness
+ * carries the values of the rail's form, and a private set's blinding value
+ * is drawn at the click, so its content is not known before it.
+ */
+export function fixedAttestation(
+    action: CapabilityActionDescriptor,
+): { role: PartyRole; orderHash: Hex; clauseId: Hex; stage: number; content: Hex | undefined } | null {
+    if (action.executionType !== "transaction") return null;
+    if (action.kind === "attest-provenance-leaf") {
+        return {
+            role: "buyer",
+            orderHash: action.orderHash as Hex,
+            clauseId: PROVENANCE_LEAF_KEY,
+            stage: 0,
+            content: provenanceLeafBytes(action.agreementHash, action.processDesignHash),
+        };
+    }
+    if (action.kind === "submit-clause-attestation" && action.reasserts) {
+        return { role: action.party, orderHash: action.orderHash as Hex, clauseId: action.clauseKey as Hex, stage: action.stage, content: undefined };
+    }
+    return null;
+}
+
+/**
+ * The exact direct-path transaction a capability's attestation sends from
+ * `account`, built before the click from what the page already holds: the
+ * order's signed commitment rebuilt from its row (`committedRowCommitment`),
+ * and the clause fingerprint and proof from the hydrated agreement
+ * (`attestationReceipt`). Null where no such call is known before the click:
+ * an attestation whose content the click supplies (`fixedAttestation`), an
+ * order on the batch path (a signed operation sent to a relay, which costs
+ * the signer no gas), an order or agreement the page does not hold, a row
+ * that does not hash to its order, or no coordinator, chain or wallet.
+ */
+export function attestationGasCall(
+    action: CapabilityActionDescriptor,
+    ctx: {
+        processOrders: readonly Order[];
+        processAgreements: Map<string, Agreement>;
+        chainId: number | undefined;
+        coordinator: Hex | null | undefined;
+        account: Hex | undefined;
+    },
+): ContractCall | null {
+    const fixed = fixedAttestation(action);
+    if (!fixed || !ctx.coordinator || !ctx.account || ctx.chainId === undefined) return null;
+    const order = ctx.processOrders.find((o) => hexEqual(o.orderHash, fixed.orderHash));
+    if (!order || order.path === "batch" || !order.token || !order.checkoutHash) return null;
+    const target = committedRowCommitment({
+        orderHash: order.orderHash,
+        processId: order.processId as Hex,
+        buyer: order.buyer as Hex,
+        seller: order.seller as Hex,
+        token: order.token as Hex,
+        payment: order.payment,
+        runningTotal: order.runningTotal,
+        checkoutHash: order.checkoutHash as Hex,
+        salt: order.salt,
+        commitDeadline: order.commitDeadline,
+    }, ctx.chainId, "direct");
+    const agreement = ctx.processAgreements.get(order.checkoutHash);
+    if (!target || !agreement) return null;
+    const receipt = attestationReceipt(agreement, fixed.clauseId);
+    if ("problem" in receipt) return null;
+    return attestationCall(ctx.coordinator, fixed.role, {
+        target,
+        clauseId: fixed.clauseId,
+        stage: fixed.stage,
+        clauseDataHash: receipt.clauseDataHash,
+        proof: receipt.proof,
+        contentRef: attestationContentRef(fixed.content, receipt.clauseDataHash),
+    }, ctx.account);
 }
 
 export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
@@ -319,14 +402,10 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
     // the leaf's own bytes as the content — their hash is the leaf's clause
     // hash, so the content reference equals it and the bytes publish at it.
     // No spec: the bytes are the format's, reproducible from the hash.
-    const attestProvenanceLeaf = async (action: AttestProvenanceLeafCapabilityAction) =>
-        transactionHashOf(await deps.submitAttestation("buyer", {
-            orderHash: action.orderHash as Hex,
-            clauseId: PROVENANCE_LEAF_KEY,
-            stage: 0,
-            content: provenanceLeafBytes(action.agreementHash, action.processDesignHash),
-            failureMessage: "provenance attestation failed",
-        }));
+    const attestProvenanceLeaf = async (action: AttestProvenanceLeafCapabilityAction) => {
+        const { role, orderHash, clauseId, stage, content } = fixedAttestation(action)!;
+        return transactionHashOf(await deps.submitAttestation(role, { orderHash, clauseId, stage, content, failureMessage: "provenance attestation failed" }));
+    };
 
     /** The callback bag `executeTransactionCapabilityAction` dispatches on. */
     const executorCallbacks = {

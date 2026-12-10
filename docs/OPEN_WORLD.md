@@ -74,7 +74,8 @@ prohibition-only frame leaves a vacuum the base model fills with its default.
    default or coined label). *Tell:* the UI as the source, or the-thing-in-the-middle.
    **The surfacing condition is the live stake.** A member is surfaced when its
    stake in the members registry is live, whatever sides its profile has
-   (`useMemberListings`, `discoveryService.ts`); a withdrawal request ends it. A
+   (`useRegisteredMembers`, the one reader every member list projects); a
+   withdrawal request ends it. A
    clause, an agreement or a process design leaves the network-wide reads when its
    stake in the list of keys is withdrawn (`useDesurfaced`,
    `lib/registries/registryEventScan.ts`). A member's surfacing reads no other
