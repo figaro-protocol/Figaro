@@ -78,6 +78,7 @@ test.describe('A credential presentation request at design time (devnet)', () =>
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first().click();
         await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        await page.getByTestId('drawer-tab-registry').click();
         await expect(page.getByTestId(`${base}-standard`), 'the request survives save and reload').toHaveValue('ietf-sd-jwt-vc', { timeout: 20000 });
         await expect(page.getByTestId(`${base}-issuers`)).toHaveValue('https://issuer.example');
     });
