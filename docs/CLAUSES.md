@@ -421,7 +421,13 @@ its manual.
   plays no part. The check of a presentation is the counterparty's tool's,
   by the verifier it registered for the request's standard
   (`registerPresentationVerifier`, `sdk/src/presentation.ts`); the SDK
-  registers none. `figaro-credential-proof` is the reference clause.
+  registers none. `figaro-credential-proof` is the reference clause. The
+  one verifier the SDK offers for a builder to register, for SD-JWT VC
+  (`sdJwtVcVerifier`, `sdk/src/sdJwtVc.ts`), takes the issuer's key by the
+  reader's own policy (the issuer's metadata, a resolver of its own, or X.509
+  trust anchors it passes; the SDK bundles none) and reads a credential's
+  status list through the `fetchText` the check is given; `sdk/README.md`
+  states each rule and what gives `unchecked`.
 
 Every consumer loads each spec live from the list of keys under the clause kind → IPFS; nothing
 bundles a copy.

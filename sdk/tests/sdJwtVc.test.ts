@@ -415,7 +415,7 @@ describe("verifySdJwtVcPresentation: what it leaves unchecked", () => {
         expect(await kindOf(input(present(A.challenge, A.audience, { issuerPayload: { _sd_alg: "sha-512" } })))).toBe("unchecked");
     });
 
-    it("a request asking for a fresh status is unchecked, since this verifier reads no status list", async () => {
+    it("a request asking for a fresh status of a credential that carries no status is unchecked", async () => {
         expect(await kindOf(input(present(A.challenge, A.audience), A, { request: { ...REQUEST, maxStatusAge: 3600 } }))).toBe("unchecked");
     });
 

@@ -1075,7 +1075,9 @@ import {
 // Your tool's verifiers, by the standard string the requests name. This one
 // reads the issuer's keys from its JWT VC Issuer Metadata through the
 // `fetchJson` you pass to the check; `sdJwtVcVerifier({ issuerKeys })` takes
-// them from a resolver of your own instead.
+// them from a resolver of your own instead, and
+// `sdJwtVcVerifier({ x509TrustAnchors })` validates an `x5c` chain up to the
+// DER certificates you trust.
 registerPresentationVerifier(SD_JWT_VC_STANDARD, verifySdJwtVcPresentation);
 
 // The holder, once the struct is final: its own credential wallet makes each
@@ -1088,7 +1090,7 @@ const presentations = await makePresentationAttachments({
 // The counterparty, before it signs.
 const shown = await checkAgreementPresentations({
   commitment, agreement, specs, chainId, contract: core, attachments: presentations,
-  fetchJson, now: Number(chainNow), holder: "buyer",
+  fetchJson, fetchText, now: Number(chainNow), holder: "buyer",
 });
 // shown[i].outcome.kind: "verifies-against-request" | "does-not-verify" | "unchecked"
 ```
@@ -1097,7 +1099,8 @@ An outcome of kind `verifies-against-request` shows that the presentation
 verifies under the stated standard, against the stated request, for this
 order's challenge and audience, with an issuer the request accepts. It does
 not show that the credential's subject holds the wallet's key, that the issuer
-checked the facts it signed, or anything about revocation.
+checked the facts it signed, the status after the status time it reports
+(`statusAt`), or the revocation of a certificate.
 
 `verifySdJwtVcPresentation` checks SD-JWT VC as RFC 9901 (SD-JWT) and
 draft-ietf-oauth-sd-jwt-vc-28 (SD-JWT VC, an Internet-Draft) state it, with
@@ -1111,6 +1114,32 @@ the request's `query` read as a DCQL credential query of format `dc+sd-jwt`
   your `fetchJson`, or from the resolver you pass to `sdJwtVcVerifier`. A key
   the tool cannot obtain gives `unchecked`; keys obtained, none of which
   verifies the issuer JWT, give `does-not-verify`.
+- With `x509TrustAnchors`, your policy is the Inline X.509 Certificates
+  mechanism (SD-JWT VC § 2.5) for every presentation, never one the
+  presentation picks (§ 7.3). The issuer JWT must carry `x5c` and verify
+  under the end-entity certificate's key, and the chain must validate at
+  `now` up to one of your anchors: each signature, each validity period,
+  `cA` and `pathLenConstraint` on each certificate that signs another, and
+  issuer names equal octet for octet. The SDK bundles no anchor. No anchor
+  passed, no `now`, a chain that reaches no anchor, or an algorithm other
+  than ECDSA (P-256, P-384, P-521) or Ed25519 gives `unchecked`; a bad
+  signature or a certificate outside its validity gives `does-not-verify`.
+  The outcome names the issuer by `iss` only when a subjectAltName of the
+  end-entity certificate binds it (a URI equal to `iss`, or a DNS name equal
+  to the host of an `iss` of the form `https://<host>`); otherwise it is
+  `unchecked`. Not checked: revocation of certificates, name constraints,
+  policies, key usage, and any other extension (`sdk/src/x509.ts`). Without
+  `x509TrustAnchors`, an `x5c` header is not read.
+- A credential with a `status` claim is checked against its Status List
+  Token (draft-ietf-oauth-status-list-21, § 8.3), which the verifier reads
+  as text through the `fetchText` you pass to the check. The token must be a
+  JWT of `typ` `statuslist+jwt`, signed under the issuer's key obtained as
+  above, with `sub` equal to the credential's `uri`, an `iat`, and `exp`
+  against `now`. The entry at `idx` must be 0 (VALID); any other value, or an
+  `idx` beyond the list, gives `does-not-verify`. No `fetchText`, a token
+  that cannot be read or fails one of those checks, a CWT token, or another
+  status mechanism gives `unchecked`. The token's `iat` is the `statusAt` a
+  request's `maxStatusAge` is held against.
 - A Key Binding JWT is required. Its `nonce` must equal the order's
   challenge and its `aud` the audience `eip155:<chainId>:<contract>`, both
   exactly, and its `sd_hash` must be the SHA-256 of the presentation up to and
