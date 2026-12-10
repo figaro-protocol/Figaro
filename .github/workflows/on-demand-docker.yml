@@ -452,8 +452,22 @@ jobs:
             # gateway that publishes for clients (dev/run-gateway: API at
             # :5152). The client reads from the node and writes through the
             # gateway.
+            #
+            # The gateway writes every MLS commit to the broker's chain, and
+            # the node serves it back under originator 0. A topic query on the
+            # node reads only the originators in its cached originator list
+            # (FillMissingOriginators over CachedOriginatorList, pkg/db), and
+            # that list lives for XMTPD_API_ORIGINATOR_CACHE_TTL, 5 minutes by
+            # default. On an empty broker the list is filled before the first
+            # commit exists, so for those minutes no commit reaches a client
+            # and every DM creation ends in "Sync failed to wait for intent".
+            # The node's own test server sets the list's life to 1ms
+            # (pkg/testutils/server); this job does the same. dev/local.env
+            # does not set the variable, so the value below stands.
             - name: Run the xmtpd node and gateway
               working-directory: xmtpd
+              env:
+                  XMTPD_API_ORIGINATOR_CACHE_TTL: 1ms
               run: |
                   go mod download
                   nohup dev/run > /tmp/xmtpd.log 2>&1 &

@@ -11,6 +11,9 @@
  * outcomes, what a presentation that verifies does not show, and that the
  * outcome gates nothing: whether to sign stays the reader's decision. Renders
  * nothing when the agreement carries no request the other party presents.
+ * The outcome line and the list of what is not shown are also the audit
+ * page's, where the check runs again once the order is committed
+ * (`PresentationRecheck`).
  */
 
 import { useChainId } from "wagmi";
@@ -21,14 +24,14 @@ import { truncateHex } from "@/lib/shared/formatHex";
 
 /** What a presentation that verifies against its request does not show, as
  *  the SDK's module comment states it (`sdk/src/presentation.ts`). */
-const NOT_SHOWN = [
+export const PRESENTATION_NOT_SHOWN = [
     "that the credential's subject is the holder of the wallet that signs this order;",
     "that the issuer checked the facts it signed;",
     "that the issuer's key the check used is the issuer's own: establish that by your own means;",
     "anything about revocation after the time of the status shown.",
 ] as const;
 
-function OutcomeLine({ outcome }: { outcome: PresentationOutcome }) {
+export function PresentationOutcomeLine({ outcome }: { outcome: PresentationOutcome }) {
     if (outcome.kind === "verifies-against-request") {
         return (
             <div className="space-y-1">
@@ -98,7 +101,7 @@ function PresentationOutcomesCard({ payload, contract, holder, testId }: Props) 
                     {read.outcomes.map((o, i) => (
                         <li key={`${o.clause}-${i}`} data-testid={`${testId}-outcome`} data-kind={o.outcome.kind} data-clause={o.clause.toLowerCase()}>
                             <p className="text-ink-muted">Clause {truncateHex(o.clause)}</p>
-                            <OutcomeLine outcome={o.outcome} />
+                            <PresentationOutcomeLine outcome={o.outcome} />
                         </li>
                     ))}
                 </ul>
@@ -106,7 +109,7 @@ function PresentationOutcomesCard({ payload, contract, holder, testId }: Props) 
             <div className="text-ink-muted space-y-1" data-testid={`${testId}-limits`}>
                 <p>A presentation that verifies does not show:</p>
                 <ol className="list-decimal pl-5">
-                    {NOT_SHOWN.map((line) => <li key={line}>{line}</li>)}
+                    {PRESENTATION_NOT_SHOWN.map((line) => <li key={line}>{line}</li>)}
                 </ol>
                 <p>This check gates nothing: whether to sign stays your decision.</p>
             </div>

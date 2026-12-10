@@ -23,6 +23,7 @@ import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import { attestationIsWitness, describeAttestation, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { UnreadParts } from "./UnreadParts";
+import { PresentationRecheck } from "./PresentationRecheck";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { PENDING, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
@@ -146,6 +147,10 @@ function keptClauseData(order: Order, agreement: Agreement, holder: WitnessHolde
         })),
     };
 }
+
+/** The attestations of an order none were read for: one array, so the
+ *  presentations' check is not run again on every render. */
+const NO_ATTESTATIONS: AttestationRecord[] = [];
 
 export function ProcessClauseEvidence({ processId }: { processId: string }) {
     // Both resolution paths: the order readers fold the verifier's events
@@ -448,6 +453,20 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                         </div>
                                     ))}
                                 </div>
+                            )}
+
+                            {/* The credential presentations of the order,
+                                checked again from the copies this browser
+                                holds; nothing for an agreement with no
+                                presentation request. */}
+                            {order.checkoutHash && agreements.get(order.checkoutHash) && (
+                                <PresentationRecheck
+                                    order={order}
+                                    agreement={agreements.get(order.checkoutHash)!}
+                                    attestations={attestationsByOrder.get(order.orderHash) ?? NO_ATTESTATIONS}
+                                    holder={holder}
+                                    specsVersion={clauseSpecsVersion}
+                                />
                             )}
 
                             {processLogs.logs.map((group) => (

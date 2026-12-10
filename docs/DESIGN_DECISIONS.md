@@ -2783,10 +2783,36 @@ and a row that vanishes with the tab reads as lost state.
    chain's row in its place. So a closed tab loses a reminder, never an order.
 4. The state is derived. The row reads the copy's signatures and the chain
    read (`useIsUncommitted`), and stores nothing new.
+5. The messaging inbox cannot stand in for the copy. A sealed order opens
+   only for its recipient's key, so no carrier hands a sender its own sealed
+   order (`SealedOrderCarrier`, `frontend/lib/data/handoff/sealedOrders.ts`).
+   The sending tab is the one place the sender's browser holds it.
+
+**What a party loses**: in a new tab, another browser or another device, the
+sender sees no row for an order it sent and that is not yet committed: not
+the order awaiting the counterparty, not a seller's quote awaiting the buyer
+(`quoteAndReturn`), and not a race winner's order signed by both. The order
+itself is not lost. The counterparty holds it, and whoever holds both
+signatures can send it to the chain until its deadline; once it is committed,
+`/orders` shows the chain's row in every tab. A sender that wants a lasting
+copy keeps the signed payload itself, which the share panel lets it copy.
+
+**What another builder may do**: keep the sent copy durably, encrypted at rest
+under a key the wallet holds, with a rule that forgets a copy past its
+`commitDeadline`, since the chain refuses the order after it. Or seal a copy
+to the sender's own published key and send it through the same carrier, so
+the sender's inbox holds it in every browser. Either is a builder's choice
+over the same payload; no contract and no part of the SDK reads where a
+sender keeps its copy.
 
 **Tests**: `frontend/tests/components/OrdersListSignedUnsentRelay.test.tsx`
 holds the row signed by both and its removal once the chain read returns the
-commit; `frontend/tests/lib/signedUnsentOrders.test.ts` holds the store.
+commit, and a seller's kept quote shown as awaiting the buyer until the
+buyer's signature of the quoted order reaches the inbox;
+`frontend/tests/lib/orderCommitmentFlowSign.test.tsx` holds what
+`quoteAndReturn` and a race winner's `signAndShare` keep and how
+`useSentOrders` and `useSignedUnsentOrders` read it back;
+`frontend/tests/lib/signedUnsentOrders.test.ts` holds the store.
 
 ---
 
@@ -2851,6 +2877,39 @@ and `commitOrder` through
 `assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:466`). A
 buyer whose address holds code is answered by that code in Permit2, so the
 check leaves it to the transaction's dry run.
+
+**Why the difference harms no one**: a leg built for another coordinator
+moves no token. `carriedLegRefusal` refuses it before the seller signs and
+before a fully signed order is sent, so nothing is signed or broadcast. A
+tool that skips the check sends a transaction that Permit2 refuses inside
+`swapAndCommit`, and the whole transaction reverts, the `commit` with it: no
+bond is pulled, no allowance is spent, and the sender loses the gas of a
+transaction whose dry run would already have failed. The commitment and the
+buyer's leg stay valid for a send through the coordinator the buyer signed
+for, until their deadlines.
+
+**What a party or a designer gives up**: a process design cannot state the
+coordinator its parties fund a bond through, so two parties who both swap, or
+a seller who sends a buyer's swapped order, agree on one outside the order.
+The relayed leg does not say which coordinator it was signed for, so a seller
+whose browser names another one learns it from the buyer, then names it on
+`/endpoints`. A designer gives up nothing the Core or the coordinator would
+honor. The token differs: both parties sign it in the commitment, the Core
+holds every order of a process to it (`TokenMismatch` in
+`FigaroCore.commit`), and the SDK's check before signing compares it with a
+design's fixed token (`specDenominationPinField`,
+`validateCommitmentAgreement`, `sdk/src/projection.ts`). No contract and no
+SDK check reads a coordinator, and the commitment carries none.
+
+**What another builder may do**: a designer may compose a clause of its own
+with an `address-hex` field that names a coordinator; the parties then sign
+the address under `checkoutHash` as any other content, and a frontend that
+chooses to may preselect it. The reference tooling reads no such field, for
+the reason of item 5. Another tool may carry the coordinator's address beside
+the relayed leg, outside what either party signs, so the receiving browser
+can name it without asking. Anyone may deploy another coordinator with
+another router, and a party names it in its own browser
+(`writeSwapCoordinatorSetting`).
 
 **Tests**: `frontend/tests/lib/swapFundingQuoteSign.test.ts` (a leg signed for
 this browser's coordinator passes; one signed for another coordinator or

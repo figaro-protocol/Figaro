@@ -13,7 +13,9 @@
  * (`PresentationFieldInput`); this site bundles no credential wallet. Once
  * every request holds one, the SDK builds the attachments
  * (`attachLoadedPresentations`) and the panel hands them up; they travel
- * sealed with the answer, as private content. Attaching is the holder's
+ * sealed with what the holder sends, as private content: a seller's answer
+ * to a draft on `/sign`, or a signed order its signer shares
+ * (`CommitmentSharePanel`), the buyer's own order among them. Attaching is the holder's
  * choice: the counterparty sees an unchecked outcome for a request with none.
  */
 
@@ -80,7 +82,7 @@ export function PresentationAttachPanel({
             <p className="text-ink-body">
                 The signed terms ask you, the {role}, to present a credential. Hand the request and this
                 order&apos;s challenge to your own credential wallet, then paste or load what it produced.
-                It travels sealed to the counterparty with your answer, and its check is theirs.
+                It travels sealed to the counterparty with the order you send, and its check is theirs.
             </p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-ink-body">
                 <dt className="text-ink-muted">Challenge</dt>

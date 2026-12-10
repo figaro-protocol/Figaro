@@ -17,11 +17,17 @@
  *      failed says so and offers a retry. No way out carries the order
  *      unsealed.
  *   3. The counterparty counter-signs and commits on-chain (in its /orders list).
+ *
+ * Where the signed agreement asks this wallet, by a presentation request's own
+ * `holder`, to present a credential, the panel takes the presentation before
+ * the order leaves (`PresentationAttachPanel`): the order is signed, so its
+ * challenge is fixed. Every way out then carries it with the order
+ * (`withPresentations`), and the counterparty checks it before it signs.
  */
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { drawQrCode } from "@/lib/shared/qrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
@@ -34,6 +40,11 @@ import {
 } from "@/lib/checkout/orderSignedAndShared";
 import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { PresentationAttachment } from "@figaro-protocol/sdk";
+import { presentationRequestsHeldBy, withPresentations, type PresentationHolder } from "@/lib/checkout/presentationCheck";
+import { usePayloadPath } from "@/lib/checkout/pathChoice";
+import { namedPathContract } from "@/lib/core/signedCommitment";
+import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -113,6 +124,24 @@ export function CommitmentSharePanel({
 
     const recipientAddress = payload ? resolveRecipientAddress(payload, address) : null;
 
+    // This wallet's part in the order: one side only. A wallet on both sides
+    // presents nothing to itself.
+    const isBuyer = !!payload && hexEqual(address, payload.commitment.buyer);
+    const isSeller = !!payload && hexEqual(address, payload.commitment.seller);
+    const role: PresentationHolder | null = isBuyer && !isSeller ? "buyer" : isSeller && !isBuyer ? "seller" : null;
+    const presents = !!payload && !!role && presentationRequestsHeldBy(payload, role).length > 0;
+    // The contract the order is signed for, read from its signature: the
+    // presentation's audience names it.
+    const pathRead = usePayloadPath(presents ? payload : null);
+    const signedContract = pathRead.status === "present" ? namedPathContract(pathRead.value) : undefined;
+    // This wallet's presentations, made for the order on screen: dropped when
+    // another order is shown.
+    const [ownPresentations, setOwnPresentations] = useState<PresentationAttachment[] | null>(null);
+    const payloadChanged = useDepsChanged([payload]);
+    if (payloadChanged) setOwnPresentations(null);
+    // What leaves the page: the order, with this wallet's presentations.
+    const outgoing = useMemo(() => (payload ? withPresentations(payload, ownPresentations) : null), [payload, ownPresentations]);
+
     // The counterparty's sealing key, read from its own member profile while
     // the order waits for it; `failed` is never read as "no key". A key
     // its wallet did not sign is `unbound`, and nothing is sealed to it.
@@ -146,7 +175,7 @@ export function CommitmentSharePanel({
     }, [awaiting, recipientAddress, chainId, keyReadRound]);
     const canSend = keyRead.status === "present";
     useEffect(() => {
-        if (!payload || !recipientAddress || !canSend) return;
+        if (!outgoing || !recipientAddress || !canSend) return;
         let canceled = false;
         const known = publishedKey;
         // Inside the try: an order hash that cannot be derived leaves
@@ -154,11 +183,11 @@ export function CommitmentSharePanel({
         const prepare = async (): Promise<void> => {
             try {
                 const form = await prepareOrder({
-                    payload,
+                    payload: outgoing,
                     recipientAddress,
                     readKey: async () => (known ? { status: "present", value: known } : { status: "absent" }),
                     chainId,
-                    orderId: commitmentOrderHash(payload.commitment, chainId),
+                    orderId: commitmentOrderHash(outgoing.commitment, chainId),
                 });
                 if (!canceled) setLinkText(orderLinkText(form));
             } catch {
@@ -167,7 +196,7 @@ export function CommitmentSharePanel({
         };
         void prepare();
         return () => { canceled = true; };
-    }, [payload, recipientAddress, canSend, publishedKey, chainId]);
+    }, [outgoing, recipientAddress, canSend, publishedKey, chainId]);
     const serialized = linkText;
 
     // A new payload or recipient starts the transport afresh, reset during
@@ -220,7 +249,7 @@ export function CommitmentSharePanel({
     }, [serialized, onCopyLink]);
 
     const handleSendToWallet = useCallback(async () => {
-        if (!payload || !address || !recipientAddress) {
+        if (!outgoing || !address || !recipientAddress) {
             setTransportStatus("error");
             setTransportError("Could not determine the counterparty's wallet to send the order to.");
             return;
@@ -230,7 +259,7 @@ export function CommitmentSharePanel({
         setTransportError(null);
         try {
             await shareSignedOrder({
-                payload,
+                payload: outgoing,
                 recipientAddress,
                 senderAddress: address,
                 walletClient,
@@ -241,7 +270,7 @@ export function CommitmentSharePanel({
             });
             // Sent: the tab keeps its own copy, which the sender cannot read back
             // from the channel, so /orders shows it until the counterparty answers.
-            keepSentOrder({ address, chainId, payload });
+            keepSentOrder({ address, chainId, payload: outgoing });
             setTransportRecipient(recipientAddress);
             setTransportStatus("sent");
         } catch (error) {
@@ -252,7 +281,7 @@ export function CommitmentSharePanel({
                 ? `No message channel is open between your wallet and ${truncateHex(recipientAddress)}, so nothing was sent. Copy the order and give it to them as a link.`
                 : extractErrorMessage(error, "Failed to send the order."));
         }
-    }, [address, chainId, handoffMessaging, evidenceTransport, payload, recipientAddress, walletClient, publicClient]);
+    }, [address, chainId, handoffMessaging, evidenceTransport, outgoing, recipientAddress, walletClient, publicClient]);
 
     if (!payload) return null;
 
@@ -304,6 +333,19 @@ export function CommitmentSharePanel({
                     Seller: {hasSellerSig ? "Signed" : "Pending"}
                 </span>
             </div>
+
+            {/* This wallet's credential presentations, taken before the order
+                leaves: the signature fixes the challenge. */}
+            {step === "awaiting-seller" && presents && role && signedContract && (
+                <PresentationAttachPanel
+                    payload={payload}
+                    chainId={chainId}
+                    contract={signedContract}
+                    role={role}
+                    onAttachments={setOwnPresentations}
+                    testId="share-own-presentations"
+                />
+            )}
 
             {/* QR code (shown when awaiting the seller's counter-signature) */}
             {step === "awaiting-seller" && (

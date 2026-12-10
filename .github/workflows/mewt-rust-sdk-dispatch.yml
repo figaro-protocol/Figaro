@@ -229,6 +229,8 @@ jobs:
               run: |
                   out="$RUNNER_TEMP/mewt"
                   [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
+                  # A file mewt finds no mutant in ends with another line, and is no failure.
+                  if grep -q "No mutants were tested" "$out/console.log" && grep -q "Mutation campaign completed" "$out/console.log"; then echo "no mutant in this file"; exit 0; fi
                   grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
                   line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
                   [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }

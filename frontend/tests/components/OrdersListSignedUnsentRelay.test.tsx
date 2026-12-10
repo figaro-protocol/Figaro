@@ -240,6 +240,36 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         expect(screen.queryByTestId("order-signed-both-row")).toBeNull();
     });
 
+    it("a seller's kept quote shows as awaiting the buyer, and goes when the buyer's signature of the quoted order reaches the inbox", async () => {
+        // What `quoteAndReturn` keeps: the quoted struct, at the seller's
+        // price, with the seller's signature alone. The request it answers
+        // is another struct, under another order hash.
+        const quoted: CommitmentPayload = {
+            commitment: { ...COMMITMENT, payment: 5n, runningTotal: 5n },
+            agreement: AGREEMENT,
+            sellerSig: `0x${"11".repeat(65)}`,
+        };
+        m.address = SELLER;
+        const sellerCopies = (): Record<string, string> =>
+            (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`${CHAIN_ID}:${SELLER.toLowerCase()}`] ?? {};
+        const id = keepSentOrder({ address: SELLER, chainId: CHAIN_ID, payload: quoted });
+        // A buyer's signature of the request is no answer to the quote.
+        m.inbox = [{ payload: { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig: `0x${"22".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];
+
+        const first = render(<OrdersList />);
+        const row = await screen.findByTestId("order-pending-row");
+        expect(row).toHaveTextContent("Awaiting acceptance");
+        expect(screen.queryByTestId("order-signed-both-row")).toBeNull();
+        expect(Object.keys(sellerCopies())).toEqual([id]);
+        first.unmount();
+
+        // The buyer signs the quoted order: the answer forgets the copy.
+        m.inbox = [{ payload: { ...quoted, buyerSig: `0x${"22".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];
+        render(<OrdersList />);
+        await waitFor(() => expect(sellerCopies()).toEqual({}));
+        expect(screen.queryByTestId("order-pending-row")).toBeNull();
+    });
+
     it("another wallet in the same tab sees none of the buyer's signed orders", async () => {
         rememberSignedUnsent({ address: BUYER.address, chainId: CHAIN_ID, payload: await signedPayload() });
         m.address = "0x0000000000000000000000000000000000000b02";

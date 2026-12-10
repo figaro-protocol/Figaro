@@ -34,7 +34,8 @@ import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-pr
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
-import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
+import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY, useSentOrders, useSignedUnsentOrders } from "@/lib/checkout/signedUnsentOrders";
+import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 
@@ -306,6 +307,10 @@ describe("signCommitment — the buyer's signature", () => {
 const sentOrders = (wallet: string): Record<string, string> =>
     (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`31337:${wallet.toLowerCase()}`] ?? {};
 
+/** The tab's signed, not-yet-sent orders for `wallet` on this chain, as /orders reads them. */
+const unsentOrdersOf = (wallet: string) =>
+    renderHook(() => useSignedUnsentOrders(wallet, 31337)).result.current;
+
 describe("signAndShare — the signed order relayed to the seller", () => {
     it("relays the signed payload to the seller, after the signature, and stands awaiting the seller", async () => {
         const p = preview();
@@ -340,6 +345,30 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         expect((shareSignedOrder.mock.calls[0][0] as { payload: CommitmentPayload }).payload).toEqual({
             commitment: p.commitment, agreement: p.agreement, buyerSig: SIG, sellerSig: winner,
         });
+    });
+
+    it("a race winner's order that leaves is kept as sent with both signatures, which /orders reads as signed by both", async () => {
+        const p = preview();
+        const winner = `0x${"33".repeat(65)}` as Hex;
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        await run(() => result.current.signAndShare(p, undefined, { sellerSig: winner }));
+        const both = { commitment: p.commitment, agreement: p.agreement, buyerSig: SIG, sellerSig: winner };
+        const read = renderHook(() => useSentOrders(BUYER, 31337)).result.current;
+        expect(read).toEqual([{ orderId: commitmentOrderHash(p.commitment, 31337), payload: both }]);
+        expect(unsentOrdersOf(BUYER)).toEqual([]);
+    });
+
+    it("a race winner's order whose share fails is kept as unsent with both signatures, so /orders offers to send it", async () => {
+        shareSignedOrder.mockRejectedValueOnce(new Error("relay unreachable"));
+        const p = preview();
+        const winner = `0x${"33".repeat(65)}` as Hex;
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        await run(() => result.current.signAndShare(p, undefined, { sellerSig: winner }));
+        expect(unsentOrdersOf(BUYER)).toEqual([{
+            orderId: commitmentOrderHash(p.commitment, 31337),
+            payload: { commitment: p.commitment, agreement: p.agreement, buyerSig: SIG, sellerSig: winner },
+        }]);
+        expect(renderHook(() => useSentOrders(BUYER, 31337)).result.current).toEqual([]);
     });
 
     it("a relay that fails records its message and stands at error", async () => {
@@ -473,6 +502,37 @@ describe("quoteAndReturn — a quote that leaves", () => {
             expect(kept).toEqual([value]);
             expect(kept[0].commitment.payment).toBe(300n);
             expect(kept[0].sellerSig).toBe(SIG);
+        } finally {
+            delete handoff.sendSealedOrder;
+            buyerProfile.read = "absent";
+        }
+    });
+
+    it("the kept quote reads back for the seller under the quoted order's hash, never the request's, and for no other wallet", async () => {
+        s.address = SELLER;
+        const handoff = services.handoffMessaging as Record<string, unknown>;
+        handoff.sendSealedOrder = async () => undefined;
+        buyerProfile.read = "with-key";
+        buyerProfile.key = generateOrderKeypair().publicKeyHex;
+        try {
+            const p = preview(500n, 500n);
+            const request: CommitmentPayload = {
+                commitment: p.commitment, agreement: p.agreement,
+                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
+            };
+            const { result } = renderHook(() => useOrderCommitmentFlow());
+            const { value } = await run(() => result.current.quoteAndReturn(request, 300n));
+            const quoted = value as CommitmentPayload;
+            const read = renderHook(() => useSentOrders(SELLER, 31337)).result.current;
+            // One copy, keyed by the hash of the struct the seller signed: the
+            // buyer's signed answer of that struct is what forgets it on /orders.
+            expect(read).toEqual([{ orderId: commitmentOrderHash(quoted.commitment, 31337), payload: quoted }]);
+            expect(read[0].orderId).not.toBe(commitmentOrderHash(request.commitment, 31337));
+            // It carries no quote request, so /orders reads it as an order
+            // awaiting the buyer, and the buyer's own wallet holds no copy of it.
+            expect(read[0].payload.quoteRequest).toBeUndefined();
+            expect(renderHook(() => useSentOrders(BUYER, 31337)).result.current).toEqual([]);
+            expect(unsentOrdersOf(SELLER)).toEqual([]);
         } finally {
             delete handoff.sendSealedOrder;
             buyerProfile.read = "absent";

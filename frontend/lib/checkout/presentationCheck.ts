@@ -15,9 +15,19 @@
  *     credential wallet. The attachments are built by the SDK
  *     (`makePresentationAttachments`), with the loaded presentation as the
  *     holder's maker (`attachLoadedPresentations`).
+ *     The holder's answer to a draft (`/sign`) and the order it shares once
+ *     signed (`CommitmentSharePanel`) carry them (`withPresentations`).
  *   - The counterparty's side: before it signs, the page runs the SDK's check
  *     (`checkAgreementPresentations`) and shows each outcome
  *     (`usePresentationOutcomes`). The outcome gates nothing.
+ *   - The audit's side, once the order is committed: the page runs the same
+ *     check again, at its own time, over the presentations this browser holds
+ *     for the order's attestations, each checked against the fingerprint the
+ *     attestation carries (`heldPresentationAttachments`,
+ *     `useOrderPresentationRecheck`). The order's signed commitment and the
+ *     contract it was signed for are read from its committed row on its own
+ *     path (`signedOrderOnPath`); where either cannot be read, every request
+ *     is unchecked.
  *
  * The verifiers are an open set keyed by standard. This site registers one,
  * the SDK's SD-JWT VC verifier, which takes the issuer's key from the issuer's
@@ -26,7 +36,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { usePublicClient } from "wagmi";
+import { useChainId, usePublicClient } from "wagmi";
 import {
     checkAgreementPresentations,
     makePresentationAttachments,
@@ -34,12 +44,19 @@ import {
     registerPresentationVerifier,
     SD_JWT_VC_STANDARD,
     verifySdJwtVcPresentation,
+    type Agreement,
     type AgreementPresentationOutcome,
     type AgreementPresentationRequest,
+    type Commitment,
     type PresentationAttachment,
+    type PresentationOutcome,
 } from "@figaro-protocol/sdk";
 import { encodePresentation, parsePresentation, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { Order } from "@/lib/core/store";
+import { committedRowCommitment, namedPathContract } from "@/lib/core/signedCommitment";
+import type { WitnessPlace } from "@/lib/core/witnessContent";
+import { hexEqual } from "@/lib/shared/evm";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { fetchCappedContent } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
@@ -63,14 +80,21 @@ async function fetchIssuerDocument(uri: string): Promise<unknown> {
 
 /** The presentation requests of the payload's agreement that `holder`
  *  presents, each with a request that parses. Empty when the payload carries
- *  no agreement, or no spec this page holds declares a request. */
+ *  no agreement, an agreement whose entries are malformed (a received payload
+ *  carries what its sender wrote; its terms check says what is wrong), or no
+ *  spec this page holds declares a request. */
 export function presentationRequestsHeldBy(
     payload: Pick<CommitmentPayload, "agreement">,
     holder: PresentationHolder,
 ): AgreementPresentationRequest[] {
     if (!payload.agreement) return [];
-    return presentationRequestsOf(payload.agreement, specSource())
-        .filter((r) => r.request.ok && r.request.value.holder === holder);
+    let requests: AgreementPresentationRequest[];
+    try {
+        requests = presentationRequestsOf(payload.agreement, specSource());
+    } catch {
+        return [];
+    }
+    return requests.filter((r) => r.request.ok && r.request.value.holder === holder);
 }
 
 /** What the holder pasted or loaded, read as a presentation: any JSON object
@@ -121,6 +145,35 @@ export async function attachLoadedPresentations(args: {
     });
 }
 
+/** The payload as the holder sends it: its own attachments in place of any
+ *  the payload carried for the same clause and stage. The payload itself when
+ *  there are none. */
+export function withPresentations(
+    payload: CommitmentPayload,
+    own: readonly PresentationAttachment[] | null,
+): CommitmentPayload {
+    if (!own || own.length === 0) return payload;
+    return {
+        ...payload,
+        presentations: [
+            ...(payload.presentations ?? []).filter((a) => !own.some((o) => hexEqual(o.clause, a.clause) && o.stage === a.stage)),
+            ...own,
+        ],
+    };
+}
+
+/** The time of the chain's latest block, in seconds since the epoch; undefined
+ *  when it cannot be read. A check that needs a time and has none is then
+ *  unchecked (`checkPresentation`). */
+async function chainNow(publicClient: ReturnType<typeof usePublicClient>): Promise<number | undefined> {
+    try {
+        const block = await publicClient?.getBlock({ blockTag: "latest" });
+        return block ? Number(block.timestamp) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /** The read of the outcomes: `none` when the agreement carries no request the
  *  holder presents, `pending` while the check runs. */
 export type PresentationOutcomesRead =
@@ -154,13 +207,7 @@ export function usePresentationOutcomes(args: {
         let live = true;
         const agreement = payload.agreement;
         void (async () => {
-            let now: number | undefined;
-            try {
-                const block = await publicClient?.getBlock({ blockTag: "latest" });
-                if (block) now = Number(block.timestamp);
-            } catch {
-                now = undefined;
-            }
+            const now = await chainNow(publicClient);
             const outcomes = await checkAgreementPresentations({
                 commitment: payload.commitment,
                 agreement,
@@ -181,4 +228,156 @@ export function usePresentationOutcomes(args: {
     if (held === 0 || !payload) return { status: "none" };
     if (!read || read.key !== payload || !contract) return { status: "pending" };
     return { status: "present", outcomes: read.outcomes };
+}
+
+/** The order's signed commitment and the contract it was signed for, read
+ *  from its committed row on the path that emitted it, or why they could
+ *  not be read. */
+export type SignedOrderRead =
+    | { ok: true; commitment: Commitment; contract: `0x${string}` }
+    | { ok: false; reason: string };
+
+/**
+ * The signed commitment of a committed order, and the contract it was signed
+ * for: the row's own fields, its root's id restored, hashed under the domain
+ * of the path whose contract emitted it (`committedRowCommitment`). The
+ * contract is the one that path names here; no other address stands in for
+ * it. A row whose path was not read, or whose fields do not hash to its order
+ * hash, gives the reason instead.
+ */
+export function signedOrderOnPath(order: Order, chainId: number): SignedOrderRead {
+    if (!order.path) {
+        return { ok: false, reason: "the path this order was committed on was not read, so its challenge and its audience are not known here" };
+    }
+    const contract = namedPathContract(order.path);
+    if (!contract) return { ok: false, reason: `this deployment names no contract for the ${order.path} path, so the order's audience is not known here` };
+    if (!order.token || !order.checkoutHash) return { ok: false, reason: "the order's committed row carries no token or no checkoutHash" };
+    let commitment: Commitment | null;
+    try {
+        commitment = committedRowCommitment({
+            processId: order.processId as `0x${string}`,
+            buyer: order.buyer as `0x${string}`,
+            seller: order.seller as `0x${string}`,
+            token: order.token as `0x${string}`,
+            payment: order.payment,
+            runningTotal: order.runningTotal,
+            checkoutHash: order.checkoutHash as `0x${string}`,
+            salt: order.salt,
+            commitDeadline: order.commitDeadline,
+            orderHash: order.orderHash,
+        }, chainId, order.path);
+    } catch {
+        commitment = null;
+    }
+    if (!commitment) return { ok: false, reason: "the order's committed row does not hash to its order hash on its path" };
+    return { ok: true, commitment, contract };
+}
+
+/**
+ * The presentations this reader holds for an order, as attachments: for each
+ * presentation request of the agreement, the presentation field of every
+ * attestation at the request's clause and stage whose content `read` returns
+ * (the reader's own held copy, checked against the attestation's
+ * fingerprint: `heldWitnessReader`). Distinct presentations are kept apart,
+ * so two different ones for one request leave it unchecked
+ * (`checkAgreementPresentations`). An attestation the reader holds no content
+ * for adds nothing.
+ */
+export function heldPresentationAttachments(
+    agreement: Agreement,
+    attestations: readonly WitnessPlace[],
+    read: (place: WitnessPlace) => { values: Record<string, unknown> | null } | null,
+): PresentationAttachment[] {
+    const out: PresentationAttachment[] = [];
+    for (const req of presentationRequestsOf(agreement, specSource())) {
+        const seen = new Set<string>();
+        for (const place of attestations) {
+            if (!hexEqual(String(place.clauseId), req.clause) || place.stage !== req.stage) continue;
+            const values = read(place)?.values;
+            if (!values || !Object.prototype.hasOwnProperty.call(values, req.presentationField)) continue;
+            const text = values[req.presentationField];
+            if (typeof text !== "string" || seen.has(text)) continue;
+            seen.add(text);
+            out.push({ clause: req.clause, stage: req.stage, content: { [req.presentationField]: text } });
+        }
+    }
+    return out;
+}
+
+/**
+ * Every presentation request of a committed order's agreement, checked again
+ * against `attachments` for the order's challenge and audience, by the
+ * verifiers this site registers. Every request is reported, whoever holds it.
+ * Where the signed commitment or its contract cannot be read
+ * (`signedOrderOnPath`), every request is unchecked, with that reason.
+ * `now` is the time of this check; `fetchJson` reads the issuer's documents.
+ */
+export async function recheckOrderPresentations(args: {
+    order: Order;
+    agreement: Agreement;
+    chainId: number;
+    attachments: readonly PresentationAttachment[];
+    now?: number;
+    fetchJson?: (uri: string) => Promise<unknown>;
+}): Promise<AgreementPresentationOutcome[]> {
+    const signed = signedOrderOnPath(args.order, args.chainId);
+    if (!signed.ok) {
+        return presentationRequestsOf(args.agreement, specSource()).map((r): AgreementPresentationOutcome => {
+            const outcome: PresentationOutcome = { kind: "unchecked", standard: r.request.ok ? r.request.value.standard : "", reason: signed.reason };
+            return r.request.ok ? { clause: r.clause, holder: r.request.value.holder, outcome } : { clause: r.clause, outcome };
+        });
+    }
+    return checkAgreementPresentations({
+        commitment: signed.commitment,
+        agreement: args.agreement,
+        specs: specSource(),
+        chainId: args.chainId,
+        contract: signed.contract,
+        attachments: args.attachments,
+        fetchJson: args.fetchJson ?? fetchIssuerDocument,
+        ...(args.now !== undefined && { now: args.now }),
+    });
+}
+
+/** The read of an order's check run again: `none` when the agreement carries
+ *  no presentation request, `pending` while the check runs. `checkedAt` is
+ *  the chain time the check used, undefined when it could not be read. */
+export type PresentationRecheckRead =
+    | { status: "none" }
+    | { status: "pending" }
+    | { status: "present"; outcomes: AgreementPresentationOutcome[]; checkedAt: number | undefined };
+
+/**
+ * The check of a committed order's presentations, run again at this page's
+ * own time, the chain's latest block (`recheckOrderPresentations`). Runs
+ * again when the order, the agreement, the requests the loaded specs find in
+ * it, or the attachments change. Null `args` reads nothing.
+ */
+export function useOrderPresentationRecheck(args: {
+    order: Order;
+    agreement: Agreement;
+    attachments: readonly PresentationAttachment[];
+} | null): PresentationRecheckRead {
+    const publicClient = usePublicClient();
+    const chainId = useChainId();
+    const requests = args ? presentationRequestsOf(args.agreement, specSource()).length : 0;
+    const key = args && requests > 0
+        ? JSON.stringify([chainId, args.order.orderHash, args.order.path ?? null, args.agreement.clauses.map((c) => c.clause), requests, args.attachments])
+        : null;
+    const [read, setRead] = useState<{ key: string; outcomes: AgreementPresentationOutcome[]; checkedAt: number | undefined } | null>(null);
+    useEffect(() => {
+        if (!key || !args) return;
+        let live = true;
+        void (async () => {
+            const now = await chainNow(publicClient);
+            const outcomes = await recheckOrderPresentations({ ...args, chainId, ...(now !== undefined && { now }) });
+            if (live) setRead({ key, outcomes, checkedAt: now });
+        })();
+        return () => { live = false; };
+        // The key stands for the inputs; publicClient is read once per key.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [key]);
+    if (!key) return { status: "none" };
+    if (!read || read.key !== key) return { status: "pending" };
+    return { status: "present", outcomes: read.outcomes, checkedAt: read.checkedAt };
 }
