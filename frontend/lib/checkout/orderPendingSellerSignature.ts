@@ -365,7 +365,7 @@ function open(address: string, walletClient: WalletMessageSigner | null, service
         })
         .catch((err) => {
             if (canceled) return;
-            useInboxStore.setState({ status: "error", error: extractErrorMessage(err, "Could not open the XMTP channel.") });
+            useInboxStore.setState({ status: "error", error: extractErrorMessage(err, "Could not open your wallet's message channel.") });
         });
 
     return () => {

@@ -261,12 +261,12 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
         // The same test id carries the channel's error; only the sent line
         // counts. CommitmentSharePanel renders that line whichever channel
         // carried the order, and the channel decides where it went.
-        await expect(page.getByTestId('commitment-xmtp-status')).toContainText(/sent over XMTP/);
+        await expect(page.getByTestId('commitment-send-status')).toContainText(/sent sealed to/);
         await expect.poll(() => brokerHoldsInbox(BUYER), {
             timeout: 60000, message: `the local XMTP broker ${E2E_HANDOFF_OVER_XMTP ? 'holds' : 'runs no'} inbox for the buyer`,
         }).toBe(E2E_HANDOFF_OVER_XMTP);

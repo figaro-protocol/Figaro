@@ -362,8 +362,8 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // order uses: the courier sub-order first (signed + auto-relayed to
         // the courier), the root last (relayed from the share panel).
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── ACCEPTS in walk order (root creates the process, the sub extends
         //    it), exact bond deltas after each. ──

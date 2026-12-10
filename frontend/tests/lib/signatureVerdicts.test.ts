@@ -52,17 +52,10 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => {
 // the order binds to a batch) is real.
 const BATCH_VERIFIER = "0xfE9A08Cbd38397E2b8f96BC49Bd8d4cd9e622e50" as const;
 const getBatchVerifierMock = vi.fn();
+// A swap coordinator no deployment record names: anyone may deploy one.
 const COORDINATOR = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0" as const;
-const getCoordinatorMock = vi.fn();
 const getBatchAttestationsByOrderMock = vi.fn();
 const getAllBatchSettledMock = vi.fn();
-vi.mock("@/lib/composability/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/composability/contracts")>();
-    return {
-        ...actual,
-        getWitnessSwapAndCommitCoordinator: () => getCoordinatorMock(),
-    };
-});
 vi.mock("@/lib/core/attestationIndexer", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/attestationIndexer")>();
     return {
@@ -130,7 +123,6 @@ beforeEach(async () => {
     // Default: the batch universe knows nothing, so every pre-existing
     // direct-path expectation keeps its exact meaning.
     getBatchVerifierMock.mockReset().mockReturnValue(null);
-    getCoordinatorMock.mockReset().mockReturnValue(COORDINATOR);
     getBatchAttestationsByOrderMock.mockReset().mockResolvedValue([]);
     getAllBatchSettledMock.mockReset().mockResolvedValue([]);
     buyerSig = await signCommitment(buyerAccount);
@@ -298,7 +290,7 @@ describe("verifyOrderCommitSignatures", () => {
         expect(verdicts).toEqual({ buyer: "indirect", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });
 
-    it("reads a swapAndCommit sent to the witness swap coordinator", async () => {
+    it("reads a swapAndCommit sent to a coordinator no list names, from the transaction alone", async () => {
         getAllOrderCommittedMock.mockResolvedValue([
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
@@ -311,13 +303,31 @@ describe("verifyOrderCommitSignatures", () => {
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
 
-    it("reports INDIRECT for a coordinator-shaped call when no coordinator is configured", async () => {
-        getCoordinatorMock.mockReturnValue(null);
+    it("through another contract, a party whose signature recovers reads valid and one whose does not reads INDIRECT, never invalid", async () => {
+        const forged = await strangerAccount.signTypedData({
+            domain: buildDomain(CHAIN_ID, CORE),
+            types: COMMITMENT_TYPES,
+            primaryType: "Commitment",
+            message: commitment,
+        });
+        const input = encodeFunctionData({
+            abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+            functionName: "swapAndCommit",
+            args: [commitment, buyerSig, forged, DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG],
+        });
         getAllOrderCommittedMock.mockResolvedValue([
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
-        const verdicts = await verifyWith(clientWith(async () => ({ input: commitInput, to: COORDINATOR })));
-        expect(verdicts.buyer).toBe("indirect");
+        const verdicts = await verifyWith(clientWith(async () => ({ input, to: COORDINATOR })));
+        expect(verdicts).toEqual({ buyer: "valid", seller: "indirect", transactionHash: TX_HASH, batch: null });
+    });
+
+    it("through another contract, calldata that decodes as no commit reads INDIRECT", async () => {
+        getAllOrderCommittedMock.mockResolvedValue([
+            { args: { orderHash }, transactionHash: TX_HASH },
+        ]);
+        const verdicts = await verifyWith(clientWith(async () => ({ input: "0xdeadbeef" as Hex, to: COORDINATOR })));
+        expect(verdicts).toEqual({ buyer: "indirect", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });
 });
 

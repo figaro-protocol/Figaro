@@ -20,13 +20,10 @@ const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
     CORE: "0x1111111111111111111111111111111111111111",
-    VENUE: "0x3333333333333333333333333333333333333333",
-    COORDINATOR: "0x4444444444444444444444444444444444444444",
     logs: {} as Record<string, unknown[]>,
     attestations: [] as unknown[],
     view: "market",
-    // The token answers: an empty symbol, and its decimals. The coordinator
-    // answers with the venue it states.
+    // The token answers: an empty symbol, and its decimals.
     CLIENT: {
         chain: { id: 31337 },
         readContract: async ({ functionName }: { functionName: string }) =>
@@ -56,9 +53,6 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: m.CLIENT }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => m.attestations }));
 // No attestation's content is recovered.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => m.COORDINATOR,
-}));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/data/explore",
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
@@ -111,7 +105,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         if (result.current.status !== "present") return;
         const corpus = result.current.value;
         expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1, recovering: false });
-        expect(venuePosture(corpus.venue, corpus.valueFlow.edges)).toEqual({ state: "no-legs", venue: m.VENUE });
+        expect(venuePosture(corpus.valueFlow.edges, corpus.fundingUnread)).toEqual({ state: "no-legs", unread: { receipts: 0, transactions: 0 } });
         expect(corpus.market.unattributedProcessCount).toBe(1);
         expect([...corpus.tokenMeta.values()]).toEqual([{ symbol: "", decimals: 18 }]);
     });

@@ -121,9 +121,9 @@ beforeEach(() => {
 describe("CommitmentSharePanel — Send while the channel holds it", () => {
     it("at rest, offers Send with no pending line", async () => {
         await renderSealed();
-        expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
-        expect(screen.getByTestId("send-commitment-xmtp").textContent).toBe("Send via XMTP");
-        expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
+        expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled();
+        expect(screen.getByTestId("send-commitment-sealed").textContent).toBe("Send to their wallet");
+        expect(screen.queryByTestId("commitment-send-pending")).toBeNull();
     });
 
     it("between the click and the channel's answer, names the recipient and closes Send; the answer replaces the line", async () => {
@@ -131,11 +131,11 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         shareImpl = () => relay.promise;
         await renderSealed();
 
-        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-xmtp")); });
-        const send = screen.getByTestId("send-commitment-xmtp");
+        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-sealed")); });
+        const send = screen.getByTestId("send-commitment-sealed");
         expect(send).toBeDisabled();
         expect(send.textContent).toBe("Sending…");
-        expect(screen.getByTestId("commitment-xmtp-pending").textContent)
+        expect(screen.getByTestId("commitment-send-pending").textContent)
             .toBe("Sending the signed order to 0x3c44…93bc. Waiting for the channel to accept it.");
         // A second click while the channel holds the send relays nothing more.
         fireEvent.click(send);
@@ -154,9 +154,10 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
             [{ address: BUYER, chainId: shareCalls[0]!.chainId, payload: PAYLOAD }],
         ]);
         expect(typeof shareCalls[0]!.chainId).toBe("number");
-        expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
-        expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("sent over XMTP to 0x3c44…93bc");
-        expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
+        expect(screen.queryByTestId("commitment-send-pending")).toBeNull();
+        expect(screen.getByTestId("commitment-send-status").textContent)
+            .toBe("The order was sent sealed to 0x3c44…93bc's wallet over the channel open between your wallets.");
+        expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled();
     });
 
     it("a failed send drops the pending line, states the failure and reopens Send", async () => {
@@ -164,30 +165,46 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         shareImpl = () => relay.promise;
         await renderSealed();
 
-        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-xmtp")); });
-        expect(screen.getByTestId("commitment-xmtp-pending")).toBeInTheDocument();
+        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-sealed")); });
+        expect(screen.getByTestId("commitment-send-pending")).toBeInTheDocument();
         await act(async () => { relay.reject(new Error("channel unreachable")); });
-        expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
-        expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("channel unreachable");
+        expect(screen.queryByTestId("commitment-send-pending")).toBeNull();
+        expect(screen.getByTestId("commitment-send-status").textContent).toContain("channel unreachable");
         // Not relayed: the unsent copy stays, so the order can be sent again.
         expect(keepSentOrder).not.toHaveBeenCalled();
-        expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
+        expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled();
     });
 
-    it("a send the links-only floor refuses shows the refusal, never 'sent over XMTP', and keeps the tab's copy", async () => {
+    it("a send the links-only floor refuses says no channel is open and the order goes as a link, never that it was sent, and keeps the tab's copy", async () => {
         // The share's last step is the channel's send; here it is the floor's.
         shareImpl = async () => {
             await createNullChannel().sendSealedOrder({ recipientAddress: SELLER, message: {} as never });
             return `0x${"33".repeat(32)}`;
         };
         await renderSealed();
-        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-xmtp")); });
-        const status = screen.getByTestId("commitment-xmtp-status").textContent ?? "";
-        expect(status).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
-        expect(status).not.toMatch(/sent over XMTP/);
+        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-sealed")); });
+        const status = screen.getByTestId("commitment-send-status").textContent ?? "";
+        expect(status).toBe("No message channel is open between your wallet and 0x3c44…93bc, so nothing was sent. Copy the order and give it to them as a link.");
+        expect(status).not.toMatch(/was sent sealed/);
         expect(keepSentOrder).not.toHaveBeenCalled();
         // The order stays offered for copying.
         expect(screen.getByTestId("copy-commitment-link")).toBeEnabled();
+    });
+});
+
+describe("CommitmentSharePanel — no carrier is named", () => {
+    it("at rest, sending and sent, the panel's text names no transport: the factory picks the carrier, and the panel says what happens", async () => {
+        const relay = deferred();
+        shareImpl = () => relay.promise;
+        const { container } = render(<CommitmentSharePanel payload={PAYLOAD} step="awaiting-seller" tokenDecimals={6} />);
+        await screen.findByTestId("commitment-sealing-sealed");
+        await waitFor(() => expect(screen.getByTestId("copy-commitment-link")).toBeEnabled());
+        expect(container.textContent).toContain("Send it sealed to their wallet over a message channel open between your two wallets, or copy the order as a link");
+        expect(container.textContent).not.toMatch(/xmtp/i);
+        await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-sealed")); });
+        expect(container.textContent).not.toMatch(/xmtp/i);
+        await act(async () => { relay.resolve(`0x${"33".repeat(32)}`); });
+        expect(container.textContent).not.toMatch(/xmtp/i);
     });
 });
 
@@ -213,7 +230,7 @@ describe("CommitmentSharePanel — the counterparty's sealing key", () => {
         renderPanel();
         const absent = await screen.findByTestId("commitment-sealing-absent");
         expect(absent.textContent).toContain("This order is not sent: 0x3c44…93bc must publish its sealing key in its member profile first.");
-        expect(screen.getByTestId("send-commitment-xmtp")).toBeDisabled();
+        expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
         expect(screen.queryByRole("checkbox")).toBeNull();
         expect(encoded).toEqual([]);
@@ -221,7 +238,7 @@ describe("CommitmentSharePanel — the counterparty's sealing key", () => {
         profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));
         await screen.findByTestId("commitment-sealing-sealed");
-        await waitFor(() => expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled());
+        await waitFor(() => expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled());
     });
 
     it("a failed read of the profile is never no key: nothing sent or copied, and a retry reads again", async () => {
@@ -229,7 +246,7 @@ describe("CommitmentSharePanel — the counterparty's sealing key", () => {
         renderPanel();
         const failed = await screen.findByTestId("commitment-sealing-failed");
         expect(failed.textContent).toContain("0x3c44…93bc's member profile could not be read");
-        expect(screen.getByTestId("send-commitment-xmtp")).toBeDisabled();
+        expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
         profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));

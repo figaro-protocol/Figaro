@@ -125,7 +125,7 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, swapCoordinatorStated } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 
@@ -662,15 +662,14 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             publicClient, config.witnessSwapAndCommitCoordinator as Hex | undefined, allCommitted,
         );
         const venuePosture = page.getByTestId('venue-posture');
-        // The receipts read above and the deployment decide the one right
-        // posture: the legs counted, a composed venue no commit was funded
-        // through (labeled absence), or no venue at all.
+        // The receipts read above decide the one right posture: the legs
+        // counted, or no leg in any receipt read (labeled absence). The page
+        // derives each commit's coordinator from its own transaction; on this
+        // chain every funded commit goes through the record's coordinator.
         const legCount = legEdges.reduce((n, e) => n + e.legCount, 0);
         const posture: string[] = legEdges.length > 0
-            ? [`${plural(legCount, 'swap leg', 'swap legs')} read from the venue's own transfers`]
-            : config.witnessSwapAndCommitCoordinator
-                ? [`A swap venue is composed at ${(await swapCoordinatorStated(publicClient)).router}`, 'No commit receipt this site read carries a funding leg']
-                : ['No swap venue is composed'];
+            ? [`${plural(legCount, 'swap leg', 'swap legs')} read from the transfers in the commit receipts`]
+            : ['No commit receipt this site read carries a swap leg'];
         for (const text of posture) {
             await expect(venuePosture, 'the venue posture states what the receipts hold').toContainText(text, { timeout: 60_000 });
         }

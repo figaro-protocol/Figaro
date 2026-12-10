@@ -225,8 +225,8 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await expect(place).toHaveText(/Place order/, { timeout: 20000 });
         await place.click();
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── Root accept (merchant), then the winner submits from /orders. ──
         await gotoAsWallet(page, MERCHANT, '/orders?e2e=devnet');

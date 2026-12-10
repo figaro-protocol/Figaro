@@ -4,7 +4,7 @@
  *
  * - Listening (a connected wallet, nothing pasted, linked or parsed), it reads
  *   the shared inbox: the newest payload naming this wallet loads as
- *   "Received via XMTP secure channel", a payload that does not parse says
+ *   "Received over your wallet's message channel", a payload that does not parse says
  *   so, and a channel that could not be opened shows its reason.
  * - The terms are checked against the signed checkoutHash: a match is
  *   "Terms verified", a mismatch is the do-not-proceed warning.
@@ -215,7 +215,7 @@ beforeEach(() => {
 describe("/sign — the coordination-channel inbox", () => {
     it("listening with an empty inbox says so", () => {
         render(<SignPage />);
-        expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("Listening for incoming commitment payloads over XMTP…");
+        expect(screen.getByTestId("commitment-channel-status").textContent).toBe("Listening for incoming commitment payloads on your wallet's message channel…");
     });
 
     it("loads a payload from the inbox and says it arrived over the channel", async () => {
@@ -223,7 +223,7 @@ describe("/sign — the coordination-channel inbox", () => {
         m.inbox = { entries: [{ payload: p, json: serializeCommitmentPayload(p), orderId: "order-1", witnessed: true }], status: "listening", error: null, unopenedSealed: [] };
         render(<SignPage />);
         await flush();
-        expect(screen.getByText("Received via XMTP secure channel.")).toBeTruthy();
+        expect(screen.getByText("Received over your wallet's message channel.")).toBeTruthy();
         expect(screen.getByText("Order Commitment")).toBeTruthy();
     });
 
@@ -231,7 +231,7 @@ describe("/sign — the coordination-channel inbox", () => {
         m.inbox = { entries: [{ payload: {}, json: "{not json", orderId: "order-x", witnessed: true }], status: "listening", error: null, unopenedSealed: [] };
         render(<SignPage />);
         await flush();
-        expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("Received an invalid commitment payload over XMTP.");
+        expect(screen.getByTestId("commitment-channel-status").textContent).toBe("Received an invalid commitment payload over your wallet's message channel.");
     });
 
     it("sealed messages the page could not open are counted by their reason, one line each", () => {
@@ -252,7 +252,7 @@ describe("/sign — the coordination-channel inbox", () => {
     it("a channel that could not be opened shows its reason", () => {
         m.inbox = { entries: [], status: "error", error: "XMTP is unreachable", unopenedSealed: [] };
         render(<SignPage />);
-        expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("XMTP is unreachable");
+        expect(screen.getByTestId("commitment-channel-status").textContent).toBe("XMTP is unreachable");
     });
 });
 
@@ -904,7 +904,7 @@ describe("/sign — a race draft in its public form", () => {
         await act(async () => { fireEvent.click(screen.getByTestId("btn-answer-return")); });
         await flush();
         expect(screen.getByTestId("sign-answered").textContent).toContain("This page keeps listening.");
-        expect(screen.getByTestId("xmtp-commitment-channel-status").textContent).toBe("Listening for incoming commitment payloads over XMTP…");
+        expect(screen.getByTestId("commitment-channel-status").textContent).toBe("Listening for incoming commitment payloads on your wallet's message channel…");
 
         // The public form reaches the inbox again: it is skipped.
         const orderId = commitmentOrderHash(publicDraft.commitment, 31337);

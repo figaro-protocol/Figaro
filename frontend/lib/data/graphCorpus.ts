@@ -44,9 +44,10 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { Hex, PublicClient } from "viem";
+import { decodeEventLog, type Hex, type PublicClient } from "viem";
 import {
     USAGE_COUNTER_ABI,
+    readSwapCoordinatorContracts,
     type Address,
     type OrderCommittedEvent,
 } from "@figaro-protocol/sdk";
@@ -79,8 +80,6 @@ import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { fetchWitnessContent } from "@/lib/core/witnessContent";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { getUsageCounter } from "@/lib/rewards/contracts";
-import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
-import { readSwapFundingContracts } from "@/lib/composability/swapFunding";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
@@ -88,7 +87,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
-import type { DesignedEdges } from "@/lib/data/explorer";
+import type { DesignedEdges, FundingLegsUnread } from "@/lib/data/explorer";
 
 /**
  * How many attestation payloads one pass tries to recover, most recent first.
@@ -124,9 +123,9 @@ export interface GraphCorpus {
     substance: { attempted: number; recovered: number; total: number; recovering: boolean };
     /** Lowercased token address → metadata, absent when unreadable. */
     tokenMeta: Map<string, TokenMeta>;
-    /** The swap venue the deployment's coordinator states (its `router()`),
-     *  or null where no coordinator is recorded or it did not answer. */
-    venue: string | null;
+    /** The commit transactions whose funding legs this pass did not read
+     *  (`readCommitFundingLegs`): shown as unread, never as no swap. */
+    fundingUnread: FundingLegsUnread;
     /** processDesignHash (lowercased) → registered assembly name. */
     assemblyNames: Map<string, string>;
     /** processId (lowercased) → the processDesignHash (lowercased) the SDK's
@@ -164,40 +163,125 @@ interface CorpusAssembly {
 /** How many commit receipts one pass reads at a time. */
 const RECEIPT_READ_BATCH = 8;
 
+/** The contracts a commit transaction's receipt names as the receiver of a
+ *  party's token other than its order's: each is the contract a funding leg
+ *  would run through. The contract that emitted the commit is never one: what
+ *  it pulls is a bond, and on the batch path a party's other process may be in
+ *  another token. */
+function candidateHubs(
+    logs: readonly ReceiptLogInput[],
+    orders: readonly { buyer: Address; seller: Address; token: Address }[],
+    emitter: string,
+): Set<string> {
+    const hubs = new Set<string>();
+    for (const log of logs) {
+        if (log.topics.length !== 3) continue;
+        let transfer: { from: Address; to: Address };
+        try {
+            transfer = decodeEventLog({ abi: ERC20_ABI, eventName: "Transfer", data: log.data, topics: log.topics as [Hex, ...Hex[]] }).args as { from: Address; to: Address };
+        } catch {
+            continue;
+        }
+        const to = transfer.to.toLowerCase();
+        if (to === emitter) continue;
+        const from = transfer.from.toLowerCase();
+        const fromAParty = orders.some((o) =>
+            (o.buyer.toLowerCase() === from || o.seller.toLowerCase() === from) && o.token.toLowerCase() !== log.address.toLowerCase());
+        if (fromAParty) hubs.add(to);
+    }
+    return hubs;
+}
+
 /**
- * The funding legs beside the commits: the SDK's `readCommitFundingLegs`,
- * with each commit transaction's receipt read through this app's receipt
- * cache (`getReceiptLogsOf`). The coordinator emits nothing of its own; the
- * venue's ERC-20 transfers in the receipt are the swap leg. A receipt that
- * cannot be read yields no legs and a logged absence for this pass.
+ * The funding legs beside the commits, derived from each commit transaction
+ * alone, with no list of known coordinators. Anyone may deploy a swap
+ * coordinator, and the party's Permit2 signature binds the one it used, so
+ * the coordinator is read from the receipt: the contract a party's other
+ * token went to (`candidateHubs`). It counts as a coordinator when it answers
+ * `permit2()` and `router()` from its own state (`readSwapCoordinatorContracts`);
+ * the legs through it are then the SDK's `readCommitFundingLegs`. Each receipt
+ * is read once through this app's receipt cache (`getReceiptLogsOf`). What is
+ * not read is counted, never shown as no swap: a receipt that cannot be read,
+ * and a transaction whose contract does not answer as a coordinator.
  */
 async function readCommitFundingLegs(
     chainId: number,
     view: HistoryView,
     committedLogs: readonly IndexedLog[],
     orderCommitted: readonly OrderCommittedEvent[],
-): Promise<VenueEvent<SwapLeg>[]> {
+): Promise<{ legs: VenueEvent<SwapLeg>[]; unread: FundingLegsUnread }> {
     const logByTx = new Map<string, IndexedLog>();
     for (const log of committedLogs) {
         if (log.transactionHash) logByTx.set(String(log.transactionHash).toLowerCase(), log);
     }
-    const { legs, unreadReceipts } = await readCommitFundingLegsFrom({
-        client: {
-            async getTransactionReceipt({ hash }) {
-                const log = logByTx.get(hash.toLowerCase());
-                const logs = log ? await getReceiptLogsOf(chainId, log, { view }) : null;
-                if (!logs) throw new Error(`no receipt for ${hash}`);
-                return { logs: logs as unknown as readonly ReceiptLogInput[] };
-            },
-        },
-        orderCommitted,
-        coordinator: getWitnessSwapAndCommitCoordinator() ?? undefined,
-        concurrency: RECEIPT_READ_BATCH,
-    });
-    if (unreadReceipts > 0) {
-        console.warn(`[graphCorpus] ${unreadReceipts} commit receipt(s) are unreadable this pass; their funding legs are absent`);
+    const ordersByTx = new Map<string, OrderCommittedEvent[]>();
+    for (const order of orderCommitted) {
+        const tx = order.transactionHash?.toLowerCase();
+        if (!tx) continue;
+        const sameTx = ordersByTx.get(tx);
+        if (sameTx) sameTx.push(order);
+        else ordersByTx.set(tx, [order]);
     }
-    return legs;
+    const receiptOf = async (tx: string): Promise<readonly ReceiptLogInput[] | null> => {
+        const log = logByTx.get(tx);
+        try {
+            const logs = log ? await getReceiptLogsOf(chainId, log, { view }) : null;
+            return logs ? (logs as unknown as readonly ReceiptLogInput[]) : null;
+        } catch {
+            return null;
+        }
+    };
+
+    // 1. Each commit transaction's candidate coordinators, from its receipt.
+    const txs = [...ordersByTx.keys()];
+    const txsByHub = new Map<string, Set<string>>();
+    let receipts = 0;
+    for (let i = 0; i < txs.length; i += RECEIPT_READ_BATCH) {
+        await Promise.all(txs.slice(i, i + RECEIPT_READ_BATCH).map(async (tx) => {
+            const logs = await receiptOf(tx);
+            if (!logs) {
+                receipts += 1;
+                return;
+            }
+            const emitter = String(logByTx.get(tx)?.address ?? "").toLowerCase();
+            for (const hub of candidateHubs(logs, ordersByTx.get(tx) ?? [], emitter)) {
+                txsByHub.set(hub, (txsByHub.get(hub) ?? new Set()).add(tx));
+            }
+        }));
+    }
+
+    // 2. Each candidate asked once whether it states a Permit2 and a router.
+    const hubs = [...txsByHub.keys()];
+    const answers = await Promise.all(hubs.map((hub) =>
+        readSwapCoordinatorContracts(view.client, hub as Hex).then(() => true, () => false)));
+    const unreadTxs = new Set<string>();
+    const legs: VenueEvent<SwapLeg>[] = [];
+    for (const [i, hub] of hubs.entries()) {
+        const hubTxs = txsByHub.get(hub)!;
+        if (!answers[i]) {
+            for (const tx of hubTxs) unreadTxs.add(tx);
+            continue;
+        }
+        // 3. The legs through a coordinator, read by the SDK from the
+        //    receipts already cached.
+        const read = await readCommitFundingLegsFrom({
+            client: {
+                async getTransactionReceipt({ hash }) {
+                    const logs = await receiptOf(hash.toLowerCase());
+                    if (!logs) throw new Error(`no receipt for ${hash}`);
+                    return { logs };
+                },
+            },
+            orderCommitted: orderCommitted.filter((o) => o.transactionHash && hubTxs.has(o.transactionHash.toLowerCase())),
+            coordinator: hub as Address,
+            concurrency: RECEIPT_READ_BATCH,
+        });
+        receipts += read.unreadReceipts;
+        legs.push(...read.legs);
+    }
+    // In the order the legs ran on the chain.
+    legs.sort((a, b) => a.blockNumber - b.blockNumber);
+    return { legs, unread: { receipts, transactions: unreadTxs.size } };
 }
 
 /**
@@ -295,11 +379,11 @@ async function readGraphCorpus(
         getAllAttestationRecords(chainId, { view }),
         readCounterAttributions(chainId, view),
     ]);
-    const fundingLegs = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
+    const { legs: fundingLegs, unread: fundingUnread } = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
-    const projectWith = await corpusProjector({ client, chainId, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, counterAttributions, attempted });
+    const projectWith = await corpusProjector({ client, chainId, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted });
 
     // 2. DRAW what the chain alone holds. Content a party withheld costs the
     //    gateway its own miss deadline, and several such misses hold every
@@ -337,23 +421,19 @@ async function corpusProjector(input: {
     assemblies: readonly CorpusAssembly[];
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
-    fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>;
+    fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>["legs"];
+    fundingUnread: FundingLegsUnread;
     counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
     attempted: number;
 }): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
-    const { client, chainId, core, attestations, fundingLegs, counterAttributions, attempted } = input;
+    const { client, chainId, core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
     const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
-    const [tokenMeta, venue] = await Promise.all([
-        readTokenMeta(client, valueFlow.nodes.map((n) => n.token)),
-        // The venue is the router the coordinator states; a coordinator that is
-        // not recorded or does not answer names none.
-        readSwapFundingContracts(client).then((c) => c.router as string, () => null),
-    ]);
-    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, venue, contentByRef, recovering });
+    const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
+    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
@@ -367,11 +447,11 @@ function projectCorpus(input: {
     resolution: ResolutionGraph;
     valueFlow: ValueFlowGraph;
     tokenMeta: Map<string, TokenMeta>;
-    venue: string | null;
+    fundingUnread: FundingLegsUnread;
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, venue, contentByRef, recovering } = input;
+    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -408,7 +488,7 @@ function projectCorpus(input: {
         market,
         substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
-        venue,
+        fundingUnread,
         assemblyNames,
         attributionByProcess: byProcess,
         contestedProcesses: attribution.contested,

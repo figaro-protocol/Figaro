@@ -267,8 +267,8 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         }
         expect(runningTotal, 'the last running total is the total').toBe(total);
         expect(previews.reduce((a, p) => a + p.buyerBond, 0n), 'the buyer bonds sum to the locked total').toBe(2n * total);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── CHAIN: each seller accepts in commit order; each commit
         //    carries the previewed figures and moves exactly the previewed bonds. ──

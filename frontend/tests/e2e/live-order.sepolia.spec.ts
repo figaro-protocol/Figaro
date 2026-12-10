@@ -279,8 +279,8 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 60_000 });
             await page.getByTestId('preview-confirm').click();
             await page.getByTestId('buyer-share-panel').waitFor({ timeout: 300_000 });
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 60_000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 60_000 });
 
             // ═══ 4. SELLER — accept on /orders = counter-sign + commit ════════
             await switchTo(seller.address, '/orders?e2e=devnet');

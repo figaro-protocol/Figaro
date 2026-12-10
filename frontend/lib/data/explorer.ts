@@ -445,44 +445,51 @@ export function denominationRows(graph: ValueFlowGraph): DenominationRow[] {
         );
 }
 
+/** The commit transactions whose funding legs a pass did not read: a
+ *  receipt that could not be read, and a transaction in which a party's other
+ *  token went to a contract that does not answer `permit2()` and `router()`.
+ *  Unread, never "no swap". */
+export interface FundingLegsUnread {
+    receipts: number;
+    transactions: number;
+}
+
 /**
- * Why this reader shows the corridors it shows — three DIFFERENT facts, kept
- * apart. A swap leg is read from the venue's own ERC-20 transfers in a commit
- * transaction's receipt (`readFundingLegs`); the swap coordinator emits
- * nothing of its own. With no venue composed there is nothing to read; with a
- * venue composed and no commit funded through it, the reader ran and found no
- * leg; with legs read, each is an edge between two denominations.
+ * Why this reader shows the corridors it shows. A swap leg is read from the
+ * ERC-20 transfers in a commit transaction's receipt (`readFundingLegs`),
+ * through the coordinator that transaction itself names; the coordinator
+ * emits nothing of its own, and no list of coordinators is consulted. With no
+ * leg read, the reader ran and found none; with legs read, each is an edge
+ * between two denominations. What was not read is counted beside either.
  */
 export type VenuePosture =
-    | { state: "no-venue" }
-    | { state: "no-legs"; venue: string }
-    | { state: "read"; venue: string; legCount: number };
+    | { state: "no-legs"; unread: FundingLegsUnread }
+    | { state: "read"; legCount: number; unread: FundingLegsUnread };
 
-export function venuePosture(venue: string | null, edges: readonly ValueFlowEdge[]): VenuePosture {
+export function venuePosture(edges: readonly ValueFlowEdge[], unread: FundingLegsUnread): VenuePosture {
     const legs = edges.filter(
         (e): e is Extract<ValueFlowEdge, { basis: "composition-derived" }> => e.basis === "composition-derived",
     );
-    if (legs.length > 0) {
-        return {
-            state: "read",
-            venue: venue ?? legs[0].venue,
-            legCount: legs.reduce((n, e) => n + e.legCount, 0),
-        };
-    }
-    return venue ? { state: "no-legs", venue } : { state: "no-venue" };
+    if (legs.length > 0) return { state: "read", legCount: legs.reduce((n, e) => n + e.legCount, 0), unread };
+    return { state: "no-legs", unread };
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 /** The sentence a venue posture renders as — absence stated, never an empty
- *  table passed off as "no swaps happened". */
+ *  table passed off as "no swaps happened", and what was not read counted. */
 export function venuePostureNote(posture: VenuePosture): string {
-    switch (posture.state) {
-        case "no-venue":
-            return "No swap venue is composed in this deployment record, so there are no corridors to read here. That is the absence of a reader, never the absence of trade.";
-        case "no-legs":
-            return `A swap venue is composed at ${posture.venue}. No commit receipt this site read carries a funding leg through it, so no value is shown moving between denominations.`;
-        case "read":
-            return `${posture.legCount} swap leg${posture.legCount === 1 ? "" : "s"} read from the venue's own transfers in the commit receipts, at ${posture.venue} — composition-derived: true per that contract's rules, outside FigaroCore's guarantees.`;
-    }
+    const head = posture.state === "read"
+        ? `${plural(posture.legCount, "swap leg", "swap legs")} read from the transfers in the commit receipts, each through the swap coordinator its own transaction names — composition-derived: true per that contract's rules, outside FigaroCore's guarantees.`
+        : "No commit receipt this site read carries a swap leg, so no value is shown moving between denominations.";
+    const { receipts, transactions } = posture.unread;
+    const notes = [
+        transactions > 0
+            ? `In ${plural(transactions, "commit transaction", "commit transactions")} a party's other token went to a contract that states no Permit2 and router, so those legs are unread here.`
+            : null,
+        receipts > 0 ? `${plural(receipts, "commit receipt was", "commit receipts were")} not read this pass, so their legs are unread here.` : null,
+    ].filter((n): n is string => n !== null);
+    return [head, ...notes].join(" ");
 }
 
 // ── Wallet data ─────────────────────────────────────────────────────────────

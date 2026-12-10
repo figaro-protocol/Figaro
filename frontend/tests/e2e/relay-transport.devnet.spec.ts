@@ -189,8 +189,8 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             await expect(place, 'the order is placed only once the path and the relay are read').toBeEnabled({ timeout: 60000 });
             await place.click();
             await confirmAgreementPreviews(page, 1);
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
             // CHAIN FACT: the buyer's bond is approved to the verifier, not to FigaroCore.
             // The page approves the exact bond, and an approval replaces the last.
             expect(await allowanceToVerifier(buyer.address), 'the buyer approved exactly its bond to the batch verifier').toBe(bonds.buyerBond);

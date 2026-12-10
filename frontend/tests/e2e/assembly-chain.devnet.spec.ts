@@ -325,8 +325,8 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // One confirm per distinct displayed checkoutHash — modal instances can
         // replace each other faster than a hidden-state observation.
         await confirmAgreementPreviews(page, 3);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── ACCEPTS in walk order: root creates the process; each sub extends it
         //    (FigaroCore's exact-match cumulative accumulator enforces the

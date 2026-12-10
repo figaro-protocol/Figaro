@@ -9,9 +9,12 @@
  *
  * A party may name another coordinator in its own browser
  * (`writeSwapCoordinatorSetting`). Its funding leg is then built against that
- * one, with the Permit2 and the router that one states, and its
- * `swapAndCommit` goes there; the record's coordinator is asked nothing. A
- * named coordinator whose router answers as no known venue gives no swap.
+ * one, with the router that one states, and its `swapAndCommit` goes there.
+ * The page approves the party's token to the Permit2 the coordinator names,
+ * so a named coordinator must name the Permit2 the record's coordinator
+ * states, read from it; one that names another is refused, and no approval
+ * is read against its Permit2. A named coordinator whose router answers as no
+ * known venue gives no swap.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -23,17 +26,21 @@ const COORD_ROUTER = `0x${"d0".repeat(20)}` as `0x${string}`;
 // What an older record's keys say: different, and never read.
 const RECORD_PERMIT2 = `0x${"b2".repeat(20)}` as `0x${string}`;
 const RECORD_ROUTER = `0x${"e0".repeat(20)}` as `0x${string}`;
-// A second coordinator a party names in its own browser, and what it states.
+// A second coordinator a party names in its own browser: the record
+// coordinator's Permit2, and a router of its own.
 const SECOND = `0x${"c1".repeat(20)}` as `0x${string}`;
-const SECOND_PERMIT2 = `0x${"a3".repeat(20)}` as `0x${string}`;
 const SECOND_ROUTER = `0x${"d1".repeat(20)}` as `0x${string}`;
 // A third whose router answers as no known venue.
 const NO_VENUE = `0x${"c2".repeat(20)}` as `0x${string}`;
 const NO_VENUE_ROUTER = `0x${"dd".repeat(20)}` as `0x${string}`;
+// A fourth that names a Permit2 of its own: the approval would go to it.
+const FAKE = `0x${"c3".repeat(20)}` as `0x${string}`;
+const FAKE_PERMIT2 = `0x${"f2".repeat(20)}` as `0x${string}`;
 const STATED: Record<string, { permit2: `0x${string}`; router: `0x${string}` }> = {
     [COORDINATOR]: { permit2: COORD_PERMIT2, router: COORD_ROUTER },
-    [SECOND]: { permit2: SECOND_PERMIT2, router: SECOND_ROUTER },
-    [NO_VENUE]: { permit2: SECOND_PERMIT2, router: NO_VENUE_ROUTER },
+    [SECOND]: { permit2: COORD_PERMIT2, router: SECOND_ROUTER },
+    [NO_VENUE]: { permit2: COORD_PERMIT2, router: NO_VENUE_ROUTER },
+    [FAKE]: { permit2: FAKE_PERMIT2, router: SECOND_ROUTER },
 };
 
 const m = vi.hoisted(() => ({
@@ -178,16 +185,16 @@ describe("while the coordinator's read is in flight or failed, no swap is offere
 describe("a coordinator the party names in its own browser", () => {
     const commitment = {} as Commitment;
 
-    it("builds the funding leg against the named coordinator, with the Permit2 and router it states", async () => {
+    it("builds the funding leg against the named coordinator, with the router it states and the record coordinator's Permit2", async () => {
         expect(writeSwapCoordinatorSetting(SECOND)).toBe(true);
         const quote = await quoteFundingLeg(leg);
         expect(quote.coordinator).toBe(SECOND);
-        expect(quote.permit2.toLowerCase()).toBe(SECOND_PERMIT2);
+        expect(quote.permit2.toLowerCase()).toBe(COORD_PERMIT2);
         expect(quote.router.toLowerCase()).toBe(SECOND_ROUTER);
         expect(m.venueRouters).toEqual([SECOND_ROUTER]);
-        // The record's coordinator is asked nothing.
-        expect(m.asked.length).toBeGreaterThan(0);
-        expect(m.asked.every((a) => a.address === SECOND)).toBe(true);
+        // The record's coordinator is asked its Permit2 alone, to hold the
+        // named one's against it.
+        expect(m.asked.filter((a) => a.address !== SECOND)).toEqual([{ address: COORDINATOR, functionName: "permit2" }, { address: COORDINATOR, functionName: "router" }]);
         // The broadcast goes to the named coordinator.
         expect(swapAndCommitCall(commitment, "0x", "0x")?.address).toBe(SECOND);
     });
@@ -197,7 +204,7 @@ describe("a coordinator the party names in its own browser", () => {
         const { result } = renderFunding();
         await waitFor(() => expect(result.current.contractsRead.status).toBe("present"));
         expect(result.current.contracts?.coordinator).toBe(SECOND);
-        expect(result.current.contracts?.permit2.toLowerCase()).toBe(SECOND_PERMIT2);
+        expect(result.current.contracts?.permit2.toLowerCase()).toBe(COORD_PERMIT2);
         expect(result.current.contracts?.router.toLowerCase()).toBe(SECOND_ROUTER);
     });
 
@@ -205,7 +212,20 @@ describe("a coordinator the party names in its own browser", () => {
         writeSwapCoordinatorSetting(NO_VENUE);
         await expect(quoteFundingLeg(leg)).rejects.toThrow(/no price/);
         expect(m.venueRouters).toEqual([NO_VENUE_ROUTER]);
-        expect(m.asked.every((a) => a.address === NO_VENUE)).toBe(true);
+        expect(m.asked.every((a) => a.address === NO_VENUE || a.address === COORDINATOR)).toBe(true);
+    });
+
+    it("refuses a named coordinator whose Permit2 is not the record coordinator's: no swap, no quote, and no approval read against its Permit2", async () => {
+        writeSwapCoordinatorSetting(FAKE);
+        await expect(quoteFundingLeg(leg)).rejects.toThrow(/as its Permit2, not 0xa2a2/i);
+        expect(m.venueRouters).toEqual([]);
+        const { result } = renderFunding();
+        await waitFor(() => expect(result.current.contractsRead.status).toBe("failed"));
+        expect(result.current.contracts).toBeNull();
+        expect(result.current.candidates).toEqual([]);
+        result.current.setFundingToken(TOKEN);
+        expect(m.readConfigs.every((c) => !c.query?.enabled)).toBe(true);
+        expect(m.readConfigs.map((c) => String(c.args?.[1]).toLowerCase())).not.toContain(FAKE_PERMIT2);
     });
 
     it("uses the deployment record's coordinator again once the setting is cleared", async () => {

@@ -59,13 +59,13 @@ function formatTimestamp(iso: string): string {
 /** Color map for the event names `buildProcessTimeline` emits.
  *
  *  Deliberately OUTSIDE the status-token system (DESIGN_TOKENS §1): these are
- *  a CATEGORICAL encoding — one hue per event kind, needing mutual
- *  distinguishability, not a good/bad reading. Mapping them onto
+ *  a CATEGORICAL encoding — one theme token per event kind, needing
+ *  mutual distinguishability, not a good/bad reading. Mapping them onto
  *  success/warning/error would assert a valence the timeline does not have. */
 const EVENT_COLORS: Record<string, string> = {
-    OrderCommitted: "bg-blue-500",
-    Attestation: "bg-green-500",
-    OrderResolved: "bg-emerald-600",
+    OrderCommitted: "bg-accent",
+    Attestation: "bg-info",
+    OrderResolved: "bg-success",
 };
 
 /** An RPC's origin, for comparing the link's endpoint with the site's own. */
@@ -109,7 +109,7 @@ function backingOf(event: TimelineEvent, timeline: ProcessTimeline): { contract:
 
 function TimelineEventCard({ event, index, timeline }: { event: TimelineEvent; index: number; timeline: ProcessTimeline }) {
     const backing = backingOf(event, timeline);
-    const dotColor = EVENT_COLORS[event.eventName] ?? "bg-gray-400";
+    const dotColor = EVENT_COLORS[event.eventName] ?? "bg-ink-faint";
     const detailEntries = Object.entries(event.details).filter(([, v]) => v !== "");
 
     return (

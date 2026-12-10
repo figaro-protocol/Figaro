@@ -187,8 +187,8 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
             await expect(place).toBeEnabled({ timeout: 60000 });
             await place.click();
             await confirmAgreementPreviews(page, 2);
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
             // ── ACCEPT: the root first, then the sub-order. ──
             const acceptOn = async (seller: Hex, expected: number) => {

@@ -188,8 +188,8 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── ACCEPT: the seller counter-signs → the order commits on-chain ──
         await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');

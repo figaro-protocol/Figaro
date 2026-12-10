@@ -1,13 +1,17 @@
 /**
  * CommitmentSharePanel — displays a signed EIP-712 commitment and the ways to
- * hand it to the counterparty (an XMTP send, or the text a party copies or
- * shows as a QR code, which `/sign` reads).
+ * hand it to the counterparty (a send over the message channel open between
+ * the two wallets, or the text a party copies or shows as a QR code, which
+ * `/sign` reads). The panel names no carrier: the channel factory picks the
+ * first registered transport that serves the pair (`lib/data/handoff/channel.ts`),
+ * and when none serves, its links-only floor refuses the send
+ * (`NoPushChannelError`), and the panel says the order goes as a link.
  *
  * Flow:
  *   1. A party signs the order → the panel shows its details.
  *   2. The panel reads the counterparty's member profile for its sealing key
  *      (`lib/data/handoff/sealedOrders.ts`). With a key, every way out carries
- *      the order sealed to it: the XMTP send, the copied text and the QR code.
+ *      the order sealed to it: the send, the copied text and the QR code.
  *      With none, nothing leaves: the panel says that the counterparty must
  *      publish its sealing key first, and offers a read again. A read that
  *      failed says so and offers a retry. No way out carries the order
@@ -44,6 +48,7 @@ import {
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
+import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 
 /** Send state machine for the outbound share: idle → sending → sent | error. */
 type TransportStatus = "idle" | "sending" | "sent" | "error";
@@ -225,10 +230,10 @@ export function CommitmentSharePanel({
         onCopyLink?.();
     }, [serialized, onCopyLink]);
 
-    const handleSendViaXmtp = useCallback(async () => {
+    const handleSendToWallet = useCallback(async () => {
         if (!payload || !address || !recipientAddress) {
             setTransportStatus("error");
-            setTransportError("Could not determine the counter-party wallet for XMTP delivery.");
+            setTransportError("Could not determine the counterparty's wallet to send the order to.");
             return;
         }
 
@@ -252,7 +257,11 @@ export function CommitmentSharePanel({
             setTransportStatus("sent");
         } catch (error) {
             setTransportStatus("error");
-            setTransportError(extractErrorMessage(error, "Failed to send the commitment payload over XMTP."));
+            // The links-only floor: no channel is open between the two
+            // wallets, so the order goes as the copied link.
+            setTransportError(error instanceof NoPushChannelError
+                ? `No message channel is open between your wallet and ${truncateHex(recipientAddress)}, so nothing was sent. Copy the order and give it to them as a link.`
+                : extractErrorMessage(error, "Failed to send the order."));
         }
     }, [address, chainId, handoffMessaging, evidenceTransport, payload, recipientAddress, walletClient, publicClient]);
 
@@ -312,7 +321,8 @@ export function CommitmentSharePanel({
                 <div className="flex flex-col items-center gap-2">
                     <p className="text-xs text-ink-muted">
                         Share with the counter-party to collect their signature.
-                        Send it over XMTP or copy the order for the{" "}
+                        Send it sealed to their wallet over a message channel open between your
+                        two wallets, or copy the order as a link for the{" "}
                         <a href="/sign" target="_blank" rel="noopener noreferrer" className="text-ink-heading hover:text-ink-body underline">/sign</a>{" "}
                         page.
                     </p>
@@ -388,21 +398,21 @@ export function CommitmentSharePanel({
                             size="sm"
                             variant="secondary"
                             onClick={() => {
-                                void handleSendViaXmtp();
+                                void handleSendToWallet();
                             }}
                             // Closed while the channel holds the send: a second
                             // click would relay the same order twice.
                             disabled={transportStatus === "sending" || !canSend}
-                            data-testid="send-commitment-xmtp"
+                            data-testid="send-commitment-sealed"
                         >
-                            {transportStatus === "sending" ? "Sending…" : "Send via XMTP"}
+                            {transportStatus === "sending" ? "Sending…" : "Send to their wallet"}
                         </Button>
                     </div>
                     {transportStatus === "sending" && recipientAddress && (
                         <p
                             className="text-[11px] text-ink-muted text-center max-w-sm"
                             role="status"
-                            data-testid="commitment-xmtp-pending"
+                            data-testid="commitment-send-pending"
                         >
                             Sending the signed order to {truncateHex(recipientAddress)}. Waiting for the channel to accept it.
                         </p>
@@ -410,15 +420,15 @@ export function CommitmentSharePanel({
                     {transportStatus === "sent" && transportRecipient && (
                         <p
                             className="text-[11px] text-success-fg text-center max-w-sm"
-                            data-testid="commitment-xmtp-status"
+                            data-testid="commitment-send-status"
                         >
-                            Commitment payload sent over XMTP to {truncateHex(transportRecipient)}.
+                            The order was sent sealed to {truncateHex(transportRecipient)}&apos;s wallet over the channel open between your wallets.
                         </p>
                     )}
                     {transportStatus === "error" && transportError && (
                         <p
                             className="text-[11px] text-warning-fg text-center max-w-sm"
-                            data-testid="commitment-xmtp-status"
+                            data-testid="commitment-send-status"
                         >
                             {transportError}
                         </p>

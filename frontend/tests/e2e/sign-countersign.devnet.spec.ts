@@ -89,8 +89,8 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         await expect(buyerStrip.locator('[aria-current="step"]'), 'signed: the strip moves to sending it to the seller')
             .toContainText('Send it to the seller');
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── Seller (anvil[13]) → /sign; the page's channel listener receives ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');

@@ -97,9 +97,9 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
         ? `px-1.5 py-1 rounded min-w-[112px] border border-default bg-paper cursor-pointer hover:border-default-strong`
         : `px-3 py-2 rounded-lg border-2 shadow-md transition-shadow ${STATE_COLORS[data.state]} min-w-[180px] ${
             data.isBuyer
-                ? "ring-2 ring-offset-1 ring-blue-500"
+                ? "ring-2 ring-offset-1 ring-accent"
                 : data.isSeller
-                    ? "ring-2 ring-offset-1 ring-emerald-500"
+                    ? "ring-2 ring-offset-1 ring-ink-primary"
                     : ""
         }`;
 
@@ -125,7 +125,7 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
                     </span>
                     {!data.designerMode && (data.isBuyer || data.isSeller) && (
                         <span
-                            className={`w-2 h-2 rounded-full ${data.isBuyer ? "bg-blue-500" : "bg-emerald-500"
+                            className={`w-2 h-2 rounded-full ${data.isBuyer ? "bg-accent" : "bg-ink-primary"
                                 }`}
                             role="img"
                             aria-label={data.isBuyer ? "You are the buyer" : "You are the seller"}
