@@ -54,8 +54,9 @@ describe("statusListValue: the draft's examples", () => {
         for (const vector of [C1, C2, C3]) {
             for (const [idx, value] of Object.entries(vector.set)) {
                 expect(await statusListValue(vector, Number(idx))).toBe(value);
-                const beside = Number(idx) + 1;
-                if (beside < ENTRIES && vector.set[beside] === undefined) expect(await statusListValue(vector, beside)).toBe(0);
+                // The entry beside a listed one, wrapped to stay in the list: its listed value, or 0.
+                const beside = (Number(idx) + 1) % ENTRIES;
+                expect(await statusListValue(vector, beside)).toBe(vector.set[beside] ?? 0);
             }
             expect(await statusListValue(vector, ENTRIES - 1)).toBe(0);
         }
