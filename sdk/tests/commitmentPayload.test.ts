@@ -50,7 +50,7 @@ describe("CommitmentPayload — the presentations a party carries beside the com
         fields: { name: string; maxLength: number }[];
         stages: Record<string, { name: string; maxLength?: number }[]>;
     };
-    const requestMax = spec.fields.find((f) => f.name === "request")!.maxLength;
+    const requestMax = spec.fields.find((f) => f.name === "presentationRequest")!.maxLength;
     const presentationMax = spec.stages["1"]!.find((f) => f.name === "presentation")!.maxLength!;
     /** A canonical value of the format at exactly `length` UTF-16 units, every
      *  free unit a character of three UTF-8 bytes: the most bytes a value
@@ -77,7 +77,7 @@ describe("CommitmentPayload — the presentations a party carries beside the com
         const presentation = widest(presentationMax, (filler) => encodePresentation({ standard: "s", presentation: filler }));
         const payload: CommitmentPayload = {
             ...frozen,
-            agreement: { ...frozen.agreement, clauses: [...frozen.agreement.clauses, { clause: KEY, data: { request } }] },
+            agreement: { ...frozen.agreement, clauses: [...frozen.agreement.clauses, { clause: KEY, data: { presentationRequest: request } }] },
             presentations: [{ clause: KEY, stage: 1, content: { presentation, blinding: `0x${"11".repeat(32)}` } }],
         };
         const bytes = new TextEncoder().encode(serializeCommitmentPayload(payload)).length;

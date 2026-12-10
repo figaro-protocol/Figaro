@@ -471,7 +471,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-credential-proof: the committed request validates, encodes and decodes back", () => {
         const parsed = parseClauseSpec(credentialProofSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        const content = { request: encodePresentationRequest({ holder: "seller", standard: "example-standard", query: { claim: "licensed" }, issuers: [] }) };
+        const content = { presentationRequest: encodePresentationRequest({ holder: "seller", standard: "example-standard", query: { claim: "licensed" }, issuers: [] }) };
         expect(validateContent(content, parsed.spec).ok).toBe(true);
         expect(decodeContentFromSpec(parsed.spec, encodeContentFromSpec(parsed.spec, content))).toEqual(content);
     });
@@ -489,7 +489,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-credential-proof refuses a committed request past its maxLength, and a stage-1 set with no blinding value", () => {
         const parsed = parseClauseSpec(credentialProofSpecRaw);
         if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(refusals(validateContent({ request: "x".repeat(8193) }, parsed.spec)).map((e) => e.path)).toEqual(["$.request"]);
+        expect(refusals(validateContent({ presentationRequest: "x".repeat(8193) }, parsed.spec)).map((e) => e.path)).toEqual(["$.presentationRequest"]);
         expect(refusals(validateContent({ presentation: "{}" }, parsed.spec, { stage: 1 })).map((e) => e.path)).toEqual(["$.blinding"]);
     });
 
