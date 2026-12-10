@@ -22,9 +22,9 @@ import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyBut
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import { attestationIsWitness, describeAttestation, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { MissingParts } from "./MissingParts";
+import { UnreadParts } from "./UnreadParts";
 import { RowBoundary } from "@/components/data/RowBoundary";
-import type { MissingPart } from "@/lib/data/audit/types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 import { PENDING, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
 
@@ -316,7 +316,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // What this evidence lacks, stated beside it, each part once. An agreement
     // still in flight is not listed: its order's loading line stands for it.
     const missing = useMemo(() => {
-        const parts: MissingPart[] = [];
+        const parts: Unread[] = [];
         if (attestationsRead.status === "failed") {
             parts.push({ part: "Attestations of this process", reason: "the read of its attestations failed, so none are listed; the process may have attestations" });
         }
@@ -378,7 +378,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                 </p>
             </div>
 
-            <MissingParts missing={missing} />
+            <UnreadParts missing={missing} />
 
             {attestationsRead.status === "failed" ? null : attestationsRead.status === "pending" ? (
                 <p className="text-sm text-ink-muted">Loading…</p>

@@ -85,6 +85,9 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import { AnswerDestinationNotice } from "@/components/runtime/AnswerDestinationNotice";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+import type { PresentationAttachment } from "@figaro-protocol/sdk";
+import { PresentationCheck } from "@/components/runtime/PresentationCheck";
+import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 
 /** The reasons a sealed order that reached the wallet was not opened, in
  *  the order /sign states them. */
@@ -135,8 +138,14 @@ function SignPageContent() {
 
     // Reset approval state when a new commitment is parsed: during render, on
     // the render it is parsed in (`useDepsChanged`).
+    // The presentations this wallet attaches to its answer, made for the order
+    // on screen: dropped when another order is parsed.
+    const [ownPresentations, setOwnPresentations] = useState<PresentationAttachment[] | null>(null);
     const parsedChanged = useDepsChanged([parsed]);
-    if (parsedChanged) setApprovalDone(false);
+    if (parsedChanged) {
+        setApprovalDone(false);
+        setOwnPresentations(null);
+    }
 
     // A pasted or linked order: read, and shown or its refusal said.
     const parseSerializedPayload = useCallback(async (serialized: string) => {
@@ -307,7 +316,18 @@ function SignPageContent() {
             // broadcast (the buyer's signature does not exist yet). The
             // countersignature is this wallet's availability answer, binding
             // only if the buyer commits it before the struct deadline.
-            const returned = await counterSignAndReturn(parsed);
+            // The presentations this wallet attached ride the answer, in place
+            // of any the payload carried for the same clause and stage.
+            const outgoing: CommitmentPayload = ownPresentations
+                ? {
+                    ...parsed,
+                    presentations: [
+                        ...(parsed.presentations ?? []).filter((a) => !ownPresentations.some((o) => hexEqual(o.clause, a.clause) && o.stage === a.stage)),
+                        ...ownPresentations,
+                    ],
+                }
+                : parsed;
+            const returned = await counterSignAndReturn(outgoing);
             setParsed(returned);
         } catch {
             // Error state handled by the order commitment flow.
@@ -565,6 +585,13 @@ function SignPageContent() {
     }, [bindingReadable, parsed, commitment, chainId, bindingPath]);
     const sellerBinding = bindingRead && bindingRead.parsed === parsed && bindingRead.path === bindingPath ? bindingRead.result : null;
     // What the approval waits on: the terms check, and for a seller its binding.
+    // A credential presentation the agreement asks for: checked once the terms
+    // check has read the specs, for the contract the order is signed for. The
+    // connected wallet checks what the other party presents; one wallet on
+    // both sides checks nothing against itself.
+    const termsRead = !!parsed?.agreement && designRead?.agreement === parsed.agreement;
+    const signedContract = orderPath ? namedPathContract(orderPath) : undefined;
+    const presentedBy = isSeller && !isBuyer ? "buyer" as const : isBuyer && !isSeller ? "seller" as const : null;
     const approvalOffered = !isPublicForm && agreementCheck?.ok === true && (!isSeller || sellerBinding?.ok === true);
     // A public form asks no approval and no signature: the answer is offered
     // once what can be read of it passes and the seller binds its design.
@@ -711,6 +738,25 @@ function SignPageContent() {
                     )}
 
                     <AgreementReview commitment={commitment} agreement={parsed.agreement ?? null} />
+
+                    {/* The other party's credential presentations, checked
+                        before this wallet signs. The outcome gates nothing. */}
+                    {termsRead && presentedBy && (
+                        <PresentationCheck payload={parsed} contract={signedContract} holder={presentedBy} testId="sign-presentations" />
+                    )}
+                    {/* This wallet's own presentations, attached to the answer
+                        it returns to a draft: the struct is fixed, so the
+                        challenge is too. */}
+                    {termsRead && isSeller && !isBuyer && isDraft && !isQuoteRequest && !isPublicForm && needsMySignature && signedContract && (
+                        <PresentationAttachPanel
+                            payload={parsed}
+                            chainId={chainId}
+                            contract={signedContract}
+                            role="seller"
+                            onAttachments={setOwnPresentations}
+                            testId="sign-own-presentations"
+                        />
+                    )}
 
                     {listedInAnotherToken && (
                         <div className="text-xs space-y-1.5 text-ink-body border-t border-default pt-3" data-testid="sign-listed-prices">

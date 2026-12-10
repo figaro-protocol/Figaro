@@ -1391,8 +1391,16 @@ Per workflow, what it runs and when:
   `populate-test-data`, the `orders-accept` devnet spec against the production
   static export — then the FOUR origination proofs on the same stack
   (`verify-origination{,-http,-a2a,-chain}.devnet.mjs`), and last the
-  watcher's test (`scripts/test-monitor.mjs`). The highest-catch
-  layer, run in CI. Nightly (03:37 UTC cron, started hours late like every
+  watcher's test (`scripts/test-monitor.mjs`). Either scope then runs the
+  deploy tooling's own tests, and the treasury Safe's on-chain test
+  (`scripts/test-safe-treasury-chain.mjs`): an Anvil node of its own, on a
+  free port, holds Safe v1.4.1's published code at its published addresses,
+  placed from `scripts/fixtures/safe-runtime-code-1.4.1.json`, which names the
+  chain and the block the code was read at. It runs `address`, `ensure` and
+  `check` (`treasurySafe` in `scripts/safe-treasury.mjs`) and a transfer the
+  vault path builds (`vaultExecute` in `frontend/scripts/populate-clauses.mjs`),
+  and reads each result back from the chain. It reaches no network, and a node
+  that does not start fails it. The highest-catch layer, run in CI. Nightly (03:37 UTC cron, started hours late like every
   scheduled run here) and on a dispatch with `suite=full`, the same job runs
   the whole `devnet` project through `npm run test:e2e:devnet` in place of
   the spine spec — every runtime devnet spec after the `devnet-authoring`

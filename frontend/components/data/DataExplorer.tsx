@@ -25,7 +25,16 @@
 import Link from "@/components/shared/Link";
 import { useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
-import { walletRecord, type ValueFlowEdge } from "@figaro-protocol/sdk/derive";
+import {
+    commitOrder,
+    projectFinancialStatements,
+    walletLedger,
+    walletRecord,
+    type LedgerSide,
+    type LedgerTotals,
+    type ReadScope,
+    type ValueFlowEdge,
+} from "@figaro-protocol/sdk/derive";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
@@ -33,6 +42,10 @@ import { Input } from "@/components/ui/Input";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import { ProcessAuditOpen } from "@/app/(app)/audit/_components/ProcessAuditOpen";
+import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
+import { UnreadParts } from "@/app/(app)/audit/_components/UnreadParts";
+import { EndpointCrossCheckLine } from "@/components/data/EndpointCrossCheckLine";
+import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 import {
     BOUNDARY_GLOSS,
@@ -137,6 +150,7 @@ export function DataExplorer() {
                 ) : (
                     <>
                         <CorpusLine corpus={corpus} />
+                        <EndpointCrossCheckLine scope={corpus.scope} />
                         {state.view === "market" ? <MarketView corpus={corpus} state={state} onQuery={setState} /> : null}
                         {state.view === "overlays" ? <OverlaysView corpus={corpus} state={state} onQuery={setState} /> : null}
                         {state.view === "value-flow" ? <ValueFlowView corpus={corpus} /> : null}
@@ -167,8 +181,27 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
             {corpus.substance.recovering ? "…" : "."}
             {" "}Order and process events are read from FigaroCore and from FigaroBatchVerifier,
             which emits the same events for a batched trade, so both paths reach these
-            graphs.
+            graphs.{" "}
+            {corpus.scope ? <ReadScopeText scope={corpus.scope} /> : "The block range this browser read is not known."}
         </p>
+    );
+}
+
+/** Where a figure was read: the endpoint's host, the chain, the block range
+ *  and the contracts whose logs were read over it. */
+function ReadScopeText({ scope }: { scope: ReadScope }) {
+    return (
+        <span data-testid="read-scope">
+            Read through {scope.endpoint} on chain {scope.chainId}, blocks {scope.fromBlock.toString()} to{" "}
+            {scope.toBlock.toString()}, from the logs of{" "}
+            {scope.contracts.map((c, i) => (
+                <span key={c}>
+                    {i > 0 ? " and " : ""}
+                    <code className="font-mono">{truncateHex(c)}</code>
+                </span>
+            ))}
+            .
+        </span>
     );
 }
 
@@ -646,6 +679,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         {summary.denominations.length} denomination
                         {summary.denominations.length === 1 ? "" : "s"}
                     </p>
+                    <WalletLedgerPanel corpus={corpus} wallet={subject as `0x${string}`} />
                     <ul className="space-y-2">
                         {rows.map((r) => (
                             <li key={`${r.orderHash}-${r.side}`} className="text-sm text-ink-body" data-testid={`wallet-row-${r.orderHash.toLowerCase()}-${r.side}`}>
@@ -666,6 +700,92 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 </>
             ) : null}
         </div>
+    );
+}
+
+/** One side's totals in one token, each with its token. */
+function SideTotals({ side, totals, token, corpus }: { side: LedgerSide; totals: LedgerTotals; token: string; corpus: GraphCorpus }) {
+    const moved = side === "buyer"
+        ? <>paid <Amount value={totals.paid} token={token} corpus={corpus} /></>
+        : <>received <Amount value={totals.received} token={token} corpus={corpus} /></>;
+    return (
+        <span className="block" data-testid={`wallet-ledger-${side}-${token.toLowerCase()}`}>
+            as {side}: locked <Amount value={totals.locked} token={token} corpus={corpus} /> · {moved} · refunded{" "}
+            <Amount value={totals.refunded} token={token} corpus={corpus} /> · still locked{" "}
+            <Amount value={totals.stillLocked} token={token} corpus={corpus} />
+        </span>
+    );
+}
+
+/** What the statements and the ledger rest on. */
+const WALLET_FIGURES_BACKING = {
+    boundary: "protocol-enforced",
+    source: "derived at read time from the order events, by the Core's own arithmetic",
+} as const;
+
+/**
+ * The wallet's amounts across every process read: what it locked, paid,
+ * received and had refunded, per token and side (`walletLedger`), and its
+ * financial statements (`projectFinancialStatements`, wallet scope). Both are
+ * public data, read for any address. Every figure carries the scope it was
+ * read in, and what was not read is listed; where the range read is not
+ * known, no figure is shown.
+ */
+function WalletLedgerPanel({ corpus, wallet }: { corpus: GraphCorpus; wallet: `0x${string}` }) {
+    const scope = corpus.scope;
+    const ledger = useMemo(() => (scope ? walletLedger(corpus.resolution, wallet, scope) : null), [corpus, wallet, scope]);
+    const statements = useMemo(() => {
+        if (!ledger) return null;
+        // An order of a resolved process whose payout was not read stands in
+        // neither figure: it is listed as unread instead.
+        const unread = new Set(ledger.unread.flatMap((u) => (u.orderHash ? [u.orderHash.toLowerCase()] : [])));
+        const orders = [...corpus.process.processes.values()]
+            .flatMap((p) => commitOrder(p))
+            .filter((o) => !unread.has(o.orderHash.toLowerCase()));
+        return statementsDocument(projectFinancialStatements(orders, { kind: "wallet", wallet }));
+    }, [corpus, wallet, ledger]);
+
+    if (!scope || !ledger || !statements) {
+        return (
+            <p className="text-sm text-ink-muted" data-testid="wallet-ledger-no-scope">
+                The block range this browser read is not known, so no amount locked, paid or refunded is shown here:
+                each such figure is stated with the range it was read in.
+            </p>
+        );
+    }
+    const sidesOf = (token: string) => new Set(ledger.orders.filter((o) => o.token.toLowerCase() === token).map((o) => o.side));
+    return (
+        <section className="space-y-4" data-testid="wallet-ledger">
+            <h3 className="text-sm font-semibold text-ink-heading">Locked, paid, received and refunded</h3>
+            <ul className="space-y-2">
+                {[...ledger.byToken.entries()].map(([key, t]) => {
+                    const sides = sidesOf(key);
+                    return (
+                        <li key={key} className="text-sm text-ink-body" data-testid={`wallet-ledger-token-${key}`}>
+                            {sides.has("buyer") ? <SideTotals side="buyer" totals={t.buyer} token={t.token} corpus={corpus} /> : null}
+                            {sides.has("seller") ? <SideTotals side="seller" totals={t.seller} token={t.token} corpus={corpus} /> : null}
+                            <RowBoundary boundary={ledger.boundary} source={WALLET_FIGURES_BACKING.source} />
+                        </li>
+                    );
+                })}
+            </ul>
+            <p className="text-xs text-ink-muted leading-relaxed max-w-3xl">
+                Amounts in different tokens are never added together. A refund is a bond returned at the closing;
+                what a payment means in this wallet&apos;s own books is its accountant&apos;s judgment.
+            </p>
+            {ledger.payoutMismatches.length > 0 ? (
+                <p className="text-sm text-ink-body" data-testid="wallet-ledger-mismatches">
+                    {ledger.payoutMismatches.length} order{ledger.payoutMismatches.length === 1 ? "" : "s"} paid out other
+                    amounts than the Core&apos;s arithmetic gives: {ledger.payoutMismatches.map((h) => truncateHex(h)).join(", ")}.
+                    The figures above are the amounts the events carry.
+                </p>
+            ) : null}
+            <DocumentView document={statements} backing={WALLET_FIGURES_BACKING} />
+            <UnreadParts missing={ledger.unread} heading="What these figures did not read" testId="wallet-ledger-unread" />
+            <p className="text-xs text-ink-muted" data-testid="wallet-ledger-scope">
+                <ReadScopeText scope={scope} />
+            </p>
+        </section>
     );
 }
 

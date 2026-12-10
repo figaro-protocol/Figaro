@@ -31,8 +31,12 @@ const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const PERSONAL_KEYS = /^(email|e-?mail|mail|name|firstname|lastname|first_name|last_name|given_name|family_name|phone|phone_number|address|userinformation|username|user_name|preferred_username)$/i;
 
 function personalTokens() {
-    const p = join(ROOT, '.claude/personal-identity.tokens');
-    if (!existsSync(p)) return [];
+    // FIGARO_PERSONAL_IDENTITY_TOKENS, when set, names a list of names kept out of the repository, one per
+    // line, a path from the checkout root or absolute; unset, only the patterns above are read.
+    const named = process.env.FIGARO_PERSONAL_IDENTITY_TOKENS;
+    if (!named) return [];
+    const p = resolve(ROOT, named);
+    if (!existsSync(p)) throw new Error(`FIGARO_PERSONAL_IDENTITY_TOKENS names ${p}, which does not exist`);
     return readFileSync(p, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.toLowerCase());
 }
 

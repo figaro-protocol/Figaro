@@ -49,7 +49,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({
     ],
     getActiveMembers: async () => [{ address: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller" }],
 }));
-vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], projectAllFinancialStatements: () => [] }));
+vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], statementsDocument: () => ({ genre: "", title: "", header: [] }) }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 

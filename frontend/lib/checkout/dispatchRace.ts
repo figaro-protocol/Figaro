@@ -277,6 +277,10 @@ export interface DispatchRaceResult {
     nodeId: string;
     selection: { seller: Hex; price: string; item: { id: string; name: string } };
     race: { structHash: Hex; sellerSig: Hex };
+    /** The winner's countersigned reply as it arrived, with any credential
+     *  presentations it carries, which the buyer checks before it places the
+     *  order (`PresentationCheck`). */
+    reply: CommitmentPayload;
     salt: (nodeId: string) => bigint;
     deadline: bigint;
     /** The blinding values the winner's draft was built with, for the raced
@@ -554,6 +558,7 @@ export function useDispatchRace() {
                 item: state.item,
             },
             race: { structHash: hashCommitmentStruct(winner.reply.commitment) as Hex, sellerSig: winner.reply.sellerSig as Hex },
+            reply: winner.reply,
             salt: (nodeId: string) => {
                 const s = ctx.salts.get(nodeId);
                 if (s === undefined) throw new Error(`No race salt for assembly node "${nodeId}" — the race fixed a salt for every node at draft time.`);

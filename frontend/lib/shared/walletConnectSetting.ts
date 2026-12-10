@@ -13,7 +13,7 @@
  * and the wallet picker of the same page read the same value.
  */
 import { create } from "zustand";
-import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
+import { readStorage, writeParsedStorage } from "@/lib/shared/storage";
 
 /** The storage key of the id. The marketing-bundle check
  *  (`scripts/check-marketing-bundle-no-wallet.mjs`) searches for it: the QR
@@ -47,14 +47,5 @@ export const useWalletConnectProjectId = create<WalletConnectSettingState>(() =>
 /** Keep `text` as this browser's id; null clears it. Returns false, and
  *  stores nothing, when the text is no id or storage refuses the write. */
 export function writeWalletConnectProjectId(text: string | null): boolean {
-    if (text === null) {
-        removeStorage(WALLETCONNECT_PROJECT_ID_KEY);
-        useWalletConnectProjectId.setState({ projectId: null });
-        return true;
-    }
-    const projectId = parseWalletConnectProjectId(text);
-    if (projectId === null) return false;
-    if (!writeStorage(WALLETCONNECT_PROJECT_ID_KEY, projectId)) return false;
-    useWalletConnectProjectId.setState({ projectId });
-    return true;
+    return writeParsedStorage(WALLETCONNECT_PROJECT_ID_KEY, text, parseWalletConnectProjectId, (projectId) => useWalletConnectProjectId.setState({ projectId }));
 }

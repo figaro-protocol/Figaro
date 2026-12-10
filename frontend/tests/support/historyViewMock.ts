@@ -9,7 +9,9 @@
  *     }));
  *
  * Every view opens on `client()`, the node a test answers point reads from;
- * no second reader is set, so no disagreement is ever found.
+ * no second reader is set, so no disagreement is ever found. The stand-in
+ * names no endpoint and keeps no cursor, so no read scope is ever stated
+ * (`coreReadScope`).
  */
 const NONE: readonly never[] = [];
 
@@ -20,5 +22,7 @@ export function historyViewMock(client: () => unknown = () => undefined) {
         historyRead: async (read: { view?: unknown; ownAct?: boolean } = {}) => (read.view ? read : { ...read, view: view() }),
         historyDisagreements: () => NONE,
         subscribeHistoryDisagreements: () => () => undefined,
+        scanServiceHost: () => null,
+        scannedThrough: () => null,
     };
 }

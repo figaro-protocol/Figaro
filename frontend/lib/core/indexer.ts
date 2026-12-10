@@ -24,7 +24,17 @@
  * it delivers only rows the history holds.
  */
 
-import { cachedGetLogs, cachedGetReceiptLogs, historyRead, type HistoryRead, type HistoryReadOptions } from "./eventCache";
+import {
+    cachedGetLogs,
+    cachedGetReceiptLogs,
+    deploymentBlock,
+    historyRead,
+    scanServiceHost,
+    scannedThrough,
+    type HistoryRead,
+    type HistoryReadOptions,
+    type HistoryView,
+} from "./eventCache";
 import { hexEqual } from "@/lib/shared/evm";
 import { CONTRACTS } from "./contracts";
 import {
@@ -40,7 +50,7 @@ import {
     type Order,
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
-import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
+import { projectProcessGraph, walletRecord, type ReadScope } from "@figaro-protocol/sdk/derive";
 
 /** Every contract that emits the Core's order and process events. */
 export const ORDER_EMITTERS = (): string[] => [CONTRACTS.core, CONTRACTS.batchVerifier];
@@ -220,6 +230,33 @@ export async function getCoreEvents(
         committedLogs: committed,
         byPath: parseCoreLogsByPath({ committed, resolved, processResolved }),
     };
+}
+
+/** The order and process events `getCoreEvents` reads, by the names the cache
+ *  keeps them under. */
+const CORE_EVENT_NAMES = ["OrderCommitted", "OrderResolved", "ProcessResolved"] as const;
+
+/** Where `getCoreEvents` read through `view`: the chain, the host of the
+ *  view's endpoint, the deployment's first block, and the lowest block
+ *  through which this browser's cache holds every order emitter's three
+ *  events (`scannedThrough`), so every log in that range was read. Null when
+ *  the view's endpoint is one the cache keeps nothing for, or an event was
+ *  not read through it: the range is then not known, and a page shows no
+ *  figure that would need it. */
+export function coreReadScope(chainId: number, view: HistoryView): ReadScope | null {
+    const endpoint = scanServiceHost(view.client);
+    if (endpoint === null) return null;
+    const contracts = ORDER_EMITTERS().filter((a) => !!a) as Address[];
+    let toBlock: bigint | null = null;
+    for (const contract of contracts) {
+        for (const eventName of CORE_EVENT_NAMES) {
+            const through = scannedThrough(chainId, view, contract, eventName);
+            if (through === null) return null;
+            if (toBlock === null || through < toBlock) toBlock = through;
+        }
+    }
+    if (toBlock === null) return null;
+    return { chainId, endpoint, fromBlock: deploymentBlock(), toBlock, contracts };
 }
 
 /** The path the chain holds `processId` on: the path whose contract emitted

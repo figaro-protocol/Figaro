@@ -152,9 +152,15 @@ const inflight = new Map<string, Promise<CachedLog[]>>();
  *  each request (`connectorFirstTransport`), a transport with no address, and
  *  a test double. */
 export function scanService(client: unknown): Hex | null {
+    const url = httpTransportUrl(client);
+    return url === null ? null : (keccak256(stringToHex(url)).slice(0, 34) as Hex);
+}
+
+/** The address of a client's http transport, or null for any other transport. */
+function httpTransportUrl(client: unknown): string | null {
     const transport = (client as { transport?: { key?: unknown; url?: unknown } } | null)?.transport;
     if (transport?.key !== "http" || typeof transport.url !== "string" || transport.url === "") return null;
-    return keccak256(stringToHex(transport.url)).slice(0, 34) as Hex;
+    return transport.url;
 }
 
 function cacheKey(chainId: number, service: Hex, contract: string, eventName: string): string {
@@ -462,6 +468,30 @@ export async function cachedGetContractEvents(
 ): Promise<CachedLog[]> {
     const event = abiEvent(params.abi, params.eventName, "cachedGetContractEvents");
     return cachedGetLogs(chainId, { address: params.address, event, eventName: params.eventName }, read);
+}
+
+/** The block through which this browser's cache holds one contract's event
+ *  as read through the endpoint of `view`: the cursor of its entry, which the
+ *  entry's scans cover from the deployment block. Null when the cache keeps
+ *  nothing for that endpoint (`scanService`), or when the event was not read
+ *  through it in this page's session. */
+export function scannedThrough(chainId: number, view: HistoryView, contract: string, eventName: string): bigint | null {
+    const service = scanService(view.client);
+    if (service === null) return null;
+    return mem.get(cacheKey(chainId, service, contract, eventName))?.cursor ?? null;
+}
+
+/** The host of the endpoint a client reads through, for a page to name it:
+ *  never the whole address, which may carry a key in its path or query. Null
+ *  for a transport that names no single http endpoint (`scanService`). */
+export function scanServiceHost(client: unknown): string | null {
+    const url = httpTransportUrl(client);
+    if (url === null) return null;
+    try {
+        return new URL(url).host;
+    } catch {
+        return null;
+    }
 }
 
 /** The ABI item named `eventName`; throws, naming `reader`, when the ABI has none. */

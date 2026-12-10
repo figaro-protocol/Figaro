@@ -34,7 +34,7 @@ import {
 } from "@react-pdf/renderer";
 import { tokenFigure } from "@/lib/shared/utils";
 import type { AuditBundle } from "./auditBundle";
-import type { MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { RenderedDocument } from "./documentProjection";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import type { ProcessTimeline, TimelineEvent } from "@/lib/data/audit/processTimeline";
@@ -296,7 +296,7 @@ function CoverPage({ processId, buyer, generatedAt }: {
 
 /** The parts this evidence file could not hold, each with the reason the reader gave.
  *  The page states what is missing and draws no conclusion about why. */
-function MissingPage({ missing }: { missing: readonly MissingPart[] }) {
+function MissingPage({ missing }: { missing: readonly Unread[] }) {
     return (
         <AuditPage label="Audit bundle" title="What this evidence file does not contain">
             <Text style={styles.note}>
@@ -775,7 +775,7 @@ export interface AuditBundlePdfData {
     tokenDecimals?: number;
     /** Every part the evidence file does not contain, each with its reason; drawn on
      *  its own page right after the cover. */
-    missing: readonly MissingPart[];
+    missing: readonly Unread[];
     /** Generation timestamp (UTC). */
     generatedAt: Date;
 }

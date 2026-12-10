@@ -76,6 +76,8 @@ on:
             - "scripts/deploy-sepolia.sh"
             - "scripts/fork-rehearsal.sh"
             - "scripts/test-*.mjs"
+            - "scripts/safe-treasury.mjs"
+            - "scripts/fixtures/**"
             - "scripts/seed/**"
             - "scripts/prover-box/checkout-release.sh"
             - "scripts/prover-box/test-checkout-release.sh"
@@ -132,7 +134,7 @@ jobs:
                                       ;;
                                   # The rest of the stack the push trigger
                                   # watches: the spine.
-                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/gamma-point.mjs|scripts/deploy-sepolia.sh|scripts/fork-rehearsal.sh|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
+                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/safe-treasury.mjs|scripts/fixtures/*|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/gamma-point.mjs|scripts/deploy-sepolia.sh|scripts/fork-rehearsal.sh|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
                                       scope=spine
                                       ;;
                               esac
@@ -421,6 +423,14 @@ jobs:
                       scripts/test-deploy-chains.mjs scripts/test-url-host.mjs
                   node --test scripts/test-deploy-signer.mjs
                   bash scripts/prover-box/test-checkout-release.sh
+
+            # The treasury Safe's on-chain paths: scripts/safe-treasury.mjs's
+            # address, ensure and check, and a transfer the vault path builds,
+            # on an Anvil node of its own (a free port, never the devnet's),
+            # with Safe v1.4.1's published code placed from
+            # scripts/fixtures/safe-runtime-code-1.4.1.json. No network.
+            - name: Run the treasury Safe's on-chain test
+              run: node --test scripts/test-safe-treasury-chain.mjs
 
             - name: Upload Playwright report
               if: failure()

@@ -1,5 +1,5 @@
 import { erc20Abi, type PublicClient } from "viem";
-import type { MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 
 /**
  * The process token's `decimals()`, read from the chain. One currency per
@@ -11,7 +11,7 @@ import type { MissingPart } from "./types";
 export async function readProcessDecimals(
     client: Pick<PublicClient, "readContract">,
     token: `0x${string}`,
-    missing: MissingPart[],
+    missing: Unread[],
     part: string,
     consequence: string,
 ): Promise<number | undefined> {

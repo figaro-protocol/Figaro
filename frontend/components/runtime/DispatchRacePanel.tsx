@@ -29,6 +29,8 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { tokenFigure } from "@/lib/shared/utils";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { namedPathContract } from "@/lib/core/signedCommitment";
+import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 
 /** The buyer's checkout-time policy for this run — window, candidate count,
  *  and (on the quotes leg) the ceiling. Never stored anywhere. */
@@ -36,7 +38,7 @@ export interface RaceStartPolicy {
     windowMs: number;
     maxCandidates?: number;
     /** Decimal string in display units; present = the RFQ leg (candidates
-     *  author the price under this ceiling). */
+     *  set the price under this ceiling). */
     ceiling?: string;
 }
 
@@ -225,6 +227,10 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                     Their counter-signature rides your order: placing it delivers a
                     commit-ready order to them.
                 </p>
+                {/* The winner's credential presentations, checked before the
+                    buyer places the order. A race draft is signed for the
+                    direct path. The outcome gates nothing. */}
+                {result.reply && <PresentationCheck payload={result.reply} contract={namedPathContract("direct")} holder="seller" testId="race-presentations" />}
                 <Button
                     type="button"
                     variant="link"

@@ -54,6 +54,16 @@ describe("userEndpoints — the RPC endpoint is one per chain", () => {
         expect(readUserEndpoints(1).rpcUrl).toBeUndefined();
     });
 
+    it("the second endpoint to compare with is one per chain too, and kept apart from the endpoint read", () => {
+        writeUserEndpoints({ rpcUrl: "https://sepolia.example.com", crossCheckRpcUrl: "https://second.example.com/" }, 11155111);
+        expect(readUserEndpoints(11155111)).toMatchObject({ rpcUrl: "https://sepolia.example.com", crossCheckRpcUrl: "https://second.example.com" });
+        expect(readUserEndpoints(1).crossCheckRpcUrl).toBeUndefined();
+        writeUserEndpoints({ rpcUrl: "https://mainnet.example.com" }, 1);
+        expect(readUserEndpoints(11155111).crossCheckRpcUrl).toBe("https://second.example.com");
+        writeUserEndpoints({ rpcUrl: "https://sepolia.example.com" }, 11155111);
+        expect(readUserEndpoints(11155111).crossCheckRpcUrl).toBeUndefined();
+    });
+
     it("the other endpoints are the reader's on every chain", () => {
         writeUserEndpoints({ ipfsGatewayUrl: "https://gateway.example.com", rpcUrl: "https://sepolia.example.com" }, 11155111);
         expect(readUserEndpoints(1).ipfsGatewayUrl).toBe("https://gateway.example.com");

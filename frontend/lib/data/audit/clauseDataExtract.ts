@@ -15,7 +15,8 @@ import type { Agreement } from "@figaro-protocol/sdk";
 import { fieldCarriesPrivate } from "@figaro-protocol/sdk/clauses";
 import { describeClause, getClauseSpec, type ClauseDescription } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
-import type { ExtractedDocument, MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
+import type { ExtractedDocument } from "./types";
 
 export interface ClauseDataDocument extends ExtractedDocument {
     /** One description per committed clause — its spec title + each declared
@@ -42,7 +43,7 @@ export interface ClauseDataDocument extends ExtractedDocument {
     /** A clause whose spec was not loaded still lists its committed fields, by
      *  raw name; the evidence file says it lacks the spec's title and labels.
      *  A clause whose content is withheld (`dataHash`) is named too. */
-    missing: MissingPart[];
+    missing: Unread[];
 }
 
 export function extractClauseData(
@@ -61,7 +62,7 @@ export function extractClauseData(
             privateFields,
         };
     });
-    const missing: MissingPart[] = agreement.clauses
+    const missing: Unread[] = agreement.clauses
         .filter((c) => !getClauseSpec(c.clause))
         .map((c) => ({
             part: `Spec of clause ${c.clause}`,

@@ -57,6 +57,9 @@ vi.mock("@/lib/data/handoff/xmtpChannel", () => ({
         throw new Error("the site's inbox must not open");
     },
 }));
+// No member publishes a profile here: the site's inbox reads no declaration
+// and falls to its probe.
+vi.mock("@/lib/registries/profileFetcher", () => ({ profileReaderForChain: () => async () => null }));
 vi.mock("@/lib/data/handoff/mockChannel", () => ({
     createMockChannel: (address: string) => {
         net.siteOpens.push(`e2e-message-bus:${address}`);

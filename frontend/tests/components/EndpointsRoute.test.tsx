@@ -38,6 +38,8 @@ describe("/endpoints — the visitor's own endpoints, outside the member pages",
 
         // 2. The route renders the form, and the visitor enters its own chain RPC.
         render(<EndpointsPage />);
+        // The card that names the message transport asked first sits on the same page.
+        expect(screen.getByTestId("message-transport-setting")).toBeTruthy();
         fireEvent.change(screen.getByTestId("endpoints-rpcUrl"), { target: { value: OWN_RPC } });
         fireEvent.click(screen.getByTestId("endpoints-save"));
         expect(screen.getByTestId("endpoints-saved").textContent).toBe("Saved.");

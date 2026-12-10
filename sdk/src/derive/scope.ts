@@ -10,7 +10,7 @@
  * same result and the same list of unread parts.
  */
 
-import type { Address, Hex } from "../types.js";
+import type { Address } from "../types.js";
 import type { EndpointLogAgreementReport } from "../logAgreement.js";
 
 /** Where a result was read: the chain, the endpoint, the inclusive block
@@ -29,12 +29,16 @@ export interface ReadScope {
 }
 
 /** A part a result lacks, and why. An entry states what is missing and the
- *  reason the reader gave; nothing stands in for it in the result. */
+ *  reason the reader gave; nothing stands in for it in the result, and it
+ *  says nothing about why a party holds anything back. The evidence file a
+ *  party hands a forum lists its unread parts in this shape too. */
 export interface Unread {
     /** What is missing, in the result's own nouns. */
     part: string;
-    /** The order the part belongs to, when it belongs to one. */
-    orderHash?: Hex;
+    /** The hash of the order the part belongs to, when it belongs to one, as
+     *  the reader holds it: a reader's own projection may carry it as a plain
+     *  string. */
+    orderHash?: string;
     /** Why the result lacks it. */
     reason: string;
 }

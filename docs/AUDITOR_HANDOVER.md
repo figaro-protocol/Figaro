@@ -25,7 +25,7 @@ the patterns that look like vulnerabilities and are intended: read it first.
 Lines of code are counted with comments, NatSpec and blank lines removed;
 physical lines count every line of the file. The Rust files carry
 `#[cfg(test)]` modules, out of scope like every test, and the Rust figures
-leave them out. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method with `scripts/lint-handover-line-counts.sh`, whose commit check is switched off.
+leave them out. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method.
 
 ### The baseline commit
 

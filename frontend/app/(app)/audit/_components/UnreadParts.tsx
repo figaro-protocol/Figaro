@@ -1,4 +1,4 @@
-import type { MissingPart } from "@/lib/data/audit/types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 
 /**
  * The parts the evidence on the audit page does not contain, each with the
@@ -6,13 +6,23 @@ import type { MissingPart } from "@/lib/data/audit/types";
  * evidence file does not contain" page that the page reads too, and the
  * page's own: an order's signatures, which the page checks and the PDF does
  * not carry. States what is missing and draws no conclusion about why.
- * Renders nothing when no part is missing.
+ * Renders nothing when no part is missing. Another page that lists what its
+ * figures did not read (the data explorer's wallet view) names its own
+ * heading and test id.
  */
-export function MissingParts({ missing }: { missing: readonly MissingPart[] }) {
+export function UnreadParts({
+    missing,
+    heading = "What this evidence file does not contain",
+    testId = "audit-missing-parts",
+}: {
+    missing: readonly Unread[];
+    heading?: string;
+    testId?: string;
+}) {
     if (missing.length === 0) return null;
     return (
-        <div className="space-y-2 border border-default rounded-section p-5" data-testid="audit-missing-parts">
-            <h3 className="text-sm font-semibold text-ink-heading">What this evidence file does not contain</h3>
+        <div className="space-y-2 border border-default rounded-section p-5" data-testid={testId}>
+            <h3 className="text-sm font-semibold text-ink-heading">{heading}</h3>
             <ul className="space-y-2 text-sm text-ink-body">
                 {missing.map((m, i) => (
                     <li key={i}>

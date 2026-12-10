@@ -11,13 +11,14 @@
  * fails to answer gives a failure and no verdict, since a failed read is a
  * different fact from a short one.
  */
-import type { Address } from "viem";
+import type { Address, PublicClient } from "viem";
 import {
     fetchEndpointLogAgreement,
     type EndpointClient,
     type EndpointLogAgreementReport,
     type EndpointLogAgreementVerdict,
 } from "@figaro-protocol/sdk";
+import type { ReadScope } from "@figaro-protocol/sdk/derive";
 
 /** The cross-check over every emitter, or why it could not run. */
 export type EmitterCrossCheck =
@@ -27,8 +28,6 @@ export type EmitterCrossCheck =
 /**
  * Cross-check the logs of each emitter over `[fromBlock, toBlock]` between the
  * endpoints `clients` reach.
- * @public Waits for the explorer's status line, which runs it against a
- * second endpoint the user names on `/endpoints`.
  */
 export async function crossCheckEmitters(
     clients: EndpointClient[],
@@ -47,4 +46,36 @@ export async function crossCheckEmitters(
     const verdict: EndpointLogAgreementVerdict =
         clients.length < 2 ? "unchecked" : verdicts.includes("diverge") ? "diverge" : "agree";
     return { verdict, reports };
+}
+
+/** What the comparison of the page's endpoint with a second one found. */
+export type SecondEndpointComparison =
+    | { state: "other-chain"; host: string; chainId: number }
+    | { state: "compared"; host: string; check: EmitterCrossCheck };
+
+/**
+ * Compare the order emitters' logs the page read in `scope` with what a
+ * second endpoint returns over the same blocks. The second endpoint must
+ * serve the scope's chain: one that serves another is not compared, since
+ * its logs could not be the same. Each endpoint is labeled by its host only.
+ */
+export async function compareWithSecondEndpoint(
+    scope: ReadScope,
+    page: PublicClient,
+    second: { host: string; client: PublicClient },
+): Promise<SecondEndpointComparison> {
+    let chainId: number;
+    try {
+        chainId = await second.client.getChainId();
+    } catch (err) {
+        return { state: "compared", host: second.host, check: { failure: `${second.host} did not answer for its chain: ${err instanceof Error ? err.message : String(err)}` } };
+    }
+    if (chainId !== scope.chainId) return { state: "other-chain", host: second.host, chainId };
+    const secondLabel = second.host === scope.endpoint ? `${second.host} (second)` : second.host;
+    const check = await crossCheckEmitters(
+        [{ endpoint: scope.endpoint, client: page }, { endpoint: secondLabel, client: second.client }],
+        scope.contracts,
+        { fromBlock: scope.fromBlock, toBlock: scope.toBlock },
+    );
+    return { state: "compared", host: second.host, check };
 }
