@@ -39,7 +39,7 @@ const MAINNET_SHAPED_RECORD = {
 };
 return { COORDINATOR, MAINNET_ROUTER, PERMIT2, MAINNET_SHAPED_RECORD };
 });
-vi.mock("@/lib/shared/chains", () => ({ pageRecord: () => MAINNET_SHAPED_RECORD }));
+vi.mock("@/lib/shared/chains", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/shared/chains")>()), pageRecord: () => MAINNET_SHAPED_RECORD }));
 
 import type { PublicClient } from "viem";
 import { quoteFundingInput, quoteFundingLeg, translateListedPrice } from "@/lib/composability/swapFunding";

@@ -72,7 +72,7 @@ import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 import { answerDestination, NoSealingKeyError, SealingKeyReadFailedError, sealingKeyReaderFor } from "@/lib/data/handoff/sealedOrders";
-import { rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import { keepSentOrder, rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
@@ -617,7 +617,10 @@ export function useOrderCommitmentFlow() {
      * `opts.sellerSig` — the relayed payload then carries BOTH signatures and
      * arrives commit-ready on the winner's surface.
      *
-     * A share that fails keeps the signed payload for the tab
+     * A share that lands keeps the sent payload for the tab
+     * (`keepSentOrder`), so `/orders` shows it as awaiting acceptance: the
+     * order went sealed to the seller, and no carrier hands it back to its
+     * sender. A share that fails keeps the signed payload for the tab
      * (`rememberSignedUnsent`), so `/orders` lists it under "Signed, not yet
      * sent". A send that did not leave is no failure of the checkout either:
      * the seller publishes no sealing key its wallet signed (`NoSealingKeyError`,
@@ -653,6 +656,7 @@ export function useOrderCommitmentFlow() {
                     evidenceTransport: services.evidenceTransport,
                     readKey: sealingKeyReaderFor(publicClient, chainId),
                 });
+                keepSentOrder({ address, chainId, payload });
             } catch (cause: unknown) {
                 rememberSignedUnsent({ address, chainId, payload });
                 const reason: NotSentReason | null = cause instanceof NoPushChannelError ? "no-push-channel"
@@ -848,6 +852,9 @@ export function useOrderCommitmentFlow() {
                 handoffMessaging: services.handoffMessaging,
                 readKey: sealingKeyReaderFor(publicClient, chainId),
             });
+            // The answer went sealed to the buyer; the tab keeps the seller's
+            // own copy, so `/orders` shows it until the buyer answers.
+            keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });
@@ -903,6 +910,7 @@ export function useOrderCommitmentFlow() {
                 // found under it.
                 threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
             });
+            keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });

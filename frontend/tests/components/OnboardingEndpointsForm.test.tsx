@@ -22,6 +22,7 @@ vi.mock("@/lib/shared/userEndpoints", () => ({
 }));
 
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
+import { registerPinServiceInterface } from "@/lib/shared/contentPublishers";
 
 beforeEach(() => {
     m.mounted = true;
@@ -43,9 +44,26 @@ describe("OnboardingEndpointsForm", () => {
         fireEvent.change(screen.getByTestId("endpoints-rpcUrl"), { target: { value: "http://my-rpc" } });
         fireEvent.click(screen.getByTestId("endpoints-save"));
         expect(m.written).toEqual([{
-            customKey: "kept", rpcUrl: "http://my-rpc", ipfsApiUrl: "", pinServiceUrl: "", pinServiceToken: "", ipfsGatewayUrl: "", analystUrl: "", analystToken: "",
+            customKey: "kept", rpcUrl: "http://my-rpc", ipfsApiUrl: "", pinServiceUrl: "", pinServiceToken: "", pinServiceInterface: "file-upload", ipfsGatewayUrl: "", analystUrl: "", analystToken: "",
         }]);
         expect(m.push).toHaveBeenCalledWith("/members/next");
+    });
+
+    it("offers every registered pinning service interface, says what the chosen one needs, and saves the choice", () => {
+        registerPinServiceInterface("raw-object-store", {
+            takes: "upload",
+            label: "A test interface that takes raw bodies.",
+            publisher: () => { throw new Error("not built in this test"); },
+        });
+        render(<OnboardingEndpointsForm />);
+        const select = screen.getByTestId("endpoints-pinServiceInterface") as HTMLSelectElement;
+        expect([...select.options].map((o) => o.value)).toEqual(["file-upload", "pinning-service-api", "raw-object-store"]);
+        fireEvent.change(select, { target: { value: "pinning-service-api" } });
+        expect(screen.getByTestId("endpoints-pinServiceInterface-hint").textContent).toMatch(/IPFS Pinning Service API .*needs the IPFS node above/);
+        fireEvent.change(select, { target: { value: "raw-object-store" } });
+        expect(screen.getByTestId("endpoints-pinServiceInterface-hint").textContent).toBe("A test interface that takes raw bodies.");
+        fireEvent.click(screen.getByTestId("endpoints-save"));
+        expect(m.written[0].pinServiceInterface).toBe("raw-object-store");
     });
 
     it("in place (no next step), saves and says so without navigating", () => {

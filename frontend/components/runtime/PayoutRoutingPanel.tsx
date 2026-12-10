@@ -37,12 +37,15 @@ interface Props {
  * ResolutionProceedsPanel). The contract is the seller's own setting, kept in
  * this browser for the page's chain (`payoutRoutingSetting`): the panel shows
  * it in full before any approval, and with none named it says what the panel
- * is for and offers the setting, with no default address.
+ * is for and offers the setting, with no default address. The split form
+ * shows only once a registered reader answers the named contract
+ * (`payoutRouting.ts`, the open set of split interfaces); while the read is
+ * in flight it shows nothing, and when no reader answers it shows no split.
  * Amounts are typed in token units; the wallet and the token contract stay
  * the enforcement — an over-balance batch reverts atomically.
  */
 export function PayoutRoutingPanel({ currency }: Props) {
-    const { contract, account, setContract, routeTokenPayout, payoutCalls, isRouting, isAvailable } = usePayoutRoutingActions();
+    const { contract, account, setContract, splitInterface, routeTokenPayout, payoutCalls, isRouting, isAvailable } = usePayoutRoutingActions();
     // The routing contract's allowance from this wallet, read only to know
     // which transaction the split sends first: the approval of the total
     // while the allowance falls short of it, else the split itself.
@@ -111,7 +114,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
     if (!incomplete && !isRouting && !showSetting && allowanceKnown) {
         const routed = parsedLegs();
         const calls = payoutCalls(currency, routed);
-        if (calls) gasCall = needsApproval(payoutTotal(routed)) ? calls.approve : calls.disperse;
+        if (calls) gasCall = needsApproval(payoutTotal(routed)) ? calls.approve : calls.split;
     }
 
     return (
@@ -122,8 +125,8 @@ export function PayoutRoutingPanel({ currency }: Props) {
                 through a payout-routing contract you choose. Your wallet, your
                 receipts — the batch is atomic and the split becomes part of your
                 own on-chain data. Nothing on the chain says whether such a
-                contract is honest: name only one you trust, with the interface
-                of Disperse.{" "}
+                contract is honest: name only one you trust. The split is offered
+                only when the contract answers an interface this page reads.{" "}
                 <a href="/docs/protocol/composition/#what-is-wired-today" className="underline">What is this for?</a>
             </p>
             {showSetting ? (
@@ -168,65 +171,72 @@ export function PayoutRoutingPanel({ currency }: Props) {
                             Change
                         </Button>
                     </p>
-                    <div className="space-y-2">
-                        {legs.map((leg, i) => (
-                            <div key={i} className="flex items-center gap-2">
-                                <Input
-                                    type="text"
-                                    value={leg.recipient}
-                                    onChange={(e) => setLeg(i, { recipient: e.target.value })}
-                                    placeholder="0x recipient"
-                                    data-testid={`payout-routing-recipient-${i}`}
-                                    className="flex-1 rounded px-2 py-1 text-xs font-mono"
-                                />
-                                <Input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={leg.amount}
-                                    onChange={(e) => setLeg(i, { amount: e.target.value })}
-                                    placeholder={`amount${symbol ? ` (${symbol})` : ""}`}
-                                    data-testid={`payout-routing-amount-${i}`}
-                                    className="w-36 rounded px-2 py-1 text-xs font-mono"
-                                />
-                                {legs.length > 1 && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => setLegs((prev) => prev.filter((_, j) => j !== i))}
-                                        data-testid={`payout-routing-remove-${i}`}
-                                        className="text-xs text-ink-muted hover:text-ink-body"
-                                        title="Remove this leg"
-                                    >
-                                        ✕
-                                    </Button>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                        <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            onClick={() => setLegs((prev) => [...prev, { recipient: "", amount: "" }])}
-                            data-testid="payout-routing-add-leg"
-                            className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
-                        >
-                            Add a recipient
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            data-testid="payout-routing-execute"
-                            disabled={isRouting || incomplete}
-                            onClick={() => void route()}
-                        >
-                            {isRouting ? "Routing…" : "Route payout"}
-                        </Button>
-                    </div>
-                    <GasCostLine call={gasCall} testId="payout-routing-gas-cost" />
+                    {splitInterface.status === "none" && (
+                        <p className="text-xs text-error-fg" data-testid="payout-routing-no-interface">
+                            This contract answers no split interface this page reads, so no split is offered.
+                        </p>
+                    )}
+                    {splitInterface.status === "answered" && (<>
+                        <div className="space-y-2">
+                            {legs.map((leg, i) => (
+                                <div key={i} className="flex items-center gap-2">
+                                    <Input
+                                        type="text"
+                                        value={leg.recipient}
+                                        onChange={(e) => setLeg(i, { recipient: e.target.value })}
+                                        placeholder="0x recipient"
+                                        data-testid={`payout-routing-recipient-${i}`}
+                                        className="flex-1 rounded px-2 py-1 text-xs font-mono"
+                                    />
+                                    <Input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={leg.amount}
+                                        onChange={(e) => setLeg(i, { amount: e.target.value })}
+                                        placeholder={`amount${symbol ? ` (${symbol})` : ""}`}
+                                        data-testid={`payout-routing-amount-${i}`}
+                                        className="w-36 rounded px-2 py-1 text-xs font-mono"
+                                    />
+                                    {legs.length > 1 && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() => setLegs((prev) => prev.filter((_, j) => j !== i))}
+                                            data-testid={`payout-routing-remove-${i}`}
+                                            className="text-xs text-ink-muted hover:text-ink-body"
+                                            title="Remove this leg"
+                                        >
+                                            ✕
+                                        </Button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                            <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                onClick={() => setLegs((prev) => [...prev, { recipient: "", amount: "" }])}
+                                data-testid="payout-routing-add-leg"
+                                className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
+                            >
+                                Add a recipient
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                data-testid="payout-routing-execute"
+                                disabled={isRouting || incomplete}
+                                onClick={() => void route()}
+                            >
+                                {isRouting ? "Routing…" : "Route payout"}
+                            </Button>
+                        </div>
+                        <GasCostLine call={gasCall} testId="payout-routing-gas-cost" />
+                    </>)}
                 </>
             )}
             {error && (

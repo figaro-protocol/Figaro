@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
+    SIGNED_SENT_STORAGE_KEY,
     SIGNED_UNSENT_STORAGE_KEY,
+    forgetSentOrder,
     forgetSignedUnsent,
+    keepSentOrder,
     rememberSignedUnsent,
+    useSentOrders,
     useSignedUnsentOrders,
 } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -43,8 +47,12 @@ const payload = (salt: bigint): CommitmentPayload => ({
 const readSignedUnsent = ({ address, chainId }: { address: string; chainId: number }) =>
     renderHook(() => useSignedUnsentOrders(address, chainId)).result.current;
 
+const readSent = ({ address, chainId }: { address: string; chainId: number }) =>
+    renderHook(() => useSentOrders(address, chainId)).result.current;
+
 beforeEach(() => {
     sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
+    sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
 });
 
 describe("signedUnsentOrders", () => {
@@ -79,6 +87,35 @@ describe("signedUnsentOrders", () => {
 
     it("lives in the tab, never in durable storage", () => {
         rememberSignedUnsent({ address: BUYER, chainId: CHAIN, payload: payload(1n) });
+        keepSentOrder({ address: BUYER, chainId: CHAIN, payload: payload(2n) });
         expect(localStorage.getItem(SIGNED_UNSENT_STORAGE_KEY)).toBeNull();
+        expect(localStorage.getItem(SIGNED_SENT_STORAGE_KEY)).toBeNull();
+    });
+});
+
+describe("the tab's sent orders", () => {
+    it("a send moves the order from unsent to sent, under the same order hash", () => {
+        const orderId = rememberSignedUnsent({ address: BUYER, chainId: CHAIN, payload: payload(1n) });
+        expect(keepSentOrder({ address: BUYER, chainId: CHAIN, payload: payload(1n) })).toBe(orderId);
+        expect(readSignedUnsent({ address: BUYER, chainId: CHAIN })).toEqual([]);
+        const sent = readSent({ address: BUYER, chainId: CHAIN });
+        expect(sent.map((o) => o.orderId)).toEqual([orderId]);
+        expect(sent[0]!.payload.buyerSig).toBe(`0x${"5a".repeat(65)}`);
+    });
+
+    it("keeps a sent order the tab never held unsent, and leaves other unsent orders alone", () => {
+        const other = rememberSignedUnsent({ address: BUYER, chainId: CHAIN, payload: payload(2n) });
+        keepSentOrder({ address: BUYER, chainId: CHAIN, payload: payload(1n) });
+        expect(readSignedUnsent({ address: BUYER, chainId: CHAIN }).map((o) => o.orderId)).toEqual([other]);
+        expect(readSent({ address: BUYER, chainId: CHAIN })).toHaveLength(1);
+    });
+
+    it("scopes by wallet and by chain, and forgets an order on dismiss", () => {
+        const orderId = keepSentOrder({ address: BUYER, chainId: CHAIN, payload: payload(1n) });
+        expect(readSent({ address: OTHER, chainId: CHAIN })).toEqual([]);
+        expect(readSent({ address: BUYER, chainId: 11155111 })).toEqual([]);
+        forgetSentOrder({ address: BUYER, chainId: CHAIN, orderId });
+        expect(readSent({ address: BUYER, chainId: CHAIN })).toEqual([]);
+        expect(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY)).toBe("{}");
     });
 });

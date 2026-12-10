@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome";
 import { HintedFieldList, type HintedFieldDef } from "@/components/ui/HintedFieldList";
+import { FormField } from "@/components/ui/FormField";
+import { Select } from "@/components/ui/Select";
+import { DEFAULT_PIN_SERVICE_INTERFACE, pinServiceInterfaces } from "@/lib/shared/contentPublishers";
 import { useMounted } from "@/lib/shared/useMounted";
 import {
     readUserEndpoints,
@@ -23,7 +26,9 @@ import {
  * does not list them. Leave a field empty to use this deployment's default
  * (on devnet: the local stand-ins). Publishing has no deployment default on a
  * public build: the IPFS node, or a pinning service with the user's own token,
- * is where this browser pins, and with neither set it publishes nothing.
+ * is where this browser pins, and with neither set it publishes nothing. The
+ * user picks the interface its service speaks from the interfaces registered
+ * in `contentPublishers.ts`; each option says what that interface needs.
  *
  * Used by the onboarding wizard step (`/members/endpoints`, save & continue)
  * and by `/endpoints` (save in place), the route any visitor reaches with no
@@ -43,7 +48,7 @@ const FIELDS: HintedFieldDef<
         key: "pinServiceUrl",
         label: "Pinning service (API)",
         placeholder: "https://pinning.example.com",
-        hint: "A pinning service you chose, used when no node is set above. It takes uploads at /pinning/pinFileToIPFS with your token below; you pay for it, you can erase through it.",
+        hint: "A pinning service you chose, reached with your token through the interface you pick. One that takes uploads serves when no node is set above; one that pins an address pins what your node provides. You pay for it, you can erase through it.",
     },
     {
         key: "ipfsGatewayUrl",
@@ -87,12 +92,13 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
     // Read from storage when the state is created. The server render reads
     // nothing (no storage), and the form renders only once mounted, so the
     // read never shows in a first paint the server did not render.
-    const [form, setForm] = useState<Required<Pick<UserEndpointOverrides, "ipfsApiUrl" | "pinServiceUrl" | "pinServiceToken" | "ipfsGatewayUrl" | "rpcUrl" | "analystUrl" | "analystToken">>>(() => {
+    const [form, setForm] = useState<Required<Pick<UserEndpointOverrides, "ipfsApiUrl" | "pinServiceUrl" | "pinServiceToken" | "pinServiceInterface" | "ipfsGatewayUrl" | "rpcUrl" | "analystUrl" | "analystToken">>>(() => {
         const current = readUserEndpoints();
         return {
             ipfsApiUrl: current.ipfsApiUrl ?? "",
             pinServiceUrl: current.pinServiceUrl ?? "",
             pinServiceToken: current.pinServiceToken ?? "",
+            pinServiceInterface: current.pinServiceInterface ?? DEFAULT_PIN_SERVICE_INTERFACE,
             ipfsGatewayUrl: current.ipfsGatewayUrl ?? "",
             rpcUrl: current.rpcUrl ?? "",
             analystUrl: current.analystUrl ?? "",
@@ -134,6 +140,22 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                     value={(key) => form[key]}
                     onChange={(key, value) => setForm((prev) => ({ ...prev, [key]: value }))}
                 />
+                <FormField label="Pinning service interface" inputId="endpoints-pinServiceInterface">
+                    <Select
+                        id="endpoints-pinServiceInterface"
+                        data-testid="endpoints-pinServiceInterface"
+                        value={form.pinServiceInterface}
+                        onChange={(e) => setForm((prev) => ({ ...prev, pinServiceInterface: e.target.value }))}
+                    >
+                        {pinServiceInterfaces().map(([name]) => (
+                            <option key={name} value={name}>{name}</option>
+                        ))}
+                    </Select>
+                    <p className="text-xs text-ink-muted mt-1" data-testid="endpoints-pinServiceInterface-hint">
+                        {pinServiceInterfaces().find(([name]) => name === form.pinServiceInterface)?.[1].label
+                            ?? "No publisher is registered for this interface in this browser."}
+                    </p>
+                </FormField>
                 <p className="text-xs text-ink-muted">
                     Stored in this browser only &mdash; never pinned, never published.
                     Empty fields use this deployment&apos;s defaults.

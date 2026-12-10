@@ -22,10 +22,11 @@ const mocks = vi.hoisted(() => ({
     /** The address `?wallet=` names, when the page is read with no wallet. */
     walletParam: undefined as string | undefined,
 }));
-// The tab's signed, not-yet-sent orders, and its forget.
+// The tab's signed, not-yet-sent orders, and the move of a sent one to the
+// tab's sent copies.
 const unsent = vi.hoisted(() => ({
     entries: [] as unknown[],
-    forget: vi.fn(),
+    kept: vi.fn(),
     /** Whether the channel refuses a Send, as the links-only floor does. */
     refusing: false,
     /** The sealed orders the channel was handed. */
@@ -78,13 +79,17 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     awaitsCounterpartySignature: () => false,
     awaitsMyBroadcast: () => false,
     useIsUncommitted: () => ({ isUncommitted: () => true, known: mocks.uncommittedKnown }),
+    useCommitmentPayloadInbox: () => ({ entries: [], status: "listening", error: null, unopenedSealed: [] }),
 }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
 }));
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => unsent.entries,
-    forgetSignedUnsent: (...a: unknown[]) => unsent.forget(...a),
+    forgetSignedUnsent: vi.fn(),
+    useSentOrders: () => [],
+    keepSentOrder: (...a: unknown[]) => unsent.kept(...a),
+    forgetSentOrder: vi.fn(),
 }));
 // The channel behind a Send records each sealed order, or refuses it as the
 // links-only floor does; it has no other send. The agreement's public pin is
@@ -211,7 +216,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
                 buyerSig: "0xabcdef",
             },
         }];
-        unsent.forget.mockClear();
+        unsent.kept.mockClear();
         unsent.profile = "with-key";
         unsent.sealingKey = generateOrderKeypair().publicKeyHex;
         unsent.refusing = true;
@@ -222,9 +227,9 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             // The send reads the seller's profile and checks its key's signature first.
             expect((await screen.findByTestId("order-unsent-error", {}, { timeout: 10000 })).textContent).toBe(
-                "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.",
+                "No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.",
             );
-            expect(unsent.forget).not.toHaveBeenCalled();
+            expect(unsent.kept).not.toHaveBeenCalled();
             expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();
         } finally {
             unsent.entries = [];
@@ -264,7 +269,7 @@ describe("/orders — Send of a signed order to a seller that publishes no seali
             checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
         };
         unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { commitment, agreement: { clauses: [] }, buyerSig: "0xabcdef" } }];
-        unsent.forget.mockClear();
+        unsent.kept.mockClear();
         unsent.sealed = [];
         unsent.profile = "absent";
         mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
@@ -273,7 +278,7 @@ describe("/orders — Send of a signed order to a seller that publishes no seali
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             expect((await screen.findByTestId("order-unsent-no-key")).textContent).toContain("must publish its sealing key in its member profile first.");
             expect(unsent.sealed).toHaveLength(0);
-            expect(unsent.forget).not.toHaveBeenCalled();
+            expect(unsent.kept).not.toHaveBeenCalled();
             expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();
         } finally {
             unsent.entries = [];
@@ -298,7 +303,7 @@ describe("/orders — Send of a signed order to a seller that publishes a sealin
 
     it("hands the channel the order sealed to that key, holding none of the agreement's text", async () => {
         unsent.entries = [entry()];
-        unsent.forget.mockClear();
+        unsent.kept.mockClear();
         unsent.sealed = [];
         unsent.profile = "with-key";
         unsent.sealingKey = generateOrderKeypair().publicKeyHex;
@@ -306,7 +311,7 @@ describe("/orders — Send of a signed order to a seller that publishes a sealin
         try {
             render(<OrdersList />);
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
-            await waitFor(() => expect(unsent.forget).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(unsent.kept).toHaveBeenCalledTimes(1));
             expect(unsent.sealed).toHaveLength(1);
             expect(unsent.sealed[0]!.recipientAddress).toBe(SELLER);
             const wire = JSON.stringify(unsent.sealed[0]!.message);
@@ -321,7 +326,7 @@ describe("/orders — Send of a signed order to a seller that publishes a sealin
 
     it("a failed read of the seller's profile sends nothing and says the read failed", async () => {
         unsent.entries = [entry()];
-        unsent.forget.mockClear();
+        unsent.kept.mockClear();
         unsent.sealed = [];
         unsent.profile = "failed";
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -331,7 +336,7 @@ describe("/orders — Send of a signed order to a seller that publishes a sealin
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             await screen.findByTestId("order-unsent-key-read-failed");
             expect(unsent.sealed).toHaveLength(0);
-            expect(unsent.forget).not.toHaveBeenCalled();
+            expect(unsent.kept).not.toHaveBeenCalled();
         } finally {
             unsent.entries = [];
             unsent.profile = "absent";

@@ -938,7 +938,7 @@ already supplies the contract, so the protocol owns none of it: **Disperse**
 2018 at the same address across 16 chains. It reads no `FigaroCore` state, no
 bond and no registry; it is composition, not protocol. So the SDK carries
 neither its address nor its interface: a deployment record names no outside
-contract, and there is no `DISPERSE_ABI` export — you declare the three
+contract, and the SDK exports no interface for one — you declare the three
 functions yourself. The splitting contract is the wallet's own choice: Disperse
 is one, and any contract with the same surface serves. Check `getCode` is
 non-empty at the address you chose, on the chain you are actually on.

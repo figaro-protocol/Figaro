@@ -104,7 +104,7 @@ describe("getHandoffChannel single-flight", () => {
         const send = floor.sendSealedOrder({ recipientAddress: "0xabc", message: {} as never });
         await expect(send).rejects.toBeInstanceOf(NoPushChannelError);
         await expect(send).rejects.toThrow(NO_PUSH_CHANNEL_LINE);
-        expect(NO_PUSH_CHANNEL_LINE).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
+        expect(NO_PUSH_CHANNEL_LINE).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
     });
 
     it("the signer-less floor is not cached: a caller that comes back WITH the signer reaches the wallet's inbox", async () => {

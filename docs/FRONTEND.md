@@ -220,11 +220,24 @@ on `/evidence-display`.
 **Per deployment in the browser.** The reader's RPC endpoint is stored per
 chain (`lib/shared/userEndpoints.ts`), the cart per deployment
 (`lib/checkout/cartStore.ts`), the onboarding draft per chain and wallet
-(`lib/registries/onboardingState.ts`), the signed-and-unsent orders per wallet and
-chain, the event cache per chain and contract. The IPFS node or pinning
+(`lib/registries/onboardingState.ts`), the party's own signed orders, unsent and
+sent, per wallet and chain (`lib/checkout/signedUnsentOrders.ts`, for the tab
+only), the event cache per chain and contract. The IPFS node or pinning
 service a browser publishes through is the user's own, stored in that browser
 (`lib/shared/userEndpoints.ts`, `activePublishTarget` in
-`lib/shared/ipfsService.ts`); no build carries a pinning account.
+`lib/shared/ipfsService.ts`); no build carries a pinning account. A pinning
+service is reached through the interface the user's setting names, from the
+interfaces registered by role name in `lib/shared/contentPublishers.ts`
+(`registerPinServiceInterface`). Two are registered. `file-upload` takes the
+bytes at `/pinning/pinFileToIPFS` and serves a browser with no node.
+`pinning-service-api` is the IPFS Pinning Service API: it pins an address and
+takes no upload, so it serves only beside a node, which adds and provides the
+bytes while the service pins their address with the node's addresses as
+`origins`. With no node, a publishing page says so in one line. Every address a
+node or a service reports is checked against the bytes sent by
+`checkContentAddress` (`lib/shared/contentAddress.ts`), the same check every
+reader runs, before anything uses it; a mismatch is a failed publish with its
+reason.
 
 ## Key Library Areas (`lib/`)
 
@@ -264,10 +277,14 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
   runs a clause's declared composition: the checkout performs none, collects
   none of its `block.checkout.compositionFields`, and places the order with one
   line that says so (`CheckoutView`). A composition with a `forumUrl` is linked
-  from the dispute panel after the commit. The swap-and-commit coordinator's
-  address is `contracts.ts`; Permit2 and the swap router are read from the
+  from the dispute panel after the commit. The swap-and-commit coordinator a
+  party's funding leg is built against is the one the party names in its own
+  browser, one per chain, else the one the deployment record names
+  (`swapCoordinatorSetting.ts`, `namedSwapCoordinator`; the deployment record's own is
+  `contracts.ts`). Permit2 and the swap router are read from that
   coordinator, and the swap's price from the pools the router's factory names.
-  The payout-routing contract is not: the seller names it.
+  The payout-routing contract has no default: the seller names it. Both
+  settings are one per-chain address kept in the browser (`contractSetting.ts`).
   - *Held values:* `heldValues.ts` — `useHeldValues`, over the SDK's open
     registry of readers that a spec's `block.checkout.heldValues` names
     (`readHeldValues`, `registerHeldValuesReader`, `sdk/src/heldValues.ts`), which checkout uses to offer only the enum values the named
@@ -293,13 +310,19 @@ The areas above the registries. `rewards/`, `composability/` and `data/` serve t
     `usePayoutRoutingActions.ts` — a resolved seller splits its own receipts in one
     atomic batch through the payout-routing contract it names itself, kept in its
     browser one per chain (`payoutRoutingSetting.ts`); neither the app nor its
-    deployment record names one. The app speaks one interface, Disperse's; it refuses an
-    address that holds no code before any approval, and the panel shows the
-    address in full first. Surfaced by
+    deployment record names one. The interfaces a split may take are an open set:
+    a reader per interface, registered by a role name (`registerPayoutSplitReader`),
+    says from the contract's code or its own answer on the chain whether the
+    contract takes that interface, and builds the split call. One reader is
+    registered, for `disperseToken(address,address[],uint256[])`; a builder
+    registers another with no other change. The panel offers the split only
+    once a reader answers the named contract. An address that holds no code, or
+    code no reader answers, is refused before any approval, and the panel shows
+    the address in full first. Surfaced by
     `components/runtime/PayoutRoutingPanel.tsx` beside what resolution paid out.
 - **`data/`** — the data layer. `agreementPublish.ts` pins a committed agreement's public form, after warming the specs it names from the list of keys; `runtimeServices.ts` and `runtimeServicesContext.tsx` are the composition seam that hands the app its catalog, discovery, IPFS and handoff services.
   - *The data explorer's read model (`/data/explore`):* `explorer.ts` (PURE — the query↔permalink parse/serialize, the layer descriptors with their truth boundaries, and the row projections with their absence postures: an unresolved clause family is a fingerprint-only row, an unattributed process is counted and said to be, a composed venue no commit was funded through is said to be, and never "empty"), `graphCorpus.ts` (the I/O — the existing event caches folded through `@figaro-protocol/sdk/derive`'s projections; every commit's receipt, read once per transaction hash through the receipt cache beside the event logs (`lib/core/eventCache.ts`), run through `readFundingLegs` so the swap legs reach the value-flow graph as edges between denominations; substance recovered at the edge from each attestation's own fingerprint, process design attribution read through the SDK's `attributeProcessDesigns`: the counter's `ProcessAttributed` first, else a party's attestation, the buyer's or a seller's, of the agreement format's reserved provenance leaf, which names the `processDesignHash`, never a clause name), `analystEndpoint.ts` (the analyst wire — same configuration-not-doctrine posture as the batch relay: no shipped fallback, user override wins, unset means no prompt box at all)
-  - *`handoff/`* — handoff-clause runtime TRANSPORTS + persistence: the channel factory (`channel.ts` — mock/null/XMTP chosen by DERIVED facts, never a setting: XMTP iff the wallet already has an inbox, `walletHasXmtpInbox` probe — one seam, one choreography, and no per-wallet transport setting), the transport implementations (`xmtpChannel.ts`, `mockChannel.ts`, `nullChannel.ts`), the relay adapter (`relayChannel.ts` — the handoff relay's PRE-COMMIT cell speaking the SDK's `CoordinationChannel`, so the dispatch race runs ONE choreography over every transport; also home of `relayCommitmentPayload`), per-order ECDH keypair sessionStorage (`ecdh.ts`), the three ceremonies over one core (`ceremony.ts`, `useCeremonyChannel.ts`): the address detail (`addressDetail.ts`), the content delivery (`contentDelivery.ts`) and the private filings of one order (`privateFilings.ts`), handoff-messaging + handoff-persistence services (`handoffMessagingService.ts`, `handoffPersistenceService.ts`), and the sealing of a signed order (`sealedOrders.ts`: it reads the recipient's sealing key through the checked profile read, seals with the SDK's `prepareForCarrier`, opens with the keys the kept-content store keeps, and routes an answer to the reply key or the buyer's published key; a failed read is never taken for no key). The anchor check (`handoffAnchorState.ts`) matches an attestation from either path, and `useHandoffCleanup.ts` reads `OrderResolved` at `FigaroCore` and at `FigaroBatchVerifier` through that order watcher. The wire protocol itself (message shapes, ECDH derivation, AES-GCM wrapping) is `@figaro-protocol/sdk/handoff`.
+  - *`handoff/`* — handoff-clause runtime TRANSPORTS + persistence: the channel factory (`channel.ts`: an open set of transports, each registered under a role name with `registerHandoffTransport`, saying whether it serves this wallet and this counterparty and opening the channel; the first registered transport that serves the pair carries it, and nothing branches on a transport's name; this site registers the e2e harness's bus and the wallet inbox, an XMTP direct message that serves when the wallet can sign and both wallets already have an inbox, `walletHasXmtpInbox`; when none serves, the links-only floor answers, `nullChannel.ts`, whose every send refuses; a transport carries only sealed or wrapped bytes), the transport implementations (`xmtpChannel.ts`, `mockChannel.ts`, `nullChannel.ts`), the relay adapter (`relayChannel.ts` — the handoff relay's PRE-COMMIT cell speaking the SDK's `CoordinationChannel`, so the dispatch race runs ONE choreography over every transport; also home of `relayCommitmentPayload`), per-order ECDH keypair sessionStorage (`ecdh.ts`), the three ceremonies over one core (`ceremony.ts`, `useCeremonyChannel.ts`): the address detail (`addressDetail.ts`), the content delivery (`contentDelivery.ts`) and the private filings of one order (`privateFilings.ts`), handoff-messaging + handoff-persistence services (`handoffMessagingService.ts`, `handoffPersistenceService.ts`), and the sealing of a signed order (`sealedOrders.ts`: it reads the recipient's sealing key through the checked profile read, seals with the SDK's `prepareForCarrier`, opens with the keys the kept-content store keeps, and routes an answer to the reply key or the buyer's published key; a failed read is never taken for no key). The anchor check (`handoffAnchorState.ts`) matches an attestation from either path, and `useHandoffCleanup.ts` reads `OrderResolved` at `FigaroCore` and at `FigaroBatchVerifier` through that order watcher. The wire protocol itself (message shapes, ECDH derivation, AES-GCM wrapping) is `@figaro-protocol/sdk/handoff`.
   - *`audit/`* — audit-bundle assembly + dispute evidence (read path for `/audit/view?process=<id>`). Batched orders arrive through the same order readers as direct ones (`lib/core/indexer.ts` reads `FigaroCore` and `FigaroBatchVerifier`, which emits the Core's own order events); `signatureVerdicts.ts` routes a commit the verifier logged to the "proved in a batch" verdict. The attestation readers (`getAttestationsByOrder`, `getAttestationsByProcess` in `lib/core/attestationIndexer.ts`) fold the coordinator's `Attestation` and the verifier's re-emission through `getAllAttestationRecords`; each row keeps the `universe` that emitted it, and the clause evidence, the timeline, the evidence file and the order page's filings name it in the words of `lib/core/attestationPath.ts`. The timeline and the evidence file read both paths; the evidence file's per-order bundle takes the same rows. Witness VALUES resolve from the network: an `Attestation` event's `contentRef` is the keccak-CID digest of the published preimage (`lib/core/witnessContent.ts`), so the reader derives the address from the event alone, verifies the bytes hash back to the fingerprint, and decodes them through the spec's declared stage fields (`describeWitness`); private-disposition, withheld, or erased content resolves absent and the fingerprint receipt still renders. The evidence file is whole and says what it lacks: every part the file's code could not read (an order whose agreement did not load, a failed attestation read, a failed timeline, unreadable token decimals, a clause spec that did not load) is an entry in its `missing` list (`MissingPart` in `lib/data/audit/types.ts`), drawn in the PDF on the page "What this evidence file does not contain" and on the audit page by `_components/MissingParts.tsx`. The audit page's list also names an order's signatures whose read failed or which no commit calldata and no batch carries, and leaves that order's signature rows empty; an agreement still loading (`useProcessAgreementReads`, `hooks/useProcessAgreements.ts`) shows the loading line in its order's block and is not listed; the evidence file takes the process's token from the commitment, never from a clause's copy.
 - **`agent/`** — did:web identity for agents acting for wallets (`useDidWeb.ts`)
 - **`checkout/`** — the Checkout lifecycle phase.

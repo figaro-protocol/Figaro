@@ -239,7 +239,9 @@ beforeEach(() => {
         // The chain's clock: inside period 0, the one period the page shows.
         getBlock: vi.fn(async () => ({ timestamp: 50n })),
         // Every contract a write site names holds code.
-        getCode: vi.fn(async () => "0x6080"),
+        // PUSH4 of disperseToken(address,address[],uint256[]): the code answers the
+        // split interface the payout-routing reader registered by default reads.
+        getCode: vi.fn(async () => "0x63c73a2d60"),
         simulateContract: vi.fn(async () => ({ request: {} })),
         waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     };

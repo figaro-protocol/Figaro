@@ -1,22 +1,37 @@
 /**
- * signedUnsentOrders — the buyer's signed order between SIGN and SEND.
+ * signedUnsentOrders — the party's own signed order in this tab: before it
+ * is sent, and after it is sent until the counterparty answers.
  *
- * A buyer signature makes an order final, but until the payload is relayed
- * to the seller the coordination channel holds nothing, so the order lived
- * only in the share panel's React state and a navigation lost it (beta r4:
- * "/orders is empty until Send via XMTP"). This store keeps the signed
- * payload for the length of the TAB — sessionStorage, the posture the
- * per-order ceremony keys already take (`lib/data/handoff/ecdh.ts`): a signed
- * payload carries the agreement's private plaintext and is never durable at
- * rest; it survives navigation, not the tab. /orders lists it under "Signed,
- * not yet sent" with Send and Discard; a successful relay forgets it, and
- * from then on the channel is the source, as before.
+ * A party's signature makes its half of an order final, but until the payload
+ * is relayed to the counterparty the coordination channel holds nothing, so
+ * the order lived only in the share panel's React state and a navigation lost
+ * it (beta r4: "/orders is empty until Send via XMTP"). The unsent collection
+ * keeps the signed payload; /orders lists it under "Signed, not yet sent"
+ * with Send and Discard.
  *
- * Keyed by wallet and chain, then by the on-chain order hash, so two wallets
- * on one browser never see each other's drafts and a devnet payload never
- * surfaces under a public chain.
+ * Once sent, the order travels sealed to the counterparty's key, and the
+ * sender cannot open what it sealed to another key: no carrier hands a
+ * sender its own sealed order (`SealedOrderCarrier`,
+ * `lib/data/handoff/sealedOrders.ts`). So a successful send moves the payload
+ * from the unsent collection to the sent collection (`keepSentOrder`), and
+ * /orders shows the sent order from there. Which sent order still awaits the
+ * counterparty is never stored: /orders reads it from the payload's
+ * signatures (`awaitsCounterpartySignature`) and from the chain
+ * (`useIsUncommitted`), and forgets the copy when the order is committed,
+ * when the counterparty's answer reaches the inbox, or on Dismiss.
+ *
+ * Both collections live for the length of the TAB, in sessionStorage, the
+ * posture the per-order ceremony keys already take (`lib/data/handoff/ecdh.ts`):
+ * a signed payload carries the agreement's private plaintext and is never
+ * durable at rest. A copy survives navigation and a reload of the tab; it
+ * does not survive the tab's closing, and another tab or browser does not
+ * see it. Nothing in either collection leaves the browser.
+ *
+ * Each is keyed by wallet and chain, then by the order hash under
+ * FigaroCore's domain, so two wallets on one browser never see each other's
+ * orders and a devnet payload never surfaces under a public chain.
  */
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import {
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
@@ -27,13 +42,20 @@ import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { createVersionStore } from "@/lib/shared/versionStore";
 
 export const SIGNED_UNSENT_STORAGE_KEY = "figaro-signed-unsent-orders";
+export const SIGNED_SENT_STORAGE_KEY = "figaro-signed-sent-orders";
 
 /** orderId → serialized payload, under a wallet+chain scope key. */
 type Store = Record<string, Record<string, string>>;
 
-export interface SignedUnsentOrder {
+/** A signed payload this tab keeps, under its order hash. */
+export interface SignedOrderCopy {
     orderId: string;
     payload: CommitmentPayload;
+}
+
+interface OrderScope {
+    address: string;
+    chainId: number;
 }
 
 function scopeKey(address: string, chainId: number): string {
@@ -42,38 +64,63 @@ function scopeKey(address: string, chainId: number): string {
 
 const changes = createVersionStore();
 
-function readStore(): Store {
-    return readJsonStorage<Store>(SIGNED_UNSENT_STORAGE_KEY, {}, "session");
+function readStore(key: string): Store {
+    return readJsonStorage<Store>(key, {}, "session");
+}
+
+function put(key: string, scope: OrderScope, orderId: string, payload: CommitmentPayload): void {
+    const store = readStore(key);
+    const s = scopeKey(scope.address, scope.chainId);
+    store[s] = { ...(store[s] ?? {}), [orderId]: serializeCommitmentPayload(payload) };
+    writeJsonStorage(key, store, "session");
+}
+
+/** Drop one entry; false when there was none. */
+function drop(key: string, scope: OrderScope, orderId: string): boolean {
+    const store = readStore(key);
+    const s = scopeKey(scope.address, scope.chainId);
+    if (!store[s]?.[orderId]) return false;
+    const { [orderId]: _dropped, ...rest } = store[s];
+    if (Object.keys(rest).length > 0) store[s] = rest;
+    else delete store[s];
+    writeJsonStorage(key, store, "session");
+    return true;
 }
 
 /** Keep a signed, not-yet-relayed payload for this tab. Idempotent per order. */
-export function rememberSignedUnsent(params: { address: string; chainId: number; payload: CommitmentPayload }): string {
-    const { address, chainId, payload } = params;
-    const orderId = commitmentOrderHash(payload.commitment, chainId);
-    const store = readStore();
-    const scope = scopeKey(address, chainId);
-    store[scope] = { ...(store[scope] ?? {}), [orderId]: serializeCommitmentPayload(payload) };
-    writeJsonStorage(SIGNED_UNSENT_STORAGE_KEY, store, "session");
+export function rememberSignedUnsent(params: OrderScope & { payload: CommitmentPayload }): string {
+    const orderId = commitmentOrderHash(params.payload.commitment, params.chainId);
+    put(SIGNED_UNSENT_STORAGE_KEY, params, orderId, params.payload);
     changes.bump();
     return orderId;
 }
 
-/** Drop a payload — after a successful relay, or on the buyer's discard. */
-export function forgetSignedUnsent(params: { address: string; chainId: number; orderId: string }): void {
-    const { address, chainId, orderId } = params;
-    const store = readStore();
-    const scope = scopeKey(address, chainId);
-    if (!store[scope]?.[orderId]) return;
-    const { [orderId]: _dropped, ...rest } = store[scope];
-    if (Object.keys(rest).length > 0) store[scope] = rest;
-    else delete store[scope];
-    writeJsonStorage(SIGNED_UNSENT_STORAGE_KEY, store, "session");
+/** Drop a not-yet-relayed payload, on the party's discard. */
+export function forgetSignedUnsent(params: OrderScope & { orderId: string }): void {
+    if (drop(SIGNED_UNSENT_STORAGE_KEY, params, params.orderId)) changes.bump();
+}
+
+/** After a successful send: keep the sent payload for this tab, and drop its
+ *  unsent copy. Idempotent per order. Returns the order hash. */
+export function keepSentOrder(params: OrderScope & { payload: CommitmentPayload }): string {
+    const orderId = commitmentOrderHash(params.payload.commitment, params.chainId);
+    put(SIGNED_SENT_STORAGE_KEY, params, orderId, params.payload);
+    drop(SIGNED_UNSENT_STORAGE_KEY, params, orderId);
     changes.bump();
+    return orderId;
+}
+
+/** Drop a sent payload: on Dismiss, once its order is committed, or once the
+ *  counterparty's answer reached the inbox. */
+export function forgetSentOrder(params: OrderScope & { orderId: string }): void {
+    if (drop(SIGNED_SENT_STORAGE_KEY, params, params.orderId)) changes.bump();
 }
 
 function subscribe(listener: () => void): () => void {
     const unsubscribe = changes.subscribe(listener);
-    const onStorage = (e: StorageEvent) => { if (e.key === SIGNED_UNSENT_STORAGE_KEY) listener(); };
+    const onStorage = (e: StorageEvent) => {
+        if (e.key === SIGNED_UNSENT_STORAGE_KEY || e.key === SIGNED_SENT_STORAGE_KEY) listener();
+    };
     if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
     return () => {
         unsubscribe();
@@ -81,22 +128,34 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-/** The wallet's signed, not-yet-relayed orders on this chain — reactive to
- *  remember/forget in this tab. Empty when no wallet is connected. */
-export function useSignedUnsentOrders(address: string | undefined, chainId: number | undefined): SignedUnsentOrder[] {
+function useCollection(key: string, address: string | undefined, chainId: number | undefined): SignedOrderCopy[] {
     const snapshot = useSyncExternalStore(
         subscribe,
-        () => (address && chainId ? JSON.stringify(readStore()[scopeKey(address, chainId)] ?? {}) : "{}"),
+        () => (address && chainId ? JSON.stringify(readStore(key)[scopeKey(address, chainId)] ?? {}) : "{}"),
         () => "{}",
     );
-    const entries = Object.entries(JSON.parse(snapshot) as Record<string, string>);
-    const out: SignedUnsentOrder[] = [];
-    for (const [orderId, serialized] of entries) {
-        try {
-            out.push({ orderId, payload: deserializeCommitmentPayload(serialized) });
-        } catch {
-            // an unreadable entry is absence
+    // One list per snapshot, so a reader may depend on it.
+    return useMemo(() => {
+        const out: SignedOrderCopy[] = [];
+        for (const [orderId, serialized] of Object.entries(JSON.parse(snapshot) as Record<string, string>)) {
+            try {
+                out.push({ orderId, payload: deserializeCommitmentPayload(serialized) });
+            } catch {
+                // an unreadable entry is absence
+            }
         }
-    }
-    return out;
+        return out;
+    }, [snapshot]);
+}
+
+/** The wallet's signed, not-yet-relayed orders on this chain — reactive to
+ *  remember/forget in this tab. Empty when no wallet is connected. */
+export function useSignedUnsentOrders(address: string | undefined, chainId: number | undefined): SignedOrderCopy[] {
+    return useCollection(SIGNED_UNSENT_STORAGE_KEY, address, chainId);
+}
+
+/** The wallet's orders this tab sent on this chain and still keeps —
+ *  reactive in this tab. Empty when no wallet is connected. */
+export function useSentOrders(address: string | undefined, chainId: number | undefined): SignedOrderCopy[] {
+    return useCollection(SIGNED_SENT_STORAGE_KEY, address, chainId);
 }

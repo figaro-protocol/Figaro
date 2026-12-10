@@ -22,12 +22,14 @@ import {
     type SwapFundingLeg,
 } from "@figaro-protocol/sdk";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
-import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 
 /** The coordinator's `swapAndCommit` of one fully signed commitment with
  *  either party's funding leg (an absent leg is passed disabled): the call
  *  `swapAndCommit` below sends, and the call whose gas cost a page reads
- *  before the send. Null where no coordinator is configured. */
+ *  before the send. It goes to the coordinator this browser names, else the
+ *  deployment record's (`namedSwapCoordinator`). Null where neither names
+ *  one. */
 export function swapAndCommitCall(
     commitment: Commitment,
     buyerSig: Hex,
@@ -35,7 +37,7 @@ export function swapAndCommitCall(
     buyerFunding?: SwapFundingLeg,
     sellerFunding?: SwapFundingLeg,
 ): Omit<ContractCall, "account"> | null {
-    const coordinator = getWitnessSwapAndCommitCoordinator();
+    const coordinator = namedSwapCoordinator();
     if (!coordinator) return null;
     return {
         address: coordinator,

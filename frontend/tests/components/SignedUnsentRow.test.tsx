@@ -11,7 +11,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import type { Listing } from "@/lib/registries/memberListing";
-import type { SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
+import type { SignedOrderCopy } from "@/lib/checkout/signedUnsentOrders";
 import { sealedMessageFromText, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { PENDING } from "@/lib/shared/networkRead";
 import { signedKeyRead } from "../support/signedSealingKey";
@@ -50,7 +50,7 @@ const keyAbsent: SealingKeyReader = async () => ({ status: "absent" });
 const keyFailed: SealingKeyReader = async () => ({ status: "failed" });
 const keyPending: SealingKeyReader = async () => PENDING;
 
-function renderRow(entry: SignedUnsentOrder, address: string | undefined, opts: {
+function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
     sending?: boolean;
     readKey?: SealingKeyReader;
     hold?: UnsentHold | null;

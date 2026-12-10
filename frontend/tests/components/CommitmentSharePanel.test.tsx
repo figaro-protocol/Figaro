@@ -64,10 +64,10 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
         return shareImpl();
     },
 }));
-vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ forgetSignedUnsent: vi.fn() }));
+vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ keepSentOrder: vi.fn() }));
 
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
-import { forgetSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { sealedMessageFromText } from "@/lib/data/handoff/sealedOrders";
 
@@ -115,7 +115,7 @@ beforeEach(() => {
     shareCalls.length = 0;
     encoded.length = 0;
     profile = "with-key";
-    vi.mocked(forgetSignedUnsent).mockClear();
+    vi.mocked(keepSentOrder).mockClear();
 });
 
 describe("CommitmentSharePanel — Send while the channel holds it", () => {
@@ -145,12 +145,13 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         expect(Object.keys(shareCalls[0]!)).not.toContain("whenNoKey");
         expect(typeof shareCalls[0]!.readKey).toBe("function");
 
-        // The tab's copy stands while the channel holds the send.
-        expect(forgetSignedUnsent).not.toHaveBeenCalled();
+        // Nothing is kept as sent while the channel holds the send.
+        expect(keepSentOrder).not.toHaveBeenCalled();
         await act(async () => { relay.resolve(`0x${"33".repeat(32)}`); });
-        // Relayed: the tab forgets the order the channel named, for this wallet on this chain.
-        expect(vi.mocked(forgetSignedUnsent).mock.calls).toEqual([
-            [{ address: BUYER, chainId: shareCalls[0]!.chainId, orderId: `0x${"33".repeat(32)}` }],
+        // Relayed: the tab keeps the payload it sent, for this wallet on this
+        // chain, since the sealed order never comes back to its sender.
+        expect(vi.mocked(keepSentOrder).mock.calls).toEqual([
+            [{ address: BUYER, chainId: shareCalls[0]!.chainId, payload: PAYLOAD }],
         ]);
         expect(typeof shareCalls[0]!.chainId).toBe("number");
         expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
@@ -168,8 +169,8 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         await act(async () => { relay.reject(new Error("channel unreachable")); });
         expect(screen.queryByTestId("commitment-xmtp-pending")).toBeNull();
         expect(screen.getByTestId("commitment-xmtp-status").textContent).toContain("channel unreachable");
-        // Not relayed: the tab keeps its copy, so the order can be sent again.
-        expect(forgetSignedUnsent).not.toHaveBeenCalled();
+        // Not relayed: the unsent copy stays, so the order can be sent again.
+        expect(keepSentOrder).not.toHaveBeenCalled();
         expect(screen.getByTestId("send-commitment-xmtp")).toBeEnabled();
     });
 
@@ -182,9 +183,9 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
         await renderSealed();
         await act(async () => { fireEvent.click(screen.getByTestId("send-commitment-xmtp")); });
         const status = screen.getByTestId("commitment-xmtp-status").textContent ?? "";
-        expect(status).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
+        expect(status).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
         expect(status).not.toMatch(/sent over XMTP/);
-        expect(forgetSignedUnsent).not.toHaveBeenCalled();
+        expect(keepSentOrder).not.toHaveBeenCalled();
         // The order stays offered for copying.
         expect(screen.getByTestId("copy-commitment-link")).toBeEnabled();
     });

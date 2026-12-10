@@ -3,8 +3,11 @@
  * signed is kept in the tab's store the way the checkout keeps it
  * (`rememberSignedUnsent`), /orders lists it from that store under "Signed,
  * not yet sent", and Send hands the channel that same payload sealed to its
- * seller's published sealing key, then forgets the tab's copy. The seller,
- * opening it with its key, reads the order under the same on-chain hash. The
+ * seller's published sealing key, then moves the tab's copy to the sent
+ * collection. The seller, opening it with its key, reads the order under the
+ * same on-chain hash. The sealed order never comes back to the buyer, which
+ * sees it as awaiting acceptance from its sent copy until it dismisses it,
+ * the chain holds the order, or the seller's answer arrives. The
  * payload is real: an agreement, the commitment over its root, and the
  * buyer's EIP-712 signature under the Core's domain. Only the channel, the
  * chain's order history, the seller's profile read and the agreement's public
@@ -35,6 +38,8 @@ const m = vi.hoisted(() => ({
     client: { chain: { id: 31337 } },
     sent: [] as Array<{ recipientAddress: string; message: SealedCommitmentPayloadMessage }>,
     sellerKey: "",
+    committed: [] as string[],
+    inbox: [] as Array<{ payload: unknown; json: string; orderId: string; witnessed: boolean }>,
 }));
 // The seller's member profile publishes its sealing key.
 vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
@@ -60,7 +65,7 @@ vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => u
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
     getCoreEvents: async () => {
-        const events = { orderCommitted: [], orderResolved: [], processResolved: [] };
+        const events = { orderCommitted: m.committed.map((orderHash) => ({ orderHash })), orderResolved: [], processResolved: [] };
         return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
     },
 }));
@@ -68,12 +73,13 @@ vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
+// The pending predicates and the chain read are the real ones; the channel
+// hands this wallet nothing back of what it sent, and the inbox holds what a
+// test puts in it.
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
     usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
-    awaitsMyCounterSign: () => false,
-    awaitsCounterpartySignature: () => false,
-    awaitsMyBroadcast: () => false,
-    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
+    useCommitmentPayloadInbox: () => ({ entries: m.inbox, status: "listening", error: null, unopenedSealed: [] }),
 }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
@@ -95,7 +101,16 @@ vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: async () => un
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
-import { SIGNED_UNSENT_STORAGE_KEY, rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import {
+    SIGNED_SENT_STORAGE_KEY,
+    SIGNED_UNSENT_STORAGE_KEY,
+    keepSentOrder,
+    rememberSignedUnsent,
+} from "@/lib/checkout/signedUnsentOrders";
+
+/** The tab's sent copies for the buyer on this chain, as stored. */
+const sentCopies = (): Record<string, string> =>
+    (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`${CHAIN_ID}:${BUYER.address.toLowerCase()}`] ?? {};
 
 const AGREEMENT: Agreement = {
     version: "a1",
@@ -126,6 +141,9 @@ const SELLER_SEALING = generateOrderKeypair();
 
 beforeEach(() => {
     sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
+    sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
+    m.committed = [];
+    m.inbox = [];
     m.sellerKey = SELLER_SEALING.publicKeyHex;
     m.address = BUYER.address;
     m.sent = [];
@@ -163,9 +181,39 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         });
         expect(signer).toBe(BUYER.address);
 
-        // Sent: the tab's copy is gone, from the list and from the store.
+        // Sent: the unsent copy is gone, from the list and from the store.
         await waitFor(() => expect(screen.queryByTestId("order-unsent-row")).toBeNull());
         expect(JSON.parse(sessionStorage.getItem(SIGNED_UNSENT_STORAGE_KEY) ?? "{}")).toEqual({});
+
+        // The sealed order never comes back to its sender (the channel here
+        // hands the buyer nothing), and the buyer still sees it, from the
+        // tab's own sent copy, as awaiting the seller.
+        const pending = await screen.findByTestId("order-pending-row");
+        expect(pending).toHaveTextContent("Awaiting acceptance");
+        expect(Object.keys(sentCopies())).toEqual([kept]);
+
+        // Dismiss clears the row and the tab's copy.
+        fireEvent.click(screen.getByTestId("btn-dismiss-pending"));
+        await waitFor(() => expect(screen.queryByTestId("order-pending-row")).toBeNull());
+        expect(sentCopies()).toEqual({});
+    });
+
+    it("drops the sent order once the chain holds it, and forgets the copy", async () => {
+        const payload = await signedPayload();
+        const id = keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
+        m.committed = [id];
+        render(<OrdersList />);
+        await waitFor(() => expect(sentCopies()).toEqual({}));
+        expect(screen.queryByTestId("order-pending-row")).toBeNull();
+    });
+
+    it("drops the sent order once the seller's answer reaches the inbox", async () => {
+        const payload = await signedPayload();
+        keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
+        m.inbox = [{ payload: { ...payload, sellerSig: `0x${"11".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];
+        render(<OrdersList />);
+        await waitFor(() => expect(sentCopies()).toEqual({}));
+        expect(screen.queryByTestId("order-pending-row")).toBeNull();
     });
 
     it("another wallet in the same tab sees none of the buyer's signed orders", async () => {

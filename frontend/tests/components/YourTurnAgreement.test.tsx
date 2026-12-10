@@ -60,6 +60,9 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
 }));
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => [],
+    useSentOrders: () => [],
+    forgetSentOrder: vi.fn(),
+    keepSentOrder: vi.fn(),
     forgetSignedUnsent: vi.fn(),
 }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));

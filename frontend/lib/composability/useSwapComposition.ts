@@ -2,20 +2,21 @@
 
 /**
  * useSwapComposition — the page's swap composition as a read: the
- * coordinator the deployment record names, and the Permit2 and router read
- * from that coordinator (`readSwapFundingContracts`). Every surface that
+ * coordinator this browser names, else the one the deployment record names
+ * (`namedSwapCoordinator`), and the Permit2 and router read from that
+ * coordinator (`readSwapFundingContracts`). Every surface that
  * offers a swap-funded bond leg reads through here. The answer is kept per
  * chain and coordinator, so it is one read per page however many surfaces
  * ask: both values are immutable in the coordinator. A failed read is not
  * kept, so the next mount asks again.
  *
  * `pending` while the read is in flight, `absent` when no coordinator is
- * recorded, `failed` when it did not answer: in each, no swap is offered, and no address
+ * named, `failed` when it did not answer: in each, no swap is offered, and no address
  * from the deployment record stands in for the coordinator's answer.
  */
 import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
-import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 import { readSwapFundingContracts, type SwapFundingContracts } from "@/lib/composability/swapFunding";
 import { ABSENT, PENDING, applyUntilCleanup, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 
@@ -36,7 +37,7 @@ function readOnce(
 
 export function useSwapComposition(): NetworkRead<SwapFundingContracts> {
     const publicClient = usePublicClient();
-    const coordinator = getWitnessSwapAndCommitCoordinator();
+    const coordinator = namedSwapCoordinator();
     const key = publicClient && coordinator ? `${publicClient.chain?.id ?? ""}:${coordinator.toLowerCase()}` : null;
     const [read, setRead] = useState<{ key: string; read: NetworkRead<SwapFundingContracts> } | null>(null);
     useEffect(() => {
