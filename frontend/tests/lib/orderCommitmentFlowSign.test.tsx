@@ -34,7 +34,7 @@ import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-pr
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
-import { SIGNED_UNSENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
+import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 
@@ -159,6 +159,7 @@ async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unk
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
 beforeEach(() => {
+    sessionStorage.clear();
     s.address = BUYER;
     s.client = { chain: { id: 31337 } };
     s.acts = [];
@@ -295,6 +296,10 @@ describe("signCommitment — the buyer's signature", () => {
     });
 });
 
+/** The tab's sent orders for `wallet` on this chain. */
+const sentOrders = (wallet: string): Record<string, string> =>
+    (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`31337:${wallet.toLowerCase()}`] ?? {};
+
 describe("signAndShare — the signed order relayed to the seller", () => {
     it("relays the signed payload to the seller, after the signature, and stands awaiting the seller", async () => {
         const p = preview();
@@ -315,6 +320,10 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         expect(s.acts).toEqual(["confirm", "sign:Commitment", "share"]);
         expect(value).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
         expect(result.current.step).toBe("awaiting-seller");
+        // Sent sealed, it never comes back to the buyer: the tab keeps the
+        // buyer's own copy as sent, and nothing as unsent.
+        expect(Object.values(sentOrders(BUYER)).map(deserializeCommitmentPayload)).toEqual([value]);
+        expect(keptOrders()).toEqual({});
     });
 
     it("a race winner's countersignature rides in the relayed payload beside the buyer's", async () => {
@@ -402,8 +411,31 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
             expect(caught).toBeInstanceOf(Error);
             expect(s.acts).toEqual(["confirm", "sign:Commitment"]);
             expect(result.current.step).toBe("error");
-            expect(result.current.error).toBe("No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.");
+            expect(result.current.error).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
             expect(steps).not.toContain("awaiting-buyer");
+        } finally {
+            delete handoff.sendSealedOrder;
+            buyerProfile.read = "absent";
+        }
+    });
+});
+
+describe("counterSignAndReturn — a countersignature that leaves", () => {
+    it("keeps the seller's own copy as sent, since the sealed answer never comes back to it", async () => {
+        s.address = SELLER;
+        const sent: unknown[] = [];
+        const handoff = services.handoffMessaging as Record<string, unknown>;
+        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
+        buyerProfile.read = "with-key";
+        buyerProfile.key = generateOrderKeypair().publicKeyHex;
+        try {
+            const p = preview();
+            const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
+            const { result } = renderHook(() => useOrderCommitmentFlow());
+            const { value } = await run(() => result.current.counterSignAndReturn(draft));
+            expect(sent).toHaveLength(1);
+            expect(result.current.step).toBe("awaiting-buyer");
+            expect(Object.values(sentOrders(SELLER)).map(deserializeCommitmentPayload)).toEqual([value]);
         } finally {
             delete handoff.sendSealedOrder;
             buyerProfile.read = "absent";

@@ -1,12 +1,22 @@
 /**
  * Shared IPFS transport and URI resolution.
  *
- * Owns JSON pinning, file uploads, URI construction, and gateway fetch
- * resolution so runtime surfaces do not duplicate Kubo HTTP wiring.
+ * Owns the publish of JSON, blobs and files through the visitor's own node
+ * or pinning service (the publishers of `contentPublishers.ts`), the one check
+ * of each address they report, URI construction, and gateway fetch resolution,
+ * so runtime surfaces do not duplicate any of it.
  */
 
-import { safeJsonFromResponse, safeJsonParse, type SafeJsonResponse } from "@/lib/shared/safeJson";
+import { type SafeJsonResponse } from "@/lib/shared/safeJson";
 import { readUserEndpoints, sanitizeEndpointUrl } from "@/lib/shared/userEndpoints";
+import { checkContentAddress, parseIpfsUri } from "@/lib/shared/contentAddress";
+import {
+    DEFAULT_PIN_SERVICE_INTERFACE,
+    nodePublisher,
+    pinServiceInterface,
+    type AddressPinner,
+    type ContentPublisher,
+} from "@/lib/shared/contentPublishers";
 import { readCappedBytes } from "@figaro-protocol/sdk";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
@@ -15,44 +25,90 @@ const IPFS_GATEWAY_URL =
     process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
 
 /**
- * Where a publish from this browser pins, at call time: the wallet's own node,
- * else a pinning service the user chose with its own token, else the node the
- * build names (`NEXT_PUBLIC_IPFS_API_URL` — the devnet's local Kubo; a public
- * build names none), else nowhere. No build carries a pinning account: each
- * publishing wallet pins through a node or a service of its own
- * (`docs/RELEASE_READINESS.md` Task 6), so with none set the publish is refused
- * with `NO_PUBLISH_TARGET_LINE` and nothing is sent anywhere.
+ * Where a publish from this browser pins, at call time. No build carries a
+ * pinning account: each publishing wallet pins through a node or a service of
+ * its own (`docs/RELEASE_READINESS.md` Task 6).
+ *
+ * - The bytes go to the wallet's own node; else to its own pinning service,
+ *   when that service takes uploads; else to the node the build names
+ *   (`NEXT_PUBLIC_IPFS_API_URL`: the devnet's local Kubo; a public build
+ *   names none).
+ * - A pinning service that pins an address (`contentPublishers.ts`) takes no
+ *   bytes. It pins, beside the node that took them, the address that node
+ *   provides. With no node it cannot serve, and the publish is refused with
+ *   `ADDRESS_SERVICE_NEEDS_NODE_LINE`.
+ * - With nowhere to pin, the publish is refused with `NO_PUBLISH_TARGET_LINE`
+ *   and nothing is sent anywhere.
  */
-export type PublishTarget =
-    | { kind: "node"; api: string }
-    | { kind: "service"; api: string; token: string };
-
-export function activePublishTarget(): PublishTarget | null {
-    const own = readUserEndpoints();
-    if (own.ipfsApiUrl) return { kind: "node", api: own.ipfsApiUrl };
-    if (own.pinServiceUrl && own.pinServiceToken) {
-        return { kind: "service", api: own.pinServiceUrl, token: own.pinServiceToken };
-    }
-    const built = sanitizeEndpointUrl(process.env.NEXT_PUBLIC_IPFS_API_URL);
-    return built ? { kind: "node", api: built } : null;
+export interface PublishTarget {
+    /** The node's API, or the upload service's base URL: where the bytes go. */
+    publisher: ContentPublisher;
+    /** The node's API when the bytes go to a node, else null. */
+    node: string | null;
+    /** The visitor's pinning service in use, and the interface it speaks. */
+    service: { api: string; interface: string } | null;
+    /** The service that pins the node's address, or null. */
+    pinner: AddressPinner | null;
 }
 
 /** The one line a publishing page shows when this browser has nowhere to pin. */
 export const NO_PUBLISH_TARGET_LINE =
     "This browser has no IPFS node or pinning service set, so it cannot publish.";
 
-/** The refusal of a publish or an erasure with no node and no service set. */
+/** The line when the pinning service set pins addresses and no node is set. */
+export const ADDRESS_SERVICE_NEEDS_NODE_LINE =
+    "The pinning service set pins an address a node provides and takes no upload, so it needs an IPFS node of your own to publish.";
+
+/** The refusal of a publish or an erasure with nowhere to pin. */
 export class NoPublishTargetError extends Error {
-    constructor() {
-        super(NO_PUBLISH_TARGET_LINE);
+    constructor(line: string = NO_PUBLISH_TARGET_LINE) {
+        super(line);
         this.name = "NoPublishTargetError";
     }
 }
 
+/** The publish target at call time, or the one line that says why there is none. */
+export function activePublishTarget(): PublishTarget | { refused: string } {
+    const own = readUserEndpoints();
+    const built = sanitizeEndpointUrl(process.env.NEXT_PUBLIC_IPFS_API_URL);
+    const atNode = (api: string, service: PublishTarget["service"] = null, pinner: AddressPinner | null = null): PublishTarget =>
+        ({ publisher: nodePublisher(api), node: api, service, pinner });
+    if (own.pinServiceUrl && own.pinServiceToken) {
+        const name = own.pinServiceInterface ?? DEFAULT_PIN_SERVICE_INTERFACE;
+        const iface = pinServiceInterface(name);
+        if (!iface) return { refused: `No publisher is registered for the pinning service interface "${name}".` };
+        const access = { api: own.pinServiceUrl, token: own.pinServiceToken };
+        const service = { api: own.pinServiceUrl, interface: name };
+        if (iface.takes === "address") {
+            const node = own.ipfsApiUrl ?? built;
+            return node ? atNode(node, service, iface.pinner(access)) : { refused: ADDRESS_SERVICE_NEEDS_NODE_LINE };
+        }
+        if (!own.ipfsApiUrl) return { publisher: iface.publisher(access), node: null, service, pinner: null };
+    }
+    if (own.ipfsApiUrl) return atNode(own.ipfsApiUrl);
+    return built ? atNode(built) : { refused: NO_PUBLISH_TARGET_LINE };
+}
+
 function requirePublishTarget(): PublishTarget {
     const target = activePublishTarget();
-    if (!target) throw new NoPublishTargetError();
+    if ("refused" in target) throw new NoPublishTargetError(target.refused);
     return target;
+}
+
+/**
+ * The one check of an address a node or a service reports: the bytes sent
+ * must hash to it (`checkContentAddress`). A mismatch, or an address in a
+ * form this site cannot recompute, is refused: every reader here refuses
+ * such content too.
+ */
+function requireAddressOf(cid: string, bytes: Uint8Array): string {
+    const check = checkContentAddress(cid, bytes);
+    if (check === "match") return cid;
+    throw new Error(
+        check === "mismatch"
+            ? `The publisher reported ${cid}, which the content sent does not hash to; the publish is refused.`
+            : `The publisher reported ${cid}, a form this site cannot check against the content; the publish is refused.`,
+    );
 }
 
 /** Canonical Kubo gateway base URL at call time — the single source for
@@ -152,29 +208,6 @@ export function resolveContentUri(uri: string, gatewayUrl: string = activeIpfsGa
     // unrecognized scheme, or a path that names no CID, is refused.
     const parsed = parseIpfsUri(uri);
     return parsed ? `${gatewayUrl}/ipfs/${parsed.cid}${parsed.path}` : null;
-}
-
-/**
- * The frontend's one CID parser: the CID an IPFS URI names and the path below
- * it (`""` when none), or `null`. It reads `ipfs://CID[/path]`,
- * `/ipfs/CID[/path]` and a bare `CID[/path]`. A CID is CIDv0 (`Qm` + 44
- * base-58 chars) or CIDv1 under a multibase prefix — `b` base 32 (`bafy…`
- * dag-pb, `bafk…` raw), `f` base 16 (the witness-content CID the SDK derives
- * from a keccak fingerprint, `f01551b20…`), `k` base 36, `z` base 58. What it
- * refuses is a path that is no encoding at all: a separator or a word.
- *
- * Its callers: `resolveContentUri` keeps the path (a gateway serves a file
- * inside a directory); `extractIpfsCid` keeps the CID alone (an unpin takes
- * the root); `checkContentAddress` (`contentAddress.ts`) refuses any path,
- * since the bytes of a file alone cannot prove a directory's CID.
- */
-export function parseIpfsUri(uri: string): { cid: string; path: string } | null {
-    if (!uri) return null;
-    const rest = uri.startsWith("ipfs://") ? uri.slice("ipfs://".length)
-        : uri.startsWith("/ipfs/") ? uri.slice("/ipfs/".length)
-        : uri;
-    const m = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|[bfk][a-z0-9]{6,}|z[1-9A-HJ-NP-Za-km-z]{6,})(\/.*)?$/s.exec(rest);
-    return m ? { cid: m[1], path: m[2] ?? "" } : null;
 }
 
 /**
@@ -411,15 +444,17 @@ export interface IpfsService {
     /** Pin raw bytes as a single RAW block multihashed with keccak-256, so the
      *  CID's digest IS `keccak256(bytes)` — an on-chain keccak fingerprint
      *  doubles as the content address, derivable by any reader with no
-     *  registry or pointer. Returns the CID Kubo reports (base32); callers
-     *  verify its digest against their own keccak256 before trusting the pin.
+     *  registry or pointer. Takes a node: a service that takes uploads refuses
+     *  it. Returns the CID the node reports (base32), once the bytes are
+     *  checked to hash to it.
      *  Raw blocks cap at 1 MiB — callers pin KB-scale ABI payloads. */
     pinKeccakRawBlock(bytes: Uint8Array): Promise<string>;
     publishJSON(data: unknown): Promise<IpfsPublishResult>;
     uploadFile(file: File): Promise<IpfsPublishResult>;
-    /** Remove the pin for a CID on the configured node — the erasure half of
-     *  pinJSON/pinBlob (wallet pins → wallet erases). Resolves silently when
-     *  the CID is already unpinned: erasing an absence is absence. */
+    /** Remove the pin for a CID at the publish target, the service that pins
+     *  the node's address first — the erasure half of pinJSON/pinBlob (wallet
+     *  pins → wallet erases). Resolves silently when the CID is already
+     *  unpinned: erasing an absence is absence. */
     unpin(cid: string): Promise<void>;
     buildURI(cid: string): string;
     buildPath(cid: string): string;
@@ -455,46 +490,20 @@ class DefaultIpfsService implements IpfsService {
 
     async pinJSON(data: unknown): Promise<string> {
         const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
-        const form = new FormData();
-        form.append("file", blob);
-        return this.add(form, "IPFS pin failed", "IPFS pin returned no CID", ipfsTimeoutForBytes(blob.size));
+        return this.add(blob, "IPFS pin failed", "IPFS pin returned no CID");
     }
 
     async pinBlob(blob: Blob): Promise<string> {
-        const form = new FormData();
-        form.append("file", blob);
-        return this.add(form, "IPFS pin failed", "IPFS pin returned no CID", ipfsTimeoutForBytes(blob.size));
+        return this.add(blob, "IPFS pin failed", "IPFS pin returned no CID");
     }
 
     async pinKeccakRawBlock(bytes: Uint8Array): Promise<string> {
         const target = requirePublishTarget();
-        // A pinning service takes uploads, not keccak raw blocks (Kubo
-        // `block/put`); the caller's publish stays absent by its own design
-        // (`witnessContent.ts` — the on-chain fingerprint stays verifiable).
-        if (target.kind !== "node") throw new Error("A pinning service does not take keccak raw blocks; set an IPFS node to publish this content.");
-        const form = new FormData();
-        form.append("file", new Blob([bytes as BlobPart]));
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), ipfsTimeoutForBytes(bytes.byteLength));
-        let res: Response;
-        try {
-            res = await fetch(
-                `${target.api}/api/v0/block/put?cid-codec=raw&mhtype=keccak-256&mhlen=-1&pin=true`,
-                { method: "POST", body: form, signal: controller.signal },
-            );
-        } finally {
-            clearTimeout(timer);
-        }
-
-        if (!res.ok) {
-            throw new Error(`IPFS block put failed: ${res.status} ${res.statusText}`);
-        }
-
-        const result = await safeJsonFromResponse<{ Key?: unknown }>(res);
-        const cid = result?.Key;
-        if (typeof cid !== "string" || cid.length === 0) {
-            throw new Error("IPFS block put returned no CID");
-        }
+        const cid = requireAddressOf(
+            await target.publisher.putKeccakRawBlock(bytes, ipfsTimeoutForBytes(bytes.byteLength)),
+            bytes,
+        );
+        await this.pinAtService(target, cid);
         return cid;
     }
 
@@ -504,59 +513,14 @@ class DefaultIpfsService implements IpfsService {
 
     async uploadFile(file: File): Promise<IpfsPublishResult> {
         validateUploadableFile(file);
-        const form = new FormData();
-        form.append("file", file);
-        const cid = await this.add(form, "IPFS upload failed", "IPFS upload returned no CID", ipfsTimeoutForBytes(file.size));
+        const cid = await this.add(file, "IPFS upload failed", "IPFS upload returned no CID");
         return buildPublishResult(this, cid);
     }
 
     async unpin(cid: string): Promise<void> {
         const target = requirePublishTarget();
-        if (target.kind === "service") {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), IPFS_REQUEST_TIMEOUT_MS);
-            let res: Response;
-            try {
-                res = await fetch(`${target.api}/pinning/unpin/${encodeURIComponent(cid)}`, {
-                    method: "DELETE",
-                    headers: { Authorization: `Bearer ${target.token}` },
-                    signal: controller.signal,
-                });
-            } finally {
-                clearTimeout(timer);
-            }
-            // 404: already absent — the state unpin exists to reach. Any other
-            // answer — 403 included, a token scoped to pinning — leaves the content
-            // pinned, so it is a refusal carrying the service's own answer;
-            // callers that erase best-effort catch it, a party's erase control
-            // shows it.
-            if (res.ok || res.status === 404) return;
-            const answer = (await res.text().catch(() => "")).trim().slice(0, 300);
-            throw new Error(
-                `The pin service refused to unpin ${cid}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}. The content stays pinned.`,
-            );
-        }
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), IPFS_REQUEST_TIMEOUT_MS);
-        let res: Response;
-        try {
-            res = await fetch(`${target.api}/api/v0/pin/rm?arg=${encodeURIComponent(cid)}`, {
-                method: "POST",
-                signal: controller.signal,
-            });
-        } finally {
-            clearTimeout(timer);
-        }
-
-        if (!res.ok) {
-            // Kubo answers 500 with a typed message when the pin is already
-            // absent — that is the state unpin exists to reach, not an error.
-            // (safeJsonFromResponse nulls on !ok, so parse the body directly.)
-            const body = safeJsonParse<{ Message?: unknown }>(await res.text().catch(() => ""));
-            const message = typeof body?.Message === "string" ? body.Message : "";
-            if (message.includes("not pinned")) return;
-            throw new Error(`IPFS unpin failed: ${res.status} ${res.statusText}${message ? ` — ${message}` : ""}`);
-        }
+        if (target.pinner) await target.pinner.unpin(cid);
+        await target.publisher.unpin(cid);
     }
 
     buildURI(cid: string): string {
@@ -575,51 +539,31 @@ class DefaultIpfsService implements IpfsService {
         return resolveContentUri(uri, this.gatewayUrl);
     }
 
-    private async add(
-        body: FormData,
-        failureMessage: string,
-        emptyCidMessage: string,
-        timeoutMs: number,
-    ): Promise<string> {
+    private async add(body: Blob, failureMessage: string, emptyCidMessage: string): Promise<string> {
         const target = requirePublishTarget();
-        const service = target.kind === "service" ? target : null;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        let res: Response;
-        try {
-            res = service
-                ? await fetch(`${service.api}/pinning/pinFileToIPFS`, {
-                      method: "POST",
-                      headers: { Authorization: `Bearer ${service.token}` },
-                      body,
-                      signal: controller.signal,
-                  })
-                : await fetch(`${target.api}/api/v0/add?pin=true`, {
-                      method: "POST",
-                      body,
-                      signal: controller.signal,
-                  });
-        } finally {
-            clearTimeout(timer);
+        const answer = await target.publisher.add(body, ipfsTimeoutForBytes(body.size));
+        if (!answer.ok) {
+            throw new Error(`${failureMessage}: ${answer.status} ${answer.statusText}${answer.detail ? ` — ${answer.detail}` : ""}`);
         }
-
-        if (!res.ok) {
-            throw new Error(`${failureMessage}: ${res.status} ${res.statusText}`);
-        }
-
-        const result = await safeJsonFromResponse<{ Hash?: unknown; IpfsHash?: unknown }>(res);
-        const cid = service ? result?.IpfsHash : result?.Hash;
-        if (typeof cid !== "string" || cid.length === 0) {
-            throw new Error(emptyCidMessage);
-        }
-        // A pin-service pin is durable at once but a PUBLIC gateway serves it
-        // only after finding the provider — minutes of "504" for the first
-        // reader (the member's own profile on /discover). Ask every gateway of
-        // the read chain for the CID now, in the background, so each fetches
-        // and caches before anyone else asks; best-effort, never awaited.
-        if (service) for (const gateway of activeIpfsGatewayUrls()) void warmPublicGateway(cid, gateway);
-
+        if (answer.cid === null) throw new Error(emptyCidMessage);
+        const cid = requireAddressOf(answer.cid, new Uint8Array(await body.arrayBuffer()));
+        await this.pinAtService(target, cid);
         return cid;
+    }
+
+    /**
+     * After the address is checked: a service that pins addresses pins it,
+     * naming the node's own addresses as providers, and the read chain's
+     * gateways are asked for content that sits at a service. A pin-service
+     * pin is durable at once, but a PUBLIC gateway serves it only after
+     * finding the provider, so each gateway is asked now, in the background,
+     * and caches it before anyone else asks; best-effort, never awaited.
+     */
+    private async pinAtService(target: PublishTarget, cid: string): Promise<void> {
+        if (target.pinner) await target.pinner.pin(cid, await target.publisher.origins());
+        if (target.publisher.remote || target.pinner) {
+            for (const gateway of activeIpfsGatewayUrls()) void warmPublicGateway(cid, gateway);
+        }
     }
 }
 

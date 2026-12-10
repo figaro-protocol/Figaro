@@ -584,7 +584,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
     });
 
     it("a countersigned offer the channel refused: the refusal, that nothing was returned and why, and never 'Offer returned to the buyer.'", async () => {
-        const refusal = "No push channel is open for this wallet (it has no XMTP inbox, or the wallet has not been asked to sign yet), so nothing was sent.";
+        const refusal = "No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.";
         m.flow = { ...m.flow, step: "error", error: refusal };
         const { buyerSig: _b, ...draft } = payload();
         m.search = await sealedLink(draft as CommitmentPayload);

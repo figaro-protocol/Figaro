@@ -109,7 +109,9 @@ class DefaultHandoffMessagingService implements HandoffMessagingService {
         recipientAddress: string;
         message: SealedCommitmentPayloadMessage;
     }): Promise<void> {
-        const channel = await this.getChannel(context);
+        // The recipient is the counterparty: the channel is the one that
+        // serves this wallet and the recipient.
+        const channel = await getHandoffChannel(context.address, resolveWalletMessageSigner(context.walletClient), recipientAddress);
         await channel.sendSealedOrder({ recipientAddress, message });
     }
 

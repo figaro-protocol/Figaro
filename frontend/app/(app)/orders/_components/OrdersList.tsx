@@ -15,7 +15,10 @@
  *   2. Signed, not yet sent — commitments this wallet signed but has not
  *                            relayed (kept for the tab; Send / Discard).
  *   3. Awaiting acceptance — commitments this wallet signed and relayed,
- *                            waiting on the counterparty (read-only).
+ *                            waiting on the counterparty (Dismiss). A sealed
+ *                            order never comes back to its sender, so the
+ *                            row reads the tab's own sent copy
+ *                            (`useSentOrders`) beside the channel.
  *   4. In progress         — active on-chain processes (buyer OR seller).
  *   5. Completed           — resolved processes (buyer OR seller).
  *
@@ -25,7 +28,7 @@
  */
 
 import Link from "@/components/shared/Link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { calculateBonds } from "@figaro-protocol/sdk";
@@ -41,7 +44,14 @@ import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
 import { useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
 import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
-import { forgetSignedUnsent, useSignedUnsentOrders, type SignedUnsentOrder } from "@/lib/checkout/signedUnsentOrders";
+import {
+    forgetSentOrder,
+    forgetSignedUnsent,
+    keepSentOrder,
+    useSentOrders,
+    useSignedUnsentOrders,
+    type SignedOrderCopy,
+} from "@/lib/checkout/signedUnsentOrders";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
@@ -54,11 +64,12 @@ import {
     type SealingKeyReader,
 } from "@/lib/data/handoff/sealedOrders";
 import { copyToClipboard } from "@/lib/shared/clipboard";
-import { computeOrderHash } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CONTRACTS } from "@/lib/core/contracts";
+import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import {
     usePendingSellerSignature,
+    useCommitmentPayloadInbox,
     useIsUncommitted,
     awaitsMyCounterSign,
     awaitsCounterpartySignature,
@@ -262,7 +273,7 @@ export function unsentHoldOf(error: unknown): UnsentHold | null {
 export function SignedUnsentRow({
     entry, address, listings, onSend, onDiscard, sending, error, readKey, hold, onHold,
 }: {
-    entry: SignedUnsentOrder;
+    entry: SignedOrderCopy;
     address: string | undefined;
     listings: ReadonlyArray<Listing>;
     onSend: () => void;
@@ -525,7 +536,8 @@ export function OrdersList() {
         }
     }, [readyToSubmit, commitOrder, dismissReady, reset]);
 
-    // AWAITING ACCEPTANCE — commitments I relayed, waiting on the counterparty.
+    // AWAITING ACCEPTANCE — commitments I relayed, waiting on the counterparty,
+    // as the channel hands them back; the tab's own copies join them below.
     const { pending: outbound, dismiss: dismissOutbound } = usePendingSellerSignature(awaitsCounterpartySignature);
 
     // SIGNED, NOT YET SENT — the tab's copy of what I signed but never relayed.
@@ -544,13 +556,13 @@ export function OrdersList() {
             return hold ? { ...rest, [orderId]: hold } : rest;
         });
     }, []);
-    const sendUnsent = useCallback(async (entry: SignedUnsentOrder) => {
+    const sendUnsent = useCallback(async (entry: SignedOrderCopy) => {
         if (!address || !chainId) return;
         setSendingUnsent(entry.orderId);
         setUnsentError((prev) => { const { [entry.orderId]: _e, ...rest } = prev; return rest; });
         holdUnsent(entry.orderId, null);
         try {
-            const orderId = await shareSignedOrder({
+            await shareSignedOrder({
                 payload: entry.payload,
                 recipientAddress: entry.payload.commitment.seller,
                 senderAddress: address,
@@ -560,7 +572,9 @@ export function OrdersList() {
                 evidenceTransport,
                 readKey: readSealingKey,
             });
-            forgetSignedUnsent({ address, chainId, orderId });
+            // Sent: the tab keeps its own copy, which the sender cannot read
+            // back from the channel, until the counterparty answers.
+            keepSentOrder({ address, chainId, payload: entry.payload });
         } catch (error) {
             const hold = unsentHoldOf(error);
             if (hold) holdUnsent(entry.orderId, hold);
@@ -571,22 +585,77 @@ export function OrdersList() {
     }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent]);
 
     // The pending lists above already drop every payload whose order is on-chain
-    // (`usePendingSellerSignature`); the tab's unsent copies go through the
-    // same predicate, and drop once their order is relayed.
+    // (`usePendingSellerSignature`); the tab's copies go through the same
+    // predicate.
     const { isUncommitted, known: uncommittedKnown } = useIsUncommitted();
-    const core = CONTRACTS.core as `0x${string}` | undefined;
-    const relayedIds = new Set(
-        chainId && core
-            ? outbound.map((p) => { try { return computeOrderHash(p.commitment, chainId, core).toLowerCase(); } catch { return ""; } })
-            : [],
-    );
+    const orderHashOf = useCallback((p: CommitmentPayload): string | null => {
+        if (!chainId) return null;
+        try { return commitmentOrderHash(p.commitment, chainId).toLowerCase(); } catch { return null; }
+    }, [chainId]);
+
+    // AWAITING ACCEPTANCE, from the tab's own sent copies: an order sent sealed
+    // never comes back to its sender. A copy is shown while its signatures
+    // say it awaits the counterparty and its order is off-chain.
+    const sent = useSentOrders(address, chainId);
+    const { entries: inbox } = useCommitmentPayloadInbox(!isMock);
+    // The counterparty's answer: a witnessed payload in the inbox for the
+    // same order that carries the counterparty's signature.
+    const answeredIds = useMemo(() => {
+        const ids = new Set<string>();
+        if (!address) return ids;
+        for (const e of inbox) {
+            if (!e.witnessed) continue;
+            const id = orderHashOf(e.payload);
+            const theirSig = hexEqual(address, e.payload.commitment.buyer) ? e.payload.sellerSig : e.payload.buyerSig;
+            if (id && theirSig) ids.add(id);
+        }
+        return ids;
+    }, [inbox, address, orderHashOf]);
+    // A copy whose order is committed, or whose answer arrived, is forgotten.
+    // A page that reads nothing from the chain (a mock session, or no Core
+    // named for the chain) forgets no copy for being committed.
+    const readsChain = !isMock && !!CONTRACTS.core;
+    useEffect(() => {
+        if (!address || !chainId) return;
+        for (const copy of sent) {
+            const committed = readsChain && uncommittedKnown && !isUncommitted(copy.payload);
+            if (committed || answeredIds.has(copy.orderId.toLowerCase())) forgetSentOrder({ address, chainId, orderId: copy.orderId });
+        }
+    }, [sent, address, chainId, readsChain, uncommittedKnown, isUncommitted, answeredIds]);
+
+    // One row per order: the tab's copy, and a channel entry for an order the
+    // tab does not hold (another builder's sender may relay one unsealed, and
+    // the channel hands it back). Dismiss is bound to the order, and clears
+    // both sources.
+    const awaiting = useMemo(() => {
+        if (!address) return [];
+        const rows = new Map<string, { payload: CommitmentPayload; copyId: string | null; channelIndex: number | null }>();
+        for (const copy of sent) {
+            const id = copy.orderId.toLowerCase();
+            if (answeredIds.has(id) || !awaitsCounterpartySignature(copy.payload, address) || !isUncommitted(copy.payload)) continue;
+            rows.set(id, { payload: copy.payload, copyId: copy.orderId, channelIndex: null });
+        }
+        outbound.forEach((payload, index) => {
+            const id = orderHashOf(payload) ?? `channel-${index}`;
+            const row = rows.get(id);
+            if (row) row.channelIndex = index;
+            else rows.set(id, { payload, copyId: null, channelIndex: index });
+        });
+        return [...rows.entries()].map(([id, row]) => ({ id, ...row }));
+    }, [address, sent, answeredIds, isUncommitted, outbound, orderHashOf]);
+    const dismissAwaiting = useCallback((row: { copyId: string | null; channelIndex: number | null }) => {
+        if (row.copyId && address && chainId) forgetSentOrder({ address, chainId, orderId: row.copyId });
+        if (row.channelIndex !== null) dismissOutbound(row.channelIndex);
+    }, [address, chainId, dismissOutbound]);
+
+    const relayedIds = new Set(awaiting.map((row) => row.id));
     const visibleUnsent = unsent.filter((e) => isUncommitted(e.payload) && !relayedIds.has(e.orderId.toLowerCase()));
 
     const activeRows = rows.filter((r) => !r.isResolved);
     const completedRows = rows.filter((r) => r.isResolved);
 // The empty state needs every read it rests on to have answered: the orders and the
     // pending predicate's read of them; a failed read of either shows no sentence.
-    const nothing = ordersRead.status === "present" && uncommittedKnown && rows.length === 0 && incoming.length === 0 && outbound.length === 0 && readyToSubmit.length === 0 && visibleUnsent.length === 0;
+    const nothing = ordersRead.status === "present" && uncommittedKnown && rows.length === 0 && incoming.length === 0 && awaiting.length === 0 && readyToSubmit.length === 0 && visibleUnsent.length === 0;
 
     return (
         <div data-testid="orders-list" className="container mx-auto px-6 py-10 max-w-3xl space-y-8">
@@ -682,13 +751,13 @@ export function OrdersList() {
                         </section>
                     )}
 
-                    {outbound.length > 0 && (
+                    {awaiting.length > 0 && (
                         <section className="space-y-3" data-testid="orders-pending-section">
                             <p className="text-xs font-semibold text-ink-muted">Awaiting acceptance</p>
                             <ul className="space-y-3" data-testid="orders-pending">
-                                {outbound.map((payload, index) => (
-                                    <li key={`pending-${index}`}>
-                                        <AwaitingAcceptanceRow payload={payload} address={address} listings={listings} onDismiss={() => dismissOutbound(index)} />
+                                {awaiting.map((row) => (
+                                    <li key={`pending-${row.id}`}>
+                                        <AwaitingAcceptanceRow payload={row.payload} address={address} listings={listings} onDismiss={() => dismissAwaiting(row)} />
                                     </li>
                                 ))}
                             </ul>

@@ -99,9 +99,9 @@ export interface UseCeremonyChannelOptions<T> {
     address: `0x${string}` | undefined;
     /** False while the wallet is no party to this order — everything idles. */
     enabled: boolean;
-    /** The wallet's message signer, once wagmi hands it over. A real XMTP
-     *  channel opens only with it; without it the channel is the links-only
-     *  floor, and the subscription opens again when the signer arrives. */
+    /** The wallet's message signer, once wagmi hands it over. A transport
+     *  that needs it serves only once it is here; the subscription opens
+     *  again when the signer arrives. */
     signMessage?: (message: string) => Promise<`0x${string}`>;
     /**
      * The channel topic both parties publish on — the order hash itself
@@ -133,7 +133,9 @@ export interface UseCeremonyChannelOptions<T> {
 }
 
 export interface UseCeremonyChannelResult<T> {
-    /** The coordination channel (mock in e2e, XMTP live); null until ready. */
+    /** The coordination channel: the first registered transport that serves
+     *  this wallet and the counterparty, or the links-only floor
+     *  (`getHandoffChannel`); null until ready. */
     channel: HandoffChannel | null;
     /** The counterparty's authenticated ephemeral pubkey, once received. */
     peerPubKey: string | null;
@@ -227,7 +229,7 @@ export function useCeremonyChannel<T>(
             latest[msg.type] = msg.ts;
             return true;
         };
-        void getHandoffChannel(address, signMessageRef.current).then((ch) => {
+        void getHandoffChannel(address, signMessageRef.current, counterparty).then((ch) => {
             if (disposed) return;
             setChannel({ key, value: ch });
             unsubs.push(ch.onEcdhPubkey(ceremonyId, (msg) => {

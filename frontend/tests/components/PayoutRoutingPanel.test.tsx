@@ -16,6 +16,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 const decimalsState: { decimals: number | undefined; ready: boolean } = { decimals: undefined, ready: false };
 const routeTokenPayout = vi.fn(async () => `0x${"ab".repeat(32)}` as `0x${string}`);
 const named: { contract: `0x${string}` | null } = { contract: null };
+// Which split interface the named contract answers, as the hook reads it.
+const split: { interface: { status: "reading" } | { status: "none" } | { status: "answered"; role: string } } = { interface: { status: "answered", role: "recipient-and-amount-arrays" } };
 const setContract = vi.fn((address: string | null) => {
     if (address !== null && !/^0x[0-9a-fA-F]{40}$/.test(address.trim())) return false;
     named.contract = address === null ? null : (address.trim() as `0x${string}`);
@@ -28,10 +30,10 @@ const OWNER = "0x00000000000000000000000000000000000000aa" as const;
 // The two calls a split sends, as the hook builds them (`payoutRoutingCalls`).
 const payoutCalls = (token: string, legs: { recipient: string; amount: bigint }[]) => named.contract ? {
     approve: { address: token, abi: [], functionName: "approve", args: [named.contract, legs.reduce((t, l) => t + l.amount, 0n)], account: OWNER },
-    disperse: { address: named.contract, abi: [], functionName: "disperseToken", args: [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)], account: OWNER },
+    split: { address: named.contract, abi: [], functionName: "disperseToken", args: [token, legs.map((l) => l.recipient), legs.map((l) => l.amount)], account: OWNER },
 } : null;
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ contract: named.contract, account: OWNER, setContract, routeTokenPayout, payoutCalls, isRouting: false, isAvailable: true }),
+    usePayoutRoutingActions: () => ({ contract: named.contract, account: OWNER, setContract, splitInterface: split.interface, routeTokenPayout, payoutCalls, isRouting: false, isAvailable: true }),
 }));
 // The routing contract's allowance from the wallet, as the approval hook reads it.
 const allowance: { known: boolean; value: bigint } = { known: true, value: 0n };
@@ -64,6 +66,7 @@ describe("PayoutRoutingPanel", () => {
         routeTokenPayout.mockClear();
         setContract.mockClear();
         named.contract = ROUTER;
+        split.interface = { status: "answered", role: "recipient-and-amount-arrays" };
         allowance.known = true;
         allowance.value = 0n;
         estimated.length = 0;

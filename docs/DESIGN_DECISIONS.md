@@ -986,7 +986,10 @@ the relay".
 wallet's own IPFS node, else a pinning service the user chose with its own
 token, both stored in that browser only (`frontend/lib/shared/userEndpoints.ts`,
 set at `/endpoints`), else the node the build names (the devnet's
-local Kubo; a public build names none). With none, every publish and erasure
+local Kubo; a public build names none). The service is reached through the
+interface the user names, from those registered in
+`frontend/lib/shared/contentPublishers.ts`; a service that pins an address
+serves only beside a node. With none, every publish and erasure
 is refused with one line, `NO_PUBLISH_TARGET_LINE`, before any request is
 sent, and a publishing page shows that line with a link to the setting
 (`frontend/components/shared/PublishTargetNotice.tsx`).

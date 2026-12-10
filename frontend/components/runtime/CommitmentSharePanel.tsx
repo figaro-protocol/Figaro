@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/Button";
 import {
     shareSignedOrder,
 } from "@/lib/checkout/orderSignedAndShared";
-import { forgetSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
+import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
@@ -235,7 +235,7 @@ export function CommitmentSharePanel({
         setTransportStatus("sending");
         setTransportError(null);
         try {
-            const orderId = await shareSignedOrder({
+            await shareSignedOrder({
                 payload,
                 recipientAddress,
                 senderAddress: address,
@@ -245,8 +245,9 @@ export function CommitmentSharePanel({
                 evidenceTransport,
                 readKey: sealingKeyReaderFor(publicClient, chainId),
             });
-            // Relayed: the channel is the source from here; the tab's copy goes.
-            forgetSignedUnsent({ address, chainId, orderId });
+            // Sent: the tab keeps its own copy, which the sender cannot read back
+            // from the channel, so /orders shows it until the counterparty answers.
+            keepSentOrder({ address, chainId, payload });
             setTransportRecipient(recipientAddress);
             setTransportStatus("sent");
         } catch (error) {

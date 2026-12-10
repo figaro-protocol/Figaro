@@ -521,9 +521,21 @@ What stays outside the signature, each the carrier's or the frontend's:
   that opens later and never delivers one message twice (`replayBuffer`
   in `frontend/lib/data/handoff/xmtpChannel.ts`), so an inbox that sends more
   can keep a counterparty's message from that panel until a reload.
-- The channel that carries nothing. On the links-only floor the two ceremony
-  sends resolve without sending (`createNullChannel` in
-  `frontend/lib/data/handoff/nullChannel.ts`).
+- Which carrier. The set of carriers is open. The reference frontend asks
+  each transport registered under a role name whether it serves this wallet
+  and this counterparty, and the first that does carries the ceremony
+  (`getHandoffChannel` and `registerHandoffTransport` in
+  `frontend/lib/data/handoff/channel.ts`). It registers two: the e2e
+  harness's in-memory bus, and an XMTP direct message, which serves when the
+  wallet can sign and both wallets already have an XMTP inbox. Another
+  builder registers its own transport with no change to the code that
+  chooses. A transport carries only the signed, wrapped messages of this
+  section: it never sees the content.
+- The channel that carries nothing. When no registered transport serves the
+  pair, the answer is the links-only floor: every send refuses
+  (`NoPushChannelError`) and nothing is sent (`createNullChannel` in
+  `frontend/lib/data/handoff/nullChannel.ts`). The parties then pass the
+  content by a link they copy.
 
 Four limits, stated plainly:
 
@@ -826,7 +838,16 @@ reason: no kept key opens it, it was refused, the page names no FigaroCore
 contract for the chain, the page knows no chain, or the opening failed; none
 is dropped in silence. A sealed order the wallet itself sent is not listed:
 the XMTP channel skips the messages of the wallet's own inbox, and the mock
-channel hands over only the messages addressed to the wallet. An answer goes
+channel hands over only the messages addressed to the wallet. So the sender
+keeps its own copy of what it sent: after a send from the share panel, the
+unsent row of `/orders`, checkout's order flow or `/sign`'s countersignature,
+the tab keeps the signed payload in session storage, per wallet and chain
+(`keepSentOrder`, `frontend/lib/checkout/signedUnsentOrders.ts`). Nothing in
+it leaves the browser. `/orders` shows it as awaiting acceptance while its
+signatures say it awaits the counterparty and its order is not on the chain,
+and forgets it once the order is committed, once the counterparty's signed
+answer reaches the inbox, or on Dismiss. The copy does not survive the tab:
+another tab, another browser or a closed tab shows no row. An answer goes
 to the reply key the buyer signed, else to the buyer's published key. With
 neither, the answer is held and never sent unsealed, whatever form the order
 came in, and the page says the buyer must publish its sealing key first. An

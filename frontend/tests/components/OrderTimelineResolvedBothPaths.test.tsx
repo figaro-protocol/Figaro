@@ -97,7 +97,7 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
 }));
 // The seller has named a payout-routing contract; the hook's writes are held elsewhere.
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ contract: "0x00000000000000000000000000000000000d1501", setContract: () => true, routeTokenPayout: routeTokenPayoutMock, isRouting: false, isAvailable: true }),
+    usePayoutRoutingActions: () => ({ contract: "0x00000000000000000000000000000000000d1501", setContract: () => true, splitInterface: { status: "answered", role: "recipient-and-amount-arrays" }, routeTokenPayout: routeTokenPayoutMock, isRouting: false, isAvailable: true }),
 }));
 vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({ createCapabilityExecutors: () => ({ executorCallbacks: {} }) }));
 

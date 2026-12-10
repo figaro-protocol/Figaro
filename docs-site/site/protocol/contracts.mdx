@@ -303,7 +303,7 @@ A deployment record names the contracts the deploy deployed, and nothing else. A
 
 - **Permit2 and the swap router.** `WitnessSwapAndCommitCoordinator` holds both as immutables. Ask the coordinator: `permit2()` and `router()`, or the SDK's `readSwapCoordinatorContracts(client, coordinator)`. The expectations file `deployments/<chainId>.expected.json` states the values a check reads back.
 - **The SP1 verifier.** The batch verifier binds the contract Succinct's gateway routes for this release's proofs, never the gateway: its constructor probes `VERIFIER_HASH()` and refuses a contract without one, so no route owner can freeze a proven batch's resolution.
-- **A contract that splits a payment.** A wallet that splits its own receipts after resolution names the contract it trusts; the public Disperse deployment is one. Nothing in the trade routes the split.
+- **A contract that splits a payment.** A wallet that splits its own receipts after resolution names the contract it trusts; the public Disperse deployment is one. The reference frontend reads which split interface the contract takes from the contract itself, by an open set of readers a builder can extend (`registerPayoutSplitReader`). Nothing in the trade routes the split.
 - **The DAO treasury Safe.** The deploy creates it through Safe's own factory, and the deployment record names it as `daoTreasury`.
 
 On a local development run, interface-matching mocks stand in for these.

@@ -4,8 +4,9 @@
  * Beta r4: two buyers signed an order, navigated away before "Send via
  * XMTP", and found /orders empty — the signed payload lived only in the
  * share panel's state. Now the tab keeps it: /orders lists it under
- * "Signed, not yet sent", Send relays it from there, and the channel-derived
- * "Awaiting acceptance" row takes over.
+ * "Signed, not yet sent", Send relays it from there, and the "Awaiting
+ * acceptance" row takes over, read from the tab's own sent copy: the order
+ * went sealed to the seller, and no carrier hands it back to its sender.
  *
  * Seller: a populate seller (Northside Stationers, anvil[5], bound to the point-of-
  * sale reference by populate) — nothing seeded here. Buyer: anvil[0].
@@ -68,7 +69,7 @@ test.describe('signed, not yet sent (devnet)', () => {
         await expect(page.getByTestId('orders-empty')).toHaveCount(0);
         await expect(unsent.first().getByTestId('order-unsent-status')).toHaveText('Signed, not yet sent');
 
-        // ── Send from /orders: the tab's copy goes, the channel row takes over ──
+        // ── Send from /orders: the unsent row goes, the awaiting row takes over ──
         // While the channel holds the Send (beta r9: "froze the screen… with no
         // progress message"), the row says so and both controls stay closed — the
         // wait is held open on the real pin so the in-flight state is visible.

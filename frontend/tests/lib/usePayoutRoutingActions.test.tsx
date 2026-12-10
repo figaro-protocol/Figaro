@@ -2,9 +2,11 @@
  * usePayoutRoutingActions — the payout split goes to the contract the seller
  * named in this browser, and to no other.
  *
- * - Any contract with Disperse's interface is named and used with no change
- *   to code: the approval and the split go to the address the setting holds,
- *   whichever it is.
+ * - Any contract whose code answers a registered split interface is named
+ *   and used with no change to code: the approval and the split go to the
+ *   address the setting holds, whichever it is.
+ * - Code that no registered reader answers is refused before anything is
+ *   written.
  * - An address that holds no code is refused before anything is written: no
  *   approval is asked.
  * - With none named, nothing routes.
@@ -32,10 +34,13 @@ const RECIPIENT = "0x0000000000000000000000000000000000005e11" as const;
 const FIRST = "0x00000000000000000000000000000000000d1501" as const;
 const SECOND = "0x000000000000000000000000000000000000beef" as const;
 const TX = `0x${"77".repeat(32)}` as const;
+/** Code that pushes the selector of `disperseToken(address,address[],uint256[])`,
+ *  as a dispatcher does: it answers the reader registered by default. */
+const SPLIT_BY_ARRAYS_CODE = "0x6080604052600436106100295760003560e01c8063c73a2d601461002e575b600080fd5b" as `0x${string}`;
 
 beforeEach(() => {
     window.localStorage.clear();
-    w.code = { [FIRST.toLowerCase()]: "0x6080", [SECOND.toLowerCase()]: "0x6080" };
+    w.code = { [FIRST.toLowerCase()]: SPLIT_BY_ARRAYS_CODE, [SECOND.toLowerCase()]: SPLIT_BY_ARRAYS_CODE };
     w.write = vi.fn(async () => TX);
     w.client = {
         chain: { id: 31337 },
@@ -58,7 +63,7 @@ async function route() {
 }
 
 describe("usePayoutRoutingActions — the seller's own payout-routing contract", () => {
-    it("routes through whichever contract with Disperse's interface the seller named", async () => {
+    it("routes through whichever contract answering the default split interface the seller named", async () => {
         for (const contract of [FIRST, SECOND]) {
             w.write.mockClear();
             expect(writePayoutRoutingContract(contract)).toBe(true);
@@ -76,6 +81,13 @@ describe("usePayoutRoutingActions — the seller's own payout-routing contract",
         await expect(route()).rejects.toThrow(/No contract is deployed at/);
         expect(w.write).not.toHaveBeenCalled();
         expect(w.client.simulateContract).not.toHaveBeenCalled();
+    });
+
+    it("asks no approval when no registered reader answers the named code", async () => {
+        w.code[SECOND.toLowerCase()] = "0x6080604052";
+        writePayoutRoutingContract(SECOND);
+        await expect(route()).rejects.toThrow(/answers no split interface/);
+        expect(w.write).not.toHaveBeenCalled();
     });
 
     it("routes nothing with no contract named", async () => {

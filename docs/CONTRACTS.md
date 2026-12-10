@@ -724,7 +724,12 @@ are an open set: no field is named for one.
 holds both as immutables, and a reader asks the coordinator: `permit2()` and
 `router()` (the SDK's `readSwapCoordinatorContracts`). The expectations file
 (`deployments/<chainId>.expected.json`) states the two values, and
-`scripts/check-deployment.mjs` reads them back from the coordinator.
+`scripts/check-deployment.mjs` reads them back from the coordinator. Anyone
+may deploy another coordinator with another router. The commitment names
+none: a party's signed Permit2 transfer binds the one its bond is paid through,
+since the coordinator is Permit2's `spender`. The reference frontend builds a
+party's leg against the coordinator the party names in its browser, else the
+deployment record's (`frontend/lib/composability/swapCoordinatorSetting.ts`).
 
 **The SP1 verifier.** `FigaroBatchVerifier` binds the routed verifier at
 construction and refuses a gateway; its expectations file states the gateway
@@ -734,8 +739,11 @@ the verifier is read from.
 recipients, one transaction) is a wallet splitting its own receipts after
 resolution. It reads neither the Core nor any registry. The seller names the
 contract it trusts, and the reference frontend keeps that address in the
-browser (`frontend/lib/composability/payoutRoutingSetting.ts`). The public
-Disperse deployment is one such contract; `MockDisperse.sol` mirrors its
+browser (`frontend/lib/composability/payoutRoutingSetting.ts`). Which
+interface the contract takes is read from the contract on the chain, by an
+open set of readers (`registerPayoutSplitReader`,
+`frontend/lib/composability/payoutRouting.ts`), never from a list of
+addresses. The public Disperse deployment is one such contract; `MockDisperse.sol` mirrors its
 interface; a devnet test deploys it alone (`deployPayoutRoutingStandIn`,
 `scripts/devnet-payout-routing.sh`), and the devnet's deploy names none.
 

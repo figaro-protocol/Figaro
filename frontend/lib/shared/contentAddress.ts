@@ -26,7 +26,29 @@
  */
 
 import { keccak256, sha256 } from "viem";
-import { parseIpfsUri } from "@/lib/shared/ipfsService";
+
+/**
+ * The frontend's one CID parser: the CID an IPFS URI names and the path below
+ * it (`""` when none), or `null`. It reads `ipfs://CID[/path]`,
+ * `/ipfs/CID[/path]` and a bare `CID[/path]`. A CID is CIDv0 (`Qm` + 44
+ * base-58 chars) or CIDv1 under a multibase prefix — `b` base 32 (`bafy…`
+ * dag-pb, `bafk…` raw), `f` base 16 (the witness-content CID the SDK derives
+ * from a keccak fingerprint, `f01551b20…`), `k` base 36, `z` base 58. What it
+ * refuses is a path that is no encoding at all: a separator or a word.
+ *
+ * Its callers: `resolveContentUri` (`ipfsService.ts`) keeps the path (a
+ * gateway serves a file inside a directory); `extractIpfsCid` keeps the CID
+ * alone (an unpin takes the root); `checkContentAddress` below refuses any
+ * path, since the bytes of a file alone cannot prove a directory's CID.
+ */
+export function parseIpfsUri(uri: string): { cid: string; path: string } | null {
+    if (!uri) return null;
+    const rest = uri.startsWith("ipfs://") ? uri.slice("ipfs://".length)
+        : uri.startsWith("/ipfs/") ? uri.slice("/ipfs/".length)
+        : uri;
+    const m = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|[bfk][a-z0-9]{6,}|z[1-9A-HJ-NP-Za-km-z]{6,})(\/.*)?$/s.exec(rest);
+    return m ? { cid: m[1], path: m[2] ?? "" } : null;
+}
 
 /** The outcome of a check: the bytes are the content the URI names, are not,
  *  or the URI names its content in a form this module cannot recompute. */

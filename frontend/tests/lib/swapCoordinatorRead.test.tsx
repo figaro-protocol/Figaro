@@ -6,6 +6,12 @@
  * A deployment record names neither; an older record that still carries
  * `permit2` or `swapRouter` keys is never read for them. While the read is in flight or after
  * it failed, no swap is offered: no candidate, no approval read, no quote.
+ *
+ * A party may name another coordinator in its own browser
+ * (`writeSwapCoordinatorSetting`). Its funding leg is then built against that
+ * one, with the Permit2 and the router that one states, and its
+ * `swapAndCommit` goes there; the record's coordinator is asked nothing. A
+ * named coordinator whose router answers as no known venue gives no swap.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -17,6 +23,18 @@ const COORD_ROUTER = `0x${"d0".repeat(20)}` as `0x${string}`;
 // What an older record's keys say: different, and never read.
 const RECORD_PERMIT2 = `0x${"b2".repeat(20)}` as `0x${string}`;
 const RECORD_ROUTER = `0x${"e0".repeat(20)}` as `0x${string}`;
+// A second coordinator a party names in its own browser, and what it states.
+const SECOND = `0x${"c1".repeat(20)}` as `0x${string}`;
+const SECOND_PERMIT2 = `0x${"a3".repeat(20)}` as `0x${string}`;
+const SECOND_ROUTER = `0x${"d1".repeat(20)}` as `0x${string}`;
+// A third whose router answers as no known venue.
+const NO_VENUE = `0x${"c2".repeat(20)}` as `0x${string}`;
+const NO_VENUE_ROUTER = `0x${"dd".repeat(20)}` as `0x${string}`;
+const STATED: Record<string, { permit2: `0x${string}`; router: `0x${string}` }> = {
+    [COORDINATOR]: { permit2: COORD_PERMIT2, router: COORD_ROUTER },
+    [SECOND]: { permit2: SECOND_PERMIT2, router: SECOND_ROUTER },
+    [NO_VENUE]: { permit2: SECOND_PERMIT2, router: NO_VENUE_ROUTER },
+};
 
 const m = vi.hoisted(() => ({
     fails: false,
@@ -43,8 +61,10 @@ const client = {
     readContract: async ({ address, functionName }: { address: string; functionName: string }) => {
         m.asked.push({ address, functionName });
         if (m.fails) throw new Error("execution reverted");
-        if (functionName === "permit2") return COORD_PERMIT2;
-        if (functionName === "router") return COORD_ROUTER;
+        const stated = STATED[address.toLowerCase()];
+        if (!stated) throw new Error("execution reverted");
+        if (functionName === "permit2") return stated.permit2;
+        if (functionName === "router") return stated.router;
         throw new Error(`unexpected read ${functionName}`);
     },
 };
@@ -62,6 +82,7 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/swapVenue")>()),
     detectSwapVenue: async (_client: unknown, router: string) => {
         m.venueRouters.push(router.toLowerCase());
+        if (router.toLowerCase() === `0x${"dd".repeat(20)}`) return null;
         return {
             kind: "mock",
             slippageBps: 0,
@@ -73,6 +94,9 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 import { useSwapFunding } from "@/lib/composability/useSwapFunding";
 import { quoteFundingLeg } from "@/lib/composability/swapFunding";
 import { _resetSwapComposition_TESTING_ONLY } from "@/lib/composability/useSwapComposition";
+import { writeSwapCoordinatorSetting } from "@/lib/composability/swapCoordinatorSetting";
+import { swapAndCommitCall } from "@/lib/composability/useSwapAndCommitActions";
+import type { Commitment } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
 
 const PARTY = `0x${"0a".repeat(20)}` as `0x${string}`;
@@ -96,6 +120,7 @@ beforeEach(() => {
     m.asked = [];
     m.readConfigs = [];
     m.venueRouters = [];
+    window.localStorage.clear();
     _resetSwapComposition_TESTING_ONLY();
 });
 
@@ -147,5 +172,47 @@ describe("while the coordinator's read is in flight or failed, no swap is offere
         m.fails = true;
         await expect(quoteFundingLeg(leg)).rejects.toThrow();
         expect(m.venueRouters).toEqual([]);
+    });
+});
+
+describe("a coordinator the party names in its own browser", () => {
+    const commitment = {} as Commitment;
+
+    it("builds the funding leg against the named coordinator, with the Permit2 and router it states", async () => {
+        expect(writeSwapCoordinatorSetting(SECOND)).toBe(true);
+        const quote = await quoteFundingLeg(leg);
+        expect(quote.coordinator).toBe(SECOND);
+        expect(quote.permit2.toLowerCase()).toBe(SECOND_PERMIT2);
+        expect(quote.router.toLowerCase()).toBe(SECOND_ROUTER);
+        expect(m.venueRouters).toEqual([SECOND_ROUTER]);
+        // The record's coordinator is asked nothing.
+        expect(m.asked.length).toBeGreaterThan(0);
+        expect(m.asked.every((a) => a.address === SECOND)).toBe(true);
+        // The broadcast goes to the named coordinator.
+        expect(swapAndCommitCall(commitment, "0x", "0x")?.address).toBe(SECOND);
+    });
+
+    it("reads the named coordinator's Permit2 for the funding surface", async () => {
+        writeSwapCoordinatorSetting(SECOND);
+        const { result } = renderFunding();
+        await waitFor(() => expect(result.current.contractsRead.status).toBe("present"));
+        expect(result.current.contracts?.coordinator).toBe(SECOND);
+        expect(result.current.contracts?.permit2.toLowerCase()).toBe(SECOND_PERMIT2);
+        expect(result.current.contracts?.router.toLowerCase()).toBe(SECOND_ROUTER);
+    });
+
+    it("refuses a named coordinator whose router answers as no known venue, and uses no other in its place", async () => {
+        writeSwapCoordinatorSetting(NO_VENUE);
+        await expect(quoteFundingLeg(leg)).rejects.toThrow(/no price/);
+        expect(m.venueRouters).toEqual([NO_VENUE_ROUTER]);
+        expect(m.asked.every((a) => a.address === NO_VENUE)).toBe(true);
+    });
+
+    it("uses the deployment record's coordinator again once the setting is cleared", async () => {
+        writeSwapCoordinatorSetting(SECOND);
+        writeSwapCoordinatorSetting(null);
+        const quote = await quoteFundingLeg(leg);
+        expect(quote.coordinator).toBe(COORDINATOR);
+        expect(swapAndCommitCall(commitment, "0x", "0x")?.address).toBe(COORDINATOR);
     });
 });

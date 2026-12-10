@@ -30,30 +30,32 @@ import {
     type SwapFundingLeg,
     type SwapWitnessTypedDataArgs,
 } from "@figaro-protocol/sdk";
-import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
 
 const ERC20_DECIMALS_ABI = parseAbi(["function decimals() view returns (uint8)"]);
 
-/** The swap composition of the page: its coordinator, named by the
- *  deployment record, and the Permit2 and router that coordinator states. */
+/** The swap composition of the page: its coordinator, the one this browser
+ *  names or else the deployment record's (`namedSwapCoordinator`), and the
+ *  Permit2 and router that coordinator states. */
 export interface SwapFundingContracts {
     coordinator: `0x${string}`;
     permit2: `0x${string}`;
     router: `0x${string}`;
 }
 
-/** Read the swap composition: the coordinator the page's deployment record names, and
- *  the Permit2 and router read from the coordinator itself
+/** Read the swap composition: the coordinator this browser names, else the
+ *  one the page's deployment record names (`namedSwapCoordinator`), and the
+ *  Permit2 and router read from that coordinator itself
  *  (`readSwapCoordinatorContracts`; both are immutable in
- *  `WitnessSwapAndCommitCoordinator`). Throws when no coordinator is recorded
+ *  `WitnessSwapAndCommitCoordinator`). Throws when no coordinator is named
  *  or it does not answer: no swap is offered then, and no stored address
  *  stands in for the read. */
 export async function readSwapFundingContracts(
     publicClient: Pick<PublicClient, "readContract">,
 ): Promise<SwapFundingContracts> {
-    const coordinator = getWitnessSwapAndCommitCoordinator();
-    if (!coordinator) throw new Error("Swap funding is not available: no swap coordinator is deployed on this chain.");
+    const coordinator = namedSwapCoordinator();
+    if (!coordinator) throw new Error("Swap funding is not available: no swap coordinator is named on this chain.");
     const { permit2, router } = await readSwapCoordinatorContracts(publicClient, coordinator);
     return { coordinator, permit2, router };
 }

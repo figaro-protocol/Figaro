@@ -31,11 +31,15 @@ export interface UserEndpointOverrides {
     rpcUrl?: string;
     /** Kubo API endpoint pins land on (the user's own node — they pay, they erase). */
     ipfsApiUrl?: string;
-    /** A pinning service the user chose, in place of a node of its own: the base
-     *  URL of an API that takes uploads at `/pinning/pinFileToIPFS` and erasures
-     *  at `/pinning/unpin/<cid>` under a bearer token. Used only with
-     *  `pinServiceToken`; `ipfsApiUrl` wins when both are set. */
+    /** A pinning service the user chose: the base URL of its API, reached
+     *  under a bearer token through the interface `pinServiceInterface` names
+     *  (`contentPublishers.ts`). Used only with `pinServiceToken`. A service
+     *  that takes uploads serves when no node is set; a service that pins an
+     *  address serves beside a node, which provides the content. */
     pinServiceUrl?: string;
+    /** The name of the interface the service at `pinServiceUrl` speaks, as
+     *  registered by `registerPinServiceInterface`. */
+    pinServiceInterface?: string;
     /** The user's own token for `pinServiceUrl`: sent only to that URL, never
      *  shipped in a build, never pinned or published. */
     pinServiceToken?: string;
@@ -81,6 +85,13 @@ function sanitizeBearerToken(value: unknown): string | undefined {
     return /^[\x21-\x7e]+$/.test(trimmed) ? trimmed : undefined;
 }
 
+/** An interface name is one run of lowercase letters, digits and hyphens. */
+function sanitizeInterfaceName(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    return /^[a-z0-9][a-z0-9-]*$/.test(trimmed) ? trimmed : undefined;
+}
+
 /** What the browser stores: the reader's endpoints, the RPC ones by chain id. */
 type StoredEndpoints = Omit<UserEndpointOverrides, "rpcUrl"> & { rpcUrls?: Record<string, unknown> };
 
@@ -96,6 +107,7 @@ export function readUserEndpoints(chainId: number = activeChain.id): UserEndpoin
         ipfsApiUrl: sanitizeEndpointUrl(raw.ipfsApiUrl),
         pinServiceUrl: sanitizeEndpointUrl(raw.pinServiceUrl),
         pinServiceToken: sanitizeBearerToken(raw.pinServiceToken),
+        pinServiceInterface: sanitizeInterfaceName(raw.pinServiceInterface),
         ipfsGatewayUrl: sanitizeEndpointUrl(raw.ipfsGatewayUrl),
         geocodeUrl: sanitizeEndpointUrl(raw.geocodeUrl),
         analystUrl: sanitizeEndpointUrl(raw.analystUrl),
@@ -118,6 +130,7 @@ export function writeUserEndpoints(next: UserEndpointOverrides, chainId: number 
         ipfsApiUrl: sanitizeEndpointUrl(next.ipfsApiUrl),
         pinServiceUrl: sanitizeEndpointUrl(next.pinServiceUrl),
         pinServiceToken: sanitizeBearerToken(next.pinServiceToken),
+        pinServiceInterface: sanitizeInterfaceName(next.pinServiceInterface),
         ipfsGatewayUrl: sanitizeEndpointUrl(next.ipfsGatewayUrl),
         geocodeUrl: sanitizeEndpointUrl(next.geocodeUrl),
         analystUrl: sanitizeEndpointUrl(next.analystUrl),
