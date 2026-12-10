@@ -1,0 +1,247 @@
+name: Necessist (dispatch)
+
+# Runs necessist (Trail of Bits) over the repository's tests, at the commit
+# given as input. necessist removes one statement or method call from a test
+# at a time and runs that test again: a test that still passes without the
+# statement did not need it, so the statement checks nothing. Started by hand
+# only.
+#
+# Two suites, one job per test file:
+#   - foundry: every tracked test/*.t.sol at any depth, less the Halmos files
+#     (their `check_` functions are run by Halmos, never by `forge test`, so
+#     every removal in them would pass) and the fork suite (it needs an RPC).
+#     Run from the repository root with `--framework foundry`.
+#   - rust: every test file of figaro-kernel (prover/lib/tests/*.rs, less the
+#     shared module tests/common/), run in prover/ with `--framework rust`.
+#     The Rust backend needs a Cargo.toml at the directory it runs in, and
+#     finds each file's package and test target from cargo's metadata.
+#
+# The fuzzer's seed. necessist passes the arguments after `--` to every
+# command it starts, `forge build` among them (backends/src/running.rs at
+# v4.1.0), and `forge build` takes no `--fuzz-seed`. So the seed is set in
+# Foundry's environment instead: FOUNDRY_FUZZ_SEED, the `[fuzz] seed` key,
+# which a removal can then never pass or fail by chance. necessist itself
+# sets FOUNDRY_FUZZ_RUNS=1 for each `forge test` it starts.
+#
+# No npm install. necessist's Foundry backend runs `npm install` at the root
+# when a package.json is there and no node_modules is (backends/src/foundry
+# at v4.1.0). The contracts' remappings read lib/ alone, so the foundry job
+# creates an empty node_modules first and nothing is installed.
+#
+# The tool. necessist 4.1.0 from crates.io, built with `--locked` (its
+# README: `cargo install necessist`), which needs pkg-config and the sqlite3
+# development files. Its options, from its README at v4.1.0: `necessist
+# [OPTIONS] [TEST_FILES_OR_DIRS]... [-- <ARGS>...]`; `--framework`,
+# `--timeout` (seconds per test run, 60 by default), `--verbose` (outcomes
+# other than `passed`). Each outcome line reads `<file>:<span>: <text>
+# <outcome>`, the outcome one of passed, failed, timed-out, nonbuildable.
+# Results also go to necessist.db at the root the tool ran in.
+#
+# The verdict. A removal whose test still passes is reported as `passed`.
+# Each such line is a finding to read: a statement no assertion depends on,
+# or one a later assertion makes redundant. The job does not fail on them on
+# its first run: there is no list of read removals yet (mewt-dispatch.yml's
+# READ list is the model for one). It fails when necessist itself fails, or
+# when the test file it rewrote is not restored.
+#
+# The size. When this header was written the foundry suite held 39 files
+# and the rust suite 19, so `both` makes 58 jobs. The runtime is not known
+# before a first run. Each job stops at 355 minutes; a file that does not
+# finish is run again with `--resume` from its uploaded necessist.db (not
+# wired here).
+
+on:
+    workflow_dispatch:
+        inputs:
+            commit:
+                description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
+                required: true
+                type: string
+            suite:
+                description: "foundry, rust or both"
+                type: choice
+                options: [both, foundry, rust]
+                default: both
+
+permissions:
+    contents: read
+
+concurrency:
+    group: necessist-${{ inputs.commit }}-${{ inputs.suite }}
+    cancel-in-progress: false
+
+env:
+    NECESSIST_VERSION: 4.1.0
+
+jobs:
+    preflight:
+        name: Validate the input, list the test files
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            sha: ${{ steps.v.outputs.sha }}
+            matrix: ${{ steps.files.outputs.matrix }}
+        steps:
+            - name: Validate the input
+              id: v
+              env:
+                  COMMIT: ${{ inputs.commit }}
+              run: |
+                  set -euo pipefail
+                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+                  echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
+
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            # The checkout is the ref the workflow was started from, never a
+            # commit an input names. The input states which commit the result
+            # is for, and the job refuses another.
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ steps.v.outputs.sha }}
+
+            # A git pathspec's `*` matches across `/`, so 'test/*.t.sol'
+            # takes the files at every depth, those directly under test/
+            # among them.
+            - name: Build the matrix
+              id: files
+              env:
+                  SUITE: ${{ inputs.suite }}
+              run: |
+                  set -euo pipefail
+                  foundry=$(git ls-files 'test/*.t.sol' | grep -v '/Halmos[^/]*\.t\.sol$' | grep -v 'ForkTest\.t\.sol$' \
+                      | jq -R '{suite: "foundry", file: .}' | jq -cs .)
+                  rust=$(git ls-files 'prover/lib/tests/*.rs' | grep -v '^prover/lib/tests/common/' | sed 's#^prover/##' \
+                      | jq -R '{suite: "rust", file: .}' | jq -cs .)
+                  case "$SUITE" in
+                      foundry) include="$foundry" ;;
+                      rust) include="$rust" ;;
+                      both) include=$(jq -cn --argjson a "$foundry" --argjson b "$rust" '$a + $b') ;;
+                      *) echo "::error::suite must be foundry, rust or both"; exit 1 ;;
+                  esac
+                  n=$(jq length <<< "$include")
+                  (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
+                  echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+                  echo "jobs: $n"
+
+    necessist:
+        name: necessist ${{ matrix.suite }} ${{ matrix.file }}
+        needs: preflight
+        runs-on: ubuntu-24.04
+        timeout-minutes: 355
+        strategy:
+            fail-fast: false
+            matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+        env:
+            COMMIT: ${{ needs.preflight.outputs.sha }}
+            SUITE: ${{ matrix.suite }}
+            FILE: ${{ matrix.file }}
+        steps:
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+                  submodules: recursive
+
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ env.COMMIT }}
+
+            - name: Install Foundry
+              if: matrix.suite == 'foundry'
+              uses: ./.github/actions/foundry
+
+            # The same read prover-ci.yml makes: prover/rust-toolchain.toml.
+            # necessist itself is built with it too.
+            - name: Pinned Rust toolchain
+              uses: ./.github/actions/rust-toolchain
+
+            - name: Install necessist ${{ env.NECESSIST_VERSION }}
+              run: |
+                  set -euo pipefail
+                  sudo apt-get update
+                  sudo apt-get install -y pkg-config libsqlite3-dev
+                  cargo install --locked necessist --version "$NECESSIST_VERSION"
+                  necessist --version
+
+            - name: necessist
+              id: run
+              env:
+                  FOUNDRY_FUZZ_SEED: "0x1"
+              run: |
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
+                  out="$RUNNER_TEMP/necessist"
+                  mkdir -p "$out"
+                  if [ "$SUITE" = "foundry" ]; then
+                      mkdir -p node_modules
+                      necessist --framework foundry --verbose --timeout 600 "$FILE" > "$out/console.log" 2>&1
+                      code=$?
+                      db=necessist.db
+                  else
+                      (cd prover && necessist --framework rust --verbose --timeout 900 "$FILE") > "$out/console.log" 2>&1
+                      code=$?
+                      db=prover/necessist.db
+                  fi
+                  tail -40 "$out/console.log"
+                  [ -f "$db" ] && cp "$db" "$out/necessist.db"
+                  sed 's/\x1b\[[0-9;]*m//g' "$out/console.log" | grep -E '^[^ ]+:[0-9]+:[0-9]+-[0-9]+:[0-9]+: .* passed$' > "$out/passed.txt" || true
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  exit 0
+
+            # necessist writes each removal into the test file and restores
+            # it. A file left rewritten would mean a later result read
+            # against another test. Other files a test writes (the fixtures
+            # foundry.toml opens read-write) are listed, not judged.
+            - name: Check that the test file is as it was
+              run: |
+                  if [ "$SUITE" = "foundry" ]; then path="$FILE"; else path="prover/$FILE"; fi
+                  git status --porcelain -- "$path" > "$RUNNER_TEMP/necessist/tree.txt"
+                  git status --porcelain --untracked-files=no -- test prover src >"$RUNNER_TEMP/necessist/tree-all.txt"
+                  [ ! -s "$RUNNER_TEMP/necessist/tree.txt" ] || { echo "::error::the run left $path changed"; cat "$RUNNER_TEMP/necessist/tree.txt"; exit 1; }
+
+            - name: Job summary
+              if: always()
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  out="$RUNNER_TEMP/necessist"
+                  {
+                      echo "## necessist $SUITE $FILE"
+                      echo ""
+                      echo "- Commit: \`$COMMIT\`"
+                      echo "- necessist $NECESSIST_VERSION, exit ${CODE:-none}"
+                      echo "- removals whose test still passed: $(grep -c . "$out/passed.txt" 2>/dev/null || echo 0)"
+                      echo ""
+                      echo '```'
+                      cat "$out/passed.txt" 2>/dev/null
+                      echo '```'
+                      if [ -s "$out/tree-all.txt" ]; then
+                          echo ""
+                          echo "Other files the tests left changed:"
+                          echo '```'
+                          cat "$out/tree-all.txt"
+                          echo '```'
+                      fi
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Upload the results
+              if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: necessist-${{ needs.preflight.outputs.sha }}-${{ matrix.suite }}-${{ strategy.job-index }}
+                  path: ${{ runner.temp }}/necessist
+                  retention-days: 90
+                  if-no-files-found: warn
+
+            - name: Fail when necessist itself failed
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  [ "${CODE:-1}" = "0" ] || { echo "::error::necessist exited ${CODE:-none}"; exit 1; }

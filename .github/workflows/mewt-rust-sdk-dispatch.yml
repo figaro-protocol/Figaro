@@ -1,0 +1,239 @@
+name: Rust and SDK Mutation, mewt (dispatch)
+
+# Runs mewt (Trail of Bits) over the Rust of the proof program's host crate
+# (prover/lib/src, figaro-kernel) and over the SDK's TypeScript (sdk/src),
+# at the commit given as input: one job per source file. Started by hand
+# only. mewt-dispatch.yml runs the same tool over the contracts; this file
+# takes its install, its pin and its verdict, and changes only the targets
+# and the test command.
+#
+# Why beside cargo-mutants. mutation-dispatch.yml runs cargo-mutants over
+# figaro-kernel; mewt's mutation types are its own (its README at the pinned
+# revision lists Rust and JavaScript/TypeScript among its languages), so a
+# second tool reaches mutants the first does not make. Over the SDK no
+# mutation tool has run.
+#
+# The test command of each suite, run from the repository root:
+#   - rust: `cargo test --locked --manifest-path prover/Cargo.toml -p
+#     figaro-kernel`, the command prover-ci.yml's job "cargo test
+#     (figaro-kernel)" runs in prover/, given here the manifest's path. The
+#     Rust toolchain is the pinned one, made the default. mewt mutates the
+#     checkout in place, so the kernel's tests read the repository's
+#     clauses and fixtures as they do in prover-ci.yml.
+#   - sdk: `npm --prefix sdk test -- --run`, the command of sdk-ci.yml's
+#     "Run tests": Vitest's unit selection; the chain files need Anvil and
+#     are left out by the SDK's own configuration.
+#
+# The size. When this header was written prover/lib/src held 8 files and
+# sdk/src 93 (no declaration files), so `both` makes 101 jobs, queued under
+# the account's limit on jobs at once. The runtime is not known before a
+# first run: a Rust mutant rebuilds the crate and its tests, and an SDK
+# mutant runs the whole unit selection. A file that does not finish in 355
+# minutes is split by mutation group, as mewt-dispatch.yml splits its
+# contracts.
+
+on:
+    workflow_dispatch:
+        inputs:
+            commit:
+                description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
+                required: true
+                type: string
+            suite:
+                description: "rust, sdk or both"
+                type: choice
+                options: [both, rust, sdk]
+                default: both
+
+permissions:
+    contents: read
+
+concurrency:
+    group: mewt-rust-sdk-${{ inputs.commit }}-${{ inputs.suite }}
+    cancel-in-progress: false
+
+env:
+    MEWT_REV: 53b5d0798b5db725fafe6ca282cbf0d886b0162c
+    RUST_TEST_CMD: "cargo test --locked --manifest-path prover/Cargo.toml -p figaro-kernel"
+    SDK_TEST_CMD: "npm --prefix sdk test -- --run"
+
+jobs:
+    preflight:
+        name: Validate the input, list the source files
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            sha: ${{ steps.v.outputs.sha }}
+            matrix: ${{ steps.files.outputs.matrix }}
+        steps:
+            - name: Validate the input
+              id: v
+              env:
+                  COMMIT: ${{ inputs.commit }}
+              run: |
+                  set -euo pipefail
+                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+                  echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
+
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            # The checkout is the ref the workflow was started from, never a
+            # commit an input names. The input states which commit the result
+            # is for, and the job refuses another.
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ steps.v.outputs.sha }}
+
+            # A git pathspec's `*` matches across `/`, so each pattern takes
+            # the files at every depth.
+            - name: Build the matrix
+              id: files
+              env:
+                  SUITE: ${{ inputs.suite }}
+              run: |
+                  set -euo pipefail
+                  rust=$(git ls-files 'prover/lib/src/*.rs' \
+                      | jq -R '{suite: "rust", target: .}' | jq -cs .)
+                  sdk=$(git ls-files 'sdk/src/*.ts' | grep -v '\.d\.ts$' \
+                      | jq -R '{suite: "sdk", target: .}' | jq -cs .)
+                  case "$SUITE" in
+                      rust) include="$rust" ;;
+                      sdk) include="$sdk" ;;
+                      both) include=$(jq -cn --argjson a "$rust" --argjson b "$sdk" '$a + $b') ;;
+                      *) echo "::error::suite must be rust, sdk or both"; exit 1 ;;
+                  esac
+                  n=$(jq length <<< "$include")
+                  (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
+                  echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+                  echo "jobs: $n"
+
+    mewt:
+        name: mewt ${{ matrix.target }}
+        needs: preflight
+        runs-on: ubuntu-24.04
+        timeout-minutes: 355
+        strategy:
+            fail-fast: false
+            matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+        env:
+            COMMIT: ${{ needs.preflight.outputs.sha }}
+            SUITE: ${{ matrix.suite }}
+            TARGET: ${{ matrix.target }}
+        steps:
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ env.COMMIT }}
+
+            - name: Check that the target is in the checkout
+              run: |
+                  [ -f "$TARGET" ] || { echo "::error::$TARGET is not in this checkout"; exit 1; }
+
+            # The same read prover-ci.yml makes: prover/rust-toolchain.toml.
+            # mewt itself is built with it too.
+            - name: Pinned Rust toolchain
+              uses: ./.github/actions/rust-toolchain
+
+            - name: Setup Node.js
+              if: matrix.suite == 'sdk'
+              uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+              with:
+                  node-version-file: .nvmrc
+
+            # sdk/ is a workspace of the root package.json with no lockfile of
+            # its own: the install sdk-ci.yml makes.
+            - name: Install the SDK's dependencies
+              if: matrix.suite == 'sdk'
+              run: npm ci --workspace sdk
+
+            - name: Install mewt at its pinned revision
+              run: |
+                  cargo install --locked --git https://github.com/trailofbits/mewt --rev "$MEWT_REV" mewt
+                  mewt --version
+
+            # mewt runs the unmutated suite first and stops when it fails.
+            - name: mewt run
+              id: run
+              run: |
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
+                  if [ "$SUITE" = "rust" ]; then cmd="$RUST_TEST_CMD"; timeout=1800; else cmd="$SDK_TEST_CMD"; timeout=600; fi
+                  out="$RUNNER_TEMP/mewt"
+                  mkdir -p "$out"
+                  mewt run --db "$out/mewt.sqlite" --comprehensive \
+                      --test.timeout "$timeout" --test.cmd "$cmd" "$TARGET" > "$out/console.log" 2>&1
+                  code=$?
+                  tail -40 "$out/console.log"
+                  mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
+                  mewt results --db "$out/mewt.sqlite" --target "$TARGET" --all --format json > "$out/all.json" 2>/dev/null || true
+                  mewt results --db "$out/mewt.sqlite" --target "$TARGET" > "$out/uncaught.txt" 2>&1 || true
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  exit 0
+
+            # mewt writes each mutant into the source file and restores it.
+            # A file left mutated would mean a result read against other code.
+            - name: Check that the checkout is as it was
+              run: |
+                  git status --porcelain -- prover/lib sdk/src > "$RUNNER_TEMP/mewt/tree.txt"
+                  [ ! -s "$RUNNER_TEMP/mewt/tree.txt" ] || { echo "::error::the run left the checkout changed"; cat "$RUNNER_TEMP/mewt/tree.txt"; exit 1; }
+
+            - name: Job summary
+              if: always()
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  out="$RUNNER_TEMP/mewt"
+                  {
+                      echo "## mewt $TARGET"
+                      echo ""
+                      echo "- Commit: \`$COMMIT\`"
+                      echo "- mewt at \`$MEWT_REV\`, exit ${CODE:-none}"
+                      echo ""
+                      echo '```'
+                      if [ -f "$out/status.txt" ]; then tail -8 "$out/status.txt"; fi
+                      echo '```'
+                      if ! grep -q ' 0 uncaught, 0 timeout' "$out/status.txt" 2>/dev/null; then
+                          echo ""
+                          echo "Uncaught or timed out:"
+                          echo '```'
+                          cat "$out/uncaught.txt" 2>/dev/null
+                          echo '```'
+                      fi
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Upload the results
+              if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: mewt-rust-sdk-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
+                  path: ${{ runner.temp }}/mewt
+                  retention-days: 90
+                  if-no-files-found: warn
+
+            # The verdict, as mewt-dispatch.yml reads it, with no list of read
+            # survivors yet: every uncaught mutant fails the job until
+            # docs/VERIFICATION_MAP.md § 14 reads it and a READ list is added.
+            - name: Fail on an uncaught or timed-out mutant, or a failed run
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  out="$RUNNER_TEMP/mewt"
+                  [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
+                  grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
+                  line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
+                  [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
+                  echo "$line"
+                  [ "${BASH_REMATCH[4]}" = "0" ] || { echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; }
+                  [ "${BASH_REMATCH[3]}" = "0" ] || { echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; }
+                  [ "${BASH_REMATCH[2]}" = "0" ] || { echo "::error::${BASH_REMATCH[2]} uncaught mutant(s)"; exit 2; }
+                  echo "every mutant caught"

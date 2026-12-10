@@ -319,8 +319,9 @@ Companion: `certora/token-ops.inventory` — declarative inventory of every ERC2
 | `EchidnaFuzzer` | 8 | `src/echidna/EchidnaFuzzer.sol` — `FigaroCore`: eight properties, from solvency to `echidna_valid_calls_land`; what each asserts, and the invariant it holds, is in `VERIFICATION_MAP.md` § 8 |
 | `EchidnaFlorinToken` | 7 | `src/echidna/EchidnaFlorinToken.sol` — FlorinToken: the supply cap, the renounced deployer, the minter caps, the zero address refused as a minter and as a recipient, and the supply equal to the balances; each property is stated in the harness, and its run is in `VERIFICATION_MAP.md` § 14 |
 
-The changed properties compile and pass `test/echidna/EchidnaHarnessesLiveTest.t.sol`;
-they have not run under Echidna or Medusa.
+The changed properties compile and pass `test/echidna/EchidnaHarnessesLiveTest.t.sol`.
+They passed under Echidna and Medusa at `90710ca72`, and under Medusa again in
+`medusa-dispatch.yml` run 48588468454 at `e4ea44e53` (`VERIFICATION_MAP.md` § 14).
 
 `src/echidna/EchidnaToken.sol` is not a harness — it is the minimal ERC-20 the `FigaroCore`
 harness fuzzes against (`EchidnaFuzzer.sol` imports it); it declares no `echidna_` properties.
@@ -1533,7 +1534,7 @@ test*` names a change adds under `test/` against `src/` as it stood before, and
 fails when every one passes there; a `Red-on-parent:` trailer in the commit
 message runs it from the commit-msg hook.
 
-Six runs also have a GitHub Actions workflow, each started by hand
+Nine runs also have a GitHub Actions workflow, each started by hand
 (`workflow_dispatch`) at a full commit sha given as input, which it checks out
 and names in its job summary and artifacts. `tla-pass4.yml` runs TLA+ pass 4
 (`ResolutionUniverses`) with TLC checkpoints, uploads the checkpoint when the
@@ -1554,7 +1555,18 @@ program by `scripts/prover-box/build-guest.sh`, reads the key again from
 `sequencer --vkey`, and prints both. `.github/workflows/prover-box-provision.yml` runs
 `scripts/prover-box/provision.sh` on a clean Ubuntu 24.04 container, with no
 swap file, and then asks a shell that reads no profile for every tool the
-prover box's steps call. Each workflow's header states whether a
+prover box's steps call. Three more have not run yet.
+`necessist-dispatch.yml` runs `necessist` 4.1.0, one job per test file: the
+Foundry tests less the Halmos files and the fork suite, and the test files of
+`figaro-kernel`. A test that still passes with a statement removed is listed in
+the job's summary; a job fails only when `necessist` fails or leaves its test
+file changed. `kontrol-dispatch.yml` runs Kontrol from its Docker image, pinned
+by digest, over the Foundry tests its `match` input names (`FigaroCoreTest.test`
+by default), and fails unless every proof passes. `mewt-rust-sdk-dispatch.yml`
+runs `mewt` at the same `MEWT_REV` over each file of `prover/lib/src` against
+`figaro-kernel`'s tests, and over each file of `sdk/src` against the SDK's unit
+tests; a job fails on any uncaught or timed-out mutant, since no survivor is
+read yet. Each workflow's header states whether a
 standard runner carries the run. The last run of each, with its counts and its
 surviving mutants read one by one: `VERIFICATION_MAP.md` § "14) Component status matrix".
 
