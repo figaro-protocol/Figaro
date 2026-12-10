@@ -9,7 +9,7 @@
   "project": [
     "**/*.{js,mjs,cjs,ts,tsx}!",
     "!tests/**!",
-    "!scripts/**/*.mjs!"
+    "!scripts/**/*.{mjs,ts}!"
   ],
   "ignore": [
     "tests/e2e/fixtures/inject-ethereum-multi.js",
