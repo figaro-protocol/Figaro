@@ -26,7 +26,6 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///             its own (chainid, address) — so SDK == formula == FigaroCore.
 contract Eip712ParityTest is Test {
     using CommitmentTypes for CommitmentTypes.Commitment;
-    using stdStorage for StdStorage;
 
     string internal json;
     uint64 internal fixtureChainId;
@@ -161,28 +160,19 @@ contract Eip712ParityTest is Test {
         _commitVector(core, token, ".vectors[0]", ROOT_SELLER_KEY);
     }
 
-    /// The SDK's sub vector names a process (`0x218b…`) that no root vector
-    /// opens: the SDK picked it as a target, not as a digest. A sub-order
-    /// commits only onto an open process, so the test seeds that one process
-    /// in the Core's `processes` mapping (its root buyer, its token, a running
-    /// total of the sub's total less its payment, one open order) and then
-    /// commits the sub through the real Core. The seeded slots are the
-    /// fixture's premise; the ids are the Core's.
+    /// The SDK's sub vector names the process its root vector opens: its
+    /// process id is the digest the SDK derives for the root. So the root
+    /// commits through the real Core first, and the sub then commits onto the
+    /// process the Core opened, with the ids the Core returns compared with
+    /// the SDK's.
     function test_subVector_parity() public {
-        string memory base = ".vectors[1]";
-        CommitmentTypes.Commitment memory c = _commitmentAt(string.concat(base, ".commitment"));
-        (FigaroCore core, MockERC20 token) = _coreAtTheFixture(c.token);
+        address tokenAt = vm.parseJsonAddress(json, ".vectors[0].commitment.token");
+        (FigaroCore core, MockERC20 token) = _coreAtTheFixture(tokenAt);
+        _commitVector(core, token, ".vectors[0]", ROOT_SELLER_KEY);
 
-        stdstore.target(address(core)).sig(core.processes.selector).with_key(c.processId).depth(0)
-            .checked_write(c.buyer);
-        stdstore.target(address(core)).sig(core.processes.selector).with_key(c.processId).depth(1)
-            .checked_write(c.token);
-        stdstore.target(address(core)).sig(core.processes.selector).with_key(c.processId).depth(2)
-            .checked_write(c.runningTotal - c.payment);
-        stdstore.target(address(core)).sig(core.processes.selector).with_key(c.processId).depth(3)
-            .checked_write(uint256(1));
-
-        _commitVector(core, token, base, SUB_SELLER_KEY);
+        CommitmentTypes.Commitment memory c = _commitmentAt(".vectors[1].commitment");
+        assertEq(c.processId, vm.parseJsonBytes32(json, ".vectors[0].processId"), "the sub names the root's process");
+        _commitVector(core, token, ".vectors[1]", SUB_SELLER_KEY);
         (,, uint256 runningTotal, uint256 active) = core.processes(c.processId);
         assertEq(runningTotal, c.runningTotal, "the Core extended the process to the sub's total");
         assertEq(active, 2, "the process holds two orders");

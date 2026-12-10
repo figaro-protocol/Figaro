@@ -833,7 +833,7 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
 
 // ── First orders' claims against the SDK's vectors ───────────────
 //
-// Each agreement of `test/fixtures/assembly-vectors.json` is
+// Each agreement of `test/fixtures/process-design-vectors.json` is
 // instantiated as one first order whose agreement carries the agreement's
 // provenance leaf (as the lone leaf, so the inclusion proof is empty), then
 // committed, resolved and claimed with the provenance the SDK froze: the
@@ -843,7 +843,7 @@ fn process_design_vectors() -> serde_json::Value {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.pop();
-    p.push("test/fixtures/assembly-vectors.json");
+    p.push("test/fixtures/process-design-vectors.json");
     let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
     serde_json::from_str(&text).expect("fixture JSON")
 }
@@ -916,7 +916,7 @@ fn first_order_claim(order: &Commitment, entry: &serde_json::Value) -> UsageClai
 fn every_vector_agreement_s_first_order_names_its_process_design() {
     let fx = process_design_vectors();
     let mut salt = 1000u64;
-    for design in fx["assemblies"].as_array().unwrap() {
+    for design in fx["processDesigns"].as_array().unwrap() {
         let process_design_hash = hex32(&design["processDesignHash"]);
         for entry in design["agreements"].as_array().unwrap() {
             salt += 1;
@@ -937,11 +937,11 @@ fn every_vector_agreement_s_first_order_names_its_process_design() {
 #[test]
 fn a_vector_claim_with_the_wrong_agreement_hash_is_refused() {
     let fx = process_design_vectors();
-    let entry = &fx["assemblies"][2]["agreements"][2];
+    let entry = &fx["processDesigns"][2]["agreements"][2];
     let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), 1);
     let mut claim = first_order_claim(&order, entry);
     if let Some(p) = claim.provenance.as_mut() {
-        p.agreement_hash = hex32(&fx["assemblies"][2]["agreements"][0]["agreementHash"]);
+        p.agreement_hash = hex32(&fx["processDesigns"][2]["agreements"][0]["agreementHash"]);
     }
     match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
         Err(KernelError::UsageInvalidInclusionProof) => {}

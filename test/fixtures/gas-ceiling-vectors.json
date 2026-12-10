@@ -1,0 +1,53 @@
+{
+    "transactionGasCap": "16777216",
+    "resolveCaps": [
+        {
+            "gasLimit": "199000000",
+            "cap": "546",
+            "executionGasAtCap": "16761014",
+            "stateGasAtCap": "53562240",
+            "executionGasPastCap": "16792143",
+            "stateGasPastCap": "53660160"
+        },
+        {
+            "gasLimit": "74024478",
+            "cap": "546",
+            "executionGasAtCap": "16761014",
+            "stateGasAtCap": "53562240",
+            "executionGasPastCap": "16792143",
+            "stateGasPastCap": "53660160"
+        },
+        {
+            "gasLimit": "74024477",
+            "cap": "545",
+            "executionGasAtCap": "16729887",
+            "stateGasAtCap": "53464320",
+            "executionGasPastCap": "16761014",
+            "stateGasPastCap": "53562240"
+        },
+        {
+            "gasLimit": "60000000",
+            "cap": "442",
+            "executionGasAtCap": "13534850",
+            "stateGasAtCap": "43378560",
+            "executionGasPastCap": "13565765",
+            "stateGasPastCap": "43476480"
+        },
+        {
+            "gasLimit": "30000000",
+            "cap": "221",
+            "executionGasAtCap": "6753462",
+            "stateGasAtCap": "21738240",
+            "executionGasPastCap": "6783920",
+            "stateGasPastCap": "21836160"
+        },
+        {
+            "gasLimit": "10000000",
+            "cap": "72",
+            "executionGasAtCap": "2238356",
+            "stateGasAtCap": "7148160",
+            "executionGasPastCap": "2268505",
+            "stateGasPastCap": "7246080"
+        }
+    ]
+}

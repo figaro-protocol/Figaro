@@ -175,9 +175,9 @@ contract SwapRouterShape {
 ///         would broadcast, and three things are then checked against ONE
 ///         schedule and ONE set of parameters stated below in literals:
 ///
-///         1. Every parameter read back from the deployed contracts: each
-///            period's end and budget, the period count, the support floor,
-///            the stakes and the cooldown, the mutual counter↔verifier
+///         1. Every parameter read back from the deployed contracts: the
+///            genesis and the period length, the period count, the release
+///            divisor, the stakes and the cooldown, the mutual counter↔verifier
 ///            binding, every address the counter, the minter, the verifier and
 ///            the coordinator hold, and the florin's genesis.
 ///         2. The deployer's address sequence: from a fixed deployer at nonce

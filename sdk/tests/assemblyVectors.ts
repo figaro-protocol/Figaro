@@ -1,6 +1,6 @@
 /**
  * The assembly parity vectors' inputs — shared by `assemblyParity.test.ts`
- * (which freezes them into `test/fixtures/assembly-vectors.json`) and
+ * (which freezes them into `test/fixtures/process-design-vectors.json`) and
  * `merkleParity.test.ts` (whose design-carrying agreement names the third
  * assembly's root and its first agreement's agreement in its provenance).
  *

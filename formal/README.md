@@ -94,7 +94,7 @@ no network beyond the pinned toolchain.
 
 The same `lake build` checks two lemmas about the data, each a model of the code it names with
 keccak a parameter, and nothing assumed of keccak: `lean/FigaroMerkle.lean` (`merkle_binding`,
-`clause_binding`, the agreement and assembly trees) and `lean/FigaroStateTree.lean`
+`clause_binding`, the agreement and process design trees) and `lean/FigaroStateTree.lean`
 (`state_tree_update`, the batch path's state tree). Each concludes its property OR a collision
 between two different inputs from a finite list its statement names, the inputs that the build and
 the check hash (`lean/FigaroKeccak.lean`, `CollisionIn`); the state tree's also allows one of those
@@ -115,7 +115,7 @@ would be vacuous.
 | `MC.cfg` | TLC configuration (specification, constant bindings, invariant list) |
 | `lean/FigaroEquilibrium.lean` | The best-response inequalities, machine-checked (above) |
 | `lean/FigaroKeccak.lean` | The 32-byte word, and `CollisionIn`, the form the data lemmas conclude about keccak (above) |
-| `lean/FigaroMerkle.lean` | Merkle binding for the agreement and assembly trees (above) |
+| `lean/FigaroMerkle.lean` | Merkle binding for the agreement and process design trees (above) |
 | `lean/FigaroStateTree.lean` | The state tree's update, for the batch path (above) |
 
 ## How to Run

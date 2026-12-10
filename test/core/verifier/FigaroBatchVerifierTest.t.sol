@@ -43,7 +43,8 @@ abstract contract FigaroBatchVerifierFixture is Test {
     FigaroCore core;
 
     bytes32 constant PROVENANCE_LEAF = keccak256("figaro-agreement-provenance");
-    uint64 constant PERIOD_END = 1_000_000;
+    /// @dev The deploy's period (`script/DeployBase.s.sol` `PERIOD`), from a genesis of 0.
+    uint64 constant PERIOD_END = 365 days / 2;
 
     bytes32 constant VKEY = bytes32(uint256(0xF16A20));
     /// @dev The verifier's own genesis root, read after construction: the

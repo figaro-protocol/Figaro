@@ -22,7 +22,7 @@
  * the reserved provenance leaf (the agreement format's own leaf, keyed by
  * `PROVENANCE_LEAF_KEY` and reproduced from the two keys it names — the
  * registered agreement and the assembly, taken from the third assembly of
- * `assembly-vectors.json` — what both consumers rebuild for an agreement or
+ * `process-design-vectors.json` — what both consumers rebuild for an agreement or
  * assembly claim). The topology leaf enters the root and its vector
  * (`topology`: the edges, the committed bytes and the leaf) is frozen for a
  * reader rebuilding the root; neither on-chain consumer rebuilds it, since

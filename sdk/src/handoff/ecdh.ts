@@ -104,7 +104,8 @@ export function generateOrderKeypair(): EphemeralKeypair {
 
 // ── AES-GCM wrapping under the shared secret ───────────────────
 
-function b64UrlEncode(bytes: Uint8Array): string {
+/** The unpadded base64url text of `bytes` (RFC 4648 § 5). */
+export function b64UrlEncode(bytes: Uint8Array): string {
     if (typeof window === "undefined") {
         return Buffer.from(bytes).toString("base64url");
     }
@@ -113,7 +114,8 @@ function b64UrlEncode(bytes: Uint8Array): string {
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
-function b64UrlDecode(b64: string): Uint8Array {
+/** The bytes of an unpadded base64url text (RFC 4648 § 5). */
+export function b64UrlDecode(b64: string): Uint8Array {
     if (typeof window === "undefined") {
         return Uint8Array.from(Buffer.from(b64, "base64url"));
     }

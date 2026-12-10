@@ -661,6 +661,26 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <td>Agreement over the event sets N endpoints returned for one pinned range — pure, caller-fetched.</td>
 </tr>
 <tr>
+<td><code>checkAgreementPresentations</code></td>
+<td>root</td>
+<td>Check each presentation shown against the request its agreement's clause declares and against the order's challenge; one outcome for each request, <code>unchecked</code> where no verifier is registered for the standard.</td>
+</tr>
+<tr>
+<td><code>makePresentationAttachments</code></td>
+<td>root</td>
+<td>Make, through the holder's own maker, one presentation for each request an agreement declares, bound to the order's challenge.</td>
+</tr>
+<tr>
+<td><code>registerPresentationVerifier</code></td>
+<td>root</td>
+<td>Register a verifier under the name of a presentation standard.</td>
+</tr>
+<tr>
+<td><code>sdJwtVcVerifier</code></td>
+<td>root</td>
+<td>Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata.</td>
+</tr>
+<tr>
 <td><code>commit</code></td>
 <td><code>/agent</code></td>
 <td>Submit <code>FigaroCore.commit</code> with both signatures; any holder of the payload may broadcast.</td>
@@ -1756,6 +1776,68 @@ exit 0 only if every check passed). Struct-level legibility inside the wallet is
 a <code>FigaroCore</code> question and is deliberately out of scope: <code>Commitment</code> binds the
 agreement by root, and that root-binding is exactly what
 makes this off-origin check possible.</p>
+<h2 id="checking-a-credential-presentation-before-you-sign" class="tsd-anchor-link">Checking a credential presentation before you sign<a href="#checking-a-credential-presentation-before-you-sign" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>A clause may ask one party of an order to show a credential it holds, without
+handing the credential over. It carries the request in a committed field of
+format <code>presentation-request-v1</code> and the presentation in a private
+stage field of format <code>presentation-v1</code>; both formats are published
+beside the clause format (<code>sdk/src/clauses/presentation-request.schema.json</code>,
+<code>sdk/src/clauses/presentation.schema.json</code>). A reader finds the two fields by
+their declared format (<code>presentationFieldsOf</code>), never by a name.</p>
+<p>The holder makes the presentation once the commitment is final, bound to the
+order's <code>orderHash</code> (<code>presentationChallenge</code>), so a presentation made for one
+order does not verify for another. The counterparty's tool checks it with the
+verifier it registered for the request's <code>standard</code>. The SDK registers none
+and bundles no list of standards or issuers: a standard with no verifier gives
+<code>unchecked</code>, never a pass. No contract reads any of it, and the check gates
+nothing: what an outcome means for signing is the party's own rule.</p>
+<pre><code class="ts"><span class="hl-7">import</span><span class="hl-1"> {</span><br/><span class="hl-1">  </span><span class="hl-5">registerPresentationVerifier</span><span class="hl-1">, </span><span class="hl-5">verifySdJwtVcPresentation</span><span class="hl-1">, </span><span class="hl-5">sdJwtVcVerifier</span><span class="hl-1">, </span><span class="hl-5">SD_JWT_VC_STANDARD</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-5">makePresentationAttachments</span><span class="hl-1">, </span><span class="hl-5">checkAgreementPresentations</span><span class="hl-1">,</span><br/><span class="hl-1">} </span><span class="hl-7">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">// Your tool&#39;s verifiers, by the standard string the requests name. This one</span><br/><span class="hl-3">// reads the issuer&#39;s keys from its JWT VC Issuer Metadata through the</span><br/><span class="hl-3">// `fetchJson` you pass to the check; `sdJwtVcVerifier({ issuerKeys })` takes</span><br/><span class="hl-3">// them from a resolver of your own instead.</span><br/><span class="hl-0">registerPresentationVerifier</span><span class="hl-1">(</span><span class="hl-8">SD_JWT_VC_STANDARD</span><span class="hl-1">, </span><span class="hl-5">verifySdJwtVcPresentation</span><span class="hl-1">);</span><br/><br/><span class="hl-3">// The holder, once the struct is final: its own credential wallet makes each</span><br/><span class="hl-3">// presentation for the challenge and audience it is handed.</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-8">presentations</span><span class="hl-1"> = </span><span class="hl-7">await</span><span class="hl-1"> </span><span class="hl-0">makePresentationAttachments</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-5">commitment</span><span class="hl-1">, </span><span class="hl-5">agreement</span><span class="hl-1">, </span><span class="hl-5">specs</span><span class="hl-1">, </span><span class="hl-5">chainId</span><span class="hl-1">, </span><span class="hl-5">contract:</span><span class="hl-1"> </span><span class="hl-5">core</span><span class="hl-1">, </span><span class="hl-5">role:</span><span class="hl-1"> </span><span class="hl-2">&quot;buyer&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-0">present</span><span class="hl-5">:</span><span class="hl-1"> </span><span class="hl-4">async</span><span class="hl-1"> ({ </span><span class="hl-5">request</span><span class="hl-1">, </span><span class="hl-5">challenge</span><span class="hl-1">, </span><span class="hl-5">audience</span><span class="hl-1"> }) </span><span class="hl-4">=&gt;</span><span class="hl-1"> </span><span class="hl-5">myWallet</span><span class="hl-1">.</span><span class="hl-0">present</span><span class="hl-1">(</span><span class="hl-5">request</span><span class="hl-1">, </span><span class="hl-5">challenge</span><span class="hl-1">, </span><span class="hl-5">audience</span><span class="hl-1">),</span><br/><span class="hl-1">});</span><br/><br/><span class="hl-3">// The counterparty, before it signs.</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-8">shown</span><span class="hl-1"> = </span><span class="hl-7">await</span><span class="hl-1"> </span><span class="hl-0">checkAgreementPresentations</span><span class="hl-1">({</span><br/><span class="hl-1">  </span><span class="hl-5">commitment</span><span class="hl-1">, </span><span class="hl-5">agreement</span><span class="hl-1">, </span><span class="hl-5">specs</span><span class="hl-1">, </span><span class="hl-5">chainId</span><span class="hl-1">, </span><span class="hl-5">contract:</span><span class="hl-1"> </span><span class="hl-5">core</span><span class="hl-1">, </span><span class="hl-5">attachments:</span><span class="hl-1"> </span><span class="hl-5">presentations</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-5">fetchJson</span><span class="hl-1">, </span><span class="hl-5">now:</span><span class="hl-1"> </span><span class="hl-0">Number</span><span class="hl-1">(</span><span class="hl-5">chainNow</span><span class="hl-1">), </span><span class="hl-5">holder:</span><span class="hl-1"> </span><span class="hl-2">&quot;buyer&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">});</span><br/><span class="hl-3">// shown[i].outcome.kind: &quot;verifies-against-request&quot; | &quot;does-not-verify&quot; | &quot;unchecked&quot;</span>
+</code><button type="button">Copy</button></pre>
+
+<p>An outcome of kind <code>verifies-against-request</code> shows that the presentation
+verifies under the stated standard, against the stated request, for this
+order's challenge and audience, with an issuer the request accepts. It does
+not show that the credential's subject holds the wallet's key, that the issuer
+checked the facts it signed, or anything about revocation.</p>
+<p><code>verifySdJwtVcPresentation</code> checks SD-JWT VC as RFC 9901 (SD-JWT) and
+draft-ietf-oauth-sd-jwt-vc-28 (SD-JWT VC, an Internet-Draft) state it, with
+the request's <code>query</code> read as a DCQL credential query of format <code>dc+sd-jwt</code>
+(OpenID for Verifiable Presentations 1.0, § 6). Its rules, each in
+<code>sdk/src/sdJwtVc.ts</code>:</p>
+<ul>
+<li>The issuer's key is the reader's, never the holder's: the presentation's
+<code>issuerMaterial</code> is not read. The key comes from the issuer's JWT VC Issuer
+Metadata, at <code>/.well-known/jwt-vc-issuer</code> under the https <code>iss</code>, through
+your <code>fetchJson</code>, or from the resolver you pass to <code>sdJwtVcVerifier</code>. A key
+the tool cannot obtain gives <code>unchecked</code>; keys obtained, none of which
+verifies the issuer JWT, give <code>does-not-verify</code>.</li>
+<li>A Key Binding JWT is required. Its <code>nonce</code> must equal the order's
+challenge and its <code>aud</code> the audience <code>eip155:&lt;chainId&gt;:&lt;contract&gt;</code>, both
+exactly, and its <code>sd_hash</code> must be the SHA-256 of the presentation up to and
+including the last <code>~</code>.</li>
+<li>The issuer JWT's <code>typ</code> is <code>dc+sd-jwt</code>; the <code>vc+sd-jwt</code> of earlier drafts
+gives <code>unchecked</code>. <code>none</code> and the HS algorithms never verify; ES256 and
+EdDSA (Ed25519) are checked, and any other algorithm gives <code>unchecked</code>.</li>
+<li>Each disclosure is referenced exactly once, no digest appears twice, and
+no disclosure carries <code>iss</code>, <code>nbf</code>, <code>exp</code>, <code>cnf</code>, <code>vct</code>, <code>vct#integrity</code>,
+<code>aka_vcts</code> or <code>status</code>. <code>exp</code> and <code>nbf</code> are checked against <code>now</code>.</li>
+<li>The query: <code>meta.vct_values</code> must hold the credential's <code>vct</code> or one of its
+<code>aka_vcts</code>; each <code>claims</code> entry's claims path pointer must reach a disclosed
+value, of the same type and value as one of its <code>values</code> when it gives
+them; <code>claim_sets</code> is honored. A query of another <code>format</code>, with
+<code>trusted_authorities</code>, or of more than one credential gives <code>unchecked</code>.</li>
+</ul>
+<p>It is selective disclosure, not zero knowledge: the counterparty sees the
+issuer's whole signed token, so presentations of one credential can be
+linked.</p>
+<p>On the agent loops, <code>makeSellerOfferHandler</code> takes <code>presentations</code> (a
+<code>fetchJson</code>, and <code>present</code> for the requests the seller holds) and hands the
+outcomes to <code>accept(offer, presented)</code>; <code>originateProcess</code> takes
+<code>presentations</code> with its own <code>accept(presented)</code>: when that rule says no, the
+buyer neither approves its bond nor commits. The presentations travel in
+<code>CommitmentPayload.presentations</code>, sealed with the rest of the offer. To attest
+a presentation while the process is open, prepare its stage content with
+<code>prepareAttestationContent</code>, which draws the blinding value fresh.</p>
 <h2 id="recovering-an-in-flight-process" class="tsd-anchor-link">Recovering an in-flight process<a href="#recovering-an-in-flight-process" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>A half-committed process — the root landed but a sub-order's counter-signature
 never arrived, or a client crashed mid-checkout — is recoverable from chain
@@ -2965,6 +3047,7 @@ socket via <code>HttpChannel</code>, not the in-process channel), and
 <li><a href="#bonding-in-a-token-you-do-not-hold-a-direct-path-composition"><span>Bonding in a token you do not hold — a <wbr/>DIRECT-<wbr/>path composition</span></a></li>
 <li><a href="#routing-what-you-received-a-post-resolution-composition"><span>Routing what you received — a post-<wbr/>resolution composition</span></a></li>
 <li><a href="#verifying-what-you-are-about-to-sign"><span>Verifying what you are about to sign</span></a></li>
+<li><a href="#checking-a-credential-presentation-before-you-sign"><span>Checking a credential presentation before you sign</span></a></li>
 <li><a href="#recovering-an-in-flight-process"><span>Recovering an in-<wbr/>flight process</span></a></li>
 <li>
 <ul>

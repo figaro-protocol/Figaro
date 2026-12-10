@@ -17,7 +17,7 @@
 //   B) Parametric rules: no AC call can modify FigaroCore state
 //
 // Foundry-covered invariants NOT re-proven here:
-//   • contentRef emitted verbatim from the caller → test_contentRefIsKeccakOfContent
+//   • contentRef emitted verbatim from the caller → test_theAttestationEchoesTheContentRefItIsGiven
 //   • invalid inclusion proof → revert → test_attestAsSeller_revertsOnClauseNotInAgreement
 //     / test_attestAsBuyer_revertsOnClauseDataMismatch (the `clauseDataHash`/`proof`
 //     route through OZ `MerkleProof.verify` in `_verifyInclusion`; any successful

@@ -1,5 +1,5 @@
 //! The proof program carries no registration operation. Registering a
-//! clause, an agreement, an assembly or a member stays on the direct path
+//! clause, an agreement, a process design or a member stays on the direct path
 //! (`KernelOp`'s doc comment in `src/types.rs`), so what a batch publishes —
 //! its operation stream, the only operation data `FigaroBatchVerifier`
 //! reads — holds the Core's entries and nothing else: a commit (`0x01`), a

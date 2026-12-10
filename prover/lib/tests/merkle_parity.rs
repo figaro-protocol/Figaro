@@ -192,7 +192,7 @@ fn a_single_clause_root_is_the_leaf() {
 //
 // `sdk/tests` freezes the agreement hashes, the agreements' clause leaves and
 // each agreement's two-key provenance leaf into
-// `test/fixtures/assembly-vectors.json`. This leg rebuilds each from the
+// `test/fixtures/process-design-vectors.json`. This leg rebuilds each from the
 // bytes with the guest's own functions. The process design's own tree is
 // not the guest's: no usage claim opens a proof under a process design hash.
 
@@ -200,7 +200,7 @@ fn process_design_fixture() -> serde_json::Value {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop(); // prover/
     p.pop(); // repo root
-    p.push("test/fixtures/assembly-vectors.json");
+    p.push("test/fixtures/process-design-vectors.json");
     let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
     serde_json::from_str(&text).expect("fixture JSON")
 }
@@ -269,7 +269,7 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
 #[test]
 fn every_agreement_s_provenance_bytes_are_the_guest_s_reproduction() {
     let fx = process_design_fixture();
-    for design in fx["assemblies"].as_array().unwrap() {
+    for design in fx["processDesigns"].as_array().unwrap() {
         for entry in design["agreements"].as_array().unwrap() {
             let p = &entry["provenance"];
             assert_eq!(b256(&p["leafKey"]), PROVENANCE_LEAF_KEY);

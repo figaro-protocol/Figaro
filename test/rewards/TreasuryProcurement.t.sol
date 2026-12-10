@@ -143,7 +143,7 @@ contract TreasuryProcurementTest is Test {
     // The multisig's own custody rules (threshold, owners, replay) are the
     // mock's, not a shipped contract's, and are not tested here.
 
-    function test_TreasuryCannotBeAKernelParty() public {
+    function test_aCommitmentNamingTheTreasuryAsBuyerFailsSignatureRecovery() public {
         // FigaroCore recovers ECDSA signatures; a contract address can never
         // produce one for itself — the structural reason the operator-EOA
         // exists. A commitment naming the treasury as buyer cannot carry a

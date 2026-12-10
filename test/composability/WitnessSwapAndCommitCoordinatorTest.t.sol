@@ -573,7 +573,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
     /// @dev A contract has no key, so no signature recovers to its address: a
     ///      commitment naming the coordinator as buyer fails FigaroCore's ECDSA
     ///      recovery. Tried straight at the Core and through the coordinator.
-    function test_CoordinatorCannotBeBuyer() public {
+    function test_aCommitmentNamingTheCoordinatorAsBuyerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(20);
         c.buyer = address(coord);
         bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
@@ -589,7 +589,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         coord.swapAndCommit(c, bSig, sSig, _disabled(), leg);
     }
 
-    function test_CoordinatorCannotBeSeller() public {
+    function test_aCommitmentNamingTheCoordinatorAsSellerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(21);
         c.seller = address(coord);
         bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
@@ -607,7 +607,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
     /// @dev Only the root buyer's own address resolves. A call from the
     ///      coordinator's address is refused.
-    function test_CoordinatorCannotResolve() public {
+    function test_theCoreRefusesAResolveSentFromTheCoordinatorsAddress() public {
         _fundInput(buyer, buyerInput, 2 * P);
         _selfFundBond(seller, 2 * P);
         CommitmentTypes.Commitment memory c = _rootCommitment(22);

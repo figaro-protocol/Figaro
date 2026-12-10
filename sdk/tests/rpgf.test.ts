@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { concatHex, encodeAbiParameters, encodeEventTopics, encodePacked, getAddress, keccak256, type Address, type Hex, type Log, type PublicClient } from "viem";
+import { concatHex, decodeErrorResult, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodePacked, getAddress, keccak256, type Address, type Hex, type Log, type PublicClient } from "viem";
 import {
     computeRpgfAllocations,
     computeUsageAccruals,
@@ -531,11 +531,11 @@ describe("fetchSkippedBatchUses — the uses a batch carried and the counter cou
         VERIFIER,
     );
 
-    function skippedLog(batchId: bigint, tx: Hex, block: bigint, logIndex = 0): Log {
+    function skippedLog(batchId: bigint, tx: Hex, block: bigint, logIndex = 0, reason: Hex = REASON): Log {
         return {
             address: VERIFIER,
             topics: encodeEventTopics({ abi: BATCH_VERIFIER_ABI, eventName: "BatchAccrualSkipped", args: { batchId } }),
-            data: encodeAbiParameters([{ type: "bytes" }], [REASON]),
+            data: encodeAbiParameters([{ type: "bytes" }], [reason]),
             blockNumber: block,
             transactionHash: tx,
             logIndex,
@@ -582,6 +582,25 @@ describe("fetchSkippedBatchUses — the uses a batch carried and the counter cou
             ],
         });
         expect(client.getTransaction).not.toHaveBeenCalled();
+    });
+
+    // No batch this build's relay and proof program send carries a provenance
+    // leaf other than the counter's, so no chain test reaches this reason; the
+    // log is built here in the verifier's ABI encoding of
+    // `BatchAccrualSkipped(batchId, reason)` with the counter's own error bytes.
+    it("hands back a ProvenanceLeafMismatch reason whole, decodable with the counter's ABI", async () => {
+        const expected = keccak256(encodePacked(["string"], ["figaro-agreement-provenance"]));
+        const claimed = rep("77", 32);
+        const reason = encodeErrorResult({ abi: USAGE_COUNTER_ABI, errorName: "ProvenanceLeafMismatch", args: [expected, claimed] });
+        const client = stubClient([skippedLog(4n, SKIP_TX, 7n, 0, reason), operationsLog(4n, SKIP_TX, 7n, STREAM, 3, 1)]);
+        const [skip] = await fetchSkippedBatchUses(client, VERIFIER, { fromBlock: 0n, toBlock: 10n });
+        expect(skip.reason).toBe(reason);
+        expect(decodeErrorResult({ abi: USAGE_COUNTER_ABI, data: skip.reason })).toEqual({
+            abiItem: expect.anything(),
+            errorName: "ProvenanceLeafMismatch",
+            args: [expected, claimed],
+        });
+        expect(skip.carried.claims).toEqual([PLAIN_CLAIM, ATTRIBUTING_CLAIM]);
     });
 
     it("one use per (process, seller): a claim naming the process design replaces one naming none, and a repeat adds nothing", async () => {

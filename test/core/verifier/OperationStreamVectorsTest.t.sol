@@ -39,7 +39,8 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     string constant FIXTURE = "test/fixtures/operation-stream-vectors.json";
     bytes32 constant VKEY = bytes32(uint256(0xF16A20));
-    uint64 constant PERIOD_END = 1_000_000;
+    /// @dev The deploy's period (`script/DeployBase.s.sol` `PERIOD`), from a genesis of 0.
+    uint64 constant PERIOD_END = 365 days / 2;
     bytes32 nextRoot = keccak256("stream-root-0");
 
     function setUp() public {
@@ -565,7 +566,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         assertEq(verifier.stateRoot(), next);
     }
 
-    function test_aStreamTheProofDidNotCommitIsRefusedBeforeAnyEvent() public {
+    function test_aStreamWhoseHashThePublicValuesDoNotBindIsRefused() public {
         string memory json = vm.readFile(FIXTURE);
         bytes memory stream = vm.parseJsonBytes(json, ".streams[0].stream");
         bytes memory other = bytes.concat(stream, hex"00");

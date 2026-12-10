@@ -18,6 +18,35 @@ release lives under **Unreleased**.
 exported names of each entry point between the tag `sdk-v0.1.2` and the tree. The entries below it
 give the detail of each change.
 
+#### Added: credential presentations
+
+- **Root.** `presentationChallenge` (and `PresentationChallenge`) derives the challenge a
+  presentation is bound to, the order's `orderHash` under the contract signed for, with its audience.
+  `registerPresentationVerifier`, `checkPresentation`, `presentationRequestsOf`,
+  `checkAgreementPresentations` and `makePresentationAttachments`, with `PresentationCheckInput`,
+  `PresentationShown`, `PresentationVerifier`, `PresentationVerifierResult`, `PresentationOutcome`,
+  `PresentationAttachment`, `PresentationMaker`, `OrderPresentationContext`,
+  `AgreementPresentationRequest` and `AgreementPresentationOutcome`: an open registry of verifiers
+  keyed by standard, of which the SDK registers none. `verifySdJwtVcPresentation`,
+  `sdJwtVcVerifier`, `SdJwtVcVerifierOptions`, `SD_JWT_VC_STANDARD` and `SD_JWT_VC_FORMAT`: one
+  verifier a builder may register, for SD-JWT VC (RFC 9901; draft-ietf-oauth-sd-jwt-vc-28), with
+  the request's query read as a DCQL credential query of format `dc+sd-jwt`. It reads the issuer's
+  keys from the issuer's JWT VC Issuer Metadata through the check's `fetchJson`, or from a resolver
+  the builder passes, and never from the holder's `issuerMaterial`; a key it cannot obtain gives
+  `unchecked`. A verified outcome shows that the presentation verifies under SD-JWT VC against the
+  stated request for this order; never that the subject is the wallet's holder or that the issuer
+  is honest. It is selective disclosure and not zero knowledge.
+- **`/clauses`.** `PRESENTATION_REQUEST_FORMAT`, `PRESENTATION_FORMAT`, `parsePresentationRequest`,
+  `parsePresentation`, `encodePresentationRequest`, `encodePresentation` and `presentationFieldsOf`,
+  with `PresentationRequestV1`, `PresentationV1`, `PresentationFormatParse` and `PresentationFields`.
+  The two formats are published as `presentation-request.schema.json` and `presentation.schema.json`.
+- **`/agent`.** `CommitmentPayload.presentations`; `AgentPresentationOpts`;
+  `SellerOfferHandlerOpts.presentations`, with the outcomes handed to `accept` as its second argument;
+  `OriginateParams.presentations`.
+- **`/handoff`.** `b64UrlEncode` and `b64UrlDecode` are exported from the module that already held them.
+- **Clause spec.** `clauses/figaro-credential-proof.json`: a request the designer fills, and a private
+  stage-1 presentation with its blinding field.
+
 #### Breaking
 
 - **Registries: one list of keys.** `CLAUSE_REGISTRY_ABI` and `ASSEMBLY_REGISTRY_ABI` are removed.

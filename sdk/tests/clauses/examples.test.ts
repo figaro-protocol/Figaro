@@ -18,6 +18,9 @@ import coldChainSpecRaw from "../../../clauses/figaro-cold-chain.json" with { ty
 import freightClassSpecRaw from "../../../clauses/figaro-freight-class.json" with { type: "json" };
 import incotermsSpecRaw from "../../../clauses/figaro-incoterms.json" with { type: "json" };
 import credentialSpecRaw from "../../../clauses/figaro-credential.json" with { type: "json" };
+import credentialProofSpecRaw from "../../../clauses/figaro-credential-proof.json" with { type: "json" };
+import { encodePresentation, encodePresentationRequest } from "../../src/clauses/presentationFormats.js";
+import { prepareAttestationContent } from "../../src/agent/autonomous.js";
 import arbitrationKlerosSpecRaw from "../../../clauses/figaro-arbitration-kleros.json" with { type: "json" };
 import applicableLawSpecRaw from "../../../clauses/figaro-applicable-law.json" with { type: "json" };
 import emissionsSpecRaw from "../../../clauses/figaro-emissions.json" with { type: "json" };
@@ -461,6 +464,33 @@ describe("example clause specs — parse + validate sample content", () => {
         expect(refusals(validateContent({
             credentialRegisterUri: "https://example.org/register?entry={id}",
         }, parsed.spec))).toEqual([{ path: "$.credentialId", message: "required field \"credentialId\" is missing" }]);
+    });
+
+    // ── figaro-credential-proof (a presentation request, and the presentation at stage 1) ──
+
+    it("figaro-credential-proof: the committed request validates, encodes and decodes back", () => {
+        const parsed = parseClauseSpec(credentialProofSpecRaw);
+        if (!parsed.ok) throw new Error("spec failed to parse");
+        const content = { request: encodePresentationRequest({ holder: "seller", standard: "example-standard", query: { claim: "licensed" }, issuers: [] }) };
+        expect(validateContent(content, parsed.spec).ok).toBe(true);
+        expect(decodeContentFromSpec(parsed.spec, encodeContentFromSpec(parsed.spec, content))).toEqual(content);
+    });
+
+    it("figaro-credential-proof: the stage-1 presentation is attested with a fresh blinding value, and round-trips", () => {
+        const parsed = parseClauseSpec(credentialProofSpecRaw);
+        if (!parsed.ok) throw new Error("spec failed to parse");
+        const presentation = encodePresentation({ standard: "example-standard", presentation: "opaque" });
+        const one = prepareAttestationContent(parsed.spec, { presentation }, { stage: 1 });
+        const two = prepareAttestationContent(parsed.spec, { presentation }, { stage: 1 });
+        expect(one.contentRef).not.toBe(two.contentRef);
+        expect(decodeContentFromSpec(parsed.spec, one.content, { stage: 1 })).toEqual(one.values);
+    });
+
+    it("figaro-credential-proof refuses a committed request past its maxLength, and a stage-1 set with no blinding value", () => {
+        const parsed = parseClauseSpec(credentialProofSpecRaw);
+        if (!parsed.ok) throw new Error("spec failed to parse");
+        expect(refusals(validateContent({ request: "x".repeat(8193) }, parsed.spec)).map((e) => e.path)).toEqual(["$.request"]);
+        expect(refusals(validateContent({ presentation: "{}" }, parsed.spec, { stage: 1 })).map((e) => e.path)).toEqual(["$.blinding"]);
     });
 
     // ── figaro-modalities ──

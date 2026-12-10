@@ -8,7 +8,7 @@
  * carries. `UsageCounter` rebuilds the provenance leaf from the two keys and
  * verifies the agreement leaf under `processDesignHash`; the guest does the
  * same on the batch path. This file freezes SDK-built bytes, leaves, roots
- * and proofs into `test/fixtures/assembly-vectors.json`. The Solidity and
+ * and proofs into `test/fixtures/process-design-vectors.json`. The Solidity and
  * Rust parity tests read its agreements and provenance leaves. The process
  * design's own tree (its root, entry leaves, agreement bytes, membership
  * proofs and terms leaf) is read by no contract and no proof program
@@ -48,7 +48,7 @@ import {
 } from "./assemblyVectors.js";
 import { writeHarvestedFixture } from "./harvest.js";
 
-const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/assembly-vectors.json");
+const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/process-design-vectors.json");
 
 const utf8 = (hex: Hex): string => Buffer.from(hex.slice(2), "hex").toString("utf8");
 
@@ -57,10 +57,10 @@ const SHAPE =
     "membershipProof }: fillsBytes is the canonical JSON of the designer's fills for that clause, fillsHash = " +
     "keccak256(fillsBytes), leaf = keccak256(keccak256(clauseKey ‖ fillsHash)), membershipProof is the sorted-pair " +
     "proof of leaf under agreementHash, and agreementHash is the sorted-pair merkle root over every clause leaf " +
-    "(a one-clause agreement's hash is its leaf). assemblies[]: { label, processDesignHash, entries[], terms|null }. " +
+    "(a one-clause agreement's hash is its leaf). processDesigns[]: { label, processDesignHash, entries[], terms|null }. " +
     "slots[i]: { id, agreementHash, agreementBytes, agreementContentHash, leaf, membershipProof, provenance } — " +
     "agreementBytes is the canonical JSON {\"agreement\":i,\"clauses\":{…},\"follows\":[…]} (follows: the labels of the entries this one follows, [] on the root), agreementContentHash = keccak256(agreementBytes), " +
-    "leaf = keccak256(keccak256(processLeafDomain ‖ agreementHash ‖ agreementContentHash)) with processLeafDomain = keccak256(\"figaro-assembly-leaf\"), the assembly tree's own leaf shape (the terms leaf takes it too), membershipProof is the sorted-pair proof of leaf " +
+    "leaf = keccak256(keccak256(processLeafDomain ‖ agreementHash ‖ agreementContentHash)) with processLeafDomain = keccak256(\"figaro-assembly-leaf\"), the process design tree's own leaf shape (the terms leaf takes it too), membershipProof is the sorted-pair proof of leaf " +
     "under processDesignHash. terms: { leafKey (keccak256(\"figaro-assembly-terms\")), termsBytes (canonical JSON of " +
     "assemblyClauses), clauseDataHash, leaf } or null when no assembly-scoped clause is composed. " +
     "provenance: { leafKey (keccak256(\"figaro-agreement-provenance\")), agreementHash, processDesignHash, clauseData " +
@@ -127,7 +127,7 @@ function build() {
             agreementVector("one-clause", REGISTERED_ONE),
             agreementVector("the-design", REGISTERED_DESIGN),
         ],
-        assemblies: [
+        processDesigns: [
             assemblyVector("one-agreement", ASSEMBLY_ONE),
             assemblyVector("two-agreements", ASSEMBLY_TWO),
             assemblyVector("three-entries-a-parent-edge-and-terms", ASSEMBLY_THREE),
@@ -137,7 +137,7 @@ function build() {
 
 describe("Assembly parity vectors — the composition tree's lock", () => {
     if (process.env.HARVEST_ASSEMBLY_VECTORS === "1") {
-        it("regenerates test/fixtures/assembly-vectors.json", () => {
+        it("regenerates test/fixtures/process-design-vectors.json", () => {
             writeHarvestedFixture(FIXTURE_PATH, `${JSON.stringify(build(), null, 4)}\n`);
         });
         return;
@@ -167,7 +167,7 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
             }
             expect(rootOf(a.clauses.map((c: { leaf: Hex }) => c.leaf))).toBe(a.agreementHash);
         }
-        for (const asm of frozen.assemblies) {
+        for (const asm of frozen.processDesigns) {
             for (const entry of asm.agreements) {
                 expect(keccakHex(utf8Hex(entry.agreementBytes))).toBe(entry.agreementContentHash);
                 expect(designLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
@@ -181,7 +181,7 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
         }
         // The assemblies that compose terms of their own: each terms leaf is
         // rebuilt from its bytes. The fixture holds at least one.
-        const withTerms = frozen.assemblies.filter((asm: { terms?: unknown }) => asm.terms);
+        const withTerms = frozen.processDesigns.filter((asm: { terms?: unknown }) => asm.terms);
         expect(withTerms.length).toBeGreaterThan(0);
         for (const asm of withTerms) {
             expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-assembly-terms")));

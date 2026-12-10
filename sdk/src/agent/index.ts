@@ -175,6 +175,7 @@ export type {
     SellerSignCtx,
     OriginateParams,
     SellerOfferHandlerOpts,
+    AgentPresentationOpts,
     ChainNodeSpec,
     BuildChainParams,
     ChainOffer,
