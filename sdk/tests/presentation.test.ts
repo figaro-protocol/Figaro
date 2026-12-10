@@ -93,7 +93,7 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
     const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
     const agreement: Agreement = {
         version: "a1", buyer: BUYER, seller: SELLER,
-        clauses: [{ clause: KEY, data: { request: encodePresentationRequest(REQUEST) } }],
+        clauses: [{ clause: KEY, data: { presentationRequest: encodePresentationRequest(REQUEST) } }],
     };
     const order = (salt: bigint): Commitment => ({
         processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",

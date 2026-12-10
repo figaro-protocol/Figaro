@@ -27,7 +27,7 @@ const shown = (name: string, disposition = "private") => ({ name, type: "string"
 describe("presentationFieldsOf", () => {
     it("finds the request and the stage-1 presentation of the reference spec", () => {
         const parsed = narrow(parseClauseSpec(rawSpecOf("figaro-credential-proof")), "ok", true);
-        expect(presentationFieldsOf(parsed.spec)).toEqual({ request: "request", stage: 1, presentation: "presentation" });
+        expect(presentationFieldsOf(parsed.spec)).toEqual({ request: "presentationRequest", stage: 1, presentation: "presentation" });
     });
 
     it("finds them in a stranger's spec of other names, at another stage", () => {

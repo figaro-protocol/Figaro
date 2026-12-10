@@ -50,7 +50,7 @@ const fetchJson = async () => null;
 function designFor(holder: PresentationRequestV1["holder"]) {
     const request = encodePresentationRequest({ holder, standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] });
     return hydrateAuthored({
-        agreements: [{ id: "agreement-0", follows: [], clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-credential-proof")]: { request } } }],
+        agreements: [{ id: "agreement-0", follows: [], clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-credential-proof")]: { presentationRequest: request } } }],
     });
 }
 const overrides = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] } };
