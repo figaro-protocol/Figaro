@@ -496,7 +496,7 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
 
 function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
     const rows = useMemo(() => denominationRows(corpus.valueFlow), [corpus]);
-    const posture = useMemo(() => venuePosture(corpus.venue, corpus.valueFlow.edges), [corpus]);
+    const posture = useMemo(() => venuePosture(corpus.valueFlow.edges, corpus.fundingUnread), [corpus]);
     const legEdges = useMemo(
         () => corpus.valueFlow.edges.filter(
             (e): e is Extract<ValueFlowEdge, { basis: "composition-derived" }> => e.basis === "composition-derived",

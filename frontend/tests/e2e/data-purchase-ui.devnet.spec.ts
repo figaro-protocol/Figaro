@@ -319,8 +319,8 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             .toContainText(LICENSE.licenseScope);
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── THE DATA SELLER ACCEPTS on /orders ──
         await gotoAsWallet(page, DATA_SELLER, '/orders?e2e=devnet');
@@ -413,8 +413,8 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             .toContainText(LICENSE_SELLER.licenseScope);
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         await gotoAsWallet(page, DATA_SELLER, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });

@@ -233,8 +233,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── Seller accepts on /orders ──
         await gotoAsWallet(page, SELLER_ADDR, '/orders?e2e=devnet');

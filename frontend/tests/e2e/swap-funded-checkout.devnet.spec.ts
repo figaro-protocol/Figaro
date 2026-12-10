@@ -191,8 +191,8 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         }
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
     }
 
     /** The seller accepts on /orders (its countersignature, no funding leg). */

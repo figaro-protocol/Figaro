@@ -394,8 +394,8 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
         await place.click();
         await confirmAgreementPreviews(page, 1);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         await gotoAsWallet(page, seller.address, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });

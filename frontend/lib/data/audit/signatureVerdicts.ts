@@ -11,12 +11,18 @@
  * decodeFunctionData, then checks each signature with the SDK's canonical
  * `verifyCommitmentSignature` — zero crypto is implemented in the frontend.
  *
- * The calldata is read only when the transaction CALLS one of those two
- * contracts. A selector match alone proves nothing about what reached
- * FigaroCore: a contract exposing the same `commit` signature may pass other
- * signature bytes on, so a commit made through any other contract reads
- * "indirect" — the commit stands (FigaroCore emitted `OrderCommitted`), and
- * the signatures it verified are not in this transaction's top-level calldata.
+ * Which contract the transaction called is read from the transaction itself,
+ * never from a list of known addresses: anyone may deploy a swap coordinator,
+ * and the party's Permit2 signature binds the one it used. A call to
+ * FigaroCore is the call FigaroCore verified, so each signature in it reads
+ * "valid" or "invalid". A call to any other contract is decoded by selector
+ * (`commit` or `swapAndCommit`, both leading with `c, buyerSig, sellerSig`)
+ * and bound to the order by its hash. A signature there that recovers to its
+ * party over this order reads "valid": the party signed this commitment,
+ * whatever bytes that contract passed on. One that does not recover reads
+ * "indirect", never "invalid": the commit stands (FigaroCore emitted
+ * `OrderCommitted` in this transaction), and the contract may have handed
+ * FigaroCore other bytes than its own calldata carries.
  *
  * The decoded struct is bound back to the order by recomputing the on-chain
  * order hash (`computeOrderHash`); a transaction whose decoded commitment does
@@ -74,7 +80,6 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
-import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
@@ -86,9 +91,10 @@ import { hexEqual } from "@/lib/shared/evm";
  *  - "proved" — the signature was verified inside the SP1 proof that resolved a
  *    batch carrying this order. The reader did NOT recompute it; it is trusting
  *    a proof it can independently check. Never conflate with "valid".
- *  - "indirect" — the commit transaction called neither FigaroCore nor the
- *    witness swap coordinator, so its calldata is not the call FigaroCore
- *    verified; nothing is recomputed. Never a failure.
+ *  - "indirect" — the commit transaction called another contract than
+ *    FigaroCore, and its calldata carries no signature of this party that
+ *    recovers over this order; what FigaroCore verified is not in it. Unread,
+ *    never a failure.
  *  - "unavailable" — nothing on either path answered for this order; absence,
  *    never a failure. */
 type SignatureVerdict = "valid" | "invalid" | "unavailable" | "proved" | "indirect";
@@ -260,18 +266,19 @@ export async function verifyOrderCommitSignatures(
     // it, never "unavailable" (which is the chain's answer, not a failure).
     const { input, to } = await view.client.getTransaction({ hash: transactionHash });
 
-    // Only a direct call's calldata is the call FigaroCore verified.
-    const coordinator = getWitnessSwapAndCommitCoordinator();
-    if (!hexEqual(to, CONTRACTS.core) && !(coordinator && hexEqual(to, coordinator))) {
-        return { buyer: "indirect", seller: "indirect", transactionHash, batch: null };
-    }
-
     const verdicts = await verdictsForCommitCalldata(input, orderHash, {
         chainId,
         core: CONTRACTS.core,
     });
-    if (!verdicts) return { ...UNAVAILABLE, transactionHash, batch: null };
-    return { ...verdicts, transactionHash, batch: null };
+    // A direct call's calldata is the call FigaroCore verified.
+    if (hexEqual(to, CONTRACTS.core)) {
+        if (!verdicts) return { ...UNAVAILABLE, transactionHash, batch: null };
+        return { ...verdicts, transactionHash, batch: null };
+    }
+    // Through another contract, whichever it is: a signature that recovers
+    // to its party stands on its own; any other is unread here.
+    const through = (verdict: SignatureVerdict | undefined): SignatureVerdict => (verdict === "valid" ? "valid" : "indirect");
+    return { buyer: through(verdicts?.buyer), seller: through(verdicts?.seller), transactionHash, batch: null };
 }
 
 /** The batch fallthrough: "proved" when the verifier's own logs bind this order

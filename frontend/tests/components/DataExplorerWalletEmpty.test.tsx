@@ -23,7 +23,7 @@ const EMPTY_CORPUS = {
     market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
     substance: { attempted: 0, recovered: 0, total: 0 },
     tokenMeta: new Map(),
-    venue: null,
+    fundingUnread: { receipts: 0, transactions: 0 },
     assemblyNames: new Map(),
     attributionByProcess: new Map(),
     contestedProcesses: new Set(),

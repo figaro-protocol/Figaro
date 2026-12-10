@@ -220,8 +220,8 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30_000 });
         await page.getByTestId('preview-confirm').click();
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60_000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30_000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30_000 });
 
         // ── Seller (anvil[14]) → /orders "Your turn" → accept → commit ──
         await gotoAsWallet(page, SELLER.address, '/orders?e2e=devnet');

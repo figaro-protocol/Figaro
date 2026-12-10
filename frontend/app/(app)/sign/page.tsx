@@ -3,8 +3,10 @@
 /**
  * /sign — Counter-sign an incoming commitment.
  *
- * The initiating party (typically the buyer) shares a signed order by XMTP,
- * a QR code or copied text. The counter-party opens this page, pastes the
+ * The initiating party (typically the buyer) shares a signed order over a
+ * message channel open between the two wallets, as a QR code or as copied
+ * text. The page names no carrier: the channel factory picks the transport
+ * (`lib/data/handoff/channel.ts`). The counter-party opens this page, pastes the
  * text or follows the link, reviews the terms, counter-signs with their
  * wallet, and broadcasts the fully-signed commitment.
  *
@@ -210,7 +212,7 @@ function SignPageContent() {
             if (receivedKeysRef.current.has(key) || answeredKeysRef.current.has(key)) continue;
             void parseSerializedPayload(entry.json).then((nextPayload) => {
                 if (!nextPayload) {
-                    setChannelPayloadError("Received an invalid commitment payload over XMTP.");
+                    setChannelPayloadError("Received an invalid commitment payload over your wallet's message channel.");
                     return;
                 }
                 receivedKeysRef.current.add(key);
@@ -531,7 +533,7 @@ function SignPageContent() {
         <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
             <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
             <p className="text-sm text-ink-body">
-                This page listens for incoming commitment payloads over XMTP while your wallet is connected.
+                This page listens for incoming commitment payloads on your wallet&apos;s message channel while your wallet is connected.
                 You can still paste a payload manually or open a share link that preloads it.
             </p>
 
@@ -539,12 +541,12 @@ function SignPageContent() {
                 <Card className="p-4 space-y-2">
                     <h2 className="text-sm font-semibold text-ink-primary">Coordination channel</h2>
                     {!channelError && inbox.status === "listening" && (
-                        <p className="text-xs text-info-fg" data-testid="xmtp-commitment-channel-status">
-                            Listening for incoming commitment payloads over XMTP…
+                        <p className="text-xs text-info-fg" data-testid="commitment-channel-status">
+                            Listening for incoming commitment payloads on your wallet&apos;s message channel…
                         </p>
                     )}
                     {channelError && (
-                        <p className="text-xs text-warning-fg" data-testid="xmtp-commitment-channel-status">
+                        <p className="text-xs text-warning-fg" data-testid="commitment-channel-status">
                             {channelError}
                         </p>
                     )}
@@ -770,7 +772,7 @@ function SignPageContent() {
 
                     {loadedFromChannel && (
                         <p className="text-xs text-success-fg rounded bg-success/10 border border-success/30 px-2 py-1">
-                            Received via XMTP secure channel.
+                            Received over your wallet&apos;s message channel.
                         </p>
                     )}
 

@@ -367,8 +367,8 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await expect(place).toHaveText(/Place order/, { timeout: 20000 });
         await place.click();
         await confirmAgreementPreviews(page, 4);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── ACCEPTS in walk order (root, B, C, D). Amounts from chain events. ──
         const queryCommitted = () => publicClient.getContractEvents({

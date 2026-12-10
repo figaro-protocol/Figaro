@@ -333,8 +333,8 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             await confirmAgreementPreviews(page, 2);
             // The merchant publishes a sealing key: the root order goes sealed over XMTP.
             await page.getByTestId('commitment-sealing-sealed').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
             await expect.poll(() => commitReady !== null, {
                 timeout: 60000, message: "the agent's endpoint receives the commit-ready payload (both signatures)",
             }).toBe(true);

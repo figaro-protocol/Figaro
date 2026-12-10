@@ -285,19 +285,21 @@ describe("value flow", () => {
         expect(rows[0].pinned).toBe(true);
     });
 
-    it("distinguishes no venue, a venue no commit was funded through, and a read venue", () => {
-        expect(venuePosture(null, [])).toEqual({ state: "no-venue" });
-        expect(venuePostureNote({ state: "no-venue" })).toMatch(/absence of a reader/i);
+    it("distinguishes no leg read from legs read, and counts what was not read beside either", () => {
+        const none = { receipts: 0, transactions: 0 };
+        expect(venuePosture([{ basis: "protocol-enforced", token: TOKEN_B, settledOrderCount: 1, settledVolume: 1n }], none))
+            .toEqual({ state: "no-legs", unread: none });
+        expect(venuePostureNote({ state: "no-legs", unread: none })).toBe("No commit receipt this site read carries a swap leg, so no value is shown moving between denominations.");
 
-        expect(venuePosture(TOKEN_A, [{ basis: "protocol-enforced", token: TOKEN_B, settledOrderCount: 1, settledVolume: 1n }]))
-            .toEqual({ state: "no-legs", venue: TOKEN_A });
-        expect(venuePostureNote({ state: "no-legs", venue: TOKEN_A })).toMatch(/no commit receipt this site read carries a funding leg/i);
-
-        const read = venuePosture(TOKEN_A, [
+        const unread = { receipts: 1, transactions: 3 };
+        const read = venuePosture([
             { basis: "composition-derived", venue: TOKEN_A, tokenIn: TOKEN_A, tokenOut: TOKEN_B, legCount: 2, volumeIn: 4n, volumeOut: 3n },
-        ]);
-        expect(read).toEqual({ state: "read", venue: TOKEN_A, legCount: 2 });
-        expect(venuePostureNote(read)).toMatch(/composition-derived/);
+        ], unread);
+        expect(read).toEqual({ state: "read", legCount: 2, unread });
+        const note = venuePostureNote(read);
+        expect(note).toMatch(/^2 swap legs read from the transfers in the commit receipts, each through the swap coordinator its own transaction names — composition-derived/);
+        expect(note).toContain("In 3 commit transactions a party's other token went to a contract that states no Permit2 and router, so those legs are unread here.");
+        expect(note).toContain("1 commit receipt was not read this pass, so their legs are unread here.");
     });
 });
 

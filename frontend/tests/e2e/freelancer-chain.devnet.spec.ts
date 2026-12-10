@@ -227,8 +227,8 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         await place.click();
         await confirmAgreementPreviews(page, 3);
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
         // ── ACCEPTS in commit order; exact bond deltas after each. ──
         const queryCommitted = () => publicClient.getContractEvents({
@@ -499,8 +499,8 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             await place.click();
             await confirmAgreementPreviews(page, 3);
             await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
             // ── ACCEPTS at /sign in walk order. ──
             const signAs = async (s: ChainSeller, expectListed: { listed: string; signed: string } | null, funded: boolean, bondAtLink = 0n) => {

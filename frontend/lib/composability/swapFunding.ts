@@ -19,7 +19,7 @@
  * SwapRouter02 as siblings, the venue DERIVED by probing the router). This
  * module owns what is venue-neutral: the quote → witness → leg choreography.
  */
-import { parseAbi, type PublicClient } from "viem";
+import { getAddress, parseAbi, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
     generateSalt,
@@ -31,6 +31,8 @@ import {
     type SwapWitnessTypedDataArgs,
 } from "@figaro-protocol/sdk";
 import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
+import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
+import { hexEqual, isEmptyHex, isValidAddress } from "@/lib/shared/evm";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
 
 const ERC20_DECIMALS_ABI = parseAbi(["function decimals() view returns (uint8)"]);
@@ -44,20 +46,89 @@ export interface SwapFundingContracts {
     router: `0x${string}`;
 }
 
+/** Why a coordinator other than the deployment record's is refused for the
+ *  Permit2 it names, or null when it names the deployment record coordinator's own.
+ *
+ *  The page approves the party's input token to the Permit2 the coordinator
+ *  names (`useSwapFunding`), so a contract that names a Permit2 of its own
+ *  would receive that approval. The deployment record's coordinator is the page's one
+ *  reference for Permit2: a named coordinator is held to the Permit2 that one
+ *  states, read from it, and with no deployment record coordinator none is accepted. */
+async function permit2Refusal(
+    publicClient: Pick<PublicClient, "readContract">,
+    coordinator: `0x${string}`,
+    permit2: `0x${string}`,
+): Promise<string | null> {
+    const recorded = getWitnessSwapAndCommitCoordinator();
+    if (recorded && hexEqual(recorded, coordinator)) return null;
+    if (!recorded) {
+        return "The deployment record names no swap coordinator on this chain, so the page has no Permit2 to hold this contract's against, and it approves your token to no Permit2 only this contract names.";
+    }
+    const reference = (await readSwapCoordinatorContracts(publicClient, recorded)).permit2;
+    if (hexEqual(reference, permit2)) return null;
+    return `This contract names ${permit2} as its Permit2, not ${reference}, the Permit2 the deployment record's coordinator names. The page would approve your token to the address it names, so it is refused.`;
+}
+
 /** Read the swap composition: the coordinator this browser names, else the
  *  one the page's deployment record names (`namedSwapCoordinator`), and the
  *  Permit2 and router read from that coordinator itself
  *  (`readSwapCoordinatorContracts`; both are immutable in
- *  `WitnessSwapAndCommitCoordinator`). Throws when no coordinator is named
- *  or it does not answer: no swap is offered then, and no stored address
- *  stands in for the read. */
+ *  `WitnessSwapAndCommitCoordinator`). A named coordinator must state the
+ *  Permit2 the deployment record's coordinator states (`permit2Refusal`). Throws when no
+ *  coordinator is named, it does not answer, or its Permit2 is refused: no
+ *  swap is offered then, and no stored address stands in for the read. */
 export async function readSwapFundingContracts(
     publicClient: Pick<PublicClient, "readContract">,
 ): Promise<SwapFundingContracts> {
     const coordinator = namedSwapCoordinator();
     if (!coordinator) throw new Error("Swap funding is not available: no swap coordinator is named on this chain.");
     const { permit2, router } = await readSwapCoordinatorContracts(publicClient, coordinator);
+    const refusal = await permit2Refusal(publicClient, coordinator, permit2);
+    if (refusal) throw new Error(refusal);
     return { coordinator, permit2, router };
+}
+
+/** What the check of an address a party would name as its swap coordinator
+ *  found: it answers as a coordinator, with the Permit2 and router it states,
+ *  or it is refused, with the reason. An answer proves only that the contract
+ *  answers; it says nothing of what the contract does. */
+export type SwapCoordinatorCheck =
+    | { status: "answers"; coordinator: `0x${string}`; permit2: `0x${string}`; router: `0x${string}` }
+    | { status: "refused"; reason: string };
+
+/** Check `address` before a party names it as its swap coordinator on the
+ *  chain `publicClient` reads: it has code there, it answers `permit2()` and
+ *  `router()` (what `readSwapFundingContracts` reads from it), and its Permit2
+ *  is the one the deployment record's coordinator states (`permit2Refusal`). A read that
+ *  fails refuses, with the reason. */
+export async function checkSwapCoordinator(
+    publicClient: Pick<PublicClient, "readContract" | "getCode">,
+    address: string,
+): Promise<SwapCoordinatorCheck> {
+    const trimmed = address.trim();
+    if (!isValidAddress(trimmed)) return { status: "refused", reason: `Not an address: ${trimmed || "(empty)"}.` };
+    const coordinator = getAddress(trimmed);
+    let code: `0x${string}` | undefined;
+    try {
+        code = await publicClient.getCode({ address: coordinator });
+    } catch {
+        return { status: "refused", reason: "The chain could not be read for this address's code. Try again." };
+    }
+    if (isEmptyHex(code)) return { status: "refused", reason: "No contract code is at this address on the connected chain." };
+    let stated: { permit2: `0x${string}`; router: `0x${string}` };
+    try {
+        stated = await readSwapCoordinatorContracts(publicClient, coordinator);
+    } catch {
+        return { status: "refused", reason: "This contract does not answer permit2() and router(), so it does not answer as a swap coordinator." };
+    }
+    let refusal: string | null;
+    try {
+        refusal = await permit2Refusal(publicClient, coordinator, stated.permit2);
+    } catch {
+        return { status: "refused", reason: "The deployment record's coordinator did not answer its Permit2, so this contract's cannot be held against it. Try again." };
+    }
+    if (refusal) return { status: "refused", reason: refusal };
+    return { status: "answers", coordinator, ...stated };
 }
 
 /** A listed price stated in the process denomination: the input of the

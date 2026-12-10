@@ -226,8 +226,8 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             testInfo.annotations.push({ type: 'swap-cap', description: `maxInput shown: ${shownCap}` });
             await page.getByTestId('preview-confirm').click();
             await page.getByTestId('buyer-share-panel').waitFor({ timeout: 300_000 });
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 120_000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 120_000 });
 
             // ═══ 2. SELLER — accept: the coordinator swaps + commits ══════════
             await switchTo(seller.address, '/orders?e2e=devnet');

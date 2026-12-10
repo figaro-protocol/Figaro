@@ -228,8 +228,8 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
         await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
         await place.click();
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-xmtp').click();
-        await expect(page.getByTestId('commitment-xmtp-status'), 'the signed root is relayed to the lead')
+        await page.getByTestId('send-commitment-sealed').click();
+        await expect(page.getByTestId('commitment-send-status'), 'the signed root is relayed to the lead')
             .toBeVisible({ timeout: 30000 });
 
         // Out-of-band: the booked sub-order the buyer signed and relayed to the

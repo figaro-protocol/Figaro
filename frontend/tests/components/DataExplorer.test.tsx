@@ -55,7 +55,7 @@ function corpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
         market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
         substance: { attempted: 0, recovered: 0, total: 0 },
         tokenMeta: new Map(),
-        venue: null,
+        fundingUnread: { receipts: 0, transactions: 0 },
         assemblyNames: new Map(),
         attributionByProcess: new Map(),
         contestedProcesses: new Set(),
@@ -88,7 +88,6 @@ describe("DataExplorer — layers name their truth boundary", () => {
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                venue: VENUE,
                 valueFlow: {
                     boundary: "composition-derived",
                     nodes: [
@@ -187,11 +186,13 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
         expect(screen.getByTestId(`overlay-row-${KEY}`).textContent).toContain(KEY.slice(0, 10));
     });
 
-    it("no composed venue reads as 'no reader here', not as 'no corridors exist'", () => {
+    it("no leg read says the receipts read carry none, and an unread transaction is counted, never 'no corridors exist'", () => {
         searchParams = "view=value-flow";
-        corpusMock.mockReturnValue({ status: "present", value: corpus() });
+        corpusMock.mockReturnValue({ status: "present", value: corpus({ fundingUnread: { receipts: 0, transactions: 2 } }) });
         render(<DataExplorer />);
-        expect(screen.getByTestId("venue-posture").textContent).toMatch(/absence of a reader, never the absence of trade/i);
+        const posture = screen.getByTestId("venue-posture").textContent;
+        expect(posture).toMatch(/No commit receipt this site read carries a swap leg/);
+        expect(posture).toMatch(/In 2 commit transactions a party's other token went to a contract that states no Permit2 and router, so those legs are unread here\./);
         expect(screen.getByTestId("denomination-empty")).toBeInTheDocument();
     });
 

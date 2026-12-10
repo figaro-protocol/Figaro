@@ -147,7 +147,7 @@ const EMPTY_CORPUS = {
     market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
     substance: { attempted: 0, recovered: 0, total: 0 },
     tokenMeta: new Map(),
-    venue: null,
+    fundingUnread: { receipts: 0, transactions: 0 },
     assemblyNames: new Map(),
     attributionByProcess: new Map(),
     contestedProcesses: new Set(),
@@ -285,7 +285,7 @@ const PAGES: PageRow[] = [
     ...([
         ["market", /0 markets attributed[\s\S]*No attributed market on the network this site reads/, ["market-count", "market-empty"]],
         ["overlays", /0 overlays in this corpus[\s\S]*No attestation has been recorded on the network this site reads/, ["overlay-count", "overlay-empty"]],
-        ["value-flow", /Nothing has resolved on the network this site reads[\s\S]*No swap venue is composed/, ["denomination-empty", "venue-posture"]],
+        ["value-flow", /Nothing has resolved on the network this site reads[\s\S]*No commit receipt this site read carries a swap leg/, ["denomination-empty", "venue-posture"]],
         ["trade", /0 processes · 0 order chains · 0 attestations/, []],
     ] as const).map(([view, emptyState, ids]): PageRow => ({
         route: `/data/explore (${view})`,

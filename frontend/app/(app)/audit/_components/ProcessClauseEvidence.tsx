@@ -95,7 +95,7 @@ function OrderSignatureRows({
                         )}
                         {verdict === "indirect" && (
                             <span className="text-ink-muted">
-                                Not a direct call &mdash; the commit went through another contract, so this transaction&rsquo;s calldata is not what FigaroCore verified
+                                Not read here &mdash; the commit went through another contract, and no signature of this {party} in its calldata recovers over this order; FigaroCore verified the bytes that contract passed on
                             </span>
                         )}
                         {/* The Core recovers both signers at commit (`FigaroCore`), and on

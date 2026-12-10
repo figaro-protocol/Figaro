@@ -641,8 +641,8 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             if (rung.preview) await rung.preview(page);
             await page.getByTestId('preview-confirm').click();
             await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-            await page.getByTestId('send-commitment-xmtp').click();
-            await expect(page.getByTestId('commitment-xmtp-status')).toBeVisible({ timeout: 30000 });
+            await page.getByTestId('send-commitment-sealed').click();
+            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
 
             await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
             await page.getByTestId('orders-list').waitFor({ timeout: 30000 });

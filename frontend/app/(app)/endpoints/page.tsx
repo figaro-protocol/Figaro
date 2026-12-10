@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
+import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
 
 export const metadata: Metadata = withOg({
     title: "Your endpoints — Figaro",
@@ -12,6 +13,8 @@ export const metadata: Metadata = withOg({
  * registration are asked. Outside the member pages so a visitor who only reads
  * finds it; every page that loads a wallet links here from its footer. The
  * member wizard keeps the same form as its own step (`/members/endpoints`).
+ * The swap coordinator this browser names for the page's chain sits below
+ * the endpoints (`SwapCoordinatorSetting`): it is this browser's setting too.
  */
 export default function EndpointsPage() {
     return (
@@ -30,6 +33,7 @@ export default function EndpointsPage() {
                 </p>
             </div>
             <OnboardingEndpointsForm />
+            <SwapCoordinatorSetting />
         </section>
     );
 }
