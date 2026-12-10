@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "@/components/shared/Link";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { AssembliesShowcase } from "./_components/AssembliesShowcase";
@@ -27,6 +28,12 @@ export default function AssembliesForUsers() {
             <Suspense fallback={null}>
                 <AssembliesShowcase />
             </Suspense>
+            <div className="container mx-auto px-6 pb-12">
+                <p className="text-sm text-ink-muted" data-testid="communities-agreements-link">
+                    Each process above links to its agreements, written out as terms that anyone reads with no wallet. The page that shows them is{" "}
+                    <Link href="/communities/agreements" className="text-ink-heading underline hover:text-ink-body">the agreements of a process</Link>.
+                </p>
+            </div>
         </>
     );
 }
