@@ -29,8 +29,9 @@
 # library (an ERC-20's transfer, EIP-712's eip712Domain) is not the contract's
 # own and is not checked.
 #
-# An allowlist line for a piece that has a reader, or for a piece that no longer
-# exists, fails too: the list says only what is true.
+# An allowlist line for a piece that has a reader, or for a piece no contract
+# declares, fails too, whatever its reason reads: the list says only what is
+# true. The finding names the allowlist's line number.
 #
 # The ABIs are read from forge's build artifacts (out/), which pre-commit's
 # `forge build` has just written.
@@ -38,7 +39,8 @@
 # Usage:
 #   bash scripts/lint-contract-surface-read.sh             — 1 when a piece has no reader and no line
 #   bash scripts/lint-contract-surface-read.sh --self-test — fires on an unread piece, a stale line
-#                                                            and a line citing no entry; quiet on a
+#                                                            of each reason kind, a line for a read
+#                                                            piece and a line citing no entry; quiet on a
 #                                                            read piece and a listed one
 #
 # Exit code: 0 on clean, 1 on any finding.
@@ -61,6 +63,7 @@ EXTS = (".sol", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".sh", ".py")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 KEY_CHANGE = "removed by the key change"
 AWAITING = "awaiting the maintainer's ruling"
+ALLOW_PATH = "scripts/contract-surface-read.allowlist"
 
 def strip_comments(text, path):
     if path.endswith((".sh", ".py")):
@@ -79,10 +82,12 @@ def own_pieces(src):
                 names.add(m.group(1))
     return names
 
-def check(pieces, readers, allow, entries):
+def check(pieces, readers, allow, entries, lines=None):
     """pieces: {(contract, piece): declaring path}; readers: {path: token set};
-    allow: {(contract, piece): reason}; entries: set of entry numbers.
+    allow: {(contract, piece): reason}; entries: set of entry numbers;
+    lines: {(contract, piece): line number in the allowlist}.
     Returns the list of findings."""
+    lines = lines or {}
     out = []
     for (c, p), path in sorted(pieces.items()):
         read = any(p in toks for f, toks in readers.items() if f != path)
@@ -93,7 +98,10 @@ def check(pieces, readers, allow, entries):
             out.append(f"    {c}.{p} ({path}): no reader and no allowlist line")
     for (c, p), reason in sorted(allow.items()):
         if (c, p) not in pieces:
-            out.append(f"    {c}.{p}: listed in the allowlist, but no contract here declares it — delete the line")
+            # A line for a piece no contract declares fails whatever its reason says:
+            # a key-change or awaiting line is exempt from citing an entry, never from naming a real piece.
+            out.append(f"    {ALLOW_PATH} line {lines.get((c, p), '?')}: `{c}.{p}` names a piece no contract here declares — delete the line")
+            continue
         m = re.search(r"DESIGN_DECISIONS\.md § (\d+)", reason)
         if KEY_CHANGE in reason or AWAITING in reason:
             continue
@@ -104,15 +112,17 @@ def check(pieces, readers, allow, entries):
     return out
 
 def parse_allow(text):
-    allow = {}
-    for line in text.split("\n"):
+    """Returns ({(contract, piece): reason}, {(contract, piece): line number})."""
+    allow, lines = {}, {}
+    for n, line in enumerate(text.split("\n"), start=1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         key, _, reason = line.partition(" ")
         c, _, p = key.partition(".")
         allow[(c, p)] = reason.strip()
-    return allow
+        lines[(c, p)] = n
+    return allow, lines
 
 def self_test():
     rc = 0
@@ -120,22 +130,26 @@ def self_test():
               ("Reg", "listed"): "src/registries/Reg.sol", ("Reg", "keyed"): "src/registries/Reg.sol",
               ("Reg", "ruling"): "src/registries/Reg.sol"}
     readers = {"src/registries/Reg.sol": {"read", "unread", "listed", "keyed"}, "sdk/src/x.ts": {"read"}}
-    allow = parse_allow("Reg.listed DESIGN_DECISIONS.md § 29\nReg.keyed removed by the key change\n"
-                        "Reg.ruling awaiting the maintainer's ruling\n"
-                        "Reg.read DESIGN_DECISIONS.md § 29\nReg.gone DESIGN_DECISIONS.md § 29\n")
-    out = "\n".join(check(pieces, readers, allow, {"29"}))
-    for name, want in [("Reg.unread (", True), ("Reg.read: listed", True), ("Reg.gone", True),
-                       ("Reg.listed", False), ("Reg.keyed", False), ("Reg.ruling", False)]:
+    allow, lines = parse_allow("Reg.listed DESIGN_DECISIONS.md § 29\nReg.keyed removed by the key change\n"
+                               "Reg.ruling awaiting the maintainer's ruling\n"
+                               "Reg.read DESIGN_DECISIONS.md § 29\nReg.gone DESIGN_DECISIONS.md § 29\n"
+                               "Reg.goneKeyed removed by the key change\nReg.goneRuling awaiting the maintainer's ruling\n")
+    out = "\n".join(check(pieces, readers, allow, {"29"}, lines))
+    for name, want in [("Reg.unread (", True), ("Reg.read: listed", True),
+                       ("line 5: `Reg.gone` names a piece no contract here declares", True),
+                       ("line 6: `Reg.goneKeyed` names a piece no contract here declares", True),
+                       ("line 7: `Reg.goneRuling` names a piece no contract here declares", True),
+                       ("Reg.listed", False), ("Reg.keyed", False), ("Reg.ruling:", False)]:
         if (name in out) == want:
-            print(f"{TAG} self-test: {name.split()[0].rstrip(':')} {'fires' if want else 'is quiet'} — ok")
+            print(f"{TAG} self-test: {name} {'fires' if want else 'is quiet'} — ok")
         else:
-            print(f"{TAG} self-test: {name.split()[0]} expected to {'fire' if want else 'stay quiet'} — FAIL"); rc = 1
-    out = "\n".join(check({("Reg", "x"): "a"}, {}, parse_allow("Reg.x DESIGN_DECISIONS.md § 99\n"), {"29"}))
+            print(f"{TAG} self-test: {name} expected to {'fire' if want else 'stay quiet'} — FAIL"); rc = 1
+    out = "\n".join(check({("Reg", "x"): "a"}, {}, parse_allow("Reg.x DESIGN_DECISIONS.md § 99\n")[0], {"29"}))
     if "does not exist" in out:
         print(f"{TAG} self-test: a line citing a missing entry fires — ok")
     else:
         print(f"{TAG} self-test: a line citing a missing entry is quiet — FAIL"); rc = 1
-    out = "\n".join(check({("Reg", "x"): "a"}, {}, parse_allow("Reg.x because\n"), {"29"}))
+    out = "\n".join(check({("Reg", "x"): "a"}, {}, parse_allow("Reg.x because\n")[0], {"29"}))
     if "cites no" in out:
         print(f"{TAG} self-test: a line citing nothing fires — ok")
     else:
@@ -188,10 +202,10 @@ for path in sorted(p for p in listed if p):
         text = re.sub(r"\b(?:function|event)\s+[A-Za-z_]\w*", " ", text)
     readers[path] = set(WORD.findall(text))
 
-allow_path = "scripts/contract-surface-read.allowlist"
-allow = parse_allow(open(allow_path).read()) if os.path.exists(allow_path) else {}
+allow_path = ALLOW_PATH
+allow, lines = parse_allow(open(allow_path).read()) if os.path.exists(allow_path) else ({}, {})
 entries = set(re.findall(r"^## (\d+)[a-z]?\. ", open("docs/DESIGN_DECISIONS.md").read(), re.M))
-out = check(pieces, readers, allow, entries)
+out = check(pieces, readers, allow, entries, lines)
 if out:
     print(f"{TAG} a public piece of a contract has no reader and no recorded reason, or the allowlist says what is not true:")
     print("\n".join(out))

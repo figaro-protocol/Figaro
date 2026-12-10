@@ -1062,6 +1062,19 @@ The seed precondition is the config's `globalSetup`
 anchored assemblies out-of-band for the populate-test-data "Devnet seed" and
 stops with one line when it is absent — `--no-deps` runs included. Runs that
 select only the other projects, and `E2E_CHAIN=sepolia`, pass through silently.
+
+Which spec files a run executed is written by the config's third reporter,
+`frontend/tests/support/executedSpecsReporter.ts` (class
+`ExecutedSpecsReporter`), when `FIGARO_EXECUTED_SPECS_FILE` names a path
+(relative to `frontend/`, or absolute); with the variable unset it writes
+nothing. The JSON holds the run's status and, per project, each spec file with
+at least one test that passed or failed, with its counts of passed, failed and
+skipped tests. A test counts once, by its last result, so a test that passes on
+its retry counts as passed; a timed-out or interrupted test counts as failed. A
+step after the run reads it to know which `*.devnet.spec.ts` files ran. The
+reporter prints nothing, so the terminal reporter Playwright chooses is the
+same with it as without it. `frontend/tests/lib/executedSpecsReporter.test.ts`
+feeds its hooks fake results.
 - **`mobile`** — the lone non-e2e browser project: responsive/viewport chrome
   jsdom can't render.
 - **`stranger`** — the blind visitor (`crawl.stranger.spec.ts`,

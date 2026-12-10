@@ -14,12 +14,14 @@
 // test/**/*.t.sol; a Halmos property a `function check_…` or `prove_…` under
 // test/; a Certora rule a `rule` or `invariant` in certora/*.spec, the spec
 // files counted and spelled out; an Echidna property a `function echidna_…`
-// under src/echidna.
+// under src/echidna; a TLA+ configuration a `.cfg` file directly in formal/,
+// each one TLC run of `scripts/test-tla.sh`, counted and spelled out.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+    'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 
 function walk(dir, out = []) {
     let entries = [];
@@ -46,7 +48,13 @@ export function verificationCounts(repoRoot) {
     const certora = countLines(specFiles, /^\s*(rule|invariant) /);
     const specs = specFiles.length;
     const echidna = countLines(walk(join(repoRoot, 'src', 'echidna')).filter((f) => f.endsWith('.sol')), /^\s*function echidna_/);
-    return { foundry, halmos, certora, specs, specsWord: WORDS[specs] ?? String(specs), echidna };
+    let formalEntries = [];
+    try { formalEntries = readdirSync(join(repoRoot, 'formal')); } catch { formalEntries = []; }
+    const tlaConfigs = formalEntries.filter((name) => name.endsWith('.cfg') && statSync(join(repoRoot, 'formal', name)).isFile()).length;
+    return {
+        foundry, halmos, certora, specs, specsWord: WORDS[specs] ?? String(specs), echidna,
+        tlaConfigs, tlaConfigsWord: WORDS[tlaConfigs] ?? String(tlaConfigs),
+    };
 }
 
 /** The page's placeholders and the count each stands for. */
@@ -56,6 +64,7 @@ export const PLACEHOLDERS = {
     __CERTORA_RULES__: 'certora',
     __CERTORA_SPECS_WORD__: 'specsWord',
     __ECHIDNA_PROPERTIES__: 'echidna',
+    __TLA_CONFIGURATIONS_WORD__: 'tlaConfigsWord',
 };
 
 export function substituteCounts(text, counts) {

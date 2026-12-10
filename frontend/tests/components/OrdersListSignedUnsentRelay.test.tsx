@@ -59,6 +59,11 @@ vi.mock("wagmi", () => ({
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),
+    // The row of an order signed by both reads the chain's latest block for
+    // its deadline, and the bond allowance of the connected party.
+    useBlock: () => ({ data: { timestamp: 1_000_000_000n }, isError: false }),
+    useWriteContract: () => ({ writeContract: () => undefined, data: undefined, isPending: false, isError: false }),
+    useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
 }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 // The chain holds no order yet: the signed one was never relayed.
@@ -83,6 +88,7 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => 
 }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
+    commitBroadcastCall: () => null,
 }));
 // The channel accepts and records what it is handed.
 vi.mock("@/lib/data/runtimeServicesContext", () => ({
