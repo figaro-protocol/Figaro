@@ -370,7 +370,8 @@ function DesignAgreementsRecord() {
         return (
             <div className="container mx-auto px-6 py-12">
                 <p className="text-sm text-ink-muted" data-testid="query-param-none">
-                    This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it.
+                    This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
+                    <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
                 </p>
             </div>
         );
