@@ -890,7 +890,14 @@ export async function publishSealingKeys(
             // Publishing asks the wallet for one signature over the key; the
             // e2e wallet signs it.
             await page.getByTestId('member-sealing-key-make').click();
-            await expect(standing).toHaveAttribute('data-standing', 'published-here', { timeout: 60000 });
+            // A confirmed save moves the page to /members/manage
+            // (`useMemberProfileEditor`), so the standing line may be gone
+            // before it reads "published-here": either one says the save
+            // confirmed, and the chain read below says what was published.
+            await expect.poll(async () => page.url().includes('/members/manage')
+                || (await standing.getAttribute('data-standing', { timeout: 1000 }).catch(() => null)) === 'published-here', {
+                timeout: 60000, message: `the profile save of ${who} confirms`,
+            }).toBe(true);
         }
         await expect.poll(async () => signedKeyOf(who), {
             timeout: 60000, message: `the profile of ${who} publishes a sealing key its wallet signed`,
