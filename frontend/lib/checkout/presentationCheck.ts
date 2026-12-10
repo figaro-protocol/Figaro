@@ -78,6 +78,14 @@ async function fetchIssuerDocument(uri: string): Promise<unknown> {
     return doc;
 }
 
+/** The text at `uri`, read size-capped; rejects when it cannot be read. The
+ *  verifier reads a credential's status list token through it. */
+async function fetchIssuerText(uri: string): Promise<string> {
+    const res = await fetchCappedContent(uri);
+    if (!res.ok) throw new Error(`${uri} answered ${res.status}`);
+    return res.text();
+}
+
 /** The presentation requests of the payload's agreement that `holder`
  *  presents, each with a request that parses. Empty when the payload carries
  *  no agreement, an agreement whose entries are malformed (a received payload
@@ -216,6 +224,7 @@ export function usePresentationOutcomes(args: {
                 contract,
                 attachments: payload.presentations,
                 fetchJson: fetchIssuerDocument,
+                fetchText: fetchIssuerText,
                 holder,
                 ...(now !== undefined && { now }),
             });
@@ -335,6 +344,7 @@ export async function recheckOrderPresentations(args: {
         contract: signed.contract,
         attachments: args.attachments,
         fetchJson: args.fetchJson ?? fetchIssuerDocument,
+        fetchText: fetchIssuerText,
         ...(args.now !== undefined && { now: args.now }),
     });
 }

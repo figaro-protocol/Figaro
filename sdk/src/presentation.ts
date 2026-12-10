@@ -53,6 +53,10 @@ export interface PresentationCheckInput {
     audience: string;
     /** Reads a document by URI; rejects when it cannot be read. */
     fetchJson: (uri: string) => Promise<unknown>;
+    /** Reads the text at a URI, such as a status list token; rejects when it
+     *  cannot be read. Where a verifier needs it and it is absent, the
+     *  outcome is unchecked. */
+    fetchText?: (uri: string) => Promise<string>;
     /** The time of the check, in seconds since the epoch: the chain's time,
      *  for a counterparty about to sign. A verifier reads it for times the
      *  presentation states (an expiry), and `checkPresentation` for a
@@ -221,6 +225,7 @@ export async function checkAgreementPresentations(
     ctx: OrderPresentationContext & {
         attachments: readonly PresentationAttachment[] | undefined;
         fetchJson: (uri: string) => Promise<unknown>;
+        fetchText?: (uri: string) => Promise<string>;
         now?: number;
         holder?: "seller" | "buyer";
     },
@@ -252,6 +257,7 @@ export async function checkAgreementPresentations(
             }
             return checkPresentation({
                 request, presentation: presentation.value, challenge, audience, fetchJson: ctx.fetchJson,
+                ...(ctx.fetchText !== undefined && { fetchText: ctx.fetchText }),
                 ...(ctx.now !== undefined && { now: ctx.now }),
             });
         })();

@@ -17,9 +17,11 @@
 <div class="tsd-signature tsd-anchor-link" id="sdjwtvcverifier"><span class="tsd-kind-call-signature">sdJwtVcVerifier</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/index.SdJwtVcVerifierOptions.html" class="tsd-signature-type tsd-kind-interface">SdJwtVcVerifierOptions</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/index.PresentationVerifier.html" class="tsd-signature-type tsd-kind-type-alias">PresentationVerifier</a><a href="#sdjwtvcverifier" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>A verifier for SD-JWT VC presentations, with the issuer keys the builder
-resolves by its own means, or, when <code>issuerKeys</code> is absent, the issuer's
-JWT VC Issuer Metadata read through the check's <code>fetchJson</code> (see the
-module comment for what it checks and what it does not). The verifier
+resolves by its own means, or the X.509 trust anchors it passes, or, when
+it passes neither, the issuer's JWT VC Issuer Metadata read through the
+check's <code>fetchJson</code> (see the module comment for what it checks and what it
+does not). It throws when given both, and when an anchor is not a DER
+certificate this module reads. The verifier
 returns what the presentation shows, or unchecked with a reason; it THROWS
 when the presentation does not verify, so that <code>checkPresentation</code>
 reports it as such.</p>
@@ -30,7 +32,7 @@ reports it as such.</p>
 <li><span><span class="tsd-kind-parameter">options</span>: <a href="../interfaces/index.SdJwtVcVerifierOptions.html" class="tsd-signature-type tsd-kind-interface">SdJwtVcVerifierOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../types/index.PresentationVerifier.html" class="tsd-signature-type tsd-kind-type-alias">PresentationVerifier</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/sdJwtVc.ts#L534">sdJwtVc.ts:534</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/sdJwtVc.ts#L696">sdJwtVc.ts:696</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
