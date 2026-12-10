@@ -1,0 +1,184 @@
+name: Kontrol (dispatch)
+
+# Runs Kontrol (Runtime Verification) over the Core's Foundry tests, at the
+# commit given as input. Kontrol executes a Foundry test function
+# symbolically on the K semantics of the EVM: a test's fuzzed parameters
+# become symbolic, so a test that passes is proved for every value of them,
+# up to the bounds of the run. Started by hand only.
+#
+# The tool. The Docker image runtimeverificationinc/kontrol, pinned by tag
+# and digest: tag ubuntu-jammy-1.0.255 is Kontrol release v1.0.255, and the
+# digest is the one Docker Hub gives for that tag, a single amd64 image. The
+# image carries Foundry v1.5.1, the release .github/actions/foundry
+# installs, under its own user `user` (uid 1010), with Kontrol in that
+# user's home. The installer action runtimeverification/install-kontrol pins
+# none of the actions it calls and brings a Foundry of its own, so the image
+# is used instead.
+#
+# How the image runs. As its own user, since Kontrol and its compiled K
+# definitions sit in that user's home, which another uid cannot read. The
+# checkout is mounted read-only and copied into the container, where Kontrol
+# writes out/ and out/proofs; the console, `kontrol list` and out/proofs come
+# back through a second mount, the job's results directory. The match is
+# passed as an environment variable, never written into the script.
+#
+# The commands, from Kontrol's CLI at v1.0.255 (src/kontrol/cli.py and the
+# kevm-pyk and pyk argument groups it takes): `kontrol build` (runs `forge
+# build --build-info` and kompiles the result), then `kontrol prove
+# --match-test <regex>` over each test's full signature, with `--workers`
+# and `--counterexample-information`; `kontrol list` gives each proof's
+# status. `kontrol prove` exits 1 when a proof fails.
+#
+# Which tests. The input `match` is a `--match-test` value; the default is
+# the Core's main suite, `FigaroCoreTest.test`. Kontrol supports a subset of
+# Foundry's cheatcodes; a test that calls one it does not support fails as
+# such, and that is a finding about the tool's reach, not about the Core.
+# Two tests of FigaroCoreTest call vm.snapshotState and vm.revertToState,
+# names a search of Kontrol's cheatcodes.md at v1.0.255 does not find.
+#
+# Expected runtime. Unknown before a first run. The job stops at 355 minutes
+# and uploads out/proofs, from which a later run could resume without
+# `--reinit` (not wired here).
+
+on:
+    workflow_dispatch:
+        inputs:
+            commit:
+                description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
+                required: true
+                type: string
+            match:
+                description: "kontrol prove --match-test value (Contract.prefix)"
+                required: false
+                type: string
+                default: FigaroCoreTest.test
+            runner:
+                description: "Runner label (ubuntu-24.04, or a larger runner the repository has)"
+                required: false
+                type: string
+                default: ubuntu-24.04
+
+permissions:
+    contents: read
+
+concurrency:
+    group: kontrol-${{ inputs.commit }}-${{ inputs.match }}
+    cancel-in-progress: false
+
+env:
+    KONTROL_IMAGE: runtimeverificationinc/kontrol:ubuntu-jammy-1.0.255@sha256:858f004144d61b005997f56bb8b7cd15673850286c96e0e5ec0502d9c9a9e204
+
+jobs:
+    preflight:
+        name: Validate inputs
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            sha: ${{ steps.v.outputs.sha }}
+            match: ${{ steps.v.outputs.match }}
+            runner: ${{ steps.v.outputs.runner }}
+        steps:
+            - name: Validate inputs
+              id: v
+              env:
+                  COMMIT: ${{ inputs.commit }}
+                  MATCH: ${{ inputs.match }}
+                  RUNNER: ${{ inputs.runner }}
+              run: |
+                  set -euo pipefail
+                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+                  [[ "$MATCH" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]*)?$ ]] || { echo "::error::match must be Contract or Contract.prefix"; exit 1; }
+                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
+                  { echo "sha=$COMMIT"; echo "match=$MATCH"; echo "runner=$RUNNER"; } >> "$GITHUB_OUTPUT"
+
+    kontrol:
+        name: kontrol prove ${{ needs.preflight.outputs.match }}
+        needs: preflight
+        runs-on: ${{ needs.preflight.outputs.runner }}
+        timeout-minutes: 355
+        env:
+            COMMIT: ${{ needs.preflight.outputs.sha }}
+            MATCH: ${{ needs.preflight.outputs.match }}
+        steps:
+            - name: Checkout the commit
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+                  submodules: recursive
+
+            # The checkout is the ref the workflow was started from, never a
+            # commit an input names. The input states which commit the result
+            # is for, and the job refuses another.
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ env.COMMIT }}
+
+            - name: Pull the Kontrol image
+              run: |
+                  set -euo pipefail
+                  docker pull "$KONTROL_IMAGE"
+                  # The image must carry forge, which `kontrol build` calls.
+                  docker run --rm "$KONTROL_IMAGE" bash -c 'kontrol version && forge --version'
+
+            - name: kontrol build, kontrol prove
+              id: run
+              run: |
+                  # A step's shell is bash -e: without +e a non-zero exit ends the step
+                  # before `code` records it, and every step that reads `code` is lost.
+                  set +e -uo pipefail
+                  out="$RUNNER_TEMP/kontrol"
+                  mkdir -p "$out"
+                  # The container's user is not the runner's: it may write here.
+                  chmod 0777 "$out"
+                  docker run --rm -e MATCH \
+                      -v "$GITHUB_WORKSPACE:/src:ro" -v "$out:/results" \
+                      "$KONTROL_IMAGE" bash -c '
+                          set -uo pipefail
+                          cp -r /src "$HOME/w" && cd "$HOME/w" || exit 1
+                          kontrol build --verbose \
+                              && kontrol prove --match-test "$MATCH" --workers "$(nproc)" --counterexample-information
+                          code=$?
+                          kontrol list > /results/list.txt 2>&1
+                          if [ -d out/proofs ]; then cp -r out/proofs /results/proofs; fi
+                          exit $code
+                      ' > "$out/console.log" 2>&1
+                  code=$?
+                  tail -80 "$out/console.log"
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  exit 0
+
+            - name: Job summary
+              if: always()
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  out="$RUNNER_TEMP/kontrol"
+                  {
+                      echo "## Kontrol $MATCH"
+                      echo ""
+                      echo "- Commit: \`$COMMIT\`"
+                      echo "- Image \`$KONTROL_IMAGE\`, exit ${CODE:-none}"
+                      echo ""
+                      echo '```'
+                      grep -E 'PROOF PASSED|PROOF FAILED' "$out/console.log" 2>/dev/null | tail -80
+                      echo '```'
+                      echo '```'
+                      cat "$out/list.txt" 2>/dev/null | tail -80
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Upload the console and the proofs
+              if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: kontrol-${{ needs.preflight.outputs.sha }}-${{ github.run_id }}
+                  path: ${{ runner.temp }}/kontrol
+                  retention-days: 90
+                  if-no-files-found: warn
+
+            - name: Fail unless every proof passed
+              env:
+                  CODE: ${{ steps.run.outputs.code }}
+              run: |
+                  [ "${CODE:-1}" = "0" ] || { echo "::error::kontrol exited ${CODE:-none}"; exit 1; }
