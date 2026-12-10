@@ -596,7 +596,7 @@ contract FigaroCoreTest is Test {
     // 18: Duplicate root commitment reverts (ProcessAlreadyExists)
     // ═══════════════════════════════════════════════════════════════
 
-    function test_duplicateCommitment_reverts() public {
+    function test_aRootCommittedTwiceIsRefusedAsAnExistingProcess() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
         bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY);

@@ -111,11 +111,11 @@ contract FigaroCore is EIP712, ReentrancyGuard {
 
     // ── Internal ──────────────────────────────────────────────────
 
-    /// @dev Pull exactly `amount` from `from`. Reverts if a fee-on-transfer
-    ///      token delivers less than requested.
-    ///
-    ///      Rebasing tokens are not detected: the balance moves at the token's
-    ///      rebase events, not inside this transfer, so the equality holds. A
+    /// @dev Pull exactly `amount` from `from`. Reverts unless the Core's
+    ///      balance grows by exactly `amount`. A fee-on-transfer token is refused
+    ///      at commit, and so is a share-based rebasing token whose transfer rounds
+    ///      down (a stETH transfer can deliver a unit or two less). A rebase after the
+    ///      commit happens outside this transfer and is not seen. A
     ///      downward rebase leaves the Core's pooled balance in that token
     ///      short, and the resolve that runs it dry reverts on the transfer
     ///      out; an upward rebase strands the surplus, since nothing sweeps it.
@@ -235,11 +235,11 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     ///         the network: the smaller of its cap on one transaction's gas and its
     ///         block gas limit, which clients read live and take as the cap, never a
     ///         fixed order count. The ceiling is a property of the resolveProcess path;
-    ///         it cannot be enforced on-chain at assembly registration because assembly
-    ///         documents live off-chain (the list of keys only stores their
-    ///         hash + URI). Publish-side clients refuse to anchor an
-    ///         assembly that would exceed the network's ceiling; buyer-side
-    ///         clients verify the assembly document's order count before
+    ///         it cannot be enforced on-chain at process design registration, because
+    ///         a process design's document lives off-chain (the list of keys only
+    ///         stores its hash + URI). Publish-side clients refuse to anchor a
+    ///         process design that would exceed the network's ceiling; buyer-side
+    ///         clients verify the process design document's order count before
     ///         committing. No code links one process to another: the ceiling
     ///         bounds each process, and it is the network's, read by clients.
     ///

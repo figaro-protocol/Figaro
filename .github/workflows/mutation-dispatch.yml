@@ -204,13 +204,6 @@ jobs:
                   # job until § 14 reads it again.
                   m="$RUNNER_TEMP/mutants/mutants.out"
                   cat > "$RUNNER_TEMP/read.txt" <<'READ'
-                  lib/src/kernel.rs:569:5: replace + with *
-                  lib/src/kernel.rs:570:5: replace + with *
-                  lib/src/kernel.rs:570:5: replace + with -
-                  lib/src/kernel.rs:571:5: replace + with *
-                  lib/src/kernel.rs:571:5: replace + with -
-                  lib/src/kernel.rs:572:5: replace + with *
-                  lib/src/kernel.rs:572:5: replace + with -
                   lib/src/operation_stream.rs:142:66: replace + with *
                   READ
                   sed -i 's/^ *//' "$RUNNER_TEMP/read.txt"

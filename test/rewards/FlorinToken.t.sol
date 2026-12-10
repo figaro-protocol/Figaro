@@ -110,7 +110,7 @@ contract FlorinTokenTest is Test {
         fresh.mint(alice, 1);
     }
 
-    function test_MintFailsIfAmountExceedsMaxSupply() public {
+    function test_aMinterHoldingTheWholeSupplyIsRefusedPastItsCap() public {
         // Deploy a fresh token with a single minter that holds the full 1B cap.
         // Minting beyond that cap should revert (minter cap is hit first).
         FlorinToken fresh = new FlorinToken();
@@ -347,7 +347,7 @@ contract FlorinTokenTest is Test {
         assertEq(florin.MAX_SUPPLY(), 1_000_000_000 ether);
     }
 
-    function test_SupplyCapExceeded() public {
+    function test_theDeployerCappedAtTheWholeSupplyIsRefusedOneUnitPastIt() public {
         // Mint up to just under the cap
         florin.mint(alice, 999_999_999 ether);
 
@@ -359,6 +359,4 @@ contract FlorinTokenTest is Test {
         vm.expectRevert(FlorinToken.MinterCapExceeded.selector);
         florin.mint(alice, 1);
     }
-
-    // test_SupplyCapExceeded_EmissionContract removed
 }

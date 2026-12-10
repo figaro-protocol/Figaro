@@ -2,8 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeHarvestedFixture } from "./harvest.js";
 import {
     maxOrdersResolvableForGasLimit,
+    resolveExecutionGasForOrders,
+    resolveStateGasForOrders,
     TRANSACTION_GAS_CAP,
     STATE_GAS_PER_NEW_STORAGE_ENTRY,
     maxCommitsLandableForGasLimit,
@@ -236,5 +239,46 @@ describe("a chain without the transaction cap passes its own figure", () => {
         const client = stubClient(900n, 199_000_000n);
         await expect(assertOrderFitsResolveCap(client, CORE, PROCESS_ID)).rejects.toThrow(/permanently unresolvable/);
         await expect(assertOrderFitsResolveCap(client, CORE, PROCESS_ID, uncapped)).resolves.toBeUndefined();
+    });
+});
+
+// ── The fixture Foundry reads: the SDK's published caps and its gas model ──
+//
+// `test/core/kernel/GasCeilingTest.t.sol` resolves a process of the cap the
+// SDK publishes through the real FigaroCore and holds it under 2^24, and checks
+// each cap against the SDK's own execution and state gas at the cap and one
+// past it. The numbers are this module's functions' outputs, written to
+// `test/fixtures/gas-ceiling-vectors.json` on `HARVEST_GAS_CEILING_VECTORS=1`;
+// otherwise this test fails when the SDK no longer reproduces the file.
+const GAS_CEILING_FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../test/fixtures/gas-ceiling-vectors.json");
+const FIXTURE_GAS_LIMITS = [199_000_000n, 74_024_478n, 74_024_477n, 60_000_000n, 30_000_000n, 10_000_000n];
+
+function gasCeilingVectors() {
+    return {
+        transactionGasCap: TRANSACTION_GAS_CAP.toString(),
+        resolveCaps: FIXTURE_GAS_LIMITS.map((gasLimit) => {
+            const cap = BigInt(maxOrdersResolvableForGasLimit(gasLimit));
+            return {
+                gasLimit: gasLimit.toString(),
+                cap: cap.toString(),
+                executionGasAtCap: resolveExecutionGasForOrders(cap).toString(),
+                stateGasAtCap: resolveStateGasForOrders(cap).toString(),
+                executionGasPastCap: resolveExecutionGasForOrders(cap + 1n).toString(),
+                stateGasPastCap: resolveStateGasForOrders(cap + 1n).toString(),
+            };
+        }),
+    };
+}
+
+describe("the gas-ceiling fixture Foundry reads", () => {
+    const text = `${JSON.stringify(gasCeilingVectors(), null, 4)}\n`;
+    if (process.env.HARVEST_GAS_CEILING_VECTORS === "1") {
+        it("regenerates test/fixtures/gas-ceiling-vectors.json", () => {
+            writeHarvestedFixture(GAS_CEILING_FIXTURE, text);
+        });
+        return;
+    }
+    it("the SDK still reproduces test/fixtures/gas-ceiling-vectors.json", () => {
+        expect(readFileSync(GAS_CEILING_FIXTURE, "utf8")).toBe(text);
     });
 });

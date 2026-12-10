@@ -10,7 +10,7 @@ import {ERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20P
 /// @notice Market stance, permanent as of deployment: neither the DAO treasury nor the
 ///         founder will ever sell, buy, or provide liquidity for this token on any market.
 ///         The first price is a stranger's to name; value arises from use.
-/// @dev Minter registry: until it renounces, the deployer can register minter contracts, each with a cap; nothing is upgradeable.
+/// @dev Minter registry: until it renounces, the deployer can register minters (any address), each with a cap; nothing is upgradeable.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 contract FlorinToken is ERC20Permit {
     error NotDeployer();
@@ -49,7 +49,7 @@ contract FlorinToken is ERC20Permit {
         deployer = msg.sender;
     }
 
-    /// @notice Register a minter contract and its cap. Deployer only, before renounce.
+    /// @notice Register a minter, any address, and its cap. Deployer only, before renounce.
     /// @dev A minter whose cap is above zero cannot be registered again. The
     ///      guard reads the cap, so a minter registered with a cap of zero is
     ///      no minter (`mint` refuses it) and can be registered again, with a

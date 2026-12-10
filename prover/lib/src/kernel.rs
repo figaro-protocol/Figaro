@@ -564,12 +564,6 @@ const PROVENANCE_AGREEMENT_PREFIX: &[u8] = b"{\"agreementHash\":\"0x";
 const PROVENANCE_PROCESS_DESIGN_INFIX: &[u8] = b"\",\"processDesignHash\":\"0x";
 /// The bytes after the processDesignHash's digits.
 const PROVENANCE_SUFFIX: &[u8] = b"\"}";
-/// The provenance leaf's one length: two 64-digit words and the frame.
-const PROVENANCE_LEAF_LEN: usize = PROVENANCE_AGREEMENT_PREFIX.len()
-    + 64
-    + PROVENANCE_PROCESS_DESIGN_INFIX.len()
-    + 64
-    + PROVENANCE_SUFFIX.len();
 
 /// The canonical-JSON bytes of the reserved provenance leaf's clause data,
 /// `{"agreementHash":"0x…","processDesignHash":"0x…"}` with lowercase hex and
@@ -579,7 +573,7 @@ const PROVENANCE_LEAF_LEN: usize = PROVENANCE_AGREEMENT_PREFIX.len()
 pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
     // `hex::encode` writes lowercase digits without a prefix: the 64 digits
     // of each word, as `UsageCounter._toLowerHexString` writes them.
-    let mut out = Vec::with_capacity(PROVENANCE_LEAF_LEN);
+    let mut out = Vec::new();
     out.extend_from_slice(PROVENANCE_AGREEMENT_PREFIX);
     out.extend_from_slice(alloy_primitives::hex::encode(agreement_hash).as_bytes());
     out.extend_from_slice(PROVENANCE_PROCESS_DESIGN_INFIX);

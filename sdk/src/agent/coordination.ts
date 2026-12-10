@@ -22,6 +22,7 @@ import type { Hex, Commitment } from "../types.js";
 import type { Agreement } from "../agreement.js";
 import { strippingReviver } from "../safeJson.js";
 import { SWAP_FUNDING_BIGINT_FIELDS, type SwapFundingLeg } from "../swapFunding.js";
+import type { PresentationAttachment } from "../presentation.js";
 
 // ── Offer envelope ────────────────────────────────────────────────────────────
 
@@ -79,6 +80,16 @@ export interface CommitmentPayload {
      *  the request's: the candidate cannot rebuild an agreement it cannot
      *  read, so only the figure counts. Absent on every other payload. */
     available?: true;
+    /** Credential presentations a party carries beside the commitment, one
+     *  for each presentation request of the agreement it holds
+     *  (`makePresentationAttachments`): the clause key, the stage, and the
+     *  stage set's content holding the presentation. Each is bound to this
+     *  commitment's `orderHash`, so the holder adds it only once the struct
+     *  is final, and the counterparty checks it before it signs
+     *  (`checkAgreementPresentations`). Private content: it travels sealed,
+     *  as the agreement does, and is never pinned in public. Absent where
+     *  the sender carries none. */
+    presentations?: PresentationAttachment[];
 }
 
 /** A field inside the agreement's clauses that carries a copy of the quoted

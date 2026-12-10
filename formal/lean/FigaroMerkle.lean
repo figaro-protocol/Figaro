@@ -1,7 +1,7 @@
 import FigaroKeccak
 
 /-
-FigaroMerkle — merkle binding for the agreement and assembly trees: a leaf
+FigaroMerkle — merkle binding for the agreement and process design trees: a leaf
 opens against a root only if it was one of the leaves the root was built
 from, OR the build and the check hashed two different inputs to one word.
 Nothing about keccak is assumed (`FigaroKeccak.lean`): the second disjunct
@@ -34,7 +34,7 @@ THE MODEL, and the code each definition stands for:
   shape, its key `PROVENANCE_LEAF_KEY` (`sdk/src/agreement.ts:139`). The
   topology leaf, `keccak256(keccak256(domain ‖ n ‖ dataHash))`, hashes a
   96-byte inner input (`sdk/src/agreement.ts:219`).
-  `assemblyLeaf`: `keccak256(keccak256(domain ‖ key ‖ dataHash))` —
+  `processDesignLeaf`: `keccak256(keccak256(domain ‖ key ‖ dataHash))` —
   `sdk/src/assembly.ts:270` (`computeProcessLeaf`).
 
 WHAT IS NOT PROVED. No lemma here proves completeness: that an honest proof
@@ -104,8 +104,8 @@ def foldInputs : List Word → Word → List (List UInt8)
 def clauseLeaf (key dataHash : Word) : Word :=
   keccak (keccak (key.bytes ++ dataHash.bytes)).bytes
 
-/-- The assembly leaf (`computeProcessLeaf`). -/
-def assemblyLeaf (domain key dataHash : Word) : Word :=
+/-- The process design leaf (`computeProcessLeaf`). -/
+def processDesignLeaf (domain key dataHash : Word) : Word :=
   keccak (keccak (domain.bytes ++ key.bytes ++ dataHash.bytes)).bytes
 
 /-! ### The tree the layers build -/
@@ -378,12 +378,12 @@ theorem merkle_binding (leafIns : List (List UInt8)) (hne : leafIns ≠ [])
       exact CollisionIn.of (by simp [hin]) (by simp) hneq hsh
   · exact Or.inr (hcol.mono hsub)
 
-/-! ### The agreement's and the assembly's leaves -/
+/-! ### The agreement's and the process design's leaves -/
 
-/-- The outer preimage of an assembly leaf is a word, 32 bytes: so an assembly
-tree meets `merkle_binding`'s length condition as a clause tree does. -/
-theorem assemblyLeaf_outer (domain key dataHash : Word) :
-    assemblyLeaf keccak domain key dataHash =
+/-- The outer preimage of a process design leaf is a word, 32 bytes: so a
+process design tree meets `merkle_binding`'s length condition as a clause tree does. -/
+theorem processDesignLeaf_outer (domain key dataHash : Word) :
+    processDesignLeaf keccak domain key dataHash =
         keccak (keccak (domain.bytes ++ key.bytes ++ dataHash.bytes)).bytes ∧
       (keccak (domain.bytes ++ key.bytes ++ dataHash.bytes)).bytes.length ≠ 64 := by
   refine ⟨rfl, ?_⟩; rw [Word.len]; decide

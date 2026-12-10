@@ -146,7 +146,7 @@ const GAS_HEADROOM_PCT = 95n;
 // ── Pure forms (no chain access — just arithmetic) ───────────────────
 
 /** Execution gas of `resolveProcess` over `n` orders: the receipt line plus its memory. */
-function resolveExecutionGasForOrders(n: bigint): bigint {
+export function resolveExecutionGasForOrders(n: bigint): bigint {
     const words = RESOLVE_MEMORY_WORDS_PER_ORDER * n;
     return RESOLVE_FIXED_OVERHEAD + RESOLVE_GAS_PER_ORDER * n + (words * words) / RESOLVE_MEMORY_QUADRATIC_DIVISOR;
 }
@@ -156,7 +156,7 @@ function resolveExecutionGasForOrders(n: bigint): bigint {
  * storage slot for each order's seller and one for the buyer, each a payee
  * whose token balance was zero.
  */
-function resolveStateGasForOrders(n: bigint): bigint {
+export function resolveStateGasForOrders(n: bigint): bigint {
     return STATE_GAS_PER_NEW_STORAGE_ENTRY * (n + 1n);
 }
 

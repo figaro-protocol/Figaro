@@ -31,6 +31,12 @@ import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../assem
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../assembly.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { checkSellerBindsProcess, type MemberProfileReader } from "../memberProfile.js";
+import {
+    checkAgreementPresentations,
+    makePresentationAttachments,
+    type AgreementPresentationOutcome,
+    type PresentationMaker,
+} from "../presentation.js";
 
 // ── Assembly (the pinned document, hydrated off-SDK) ─────────────────
 // The shapes' single home is ../assembly.js; re-exported here so the /agent
@@ -567,9 +573,34 @@ async function approveBond(wallet: WalletClient, publicClient: PublicClient, cor
 
 // ── The two loops ─────────────────────────────────────────────────────────────
 
+/**
+ * A party's handling of the credential presentations an order's agreement
+ * asks for (`presentationRequestsOf`): it makes its own, for the requests it
+ * holds, through its own credential wallet, and checks the counterparty's
+ * through the verifiers its tool registered (`registerPresentationVerifier`).
+ * The SDK makes no presentation and holds no verifier of its own.
+ */
+export interface AgentPresentationOpts {
+    /** Reads a document a verifier needs by URI; rejects when it cannot. */
+    fetchJson: (uri: string) => Promise<unknown>;
+    /** The party's own credential wallet: makes a presentation for each
+     *  request the party holds, once the commitment is final. Omit it and the
+     *  party attaches none. */
+    present?: PresentationMaker;
+}
+
 export interface OriginateParams extends BuildOfferParams {
     /** The transport to the seller. */
     channel: CoordinationChannel;
+    /** The buyer's presentations: those the buyer holds are attached to the
+     *  offer, and those the seller holds are checked on its reply. `accept`
+     *  is the buyer's own rule over the outcomes; when it returns false the
+     *  buyer neither approves its bond nor commits. The buyer signed the
+     *  offer before the seller's presentation could be made (the seller makes
+     *  it for the signed struct), so the decision this rule governs is the
+     *  bond and the commit; the seller, holding both signatures, can still
+     *  send the commit, which then fails for want of the buyer's allowance. */
+    presentations?: AgentPresentationOpts & { accept?: (presented: readonly AgreementPresentationOutcome[]) => boolean };
     /** Approve the buyer's 2× payment bond to Core before commit (default true).
      *  Set false only if the allowance is already in place. */
     approveBond?: boolean;
@@ -589,7 +620,12 @@ export async function originateProcess(
     addresses: FigaroAddresses,
     params: OriginateParams,
 ): Promise<TxResult | null> {
-    const offer = await buildBuyerOffer(wallet, params);
+    const built = await buildBuyerOffer(wallet, params);
+    const opts = params.presentations;
+    const orderCtx = { commitment: built.commitment, agreement: built.agreement, specs: params.specs, chainId: params.chainId, contract: params.core };
+    const offer = opts?.present
+        ? { ...built, presentations: await makePresentationAttachments({ ...orderCtx, role: "buyer", present: opts.present }) }
+        : built;
     const signed = await params.channel.sendOffer(params.seller, offer);
     if (!signed?.sellerSig) return null;
     // The reply must be the offer this buyer sent, counter-signed by the seller
@@ -597,6 +633,13 @@ export async function originateProcess(
     // Checked before anything touches the chain.
     const check = await verifyRaceReply(signed, offer, { chainId: params.chainId, core: params.core });
     if (!check.ok) throw new Error(`originateProcess: the seller's reply is not the offer sent — ${check.reason}`);
+    if (opts?.accept) {
+        const presented = await checkAgreementPresentations({
+            ...orderCtx, attachments: signed.presentations, fetchJson: opts.fetchJson,
+            now: Number(await readChainTimestamp(publicClient)), holder: "seller",
+        });
+        if (!opts.accept(presented)) return null;
+    }
     const { commitment, buyerSig, sellerSig } = offerToExecutionInputs({ ...offer, sellerSig: signed.sellerSig });
     if (params.approveBond !== false) {
         await approveBond(wallet, publicClient, addresses.core, params.currency, 2n * params.payment);
@@ -608,8 +651,15 @@ export interface SellerOfferHandlerOpts {
     /** Business gate (the refuse-all floor): the handler counter-signs ONLY when
      *  this returns true. OMIT it and the handler declines every offer — a fresh
      *  integration is autonomous-inert by default; enabling autonomy means
-     *  writing this rule (maintainer ruling). */
-    accept?: (offer: CommitmentPayload) => boolean;
+     *  writing this rule (maintainer ruling). `presented` holds the outcome
+     *  of each presentation request the buyer holds, checked against the
+     *  offer's attachments when `presentations` is given (empty otherwise):
+     *  the rule decides what an outcome means for signing. */
+    accept?: (offer: CommitmentPayload, presented: readonly AgreementPresentationOutcome[]) => boolean;
+    /** The seller's presentations: those the buyer holds are checked before
+     *  `accept` runs, and those the seller holds are made for the signed
+     *  struct and attached to the reply. */
+    presentations?: AgentPresentationOpts;
     /** Economic floor: the operator's bounds on the offer's economic fields
      *  (root-shape, currency allowlist, magnitude cap, deadline cap — measured
      *  from the chain's clock, read at each offer). OMIT it and the handler
@@ -678,8 +728,25 @@ export function makeSellerOfferHandler(
         const chainId = await publicClient.getChainId();
         const chainNow = await readChainTimestamp(publicClient);
         const design = await readOfferDesign(offer, opts.readDesign);
-        const signed = await counterSignOffer(wallet, offer, { chainId, core: addresses.core, chainNow }, opts.specs, opts.accept, opts.policy, design, opts.readProfile);
-        if (!signed) return null;
+        const present = opts.presentations;
+        const presented = present && opts.specs
+            ? await checkAgreementPresentations({
+                commitment: offer.commitment, agreement: offer.agreement, attachments: offer.presentations, specs: opts.specs,
+                chainId, contract: addresses.core, fetchJson: present.fetchJson, now: Number(chainNow), holder: "buyer",
+            })
+            : [];
+        const accept = opts.accept && ((payload: CommitmentPayload) => opts.accept!(payload, presented));
+        const countersigned = await counterSignOffer(wallet, offer, { chainId, core: addresses.core, chainNow }, opts.specs, accept, opts.policy, design, opts.readProfile);
+        if (!countersigned) return null;
+        const signed = present?.present
+            ? {
+                ...countersigned,
+                presentations: [...(countersigned.presentations ?? []), ...await makePresentationAttachments({
+                    commitment: countersigned.commitment, agreement: countersigned.agreement, specs: opts.specs,
+                    chainId, contract: addresses.core, role: "seller", present: present.present,
+                })],
+            }
+            : countersigned;
         if (opts.approveBond !== false) {
             await approveBond(wallet, publicClient, addresses.core, offer.commitment.token, 2n * offer.commitment.runningTotal);
         }

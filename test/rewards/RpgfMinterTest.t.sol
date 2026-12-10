@@ -419,6 +419,9 @@ contract RpgfMinterTest is Test {
         bytes32[] memory whole = new bytes32[](3);
         (whole[0], whole[1], whole[2]) = (ds[0], ds[1], ds[2]);
         uint256 oneClaim = minter.claimable(0, alice, whole);
+        // A draw where the whole list claims nothing holds the bound at 0 <= 0
+        // and tests no split, so it is discarded.
+        vm.assume(oneClaim > 0);
 
         if (pairFirst) {
             _claimIfAny(_two(ds[0], ds[1]));

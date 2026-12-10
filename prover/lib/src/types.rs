@@ -70,7 +70,7 @@ pub struct AttestationWitness {
 
 /// A single FigaroCore operation within a proof batch.
 ///
-/// Registry mutations (clause/seller/agreement/assembly registration) are NOT
+/// Registry mutations (clause/agreement/process design/member registration) are NOT
 /// batched: they are once-per-key ETH-staked intents (K4)
 /// that don't fit ERC-20 position netting, carry no throughput concern, and
 /// batching them would fork a second first-write-wins namespace. They

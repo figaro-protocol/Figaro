@@ -1070,7 +1070,7 @@ design) pair as easily as a fabricated one, and such a proof would check only
 that the declared bytes agree with each other (§ 47).
 
 **Tests**: the SDK rebuilds the agreement leaves, the terms leaf, the root and
-the membership proofs of `test/fixtures/assembly-vectors.json` (`TESTING.md` §
+the membership proofs of `test/fixtures/process-design-vectors.json` (`TESTING.md` §
 "Assembly parity").
 
 ## 25. An assembly's agreements are ordered — one registered agreement may hold two agreements
@@ -1094,7 +1094,7 @@ process counts for its process design whatever agreements its orders run, and
 each of its sellers is counted once (§ 43), so a repeated agreement adds no
 count.
 
-**Tests**: the third vector assembly in `test/fixtures/assembly-vectors.json`
+**Tests**: the third vector assembly in `test/fixtures/process-design-vectors.json`
 holds one `agreementHash` in two of its three agreements, and every parity leg
 rebuilds its distinct leaves and its root.
 

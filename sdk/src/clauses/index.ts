@@ -95,5 +95,25 @@ export {
     decodeContentFromSpec,
 } from "./encode.js";
 
+// The two value formats of a credential presentation (a request, and the
+// presentation made for one order), and the one way a reader finds their
+// fields in a spec: by declared format, never by a name.
+export type {
+    PresentationRequestV1,
+    PresentationV1,
+    PresentationFormatParse,
+    PresentationFields,
+} from "./presentationFormats.js";
+
+export {
+    PRESENTATION_REQUEST_FORMAT,
+    PRESENTATION_FORMAT,
+    parsePresentationRequest,
+    parsePresentation,
+    encodePresentationRequest,
+    encodePresentation,
+    presentationFieldsOf,
+} from "./presentationFormats.js";
+
 // Clause specs are NOT bundled — they live in the list of keys under the clause kind (→ IPFS) and are
 // fetched at runtime. There is no embedded catalog.

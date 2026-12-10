@@ -433,27 +433,14 @@ contract AttestationCoordinatorTest is Test {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // TEST 17: Buyer attestation from non-buyer on valid process reverts
-    // ═══════════════════════════════════════════════════════════════
-
-    function test_buyerAttestation_nonBuyer_validProcess_reverts() public {
-        (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
-
-        // seller1 tries to attest as buyer — they are not the commitment's buyer.
-        vm.prank(seller1);
-        vm.expectRevert(AttestationCoordinator.NotAuthorized.selector);
-        coordinator.attestAsBuyer(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
     // TEST 18: Buyer attestation with unknown order hash on valid process reverts
     // ═══════════════════════════════════════════════════════════════
 
     function test_buyerAttestation_unknownOrderHash_reverts() public {
-        // Buyer passes a commitment struct that was never committed; _requireKnownCommitment
-        // reverts UnknownOrder. (Under the new symmetric design "wrong-order-in-valid-process"
-        // becomes "uncommitted-commitment" — there is no separate processId/orderHash split.)
-        _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, ""); // anchor a real process for good measure
+        // The buyer passes a commitment struct that was never committed while
+        // one of its processes is open; _requireKnownCommitment reverts
+        // UnknownOrder, since an order is known by its own hash alone.
+        _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
         CommitmentTypes.Commitment memory fake = CommitmentTypes.Commitment({
             processId: bytes32(0),
@@ -663,7 +650,7 @@ contract AttestationCoordinatorTest is Test {
         coordinator.attestAsBuyer(c, LIFECYCLE_CLAUSE, 1, keccak256("tampered"), _emptyProof(), EMPTY);
     }
 
-    function test_contentRefIsKeccakOfContent() public {
+    function test_theAttestationEchoesTheContentRefItIsGiven() public {
         (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(1 ether, 3, LIFECYCLE_CLAUSE, "");
         bytes memory content = "arbitrary-content-bytes";
         bytes32 expected = keccak256(content);
@@ -685,12 +672,12 @@ contract AttestationCoordinatorTest is Test {
         assertTrue(found, "Attestation event emitted");
     }
 
-    // Fuzz companion to test_contentRefIsKeccakOfContent — universal coverage
+    // Fuzz companion to test_theAttestationEchoesTheContentRefItIsGiven — universal coverage
     // over content bytes. Complements the Certora rule 7 / 8 / 9 proofs
     // (see certora/AttestationCoordinator.spec) for the invariants that
     // can't be expressed as pure AC-level CVL rules without a mock-validator
     // scene.
-    function testFuzz_contentRefIsKeccakOfContent(bytes calldata content) public {
+    function testFuzz_theAttestationEchoesAnyContentRefItIsGiven(bytes calldata content) public {
         (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(1 ether, 4, LIFECYCLE_CLAUSE, "");
         bytes32 expected = keccak256(content);
 

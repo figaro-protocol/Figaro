@@ -783,7 +783,7 @@ provenance entries carry the two-key bytes
 agreements, each `agreementHash` with its key bytes, the agreement bytes and
 leaves, the process design's terms leaf, the process design's root, every agreement's
 membership proof, and the provenance bytes and leaf for each agreement's two keys
-into `test/fixtures/assembly-vectors.json` (`HARVEST_ASSEMBLY_VECTORS=1`
+into `test/fixtures/process-design-vectors.json` (`HARVEST_ASSEMBLY_VECTORS=1`
 regenerates). No contract and no guest proves a membership
 (`DESIGN_DECISIONS.md` § 24, § 47), so for the root and the membership proofs the
 frozen file is a regression lock on the SDK's output; the test rebuilds every

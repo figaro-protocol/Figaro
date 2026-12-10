@@ -8,9 +8,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+    MAX_COMMITMENT_PAYLOAD_BYTES,
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
+    type CommitmentPayload,
 } from "../src/agent/coordination.js";
+import { encodePresentation, encodePresentationRequest } from "../src/clauses/index.js";
+import { keyOf, rawSpecOf } from "./specFixtures.js";
 
 const vectors = JSON.parse(
     readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
@@ -37,5 +41,46 @@ describe("CommitmentPayload — golden-vector byte-exactness", () => {
         const parsed = deserializeCommitmentPayload(malicious);
         expect(({} as Record<string, unknown>).polluted).toBeUndefined();
         expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(false);
+    });
+});
+
+describe("CommitmentPayload — the presentations a party carries beside the commitment", () => {
+    const KEY = keyOf("figaro-credential-proof");
+    const spec = rawSpecOf("figaro-credential-proof") as {
+        fields: { name: string; maxLength: number }[];
+        stages: Record<string, { name: string; maxLength?: number }[]>;
+    };
+    const requestMax = spec.fields.find((f) => f.name === "request")!.maxLength;
+    const presentationMax = spec.stages["1"]!.find((f) => f.name === "presentation")!.maxLength!;
+    /** A canonical value of the format at exactly `length` UTF-16 units, every
+     *  free unit a character of three UTF-8 bytes: the most bytes a value
+     *  under the spec's `maxLength` puts in the serialized envelope. */
+    const widest = (length: number, make: (filler: string) => string): string => {
+        const overhead = make("").length;
+        const value = make("\u8a9e".repeat(length - overhead));
+        expect(value.length).toBe(length);
+        return value;
+    };
+
+    it("round-trips through serialize and deserialize, attachment by attachment", () => {
+        const frozen = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
+        const presentation = encodePresentation({ standard: "s", presentation: "p" });
+        const payload: CommitmentPayload = { ...frozen, presentations: [{ clause: KEY, stage: 1, content: { presentation } }] };
+        const back = deserializeCommitmentPayload(serializeCommitmentPayload(payload));
+        expect(back.presentations).toEqual([{ clause: KEY, stage: 1, content: { presentation } }]);
+        expect(back.commitment).toEqual(frozen.commitment);
+    });
+
+    it("the envelope cap holds for a request and a presentation at their spec's maxLength, of the widest characters", () => {
+        const frozen = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
+        const request = widest(requestMax, (filler) => encodePresentationRequest({ holder: "seller", standard: "s", query: filler, issuers: [] }));
+        const presentation = widest(presentationMax, (filler) => encodePresentation({ standard: "s", presentation: filler }));
+        const payload: CommitmentPayload = {
+            ...frozen,
+            agreement: { ...frozen.agreement, clauses: [...frozen.agreement.clauses, { clause: KEY, data: { request } }] },
+            presentations: [{ clause: KEY, stage: 1, content: { presentation, blinding: `0x${"11".repeat(32)}` } }],
+        };
+        const bytes = new TextEncoder().encode(serializeCommitmentPayload(payload)).length;
+        expect(bytes).toBeLessThanOrEqual(MAX_COMMITMENT_PAYLOAD_BYTES);
     });
 });

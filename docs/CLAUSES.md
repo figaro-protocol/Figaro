@@ -408,6 +408,20 @@ its manual.
   encoder and its inverse, reading the field-to-position mapping from the
   parsed spec for any clause, with the same stage selection. There is no
   per-clause encoder; a new clause adds a spec, not a code path.
+- Two value formats a string field may declare, read by a tool and never by
+  the validator, which treats them as plain strings:
+  `presentation-request-v1`, what a party must show of a credential it
+  holds, and `presentation-v1`, the presentation it makes for one
+  order. Each value is canonical JSON, published as
+  `sdk/src/clauses/presentation-request.schema.json` and
+  `sdk/src/clauses/presentation.schema.json`, and read by
+  `parsePresentationRequest` and `parsePresentation`. `presentationFieldsOf`
+  finds the two fields by their declared format: one committed request, and
+  one private stage field for the presentation; a spec with two of either
+  plays no part. The check of a presentation is the counterparty's tool's,
+  by the verifier it registered for the request's standard
+  (`registerPresentationVerifier`, `sdk/src/presentation.ts`); the SDK
+  registers none. `figaro-credential-proof` is the reference clause.
 
 Every consumer loads each spec live from the list of keys under the clause kind → IPFS; nothing
 bundles a copy.

@@ -13,8 +13,8 @@ interface IFigaroCore {
 /// @title AttestationCoordinator — Merkle-gated stateless attestation
 /// @custom:security-contact figarosecurity@gmail.com
 /// @notice Zero-storage, role-gated, merkle-gated attestation coordinator.
-///         Emits clause-typed attestation events for lifecycle, emissions, proximity,
-///         and any future attestation domain.
+///         Emits one `Attestation` event per report, carrying the `clauseId` the
+///         caller names; the contract checks its leaf proof and never reads it.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 ///
 ///         The current FigaroCore stores no per-order data — only a 1-byte
@@ -188,9 +188,9 @@ contract AttestationCoordinator {
     }
 
     /// @dev Compute the EIP-712 digest for a root commitment (processId derivation).
-    ///      Binds to FigaroCore.DOMAIN_SEPARATOR() so there is a single source
-    ///      of truth for the domain and no risk of silent drift if FigaroCore's
-    ///      domain inputs ever change.
+    ///      Reads FigaroCore.DOMAIN_SEPARATOR() from the Core it was deployed
+    ///      against, so the digest is the one that Core computed at commit and
+    ///      the coordinator holds no copy of the domain's inputs.
     function _computeDigest(CommitmentTypes.Commitment calldata c) internal view returns (bytes32) {
         return keccak256(abi.encodePacked("\x19\x01", core.DOMAIN_SEPARATOR(), c.hashStruct()));
     }

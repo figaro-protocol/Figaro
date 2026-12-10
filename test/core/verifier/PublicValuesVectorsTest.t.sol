@@ -226,8 +226,27 @@ contract PublicValuesVectorsTest is Test {
         );
     }
 
-    /// Every vector the fixture carries is fed by one test above.
+    /// The fixture carries exactly the ten vectors the tests above read by
+    /// name, in the guest's order, and no other: a vector added to the
+    /// fixture with no test, or one dropped from it, fails here. The count is
+    /// the array's own, read entry by entry, never the fixture's word for it.
     function test_theFixtureCarriesExactlyTheseVectors() public view {
-        assertEq(_uint(".vectorCount"), 10, "nine words, one vector each, and the landing one");
+        string[10] memory names = [
+            "distinctWords",
+            "lands",
+            "previousRootIsNotTheStoredRoot",
+            "chainIdIsNotTheChain",
+            "verifyingContractIsNotTheVerifier",
+            "timestampIsAheadOfTheBlock",
+            "positionsHashIsNotThePositions",
+            "attestationsHashIsNotTheAttestations",
+            "usageHashIsNotTheUsage",
+            "operationsHashIsNotTheStream"
+        ];
+        for (uint256 i = 0; i < names.length; i++) {
+            assertTrue(_named(i, names[i]), string.concat("vector ", vm.toString(i), " is ", names[i]));
+        }
+        assertFalse(vm.keyExistsJson(json, ".vectors[10]"), "no eleventh vector");
+        assertEq(_uint(".vectorCount"), names.length, "the fixture's count is its array's");
     }
 }

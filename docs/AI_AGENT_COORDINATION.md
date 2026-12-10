@@ -93,8 +93,8 @@ never silently declines — on a tampered one:
   pin contradiction is treated as TAMPER — it throws, exactly like a forged signature.**
   `validateOffer` called without a `SpecSource` skips this half: the check is only as
   present as the specs the checker loaded. `counterSignOffer` takes the `SpecSource` as a
-  required argument and throws without one (`requireSpecs` `sdk/src/agent/originate.ts:337`,
-  reached through `gateSellerLeg` `sdk/src/agent/originate.ts:504`), so no offer is counter-signed unchecked.
+  required argument and throws without one (`requireSpecs` `sdk/src/agent/originate.ts:343`,
+  reached through `gateSellerLeg` `sdk/src/agent/originate.ts:510`), so no offer is counter-signed unchecked.
 
 A clean offer a *decision floor* rejects returns "declined" (no signature); only a
 malformed, forged, or term-contradicting one throws. This gate is the whole reason the

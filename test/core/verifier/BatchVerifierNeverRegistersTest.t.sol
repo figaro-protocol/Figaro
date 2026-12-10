@@ -38,7 +38,8 @@ contract CallsRegister {
 contract BatchVerifierNeverRegistersTest is Test {
     bytes32 constant VKEY = bytes32(uint256(0xF16A20));
     uint256 constant DEPOSIT = 0.001 ether;
-    uint64 constant PERIOD_END = 1_000_000;
+    /// @dev The deploy's period (`script/DeployBase.s.sol` `PERIOD`), from a genesis of 0.
+    uint64 constant PERIOD_END = 365 days / 2;
     /// A clause key no registry holds: the batch attests it all the same.
     bytes32 constant CLAUSE_KEY = keccak256("a clause no registry holds");
     bytes32 constant PROCESS = keccak256("never-registers-process");

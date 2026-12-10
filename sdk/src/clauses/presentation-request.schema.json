@@ -1,0 +1,40 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://figaro.org/schemas/presentation-request-v1.json",
+    "title": "Figaro presentation request, presentation-request-v1",
+    "description": "The value of a string field whose `format` is \"presentation-request-v1\": what a party of an order must show of a credential it holds. The value is the canonical JSON of this object (sorted keys at every depth, no whitespace; `canonicalize` in sdk/src/agreement.ts), and a value in any other byte form is refused. The reference parser is `parsePresentationRequest` (sdk/src/clauses/presentationFormats.ts); a conformance test keeps the two in lockstep. The object is closed: a key it does not declare is refused, and a changed shape is a new format name. A reader that knows the format checks a presentation against it with a verifier it registered for the `standard`; a reader with no verifier for the standard reports that the presentation cannot be checked by its tool. No contract reads it.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["holder", "standard", "query", "issuers"],
+    "properties": {
+        "holder": {
+            "enum": ["seller", "buyer"],
+            "description": "Which party of the order presents: the order's seller or its buyer, the two parties of a commitment."
+        },
+        "standard": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An open identifier of the presentation standard and its version, chosen by whoever writes the request. No list of standards is closed; a reader routes the check to the verifier it registered under this exact string."
+        },
+        "query": {
+            "description": "What must be shown, in the standard's own terms, carried as it is: for example a query of the standard's query language, a presentation request without its nonce, or a circuit's query. Any JSON value but null."
+        },
+        "issuers": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "The issuer identifiers accepted, in the standard's own terms. An empty list accepts any issuer, and the counterparty judges the issuer the check shows."
+        },
+        "circuitKey": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$",
+            "description": "For a standard that proves in a circuit: keccak256 of the circuit's verification key, as 32 bytes of lower-case hex. Absent otherwise."
+        },
+        "maxStatusAge": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The oldest revocation status the counterparty accepts, in seconds before the time of the check. Absent where the standard proves status itself. When present, a check whose verifier shows no status time reports that the presentation cannot be checked, and one whose status is older reports that it does not verify against the request."
+        }
+    },
+    "not": { "properties": { "query": { "type": "null" } }, "required": ["query"] }
+}

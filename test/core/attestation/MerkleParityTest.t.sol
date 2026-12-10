@@ -39,13 +39,12 @@ import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 ///         the agreements the SDK generated from a seed.
 contract MerkleParityTest is Test {
     string internal constant FIXTURE = "test/fixtures/merkle-vectors.json";
-    string internal constant ASSEMBLY_FIXTURE = "test/fixtures/assembly-vectors.json";
+    string internal constant PROCESS_DESIGN_FIXTURE = "test/fixtures/process-design-vectors.json";
     uint256 internal constant BUYER_KEY = 0xB0B;
     uint256 internal constant SELLER_KEY = 0x5E11;
     uint64 internal constant PERIOD_END = 1_000_000;
 
     string internal path;
-    bool internal generated;
 
     FigaroCore internal core;
     AttestationCoordinator internal coordinator;
@@ -61,7 +60,6 @@ contract MerkleParityTest is Test {
 
     function setUp() public {
         path = vm.envOr("MERKLE_VECTORS", FIXTURE);
-        generated = keccak256(bytes(path)) != keccak256(bytes(FIXTURE));
 
         buyer = vm.addr(BUYER_KEY);
         seller = vm.addr(SELLER_KEY);
@@ -209,19 +207,19 @@ contract MerkleParityTest is Test {
         assertEq(attributed, processDesignHash, "the counter opened the provenance leaf from the two keys");
     }
 
-    /// The fixture pins one agreement that instantiated an assembly, so the
-    /// provenance leg is never vacuous on the frozen file.
+    /// The frozen fixture pins one agreement that instantiated a process
+    /// design, so the provenance leg is never vacuous on it. The pinned case
+    /// is the frozen file's, so this reads it whatever `MERKLE_VECTORS` names.
     function test_theFixturePinsAProvenanceLeaf() public view {
-        if (generated) return; // the pinned case is the fixture's
-        string memory json = vm.readFile(path);
+        string memory json = vm.readFile(FIXTURE);
         assertTrue(vm.keyExistsJson(json, ".agreements[2].provenance"), "the third agreement carries the leaf");
     }
 
     /// A single-clause agreement's root IS its leaf and its proof is empty —
-    /// the case the fixture's second agreement pins. The coordinator opens it.
+    /// the case the frozen fixture's second agreement pins, read from the
+    /// frozen file whatever `MERKLE_VECTORS` names. The coordinator opens it.
     function test_singleClauseRootIsTheLeaf() public {
-        if (generated) return; // the pinned case is the fixture's
-        string memory json = vm.readFile(path);
+        string memory json = vm.readFile(FIXTURE);
         bytes32 root = vm.parseJsonBytes32(json, ".agreements[1].checkoutHash");
         assertEq(vm.parseJsonUint(json, ".agreements[1].clauseCount"), 1);
         bytes32 key = vm.parseJsonBytes32(json, ".agreements[1].clauses[0].clauseKey");
@@ -232,7 +230,7 @@ contract MerkleParityTest is Test {
         _coordinatorOpens(p, key, dataHash, new bytes32[](0));
     }
 
-    // ── The assembly's tree ─────────────────────────────────────────
+    // ── The process design's tree ───────────────────────────────────
 
     /// @dev The length of the JSON array at `key`.
     function _count(string memory json, string memory key) internal view returns (uint256 n) {
@@ -245,7 +243,7 @@ contract MerkleParityTest is Test {
     /// opens each frozen membership proof over an order whose root is the
     /// agreementHash.
     function test_everyAgreementHashIsTheRootOverItsClauseLeaves() public {
-        string memory json = vm.readFile(ASSEMBLY_FIXTURE);
+        string memory json = vm.readFile(PROCESS_DESIGN_FIXTURE);
         uint256 n = _count(json, ".agreements");
         assertGt(n, 0, "fixture carries agreements");
         for (uint256 a = 0; a < n; a++) {

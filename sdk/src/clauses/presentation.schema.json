@@ -1,0 +1,26 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://figaro.org/schemas/presentation-v1.json",
+    "title": "Figaro presentation, presentation-v1",
+    "description": "The value of a string field whose `format` is \"presentation-v1\": a holder's presentation of a credential, made for one order. The value is the canonical JSON of this object (sorted keys at every depth, no whitespace; `canonicalize` in sdk/src/agreement.ts), and a value in any other byte form is refused. The reference parser is `parsePresentation` (sdk/src/clauses/presentationFormats.ts); a conformance test keeps the two in lockstep. The object is closed: a key it does not declare is refused. The presentation is bound to its order by a challenge, the order's orderHash, which the holder's software places where the standard takes a value the verifier chooses (`presentationChallenge`, sdk/src/commitments.ts). A field of this format is private: it travels to the counterparty and stays with the parties, and only its blinded fingerprint is published. No contract reads it.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["standard", "presentation"],
+    "properties": {
+        "standard": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The presentation standard, the same identifier as the request's `standard`."
+        },
+        "presentation": {
+            "description": "The standard's own serialization of the presentation, carried unchanged. Any JSON value but null."
+        },
+        "issuerMaterial": {
+            "description": "The issuer's verification material as the holder resolved it, in the standard's own terms: for example a key set or an issuer's published definition. That it is the issuer's own at the time of the order is outside what a check shows; a reader establishes it by its own means."
+        },
+        "status": {
+            "description": "The revocation status evidence shown, where the standard does not prove status itself, with the time it states."
+        }
+    },
+    "not": { "properties": { "presentation": { "type": "null" } }, "required": ["presentation"] }
+}

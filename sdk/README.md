@@ -396,6 +396,10 @@ definition) and `RPGF_*` constant is a **root** export.
 | `canonicalize` | root | THE canonical-JSON convention: sorted keys at every depth, array order kept, no whitespace. |
 | `checkSellerBindsProcess` | root | The seller's bound-process-design check: the process design an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
 | `checkEndpointLogAgreement` | root | Agreement over the event sets N endpoints returned for one pinned range — pure, caller-fetched. |
+| `checkAgreementPresentations` | root | Check each presentation shown against the request its agreement's clause declares and against the order's challenge; one outcome for each request, `unchecked` where no verifier is registered for the standard. |
+| `makePresentationAttachments` | root | Make, through the holder's own maker, one presentation for each request an agreement declares, bound to the order's challenge. |
+| `registerPresentationVerifier` | root | Register a verifier under the name of a presentation standard. |
+| `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
@@ -1043,6 +1047,98 @@ exit 0 only if every check passed). Struct-level legibility inside the wallet is
 a `FigaroCore` question and is deliberately out of scope: `Commitment` binds the
 agreement by root, and that root-binding is exactly what
 makes this off-origin check possible.
+
+## Checking a credential presentation before you sign
+
+A clause may ask one party of an order to show a credential it holds, without
+handing the credential over. It carries the request in a committed field of
+format `presentation-request-v1` and the presentation in a private
+stage field of format `presentation-v1`; both formats are published
+beside the clause format (`sdk/src/clauses/presentation-request.schema.json`,
+`sdk/src/clauses/presentation.schema.json`). A reader finds the two fields by
+their declared format (`presentationFieldsOf`), never by a name.
+
+The holder makes the presentation once the commitment is final, bound to the
+order's `orderHash` (`presentationChallenge`), so a presentation made for one
+order does not verify for another. The counterparty's tool checks it with the
+verifier it registered for the request's `standard`. The SDK registers none
+and bundles no list of standards or issuers: a standard with no verifier gives
+`unchecked`, never a pass. No contract reads any of it, and the check gates
+nothing: what an outcome means for signing is the party's own rule.
+
+```ts
+import {
+  registerPresentationVerifier, verifySdJwtVcPresentation, sdJwtVcVerifier, SD_JWT_VC_STANDARD,
+  makePresentationAttachments, checkAgreementPresentations,
+} from "@figaro-protocol/sdk";
+
+// Your tool's verifiers, by the standard string the requests name. This one
+// reads the issuer's keys from its JWT VC Issuer Metadata through the
+// `fetchJson` you pass to the check; `sdJwtVcVerifier({ issuerKeys })` takes
+// them from a resolver of your own instead.
+registerPresentationVerifier(SD_JWT_VC_STANDARD, verifySdJwtVcPresentation);
+
+// The holder, once the struct is final: its own credential wallet makes each
+// presentation for the challenge and audience it is handed.
+const presentations = await makePresentationAttachments({
+  commitment, agreement, specs, chainId, contract: core, role: "buyer",
+  present: async ({ request, challenge, audience }) => myWallet.present(request, challenge, audience),
+});
+
+// The counterparty, before it signs.
+const shown = await checkAgreementPresentations({
+  commitment, agreement, specs, chainId, contract: core, attachments: presentations,
+  fetchJson, now: Number(chainNow), holder: "buyer",
+});
+// shown[i].outcome.kind: "verifies-against-request" | "does-not-verify" | "unchecked"
+```
+
+An outcome of kind `verifies-against-request` shows that the presentation
+verifies under the stated standard, against the stated request, for this
+order's challenge and audience, with an issuer the request accepts. It does
+not show that the credential's subject holds the wallet's key, that the issuer
+checked the facts it signed, or anything about revocation.
+
+`verifySdJwtVcPresentation` checks SD-JWT VC as RFC 9901 (SD-JWT) and
+draft-ietf-oauth-sd-jwt-vc-28 (SD-JWT VC, an Internet-Draft) state it, with
+the request's `query` read as a DCQL credential query of format `dc+sd-jwt`
+(OpenID for Verifiable Presentations 1.0, § 6). Its rules, each in
+`sdk/src/sdJwtVc.ts`:
+
+- The issuer's key is the reader's, never the holder's: the presentation's
+  `issuerMaterial` is not read. The key comes from the issuer's JWT VC Issuer
+  Metadata, at `/.well-known/jwt-vc-issuer` under the https `iss`, through
+  your `fetchJson`, or from the resolver you pass to `sdJwtVcVerifier`. A key
+  the tool cannot obtain gives `unchecked`; keys obtained, none of which
+  verifies the issuer JWT, give `does-not-verify`.
+- A Key Binding JWT is required. Its `nonce` must equal the order's
+  challenge and its `aud` the audience `eip155:<chainId>:<contract>`, both
+  exactly, and its `sd_hash` must be the SHA-256 of the presentation up to and
+  including the last `~`.
+- The issuer JWT's `typ` is `dc+sd-jwt`; the `vc+sd-jwt` of earlier drafts
+  gives `unchecked`. `none` and the HS algorithms never verify; ES256 and
+  EdDSA (Ed25519) are checked, and any other algorithm gives `unchecked`.
+- Each disclosure is referenced exactly once, no digest appears twice, and
+  no disclosure carries `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`,
+  `aka_vcts` or `status`. `exp` and `nbf` are checked against `now`.
+- The query: `meta.vct_values` must hold the credential's `vct` or one of its
+  `aka_vcts`; each `claims` entry's claims path pointer must reach a disclosed
+  value, of the same type and value as one of its `values` when it gives
+  them; `claim_sets` is honored. A query of another `format`, with
+  `trusted_authorities`, or of more than one credential gives `unchecked`.
+
+It is selective disclosure, not zero knowledge: the counterparty sees the
+issuer's whole signed token, so presentations of one credential can be
+linked.
+
+On the agent loops, `makeSellerOfferHandler` takes `presentations` (a
+`fetchJson`, and `present` for the requests the seller holds) and hands the
+outcomes to `accept(offer, presented)`; `originateProcess` takes
+`presentations` with its own `accept(presented)`: when that rule says no, the
+buyer neither approves its bond nor commits. The presentations travel in
+`CommitmentPayload.presentations`, sealed with the rest of the offer. To attest
+a presentation while the process is open, prepare its stage content with
+`prepareAttestationContent`, which draws the blinding value fresh.
 
 ## Recovering an in-flight process
 

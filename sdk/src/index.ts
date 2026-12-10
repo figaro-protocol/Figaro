@@ -182,12 +182,13 @@ export {
     hashResolveProcess,
     computeCommitmentProcessId,
     computeOrderHash,
+    presentationChallenge,
     orderToCommitment,
     restoreSignedProcessId,
     ZERO_BYTES32,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
-export type { CommitmentParams } from "./commitments.js";
+export type { CommitmentParams, PresentationChallenge } from "./commitments.js";
 
 // Bond calculator
 export {
@@ -230,6 +231,34 @@ export type {
     HeldValuesReadContext,
     HeldValuesReader,
 } from "./heldValues.js";
+
+// Credential presentations — the counterparty's check of a presentation made
+// for one order against the request the parties signed, by the verifier a
+// builder registers for the request's standard (an open registry keyed by
+// standard, never by clause; the SDK registers none).
+export {
+    checkAgreementPresentations,
+    checkPresentation,
+    makePresentationAttachments,
+    presentationRequestsOf,
+    registerPresentationVerifier,
+} from "./presentation.js";
+export type {
+    AgreementPresentationOutcome,
+    AgreementPresentationRequest,
+    OrderPresentationContext,
+    PresentationAttachment,
+    PresentationCheckInput,
+    PresentationMaker,
+    PresentationOutcome,
+    PresentationShown,
+    PresentationVerifier,
+    PresentationVerifierResult,
+} from "./presentation.js";
+// One presentation verifier a builder may register: SD-JWT VC, selective
+// disclosure and not zero knowledge. The SDK does not register it.
+export { SD_JWT_VC_FORMAT, SD_JWT_VC_STANDARD, sdJwtVcVerifier, verifySdJwtVcPresentation } from "./sdJwtVc.js";
+export type { SdJwtVcVerifierOptions } from "./sdJwtVc.js";
 
 // The token report — what a token's own contract can do to a bond (an upgrade
 // storage key, a pause, a fee on transfer, a guessed blocklist), read from

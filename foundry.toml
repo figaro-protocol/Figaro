@@ -14,9 +14,10 @@ force = false
 # src/rewards/UsageCounter.sol, so nothing is hashed into a contract.
 fs_permissions = [
     { access = "read", path = "test/fixtures/eip712-vectors.json" },
+    { access = "read", path = "test/fixtures/gas-ceiling-vectors.json" },
     { access = "read", path = "test/fixtures/public-values-vectors.json" },
     { access = "read", path = "test/fixtures/merkle-vectors.json" },
-    { access = "read", path = "test/fixtures/assembly-vectors.json" },
+    { access = "read", path = "test/fixtures/process-design-vectors.json" },
     { access = "read", path = "test/fixtures/operation-stream-vectors.json" },
     { access = "read", path = "test/fixtures/tlc-traces.json" },
     { access = "read-write", path = "test/fixtures/kernel-transition-vectors.json" },

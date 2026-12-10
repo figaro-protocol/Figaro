@@ -171,58 +171,58 @@ contract GasCeilingTest is Test {
 
     // ── The published cap resolves under the transaction cap ─────────
 
-    /// @dev The SDK's `resolveGasForOrders`: the receipt line plus the
-    ///      memory the resolve expands into.
-    function _resolveModelGas(uint256 n) internal pure returns (uint256) {
-        uint256 words = RESOLVE_MEMORY_WORDS_PER_ORDER * n;
-        return RESOLVE_FIXED_OVERHEAD + RESOLVE_GAS_PER_ORDER * n + (words * words) / RESOLVE_MEMORY_QUADRATIC_DIVISOR;
+    /// @dev One row of `test/fixtures/gas-ceiling-vectors.json`, written by the
+    ///      SDK's `sdk/tests/gasCeilings.test.ts` from its own functions: the cap
+    ///      `maxOrdersResolvableForGasLimit` publishes at a block gas limit, and
+    ///      `resolveExecutionGasForOrders` and `resolveStateGasForOrders` at the
+    ///      cap and one order past it. That test fails when the SDK no longer
+    ///      reproduces the file.
+    struct CapRow {
+        uint256 gasLimit;
+        uint256 cap;
+        uint256 executionAtCap;
+        uint256 stateAtCap;
+        uint256 executionPastCap;
+        uint256 statePastCap;
     }
 
-    /// @dev The SDK's `resolveStateGasForOrders`: the most state gas a
-    ///      resolve over `n` orders takes, every payee at a zero balance.
-    function _resolveStateGas(uint256 n) internal pure returns (uint256) {
-        return STATE_GAS_PER_NEW_STORAGE_ENTRY * (n + 1);
+    string internal constant GAS_CEILING_FIXTURE = "test/fixtures/gas-ceiling-vectors.json";
+
+    function _capRow(uint256 i) internal view returns (CapRow memory r) {
+        string memory json = vm.readFile(GAS_CEILING_FIXTURE);
+        string memory b = string.concat(".resolveCaps[", vm.toString(i), "]");
+        r.gasLimit = vm.parseJsonUint(json, string.concat(b, ".gasLimit"));
+        r.cap = vm.parseJsonUint(json, string.concat(b, ".cap"));
+        r.executionAtCap = vm.parseJsonUint(json, string.concat(b, ".executionGasAtCap"));
+        r.stateAtCap = vm.parseJsonUint(json, string.concat(b, ".stateGasAtCap"));
+        r.executionPastCap = vm.parseJsonUint(json, string.concat(b, ".executionGasPastCap"));
+        r.statePastCap = vm.parseJsonUint(json, string.concat(b, ".stateGasPastCap"));
     }
 
-    /// @dev The SDK's `maxOrdersResolvableForGasLimit`: the largest N whose
-    ///      execution gas is within `transactionGasCap` and whose execution
-    ///      and state gas together are within the block's gas limit after
-    ///      headroom.
-    function _maxOrdersResolvable(uint256 gasLimit, uint256 transactionGasCap) internal pure returns (uint256) {
-        uint256 blockBudget = (gasLimit * GAS_HEADROOM_PCT) / 100;
-        if (!_fitsBothLimits(1, blockBudget, transactionGasCap)) return 0;
-        uint256 byCap = (transactionGasCap - RESOLVE_FIXED_OVERHEAD) / RESOLVE_GAS_PER_ORDER;
-        uint256 byBlock = (blockBudget - RESOLVE_FIXED_OVERHEAD - STATE_GAS_PER_NEW_STORAGE_ENTRY)
-            / (RESOLVE_GAS_PER_ORDER + STATE_GAS_PER_NEW_STORAGE_ENTRY);
-        uint256 n = byCap < byBlock ? byCap : byBlock;
-        while (n > 0 && !_fitsBothLimits(n, blockBudget, transactionGasCap)) n--;
-        return n;
+    function _fits(uint256 execution, uint256 state, uint256 gasLimit) internal pure returns (bool) {
+        return execution <= TRANSACTION_GAS_CAP && execution + state <= (gasLimit * GAS_HEADROOM_PCT) / 100;
     }
 
-    function _fitsBothLimits(uint256 n, uint256 blockBudget, uint256 transactionGasCap) internal pure returns (bool) {
-        uint256 execution = _resolveModelGas(n);
-        return execution <= transactionGasCap && execution + _resolveStateGas(n) <= blockBudget;
-    }
-
-    /// @notice The cap the SDK publishes at each block gas limit, by the same
-    ///         arithmetic: on a large block the execution leg binds at 546
-    ///         orders; on a smaller one the block leg, state gas included,
-    ///         binds first. Each cap fits both limits and one more does not.
-    ///         The SDK's `gasCeilings.test.ts` asserts the same figures.
-    function test_Gas_publishedCapCountsStateGas() public pure {
-        uint256[5] memory limits = [uint256(199_000_000), 74_024_478, 60_000_000, 30_000_000, 10_000_000];
-        uint256[5] memory caps = [uint256(546), 546, 442, 221, 72];
+    /// @notice The cap the SDK publishes at each block gas limit, read from the
+    ///         fixture its own functions wrote: on a large block the execution
+    ///         leg binds at 546 orders; on a smaller one the block leg, state
+    ///         gas included, binds first. By the SDK's own gas figures each cap
+    ///         fits both limits and one more does not.
+    function test_Gas_publishedCapCountsStateGas() public view {
+        uint256[6] memory limits = [uint256(199_000_000), 74_024_478, 74_024_477, 60_000_000, 30_000_000, 10_000_000];
+        uint256[6] memory caps = [uint256(546), 546, 545, 442, 221, 72];
+        assertEq(vm.parseJsonUint(vm.readFile(GAS_CEILING_FIXTURE), ".transactionGasCap"), TRANSACTION_GAS_CAP);
         for (uint256 i = 0; i < limits.length; i++) {
-            uint256 n = _maxOrdersResolvable(limits[i], TRANSACTION_GAS_CAP);
-            assertEq(n, caps[i], "the cap differs from the SDK's");
-            uint256 blockBudget = (limits[i] * GAS_HEADROOM_PCT) / 100;
-            assertTrue(_fitsBothLimits(n, blockBudget, TRANSACTION_GAS_CAP), "the cap does not fit both limits");
-            assertFalse(_fitsBothLimits(n + 1, blockBudget, TRANSACTION_GAS_CAP), "one more order also fits");
+            CapRow memory r = _capRow(i);
+            assertEq(r.gasLimit, limits[i], "the fixture's block gas limit");
+            assertEq(r.cap, caps[i], "the SDK's published cap");
+            assertTrue(_fits(r.executionAtCap, r.stateAtCap, r.gasLimit), "the cap does not fit both limits");
+            assertFalse(_fits(r.executionPastCap, r.statePastCap, r.gasLimit), "one more order also fits");
         }
-        assertEq(_maxOrdersResolvable(74_024_477, TRANSACTION_GAS_CAP), 545, "the block leg binds below 74,024,478");
         // A block leg without state gas admits 546 orders on a 30M block; with it they do not fit.
-        assertLe(_resolveModelGas(546), (30_000_000 * GAS_HEADROOM_PCT) / 100);
-        assertFalse(_fitsBothLimits(546, (30_000_000 * GAS_HEADROOM_PCT) / 100, TRANSACTION_GAS_CAP));
+        CapRow memory big = _capRow(0);
+        assertLe(big.executionAtCap, (30_000_000 * GAS_HEADROOM_PCT) / 100);
+        assertFalse(_fits(big.executionAtCap, big.stateAtCap, 30_000_000));
     }
 
     /// @dev The transaction's own charge for its calldata: the 21,000 base and
@@ -264,8 +264,9 @@ contract GasCeilingTest is Test {
     ///         over the line through N = 1 and N = 2, the two points the receipt
     ///         anchors were read from.
     function test_Gas_resolveAtPublishedCapFitsTransactionCap() public {
-        // A block large enough that the execution leg binds.
-        uint256 n = _maxOrdersResolvable(199_000_000, TRANSACTION_GAS_CAP);
+        // A block large enough that the execution leg binds: the SDK's cap there.
+        CapRow memory row = _capRow(0);
+        uint256 n = row.cap;
         uint256 g1 = _resolveAllInGas(1, 0x610000);
         uint256 g2 = _resolveAllInGas(2, 0x620000);
         uint256 gn = _resolveAllInGas(n, 0x630000);
@@ -283,7 +284,7 @@ contract GasCeilingTest is Test {
         assertLe(modeled, TRANSACTION_GAS_CAP, "the receipt model plus the measured memory growth exceeds 2^24");
         // The SDK's model bounds the receipt line plus the measured growth,
         // so the cap it publishes is the cap this run resolves.
-        assertGe(_resolveModelGas(n), modeled, "the SDK's resolve model is under the measured cost at its own cap");
+        assertGe(row.executionAtCap, modeled, "the SDK's resolve model is under the measured cost at its own cap");
     }
 
     // ── Atomic enforcement: partial / empty submission always reverts ──

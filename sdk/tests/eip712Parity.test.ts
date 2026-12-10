@@ -74,10 +74,11 @@ const ROOT: Commitment = {
     commitDeadline: 2000n,
 };
 
-// A sub-order: processId is a real (non-zero) value the party targets, so the
-// order hash uses that processId directly rather than the derived digest.
+// A sub-order on the root's process: its processId is the digest the SDK
+// derives for ROOT, so the order hash uses that processId directly and the
+// Core can commit the sub onto the process the root vector opens.
 const SUB: Commitment = {
-    processId: "0x218b062c3f37a305b72333c552ba4b9533f40af565e315b35d7d48e47c3d033c",
+    processId: computeCommitmentProcessId(ROOT, CHAIN_ID, VERIFYING_CONTRACT),
     buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
     seller: "0xC22667C5926d1C9af6C0fa8Cedc4ea3e489F6F70",
     token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
