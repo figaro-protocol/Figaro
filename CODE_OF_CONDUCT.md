@@ -10,7 +10,7 @@ of personal hostility.
   proof is judged on whether it holds — not on who made it.
 - **Disagree on the merits.** "This breaks invariant X, here is the trace" is
   a contribution. "This is stupid" is not.
-- **Assume good faith** until the record shows otherwise.
+- **Assume good faith** until the evidence shows otherwise.
 
 ## Not tolerated
 

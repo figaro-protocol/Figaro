@@ -487,7 +487,7 @@ interface ItemRowProps {
     index: number;
     priceSymbol: string;
     unitSystem: UnitSystem;
-    /** Catalog-sourced clauses to author on this item (freight class, hazmat,
+    /** Catalog-sourced clauses to fill on this item (freight class, hazmat,
      *  cold-chain, …), derived live from the registry by the parent. */
     catalogClauses: readonly KnownClause[];
     onChange: <K extends keyof FormItem>(key: K, value: FormItem[K]) => void;

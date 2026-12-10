@@ -76,12 +76,12 @@ off-chain topology. Call it a process **chain** (linear in `FigaroCore`), never 
   `freelancer` are exactly that); multi-agreement process designs add shared coordination
   across commitments on top.
 
-Identify: **root buyer**, **seller-of-record**, **sub-sellers**, **attestation sources**.
+Identify: **root buyer**, **seller of record**, **sub-sellers**, **attestation sources**.
 
 ## Step 2 — Clause needs
 
 Per edge/node: which existing (discovered) clauses cover it? Any NEW clauses needed? Do
-**not** author clauses yourself — list them and tell the user to invoke
+**not** write clauses yourself — list them and tell the user to invoke
 `figaro-clause-author` for each. The process design is conditional on those clauses existing on
 the registry.
 
@@ -242,7 +242,7 @@ keys of the format — the provenance key and `PROCESS_TERMS_LEAF_KEY` — are n
 `agreementHash`.
 
 Track any NEW clauses separately (Step 2 / Step 6 output) — the process design composes only
-clauses that already exist on the registry; it carries no "clauses-to-author" list.
+clauses that already exist on the registry; it carries no list of clauses still to write.
 
 ## Step 5 — Validate, pin, register (the user's wallet)
 
@@ -279,7 +279,7 @@ user at them and read the outcome.
 ```
 ## Process design registered: <slug>  (<new | fork of processDesignHash 0x…>)
 - Decision-rule justification: <one line>
-- Roles: root buyer / seller-of-record / sub-sellers / attesters
+- Roles: root buyer / seller of record / sub-sellers / attesters
 - DAG: <ASCII sketch + per-edge/per-node tables>
 - Bond posture: <real-number example scenario>
 - Clauses used (on registry): <list>

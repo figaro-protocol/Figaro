@@ -184,7 +184,7 @@ export function RegisterClauseForm() {
             )}
 
             {mounted && validation.state === "valid" && (
-                <WalletGate hint="Connect a wallet to sign the registration and post the deposit.">
+                <WalletGate hint="Connect a wallet to sign the registration and post the stake.">
                     <Button
                         type="button"
                         onClick={handleRegister}

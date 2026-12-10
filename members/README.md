@@ -2,8 +2,8 @@
 
 Each file here is a `MemberProfileMetadata` document — committed seed data for
 the wallets the maintainer registers at genesis, `clauses/`' and `process-designs/`'
-sibling (clauses are the vocabulary, assemblies the worked sentences, these the
-speakers of record). `populate-members.mjs` validates each with the strict SDK
+sibling (clauses are the vocabulary, process designs the worked sentences, these
+the speakers). `populate-members.mjs` validates each with the strict SDK
 parser (`parseMemberProfileDocument`), pins it through the pin service or the
 IPFS node its environment names, and registers it from its owner's wallet —
 every member from its own balance (RELEASE_READINESS Task 13). The owner of

@@ -73,7 +73,7 @@ export function pricedLineItems(agreement: Agreement | null): {
  * EVERY clause, dumped in full as canonical JSON — the exhaustive rendering
  * that closes the "sign what you didn't see" gap. The pretty line-item table
  * and the consent-terms block are additive readability layers ON TOP of this;
- * this dump is the guarantee that no author-controlled key (an extra field on
+ * this dump is the guarantee that no designer-controlled key (an extra field on
  * a commerce clause, a second clause marking priced lines) can suppress
  * merkle-committed content from the review. Do NOT filter by clause shape:
  * the whole `clauseEntry.data` is bound into `checkoutHash`

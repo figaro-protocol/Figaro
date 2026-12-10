@@ -110,7 +110,7 @@ the conditions below. The watcher is `scripts/monitor-sepolia.mjs`, run daily
 by the `monitor` workflow in `.github/workflows/` against the addresses in
 `deployments/<chainId>.json`; each alert becomes an issue labeled `monitor`,
 assigned to the maintainer, and a run that cannot read the node, or finds an
-address in the record that holds no code, fails the workflow, which is the
+address in the deployment record that holds no code, fails the workflow, which is the
 heartbeat. `scripts/test-monitor.mjs` produces the alerts on a devnet and
 asserts each is raised. Anyone may run a relay and each operator sets its
 own pace, so the watcher watches only the relays it is given (the

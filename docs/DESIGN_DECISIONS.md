@@ -324,7 +324,7 @@ is the token's own term, chosen by the parties when they chose the currency;
 `FigaroCore` has no path around a currency that will not move. A currency
 whose issuer can block a wallet is an issuer inside the process. Tokens
 that return nothing from `transfer` (USDT's shape) and tokens with six
-decimals settle exactly; `FigaroCore` decodes through `SafeERC20` and never
+decimals are bonded and paid exactly; `FigaroCore` decodes through `SafeERC20` and never
 reads `decimals()`. `WeirdTokenTest` exercises all four shapes on `commit`
 and `resolveProcess`; `FigaroBatchVerifierTest` the no-return and blocklist
 shapes on `settleBatch`, where a blocked payee reverts the whole batch and
@@ -576,13 +576,13 @@ recycled stake also waits that long again before it adds a count (§ 46).
 
 The ETH is not stuck, on any reading:
 - **Bounded and known.** `withdrawalCooldown` is an immutable constructor parameter,
-  readable on-chain before anyone deposits. Nobody is surprised by it.
+  readable on-chain before anyone stakes. Nobody is surprised by it.
 - **Unconditionally claimable.** After `releaseAt`, `withdraw()` succeeds with no
   counterparty, no signature, and no cooperation required. The fuzz test
   `everyDepositIsEventuallyClaimable` asserts exactly this across arbitrary
-  deposit/cooldown pairs, and that the contract ends at zero balance.
+  stake/cooldown pairs, and that the contract ends at zero balance.
 - **Not a lock on participation.** De-surfacing is immediate, and so is
-  re-registration — coming back needs a *second* deposit, which is the point. The
+  re-registration — coming back needs a *second* stake, which is the point. The
   member is never held on a surface they asked to leave, so discovery removal and
   erasure of the published declaration are unaffected.
 

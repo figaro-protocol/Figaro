@@ -3,7 +3,7 @@ import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 interface ProcessTopologyLeg {
-    /** The seller-of-record's label, as the citing paper names it. */
+    /** The seller of record's label, as the citing paper names it. */
     name: string;
     /** This order's payment, in the figure's declared unit. */
     payment: number;

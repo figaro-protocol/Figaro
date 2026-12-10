@@ -791,7 +791,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         leadAddress: memberCatalog.address as `0x${string}`,
         sellerCatalogs,
     });
-    // The REQUIRED terms the buyer still has to author — the same required-ness
+    // The REQUIRED terms the buyer still has to fill — the same required-ness
     // the off-chain validator applies at the sign gate, applied HERE so the
     // button never promises what the validator will refuse, and so the buyer
     // reads which term is missing instead of a spec path.

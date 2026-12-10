@@ -10,7 +10,7 @@ import { DataExplorer } from "@/components/data/DataExplorer";
  * matching"), for the human who wants to ask the questions themselves.
  *
  * `(app)` tier, but SPECTATOR-CAPABLE like `/audit`: every view reads the
- * public record through the standalone client and nothing here is gated on a
+ * public events through the standalone client and nothing here is gated on a
  * connected wallet. Server component — the `<DataExplorer />` child carries
  * its own `"use client"` and reads its view + wallet subject from the query
  * string behind a Suspense boundary (open-world ids ride in query params,
@@ -45,7 +45,7 @@ export default function DataExplorePage() {
                 </p>
             </header>
 
-            <Suspense fallback={<p className="text-sm text-ink-muted">Reading the record&hellip;</p>}>
+            <Suspense fallback={<p className="text-sm text-ink-muted">Reading the chain&hellip;</p>}>
                 <DataExplorer />
             </Suspense>
         </div>

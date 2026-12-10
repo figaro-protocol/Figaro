@@ -30,7 +30,7 @@ is rewarded only as the designer of record of a process design that composes it.
 ## Hard boundaries — read before anything
 
 - **You never touch the Figaro repo.** Not `clauses/`, not `src/`, not `frontend/`, not
-  deploy scripts, not docs. A clause authored into the repo is closed-world disguised as
+  deploy scripts, not docs. A clause written into the repo is closed-world disguised as
   open-world — it re-imposes the permission barrier (repo access + a merge) the open
   world exists to remove. The clause is the **user's** own; it lives on-chain +
   IPFS under **their** wallet. The only files you write are
@@ -137,7 +137,7 @@ Public statement of all of this, for the user: `/clauses` § "What the hash cove
 ## Step 4 — Validate off-chain
 
 Run the off-chain validator (`parseClauseSpec`) and the content encoder round-trip from
-`@figaro-protocol/sdk/clauses`. Off-chain well-formedness is the gate that runs at author time and
+`@figaro-protocol/sdk/clauses`. Off-chain well-formedness is the gate that runs when the spec is written and
 before every signature; get it green here. No contract and no proof validates content on
 either path: `AttestationCoordinator` and the batch path's proof program check who attests,
 that the order is open and that the clause's leaf is in the signed `checkoutHash`, and read

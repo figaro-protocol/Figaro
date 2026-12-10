@@ -471,7 +471,7 @@ export function useOrderCommitmentFlow() {
     }, [publicClient, chainId]);
 
     /** Every act of the flow runs through here: the previous error clears; a
-     *  throw records its message (`fallback` when it carries none), moves the
+     *  throw keeps its message (`fallback` when it carries none), moves the
      *  flow to "error" and rethrows to the caller. */
     const runStep = useCallback(async <T,>(fallback: string, act: () => Promise<T>): Promise<T> => {
         setError(null);

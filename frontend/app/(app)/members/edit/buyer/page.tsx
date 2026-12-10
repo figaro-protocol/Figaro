@@ -16,7 +16,7 @@ export default function EditBuyerPage() {
                 </h1>
                 <p className="text-body-lead text-ink-body">
                     Toggle which process designs your wallet buys through and which of
-                    the records those trades co-produce you offer for sale. Saving
+                    the data those trades co-produce you offer for sale. Saving
                     re-pins the profile JSON and dispatches <code>updateProfile</code>.
                     Prices live in your catalog.
                 </p>

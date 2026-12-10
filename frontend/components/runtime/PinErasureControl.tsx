@@ -6,8 +6,8 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { Button } from "@/components/ui/Button";
 
 /**
- * The shared idle/erasing/done control behind every author-pins →
- * author-erases IPFS affordance (`AgreementPinErasure`, `WitnessPinErasure`):
+ * The shared idle/erasing/done control behind every publisher-pins →
+ * publisher-erases IPFS affordance (`AgreementPinErasure`, `WitnessPinErasure`):
  * unpin of this wallet's own copies, deliberate and never
  * automatic. Content addressing means a counterparty node or a gateway may
  * still hold the value — each wrapper states that in its own `doneLabel`.

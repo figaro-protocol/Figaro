@@ -516,10 +516,10 @@ survives a restart with its root, a batch's state is held across a crash
 before its receipt and for as long as the batch can land, a held root is not
 replaced, a damaged state file or journal is refused, a verifier root the
 relay does not hold finds nothing, and the relay serves no state
-(`the_relay_serves_no_state`); a batch takes at most `MAX_BATCH_OPS` and its
-settle is planned to fit the block from the batch's own execution (`gas.rs`,
+(`the_relay_serves_no_state`); a batch takes at most `MAX_BATCH_OPS` and the
+gas of its `settleBatch` call is planned to fit the block from the batch's own execution (`gas.rs`,
 the newest operations given back when it would not); a
-wallet's funds are allocated across a batch's commits; an attestation's
+wallet's tokens are allocated across a batch's commits; an attestation's
 spec hash is the registry check's input; assembler fixpoint filtering incl. the resolve-closes-the-evidence-window
 property and the three crafted streams — a bond committed twice, in one batch
 and across two; a resolve that omits an order; a resolve replayed in its own
@@ -1477,8 +1477,8 @@ Per workflow, what it runs and when:
   reward path, a batch whose uses the counter refused,
   a withdrawal burst, and `FigaroCore`'s held bonds against invariant A-8 —
   and raises each condition as an issue labeled `monitor`, assigned to the
-  maintainer; a run that cannot read the node, or finds a record address
-  with no code, fails, which is the heartbeat. `scripts/test-monitor.mjs`
+  maintainer; a run that cannot read the node, or finds an address in the
+  deployment record with no code, fails, which is the heartbeat. `scripts/test-monitor.mjs`
   (the last step of `devnet-e2e-ci`) produces each alert with real contracts
   on the devnet and asserts the watcher raises it — all but the refused batch,
   which needs a period boundary crossed between prove and submit.

@@ -17,7 +17,7 @@ interface Props {
     isSeller: boolean;
     /** Payment that resolved (moved buyer→seller) at resolution. */
     payment: bigint;
-    /** The connected wallet's bond, returned in full at resolution. */
+    /** What resolution refunds the connected wallet: a seller's bond whole, a buyer's bond less the payment it carried. */
     bondReturned: bigint;
 }
 
@@ -25,10 +25,10 @@ interface Props {
  * ResolutionProceedsPanel
  *
  * The live FigaroCore has no internal ledger — resolveProcess transfers tokens directly.
- * No fee, no router/cascade certification. This panel shows the human what
- * resolution moved: the payment (sent or received) and their bond, returned in
- * full. The amounts are read from the protocol-derived process model — the same
- * 2×payment / 2×cumulative-value bond FigaroCore locked and returned.
+ * The Core takes nothing; no router/cascade certification. This panel shows the human what
+ * resolution moved: the payment (sent or received) and the refund of their bond, a
+ * seller's whole and a buyer's less the payment. The amounts are read from the protocol-derived process model — the same
+ * 2×payment / 2×cumulative-value bond FigaroCore locked and refunded.
  *
  * Core surface, NOT a clause surface. Resolution is FigaroCore's own proceeds —
  * clause-less by construction — so this mounts by symbol on the process-detail
@@ -70,7 +70,7 @@ export function ResolutionProceedsPanel({
                     </dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                    <dt>Bond returned to your wallet</dt>
+                    <dt>Bond refunded to your wallet</dt>
                     <dd className="font-medium text-ink-primary" data-testid="resolution-bond-returned">
                         {fmt(bondReturned)}
                     </dd>

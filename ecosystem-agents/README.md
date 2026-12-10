@@ -19,7 +19,7 @@ the whole model first.
 > the **policy signer** (`@figaro-protocol/sdk/signer`, which holds the key in a separate
 > daemon behind an out-of-model gate: domain binding, selector allowlist, spend
 > ceilings, simulation veto). Run `figaro-operator` ONLY through it (the
-> operator's own § "The signer is your only pen"); that makes key custody, the
+> operator's own § "The signer is your only pen"); that makes the key held outside the agent, the
 > ceilings, and the veto STRUCTURAL. The quoted data channel
 > (`ecosystem-agents/runtime/` — `figaro-fetch` frames every network read with
 > provenance and a boundary nonce; fetch through it, never bare) and
@@ -41,7 +41,7 @@ the whole model first.
   owner's behalf (accept an order, resolve a process, originate a chain, attest), using
   `@figaro-protocol/sdk/agent`, which the policy signer signs within the owner's policy (HITL by
   default; refuse-all until a rule is set).
-- **`figaro-clause-author`** — author (or version) a clause: a spec → IPFS → a permissionless
+- **`figaro-clause-author`** — write (or version) a clause: a spec → IPFS → a permissionless
   registration in the list of keys, under the clause kind and the user's wallet. No on-chain code.
 - **`figaro-assembly-designer`** — compose a new process design, or **fork** an existing one, from
   registered agreements (registering a new `RegisteredAgreement` in the list of keys under the agreement kind only
@@ -63,7 +63,7 @@ below are the public ones.
 
 | World | Home | For | Touches the repo? |
 |---|---|---|---|
-| **Public ecosystem** — operate / author / fork / analyze (`figaro-operator`, `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
+| **Public ecosystem** — operate / write / fork / analyze (`figaro-operator`, `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
 
 A public ecosystem agent that writes a repo file has crossed the line: it re-imposes the
 permission barrier (repo access + a merge) the open world exists to remove.

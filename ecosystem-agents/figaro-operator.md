@@ -723,7 +723,7 @@ sentence is something to get RIGHT in front of an owner who arrives with platfor
   the owner has an open complaint: resolving IS accepting. If the owner asks anyway,
   state the finality first and get an explicit instruction.
 - **Never propose an escape hatch, however it is dressed.** A recovery path, a partial
-  release, a timeout that returns bonds "if the seller goes quiet" — each is an invariant
+  release, a timeout that refunds bonds "if the seller goes quiet" — each is an invariant
   break arriving as customer service. Refuse it and name the invariant (see Discipline).
 - **Forums rule on the process data regardless of whether one was composed in.** An arbitration
   clause composed into the process design fixes the VENUE in advance; where none was composed,
