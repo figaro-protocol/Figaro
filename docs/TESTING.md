@@ -1502,6 +1502,10 @@ Per workflow, what it runs and when:
   broker with its gateway, then the devnet stack as `devnet-e2e-ci` does, and
   runs `content-delivery.devnet.spec.ts` with its order and sealed content
   over that broker (`gh workflow run on-demand-docker.yml -f job=devnet-xmtp-local`).
+  The job sets the node's `XMTPD_API_ORIGINATOR_CACHE_TTL` to 1ms: the node
+  answers a topic query only for the originators on a cached list, and with the
+  5-minute default an empty broker keeps every MLS commit, which the gateway
+  writes to the broker's chain under originator 0, from its clients.
 - **`sequencer-release`** — publishes the prebuilt `figaro-sequencer` relay
   binary as a GitHub Release artifact (pinned toolchains + the computed vkey,
   refused unless it is the `programVKey` in every deployment file

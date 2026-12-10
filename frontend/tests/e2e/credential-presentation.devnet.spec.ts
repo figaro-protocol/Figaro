@@ -11,11 +11,12 @@
  * refused with the reason; a whole request is accepted, and it survives save
  * and reload.
  *
- * The checkout and runtime legs (the holder attaching a presentation on /sign,
- * the counterparty's outcome before it signs, the stage attestation) need a
- * registered process design that composes such a clause and a seller bound to
- * it; the devnet seed carries none, so they are held by the unit suite
- * (`tests/components/PresentationClause.test.tsx`).
+ * The counterparty's outcome on /sign, the holder's attach panel there, the
+ * stage attestation and the audit page's check run again are
+ * `credential-presentation-runtime.devnet.spec.ts`, over orders built out of
+ * band. The buyer's attach panel at checkout needs a registered process
+ * design that composes such a clause; the devnet seed carries none, so the
+ * unit suite holds it (`tests/components/CommitmentSharePanelPresentations.test.tsx`).
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server, and the
  * clauses the seed registers.

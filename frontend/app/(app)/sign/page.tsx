@@ -88,6 +88,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { PresentationAttachment } from "@figaro-protocol/sdk";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
 
 /** The reasons a sealed order that reached the wallet was not opened, in
  *  the order /sign states them. */
@@ -318,16 +319,7 @@ function SignPageContent() {
             // only if the buyer commits it before the struct deadline.
             // The presentations this wallet attached ride the answer, in place
             // of any the payload carried for the same clause and stage.
-            const outgoing: CommitmentPayload = ownPresentations
-                ? {
-                    ...parsed,
-                    presentations: [
-                        ...(parsed.presentations ?? []).filter((a) => !ownPresentations.some((o) => hexEqual(o.clause, a.clause) && o.stage === a.stage)),
-                        ...ownPresentations,
-                    ],
-                }
-                : parsed;
-            const returned = await counterSignAndReturn(outgoing);
+            const returned = await counterSignAndReturn(withPresentations(parsed, ownPresentations));
             setParsed(returned);
         } catch {
             // Error state handled by the order commitment flow.
@@ -592,6 +584,9 @@ function SignPageContent() {
     const termsRead = !!parsed?.agreement && designRead?.agreement === parsed.agreement;
     const signedContract = orderPath ? namedPathContract(orderPath) : undefined;
     const presentedBy = isSeller && !isBuyer ? "buyer" as const : isBuyer && !isSeller ? "seller" as const : null;
+    // This wallet's own side, whose requests it presents with its answer.
+    const ownRole = presentedBy === "buyer" ? "seller" as const : presentedBy === "seller" ? "buyer" as const : null;
+    const presentsOwn = !!parsed && !!ownRole && presentationRequestsHeldBy(parsed, ownRole).length > 0;
     const approvalOffered = !isPublicForm && agreementCheck?.ok === true && (!isSeller || sellerBinding?.ok === true);
     // A public form asks no approval and no signature: the answer is offered
     // once what can be read of it passes and the seller binds its design.
@@ -747,12 +742,12 @@ function SignPageContent() {
                     {/* This wallet's own presentations, attached to the answer
                         it returns to a draft: the struct is fixed, so the
                         challenge is too. */}
-                    {termsRead && isSeller && !isBuyer && isDraft && !isQuoteRequest && !isPublicForm && needsMySignature && signedContract && (
+                    {termsRead && presentsOwn && ownRole && isDraft && !isQuoteRequest && !isPublicForm && needsMySignature && signedContract && (
                         <PresentationAttachPanel
                             payload={parsed}
                             chainId={chainId}
                             contract={signedContract}
-                            role="seller"
+                            role={ownRole}
                             onAttachments={setOwnPresentations}
                             testId="sign-own-presentations"
                         />
