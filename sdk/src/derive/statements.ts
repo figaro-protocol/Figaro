@@ -1,0 +1,212 @@
+/**
+ * @figaro-protocol/sdk/derive — Financial statements from commit and resolution
+ *
+ * The balance sheet, the income statement and the cash flow of a set of
+ * orders, derived from the commit and resolution events alone. A pure fold:
+ * the bonds are the Core's own (`calculateBonds`) and what resolution pays is
+ * `calculateResolution`, so the Core's arithmetic is never written a second
+ * time here, and a stranger with the same events gets the same statements.
+ * Amounts are kept per token and never summed across tokens.
+ *
+ * Three scopes:
+ * - "process": the process's own ledger. The balance the Core holds for its
+ *   open orders equals the buyer's and the sellers' claims at every block, so
+ *   it carries no equity and no income statement. Its cash flow has every leg.
+ * - "seller": one seller's position. Its bonds the Core holds and the payments
+ *   it received; its cash flow has only its own legs.
+ * - "wallet": one wallet's position across every order it holds a side of,
+ *   in any process: the seller's rows, and the buyer's bonds held and
+ *   payments paid. The statements of a wallet over two processes are the sum
+ *   of its statements over each.
+ *
+ * What a payment means in a party's own books is that party's accountant's
+ * judgment; the labels name what the mechanism did, never revenue or expense.
+ */
+
+import { calculateBonds, calculateResolution } from "../bonds.js";
+import { OrderState } from "../types.js";
+
+/**
+ * What every label the statements emit means: the row keys of each statement
+ * and the cash-flow kinds. A label without an entry here does not type-check.
+ * P is an order's payment, G its running total; Σ sums over the orders in scope.
+ */
+export const FINANCIAL_STATEMENT_LEGEND = {
+    "Balance held (Σ2P + Σ2G)": "The tokens the Core holds for this process's open orders: the buyer's bonds and the sellers' bonds, summed. It equals the claims against it at every block, so the process carries no equity.",
+    "Buyer's claim (Σ2P)": "The buyer's bonds on open orders: twice each payment, summed. At resolution P of each is paid to the order's seller and the other P is refunded to the buyer.",
+    "Sellers' claims (Σ2G)": "The sellers' bonds on open orders: twice each order's running total, summed. Each is refunded whole at resolution.",
+    "Payment payable to sellers": "Payments that have passed from the buyer's claim to a seller and are not yet paid. A payment passes at resolution and is paid in the same transaction, so this stands at zero at every block.",
+    "Own bonds held by the Core (Σ2G)": "This seller's bonds on its open orders: twice each order's running total, summed. They remain the seller's own and are refunded whole at resolution.",
+    "Own bonds as buyer held by the Core (Σ2P)": "This wallet's bonds as buyer on its open orders: twice each payment, summed. At resolution P of each is paid to the order's seller and the other P is refunded.",
+    "Payments received (ΣP resolved)": "The payments of this seller's resolved orders, received at resolution. The mechanism counts them as received; whether they are revenue is decided in the seller's own accounts.",
+    "Payments paid (ΣP resolved)": "The payments of this wallet's resolved orders as buyer, paid at resolution out of its bond. Whether they are an expense is decided in the wallet's own accounts.",
+    "commit-buyer-deposit": "Cash flow: the buyer's bond moving into the Core at commit (2P).",
+    "commit-seller-deposit": "Cash flow: the seller's bond moving into the Core at commit (2G).",
+    "resolve-buyer-refund": "Cash flow: the buyer's bond refunded at resolution, less the payment (2P − P).",
+    "resolve-seller-payout": "Cash flow: the seller's bond refunded whole at resolution, plus the payment (2G + P).",
+} as const satisfies Record<string, string>;
+
+/** A label the statements emit: a key of `FINANCIAL_STATEMENT_LEGEND`. */
+export type FinancialStatementLabel = keyof typeof FINANCIAL_STATEMENT_LEGEND;
+
+/** The fields of an order the statements read. The SDK's `Order` has them,
+ *  and so does any reader's own projection of the commit events. */
+export interface StatementOrder {
+    orderHash: string;
+    buyer: string;
+    seller: string;
+    /** The order's token; an order with none is filed under the zero address. */
+    token?: string;
+    payment: bigint;
+    runningTotal: bigint;
+    state: OrderState;
+}
+
+/** Whose statements: a process, one seller of it, or one wallet anywhere. */
+export type StatementScope =
+    | { kind: "process"; processId: string }
+    | { kind: "seller"; seller: string }
+    | { kind: "wallet"; wallet: string };
+
+/** One row of a statement. */
+export interface StatementRow {
+    key: FinancialStatementLabel;
+    value: bigint;
+}
+
+/** One token's statements. */
+export interface TokenStatements {
+    /** The token address, lowercased. */
+    token: string;
+    balanceSheet: StatementRow[];
+    /** Empty in the process scope, which has no income of its own. */
+    incomeStatement: StatementRow[];
+}
+
+/** One leg of the cash flow: a bond moving in at commit, or out at resolution. */
+export interface CashFlowEntry {
+    kind: FinancialStatementLabel;
+    orderHash: string;
+    party: string;
+    amount: bigint;
+}
+
+/** The statements of one scope. */
+export interface FinancialStatements {
+    boundary: "protocol-enforced";
+    scope: StatementScope;
+    /** Per token, in the order the tokens first appear. */
+    byToken: TokenStatements[];
+    /** Every leg in scope, in the order of the orders given. */
+    cashFlow: CashFlowEntry[];
+    /** The meaning of exactly the labels emitted, in the legend's order. */
+    legend: { key: FinancialStatementLabel; description: string }[];
+}
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+interface TokenSums {
+    buyerBonds: bigint;
+    sellerBonds: bigint;
+    paymentsReceived: bigint;
+    paymentsPaid: bigint;
+}
+
+/**
+ * The statements of `orders` in `scope`. In the seller and wallet scopes an
+ * order counts only on the side the subject holds, compared without regard
+ * to case; the process scope counts every order given.
+ */
+export function projectFinancialStatements(orders: readonly StatementOrder[], scope: StatementScope): FinancialStatements {
+    const subject = scope.kind === "seller" ? scope.seller.toLowerCase() : scope.kind === "wallet" ? scope.wallet.toLowerCase() : null;
+    const sums = new Map<string, TokenSums>();
+    const cashFlow: CashFlowEntry[] = [];
+    for (const o of orders) {
+        const asBuyer = scope.kind === "process" || (scope.kind === "wallet" && o.buyer.toLowerCase() === subject);
+        const asSeller = scope.kind === "process" || o.seller.toLowerCase() === subject;
+        if (!asBuyer && !asSeller) continue;
+        const token = (o.token ?? ZERO_ADDRESS).toLowerCase();
+        let s = sums.get(token);
+        if (!s) {
+            s = { buyerBonds: 0n, sellerBonds: 0n, paymentsReceived: 0n, paymentsPaid: 0n };
+            sums.set(token, s);
+        }
+        const { buyerBond, sellerBond } = calculateBonds(o.runningTotal, o.payment);
+        const open = o.state === OrderState.Active;
+        if (asBuyer) {
+            if (open) s.buyerBonds += buyerBond;
+            cashFlow.push({ kind: "commit-buyer-deposit", orderHash: o.orderHash, party: o.buyer, amount: buyerBond });
+        }
+        if (asSeller) {
+            if (open) s.sellerBonds += sellerBond;
+            cashFlow.push({ kind: "commit-seller-deposit", orderHash: o.orderHash, party: o.seller, amount: sellerBond });
+        }
+        if (o.state === OrderState.Resolved) {
+            const paid = calculateResolution(o.payment, sellerBond, buyerBond);
+            if (asBuyer) {
+                s.paymentsPaid += o.payment;
+                cashFlow.push({ kind: "resolve-buyer-refund", orderHash: o.orderHash, party: o.buyer, amount: paid.buyerPayout });
+            }
+            if (asSeller) {
+                s.paymentsReceived += o.payment;
+                cashFlow.push({ kind: "resolve-seller-payout", orderHash: o.orderHash, party: o.seller, amount: paid.sellerPayout });
+            }
+        }
+    }
+
+    const byToken: TokenStatements[] = [];
+    for (const [token, s] of sums) {
+        if (scope.kind === "process") {
+            byToken.push({
+                token,
+                balanceSheet: [
+                    { key: "Balance held (Σ2P + Σ2G)", value: s.buyerBonds + s.sellerBonds },
+                    { key: "Buyer's claim (Σ2P)", value: s.buyerBonds },
+                    { key: "Sellers' claims (Σ2G)", value: s.sellerBonds },
+                    // Resolution moves a payment from the buyer's claim to its
+                    // seller and pays it in one transaction, so no block holds one payable.
+                    { key: "Payment payable to sellers", value: 0n },
+                ],
+                incomeStatement: [],
+            });
+        } else if (scope.kind === "seller") {
+            byToken.push({
+                token,
+                balanceSheet: [{ key: "Own bonds held by the Core (Σ2G)", value: s.sellerBonds }],
+                incomeStatement: [{ key: "Payments received (ΣP resolved)", value: s.paymentsReceived }],
+            });
+        } else {
+            byToken.push({
+                token,
+                balanceSheet: [
+                    { key: "Own bonds held by the Core (Σ2G)", value: s.sellerBonds },
+                    { key: "Own bonds as buyer held by the Core (Σ2P)", value: s.buyerBonds },
+                ],
+                incomeStatement: [
+                    { key: "Payments received (ΣP resolved)", value: s.paymentsReceived },
+                    { key: "Payments paid (ΣP resolved)", value: s.paymentsPaid },
+                ],
+            });
+        }
+    }
+
+    const emitted = new Set<string>([
+        ...byToken.flatMap((t) => [...t.balanceSheet, ...t.incomeStatement].map((r) => r.key)),
+        ...cashFlow.map((c) => c.kind),
+    ]);
+    const legend = (Object.keys(FINANCIAL_STATEMENT_LEGEND) as FinancialStatementLabel[])
+        .filter((key) => emitted.has(key))
+        .map((key) => ({ key, description: FINANCIAL_STATEMENT_LEGEND[key] }));
+    return { boundary: "protocol-enforced", scope, byToken, cashFlow, legend };
+}
+
+/** One process's statements: one per seller, in the order the sellers first
+ *  appear, then the process's own. */
+export function projectAllFinancialStatements(orders: readonly StatementOrder[], processId: string): FinancialStatements[] {
+    const sellers: string[] = [];
+    for (const o of orders) if (!sellers.includes(o.seller)) sellers.push(o.seller);
+    return [
+        ...sellers.map((seller) => projectFinancialStatements(orders, { kind: "seller", seller })),
+        projectFinancialStatements(orders, { kind: "process", processId }),
+    ];
+}

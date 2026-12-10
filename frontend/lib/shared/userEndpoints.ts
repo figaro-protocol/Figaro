@@ -29,6 +29,12 @@ export interface UserEndpointOverrides {
      *  ONE chain: an endpoint serves the chain it is on and no other, so it
      *  is stored under its chain id and read for the page's chain. */
     rpcUrl?: string;
+    /** A second JSON-RPC endpoint the reader names for the same chain, stored
+     *  under its chain id as `rpcUrl` is. The data explorer asks it for the
+     *  same order events over the same blocks and says whether the two
+     *  endpoints agree (`crossCheckEmitters`); nothing is ever read from it in
+     *  the place of `rpcUrl`. Unset = no comparison. */
+    crossCheckRpcUrl?: string;
     /** Kubo API endpoint pins land on (the user's own node — they pay, they erase). */
     ipfsApiUrl?: string;
     /** A pinning service the user chose: the base URL of its API, reached
@@ -93,7 +99,10 @@ function sanitizeInterfaceName(value: unknown): string | undefined {
 }
 
 /** What the browser stores: the reader's endpoints, the RPC ones by chain id. */
-type StoredEndpoints = Omit<UserEndpointOverrides, "rpcUrl"> & { rpcUrls?: Record<string, unknown> };
+type StoredEndpoints = Omit<UserEndpointOverrides, "rpcUrl" | "crossCheckRpcUrl"> & {
+    rpcUrls?: Record<string, unknown>;
+    crossCheckRpcUrls?: Record<string, unknown>;
+};
 
 function readStored(): StoredEndpoints {
     return readJsonStorage<StoredEndpoints>(STORAGE_KEY, {});
@@ -104,6 +113,7 @@ export function readUserEndpoints(chainId: number = activeChain.id): UserEndpoin
     const raw = readStored();
     return {
         rpcUrl: sanitizeEndpointUrl(raw.rpcUrls?.[String(chainId)]),
+        crossCheckRpcUrl: sanitizeEndpointUrl(raw.crossCheckRpcUrls?.[String(chainId)]),
         ipfsApiUrl: sanitizeEndpointUrl(raw.ipfsApiUrl),
         pinServiceUrl: sanitizeEndpointUrl(raw.pinServiceUrl),
         pinServiceToken: sanitizeBearerToken(raw.pinServiceToken),
@@ -115,18 +125,27 @@ export function readUserEndpoints(chainId: number = activeChain.id): UserEndpoin
     };
 }
 
-/** Store the reader's endpoints; `next.rpcUrl` is `chainId`'s (the page's chain
- *  by default), and every other chain's RPC endpoint is kept as it was. */
-export function writeUserEndpoints(next: UserEndpointOverrides, chainId: number = activeChain.id): void {
-    const rpcUrls: Record<string, string> = {};
-    for (const [id, url] of Object.entries(readStored().rpcUrls ?? {})) {
-        const kept = sanitizeEndpointUrl(url);
-        if (kept && id !== String(chainId)) rpcUrls[id] = kept;
+/** One chain's entry of a per-chain map set to `url`, every other chain's
+ *  entry kept as it was; an empty `url` clears that chain's entry. */
+function withChainEntry(stored: Record<string, unknown> | undefined, chainId: number, url: string | undefined): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [id, value] of Object.entries(stored ?? {})) {
+        const kept = sanitizeEndpointUrl(value);
+        if (kept && id !== String(chainId)) out[id] = kept;
     }
-    const rpcUrl = sanitizeEndpointUrl(next.rpcUrl);
-    if (rpcUrl) rpcUrls[String(chainId)] = rpcUrl;
+    const own = sanitizeEndpointUrl(url);
+    if (own) out[String(chainId)] = own;
+    return out;
+}
+
+/** Store the reader's endpoints; `next.rpcUrl` and `next.crossCheckRpcUrl`
+ *  are `chainId`'s (the page's chain by default), and every other chain's
+ *  entry is kept as it was. */
+export function writeUserEndpoints(next: UserEndpointOverrides, chainId: number = activeChain.id): void {
+    const stored = readStored();
     writeJsonStorage(STORAGE_KEY, {
-        rpcUrls,
+        rpcUrls: withChainEntry(stored.rpcUrls, chainId, next.rpcUrl),
+        crossCheckRpcUrls: withChainEntry(stored.crossCheckRpcUrls, chainId, next.crossCheckRpcUrl),
         ipfsApiUrl: sanitizeEndpointUrl(next.ipfsApiUrl),
         pinServiceUrl: sanitizeEndpointUrl(next.pinServiceUrl),
         pinServiceToken: sanitizeBearerToken(next.pinServiceToken),

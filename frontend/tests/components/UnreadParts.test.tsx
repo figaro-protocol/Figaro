@@ -7,11 +7,11 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MissingParts } from "@/app/(app)/audit/_components/MissingParts";
+import { UnreadParts } from "@/app/(app)/audit/_components/UnreadParts";
 
-describe("MissingParts", () => {
+describe("UnreadParts", () => {
     it("renders one missing part with its order and reason", () => {
-        render(<MissingParts missing={[{ part: "Spec of clause 0xabc", orderHash: "0x0a", reason: "the spec was not loaded" }]} />);
+        render(<UnreadParts missing={[{ part: "Spec of clause 0xabc", orderHash: "0x0a", reason: "the spec was not loaded" }]} />);
         const block = screen.getByTestId("audit-missing-parts");
         expect(block.textContent).toContain("What this evidence file does not contain");
         expect(block.textContent).toContain("Spec of clause 0xabc");
@@ -20,7 +20,7 @@ describe("MissingParts", () => {
     });
 
     it("renders nothing for an empty list", () => {
-        const { container } = render(<MissingParts missing={[]} />);
+        const { container } = render(<UnreadParts missing={[]} />);
         expect(container.innerHTML).toBe("");
     });
 });

@@ -296,8 +296,20 @@ describe("document layouts read the marks a clause's spec declares", () => {
 
 // ── Financial statements as documents ──────────────────────────────────────────
 
-import { projectFinancialStatements, projectAllFinancialStatements } from "@/lib/data/audit/documentProjection";
+import { statementsDocument } from "@/lib/data/audit/documentProjection";
+import {
+    FINANCIAL_STATEMENT_LEGEND,
+    projectAllFinancialStatements as sdkAllStatements,
+    projectFinancialStatements as sdkStatements,
+} from "@figaro-protocol/sdk/derive";
 import { calculateBonds } from "@figaro-protocol/sdk";
+
+/** The SDK's statements of one process or one seller, as the document the
+ *  audit page and the evidence file draw. */
+const projectFinancialStatements = (orders: readonly Order[], scope: "process" | "seller", id: string) =>
+    statementsDocument(sdkStatements(orders, scope === "process" ? { kind: "process", processId: id } : { kind: "seller", seller: id }));
+const projectAllFinancialStatements = (orders: readonly Order[], processId: string) =>
+    sdkAllStatements(orders, processId).map(statementsDocument);
 
 const withBonds = (o: Partial<Order> & Pick<Order, "orderHash" | "seller">): Order => {
     const base = mkOrder({ payment: 100n, runningTotal: 100n, ...o });
@@ -396,15 +408,18 @@ describe("projectFinancialStatements — a seller's statement holds only that se
 
 // ── The legend: every label the statements emit is explained ───────────────────
 
-import { FINANCIAL_STATEMENT_LEGEND } from "@/lib/data/audit/documentProjection";
-
 describe("financial statements legend — derived from the projection's own labels", () => {
     // One open order and one resolved order, so every row key AND every
-    // cash-flow kind (commit and resolve) is emitted.
-    const docs = projectAllFinancialStatements([
+    // cash-flow kind (commit and resolve) is emitted; the wallet scope adds
+    // the buyer's rows of a wallet.
+    const orders = [
         withBonds({ orderHash: "0xA", seller: "0xS1", payment: 100n, runningTotal: 100n }),
         withBonds({ orderHash: "0xB", seller: "0xS2", payment: 40n, runningTotal: 140n, state: OrderState.Resolved }),
-    ], "0xPROC");
+    ];
+    const docs = [
+        ...projectAllFinancialStatements(orders, "0xPROC"),
+        statementsDocument(sdkStatements(orders, { kind: "wallet", wallet: "0xS1" })),
+    ];
 
     it("every emitted row key and cash-flow kind has a legend entry, on every statement", () => {
         for (const d of docs) {

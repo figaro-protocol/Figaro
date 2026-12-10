@@ -29,14 +29,15 @@ import { buildAuditBundle, type AuditBundle } from "@/lib/data/audit/auditBundle
 import type {
     MemberRegistrationRow,
 } from "@/lib/data/audit/membersRegistryExtract";
-import { projectDocuments, projectAllFinancialStatements } from "@/lib/data/audit/documentProjection";
+import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
+import { projectDocuments, statementsDocument } from "@/lib/data/audit/documentProjection";
 import { DOCUMENT_LAYOUTS } from "@/lib/data/audit/documentLayouts";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import {
     buildProcessTimeline, type ProcessTimeline,
 } from "@/lib/data/audit/processTimeline";
 import { readProcessDecimals } from "@/lib/data/audit/tokenDecimals";
-import type { MissingPart } from "@/lib/data/audit/types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { AuditBundlePdfData } from "@/lib/data/audit/pdfBundle";
 
 
@@ -93,7 +94,7 @@ export async function buildAuditBundleData(
     options: BuildAuditBundlePdfOptions = {},
 ): Promise<AuditBundlePdfData> {
     const perOrderBundles: AuditBundle[] = [];
-    const missing: MissingPart[] = [];
+    const missing: Unread[] = [];
     // The one endpoint of this file's reads; a part whose read cannot open it
     // is listed as missing like any other failed read.
     const viewed = openHistoryView();
@@ -185,7 +186,7 @@ export async function buildAuditBundleData(
     // from the SAME generic engine. No genre code, no bespoke financials page.
     const documents = [
         ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements),
-        ...projectAllFinancialStatements(orders, processId),
+        ...projectAllFinancialStatements(orders, processId).map(statementsDocument),
     ];
     const buyer = orders[0]?.buyer;
 

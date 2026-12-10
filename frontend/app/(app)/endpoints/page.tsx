@@ -4,6 +4,7 @@ import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpoint
 import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
 import { QuoteTokenSetting } from "@/components/runtime/QuoteTokenSetting";
 import { WalletConnectSetting } from "@/components/runtime/WalletConnectSetting";
+import { MessageTransportSetting } from "@/components/runtime/MessageTransportSetting";
 
 export const metadata: Metadata = withOg({
     title: "Your endpoints — Figaro",
@@ -20,6 +21,8 @@ export const metadata: Metadata = withOg({
  * Below it, the token the checkout quotes the payment in (`QuoteTokenSetting`)
  * and the WalletConnect project id that lets a wallet on another device
  * connect by QR code (`WalletConnectSetting`), each kept in this browser.
+ * Last, the message transport this browser asks first
+ * (`MessageTransportSetting`), among the roles registered.
  */
 export default function EndpointsPage() {
     return (
@@ -41,6 +44,7 @@ export default function EndpointsPage() {
             <SwapCoordinatorSetting />
             <QuoteTokenSetting />
             <WalletConnectSetting />
+            <MessageTransportSetting />
         </section>
     );
 }

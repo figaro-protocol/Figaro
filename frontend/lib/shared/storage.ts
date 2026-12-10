@@ -47,6 +47,24 @@ export function removeStorage(key: string, area: StorageArea = "local"): void {
     }
 }
 
+/**
+ * Keep a setting a visitor typed, under `key`: `text` is parsed, stored and
+ * handed to `set`; null clears the key. Returns false, and stores nothing,
+ * when `parse` refuses the text or storage refuses the write.
+ */
+export function writeParsedStorage(key: string, text: string | null, parse: (text: string) => string | null, set: (value: string | null) => void): boolean {
+    if (text === null) {
+        removeStorage(key);
+        set(null);
+        return true;
+    }
+    const parsed = parse(text);
+    if (parsed === null) return false;
+    if (!writeStorage(key, parsed)) return false;
+    set(parsed);
+    return true;
+}
+
 /** Every key held under `prefix`; empty where storage is unavailable. */
 export function listStorageKeys(prefix: string, area: StorageArea = "local"): string[] {
     const storage = storageArea(area);

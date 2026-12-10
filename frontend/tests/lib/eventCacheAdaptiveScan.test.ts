@@ -10,7 +10,7 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
     },
 }));
 
-import { cachedGetLogs, historyRead, getLogsAdaptive, scanService } from "@/lib/core/eventCache";
+import { cachedGetLogs, historyRead, getLogsAdaptive, scanService, scanServiceHost, scannedThrough } from "@/lib/core/eventCache";
 
 /** A provider that refuses any range wider than `cap` blocks the way public
  *  gateways do, and otherwise returns one synthetic log per block that
@@ -337,6 +337,24 @@ describe("cachedGetLogs keeps one cursor per endpoint", () => {
         expect(service).toMatch(/^0x[0-9a-f]{32}$/);
         expect(service).not.toContain("SECRET");
         expect(service).not.toBe(scanService(endpoint("https://a.example/v2/SECRET-KEY-B").client));
+    });
+
+    it("names a service's host for a page, never its path or query", () => {
+        expect(scanServiceHost(endpoint("https://a.example/v2/SECRET-KEY-A?key=K").client)).toBe("a.example");
+        expect(scanServiceHost(endpoint("https://site.example/rpc", "connector-first").client)).toBeNull();
+    });
+
+    it("says through which block an event was read through one endpoint, and nothing for another", async () => {
+        head = 120n;
+        const a = endpoint("https://through.example/rpc");
+        page.client = a.client;
+        const read = await historyRead();
+        expect(scannedThrough(9007, read.view, address, "E")).toBeNull();
+        await cachedGetLogs(9007, { address, event, eventName: "E" }, read);
+        expect(scannedThrough(9007, read.view, address, "E")).toBe(120n);
+        expect(scannedThrough(9007, read.view, address, "Other")).toBeNull();
+        page.client = endpoint("https://elsewhere.example/rpc").client;
+        expect(scannedThrough(9007, (await historyRead()).view, address, "E")).toBeNull();
     });
 
     it("keeps nothing for a client whose endpoint it cannot name: every read scans from the first block", async () => {

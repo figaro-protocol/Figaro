@@ -23,7 +23,8 @@ import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import type { HeldWitnessReader } from "@/lib/core/witnessContent";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
-import type { ExtractedDocument, MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
+import type { ExtractedDocument } from "./types";
 import { attestationContentFields, attestationIsWitness, clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 interface ProcessLogEntry {
@@ -75,7 +76,7 @@ export interface ProcessLogsDocument extends ExtractedDocument {
     logs: ProcessLogGroup[];
     /** Attestations of this order the section could not place in a clause's
      *  timeline, each named with its fingerprint. */
-    missing: MissingPart[];
+    missing: Unread[];
 }
 
 /** The held witnesses of a file pinned in public: none is read, and each
@@ -89,7 +90,7 @@ export function extractProcessLogs(
     heldWitness?: HeldWitnessReader | typeof WITHHELD_FROM_PUBLIC_FILE,
 ): ProcessLogsDocument {
     const groups = new Map<string, ProcessLogGroup>();
-    const missing: MissingPart[] = [];
+    const missing: Unread[] = [];
 
     for (const att of attestations) {
         if (att.orderHash !== order.orderHash) continue;

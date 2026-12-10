@@ -3,12 +3,12 @@
 /**
  * ProcessFinancialsView — the financial statements for one process.
  *
- * Reads the process's orders from `useProcessOrders`, projects them via
- * `projectAllFinancialStatements` — one statement document per seller, holding
+ * Reads the process's orders from `useProcessOrders`, projects them through the
+ * SDK's `projectAllFinancialStatements` — one statement per seller, holding
  * that seller's own position, plus one consolidated statement that is the
  * process's own ledger (the balance held against the buyer's and the sellers'
- * claims, with no equity and no income) — and draws each through the one generic
- * `DocumentView`. The statements are documents like any other (the same
+ * claims, with no equity and no income) — and draws each, as a document
+ * (`statementsDocument`), through the one generic `DocumentView`. The statements are documents like any other (the same
  * `RenderedDocument` shape the invoice and bill of lading use), derived from
  * commit and resolve alone. There
  * is no bespoke financials layout and no per-order "line item" breakdown — the
@@ -18,7 +18,8 @@
  */
 
 import { useProcessOrders } from "@/hooks/useProcessOrders";
-import { projectAllFinancialStatements } from "@/lib/data/audit/documentProjection";
+import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
+import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { DocumentView, type DocumentBacking } from "./DocumentView";
@@ -49,7 +50,7 @@ const STATEMENT_BACKING: DocumentBacking = {
 };
 
 function ProcessFinancials({ processId, orders }: { processId: string; orders: Order[] }) {
-    const statements = projectAllFinancialStatements(orders, processId);
+    const statements = projectAllFinancialStatements(orders, processId).map(statementsDocument);
     const buyer = orders[0]?.buyer;
 
     return (

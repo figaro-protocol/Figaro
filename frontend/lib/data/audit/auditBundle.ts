@@ -7,9 +7,9 @@
  * user-supplied content.
  *
  * The financial statements are not part of this bundle directly — they are
- * projected documents (`projectAllFinancialStatements` in
- * `lib/data/audit/documentProjection.ts`, the SAME generic engine that projects the
- * invoice and bill of lading) and composed alongside the bundle by the consumer
+ * the SDK's (`projectAllFinancialStatements`), drawn as documents by
+ * `statementsDocument` in `lib/data/audit/documentProjection.ts`, the SAME generic
+ * engine that projects the invoice and bill of lading, and composed alongside the bundle by the consumer
  * (the PDF renderer draws them through its one generic document page).
  *
  * Document genres: there are NONE, and there must not be. A per-genre
@@ -36,7 +36,7 @@ import {
     type MemberRegistrationRow,
 } from "./membersRegistryExtract";
 import { buildHashAppendix, type HashAppendixDocument } from "./hashAppendix";
-import type { MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 
 export interface AuditBundle {
     contract: ContractDocument;
@@ -52,7 +52,7 @@ export interface AuditBundle {
     hashAppendix: HashAppendixDocument;
     /** What this order's sections could not hold, gathered from the sections
      *  that name it (the process logs and the clause data). */
-    missing: MissingPart[];
+    missing: Unread[];
 }
 
 export interface AuditBundleInputs {

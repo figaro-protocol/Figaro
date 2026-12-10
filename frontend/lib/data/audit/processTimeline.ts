@@ -26,7 +26,7 @@ import { readProcessDecimals } from "./tokenDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import type { MissingPart } from "./types";
+import type { Unread } from "@figaro-protocol/sdk/derive";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,7 +78,7 @@ export interface ProcessTimeline {
     /** Participating addresses (buyers + sellers) discovered from events. */
     participants: string[];
     /** What the scans could not read or place, each named with its reason. */
-    missing: MissingPart[];
+    missing: Unread[];
     /** Summary statistics. */
     summary: {
         orderCount: number;
@@ -216,7 +216,7 @@ export async function buildProcessTimeline(
     // from whichever commit exists, direct or batched.
     const processCurrency = (committedLogs[0]?.args as { token?: `0x${string}` } | undefined)?.token;
     let processDecimals: number | undefined;
-    const missing: MissingPart[] = [];
+    const missing: Unread[] = [];
     if (processCurrency) {
         // An unreadable token is a missing part, and the timeline then shows
         // no amount.

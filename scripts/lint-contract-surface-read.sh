@@ -49,14 +49,14 @@ cd "$ROOT"
 TAG="[contract-surface-read]"
 
 IFS= read -r -d '' PY <<'PYEOF' || true
-import json, os, re, sys
+import json, os, re, subprocess, sys
 
 TAG = "[contract-surface-read]"
 DIRS = ["src/core", "src/registries", "src/rewards", "src/composability"]
 READER_ROOTS = ["src", "script", "sdk/src", "frontend", "prover/sequencer/src", "scripts", "ecosystem-agents/runtime"]
 SKIP_PREFIXES = ("src/mocks/", "src/echidna/", "frontend/tests/", "frontend/public/", "frontend/node_modules/",
                  "frontend/.next", "frontend/out/", "frontend/test-results/", "frontend/playwright-report/")
-SKIP_FILES = {"sdk/src/abis.ts", "scripts/verify-guards.sh"}
+SKIP_FILES = {"sdk/src/abis.ts"}
 EXTS = (".sol", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".sh", ".py")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 KEY_CHANGE = "removed by the key change"
@@ -167,26 +167,26 @@ for d in DIRS:
                         pieces[(name, e["name"])] = path
 
 readers = {}
-for root in READER_ROOTS:
-    for dp, dns, fs in os.walk(root):
-        dns[:] = [x for x in dns if x not in ("node_modules", ".next", "target")]
-        for f in fs:
-            path = os.path.join(dp, f)
-            if not f.endswith(EXTS) or path in SKIP_FILES or path.startswith(SKIP_PREFIXES):
-                continue
-            # A guard names a piece to police it, never to read the chain.
-            if path.startswith("scripts/lint-"):
-                continue
-            try:
-                text = open(path, encoding="utf-8", errors="replace").read()
-            except OSError:
-                continue
-            text = strip_comments(text, path)
-            if path.endswith(".sol"):
-                # A declaration (an interface's `function x(...)`, an `event X(...)`)
-                # names a piece without reading it; a call or an emit reads it.
-                text = re.sub(r"\b(?:function|event)\s+[A-Za-z_]\w*", " ", text)
-            readers[path] = set(WORD.findall(text))
+# The readers are the files the repository holds or would hold: tracked, or untracked and not ignored.
+# An ignored file (a build output, or a file kept out of the repository) reads nothing for a stranger.
+listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", *READER_ROOTS],
+                        capture_output=True, text=True, check=True).stdout.split("\n")
+for path in sorted(p for p in listed if p):
+    if not path.endswith(EXTS) or path in SKIP_FILES or path.startswith(SKIP_PREFIXES):
+        continue
+    # A guard names a piece to police it, never to read the chain.
+    if path.startswith("scripts/lint-"):
+        continue
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    text = strip_comments(text, path)
+    if path.endswith(".sol"):
+        # A declaration (an interface's `function x(...)`, an `event X(...)`)
+        # names a piece without reading it; a call or an emit reads it.
+        text = re.sub(r"\b(?:function|event)\s+[A-Za-z_]\w*", " ", text)
+    readers[path] = set(WORD.findall(text))
 
 allow_path = "scripts/contract-surface-read.allowlist"
 allow = parse_allow(open(allow_path).read()) if os.path.exists(allow_path) else {}

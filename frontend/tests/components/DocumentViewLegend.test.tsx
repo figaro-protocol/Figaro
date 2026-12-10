@@ -8,7 +8,8 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
-import { FINANCIAL_STATEMENT_LEGEND, projectFinancialStatements } from "@/lib/data/audit/documentProjection";
+import { statementsDocument } from "@/lib/data/audit/documentProjection";
+import { FINANCIAL_STATEMENT_LEGEND, projectFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { OrderState, orderFromSdk } from "@/lib/core/store";
 import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 
@@ -26,7 +27,7 @@ const ORDER = orderIn(OrderState.Active);
 
 describe("DocumentView legend", () => {
     it("renders each label the statement emits beside its description", () => {
-        const document = projectFinancialStatements([ORDER], "process", PROCESS);
+        const document = statementsDocument(projectFinancialStatements([ORDER], { kind: "process", processId: PROCESS }));
         render(<DocumentView document={document} backing={BACKING} />);
         const legend = screen.getByTestId("document-legend-financial-statements-process");
         expect(within(legend).getByText("Legend")).toBeTruthy();
@@ -41,7 +42,7 @@ describe("DocumentView legend", () => {
     });
 
     it("a resolved order adds the resolve-side cash flow to the legend", () => {
-        const document = projectFinancialStatements([orderIn(OrderState.Resolved)], "process", PROCESS);
+        const document = statementsDocument(projectFinancialStatements([orderIn(OrderState.Resolved)], { kind: "process", processId: PROCESS }));
         render(<DocumentView document={document} backing={BACKING} />);
         const legend = screen.getByTestId("document-legend-financial-statements-process");
         expect(within(legend).getByText("resolve-seller-payout").tagName).toBe("DT");

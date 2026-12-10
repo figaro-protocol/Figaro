@@ -21,6 +21,9 @@ import { GeohashFieldInput } from "@/components/runtime/GeohashFieldInput";
 import { ContentAnchorFieldInput } from "@/components/runtime/ContentAnchorFieldInput";
 import { EvidenceCaptureInput } from "@/components/runtime/EvidenceCaptureInput";
 import { DatetimeFieldInput } from "@/components/runtime/DatetimeFieldInput";
+import { PresentationRequestFieldInput } from "@/components/runtime/PresentationRequestFieldInput";
+import { PresentationFieldInput } from "@/components/runtime/PresentationFieldInput";
+import { PRESENTATION_FORMAT, PRESENTATION_REQUEST_FORMAT } from "@figaro-protocol/sdk/clauses";
 
 /** The contract a format input satisfies — the same props FieldControl's
  *  plain scalar input serves. */
@@ -91,6 +94,13 @@ const REGISTRY = new Map<string, ComponentType<FieldFormatInputProps>>([
     // period). A native datetime picker storing ISO 8601 UTC, replacing the
     // raw text box for every iso-datetime content field on any clause.
     ["iso-datetime", DatetimeFieldInput],
+    // A credential presentation request: a term, filled where the field is
+    // filled (in the reference tooling, by the designer). The input builds
+    // the request's canonical JSON from its parts.
+    [PRESENTATION_REQUEST_FORMAT, PresentationRequestFieldInput],
+    // A credential presentation: pasted or loaded from the file the party's
+    // own credential wallet produced, never typed field by field.
+    [PRESENTATION_FORMAT, PresentationFieldInput],
 ]);
 
 /** The input component this frontend maps to a declared format, or null —

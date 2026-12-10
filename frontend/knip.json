@@ -13,7 +13,6 @@
   ],
   "ignore": [
     "tests/e2e/fixtures/inject-ethereum-multi.js",
-    "public/sdk-api/**",
-    "lib/data/endpointCrossCheck.ts"
+    "public/sdk-api/**"
   ]
 }

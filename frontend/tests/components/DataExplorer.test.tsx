@@ -625,3 +625,88 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
         expect(brandingMock.wallets).toEqual([]);
     });
 });
+
+/**
+ * The wallet view's amounts: what the wallet locked, paid, received and had
+ * refunded, and its statements, each stated with the scope it was read in.
+ * Mutations caught: a figure shown where the range read is not known; a
+ * figure without its scope; an order whose payout was not read counted as
+ * refunded or paid.
+ */
+describe("DataExplorer — the wallet's amounts carry the scope they were read in", () => {
+    const BUYER = "0x00000000000000000000000000000000000000b1";
+    const SELLER = "0x00000000000000000000000000000000000000a1";
+    const P1 = `0x${"01".repeat(32)}`;
+    const O1 = `0x${"02".repeat(32)}`;
+    const O2 = `0x${"03".repeat(32)}`;
+    const SCOPE = {
+        chainId: 31337,
+        endpoint: "page.example",
+        fromBlock: 0n,
+        toBlock: 10n,
+        contracts: ["0x1111111111111111111111111111111111111111", "0x2222222222222222222222222222222222222222"],
+    } as GraphCorpus["scope"];
+    const commit = (orderHash: string, payment: bigint, runningTotal: bigint, blockNumber: number) => ({
+        orderHash, processId: P1, buyer: BUYER, seller: SELLER, token: TOKEN, payment, runningTotal,
+        checkoutHash: `0x${"5c".repeat(32)}`, salt: 1n, commitDeadline: 9_999_999_999n, blockNumber, transactionHash: null,
+    });
+    /** One resolved process of two orders; `withSecondPayout` false leaves the
+     *  second order's OrderResolved unread. */
+    const events = (withSecondPayout: boolean) => ({
+        orderCommitted: [commit(O1, 100n, 100n, 1), commit(O2, 50n, 150n, 2)],
+        orderResolved: [
+            { orderHash: O1, processId: P1, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+            ...(withSecondPayout ? [{ orderHash: O2, processId: P1, sellerPayout: 350n, buyerPayout: 50n, blockNumber: 5 }] : []),
+        ],
+        processResolved: [{ processId: P1, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
+    }) as unknown as Parameters<typeof projectProcessGraph>[0];
+    const walletCorpus = (scope: GraphCorpus["scope"], withSecondPayout = true) => corpus({
+        scope,
+        process: projectProcessGraph(events(withSecondPayout)),
+        resolution: projectResolutionGraph(events(withSecondPayout)),
+    });
+
+    beforeEach(() => {
+        analystUrlMock.mockReturnValue(null);
+        statusMock.mockReturnValue(null);
+    });
+
+    it("states the endpoint, chain, block range and contracts beside the figures", () => {
+        searchParams = `view=wallet&wallet=${BUYER}`;
+        corpusMock.mockReturnValue({ status: "present", value: walletCorpus(SCOPE) });
+        render(<DataExplorer />);
+        const panel = screen.getByTestId("wallet-ledger");
+        expect(within(panel).getByTestId("wallet-ledger-scope").textContent)
+            .toMatch(/Read through page\.example on chain 31337, blocks 0 to 10, from the logs of/);
+        const buyer = within(panel).getByTestId(`wallet-ledger-buyer-${TOKEN}`).textContent!;
+        // Locked 2P per order; paid P per order; refunded P per order.
+        expect(buyer).toContain("locked 300 (base units");
+        expect(buyer).toContain("paid 150 (base units");
+        expect(buyer).toContain("refunded 150 (base units");
+        expect(buyer).toContain("still locked 0 (base units");
+        expect(within(panel).getByTestId("document-financial-statements-wallet")).toBeInTheDocument();
+        expect(within(panel).queryByTestId("wallet-ledger-unread")).toBeNull();
+    });
+
+    it("shows no figure where the range read is not known", () => {
+        searchParams = `view=wallet&wallet=${BUYER}`;
+        corpusMock.mockReturnValue({ status: "present", value: walletCorpus(null) });
+        render(<DataExplorer />);
+        expect(screen.getByTestId("wallet-ledger-no-scope")).toBeInTheDocument();
+        expect(screen.queryByTestId("wallet-ledger")).toBeNull();
+        expect(screen.queryByTestId("document-financial-statements-wallet")).toBeNull();
+    });
+
+    it("lists an order whose payout was not read, and counts it in no figure", () => {
+        searchParams = `view=wallet&wallet=${BUYER}`;
+        corpusMock.mockReturnValue({ status: "present", value: walletCorpus(SCOPE, false) });
+        render(<DataExplorer />);
+        const panel = screen.getByTestId("wallet-ledger");
+        expect(within(panel).getByTestId("wallet-ledger-unread").textContent).toContain(O2);
+        const buyer = within(panel).getByTestId(`wallet-ledger-buyer-${TOKEN}`).textContent!;
+        expect(buyer).toContain("paid 100 (base units");
+        expect(buyer).toContain("still locked 0 (base units");
+        const statement = within(panel).getByTestId("document-financial-statements-wallet").textContent!;
+        expect(statement).not.toContain(O2);
+    });
+});

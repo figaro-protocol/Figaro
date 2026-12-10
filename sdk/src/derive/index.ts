@@ -28,6 +28,8 @@
  *   read (`Unread`)
  * - Wallet ledger: per token and side, what one wallet locked, paid,
  *   received, had refunded and still has locked
+ * - Financial statements: the balance sheet, income statement and cash flow
+ *   of a process, a seller or a wallet, from commit and resolution alone
  * - Holdings: a copy of a wallet's own private holdings, checked against
  *   the public data
  * - Queries: market-shape, a process's edges (its commits in order, and the
@@ -83,6 +85,16 @@ export type { ReadScope, Unread } from "./scope.js";
 
 export { walletLedger } from "./ledger.js";
 export type { LedgerSide, LedgerOrder, LedgerTotals, LedgerToken, WalletLedger } from "./ledger.js";
+export { FINANCIAL_STATEMENT_LEGEND, projectFinancialStatements, projectAllFinancialStatements } from "./statements.js";
+export type {
+    FinancialStatementLabel,
+    StatementOrder,
+    StatementScope,
+    StatementRow,
+    TokenStatements,
+    CashFlowEntry,
+    FinancialStatements,
+} from "./statements.js";
 export { checkHoldings } from "./holdings.js";
 export type {
     HoldingsOwner,

@@ -44,7 +44,7 @@ describe("OnboardingEndpointsForm", () => {
         fireEvent.change(screen.getByTestId("endpoints-rpcUrl"), { target: { value: "http://my-rpc" } });
         fireEvent.click(screen.getByTestId("endpoints-save"));
         expect(m.written).toEqual([{
-            customKey: "kept", rpcUrl: "http://my-rpc", ipfsApiUrl: "", pinServiceUrl: "", pinServiceToken: "", pinServiceInterface: "file-upload", ipfsGatewayUrl: "", analystUrl: "", analystToken: "",
+            customKey: "kept", rpcUrl: "http://my-rpc", ipfsApiUrl: "", pinServiceUrl: "", pinServiceToken: "", pinServiceInterface: "file-upload", ipfsGatewayUrl: "", crossCheckRpcUrl: "", analystUrl: "", analystToken: "",
         }]);
         expect(m.push).toHaveBeenCalledWith("/members/next");
     });

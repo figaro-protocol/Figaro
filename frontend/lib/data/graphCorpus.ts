@@ -62,6 +62,7 @@ import {
     type MarketShape,
     type OverlayGraph,
     type ProcessGraph,
+    type ReadScope,
     type ReceiptLogInput,
     type RecoveredAttestation,
     type ResolutionGraph,
@@ -70,6 +71,7 @@ import {
     type VenueEvent,
 } from "@figaro-protocol/sdk/derive";
 import {
+    coreReadScope,
     getCoreEvents,
     getReceiptLogsOf,
     type IndexedLog,
@@ -106,6 +108,10 @@ export type TokenMeta = TokenSymbolAndDecimals;
 
 export interface GraphCorpus {
     chainId: number;
+    /** Where the order and process events were read (`coreReadScope`): the
+     *  endpoint's host, the block range and the order emitters. Null when the
+     *  range is not known; a figure that needs it is then not shown. */
+    scope: ReadScope | null;
     /** Both protocol-enforced base graphs. */
     process: ProcessGraph;
     resolution: ResolutionGraph;
@@ -373,11 +379,12 @@ async function readGraphCorpus(
         getAllAttestationRecords(chainId, { view }),
         readCounterAttributions(chainId, view),
     ]);
+    const scope = coreReadScope(chainId, view);
     const { legs: fundingLegs, unread: fundingUnread } = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
-    const projectWith = await corpusProjector({ client, chainId, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted });
+    const projectWith = await corpusProjector({ client, chainId, scope, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted });
 
     // 2. DRAW what the chain alone holds. Content a party withheld costs the
     //    gateway its own miss deadline, and several such misses hold every
@@ -412,6 +419,7 @@ async function readGraphCorpus(
 async function corpusProjector(input: {
     client: PublicClient;
     chainId: number;
+    scope: ReadScope | null;
     assemblies: readonly CorpusAssembly[];
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
@@ -420,18 +428,19 @@ async function corpusProjector(input: {
     counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
     attempted: number;
 }): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
-    const { client, chainId, core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted } = input;
+    const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
     const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
+    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
     chainId: number;
+    scope: ReadScope | null;
     deps: { assemblies: readonly CorpusAssembly[] };
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
@@ -445,7 +454,7 @@ function projectCorpus(input: {
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
+    const { chainId, scope, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -475,6 +484,7 @@ function projectCorpus(input: {
 
     return {
         chainId,
+        scope,
         process,
         resolution,
         overlays,

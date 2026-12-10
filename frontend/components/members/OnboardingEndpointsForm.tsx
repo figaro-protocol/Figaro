@@ -36,7 +36,7 @@ import {
  * a wallet.
  */
 const FIELDS: HintedFieldDef<
-    "ipfsApiUrl" | "pinServiceUrl" | "ipfsGatewayUrl" | "rpcUrl" | "analystUrl"
+    "ipfsApiUrl" | "pinServiceUrl" | "ipfsGatewayUrl" | "rpcUrl" | "crossCheckRpcUrl" | "analystUrl"
 >[] = [
     {
         key: "ipfsApiUrl",
@@ -61,6 +61,12 @@ const FIELDS: HintedFieldDef<
         label: "Chain RPC",
         placeholder: "https://rpc.example.com",
         hint: "Your own JSON-RPC provider — chain reads and writes go through it. Applies on the next reload.",
+    },
+    {
+        key: "crossCheckRpcUrl",
+        label: "Second chain RPC, to compare",
+        placeholder: "https://another-rpc.example.com",
+        hint: "Another JSON-RPC provider for the same chain. The data explorer asks it for the same order events over the same blocks and says whether the two return the same logs. Nothing is read from it in the place of the endpoint above, and it learns which blocks and contracts you read.",
     },
     {
         key: "analystUrl",
@@ -92,7 +98,7 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
     // Read from storage when the state is created. The server render reads
     // nothing (no storage), and the form renders only once mounted, so the
     // read never shows in a first paint the server did not render.
-    const [form, setForm] = useState<Required<Pick<UserEndpointOverrides, "ipfsApiUrl" | "pinServiceUrl" | "pinServiceToken" | "pinServiceInterface" | "ipfsGatewayUrl" | "rpcUrl" | "analystUrl" | "analystToken">>>(() => {
+    const [form, setForm] = useState<Required<Pick<UserEndpointOverrides, "ipfsApiUrl" | "pinServiceUrl" | "pinServiceToken" | "pinServiceInterface" | "ipfsGatewayUrl" | "rpcUrl" | "crossCheckRpcUrl" | "analystUrl" | "analystToken">>>(() => {
         const current = readUserEndpoints();
         return {
             ipfsApiUrl: current.ipfsApiUrl ?? "",
@@ -101,6 +107,7 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
             pinServiceInterface: current.pinServiceInterface ?? DEFAULT_PIN_SERVICE_INTERFACE,
             ipfsGatewayUrl: current.ipfsGatewayUrl ?? "",
             rpcUrl: current.rpcUrl ?? "",
+            crossCheckRpcUrl: current.crossCheckRpcUrl ?? "",
             analystUrl: current.analystUrl ?? "",
             analystToken: current.analystToken ?? "",
         };

@@ -8,7 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { createPublicClient, custom, type Address, type PublicClient } from "viem";
-import { crossCheckEmitters } from "@/lib/data/endpointCrossCheck";
+import type { ReadScope } from "@figaro-protocol/sdk/derive";
+import { compareWithSecondEndpoint, crossCheckEmitters } from "@/lib/data/endpointCrossCheck";
 
 const CORE = "0x1111111111111111111111111111111111111111" as Address;
 const BATCH = "0x2222222222222222222222222222222222222222" as Address;
@@ -27,13 +28,14 @@ function rpcLog(address: Address, block: number, index: number) {
     };
 }
 
-/** An endpoint that answers `eth_getLogs` from its own list of logs. */
-function endpoint(logs: ReturnType<typeof rpcLog>[], fail = false): PublicClient {
+/** An endpoint that answers `eth_getLogs` from its own list of logs, on the
+ *  chain `chainHex` names. */
+function endpoint(logs: ReturnType<typeof rpcLog>[], fail = false, chainHex = "0x7a69"): PublicClient {
     return createPublicClient({
         transport: custom({
             async request({ method, params }: { method: string; params?: unknown }) {
                 if (fail) throw new Error("endpoint down");
-                if (method === "eth_chainId") return "0x7a69";
+                if (method === "eth_chainId") return chainHex;
                 if (method === "eth_getLogs") {
                     const [filter] = params as [{ address: string; fromBlock: string; toBlock: string }];
                     const from = BigInt(filter.fromBlock);
@@ -84,5 +86,36 @@ describe("crossCheckEmitters", () => {
             RANGE,
         );
         expect(out).toEqual({ failure: expect.stringContaining("did not answer") });
+    });
+});
+
+describe("compareWithSecondEndpoint", () => {
+    const SCOPE: ReadScope = { chainId: 31337, endpoint: "page.example", fromBlock: 0n, toBlock: 20n, contracts: [CORE, BATCH] };
+
+    it("two endpoints that disagree over the scope's range give a diverge verdict, under each endpoint's host", async () => {
+        const short = FULL.filter((l) => l.address !== BATCH);
+        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "second.example", client: endpoint(short) });
+        expect(out.state).toBe("compared");
+        if (out.state !== "compared" || !("verdict" in out.check)) throw new Error("no verdict");
+        expect(out.check.verdict).toBe("diverge");
+        const batch = out.check.reports.find((r) => r.emitter === BATCH)!.report;
+        expect(batch.endpoints.map((e) => e.endpoint)).toEqual(["page.example", "second.example"]);
+        expect(batch.fromBlock).toBe(0n);
+        expect(batch.toBlock).toBe(20n);
+    });
+
+    it("two endpoints that return the same logs agree", async () => {
+        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "second.example", client: endpoint([...FULL]) });
+        expect(out).toMatchObject({ state: "compared", check: { verdict: "agree" } });
+    });
+
+    it("a second endpoint on another chain is not compared", async () => {
+        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "other.example", client: endpoint(FULL, false, "0x1") });
+        expect(out).toEqual({ state: "other-chain", host: "other.example", chainId: 1 });
+    });
+
+    it("a second endpoint that does not answer gives a failure and no verdict", async () => {
+        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "down.example", client: endpoint(FULL, true) });
+        expect(out.state === "compared" && "failure" in out.check).toBe(true);
     });
 });
