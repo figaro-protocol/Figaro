@@ -411,6 +411,10 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
     let (mut accepted, mut rejected, mut attestations) = (0usize, 0usize, 0usize);
     let (mut wallet_code_accepted, mut wallet_code_refused) = (0usize, 0usize);
     let mut wallet_code_attestations = 0usize;
+    // How many steps each refusal answered, under the contracts' name for
+    // it, so a run reports which refusals its stream reached. It is
+    // reported, never asserted: which refusals a seed draws is the seed's.
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
     let reader_domain = domain_separator(chain_id, addr(&header["readerContract"]));
 
     for step in steps {
@@ -563,6 +567,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
             (Ok(_), kernel_error) if verifier != "ok" => {
                 rejected += 1;
                 wallet_code_refused += 1;
+                *refusals.entry(kernel_error.to_string()).or_default() += 1;
                 let joined = if wallet_code_attest {
                     kernel_error == "NotAuthorized" && verifier == "WalletCodeAttestationRefused"
                 } else {
@@ -634,6 +639,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
             )),
             (Err(e), kernel_error) => {
                 rejected += 1;
+                *refusals.entry(kernel_error.to_string()).or_default() += 1;
                 if !same_error(kernel_error, kernel_name(&e)) {
                     divergences.push(format!(
                         "step {i} ({kind}): the kernel rejected with {kernel_error}, the mirror with {e}"
@@ -685,6 +691,10 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
         ));
     }
 
+    // Printed before the assertions, so a failing run shows it too.
+    for (name, n) in &refusals {
+        println!("seed {seed}: {n} refused with {name}");
+    }
     assert!(
         accepted > 0 && rejected > 0,
         "seed {seed}: the stream exercises both outcomes"

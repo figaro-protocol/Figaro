@@ -679,7 +679,7 @@ export async function assertPinnedInIpfs(cid: string): Promise<void> {
 // MembersRegistry events, fetch each seller's profile from IPFS, and match on the
 // on-chain `processBindings`. NO roster, NO hardcoded addresses/names/keys — a
 // spec that takes seller identity from a TS file is not testing mainnet usage.
-// (This mirrors what the indexer / `discoveryService` does; it additionally keeps
+// (This mirrors what `useRegisteredMembers` does; it additionally keeps
 // the `processBindings` that the buyer-facing `MemberCatalog` projection drops.)
 
 /** MembersRegistry registration events — carry the profile metadataURI. Internal

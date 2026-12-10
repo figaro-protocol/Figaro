@@ -4,10 +4,11 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, encodeEventTopics } from "viem";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
-// The join under test: the members registry's logs → the real roster
-// (`getActiveMembers`) → the real profile read and parse (`fetchMemberProfile`)
-// → the real projection (`profileToListing`) → the cross-check of each claimed
-// binding against the list of keys → the `/discover` listing's cards. The
+// The join under test: the members registry's logs → the one member read
+// (`useRegisteredMembers`) → the real profile read and parse
+// (`fetchMemberProfile`) → the real projection (`profileToListing`) → the
+// cross-check of each claimed binding against the list of keys → the
+// `/discover` listing's cards. The
 // stand-ins are the node's log read, the IPFS transport (documents served under
 // the CID of their own bytes) and the list of keys' read of the process design
 // kind.
@@ -18,12 +19,12 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 const cachedGetLogsMock = vi.fn();
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
+    cachedGetContractEvents: (...args: unknown[]) => cachedGetLogsMock(...args),
 }));
 
 vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    REGISTRY_CONTRACTS: { membersRegistry: `0x${"11".repeat(20)}` },
+    getMembersRegistry: () => `0x${"11".repeat(20)}`,
 }));
 
 const assembliesMock = vi.fn();

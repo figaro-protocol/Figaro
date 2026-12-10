@@ -1,98 +1,102 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+/**
+ * `useMemberListings` is a projection of the one member read
+ * (`useRegisteredMembers`): the rows stand in for that read, and the
+ * projection, with its check of each claimed binding against the list of
+ * keys, runs for real.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import type { NetworkRead } from "@/lib/shared/networkRead";
+import type { RegisteredMemberRow } from "@/lib/registries/useRegisteredMembers";
 
-// One client object across renders, as wagmi returns: the hook's effect is keyed on it.
-const client = {};
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
-vi.mock("@/lib/registries/contracts", () => ({ REGISTRY_CONTRACTS: { membersRegistry: `0x${"11".repeat(20)}` } }));
-const assembliesMock = vi.fn();
-vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => assembliesMock() }));
-const activeMembersMock = vi.fn();
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getActiveMembers: () => activeMembersMock() }));
-const profileMock = vi.fn();
-vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => profileMock() }));
+const m = vi.hoisted(() => ({
+    members: { status: "pending" } as NetworkRead<RegisteredMemberRow[]>,
+    published: { status: "pending" } as NetworkRead<{ processDesignHash: string }[]>,
+}));
+vi.mock("@/lib/registries/useRegisteredMembers", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useRegisteredMembers")>()),
+    useRegisteredMembers: () => ({ read: m.members, refetch: () => undefined }),
+}));
+vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => ({ read: m.published, refetch: () => undefined }) }));
 
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 
 const ASM = `0x${"aa".repeat(32)}`;
 const UNPUBLISHED = `0x${"bb".repeat(32)}`;
-const assemblies = { read: { status: "present", value: [{ processDesignHash: ASM }] } };
-/** A member profile as the profile reader returns it, binding the given process designs. */
+const HOLDS_ASM: NetworkRead<{ processDesignHash: string }[]> = { status: "present", value: [{ processDesignHash: ASM }] };
 const profileBinding = (processDesignHash: string, n: number) => ({ bindingId: `b-${n}`, subjectAddress: "0xabc", processDesignHash });
 const profileOf = (name: string, ...hashes: string[]) => ({ name, processBindings: hashes.map(profileBinding) });
 
-describe("useMemberListings — a failed registry read is failed, never resolved-empty", () => {
-    beforeEach(() => { vi.spyOn(console, "warn").mockImplementation(() => undefined); });
+function row(address: string, profile: Record<string, unknown> | null, more: Partial<RegisteredMemberRow> = {}): RegisteredMemberRow {
+    return {
+        address: address as `0x${string}`,
+        metadataURI: `ipfs://${address}`,
+        blockNumber: 1n,
+        stakeWithdrawn: false,
+        profile: profile as RegisteredMemberRow["profile"],
+        profilePending: false,
+        catalog: { status: "absent" },
+        ...more,
+    };
+}
+
+function listings(members: NetworkRead<RegisteredMemberRow[]>, published: NetworkRead<{ processDesignHash: string }[]> = HOLDS_ASM) {
+    m.members = members;
+    m.published = published;
+    return renderHook(() => useMemberListings()).result.current.read;
+}
+
+describe("useMemberListings — a projection of the one member read", () => {
     afterEach(() => { vi.clearAllMocks(); });
 
-    it("well-formed: a member with an anchored binding lists", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
-        profileMock.mockResolvedValue(profileOf("Mara", ASM));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("present"));
-        const r = result.current.read;
+    it("a member with an anchored binding lists, under its lowercased address", () => {
+        const r = listings({ status: "present", value: [row("0xABC", profileOf("Mara", ASM))] });
         expect(r.status === "present" && r.value).toEqual([
             expect.objectContaining({ address: "0xabc", name: "Mara", bindings: [{ assemblyHash: ASM }] }),
         ]);
     });
 
-    it("a member whose profile claims only a binding the list of keys does not hold lists, with no binding", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
-        profileMock.mockResolvedValue(profileOf("Claimant", UNPUBLISHED));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("present"));
-        const r = result.current.read;
+    it("a member whose profile claims only a binding the list of keys does not hold lists, with no binding", () => {
+        const r = listings({ status: "present", value: [row("0xabc", profileOf("Claimant", UNPUBLISHED))] });
         expect(r.status === "present" && r.value).toEqual([
             expect.objectContaining({ address: "0xabc", name: "Claimant", bindings: [] }),
         ]);
     });
 
-    it("a member whose profile has only a buyer side lists", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
-        profileMock.mockResolvedValue({ name: "Buyer Only", buyerAssemblies: [{ processDesignHash: ASM }] });
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("present"));
-        const r = result.current.read;
+    it("a member whose profile has only a buyer side lists", () => {
+        const r = listings({ status: "present", value: [row("0xabc", { name: "Buyer Only", buyerAssemblies: [{ processDesignHash: ASM }] })] });
         expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Buyer Only"]);
     });
 
-    it("a member with one anchored and one claimed-only binding lists with the anchored one alone", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
-        profileMock.mockResolvedValue(profileOf("Mixed", UNPUBLISHED, ASM));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("present"));
-        const r = result.current.read;
+    it("a member with one anchored and one claimed-only binding lists with the anchored one alone", () => {
+        const r = listings({ status: "present", value: [row("0xabc", profileOf("Mixed", UNPUBLISHED, ASM))] });
         expect(r.status === "present" && r.value.map((l) => l.bindings)).toEqual([[{ assemblyHash: ASM }]]);
     });
 
-    it("the MembersRegistry read throws: failed", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockRejectedValue(new Error("rate limited: 429 Too Many Requests"));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("failed"));
-        expect(result.current.read).toEqual({ status: "failed" });
+    it("the members registry read failed: failed", () => {
+        expect(listings({ status: "failed" })).toEqual({ status: "failed" });
     });
 
-    it("the list of keys (process design kind) read failed: failed — the binding cross-check never rejects every member against an empty set", async () => {
-        assembliesMock.mockReturnValue({ read: { status: "failed" } });
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }]);
-        profileMock.mockResolvedValue(profileOf("Mara", ASM));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("failed"));
-        expect(activeMembersMock).not.toHaveBeenCalled();
+    it("no members registry configured: absent", () => {
+        expect(listings({ status: "absent" })).toEqual({ status: "absent" });
     });
 
-    it("one member's profile no gateway answered with: that member is left out, and the others list", async () => {
-        assembliesMock.mockReturnValue(assemblies);
-        activeMembersMock.mockResolvedValue([{ address: "0xabc", metadataURI: "ipfs://p" }, { address: "0xdef", metadataURI: "ipfs://q" }]);
-        profileMock.mockRejectedValueOnce(new Error("no gateway answered")).mockResolvedValue(profileOf("Dee", ASM));
-        const { result } = renderHook(() => useMemberListings());
-        await waitFor(() => expect(result.current.read.status).toBe("present"));
-        const r = result.current.read;
+    it("the list of keys (process design kind) read failed: failed — the cross-check never rejects every member against an empty set", () => {
+        expect(listings({ status: "present", value: [row("0xabc", profileOf("Mara", ASM))] }, { status: "failed" })).toEqual({ status: "failed" });
+    });
+
+    it("a member's first profile read in flight holds the list: pending, never a list without it", () => {
+        const r = listings({ status: "present", value: [row("0xabc", null, { profilePending: true }), row("0xdef", profileOf("Dee", ASM))] });
+        expect(r).toEqual({ status: "pending" });
+    });
+
+    it("a member whose profile could not be read is left out, and the others list", () => {
+        const r = listings({ status: "present", value: [row("0xabc", null), row("0xdef", profileOf("Dee", ASM))] });
         expect(r.status === "present" && r.value.map((l) => l.address)).toEqual(["0xdef"]);
+    });
+
+    it("a member whose stake was withdrawn is not listed", () => {
+        const r = listings({ status: "present", value: [row("0xabc", profileOf("Gone", ASM), { stakeWithdrawn: true }), row("0xdef", profileOf("Dee", ASM))] });
+        expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Dee"]);
     });
 });

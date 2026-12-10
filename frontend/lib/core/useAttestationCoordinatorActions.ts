@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import type { Abi, Hex } from "viem";
-import { simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -18,6 +18,7 @@ import {
     buildSignedClauseInclusionProof,
     provenanceLeafAttestation,
     hashClauseData,
+    type Agreement,
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { forgetKeptWitnessContent, keepPrivateWitnessContent, publishWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
@@ -27,6 +28,58 @@ import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
 import type { BatchAttestation } from "@figaro-protocol/sdk/agent";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+
+/**
+ * The clause fingerprint and the inclusion proof an attestation of
+ * `clauseId` carries, from the signed agreement the order committed: the
+ * agreement format's provenance leaf under the reserved key, else the
+ * committed clause whose on-chain id is `clauseId`. Returns the reason in
+ * place of a receipt when the agreement holds no such leaf. Only the
+ * fingerprint is returned, never the preimage: the coordinator takes the
+ * hash, so a private clause's plaintext never touches calldata.
+ */
+export function attestationReceipt(
+    agreement: Agreement,
+    clauseId: Hex,
+): { clauseDataHash: Hex; proof: readonly Hex[] } | { problem: string } {
+    if (hexEqual(clauseId, PROVENANCE_LEAF_KEY)) {
+        if (agreement.provenance === undefined) return { problem: "The signed agreement names no assembly — no provenance leaf to attest" };
+        return provenanceLeafAttestation(agreement);
+    }
+    // The clauseId here is a runtime value (the clause being attested), not a
+    // hardcoded literal — find its clause by matching the on-chain id.
+    const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseId));
+    if (!clauseEntry) return { problem: `Clause ${truncateHex(clauseId, { head: 10, tail: 0 })} not committed in the signed agreement` };
+    return { clauseDataHash: hashClauseData(clauseEntry), proof: buildSignedClauseInclusionProof(agreement, clauseEntry.clause).proof };
+}
+
+/** One direct-path attestation as it is sent from `account`: the call
+ *  `submitAttestation` simulates and sends to the AttestationCoordinator, and
+ *  the call whose gas cost a page reads before the send. A re-assert's
+ *  `contentRef` is the committed clause's own fingerprint; other content is
+ *  bound by its hash. The batch path has no such call: the attestation is a
+ *  signed operation sent to a relay. */
+export function attestationCall(
+    coordinator: Hex,
+    role: PartyRole,
+    receipt: { target: Commitment; clauseId: Hex; stage: number; clauseDataHash: Hex; proof: readonly Hex[]; contentRef: Hex },
+    account: Hex,
+): ContractCall {
+    const { target, clauseId, stage, clauseDataHash, proof, contentRef } = receipt;
+    return {
+        address: coordinator,
+        abi: ATTESTATION_COORDINATOR_ABI as Abi,
+        functionName: role === "seller" ? "attestAsSeller" : "attestAsBuyer",
+        args: [target, clauseId, stage, clauseDataHash, proof, contentRef],
+        account,
+    };
+}
+
+/** The content reference an attestation binds: the hash of its content, or
+ *  for a re-assert (no content) the committed clause's own fingerprint. */
+export function attestationContentRef(content: Hex | undefined, clauseDataHash: Hex): Hex {
+    return content ? keccak256(content) : clauseDataHash;
+}
 
 type AttestationInput = {
     /** The order being attested — its `checkoutHash` anchors the inclusion
@@ -140,29 +193,12 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
             setError(message);
             throw new Error(message);
         }
-        const agreement = read.value;
-        // The agreement FORMAT's provenance leaf is keyed by the reserved key,
-        // never a clause: its fingerprint and proof are the format's own.
-        if (hexEqual(clauseId, PROVENANCE_LEAF_KEY)) {
-            if (agreement.provenance === undefined) {
-                const message = `The signed agreement names no assembly — no provenance leaf to attest`;
-                setError(message);
-                throw new Error(message);
-            }
-            const { clauseDataHash, proof } = provenanceLeafAttestation(agreement);
-            return { clauseDataHash, proof };
+        const receipt = attestationReceipt(read.value, clauseId);
+        if ("problem" in receipt) {
+            setError(receipt.problem);
+            throw new Error(receipt.problem);
         }
-        // The clauseId here is a runtime value (the clause being attested), not a
-        // hardcoded literal — find its clause by matching the on-chain id.
-        const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseId));
-        if (!clauseEntry) {
-            const message = `Clause ${truncateHex(clauseId, { head: 10, tail: 0 })} not committed in the signed agreement`;
-            setError(message);
-            throw new Error(message);
-        }
-        const clauseDataHash = hashClauseData(clauseEntry);
-        const { proof } = buildSignedClauseInclusionProof(agreement, clauseEntry.clause);
-        return { clauseDataHash, proof };
+        return receipt;
     }, [address, publicClient]);
 
     /** File one attestation as either party of the order — the coordinator
@@ -208,7 +244,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
             // Re-assert (content omitted) ⇒ contentRef IS the committed clause's
             // fingerprint; otherwise bind the runtime content by its hash. The
             // content preimage lives off-chain, never in calldata.
-            const contentRef = content ? keccak256(content) : clauseDataHash;
+            const contentRef = attestationContentRef(content, clauseDataHash);
 
             // The attester keeps its own private content, the bytes with
             // the blinding value inside them, BEFORE anything is sent: a
@@ -257,11 +293,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
                     keptUnsent = null;
                     return txHash;
                 },
-                address: attestationCoordinator!,
-                abi: ATTESTATION_COORDINATOR_ABI as Abi,
-                functionName: role === "seller" ? "attestAsSeller" : "attestAsBuyer",
-                args: [target, clauseId, stage, clauseDataHash, proof, contentRef],
-                account,
+                ...attestationCall(attestationCoordinator!, role, { target, clauseId, stage, clauseDataHash, proof, contentRef }, account),
                 failureMessage,
             });
         } catch (cause: unknown) {

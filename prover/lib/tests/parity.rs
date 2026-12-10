@@ -1169,7 +1169,11 @@ fn wallet_code_attest_op(
 
 /// Each `0x05` entry the guest publishes is one wallet-code attestation, and
 /// the party its role byte names is the role's party of the target order:
-/// the seller for the seller's form, the buyer for the buyer's.
+/// the seller for the seller's form, the buyer for the buyer's. The stream
+/// below is built with the encoder the guest itself calls (`execute` hashes
+/// `encode_operation_stream`), so this holds that the entry is published,
+/// not its byte layout; the layout is held to the verifier's reader by
+/// `operation_stream_vectors.rs` with Foundry's `OperationStreamVectorsTest`.
 #[test]
 fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
     let f = attest_fixture();

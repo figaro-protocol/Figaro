@@ -106,7 +106,13 @@ export function CapabilityRail({
                                             data-testid={`capability-choice-${choice.actionKind}`}
                                             data-clause-key={attestClauseKey(choice)}
                                         >
-                                            <p className="text-sm text-ink-primary">{choice.label}</p>
+                                            <div>
+                                                <p className="text-sm text-ink-primary">{choice.label}</p>
+                                                {/* Each choice is its own transaction, so its gas cost shows beside its own button. */}
+                                                {onExecute && gasCallFor && executableCapabilityIds?.has(capability.id) && !executingCapabilityId && (
+                                                    <GasCostLine call={gasCallFor(choice)} testId={`capability-choice-gas-cost-${attestClauseKey(choice) ?? choice.id}`} />
+                                                )}
+                                            </div>
                                             {onExecute && (
                                                 <Button
                                                     type="button"
