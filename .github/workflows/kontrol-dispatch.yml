@@ -131,13 +131,18 @@ jobs:
                   mkdir -p "$out"
                   # The container's user is not the runner's: it may write here.
                   chmod 0777 "$out"
-                  docker run --rm -e MATCH \
+                  # A memory cap below the runner's 16 GB: a prover that outgrows it is
+                  # ended inside the container, and the console and the proofs written so
+                  # far still come back. With no cap the runner itself is starved and the
+                  # job is lost with its log. Two workers, since each starts a backend
+                  # of its own.
+                  docker run --rm -e MATCH --memory 12g --memory-swap 12g \
                       -v "$GITHUB_WORKSPACE:/src:ro" -v "$out:/results" \
                       "$KONTROL_IMAGE" bash -c '
                           set -uo pipefail
                           cp -r /src "$HOME/w" && cd "$HOME/w" || exit 1
                           kontrol build --verbose \
-                              && kontrol prove --match-test "$MATCH" --workers "$(nproc)" --counterexample-information
+                              && kontrol prove --match-test "$MATCH" --workers 2 --counterexample-information
                           code=$?
                           kontrol list > /results/list.txt 2>&1
                           if [ -d out/proofs ]; then cp -r out/proofs /results/proofs; fi
