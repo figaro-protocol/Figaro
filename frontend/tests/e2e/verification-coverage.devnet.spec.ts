@@ -1,11 +1,9 @@
 /**
  * verification-coverage.devnet.spec.ts — the block-8 coverage gaps, one walk:
  *
- *   revert   → the FigaroCore ERROR PATH through the UI: after an order commits,
- *              the same offer counter-signed again must surface FigaroCore's
- *              typed revert (DuplicateCommitment → "This commitment has
- *              already been submitted") on /sign — an error the user reads,
- *              never a silent failure or a raw hex revert
+ *   committed → /sign after an order commits: the channel still carries the
+ *              offer, the page reads that the chain holds its commit, offers
+ *              it for no counter-signature, and no second OrderCommitted lands
  *   evidence → /evidence-display, the forum-agnostic public reader: given
  *              only URL params (processId, chainID, coreAddress) it renders
  *              the process's on-chain timeline — the commit this walk
@@ -48,10 +46,10 @@ const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] —
 // to the seed assembly — the same producing pair the payment-token specs use.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
 
-test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader, verifier modes B/C (devnet)', () => {
+test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence reader, verifier modes B/C (devnet)', () => {
     test.setTimeout(300_000);
 
-    test('one trade feeds all three rungs: typed revert on re-submit, the public evidence timeline, and both verifier modes', async ({ page }) => {
+    test('one trade feeds all three rungs: /sign offers a committed order for no signature, the public evidence timeline, and both verifier modes', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
@@ -118,36 +116,20 @@ test.describe('VERIFICATION COVERAGE — FigaroCore-revert path, evidence reader
         expect(sellerBefore - sellerAfter, 'seller bonded 2× cumulative value').toBe(sellerBond);
         expect(coreAfter - coreBefore, 'escrow holds both bonds').toBe(buyerBond + sellerBond);
 
-        // ── RUNG 1 — the FigaroCore ERROR PATH: the mock channel still carries
-        //    the buyer-signed offer; the seller re-opens /sign, the payload
-        //    replays, and counter-signing it AGAIN must surface a TYPED FigaroCore
-        //    revert as readable copy — never a raw hex revert. This seed order
-        //    is a ROOT (it creates the process), so re-committing throws
-        //    ProcessAlreadyExists → "A process with this id already exists, ..." (a sub-order
-        //    re-commit would throw DuplicateCommitment instead; either way the
-        //    point is the DECODED, readable form). ──
+        // ── RUNG 1 — the page refuses before the chain does: the channel still
+        //    carries the buyer-signed offer, and the seller re-opens /sign. The
+        //    page reads which received orders the chain already holds, so it
+        //    offers this one for no counter-signature, and no second
+        //    OrderCommitted lands. ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
         await waitForConnected(page);
-        await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
-        const counterSign = page.getByTestId('btn-counter-sign');
-        const approveBond = page.getByRole('button', { name: /Authorize Payment/ });
-        await expect(counterSign.or(approveBond), 'the counter-sign surface renders for the replayed offer')
+        await expect(page.getByTestId('commitment-channel-status'), 'the page listens on the channel that carries the offer')
             .toBeVisible({ timeout: 60000 });
-        if (await approveBond.isVisible()) {
-            await approveBond.click();
-        }
-        await counterSign.waitFor({ state: 'visible', timeout: 60000 });
-        await counterSign.click();
-        const previewModal = page.getByTestId('agreement-preview-modal');
-        await previewModal.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-        if (await previewModal.isVisible()) {
-            await page.getByTestId('preview-confirm').click();
-        }
-        await expect(
-            page.getByTestId('sign-error'),
-            "FigaroCore's typed revert surfaces as decoded, readable copy — not a raw hex revert",
-        ).toContainText(/already exists|already been submitted/i, { timeout: 60000 });
-        expect((await queryCommitted()).length, 'the refused re-commit lands no second OrderCommitted (chain fact)')
+        await expect(page.getByTestId('sign-received-reading'), 'the read of the received orders against the chain ends')
+            .toHaveCount(0, { timeout: 60000 });
+        await expect(page.getByTestId('agreement-review'), 'the committed order is not put on screen for signature').toHaveCount(0);
+        await expect(page.getByTestId('btn-counter-sign'), 'no counter-signature is offered for a committed order').toHaveCount(0);
+        expect((await queryCommitted()).length, 'no second OrderCommitted lands (chain fact)')
             .toBe(committedBefore + 1);
 
         // ── RUNG 2 — the PUBLIC EVIDENCE READER: the forum-iframe contract.
