@@ -1878,7 +1878,7 @@ clause's place empty (`docs/OPEN_WORLD.md` § 1).
 The forms it recomputes are the ones the project's pinning produces: Kubo's
 `add` with its defaults (`pinBlob` and `pinJSON` in
 `frontend/lib/shared/ipfsService.ts`, which the seeding scripts call through
-`publishBytesWith` in `frontend/scripts/contentPublish.mjs`), which gives a CIDv0 over UnixFS
+`publishBytesWith` in `frontend/scripts/contentPublishTarget.ts`), which gives a CIDv0 over UnixFS
 dag-pb blocks under sha2-256; `add --cid-version=1`, which gives a raw block
 or a UnixFS root with raw leaves; and `block/put` with the raw codec under
 sha2-256 or keccak-256. A UnixFS file is rebuilt with Kubo's default import,

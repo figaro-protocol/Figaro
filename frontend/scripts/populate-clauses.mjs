@@ -135,7 +135,8 @@
  *                           provider record propagates). Default https://ipfs.io
  *                           when a pin service is used; empty disables.
  */
-import { loadAppPublishing, publishBytesWith, publishTargetFromEnv } from './contentPublish.mjs';
+import { loadAppPublishing } from './contentPublish.mjs';
+import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
