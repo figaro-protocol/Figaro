@@ -104,8 +104,10 @@
 #      the one whose TRUE restores the defect (the old whole-batch
 #      dead-letter), MUST fail it when TRUE.
 #
-# All five models complete exhaustive state exploration in under 20 minutes
-# total with -workers auto on a modern laptop.
+# The measured run time of each pass is in the table of formal/README.md.
+#
+# Success: TLC ends each pass with "No error" and a states-generated count
+# above zero. Any other end is a failure to investigate, never a variant.
 #
 # Prerequisites (one-time):
 #   Java 11+ (most systems already have this: `java -version`)

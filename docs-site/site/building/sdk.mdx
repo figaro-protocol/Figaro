@@ -1,9 +1,15 @@
 ---
 title: The SDK
-description: An orientation to @figaro-protocol/sdk — the seven subpath exports and what each owns, the recipes a builder reaches for first, and where the full manual and the generated API reference live.
+description: An orientation to @figaro-protocol/sdk — the eight subpath exports and what each owns, the recipes a builder reaches for first, and where the full manual and the generated API reference live.
 ---
 
 `@figaro-protocol/sdk` is the TypeScript client for everything the protocol does off the chain: it builds the EIP-712 commitments both parties sign, reconstructs process state from events, computes every hash the registries anchor, and runs the agent choreography that turns a discovered process design into a bonded order. It is ESM, MIT, and runs in Node and the browser over `viem` as a peer dependency.
+
+```bash
+npm install @figaro-protocol/sdk viem
+```
+
+The registry carries the last published release, under a provenance attestation (`npm audit signatures`). The samples on these pages follow the SDK as the repository holds it, so a symbol they name can be newer than that release; when one is missing, build the SDK from a checkout and depend on it with `"@figaro-protocol/sdk": "file:<path to the checkout>/sdk"`:
 
 ```bash
 git clone https://github.com/figaro-protocol/Figaro && cd Figaro
@@ -11,25 +17,26 @@ npm install                       # root: hoists typescript for the sdk workspac
 npm run build --workspace sdk     # produces sdk/dist
 ```
 
-Then depend on it with `"@figaro-protocol/sdk": "file:<path to the checkout>/sdk"` beside `viem`. The samples on these pages use exports of the SDK as the repository holds it; the package on the npm registry may lag behind it, so install from the checkout. The order of steps and the one trap of a `file:` install are in the SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section.
+The order of steps and the one trap of a `file:` install are in the SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section.
 
 This page is an orientation, not the manual. The canonical, exhaustive integration manual — recipes, traps, and the order to do things in — is [`sdk/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md) in the public repository, and the generated API reference (every export, every signature, one page per entry point) is at [`/sdk-api/`](/sdk-api/index.html). Read the [whole model](/) first and [The contracts](/protocol/contracts/) for the surfaces the calls below reach.
 
-## The seven subpath exports
+## The eight subpath exports
 
-Nothing is re-exported: every symbol lives in exactly one entry point. `package.json`'s `exports` field publishes seven subpaths, and each owns a distinct seam.
+Nothing is re-exported: every symbol lives in exactly one entry point. `package.json`'s `exports` field publishes eight subpaths, and each owns a distinct seam.
 
 | Subpath | What it owns | Representative exports |
 |---|---|---|
 | `@figaro-protocol/sdk` (root) | The protocol primitives and the promoted choreography — commitment building and EIP-712 hashing, bond math, event parsing and state reconstruction, the five hashes, the one process design→orders walk, checkout planning, gas ceilings. | `buildCommitment`, `calculateBonds`, `computeCheckoutHash`, `processDesignHashOf`, `reconstruct`, `reconstructOrdersFromProcessDesign`, `addressesFromDeploymentRecord` |
-| `/agent` | Agent coordination — the buyer and seller loops, the coordination channels (in-process, HTTP, A2A), `did:web` resolution, action proposal and execution, and the sequencer client. | `originateProcess`, `makeSellerOfferHandler`, `proposeActions`, `executeAction`, `FigaroContext`, `SequencerClient` |
+| `/agent` | Agent coordination — the buyer and seller loops, the coordination channels (in-process, HTTP, A2A, Bitchat), `did:web` resolution, action proposal and execution, and the sequencer client. | `originateProcess`, `makeSellerOfferHandler`, `proposeActions`, `executeAction`, `FigaroContext`, `SequencerClient` |
 | `/derive` | Clause-agnostic derivations — pure functions over values you already hold, no chain client and no network: process and resolution graphs, attestation overlays, withdraw gates, geo helpers. | `projectProcessGraph`, `projectResolutionGraph`, `extractOverlays`, `deriveInFlightOrders`, `walletRecord` |
 | `/clauses` | The clause-spec format and content encoding — the lockstep off-chain half of a clause: parse and validate a spec, validate and encode content generically, with no chain and no network. | `parseClauseSpec`, `validateContent`, `encodeContentFromSpec`, `decodeContentFromSpec` |
 | `/handoff` | The runtime handoff wire protocol — the message shapes two wallets speak when a pending commitment or a sealed key travels between them, plus the ECDH key agreement. | `generateOrderKeypair`, `deriveSharedSecretAsSender`, `deriveSharedSecretAsReceiver`, `wrapWithSharedSecret`, `unwrapWithSharedSecret` |
 | `/signer` | The policy signer — a Node-only daemon that holds the wallet key in its own process behind an out-of-model policy gate, exposed as a `viem` account over a local socket. | `socketSignerAccount`, `validatePolicy`, `createSignerDaemon`, the `figaro-signer` bin |
 | `/relay` | Your own relay — a Node-only call that starts the relay program on the state it rebuilds from the chain and proves and lands the buyer's resolve on the batch path, so a batched process needs no relay but its own. | `proveAndSettle` |
+| `/uniswap-v3` | One swap venue, no part of the protocol — the Uniswap v3 router, factory and pool interfaces a party's `swapData` is encoded against, and the input an exact-output swap takes, computed from the pool. | `quoteExactOutputFromPools`, `amountInForExactOutput`, `SWAP_ROUTER_02_ABI` |
 
-Only `/signer` and `/relay` are Node-only (`/signer` reaches `node:net`/`node:fs`, `/relay` starts a program); `/handoff` needs the WebCrypto global; everything else bundles into a UI as-is. The per-entry-point host requirements and the full symbol synopsis are in the README's [Seven Entry Points](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#seven-entry-points) section.
+Only `/signer` and `/relay` are Node-only (`/signer` reaches `node:net`/`node:fs`, `/relay` starts a program); `/handoff` needs the WebCrypto global; everything else bundles into a UI as-is. The per-entry-point host requirements and the full symbol synopsis are in the README's [Eight Entry Points](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#eight-entry-points) section.
 
 ## The recipes you reach for first
 
@@ -39,10 +46,10 @@ Only `/signer` and `/relay` are Node-only (`/signer` reaches `node:net`/`node:fs
 
 **The handoff wire protocol.** When a pending commitment or a sealed content key travels between two wallets at runtime, `/handoff` owns the message shapes and the ECDH key agreement; the transports (XMTP, a test bus, an inert channel) live with the consumer. Direction matters: the sender calls `deriveSharedSecretAsSender(myPriv, receiverPub)` and the receiver `deriveSharedSecretAsReceiver(senderPub, myPriv)`; `wrapWithSharedSecret`/`unwrapWithSharedSecret` seal and open the payload under the shared secret. The full byte-level recipe is the README's handoff entry point.
 
-**The policy signer.** For an agent that signs without a human at the keyboard, `/signer` is a daemon that holds the wallet key in its own process (encrypted V3 keystore, passphrase at start) and passes every request through an out-of-model policy gate — EIP-712 domain binding, a contract-and-selector allowlist, per-action and rolling-period value ceilings, a simulation veto, and an audit log — before anything is signed. Run the daemon with the published `figaro-signer` bin; `socketSignerAccount` (`/signer`) then drops a `viem` account backed by its socket into the same `WalletClient` the agent layer already takes, so the key is unreachable and the agent's code path is unchanged. The gate's policy shape and how to generate one are in the README's policy-signer entry point.
+**The policy signer.** For an agent that signs without a human at the keyboard, `/signer` is a daemon that holds the wallet key in its own process (encrypted V3 keystore, passphrase at start) and passes every request through an out-of-model policy gate — EIP-712 domain binding, a contract-and-selector allowlist, per-action and rolling-period value ceilings, an egress allowlist, a simulation veto against its own RPC, and an audit log — before anything is signed. Run the daemon with the published `figaro-signer` bin; `socketSignerAccount` (`/signer`) then drops a `viem` account backed by its socket into the same `WalletClient` the agent layer already takes, so the key is unreachable and the agent's code path is unchanged. The gate's policy shape and how to generate one are in the README's policy-signer entry point.
 
 ## Where the reference lives
 
 - The full manual, with every recipe and trap: [`sdk/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md).
 - Every export and signature, one page per entry point: [`/sdk-api/`](/sdk-api/index.html).
-- The agent prompts and how agents coordinate through the public graphs: [Agent prompts](/building/agents/) and [Agent coordination](/building/agent-coordination/).
+- The agent prompts, and the runtime an agent's key and network reads sit behind: [Agent prompts](/building/agents/).

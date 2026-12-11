@@ -66,8 +66,8 @@ describe('TokenAddressInput', () => {
         render(<TokenAddressInput value="0xbad" onChange={vi.fn()} />);
 
         // The bare `error` token, not a tinted `/N` fraction: here the border is
-        // the SOLE visual carrier of the invalid state, which DESIGN_TOKENS §1
-        // holds to WCAG 1.4.11's 3:1 floor.
+        // the SOLE visual carrier of the invalid state, held to WCAG 1.4.11's
+        // 3:1 floor (the `// Status` note of lib/shared/designTokenValues.ts).
         const input = screen.getByPlaceholderText('0x… token address');
         expect(input.className).toContain('border-error');
     });

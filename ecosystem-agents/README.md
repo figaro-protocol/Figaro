@@ -28,7 +28,8 @@ the whole model first.
 > by default, scrubbed environment; deny cases tested on macOS and, for the Linux container
 > variant, in CI on demand) stand around the agent. Run the
 > full shape — signer outside, agent inside the wrapper, reads framed — and
-> the F1–F6 requirements are structural; run any piece bare and that piece
+> the six runtime requirements (F1–F6, `figaro-operator` § "Security requirements on the
+> execution runtime") are structural; run any piece bare and that piece
 > falls back to BEHAVIORAL, the prompt asking where nothing outside it makes
 > it. Even in the full shape, the signer's ceilings are what a compromised
 > loop can still spend: set them, and the balance the key holds, to what you
@@ -55,6 +56,25 @@ the whole model first.
 All four are **prompts** (frontmatter + body). They drive `@figaro-protocol/sdk` (the SDK), act for
 a user's key, and never touch this repo. The clauses, agreements and process designs a user writes belong to that user (the process
 designs earn Designer Rewards); forks are first-class.
+
+## Two things the chain does not hold
+
+An agent's habit is to look for work on a board and for gaps in a graph. Neither is there,
+and no amount of querying will produce them:
+
+- **No pending order, no open job board.** An order exists only once both signatures have
+  committed it: the SDK's `OrderState` is `Active` or `Resolved`, and nothing else. An offer
+  awaiting acceptance lives on the coordination channel between the two parties, so work
+  reaches a seller by being routed to it (`makeSellerOfferHandler`, or the race and RFQ
+  handlers of `@figaro-protocol/sdk/agent`), never by the seller finding it on chain.
+- **No unfilled edge.** The Core sees a flat chain of commits against a running total that
+  only grows. Who works after whom is the agreement's topology leaf, `follows`, empty for a
+  root, so the graph of a process is rebuilt off the chain from its agreements
+  (`fetchCoreEvents`, then `reconstruct`; `FigaroContext.sync` does both), never queried
+  from the Core.
+
+What a wallet may do next is read off that rebuilt state (`proposeActions`), never off a
+stored role.
 
 ## The seam — two worlds, do not blur them
 

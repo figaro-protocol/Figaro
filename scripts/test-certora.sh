@@ -9,7 +9,8 @@
 # The script runs each committed spec against Certora's cloud and reports
 # per-spec outcome. Verification reports are returned as URLs.
 #
-# Specs currently committed (TESTING.md § Certora is the owner of the rule counts):
+# Specs currently committed (each spec's rule count is its own `rule` and
+# `invariant` declarations):
 #   certora/FigaroCore.spec             — FigaroCore state-machine invariants
 #   certora/AttestationCoordinator.spec — role-gate + parametric Core-immutability
 #   certora/TokenOpsVerification.spec   — FigaroCore token-flow invariants

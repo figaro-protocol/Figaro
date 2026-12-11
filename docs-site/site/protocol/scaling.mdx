@@ -44,4 +44,51 @@ A **sequencer** relay collects signed operations, assembles a batch, runs the pr
 
 The relay exposes four endpoints. **Submission** — `POST /submit` (a signed `FigaroCore` operation: a commit, a resolve in either form, or an attestation), `POST /submit-usage` (the usage claim of one resolved batched order, `{"claim": {"order": …, "provenance": …}}`: `provenance` is `{agreement_hash, process_design_hash, inclusion_proof}` on the process's first order, which attributes the process to that process design, and null on every other order; the relay drops a claim the counter would skip — no open period, a process not attributed and not attributed in the same batch, another process design than the one stored, a process design not live or not seasoned, a seller whose member stake is not live or not seasoned, a process already counted in an earlier period, a seller already counted — and drops conservatively a claim whose chain read fails; it keeps a first order's claim that attributes its process whatever the count's gates say, since the attribution stands), and the liveness reads `GET /health` and `GET /status`. `/status` also names what the relay proves for: its `chain_id`, its `batch_verifier` and its `program_vkey`, beside the `wire_format_version` of the interface and the page origins its operator lets submit from a browser (`browser_submit_origins`, set by `BROWSER_SUBMIT_ORIGINS` and empty by default). Before sending a relay anything, a wallet checks the three against the chain: the verifier must be the one it trades with, and the key the one that verifier holds as `programVKey`. The interface is published as a versioned JSON Schema in the SDK (`relay-wire.schema.json`), so a relay anyone runs can be checked against it. A relay is found where a wallet is told of it: its own setting, or the `relay` entry of a member profile's `services`; the reference app offers the batch path at checkout only while one matches and lists the app's origin, and only for a process design whose seller declares the batch path in its binding (`paths`). No relay serves its state: a relay that holds nothing starts with `REBUILD_FROM_CHAIN=1` and rebuilds the state behind the verifier's root from the verifier's own logs. **Reading batched trade** never goes through a relay: the verifier emits `FigaroCore`'s own `OrderCommitted`, `OrderSeller`, `OrderResolved` and `ProcessResolved` for every batched order, so the readers that read `FigaroCore`'s logs read the verifier's address beside it. The route-by-route request and response shapes are in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-four-routes-a-published-format) and its schema, `relay-wire.schema.json`.
 
-Running your own relay, as opposed to using one, is the one advanced path that is not public-surface-only — the proving apparatus is the repository's Rust workspace, and that boundary with its build-and-run recipe is stated once on [The contracts](/protocol/contracts/#the-two-paths-share-no-state). Because `settleBatch` is permissionless, a relay adds throughput, never trust. A buyer whose relay delays or refuses its resolve runs one of its own for that one call: `proveAndSettle` in `@figaro-protocol/sdk/relay` starts the relay program on the state it rebuilds from the chain, proves the buyer's signed resolve and lands it; if another batch lands first, the call rejects and is made again on the new state ([the SDK manual](/building/sdk/)).
+## Running or replacing the relay
+
+Because `settleBatch` is permissionless, a relay adds throughput, never trust, and anyone runs one. The relay program is the repository's Rust workspace; its manual is [`prover/sequencer/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/sequencer/README.md), which carries the environment table, the routes and the mempool bounds. What a builder needs to know before opening it:
+
+1. **The binary.** Each release tag publishes a Linux archive with its `.sha256` and a build-provenance attestation (`gh attestation verify`); or build it from a checkout with the SP1 toolchain: `cd prover && cargo build --release --locked -p figaro-sequencer --bin sequencer`.
+2. **The key must match.** `sequencer --vkey` prints the verification key of the guest the binary embeds. At startup the relay reads `programVKey()` from the verifier at `BATCH_VERIFIER_ADDRESS` and refuses to start on a mismatch: a binary built from another commit proves nothing that verifier accepts.
+3. **The minimum to start.** `RPC_URL`, `FIGARO_CORE_ADDRESS` set to the batch verifier (the batch path's EIP-712 domain), `BATCH_VERIFIER_ADDRESS`, and `SEQUENCER_PRIVATE_KEY`, the account that sends `settleBatch` and pays its gas and holds no other power. `USAGE_COUNTER_ADDRESS`, `KEY_REGISTRY_ADDRESS` and `MEMBERS_REGISTRY_ADDRESS` let it carry usage claims. Every address comes from the deployment record.
+4. **Who proves.** `SP1_PROVER=cpu` or `cuda` proves on the operator's own machine; `network` sends the batch input (signed commitments, signatures, clause keys and stages, fingerprints — never content) to the Succinct Prover Network, paid by the operator. `SP1_PROOF_MODE` matches the proof form of the SP1 verifier the batch verifier pins.
+5. **Starting with nothing.** `REBUILD_FROM_CHAIN=1` rebuilds the state behind the verifier's root from the verifier's `BatchOperations` logs, starting at `REBUILD_FROM_BLOCK` (the `deploymentBlock` of the deployment record saves the scan).
+
+A buyer whose relay delays or refuses its resolve runs the relay program for that one call: `proveAndSettle` in `@figaro-protocol/sdk/relay` rebuilds the state from the chain, proves the buyer's signed resolve and lands it; if another batch lands first, the call rejects and is made again on the new state ([the SDK manual](/building/sdk/)).
+
+**Replacing the relay program.** A prover of your own, in any language, lands a batch when its proof verifies under the pinned key, so it must run the same guest program (`prover/program`) on the same input: `GuestInput { chain_id, verifying_contract, block_timestamp, operations, prev_witness, usage_claims, usage_period }` (`prover/lib/src/types.rs`). What can be replaced freely is everything around the guest: the mempool, the batching, the transport, the submission. A changed guest is a new key, which only a new verifier pins.
+
+## The batch's data layouts
+
+`settleBatch(bytes proof, bytes publicValues, NetPosition[] positions, BatchEventData events, BatchUsageData usage, bytes operations)` (`settleBatch` `src/core/verifier/FigaroBatchVerifier.sol:386`). Everything but the proof is checked against a word of the public values.
+
+**The public values** are exactly 288 bytes, nine ABI words: `prevRoot`, `newRoot`, `chainId` (`uint64`), `verifyingContract`, `tokenOpsHash`, `attEventsHash`, `usageAccrualHash`, `blockTimestamp` (`uint64`, word 7) and `operationsHash` (word 8) (`_decodePV`). The verifier checks the roots against its `stateRoot`, the chain and contract against its own, and each hash against the calldata below.
+
+| Calldata | Struct | Hashed as (keccak-256 over packed bytes) |
+|---|---|---|
+| `positions` | `NetPosition { address token; address user; uint256 deposit; uint256 payout }` — one per (token, wallet), the net of the batch | `tokenOpsHash`: per position `token(20) user(20) deposit(32) payout(32)`, 104 bytes |
+| `events.attestations` | `AttestationData { bytes32 orderHash; bytes32 processId; address attester; bytes32 clauseId; uint8 stage; bytes32 contentRef }` | `attEventsHash`: per attestation `orderHash(32) processId(32) attester(20) clauseId(32) stage(1) contentRef(32)`, 149 bytes |
+| `usage` | `BatchUsageData { uint8 period; bytes32 provenanceLeaf; BatchUse[] uses }`, `BatchUse { bytes32 processDesignHash; bytes32 processId; address seller }` | `usageAccrualHash`: `period(1) provenanceLeaf(32) count(8, big-endian)` then per use `processDesignHash(32) processId(32) seller(20)` — 41 + 84n bytes |
+| `operations` | the operation stream, below | `operationsHash` = keccak-256 of the bytes as given; logged whole in `BatchOperations` |
+
+**The operation stream** is the batch's signed input, logged so anyone can rebuild the state (`prover/lib/src/operation_stream.rs`; the SDK reads its usage claims with `usageClaimsOfOperationStream`):
+
+```text
+stream     := entry*
+entry      := 0x01 commitment sig sig                                  (commit)
+            | 0x02 processId(32) sig count(2) commitment*              (resolve)
+            | 0x03 commitment provenance                               (usage claim)
+            | 0x04 processId(32) len(2) authorization count(2) commitment*
+                                                                       (resolve by wallet code)
+            | 0x05 role(1) commitment clauseId(32) stage(1) contentRef(32) len(2) authorization
+                                                                       (attest by wallet code)
+role       := 0x00 the order's seller | 0x01 the order's buyer
+order      := the 0x01, 0x02 and 0x04 entries as applied, then every 0x05, then every 0x03
+commitment := processId(32) buyer(20) seller(20) token(20) payment(32) runningTotal(32)
+              checkoutHash(32) salt(32) commitDeadline(32)               — 252 bytes
+sig        := r(32) s(32) v(1)
+provenance := 0x00 | 0x01 agreementHash(32) processDesignHash(32) proof
+proof      := count(2) word(32)*
+```
+
+Counts and lengths are big-endian `u16`, and every length is prefixed. The format is fixed by the verification key: a change to it is a new key.

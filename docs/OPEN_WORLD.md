@@ -41,6 +41,9 @@ prohibition-only frame leaves a vacuum the base model fills with its default.
    surfaces compose the `lib/` catalogs and render indexer state; lifecycle =
    Design → First use → Checkout → Runtime; trust sits at the boundary/edge.
    *Tell:* "the app", "onboarding funnel", "user journey", UI-as-product.
+   The protocol is the contracts under `src/` and no more: it has no factory, router,
+   governance, compliance, vesting, airdrop or proxy contract, no admin surface, and the
+   florin votes on nothing. A contract not in `src/` is not part of it.
 
 4. **Meaning is DERIVED; storage is event-driven + IPFS.** The chain keeps a
    fingerprint/event; content lives off-chain in IPFS (pinned), reconstructed by the
@@ -152,8 +155,8 @@ visitor sees the place empty
 The sign gate refuses what it cannot read: an agreement naming a design the gate
 could not read is refused, and `/sign` shows that verdict before any signature,
 its heading naming the design that was not read
-(`designIssues` in `sdk/src/projection.ts`; `docs/FRONTEND.md`, the
-commitment choreography; `frontend/tests/components/SignPageFlow.test.tsx`).
+(`designIssues` in `sdk/src/projection.ts`;
+`frontend/tests/components/SignPageFlow.test.tsx`).
 Why a signature refuses where a display shows absence is
 `docs/DESIGN_DECISIONS.md` § 34.
 
@@ -176,7 +179,7 @@ every composition.
   reasons: (1) **validatable** — a signer's tool checks membership before any
   signature, and a reader checks a disclosed value against the spec its clause
   key names (per-clause validator contracts do not
-  exist, permanently — `CONTRACTS.md` § "What the protocol has no contract for" owns it); (2)
+  exist, permanently — `SCALING_STRATEGY.md` § "The proof program reads no clause" owns it); (2)
   **deterministically encodable** — the generic encoder maps value → 0-based ordinal,
   which a free string cannot; (3) **renderable** as a real choice control.
 
@@ -275,8 +278,32 @@ must meet, and the Core's invariants are the guarantee that survives under it. W
 unusual is what is being preserved — a payoff-relevant state invariant under adversarial
 callers, which is why condition 5 reaches past state and value flow to a promise.
 
-`AttestationCoordinator` and `WitnessSwapAndCommitCoordinator` (`CONTRACTS.md`
-§ Coordinators) are the two contracts in the tree that discharge all five; the first by
+#### The shape of a coordinator
+
+A new capability beside `FigaroCore` is a new contract that composes it, never an edit to it
+and never a tenant inside a registry. Beyond the five conditions, its shape:
+
+1. It declares a local, minimal `interface IFigaroCore` naming only the functions it calls, and
+   holds it `immutable`. An outside composer has the deployed ABI and cannot import this
+   repository, so the local interface is its pattern too.
+2. It reads the Core's state and lets the Core enforce. A constant it cannot import is mirrored
+   with a comment naming its source (the 2× bond multiplier in
+   `WitnessSwapAndCommitCoordinator`).
+3. The arrow points one way. The Core never names a coordinator, and the name of an outside
+   service (a forum, a swap venue, a lender) stands at the edge: in the composing contract, in a
+   clause, in a frontend.
+
+The test before building anything beside the Core: can it be a parallel contract that reads
+the Core's state and lets the Core enforce? When it cannot, the proposal adds a mechanism to
+the Core, and it stops there.
+
+A deployment record (`deployments/<chainId>.json`) names the contracts its deploy deployed and
+nothing else. A contract someone else deployed, and an endpoint, is read from the chain or is a
+party's own choice; such contracts are an open set, so no field of a deployment record is named
+for one (`scripts/check-deployment.mjs` checks each deployment record).
+
+`AttestationCoordinator` and `WitnessSwapAndCommitCoordinator` are the two contracts in the
+tree that discharge all five; the first by
 touching no Core operation, the second by relaying a bilaterally signed commitment with
 the conversion route bound under the funding party's separate witness signature.
 
@@ -439,4 +466,4 @@ component **plus a semantic contract** (it depends on `ProcessModel` /
 Related: [DATA_LAYER.md](DATA_LAYER.md) (the data a runtime renders against, and
 the seam between what is public and what is bought from its owner),
 [CLAUSES.md](CLAUSES.md) (the versioning/validation mechanics §2 relies on),
-[CONTRACTS.md](CONTRACTS.md) (the registries §1–§2 read from).
+`src/registries/` (the registries §1–§2 read from).

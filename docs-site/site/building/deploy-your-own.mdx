@@ -1,0 +1,58 @@
+---
+title: Deploy your own set
+description: Deploying the contracts yourself — the Core alone, or the whole stack — with the constructors, the order the deploy script wires them in, what it needs from you, and the deployment record you write afterwards.
+---
+
+Nobody's permission is needed to deploy the contracts on any EVM chain, and a set you deploy is as much the protocol as any other: the same code, under the same rules. It is also a separate network. Its list of keys and its members registry start empty, its commitments are signed under its own EIP-712 domain (the `verifyingContract` is your Core's address), and its counter and minter reward only use counted on your set. A trade on one set never touches another.
+
+Take only the layers you need. The Core stands alone; the registries, the rewards and the batch path are built over it, and nothing in the Core names them.
+
+## The Core alone
+
+Two contracts, deployed in this order from a checkout of the repository (Foundry):
+
+1. `FigaroCore` — no constructor arguments; its EIP-712 domain is `{ name: "FigaroCore", version: "3" }` (its constructor in `src/core/kernel/FigaroCore.sol`).
+2. `AttestationCoordinator(core)` — the Core's address (its constructor in `src/core/attestation/AttestationCoordinator.sol`). Optional: without it a trade commits and resolves, and reports travel only between the parties.
+
+```sh
+forge create src/core/kernel/FigaroCore.sol:FigaroCore --rpc-url "$RPC_URL" --ledger --broadcast
+forge create src/core/attestation/AttestationCoordinator.sol:AttestationCoordinator \
+  --constructor-args "$CORE" --rpc-url "$RPC_URL" --ledger --broadcast
+```
+
+That is enough to trade on the direct path ([Trade on a deployment](/building/trade-on-a-deployment/)).
+
+## The whole stack
+
+`script/DeployBase.s.sol` holds the one deployment every chain's script runs. `script/DeployMainnet.s.sol` (`contract DeployMainnet is DeployPublicStack {}`) and `script/DeploySepolia.s.sol` are its two public scripts, and neither is tied to a chain by its code; `script/Deploy.s.sol` is the local one and deploys mocks. The wiring order, as `script/DeployBase.s.sol` runs it:
+
+| # | Contract | Constructor | Why here |
+|---|---|---|---|
+| 1 | `FigaroCore` | none | Everything else points at it |
+| 2 | `AttestationCoordinator` | `(core)` | Reads the Core's order status |
+| 3 | `WitnessSwapAndCommitCoordinator` | `(core, permit2, router)` | Only when `SWAP_ROUTER` is set; the script first checks the router answers `factory()` and `WETH9()` |
+| 4 | `KeyRegistry` | `(registrationDeposit)` — 0.05 ether in the script | The list of keys: clauses, agreements and process designs |
+| 5 | `MembersRegistry` | `(registrationDeposit, withdrawalCooldown)` — 0.05 ether, 28 days | Its own stake and wait |
+| 6 | `UsageCounter` | `(core, members, keys, batchVerifier, seasoning, genesis, period)` — 90 days, `RPGF_GENESIS`, half a year | Takes the batch verifier's address before it exists: the script predicts it from the deployer's next nonce |
+| 7 | `FigaroBatchVerifier` | `(sp1Verifier, programVKey, usageCounter)` | Refuses a counter that does not name it; the script then requires the prediction held |
+| 8 | `FlorinToken` | none | Before the minter, which it registers |
+| 9 | `RpgfMinter` | `(florin, counter, members, keys, reserve, divisor)` — 600M, 32 | Registered as the florin's minter at the reserve's cap |
+| 10 | Genesis | — | The deployer mints 400M to `FOUNDER_WALLET`, `SUPPORTERS_WALLET` and `DAO_WALLET` (70M, 30M, 300M), then renounces; no minter can be added after |
+
+Steps 6 and 7 must be the deployer's next two transactions, in that order, or the prediction fails and the script stops.
+
+**What the script reads from the environment** (`script/DeployBase.s.sol`): `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`; `RPGF_GENESIS`, a unix time whose first half-year must end in the future; `SP1_VERIFIER`, the SP1 verifier contract for the proof form you use — never a gateway, which the batch verifier's constructor refuses by probing `VERIFIER_HASH()`; `SP1_PROGRAM_VKEY`, the guest program's key, printed by `SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release` from `prover/`; optionally `SWAP_ROUTER` and `PERMIT2`. It signs as the sender forge names (`--ledger --sender <address>`), or with `PRIVATE_KEY` when that key is the sender's.
+
+```sh
+forge script script/DeployMainnet.s.sol --rpc-url "$RPC_URL" --broadcast --ledger --sender "$DEPLOYER"
+```
+
+The script prints each address as it deploys it. It registers no clause: a clause, an agreement or a process design enters your list of keys as on any other set, by `register` with its stake ([Clauses and agreements](/protocol/clauses/#registration--permissionless-first-write-wins-eth-staked)).
+
+## Your deployment record
+
+Readers find a set through a deployment record, a JSON file named by its chain id. The SDK reads one with `addressesFromDeploymentRecord`, which requires only `figaroCore` and takes every other key it finds. The keys the project's deploy writes are these, and the SDK reads every one but `releaseCommit`:
+
+`chainId`, `figaroCore`, `attestationCoordinator`, `keyRegistry`, `membersRegistry`, `florinToken`, `daoTreasury`, `usageCounter`, `rpgfMinter`, `batchVerifier`, `programVKey`, `witnessSwapAndCommitCoordinator`, `deploymentBlock` (the first block to scan for events) and `releaseCommit` (the commit the code was built from, where its ABIs are read).
+
+Write the keys for what you deployed and leave the rest out; a reader shows nothing for a key a deployment record does not name.

@@ -1,6 +1,6 @@
 /**
- * Every in-tree link names a route that exists (docs/FRONTEND.md § "Routes":
- * the directory listing is the source of truth).
+ * Every in-tree link names a route that exists (the directory listing is the
+ * source of truth).
  *
  * The routes are read from `app/` at test time: each `page.tsx`, its route
  * groups dropped, a `[segment]` matching any one segment. A file a link may

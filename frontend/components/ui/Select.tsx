@@ -8,8 +8,9 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 // The §7 form-input shape, identical to Input and Textarea — a select that
 // reads as a different control than the text field beside it is the drift
-// this primitive exists to prevent. Tokens per docs/DESIGN_TOKENS.md §1;
-// `min-h-11` (44px) is the WCAG 2.5.5 Target Size floor.
+// this primitive exists to prevent. Tokens per lib/shared/designTokenValues.ts;
+// `min-h-11` (44px) is the WCAG 2.5.5 Target Size floor. A pointer click
+// draws no ring (the click is not `:focus-visible`); the keyboard does.
 const Select = forwardRef<HTMLSelectElement, SelectProps>(
     ({ className, hasError, errorId, children, ...props }, ref) => {
         return (

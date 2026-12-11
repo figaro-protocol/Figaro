@@ -7,6 +7,11 @@
  * with different `seed` props; everything else (state, handlers,
  * autosave, drawer, toolbar) is identical.
  *
+ * One surface composes both things: the graph of orders on the canvas and
+ * each order's clauses in the drawer. It is not a three-column tool (palette,
+ * canvas, inspector) and is not to be rebuilt as one. Every node is the
+ * designer's, drawn here at design time; no clause creates a node by itself.
+ *
  * Toolbar surface (left → right):
  *   ← Process designs | Agent assist | saved hint | Save | Review | Reset
  *
@@ -759,8 +764,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     </span>
                 )}
                 {/* The toolbar's three controls act on the canvas beside them,
-                    so the whole row takes `size="compact"` (DESIGN_TOKENS §7) —
-                    together, so no control in it stands at a different height.
+                    so the whole row takes `size="compact"` (the precedence in
+                    `Button.tsx`) — together, so no control in it stands at a different height.
                     `Save` keeps its amber outline through `className`: the
                     outline variant's border is the neutral strong one, and the
                     amber marks this as the draft-state action beside the dark

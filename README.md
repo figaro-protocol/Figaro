@@ -39,8 +39,8 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   (`docs/AUDITOR_HANDOVER.md` § "Scope").
 - **Protocol contracts** — `src/registries/`, `src/rewards/` and `src/composability/`: the two registries
   (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
-  stake), the swap-and-commit coordinator, and the usage counter. Inventory:
-  `docs/CONTRACTS.md`.
+  stake), the swap-and-commit coordinator, and the usage counter. Each
+  contract's NatSpec states its surface.
 - **The florin and designer rewards** — `src/rewards/`, `src/rewards/`: a
   one-billion-cap ERC-20 and the minter that rewards designers of record in
   proportion to the use their clauses and assemblies carried.
@@ -57,7 +57,7 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   the sequencer behind the batch path. `docs/SCALING_STRATEGY.md`.
 - **Site** — `frontend/`, statically exported: the public pages, the paper
   corpus, the builder references, the wallet-connected surfaces, and the
-  generated SDK reference. `docs/FRONTEND.md`.
+  generated SDK reference. `frontend/app/` holds the routes.
 - **Public agent prompts** — `ecosystem-agents/`: four prompts that act for a
   user's own wallet, never this repository — `figaro-operator`,
   `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`.
@@ -118,14 +118,15 @@ cd frontend && npm run test:e2e:devnet      # site, end to end against Anvil
 ./scripts/test-certora.sh                   # Certora (cloud)
 ```
 
-`docs/TESTING.md` is the harness inventory and the layer boundaries.
+Each runner's header names its harness files; `docs/LOCAL_DEV.md` § "Browser tests"
+states what an e2e test is and what it asserts.
 
 ## Verification
 
 `FigaroCore`'s safety properties — conservation, solvency, non-negativity,
 accumulator integrity, atomic resolution — are machine-checked across Foundry,
 Halmos, Certora, Echidna, and TLA+. The equilibrium itself is an analytic
-derivation (`docs/THEORY.md` § "Nash Equilibrium Analysis") that is also
+derivation (`docs/THEORY.md` § "The outcome table") that is also
 machine-checked in Lean 4 (`formal/lean/FigaroEquilibrium.lean` —
 dependency-free, `sorry`-free, constructive) over the same payoff table the
 TLA+ invariants pin to `FigaroCore`: the model checkers establish that the
@@ -136,8 +137,7 @@ audit's handover is `docs/AUDITOR_HANDOVER.md`.
 ## Documents
 
 All in `docs/`; `docs/README.md` is the map and states one owner per concept.
-Inventories: `CONTRACTS.md`, `CLAUSES.md`, `FRONTEND.md`, `TESTING.md`,
-`LOCAL_DEV.md`. Design: `THEORY.md`, `LEXICON.md`,
+Inventories: `CLAUSES.md`, `LOCAL_DEV.md`. Design: `THEORY.md`, `LEXICON.md`,
 `FLORIN_TOKEN.md`, `DESIGNER_REWARDS.md`, `DAO.md`, `SCALING_STRATEGY.md`,
 `OPEN_WORLD.md`,
 `DATA_LAYER.md`. Security: `DESIGN_DECISIONS.md` (patterns that look

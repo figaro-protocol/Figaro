@@ -14,8 +14,8 @@ made over, and which of `FigaroCore`'s rules each step of the argument rests
 on. The figures live once, in `sdk/src/equilibrium.json`; the Lean proof, the
 TLA+ models and the Certora rules named in `VERIFICATION_MAP.md` reason over
 exactly those amounts, and `scripts/lint-equilibrium-owner.sh` fails a commit
-on which any of these surfaces disagrees with the module. `CONTRACTS.md`
-describes the contract surface.
+on which any of these surfaces disagrees with the module. The NatSpec of
+`src/core/` describes the contract surface.
 
 ## The boundary
 

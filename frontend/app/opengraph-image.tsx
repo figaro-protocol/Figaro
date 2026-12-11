@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 // Satori renders these inline styles itself — it takes literal color strings,
 // not Tailwind classes — so the card reads the palette module directly rather
-// than duplicating its hexes (docs/DESIGN_TOKENS.md §8).
+// than duplicating its hexes.
 import { colorTokens } from "@/lib/shared/designTokenValues";
 
 // No `runtime = "edge"` here: edge runtime disables static generation, so the
@@ -13,7 +13,7 @@ import { colorTokens } from "@/lib/shared/designTokenValues";
 // the emitted `/opengraph-image` path, because a page-level `openGraph` block
 // replaces the resolved parent block wholesale — pages relying on the file
 // convention alone shipped no `og:image` at all. Palette + type follow
-// docs/DESIGN_TOKENS.md (canvas / ink ramp / tawny-amber heading).
+// lib/shared/designTokenValues.ts (canvas / ink ramp / tawny-amber heading).
 // Static export: the card is rendered once at build time (Next 15 and later
 // no longer treat a metadata route as static unless it says so).
 export const dynamic = "force-static";

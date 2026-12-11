@@ -5,8 +5,8 @@ actually runs. This document owns the mechanism's reasoning: who earns, on what
 meter, on what schedule, and what deliberately does not exist.
 
 The contract surfaces — `UsageCounter`, `RpgfMinter`, their proof shapes and
-revert reasons — are `docs/CONTRACTS.md` § "`src/rewards/` — designer rewards:
-usage accounting, the florin, the minter". The stake's
+revert reasons — are the NatSpec of `src/rewards/UsageCounter.sol` and
+`src/rewards/RpgfMinter.sol`. The stake's
 rationale and the honest Sybil bound are `docs/DATA_LAYER.md` § "What
 the stake does and does not do". The academic form is
 `/papers/substrate-broadening-rpgf`. The 600M's place in the supply is one row
@@ -136,7 +136,7 @@ batch's own transaction. The proof program proves that each claim's order is
 resolved and, for a first order, that its provenance leaf names the process
 design; `applyBatchAccrual` then applies the same gates and the same count as
 a direct call, and skips a use that fails one where the direct path reverts
-(`CONTRACTS.md` § "Usage accounting" owns the two routes). A batch whose call
+(`recordUse` and `applyBatchAccrual`, `src/rewards/UsageCounter.sol`, are the two routes). A batch whose call
 to the counter reverts whole still lands, with no use counted, and the
 verifier emits `BatchAccrualSkipped` (`DESIGN_DECISIONS.md` § 19). The relay
 keeps no claim once its batch lands. The verifier logs the batch's operation
@@ -241,7 +241,8 @@ where `reserve` is the 600M the florin caps the minter at and `divisor` is 32,
 both immutables of the minter fixed at deploy (`RpgfMinter.reserve()`,
 `divisor()`; `script/DeployBase.s.sol` `RELEASE_DIVISOR`). The first period
 with use releases 18,750,000 florins, and each later one a thirty-second of
-what is left. The release depends only on the reserve left, never on how much
+what is left: the second 18,164,062.5, and after 256 periods with use about
+99.97 percent of the reserve. The release depends only on the reserve left, never on how much
 use the period counted: no budget table, no ceiling, no maximum release. The
 allocations sum to at most the reserve, and the reserve is never released
 whole.

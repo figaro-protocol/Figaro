@@ -54,7 +54,8 @@ bash "$(dirname "$0")/bench-stamp.sh" "$0"
 # ── A pass that proved nothing is a failure ────────────────────────────────
 # Halmos exits 0 and prints "No tests" when its artifacts lack the compiler AST
 # (nothing matched or nothing loaded). Every pass goes through run_halmos, which
-# fails on that line whatever the exit code.
+# fails on that line whatever the exit code. A manual `forge build` between
+# runs overwrites the AST artifact and brings "No tests" back.
 : "${HALMOS_BIN:=halmos}"
 run_halmos() {
     local log status

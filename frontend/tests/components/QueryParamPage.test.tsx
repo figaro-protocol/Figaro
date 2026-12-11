@@ -4,8 +4,7 @@
  * malformed parameter names no subject: the subject's view never mounts on a
  * value of the wrong shape, and the page says in one line what it shows and
  * that its address names none, with no default subject standing in
- * (docs/OPEN_WORLD.md § 1 "No fallbacks"; the `/orders` pattern in
- * docs/FRONTEND.md § "The wallet is a signer, never a login").
+ * (docs/OPEN_WORLD.md § 1 "No fallbacks"; the `/orders` pattern).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";

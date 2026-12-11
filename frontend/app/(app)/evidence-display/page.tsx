@@ -9,6 +9,9 @@
  * UI; it is equally a standalone public reader by URL. Figaro renders the
  * evidence — it does not run the forum.
  *
+ * A deliberate orphan: no page links it, since a forum composes its URL, so
+ * `app/sitemap.ts` leaves it out and a reachability check does not flag it.
+ *
  * Query params:
  *   - processId:            The Figaro process ID (bytes32-hex)   [required]
  *   - coreAddress:          FigaroCore contract address (the core the process resolved on)
@@ -58,7 +61,7 @@ function formatTimestamp(iso: string): string {
 
 /** Color map for the event names `buildProcessTimeline` emits.
  *
- *  Deliberately OUTSIDE the status-token system (DESIGN_TOKENS §1): these are
+ *  Deliberately OUTSIDE the status-token system: these are
  *  a CATEGORICAL encoding — one theme token per event kind, needing
  *  mutual distinguishability, not a good/bad reading. Mapping them onto
  *  success/warning/error would assert a valence the timeline does not have. */

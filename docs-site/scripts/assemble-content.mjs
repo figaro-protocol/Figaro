@@ -2,8 +2,9 @@
 // Assembles `content/` — the tree fumadocs compiles — from the repository's
 // own documents, at build time.
 //
-// One owner per document: the markdown stays where it lives (`docs/`, `sdk/`,
-// `ecosystem-agents/`) and is never edited here. This script copies each
+// The manual's own pages are in `site/`. Beside them it renders the public
+// agent prompts, which live in `ecosystem-agents/` and are never edited here;
+// `docs/`, the internal build reference, is never rendered. This script copies each
 // source into the ignored `content/` tree, prepends the frontmatter fumadocs
 // needs (a sidebar title, the source's own heading as the description, and the
 // source path the page shows as its provenance), and rewrites repo-relative
@@ -29,20 +30,11 @@ const GITHUB_BLOB = 'https://github.com/figaro-protocol/Figaro/blob/main/';
 // The sidebar ORDER is the `meta.json` files under site/; this table only
 // binds each document to its page.
 const SOURCES = [
-    ['docs/LEXICON.md', 'start-here/lexicon.md', 'Lexicon'],
-    ['docs/THEORY.md', 'start-here/theory.md', 'Theory'],
-    ['docs/OPEN_WORLD.md', 'protocol/open-world.md', 'Open world'],
-    ['docs/DATA_LAYER.md', 'protocol/data-layer.md', 'Data layer'],
-    ['docs/VERIFICATION_MAP.md', 'verification/verification-map.md', 'Verification map'],
-    ['docs/DESIGN_DECISIONS.md', 'verification/design-decisions.md', 'Design decisions'],
-    ['docs/FLORIN_TOKEN.md', 'token/florin.md', 'Florin'],
-    ['docs/DAO.md', 'token/dao.md', 'DAO'],
     ['ecosystem-agents/README.md', 'building/agents/index.md', 'Agent prompts'],
     ['ecosystem-agents/figaro-operator.md', 'building/agents/operator.md', 'Operator'],
     ['ecosystem-agents/figaro-clause-author.md', 'building/agents/clause-author.md', 'Clause author'],
     ['ecosystem-agents/figaro-assembly-designer.md', 'building/agents/assembly-designer.md', 'Process designer'],
     ['ecosystem-agents/figaro-analyst.md', 'building/agents/analyst.md', 'Analyst'],
-    ['docs/AI_AGENT_COORDINATION.md', 'building/agent-coordination.md', 'Agent coordination'],
 ];
 
 /** The site route a content path renders at (`trailingSlash: true`). */
@@ -103,6 +95,9 @@ function rewriteLinks(body, srcRepoPath) {
                 const path = hash === -1 ? target : target.slice(0, hash);
                 const anchor = hash === -1 ? '' : target.slice(hash);
                 const repoPath = posix.normalize(posix.join(srcDir, path));
+                if (repoPath.startsWith('docs/')) {
+                    throw new Error(`assemble-content: ${srcRepoPath} links into docs/ (${repoPath}); a manual page links the manual`);
+                }
                 const route = byRepoPath.get(repoPath);
                 return route ? `](${route}${anchor})` : `](${GITHUB_BLOB}${repoPath}${anchor})`;
             });

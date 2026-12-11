@@ -43,7 +43,7 @@ import {
 import { hexEqual, isValidAddress } from "@/lib/shared/evm";
 import { useMounted } from "@/lib/shared/useMounted";
 
-/** The route whose link names everything it reads (`docs/FRONTEND.md` § "Deliberate orphan"). */
+/** The route whose link names everything it reads (its header: a deliberate orphan). */
 const readsWhatItsLinkNames = (pathname: string) => pathname.startsWith("/evidence-display");
 
 function AddressNamesDeployment() {

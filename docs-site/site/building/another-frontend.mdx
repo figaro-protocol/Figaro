@@ -1,0 +1,46 @@
+---
+title: Another frontend or tool
+description: The rules a frontend, an agent or an indexer keeps when it is built on the protocol by someone else — the set is what is registered, routing is by spec, meaning is derived, absence is shown as absence — and what it must reproduce byte for byte.
+---
+
+The protocol is the contracts, the formats their fingerprints are computed over, and the chain's events. Everything else — this project's frontend, its SDK, its relay, its agent prompts — is one builder's tooling, and a tool of yours stands beside it on the same footing. Nothing asks you to register, and nothing on the chain knows which tool a party used. What follows is what a tool keeps so that it works on the network as it is, and not on the network as some list says it was.
+
+## The set is what is registered, read when you read it
+
+Clauses, agreements, process designs and members are an unbounded set: whatever the list of keys and the members registry hold at the time of the read, fetched from the chain and then from the content address each entry names. A tool works on the spec it fetched, never on a clause's name or a list bundled with the tool. The test: would the tool still work if a clause nobody has seen were registered now? A sample document, a fixture or a reference process design is one output of the registered set, never its definition.
+
+The one thing a tool may carry with it is where to start reading: the deployment record (`deployments/<chainId>.json`), and the constants set at construction (the 2× bond schedule, a token's cap). A deployment record is a place to read, never a list of what is there.
+
+## Route by spec, never by name
+
+One rule over arbitrary specs: read the spec's declared `fields`, `stages` and, if you choose, its `block`, and act on what they declare. Never branch on a clause key, a `clauseId`, a process design or a provider. The SDK's generic functions are built this way (`validateContent`, `encodeContentFromSpec` in `@figaro-protocol/sdk/clauses`); a tool in another language does the same. The `block` is presentation: ignore it, replace it, or read it — nothing on the chain and nothing a party signs depends on it ([Clauses and agreements](/protocol/clauses/#the-clause-spec-format)).
+
+## Meaning is derived, never stored
+
+What a node of a process is, which role a wallet plays, which modality or category a trade has — a tool derives each when it renders, from the composed clauses, the topology leaf and the attestations, and stores none of them. Roles are per order: the same wallet is buyer in one order and seller in the next, and no member profile declares one. A party's free prose (a name, a description) is its own; a fixed picklist a party must choose from is a closed list in disguise. Tell a document's kind by whether it parses as the shape, never by a type tag it carries.
+
+## Absence is shown as absence
+
+A read that comes back empty, and a read that fails, are absence: the entry is not shown, and nothing stands in for it — no default value, no placeholder badge, no bundled copy. Only a read still in flight may show a loading state. A page may tell its reader that the network could not be read. Every `anchor…` check of the SDK returns `null` on a mismatch for this reason ([The data](/protocol/data/#checking-content-against-its-fingerprint)).
+
+## What surfaces an entry is a live stake
+
+A member is surfaced while its stake in `MembersRegistry` is live; a request to withdraw ends it at once. A clause, an agreement or a process design leaves the network-wide reads once its stake in the list of keys is withdrawn, though its binding stays readable so processes already composed from it still hydrate. A member's claims about itself — the process designs its profile binds — are shown only where the list of keys holds them; the member is surfaced all the same. The two registries never read each other, and a tool reads each for what it holds ([The contracts](/protocol/contracts/)).
+
+## Read both paths
+
+A trade made through `FigaroBatchVerifier` never appears in `FigaroCore`'s storage, and the verifier emits the Core's own events under its own address. A reader that folds only one contract's events misses the other path's trade ([Scaling](/protocol/scaling/#the-two-paths-share-no-state)).
+
+## Keep the phases apart
+
+In the reference tooling a designer composes on the designer's surface; a seller binds a published process design in its profile; a buyer selects a bound process design and fills what is left at checkout; each party attests on its own order; only the buyer resolves. One wallet may hold every role, but composition never happens mid-checkout. A tool of yours may draw these lines elsewhere; what it cannot change is what the Core and the coordinator check.
+
+## What you must reproduce byte for byte
+
+Two parties' tools must agree on every hash a signature covers, or one signs what the other does not. Reproduce exactly:
+
+1. The five hashes — the clause key, the clause leaf, `checkoutHash`, `agreementHash`, `processDesignHash` — with their canonical JSON and merkle rules ([Clauses and agreements](/protocol/clauses/#the-five-hashes-and-exactly-what-each-covers)), and a private set's field tree, against the frozen vectors in `test/fixtures/field-tree-vectors.json`.
+2. The EIP-712 commitment under `{ name: "FigaroCore", version: "3", chainId, verifyingContract }`, and the content encoding of a clause (`encodeContentFromSpec`, `sdk/src/clauses/encode.ts`).
+3. The walk from a process design to its orders, whose outputs are hashed: the SDK manual's [Checkout Planning](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#checkout-planning).
+
+A tool with no TypeScript reads the ABIs from the repository's `abi/` bundle (one JSON array per contract, the code of the tree) and drives every call with `cast` as [The contracts](/protocol/contracts/) shows. Where a deployment was made from an earlier commit, read the ABI at the deployment record's `releaseCommit`.

@@ -5,8 +5,8 @@
  * config lists one chain (`lib/shared/wagmi.ts`), so `useChainId()` always
  * returns the page's chain, whatever network the wallet is on.
  *
- * Reading needs no wallet (`docs/FRONTEND.md` § "Wallet-provider scope per
- * route"), so the page is never blurred or disabled: reads go to the page's
+ * Reading needs no wallet (`tests/components/NoWalletPagesCoverage.test.ts`),
+ * so the page is never blurred or disabled: reads go to the page's
  * chain over http whatever the wallet is on. What refuses a write on the wrong
  * chain is the write itself: every write names `chainId: activeChain.id`
  * (`lib/shared/contractWrite.ts`), and a mismatch is refused in the page,

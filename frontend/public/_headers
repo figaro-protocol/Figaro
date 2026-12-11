@@ -22,6 +22,10 @@
 #   - font-src data:: fontkit loads its WASM as a data: URI. The faces are
 #     self-hosted (app/fonts), so no font host is listed.
 #   - worker-src blob:: @react-pdf's layout worker.
+#
+# An IPFS-gateway mirror of the export serves no custom headers, so this file
+# does not reach it: the mirror, which nobody administers, gives up the header
+# layer in exchange for being re-pinnable by anyone.
 
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; font-src 'self' data:; connect-src 'self' data: ws: wss: https: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'self' https://*.walletconnect.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'

@@ -9,7 +9,7 @@ interface FormFieldProps {
     required?: boolean;
 }
 
-// Tokens per docs/DESIGN_TOKENS.md §1. Status TEXT goes through the `-fg`
+// Tokens per lib/shared/designTokenValues.ts. Status TEXT goes through the `-fg`
 // channel — `text-error-fg` (5.56:1 on canvas, 6.07:1 on paper), never the
 // bare `text-error`, which is the fill/border/ring/icon value. For error
 // the two hexes coincide; naming the channel is what keeps the rule one

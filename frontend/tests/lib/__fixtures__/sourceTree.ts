@@ -1,7 +1,7 @@
 /**
  * The frontend's own tree, read at test time: the source files of a set of
- * folders, and the page routes of `app/` (docs/FRONTEND.md § "Routes": the
- * directory listing is the source of truth, never a kept list).
+ * folders, and the page routes of `app/` (the directory listing is the source
+ * of truth, never a kept list).
  */
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";

@@ -4,7 +4,7 @@
  * the figures the test computes from the payments alone, and then against the
  * chain.
  *
- * The bond rule (docs/CONTRACTS.md § "`src/core/` — the Core"): the buyer locks
+ * The bond rule (`commit` in src/core/kernel/FigaroCore.sol): the buyer locks
  * twice the payment of each order; each seller locks twice the running total
  * of the trade, the sum of the payments of every order committed so far, in
  * commit order, its own included. Three sellers priced 3, 2 and 1 make every

@@ -1,26 +1,30 @@
 /**
- * DesignTokenConformance.test.tsx — the page-type references named in
- * docs/DESIGN_TOKENS.md §9 compose from the spec's tokens, so a page copied
- * from them inherits no drift:
+ * DesignTokenConformance.test.tsx — the reference pages compose from the
+ * tokens of `lib/shared/designTokenValues.ts` and `tailwind.config.ts`, so a
+ * page copied from one inherits no drift. One reference page for each page
+ * type: Home (`/`), Landing (`/core`), Owner (`/clauses`), Reference
+ * (`/data/explore`), Paper (`/papers/figaro-as-a-cryptoeconomic-system`,
+ * through `PaperLayout`) and App (`/orders/view`); `/discover` is rendered
+ * for its page H1. On the pages this file renders:
  *
- * - every class is a token or a Tailwind default (§8: no arbitrary values,
- *   no utility that names a token the config does not declare);
- * - text on the page ground clears WCAG 1.4.3 (§1: `ink.faint` is decorative);
- * - a page H1 is §2's `text-heading-h1`;
- * - a link styled as a control clears WCAG 2.5.5 through §7's `<Button>`
+ * - every class is a token or a Tailwind default (no arbitrary values, no
+ *   utility that names a token the config does not declare);
+ * - text on the page ground clears WCAG 1.4.3 (`ink.faint` is decorative);
+ * - a page H1 is `text-heading-h1`;
+ * - a link styled as a control clears WCAG 2.5.5 through the `<Button>`
  *   shape (`min-h-11`, `rounded-tile`).
  *
  * And the tree-wide rules the references stand on:
  *
- * - `ink.muted` clears WCAG 1.4.3 as text on every ground prose sits on (§1);
+ * - `ink.muted` clears WCAG 1.4.3 as text on every ground prose sits on;
  * - `warning-fg` clears WCAG 1.4.3 on `bg-warning/10` and `/20` over those
- *   grounds (§1 Status);
+ *   grounds;
  * - the dark theme holds every key of the light one, and each of its text,
- *   focus and fill pairs clears its WCAG floor (§1 Dark theme);
+ *   focus and fill pairs clears its WCAG floor;
  * - a field's focus indicator is the `focus` token, never the CTA-only
- *   accent (§1 Focus, §1 Accent);
+ *   accent;
  * - the base side-padding rule pads the page container only, so a
- *   `mx-auto` used for centering carries no padding (§3).
+ *   `mx-auto` used for centering carries no padding.
  */
 import React from "react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -63,7 +67,7 @@ function classesOf(el: Element): string {
     return el.getAttribute("class") ?? "";
 }
 
-describe("CtaLink — §8, no arbitrary value", () => {
+describe("CtaLink — no arbitrary value", () => {
     it("sizes with the default scale, never an arbitrary width", () => {
         render(<CtaLink href="/terms">Build</CtaLink>);
         const link = screen.getByRole("link", { name: /Build/ });
@@ -72,7 +76,7 @@ describe("CtaLink — §8, no arbitrary value", () => {
     });
 });
 
-describe("BackToTop — §1 hover fill, §5 shadow", () => {
+describe("BackToTop — hover fill, shadow", () => {
     it("hovers to a declared surface token and carries the declared shadow", () => {
         render(<BackToTop />);
         Object.defineProperty(window, "scrollY", { value: 900, configurable: true });
@@ -119,7 +123,7 @@ function contrast(a: string, b: string): number {
     return (hi + 0.05) / (lo + 0.05);
 }
 
-describe("ink.muted and ink.heading — §1, WCAG 1.4.3 text contrast", () => {
+describe("ink.muted and ink.heading — WCAG 1.4.3 text contrast", () => {
     const cases = (["muted", "heading"] as const).flatMap((ink) =>
         (["canvas", "paper", "subtle"] as const).map((ground) => [ink, ground] as const),
     );
@@ -137,7 +141,7 @@ function over(fill: string, alpha: number, ground: string): string {
         .join("")}`;
 }
 
-describe("warning-fg on its own tint — §1 Status, WCAG 1.4.3 text contrast", () => {
+describe("warning-fg on its own tint — WCAG 1.4.3 text contrast", () => {
     const cases = ([0.1, 0.2] as const).flatMap((alpha) =>
         (["canvas", "paper", "subtle"] as const).map((ground) => [alpha, ground] as const),
     );
@@ -147,7 +151,7 @@ describe("warning-fg on its own tint — §1 Status, WCAG 1.4.3 text contrast", 
     });
 });
 
-describe("dark theme — §1 Dark theme, every pair at its WCAG floor", () => {
+describe("dark theme — every pair at its WCAG floor", () => {
     const d = darkColorTokens;
     const grounds = ["canvas", "paper", "subtle"] as const;
     const statuses = ["success", "warning", "error", "info"] as const;
@@ -207,7 +211,7 @@ function sourceFiles(...dirs: string[]): string[] {
     return out;
 }
 
-describe("Field focus — §1 Focus, §1 Accent", () => {
+describe("Field focus — the focus token, never the accent", () => {
     it("no input in app/ or components/ takes its focus ring from the CTA-only accent", () => {
         const offenders = sourceFiles("app", "components").filter((f) =>
             readFileSync(f, "utf8").includes("focus:ring-accent"),
@@ -225,7 +229,7 @@ describe("Field focus — §1 Focus, §1 Accent", () => {
     });
 });
 
-describe("globals.css — §3 container side-padding", () => {
+describe("globals.css — container side-padding", () => {
     const css = readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
     /** Every selector list in the stylesheet, split into its selectors. */
     const selectors = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{/g)].flatMap((m) =>
@@ -241,7 +245,7 @@ describe("globals.css — §3 container side-padding", () => {
     });
 });
 
-describe("PaperLayout — §1 text contrast, §3 measure", () => {
+describe("PaperLayout — text contrast, measure", () => {
     function renderPaper() {
         return render(
             <PaperLayout
@@ -276,7 +280,7 @@ describe("PaperLayout — §1 text contrast, §3 measure", () => {
     });
 });
 
-describe("/discover — §2 page H1", () => {
+describe("/discover — page H1", () => {
     it("renders its H1 on the type scale", () => {
         render(<DiscoverPage />);
         const h1 = screen.getByRole("heading", { level: 1 });
@@ -285,7 +289,7 @@ describe("/discover — §2 page H1", () => {
     });
 });
 
-describe("/orders/view — §2 H1, §4 radius, §7 target size", () => {
+describe("/orders/view — H1, radius, target size", () => {
     const BUYER = "0x00000000000000000000000000000000000000b1";
     const SELLER = "0x00000000000000000000000000000000000000c1";
     const PROCESS = `0x${"ab".repeat(32)}`;

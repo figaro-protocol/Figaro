@@ -562,8 +562,8 @@ a lookalike shares nothing with the original. Registration anchors identity
 and integrity in one word: no group field (grouping is `block.design.article`
 in the spec, off-chain), no reward tag (a clause earns nothing from the designers'
 reserve, which rewards process designs uniformly on real use), no validator (a registered clause is immediately attestable). Stake,
-withdrawal, and the registry's other semantics are in `CONTRACTS.md`
-§ "`src/registries/` — the two registries".
+withdrawal, and the registry's other semantics are in the NatSpec of
+`src/registries/KeyRegistry.sol`.
 
 **The canonical form, exactly.** `canonicalize` is ECMAScript's
 `JSON.stringify` with no whitespace, applied after each object's keys are

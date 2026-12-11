@@ -567,7 +567,7 @@ export interface AgentServiceInfo {
     /** Whether the document declares coordination services — REACHABILITY for
      *  inbound offers, never species: the protocol has no agent status to
      *  detect, and a wallet with no endpoints is simply unreachable, not
-     *  human (docs/AI_AGENT_COORDINATION.md). */
+     *  human. */
     reachable: boolean;
 }
 

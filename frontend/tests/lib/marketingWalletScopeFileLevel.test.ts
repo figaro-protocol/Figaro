@@ -1,6 +1,5 @@
 /**
- * A marketing page loads no wallet; an app page does (docs/FRONTEND.md
- * § "Wallet-provider scope per route", rule 3).
+ * A marketing page loads no wallet; an app page does.
  *
  * `app/(marketing)/layout.tsx` mounts no `<Providers>`, so a wagmi hook
  * reached from a marketing page has no `WagmiProvider` above it. This test

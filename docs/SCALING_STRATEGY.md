@@ -128,7 +128,7 @@ contract emitted it, from the emitter's address at read time
 `Order.path`, `Process.path`). What a party can do on the direct path and
 cannot do on the batch path, as the code stands:
 
-- Through the app (`docs/FRONTEND.md` § "The batch path through this app"), the app places, attests and resolves on the batch path through a relay whose reported chain, verifier and program key match the chain and whose operator lets the page's origin submit. What it does not do:
+- Through the app (`frontend/lib/registries/useCheckedRelay.ts`, `frontend/components/runtime/RelayPanel.tsx`), the app places, attests and resolves on the batch path through a relay whose reported chain, verifier and program key match the chain and whose operator lets the page's origin submit. What it does not do:
   - It sends nothing on the batch path while no such relay is in use; the order page states so.
   - It offers no send of an address detail or a content delivery on a batched order, because the send files its anchor through the coordinator.
   - It drafts a dispatch race and a quote request on the direct path alone, because a draft carries no signature that names a path.
@@ -427,8 +427,17 @@ redeploy, making registration a protocol-side migration event and the prover a
 gatekeeper of the clause namespace — a component with opinions about which
 clauses exist. `FigaroCore` owns nothing; a prover that knows the clause list
 owns something. Per-clause anything — embedded specs, `clauseId` dispatch,
-per-clause validator contracts — is permanently rejected (`CONTRACTS.md`
-§ "What the protocol has no contract for").
+per-clause validator contracts — is permanently rejected.
+
+**No contract and no proof validates content.** A clause's content is checked
+against its spec off the chain alone: by a signer's tool before it signs
+(`validateCommitmentAgreement`, `sdk/src/projection.ts`), and by a reader
+against content a party discloses (`docs/CLAUSES.md`). On the direct path
+`AttestationCoordinator` takes the `clauseDataHash`, the inclusion proof and the
+`contentRef`, and binds hashes; a batched attestation carries exactly those.
+No contract exists for one clause, and a clause nobody has seen is attested and
+resolved on either path with no code of its own. A clause that names a forum
+(`block.design.composes`) is a term the parties sign; no contract calls the forum.
 
 **The live architecture.** The guest reads no clause: no spec, no content, no
 embedded table and no per-clause code path anywhere in `prover/`. It checks a

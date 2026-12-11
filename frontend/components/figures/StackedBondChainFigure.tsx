@@ -22,8 +22,8 @@ export interface StackedBondChainFigureProps extends BaseFigureProps {
     caption: ReactNode;
 }
 
-// FigaroCore bond/payout math (src/core/kernel/FigaroCore.sol, verified against
-// docs/CONTRACTS.md): root sellerBond = 2×payment (== 2×runningTotal,
+// FigaroCore bond/payout math (src/core/kernel/FigaroCore.sol, `commit` and
+// `resolveProcess`): root sellerBond = 2×payment (== 2×runningTotal,
 // since a root order's runningTotal must equal its payment);
 // sub-order sellerBond = 2×runningTotal; buyerBond = 2×payment on every
 // order; resolution sellerPayout = 2×runningTotal + payment, buyerPayout

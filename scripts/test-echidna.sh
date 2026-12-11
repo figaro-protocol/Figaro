@@ -16,6 +16,9 @@
 #
 # All at 50,000 test limit, seqLen 30, 300s wall-clock timeout, property mode.
 #
+# Success: every property prints `passing!` and no counterexample is shown.
+# Any other end is a failure to investigate, never a variant of success.
+#
 # Echidna is a random fuzzer, so call counts vary between runs. The 50,000
 # testLimit is the reproducibility anchor, not raw call count.
 #

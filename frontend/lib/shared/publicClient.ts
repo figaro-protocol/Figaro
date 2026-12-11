@@ -3,8 +3,8 @@
  *
  * Reading needs an RPC, never a wallet: this module imports no wallet code
  * (no `wagmi`, no connector, no signer), so a marketing page reads the chain
- * through it without loading the wallet stack (docs/FRONTEND.md
- * § "Wallet-provider scope per route"). wagmi's config, which the app pages
+ * through it without loading the wallet stack
+ * (`tests/lib/marketingWalletScope.test.ts`). wagmi's config, which the app pages
  * mount, is built in `lib/shared/wagmi.ts` on the same `pageRpcUrl`.
  *
  * The one development shim that serves a read, the debug client

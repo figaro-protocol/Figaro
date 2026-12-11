@@ -20,8 +20,7 @@
  *     delay. A page whose <main> holds a connect prompt (`WalletGate`'s
  *     disconnected branch, marked `data-wallet-gate`, or a bare connect
  *     control) and nothing readable beside it, headings aside, is a finding:
- *     the wallet signs, it is never a login (docs/FRONTEND.md §
- *     "Wallet-provider scope per route"). A self-check serves a fixture page that gates on the wallet
+ *     the wallet signs, it is never a login. A self-check serves a fixture page that gates on the wallet
  *     and asserts the check finds it.
  *     A page that names its subject in the address (`QueryParamPage`: a
  *     process id, a seller's wallet, a design's slug) says in one line, for
@@ -38,7 +37,7 @@
  *     is a fixture the network need not hold, and that visit is not judged
  *     by its content: a subject the network does not hold is absence, never
  *     a blank page. `/evidence-display` reads its subject
- *     from a link a forum composes (docs/FRONTEND.md, "Deliberate orphan");
+ *     from a link a forum composes (the page's header: a deliberate orphan);
  *     it is visited with that link's two required parameters.
  *  0. THE PRECONDITION — on the devnet, the chain the build reads answers
  *     before the crawl starts. A chain that is down makes every app page's
@@ -336,8 +335,8 @@ const pathOfVisit = (key: string): string => key.split('?')[0];
 
 /**
  * The routes the named parenthesized route groups own, derived from the app
- * tree at test time (`docs/FRONTEND.md`: the directory listing, not prose,
- * is the source of truth). Group segments never appear in the URL.
+ * tree at test time (the directory listing, not prose, is the source of
+ * truth). Group segments never appear in the URL.
  */
 function routesOfGroups(appDir: string, groups: string[]): Set<string> {
     const routes = new Set<string>();

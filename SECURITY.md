@@ -77,7 +77,7 @@ the Solidity in `src/` and the Rust in `prover/` together — for anyone who
 audits the scope, a bounty hunter or a firm alike; findings and remediations
 are published when they exist. The surface is verified internally across Foundry, Halmos, Certora, TLA+, Echidna
 and Lean 4, and the Rust against the Solidity by differential fuzz
-(`docs/VERIFICATION_MAP.md`, `docs/TESTING.md`). Each contract's
+(`docs/VERIFICATION_MAP.md`). Each contract's
 `@custom:audit-status` NatSpec is part of the source under audit and moves
 only with a post-audit amendment.
 

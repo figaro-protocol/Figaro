@@ -61,7 +61,7 @@ const isUncomparedPath = (pathname: string): boolean => pathname.replace(/\/+$/,
 // Opaque `bg-canvas` rather than a `bg-warning/N` tint: the banner is
 // `fixed`, so a translucent fill would composite over whatever scrolls
 // beneath it. The status is carried by the ocher rule and the `-fg` text
-// channel, both measured against canvas (DESIGN_TOKENS §1).
+// channel, both measured against canvas (lib/shared/designTokenValues.ts).
 const BANNER_CLASS = "fixed left-0 right-0 top-16 z-50 bg-canvas border-y border-warning text-warning-fg text-sm py-2 text-center";
 
 function NoEndpointBanner() {

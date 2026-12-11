@@ -1,8 +1,8 @@
 # The agent runtime — host-shaped half of the sandboxed signer runtime
 
 The pieces that live OUTSIDE the model and OUTSIDE the SDK: the data channel
-and the sandbox wrapper (components 3 and 4 of the design in
-`docs/AI_AGENT_COORDINATION.md` § "The sandboxed signer runtime"), plus the
+and the sandbox wrapper (the third and fourth of the four components `ecosystem-agents/README.md`
+§ "Security limit" names, beside the policy signer and the operator run through it), plus the
 reference runnables that ride them. The protocol-shaped half — the policy
 signer and the socket-backed account — is `@figaro-protocol/sdk/signer`.
 
@@ -83,8 +83,8 @@ block, and a forged one inside a header field cannot either.
 `figaro-analyst.mjs` (the service) and `analyst.mjs` (the same four steps as a
 library) are the executable form of `ecosystem-agents/figaro-analyst.md`: fetch
 the events from both resolution universes, recover the substance behind
-the fingerprints through the framed channel, project the graphs of
-`docs/DATA_LAYER.md`, and answer canonical queries over them. It rides
+the fingerprints through the framed channel, project the graphs
+`figaro-analyst.md` names, and answer canonical queries over them. It rides
 the INDEXER tooling and shares nothing with the sequencer but a chain; its wire
 is its OWN — five deterministic routes plus a `POST /prompt` endpoint that EXISTS
 only when `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are both set (absent

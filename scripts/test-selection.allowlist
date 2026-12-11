@@ -1,5 +1,5 @@
 # Test files under sdk/ and frontend/ that no workflow run selects, each with its reason.
 # Read by scripts/check-every-test-selected.sh. One line per file: `<path> <reason>`.
-frontend/tests/e2e/live-order.sepolia.spec.ts needs the live Sepolia deployment and two funded keys; run by hand at the public rehearsal (docs/TESTING.md, the sepolia project)
+frontend/tests/e2e/live-order.sepolia.spec.ts needs the live Sepolia deployment and two funded keys; run by hand at the public rehearsal (the sepolia project of frontend/playwright.config.ts)
 frontend/tests/e2e/swap-funded-order.sepolia.spec.ts needs the live Sepolia deployment, its swap venue and the keys funded for live-order; run by hand after it at the public rehearsal
 frontend/tests/e2e/payout-routing.sepolia.spec.ts needs the live Sepolia deployment, the public multisender and the process live-order resolved; run by hand after it at the public rehearsal

@@ -238,7 +238,8 @@ jobs:
     # design: it needs the maintainer-held CERTORAKEY, supplied inline at run
     # time (CERTORAKEY=<key> ./scripts/test-certora.sh) and never stored, so
     # it cannot run key-less in CI. Echidna (long-horizon fuzzing) and TLA+
-    # (model-level) remain local harnesses — see docs/TESTING.md.
+    # (model-level) remain local harnesses — scripts/test-echidna.sh and
+    # scripts/test-tla.sh.
     halmos:
         name: Halmos Symbolic Proofs
         runs-on: ubuntu-24.04

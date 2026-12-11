@@ -31,8 +31,7 @@ export const metadata: Metadata = withOg({
  *
  * The processId is an open-world id, so it rides in a query param read
  * client-side (`ProcessAuditClient` through `QueryParamPage`, which holds
- * the Suspense boundary); the page prerenders to a static shell. See
- * `docs/FRONTEND.md` § "Static export".
+ * the Suspense boundary); the page prerenders to a static shell.
  */
 export default function Page() {
     return <ProcessAuditClient />;

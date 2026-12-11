@@ -1,6 +1,5 @@
 /**
- * The page tests' walletless visitor (docs/FRONTEND.md § "Wallet-provider
- * scope per route": the wallet signs, it is never a login).
+ * The page tests' walletless visitor: the wallet signs, it is never a login.
  */
 
 /** A prompt to connect a wallet, in any of the words the app's pages use. */

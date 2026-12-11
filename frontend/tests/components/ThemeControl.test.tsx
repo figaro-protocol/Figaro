@@ -1,5 +1,5 @@
 /**
- * ThemeControl — the theme choice of docs/DESIGN_TOKENS.md §1 "Dark theme":
+ * ThemeControl — the theme choice of `lib/shared/theme.ts`:
  * three states (the system's choice, light, dark), each drawn on `<html>`;
  * the choice kept in this browser and drawn again by the layouts' inline
  * script before first paint after a reload; and the theme taken off `<html>`

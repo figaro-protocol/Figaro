@@ -1,0 +1,69 @@
+---
+title: Trade on a deployment
+description: A first trade on the direct path, on any EVM chain that has a deployment record — read the addresses, build and sign one commitment, approve the two bonds, commit, and resolve. No relay, no registry, no frontend.
+---
+
+The Core needs two signatures on a commitment and the balances to bond, and nothing else. So the shortest trade on any chain with a deployment of the contracts is one order between two wallets, on the direct path: nothing hosted by anyone stands in it, and it needs no relay. A process design, the registries and a counterparty found on the network come after ([Run a published composition](/building/run-a-published-composition/)).
+
+## What you need
+
+1. **The deployment record** of the chain: a JSON file named by its chain id (`deployments/<chainId>.json` in the repository, or the one a deployer published). `addressesFromDeploymentRecord` requires only `figaroCore` and takes every other key the deployment record names; a key it does not name is simply absent, and a step that needs that contract cannot run there ([Deploy your own set](/building/deploy-your-own/#your-deployment-record)).
+2. **An RPC endpoint** of your choice for that chain.
+3. **Two keys**, the buyer's and the seller's, each with the chain's own currency for gas. They may be two parties, or two keys of yours for a first run.
+4. **An ERC-20 token** both hold: any token the parties choose. The buyer bonds twice the payment and the seller twice the running total ([The bond](/protocol/the-bond/)). A fee-on-transfer token is refused at the commit.
+
+## One order, committed and resolved
+
+This ran end to end against a fresh chain with the SDK from the repository; only the clients and the deployment record are yours.
+
+```ts
+import { erc20Abi, keccak256, toBytes, parseUnits } from "viem";
+import { addressesFromDeploymentRecord, buildDomain, buildCommitment, computeCommitmentProcessId,
+         calculateRootApproval, readChainTimestamp, computeDeadline } from "@figaro-protocol/sdk";
+import { commit, resolveProcess } from "@figaro-protocol/sdk/agent";
+
+// publicClient, buyerWallet, sellerWallet: viem clients on the chain; deployment: the parsed JSON file
+const addresses = addressesFromDeploymentRecord(deployment);
+const chainId = await publicClient.getChainId();
+const payment = parseUnits("100", 18);
+
+// 1. Both parties sign one commitment. A root order carries processId 0.
+const { commitment, typedData } = buildCommitment({
+  processId: "0x0000000000000000000000000000000000000000000000000000000000000000",
+  buyer: buyerWallet.account.address,
+  seller: sellerWallet.account.address,
+  token,
+  payment,
+  runningTotal: payment,                       // a root order's running total is its payment
+  checkoutHash: keccak256(toBytes("the agreement both parties hold")),
+  commitDeadline: computeDeadline(await readChainTimestamp(publicClient)), // chain time, never the machine clock
+}, buildDomain(chainId, addresses.core));
+const buyerSig = await buyerWallet.signTypedData(typedData);
+const sellerSig = await sellerWallet.signTypedData(typedData);
+
+// 2. Each approves its own bond: 2 × payment for the buyer, 2 × running total for the seller.
+const { buyerApproval, sellerApproval } = calculateRootApproval(payment);
+await buyerWallet.writeContract({ address: token, abi: erc20Abi, functionName: "approve", args: [addresses.core, buyerApproval] });
+await sellerWallet.writeContract({ address: token, abi: erc20Abi, functionName: "approve", args: [addresses.core, sellerApproval] });
+// (wait for both receipts before the commit)
+
+// 3. Any wallet sends the commit; the Core checks both signatures and pulls both bonds.
+await commit(buyerWallet, publicClient, addresses.core, commitment, buyerSig, sellerSig);
+
+// 4. The work passes off the chain. Then the buyer, and only the buyer, resolves.
+const processId = computeCommitmentProcessId(commitment, chainId, addresses.core);
+await resolveProcess(buyerWallet, addresses.core, processId, [commitment]);
+```
+
+With a payment of 100 the buyer bonds 200 and the seller 200; at resolution the seller receives 300 and the buyer 100, so each ends 100 away from where it started, in opposite directions.
+
+**The `checkoutHash`.** The Core hashes it into the commitment and reads nothing in it, so any 32 bytes commit. In a real trade it is the merkle root of the agreement both parties signed — `computeCheckoutHash(agreement)`, or the walk from a published process design — because an attestation is accepted only for a clause that opens against it, and a forum reads the agreement through it ([Clauses and agreements](/protocol/clauses/#the-five-hashes-and-exactly-what-each-covers)).
+
+**The two process ids.** `resolveProcess` takes the derived id (`computeCommitmentProcessId`, the one `OrderCommitted` carries) as its argument, and the commitments exactly as signed, the root with `processId` 0. A tool that rebuilds commitments from events restores the signed id with `restoreSignedProcessId`; `executeAction` does it for you.
+
+## What to read next
+
+- More orders in the process: each sub-order's running total is the live total plus its payment (`fetchRunningTotal`), and its bonds are sized by `calculateSubOrderApproval` — every commit pulls the full per-order bond ([Sharp edges](/protocol/sharp-edges/)).
+- Reports on an order: the coordinator at the `attestationCoordinator` address, against a real agreement root ([The data](/protocol/data/)).
+- Counting the process for its designer: `recordProcessUsage` after the resolve, where the deployment names a `usageCounter` ([Designer rewards](/token/designer-rewards/)).
+- The same SDK calls against a devnet you bring up yourself, with discovery and the seller's handler: the SDK manual's [Your first commit](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#your-first-commit).

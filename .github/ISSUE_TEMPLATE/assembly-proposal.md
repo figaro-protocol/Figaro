@@ -33,7 +33,7 @@ labels: assembly-proposal
 ## Staked-registration acknowledgment
 
 <!-- Registration on the list of keys under the process design kind requires a live ETH stake tied to the
-     registering wallet (see docs/CONTRACTS.md § "`src/registries/` — the two registries" and
+     registering wallet (see src/registries/KeyRegistry.sol and
      script/DeployBase.s.sol for current sizing) — confirm you understand
      registration is permissionless, first-write-wins by processDesignHash, and
      immutable, and that usage/reward accrual requires the stake to stay
