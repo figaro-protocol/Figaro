@@ -509,7 +509,7 @@ export function readHeldAgreement<T extends Agreement>(holder: WitnessHolder | n
 
 /** The first part of a presentation's place in its storage key, after the
  *  holder: a witness's place starts with an order hash, never with it. */
-const PRESENTATION_PLACE = "presentation";
+const PRESENTATION_PLACE = "held-presentation";
 
 /** Where a kept presentation sits: the order it was made for, under the
  *  domain of the contract it was made for, and the clause and stage the
