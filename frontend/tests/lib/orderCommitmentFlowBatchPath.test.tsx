@@ -14,7 +14,9 @@
  * sends the order to the relay, broadcasting nothing; with no checked relay
  * nothing is signed; a sub-order signed for the direct path that joins a
  * process the chain holds on the batch path is refused before any signature;
- * a buyer signature for FigaroCore keeps the direct broadcast.
+ * a buyer signature for FigaroCore keeps the direct broadcast. The wallet's
+ * own presentations are kept before it signs, under the order's hash for the
+ * contract of the path it signs for (`keepOwnPresentations`).
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -25,12 +27,15 @@ import {
     buildDomain,
     buildOrderAgreement,
     computeCheckoutHash,
+    computeOrderHash,
     type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
 import { SequencerClient, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
+import { encodePresentation } from "@figaro-protocol/sdk/clauses";
+import { heldOwnPresentation } from "@/lib/core/witnessContent";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -81,8 +86,8 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
 }));
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
+vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
+vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
@@ -181,3 +186,37 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect(commitSignedOrder).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("acceptOrder keeps this wallet's own presentations before it signs", () => {
+    const WALLET = "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc";
+    const shown = encodePresentation({ standard: "a-standard", presentation: { p: 1 } });
+    const at = (commitment: Commitment, contract: Hex) => ({
+        orderHash: computeOrderHash(commitment, CHAIN_ID, contract), clause: keyOf("figaro-commerce"), stage: 1, field: "shown",
+    });
+    const own = () => [{ clause: keyOf("figaro-commerce") as Hex, stage: 1, content: { shown } }];
+
+    it.each([
+        { name: "the direct path", contract: CORE, relayed: false },
+        { name: "the batch path", contract: VERIFIER, relayed: true },
+    ])("on $name, under the order's hash for that path's contract", async ({ contract, relayed }) => {
+        localStorage.clear();
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(contract, commitment) };
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: relayed ? r.known : null, ownPresentations: own() }));
+        expect(out.caught).toBeUndefined();
+        expect(heldOwnPresentation({ address: WALLET, chainId: CHAIN_ID }, at(commitment, contract))).toBe(shown);
+        expect(heldOwnPresentation({ address: WALLET, chainId: CHAIN_ID }, at(commitment, contract === CORE ? VERIFIER : CORE))).toBeNull();
+    });
+
+    it("keeps nothing when the wallet attached none", async () => {
+        localStorage.clear();
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(CORE, commitment) };
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        expect((await run(() => result.current.acceptOrder(payload))).caught).toBeUndefined();
+        expect(heldOwnPresentation({ address: WALLET, chainId: CHAIN_ID }, at(commitment, CORE))).toBeNull();
+    });
+});
+

@@ -17,6 +17,8 @@ on:
             - "formal/MC.tla"
             - "formal/MC.cfg"
             - "scripts/export-tlc-traces.sh"
+            - "coverage-floors.json"
+            - "scripts/coverage-floor.mjs"
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -33,6 +35,8 @@ on:
             - "formal/MC.tla"
             - "formal/MC.cfg"
             - "scripts/export-tlc-traces.sh"
+            - "coverage-floors.json"
+            - "scripts/coverage-floor.mjs"
 
 permissions:
     contents: read
@@ -210,7 +214,20 @@ jobs:
             - name: Run forge coverage
               run: bash scripts/coverage.sh --report lcov --report summary
 
+            - name: Setup Node.js
+              uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+              with:
+                  node-version-file: .nvmrc
+
+            # The figure may rise and never fall: scripts/coverage-floor.mjs sums
+            # lcov.info and fails below the floor in coverage-floors.json, and
+            # fails above it by more than the file's margin until the same change
+            # raises the floor.
+            - name: Hold coverage to its floor
+              run: node scripts/coverage-floor.mjs foundry lcov.info
+
             - name: Upload lcov report
+              if: ${{ always() }}
               uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: lcov-report

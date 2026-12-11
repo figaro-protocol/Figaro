@@ -202,6 +202,10 @@ function useMembersRegistryWrite() {
         data: receipt,
     } = useWaitForTransactionReceipt({ hash });
     const isSuccess = receiptFetched && receipt?.status === "success";
+    // The call `run` is sending, from the moment its arguments exist until
+    // the send ends: a profile's URI exists only once the profile is pinned,
+    // so its gas cost is shown from here, while the wallet asks.
+    const [sending, setSending] = useState<ContractCall | null>(null);
 
     async function run(config: MembersRegistryWriteConfig): Promise<`0x${string}`> {
         if (!registry) throw new Error("MembersRegistry address not configured");
@@ -209,12 +213,13 @@ function useMembersRegistryWrite() {
         if (!account) throw new Error("Wallet not connected");
         const { functionName, args = [], payable, failureMessage } = config;
         const value = payable ? await readRegistrationDeposit(client, registry) : undefined;
-        return simulateWriteVerify({
-            client,
-            writeContractAsync,
-            ...membersRegistryCall(registry, account, functionName, args, value),
-            failureMessage,
-        });
+        const call = membersRegistryCall(registry, account, functionName, args, value);
+        setSending(call);
+        try {
+            return await simulateWriteVerify({ client, writeContractAsync, ...call, failureMessage });
+        } finally {
+            setSending(null);
+        }
     }
 
     /** The exact call `run` sends for a write that carries no stake, or null
@@ -225,7 +230,7 @@ function useMembersRegistryWrite() {
         return membersRegistryCall(registry, account, config.functionName, config.args ?? [], undefined);
     }
 
-    return { isPending, isConfirming, isSuccess, error, hash, run, callOf };
+    return { isPending, isConfirming, isSuccess, error, hash, run, callOf, sending };
 }
 
 export function useRegisterMember() {
@@ -246,7 +251,7 @@ export function useRegisterMember() {
 }
 
 export function useUpdateProfile() {
-    const { isPending, isConfirming, isSuccess, error, hash, run } = useMembersRegistryWrite();
+    const { isPending, isConfirming, isSuccess, error, hash, run, sending } = useMembersRegistryWrite();
 
     async function updateProfile(metadataURI: string) {
         return run({
@@ -256,7 +261,8 @@ export function useUpdateProfile() {
         });
     }
 
-    return { updateProfile, isPending, isConfirming, isSuccess, error, hash };
+    /** The `updateProfile` call being sent, while it is sent; else null. */
+    return { updateProfile, sendingCall: sending, isPending, isConfirming, isSuccess, error, hash };
 }
 
 /**

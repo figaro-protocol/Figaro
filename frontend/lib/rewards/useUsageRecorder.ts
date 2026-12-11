@@ -22,6 +22,7 @@
  * attribution and does not revert. Anyone can send a missed one later.
  */
 
+import { useState } from "react";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import type { Abi, PublicClient } from "viem";
 import { USAGE_COUNTER_ABI, fetchUsageClaimContext, type Commitment, type UsageClaimContext } from "@figaro-protocol/sdk";
@@ -41,10 +42,28 @@ export interface UsageWrite {
     proof: readonly Hex[];
 }
 
+/** `UsageCounter.recordUse` of one usage write, sent from `account` to the
+ *  counter at `counter`: the call `useUsageRecorder` simulates and sends, and
+ *  the call whose gas cost a page shows while it is sent. */
+export function usageRecordCall(counter: Hex, account: Hex, write: UsageWrite): ContractCall {
+    return {
+        address: counter,
+        abi: USAGE_COUNTER_ABI as Abi,
+        account,
+        functionName: "recordUse",
+        args: [write.order, write.agreementHash, write.processDesignHash, [...write.proof]],
+    };
+}
+
 export function useUsageRecorder() {
     const { writeContractAsync } = useWriteContract();
     const publicClient = usePublicClient();
     const { address: account } = useAccount();
+    // The usage write being sent, from the moment it is sent until the send
+    // ends; null otherwise. The counter refuses an order that is not yet
+    // resolved, so no estimate of a count exists before the resolve lands;
+    // its gas cost is shown from here, while the wallet asks.
+    const [sendingCall, setSendingCall] = useState<ContractCall | null>(null);
 
     // Fail loudly here — never let a malformed NEXT_PUBLIC_USAGE_COUNTER
     // reach a read or a write with a garbage address.
@@ -65,13 +84,7 @@ export function useUsageRecorder() {
 
     const usageCall = (write: UsageWrite): ContractCall => {
         if (!account) throw new Error("Wallet not connected.");
-        return {
-            address: requireCounter(),
-            abi: USAGE_COUNTER_ABI as Abi,
-            account,
-            functionName: "recordUse",
-            args: [write.order, write.agreementHash, write.processDesignHash, [...write.proof]],
-        };
+        return usageRecordCall(requireCounter(), account, write);
     };
 
     /** Throws the counter's revert, by its error name, when the write would
@@ -80,13 +93,20 @@ export function useUsageRecorder() {
         simulateWrite(requireClient(), usageCall(write));
 
     /** Send one usage write through the shared simulate → send → verify. */
-    const recordUsage = async (write: UsageWrite): Promise<Hex> =>
-        simulateWriteVerify({
-            ...usageCall(write),
-            client: requireClient(),
-            writeContractAsync,
-            failureMessage: "The usage was not recorded.",
-        });
+    const recordUsage = async (write: UsageWrite): Promise<Hex> => {
+        const call = usageCall(write);
+        setSendingCall(call);
+        try {
+            return await simulateWriteVerify({
+                ...call,
+                client: requireClient(),
+                writeContractAsync,
+                failureMessage: "The usage was not recorded.",
+            });
+        } finally {
+            setSendingCall(null);
+        }
+    };
 
-    return { fetchClaimContext, simulateUsage, recordUsage };
+    return { fetchClaimContext, simulateUsage, recordUsage, sendingCall };
 }

@@ -8,6 +8,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { formatToken } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
@@ -142,6 +143,7 @@ export function OnboardingReview() {
         isConfirming: publishConfirming,
         isSuccess: publishSuccess,
         error: publishWriteError,
+        sendingCall: publishCall,
     } = usePublishMemberProfile();
 
     const [pinning, setPinning] = useState(false);
@@ -485,6 +487,10 @@ export function OnboardingReview() {
                         : "Confirm in your wallet…"}
                 </p>
             )}
+
+            {/* The registry call's URI exists only once the profile is
+                pinned: its gas cost shows from then, while the wallet asks. */}
+            <GasCostLine call={publishCall} testId="review-publish-gas-cost" />
 
             {publishConfirming && (
                 <p className="text-sm text-ink-body">Waiting for confirmation…</p>

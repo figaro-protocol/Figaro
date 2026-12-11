@@ -33,7 +33,7 @@ import { OrderState, orderFromSdk } from "@/lib/core/store";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 
 const accountMock = vi.fn(() => ({ address: undefined as string | undefined }));
-vi.mock("wagmi", () => ({ useAccount: () => accountMock(), useChainId: () => 31337 }));
+vi.mock("wagmi", () => ({ useAccount: () => accountMock(), useChainId: () => 31337, usePublicClient: () => undefined }));
 
 const workspaceMock = vi.fn();
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({ useSemanticProcessWorkspace: () => workspaceMock() }));

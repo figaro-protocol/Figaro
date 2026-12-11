@@ -123,7 +123,10 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" 
 // The direct path's writes: never reached on the batch path.
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: resolveDirectMock, hash: undefined, isPending: false }) }));
-vi.mock("@/lib/rewards/useUsageRecorder", () => ({ useUsageRecorder: () => ({}) }));
+// The usage write the resolve is sending, while it is sent (`sendingCall`):
+// none unless a case holds one.
+const usage = vi.hoisted(() => ({ sendingCall: null as unknown }));
+vi.mock("@/lib/rewards/useUsageRecorder", () => ({ useUsageRecorder: () => ({ sendingCall: usage.sendingCall }) }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
     useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
@@ -448,6 +451,62 @@ describe.each([
         expect(screen.queryByTestId("capability-resolve-process")).toBeNull();
         expect(screen.queryByTestId("order-relay-panel")).toBeNull();
         expect(relaySent).toEqual([]);
+    });
+});
+
+describe("/orders/view — what the page says of gas on each path", () => {
+    it("on the batch path, says the acts above are signatures and the wallet that submits the batch pays its gas", async () => {
+        await openOrderAs(BUYER, VERIFIER);
+        await screen.findByTestId("order-relay-in-use");
+        expect((await screen.findByTestId("batch-path-gas-note")).textContent)
+            .toBe("On the batch path your wallet signs each act above and sends no transaction for it: the relay takes the signature, and the wallet that submits the batch pays its gas.");
+    });
+
+    it("on the direct path, says nothing of the batch path", async () => {
+        await openOrderAs(BUYER, CORE);
+        await screen.findByTestId("capability-resolve-process");
+        expect(screen.queryByTestId("batch-path-gas-note")).toBeNull();
+    });
+});
+
+// A usage count exists only once the resolve has landed: the counter refuses
+// an order not yet resolved. While the buyer's app sends one, the page shows
+// that call's gas cost, and none when the estimate fails.
+describe("/orders/view — the gas cost of a usage count, while it is sent", () => {
+    const COUNT = {
+        address: "0x00000000000000000000000000000000000c0c01", abi: [], functionName: "recordUse",
+        args: ["order", `0x${"0a".repeat(32)}`, `0x${"0d".repeat(32)}`, []], account: BUYER,
+    };
+    const priced = CLIENT as unknown as Record<string, unknown>;
+    afterEach(() => {
+        usage.sendingCall = null;
+        delete priced.estimateContractGas;
+        delete priced.getGasPrice;
+    });
+
+    it("shows the estimate for the count being sent", async () => {
+        const estimated: unknown[] = [];
+        priced.estimateContractGas = async (config: unknown) => { estimated.push(config); return 70_000n; };
+        priced.getGasPrice = async () => 1_000_000_000n;
+        usage.sendingCall = COUNT;
+        await openOrderAs(BUYER, CORE);
+        expect((await screen.findByTestId("usage-count-gas-cost-figure")).textContent).toBe("0.00007");
+        expect(estimated).toContainEqual(expect.objectContaining({ functionName: "recordUse", account: BUYER }));
+    });
+
+    it("shows nothing when the estimate fails", async () => {
+        priced.estimateContractGas = async () => { throw new Error("execution reverted"); };
+        priced.getGasPrice = async () => 1_000_000_000n;
+        usage.sendingCall = COUNT;
+        await openOrderAs(BUYER, CORE);
+        await waitFor(() => expect(screen.queryByTestId("usage-count-gas-cost-reading")).toBeNull());
+        expect(screen.queryByTestId("usage-count-gas-cost")).toBeNull();
+    });
+
+    it("shows nothing while no count is sent", async () => {
+        await openOrderAs(BUYER, CORE);
+        expect(screen.queryByTestId("usage-count-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("usage-count-gas-cost-reading")).toBeNull();
     });
 });
 

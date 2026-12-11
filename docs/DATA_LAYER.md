@@ -403,6 +403,16 @@ Four limits, stated plainly:
    no expiry, and the export, the import and the removal of point 4 take
    these entries with the witness copies.
 
+   The same storage keeps the party's own credential presentation for an
+   order, kept when its attach panel makes it, before it leaves with the
+   order (`keepOwnPresentations` in `frontend/lib/core/witnessContent.ts`),
+   under the place `presentation`, the order's hash for the contract it was
+   made for, the clause key and the stage. The tab's copy of a sent order is
+   forgotten once the order is committed; this entry is not. The attestation
+   rail offers it as the value of that stage's presentation field
+   (`heldPresentationPresets`), and the party files it by its own act. The
+   export, the import and the removal of point 4 take it too.
+
 What the blinding value does not hide: that a clause, a private stage and a
 field set were used; the spec's structure, since the spec is public; who
 traded, when, and the clause key and stage of every attestation.

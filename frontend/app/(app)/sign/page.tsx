@@ -124,7 +124,7 @@ async function readOrderText(
 function SignPageContent() {
     const { address } = useAccount();
     const searchParams = useSearchParams();
-    const { acceptOrder, counterSignAndReturn, quoteAndReturn, answerAndReturn, commitOrder, step, error: commitError, relayReceipt, commitHash, reset } = useOrderCommitmentFlow();
+    const { acceptOrder, counterSignAndReturn, quoteAndReturn, answerAndReturn, commitOrder, step, error: commitError, relayReceipt, commitHash, broadcastCall, reset } = useOrderCommitmentFlow();
     const publicClient = usePublicClient();
     const chainId = useChainId();
     const hydratedPayloadRef = useRef<string | null>(null);
@@ -304,7 +304,7 @@ function SignPageContent() {
                     ...(sellerMargin.bps !== null ? { slippageBps: sellerMargin.bps } : {}),
                     ...(swapFunding.allowance !== undefined ? { approvedInput: swapFunding.allowance } : {}),
                 }
-                : undefined, { relay: signRelay });
+                : undefined, { relay: signRelay, ownPresentations });
         } catch {
             // Error state handled by the order commitment flow.
         }
@@ -319,7 +319,7 @@ function SignPageContent() {
             // only if the buyer commits it before the struct deadline.
             // The presentations this wallet attached ride the answer, in place
             // of any the payload carried for the same clause and stage.
-            const returned = await counterSignAndReturn(withPresentations(parsed, ownPresentations));
+            const returned = await counterSignAndReturn(withPresentations(parsed, ownPresentations), ownPresentations);
             setParsed(returned);
         } catch {
             // Error state handled by the order commitment flow.
@@ -740,9 +740,10 @@ function SignPageContent() {
                         <PresentationCheck payload={parsed} contract={signedContract} holder={presentedBy} testId="sign-presentations" />
                     )}
                     {/* This wallet's own presentations, attached to the answer
-                        it returns to a draft: the struct is fixed, so the
-                        challenge is too. */}
-                    {termsRead && presentsOwn && ownRole && isDraft && !isQuoteRequest && !isPublicForm && needsMySignature && signedContract && (
+                        it returns to a draft, or kept for its attestation when
+                        it signs and submits the order itself: the struct is
+                        fixed, so the challenge is too. */}
+                    {termsRead && presentsOwn && ownRole && !isQuoteRequest && !isPublicForm && needsMySignature && signedContract && (
                         <PresentationAttachPanel
                             payload={parsed}
                             chainId={chainId}
@@ -1106,6 +1107,11 @@ function SignPageContent() {
                     {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
                         <GasCostLine call={commitBroadcastCall(parsed, address)} testId="sign-broadcast-gas-cost" />
                     )}
+
+                    {/* The counter-sign's commit exists only once this
+                        wallet has signed: its gas cost shows from then,
+                        while the wallet asks to send it. */}
+                    <GasCostLine call={broadcastCall} testId="sign-accept-broadcast-gas-cost" />
 
                     {commitError && (
                         <p className="text-error-fg text-xs" data-testid="sign-error">{commitError}</p>

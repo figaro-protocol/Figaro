@@ -43,6 +43,16 @@ describe("commitBroadcastCall — the call a direct-path broadcast sends", () =>
         });
     });
 
+    it("is the coordinator's swapAndCommit carrying the seller's leg signed at accept", () => {
+        const call = commitBroadcastCall(payload(), ACCOUNT, LEG);
+        expect(call).toMatchObject({
+            address: "0x00000000000000000000000000000000000000c0",
+            functionName: "swapAndCommit",
+            args: [COMMITMENT, "0xb1", "0x51", DISABLED_SWAP_FUNDING_LEG, LEG],
+            account: ACCOUNT,
+        });
+    });
+
     it("is FigaroCore's commit for a leg the payload carries disabled", () => {
         expect(commitBroadcastCall(payload({ buyerFunding: DISABLED_SWAP_FUNDING_LEG }), ACCOUNT)?.functionName).toBe("commit");
     });

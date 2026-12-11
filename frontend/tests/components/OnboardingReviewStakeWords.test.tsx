@@ -20,7 +20,7 @@ import { treeSourceFiles } from "../lib/__fixtures__/sourceTree";
 
 const m = vi.hoisted(() => ({ account: { address: undefined as string | undefined, isConnected: false } }));
 
-vi.mock("wagmi", () => ({ useAccount: () => m.account }));
+vi.mock("wagmi", () => ({ useAccount: () => m.account, usePublicClient: () => undefined }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 const FILLED = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },

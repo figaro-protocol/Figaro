@@ -39,6 +39,7 @@ import { ResolutionProceedsPanel } from "@/components/runtime/ResolutionProceeds
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 import { PartyTransferPanel } from "@/components/runtime/PartyTransferPanel";
 import { CapabilityRail } from "@/components/runtime/CapabilityRail";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { OrderInteractionSurfaces } from "@/components/runtime/OrderInteractionSurfaces";
 import { PrivateFilingsPanel } from "@/components/runtime/PrivateFilingsPanel";
@@ -46,6 +47,7 @@ import { privateFilingsInPlay } from "@/lib/data/handoff/privateFilings";
 import { KeptPrivateContentPanel } from "@/components/runtime/KeptPrivateContentPanel";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { encodedSetPrivacy } from "@/lib/core/witnessContent";
+import { heldPresentationPresets } from "@/lib/checkout/presentationCheck";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import { RowBoundary } from "@/components/data/RowBoundary";
@@ -302,8 +304,22 @@ export function OrderTimelineView({ processId }: Props) {
                     onExecute={(capability, input) => workspace.executeCapability(capability, input)}
                     contextLabel={role === "buyer" ? "Your actions" : "Next steps"}
                     gasCallFor={workspace.gasCallFor}
+                    presetsFor={(capability, field) => capability.action?.executionType === "transaction" && capability.action.kind === "submit-clause-attestation"
+                        ? heldPresentationPresets(holder, capability.action, field)
+                        : undefined}
                 />
             )}
+            {/* The batch path's acts are signatures sent to a relay: the
+                wallet sends no transaction, so no gas cost is shown. */}
+            {role !== "spectator" && processModel.onBatchPath && batchRelayKnown && (
+                <p className="text-xs text-ink-muted" data-testid="batch-path-gas-note">
+                    On the batch path your wallet signs each act above and sends no transaction for it: the relay takes the signature, and the wallet that submits the batch pays its gas.
+                </p>
+            )}
+            {/* Each usage count after the resolve: its call exists only
+                once the resolve has landed, so its gas cost shows from then,
+                while the wallet asks to send it. */}
+            <GasCostLine call={workspace.usageSendingCall} testId="usage-count-gas-cost" />
             {workspace.actionError && (
                 <p className="text-sm text-error-fg" data-testid="workspace-action-error">{workspace.actionError}</p>
             )}

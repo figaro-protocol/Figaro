@@ -53,6 +53,7 @@ import {
     usageGates,
     waitForConnected,
     acceptOrderAs,
+    holdWalletSend,
     publishSealingKeys,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -315,6 +316,9 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const resolvedBefore = (await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         })).length;
+        // A usage count exists only once the resolve has landed: the first
+        // count's send is held while the page is read for its gas cost.
+        const heldCount = await holdWalletSend(page, usageCounter);
         await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
@@ -332,6 +336,9 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         await expect.poll(async () => (await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await heldCount.whileHeld(async () => {
+            await expect(page.getByTestId('usage-count-gas-cost-figure'), "the count's gas cost shows while the wallet asks").toBeVisible({ timeout: 30000 });
+        });
 
         // ── USAGE RECORDING (count usage when it happens): the resolve
         //    capability sends one `recordUse` for each seller of the process,

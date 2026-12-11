@@ -2874,7 +2874,7 @@ router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
 (`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:341`; called from `acceptOrder`
 and `commitOrder` through
-`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:466`). A
+`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:475`). A
 buyer whose address holds code is answered by that code in Permit2, so the
 check leaves it to the transaction's dry run.
 

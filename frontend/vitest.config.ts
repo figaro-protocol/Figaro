@@ -60,7 +60,9 @@ export default defineConfig({
         ],
         coverage: {
             provider: 'v8',
-            reporter: ['text', 'json', 'html'],
+            // json-summary writes coverage/coverage-summary.json, which
+            // scripts/coverage-floor.mjs holds to the floor in coverage-floors.json.
+            reporter: ['text', 'json', 'json-summary', 'html'],
             exclude: [
                 'node_modules/',
                 'tests/',

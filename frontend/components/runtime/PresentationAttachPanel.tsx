@@ -17,6 +17,12 @@
  * to a draft on `/sign`, or a signed order its signer shares
  * (`CommitmentSharePanel`), the buyer's own order among them. Attaching is the holder's
  * choice: the counterparty sees an unchecked outcome for a request with none.
+ *
+ * The panel hands the attachments up only once this browser keeps them for
+ * the connected wallet (`keepOwnPresentations`), under the order's hash for
+ * the contract they were made for: the attestation rail offers them when the
+ * wallet attests the order's stage. Where they cannot be kept, the panel says
+ * so and hands up none, so nothing leaves with them.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -26,6 +32,8 @@ import { parsePresentation, type PresentationV1 } from "@figaro-protocol/sdk/cla
 import { attachLoadedPresentations, presentationRequestsHeldBy, type PresentationHolder } from "@/lib/checkout/presentationCheck";
 import { PresentationFieldInput } from "@/components/runtime/PresentationFieldInput";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { keepOwnPresentations } from "@/lib/core/witnessContent";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 export function PresentationAttachPanel({
@@ -54,6 +62,7 @@ export function PresentationAttachPanel({
     // The encoded presentation loaded for each request, by clause key.
     const [loaded, setLoaded] = useState<Record<string, string>>({});
     const [failure, setFailure] = useState<string | null>(null);
+    const holder = useWitnessHolder();
 
     useEffect(() => {
         const presentations = new Map<string, PresentationV1>();
@@ -67,13 +76,22 @@ export function PresentationAttachPanel({
         }
         let live = true;
         attachLoadedPresentations({ payload, chainId, contract, role, loaded: presentations }).then(
-            (attachments) => { if (live) { setFailure(null); onAttachments(attachments); } },
+            (attachments) => {
+                if (!live) return;
+                if (keepOwnPresentations(holder, { commitment: payload.commitment, chainId, contract, attachments }) === "refused") {
+                    setFailure("This browser could not keep your presentation for this wallet, so it is not attached. Connect the wallet and allow this site to store data, then load it again.");
+                    onAttachments(null);
+                    return;
+                }
+                setFailure(null);
+                onAttachments(attachments);
+            },
             (err: unknown) => { if (live) { setFailure(extractErrorMessage(err, "The presentations could not be attached.")); onAttachments(null); } },
         );
         return () => { live = false; };
         // onAttachments is the caller's setter.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loaded, requests, payload, chainId, contract, role]);
+    }, [loaded, requests, payload, chainId, contract, role, holder]);
 
     if (requests.length === 0) return null;
     return (

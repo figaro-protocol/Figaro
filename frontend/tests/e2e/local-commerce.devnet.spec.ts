@@ -371,7 +371,15 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // order was committed against that seller, both read out of band.
         const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
 
-        const merchantEvent = await acceptAs(MERCHANT, 'merchant');
+        // The merchant's commit exists only once it has signed: while its
+        // wallet is asked to send it, the card shows that call's gas cost.
+        const merchantEvent = await acceptOrderAs(page, MERCHANT, 'merchant', queryCommitted, {
+            to: core,
+            check: async () => {
+                await expect(page.getByTestId('orders-accept-broadcast-gas-cost-figure'), "the commit's gas cost shows while the wallet asks").toBeVisible({ timeout: 30000 });
+                await expect(page.getByTestId('orders-accept-broadcast-gas-cost')).toContainText('tokens of the chain’s native token');
+            },
+        });
         const processId = merchantEvent.args.processId!;
         expect(merchantEvent.args.payment, "item payment = the merchant's catalog price").toBe(parseEther('1'));
         expect(merchantEvent.args.runningTotal, 'root cumulative = its own payment').toBe(parseEther('1'));

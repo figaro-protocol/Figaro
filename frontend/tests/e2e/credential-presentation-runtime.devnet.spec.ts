@@ -19,10 +19,16 @@
  *   /sign, the seller reviews a draft whose request names the seller: its
  *          own attach panel shows the order's challenge and audience, the
  *          order hash and contract this spec derives out of band.
- *   audit, an order composing the clause, its request naming the seller, is
- *          committed out of band; the seller files its presentation at
- *          stage 1 through the order page's rail, and the Attestation event
- *          lands, out of band. The seller's audit page, which holds the
+ *   audit, an order composing the clause, its request naming the seller,
+ *          signed by the buyer out of band: the seller attaches its
+ *          presentation on /sign through its own attach panel, which keeps
+ *          it in the browser for the wallet (`keepOwnPresentations`). The
+ *          order is then committed out of band. On the order page the
+ *          rail offers the kept presentation for the clause's stage; the
+ *          seller files it with that one act, and the Attestation event
+ *          lands, out of band, its contentRef the fingerprint of the bytes
+ *          the browser kept, which decode to exactly the presentation the
+ *          seller attached. The seller's audit page, which holds the
  *          kept copy, shows the check run again: "does not verify", with the
  *          time it used. The buyer's audit page, in a browser that holds no
  *          copy, shows it unchecked: no presentation is attached.
@@ -35,7 +41,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, parseAbi, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, parseAbi, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import {
@@ -52,6 +58,7 @@ import {
     type Commitment,
 } from '@figaro-protocol/sdk';
 import {
+    decodeContentFromSpec,
     encodePresentation,
     encodePresentationRequest,
     presentationFieldsOf,
@@ -182,7 +189,7 @@ test.describe('A credential presentation, checked before signing and again on th
         expect(await committedForBuyer(), 'no OrderCommitted for the buyer').toBe(committedBefore);
     });
 
-    test('audit: the seller\'s page runs the check again over its kept presentation; a page that holds none shows it unchecked', async ({ page }) => {
+    test('audit: the seller attaches its presentation on /sign, files it at the stage from the rail\'s offer, and its page runs the check again; a page that holds none shows it unchecked', async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
@@ -195,8 +202,26 @@ test.describe('A credential presentation, checked before signing and again on th
             return receipt;
         };
 
-        // ── COMMIT, out of band: an order whose request names the seller. ──
+        // ── ATTACH, seller, on /sign: the buyer-signed order whose request
+        //    names the seller; its own attach panel keeps what it loads. ──
         const built = await order('seller', core, token);
+        const buyerSig = await BUYER.signTypedData(built.typedData);
+        const attachedPresentation = otherStandardPresentation(built.commitment, core);
+        await reviewAsSeller(page, { commitment: built.commitment, agreement: built.agreement, buyerSig });
+        await page.getByTestId(`sign-own-presentations-input-${CLAUSE.key.toLowerCase()}`).fill(attachedPresentation, { timeout: 60000 });
+        const presentationPrefix = `${KEPT_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:presentation:`;
+        const keptPresentations = () => page.evaluate((prefix) => {
+            const out: string[] = [];
+            for (let i = 0; i < window.localStorage.length; i++) {
+                const key = window.localStorage.key(i)!;
+                if (key.startsWith(prefix)) out.push(key.slice(prefix.length));
+            }
+            return out;
+        }, presentationPrefix);
+        await expect.poll(keptPresentations, { timeout: 60000, message: 'the attach panel keeps the seller\'s presentation for its wallet' })
+            .toHaveLength(1);
+
+        // ── COMMIT, out of band: the same order, both signatures. ──
         const bonds = calculateBonds(PAYMENT, PAYMENT);
         await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
         await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
@@ -204,7 +229,7 @@ test.describe('A credential presentation, checked before signing and again on th
         await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.sellerBond] });
         const receipt = await send(BUYER, {
             address: core, abi: CORE_ABI, functionName: 'commit',
-            args: [built.commitment, await BUYER.signTypedData(built.typedData), await SELLER.signTypedData(built.typedData)],
+            args: [built.commitment, buyerSig, await SELLER.signTypedData(built.typedData)],
         });
         const committed = await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
@@ -213,6 +238,8 @@ test.describe('A credential presentation, checked before signing and again on th
         expect(committed, 'OrderCommitted lands').toHaveLength(1);
         const processId = committed[0].args.processId as Hex;
         const orderHash = committed[0].args.orderHash as Hex;
+        expect(await keptPresentations(), 'the presentation is kept under the committed order\'s hash, its clause and stage')
+            .toEqual([`${orderHash}:${CLAUSE.key}:${CLAUSE.stage}`.toLowerCase()]);
 
         // Both parties witnessed the agreement: its locator is in their browser.
         const { uri } = await pinJSONToIPFS(built.agreement);
@@ -220,13 +247,15 @@ test.describe('A credential presentation, checked before signing and again on th
             try { for (const key of keys) window.localStorage.setItem(key, value); } catch { /* noop */ }
         }, [[agreementUriKey(BUYER.address, built.commitment.checkoutHash), agreementUriKey(SELLER.address, built.commitment.checkoutHash)], uri] as const);
 
-        // ── ATTEST, seller: its presentation at the clause's stage, through
-        //    the order page's rail. ──
+        // ── ATTEST, seller: the rail offers the kept presentation at the
+        //    clause's stage, and the seller files it with that one act. ──
         await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
         await waitForConnected(page);
         const witnessCap = page.locator(`[data-testid="capability-submit-clause-attestation"][data-clause-key="${CLAUSE.key}"]`);
         await expect(witnessCap, 'the rail derives the clause\'s presentation stage from its declaration').toBeVisible({ timeout: 60000 });
-        await page.getByTestId(`capability-input-${CLAUSE.key}-${CLAUSE.presentation}`).fill(otherStandardPresentation(built.commitment, core));
+        const offer = page.getByTestId(`capability-input-${CLAUSE.key}-${CLAUSE.presentation}-preset`);
+        await expect(offer, 'the rail offers the presentation the seller attached, naming the standard it declares').toContainText(OTHER_STANDARD, { timeout: 60000 });
+        await offer.click();
         await witnessCap.getByTestId('capability-execute-submit-clause-attestation').click();
         const attestationOf = async () => (await publicClient.getContractEvents({
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', args: { processId }, fromBlock: 0n,
@@ -236,6 +265,16 @@ test.describe('A credential presentation, checked before signing and again on th
         await expect.poll(async () => !!(await attestationOf()), {
             timeout: 60000, message: 'the seller\'s stage attestation lands on the chain',
         }).toBe(true);
+        // The chain's fingerprint is that of the bytes the browser kept for
+        // the filing, and they decode to exactly the presentation attached.
+        const contentRef = ((await attestationOf())!.args.contentRef as Hex).toLowerCase();
+        const keptWitness = await page.evaluate((key) => window.localStorage.getItem(key),
+            `${KEPT_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:${[orderHash, CLAUSE.key, CLAUSE.stage, contentRef].join(':').toLowerCase()}`);
+        expect(keptWitness, 'the filing\'s bytes are kept under the attestation\'s place').toBeTruthy();
+        const keptBytes = (JSON.parse(keptWitness!) as { content: Hex }).content;
+        expect(keccak256(keptBytes), 'the Attestation event\'s contentRef is the fingerprint of the kept bytes').toBe(contentRef);
+        const decoded = decodeContentFromSpec(specSource().get(CLAUSE.key) as ClauseSpec, keptBytes, { stage: CLAUSE.stage });
+        expect(decoded[CLAUSE.presentation], 'the filed presentation is exactly the one attached on /sign').toBe(attachedPresentation);
 
         // ── AUDIT, seller: the page holds the kept copy and checks it again. ──
         await gotoAsWallet(page, SELLER.address, `/audit/view?process=${processId}&e2e=devnet`);

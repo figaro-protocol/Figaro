@@ -11,5 +11,16 @@ export default defineConfig({
         // not select them. Every file this config selects is a pure-client
         // unit test with no shared external state, so they run in parallel.
         exclude: [...configDefaults.exclude, ...CHAIN_TEST_FILES],
+        // `npm run test:coverage` measures the source this selection runs. The
+        // figure in coverage/coverage-summary.json is held to its floor in
+        // coverage-floors.json by scripts/coverage-floor.mjs. Lines that only
+        // the chain selection reaches are not counted here.
+        coverage: {
+            provider: "v8",
+            include: ["src/**/*.ts"],
+            exclude: ["src/**/*.d.ts"],
+            reporter: ["text-summary", "json-summary"],
+            reportsDirectory: "coverage",
+        },
     },
 });

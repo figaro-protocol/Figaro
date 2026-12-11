@@ -18,6 +18,7 @@
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/Card";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import {
     useMemberProfileEditor,
     type MemberEditGateState,
@@ -57,5 +58,12 @@ export function MemberEditStep({
     if (editor.gate) {
         return <MemberEditGate gate={editor.gate} />;
     }
-    return <>{children(editor, editChrome(editor))}</>;
+    return (
+        <>
+            {children(editor, editChrome(editor))}
+            {/* The update's URI exists only once the save has pinned the
+                profile: its gas cost shows from then, while the wallet asks. */}
+            <GasCostLine call={editor.updater.sendingCall} testId="member-profile-update-gas-cost" />
+        </>
+    );
 }

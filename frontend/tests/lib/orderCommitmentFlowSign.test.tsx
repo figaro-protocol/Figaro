@@ -130,8 +130,8 @@ const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload; comm
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 const commit = vi.fn(async () => `0x${"c1".repeat(32)}` as Hex);
 const swapAndCommit = vi.fn(async () => `0x${"c2".repeat(32)}` as Hex);
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit }) }));
+vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit }) }));
+vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit }) }));
 const services = { handoffMessaging: { tag: "handoff" }, evidenceTransport: { tag: "evidence" } };
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => services }));
 

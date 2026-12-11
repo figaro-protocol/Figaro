@@ -42,7 +42,8 @@ import {
 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
+// A wallet is connected: the attach panel keeps what it hands up for its holder.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" }));
 
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
