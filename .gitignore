@@ -18,6 +18,8 @@ yarn-error.log*
 # Every Next build directory, whatever NEXT_DISTDIR names it: the tree guards read
 # untracked files, and an export built into an unlisted name failed a commit on its pages.
 frontend/.next*/
+# Next generates this file, and its two import paths differ between the dev server and a build.
+frontend/next-env.d.ts
 frontend/out/
 frontend/build/
 frontend/playwright-report/
