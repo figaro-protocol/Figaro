@@ -1,7 +1,6 @@
 /**
  * The hash search of /audit/view searches the process the page shows, with
- * no wallet connected (docs/FRONTEND.md § "Wallet-provider scope per route":
- * the wallet signs, it is never a login).
+ * no wallet connected: the wallet signs, it is never a login.
  *
  * The join under test: the Core's `OrderCommitted` logs → the real
  * `useProcessOrders` that `ProcessAudit` calls → the real `HashVerifier`'s

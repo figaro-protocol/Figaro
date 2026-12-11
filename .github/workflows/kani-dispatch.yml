@@ -1,7 +1,7 @@
 name: Kani (dispatch)
 
 # Runs the Kani proof harnesses of formal/kani/ at the commit given as input:
-# `cargo kani` in formal/kani, the command docs/TESTING.md § Kani gives. The
+# `cargo kani` in formal/kani, the command the header of formal/kani/src/lib.rs gives. The
 # crate is its own workspace and lock and reaches prover/lib by path. Started
 # by hand only.
 #

@@ -579,8 +579,7 @@ describe("DesignerCanvas — on a named draft, the autosave follows what the can
     });
 });
 
-// The wallet signs; it is never a login (docs/FRONTEND.md § "Wallet-provider
-// scope per route"). Each route's page, with no wallet connected, shows the
+// The wallet signs; it is never a login. Each route's page, with no wallet connected, shows the
 // design it holds — a fresh one on /new, the saved draft on /edit — and the
 // canvas's own controls, and no prompt to connect stands in for them.
 describe("DesignerCanvas — the pages with no wallet connected", () => {

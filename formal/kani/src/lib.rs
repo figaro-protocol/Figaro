@@ -1,6 +1,9 @@
 //! Kani proof harnesses for the bonding arithmetic of the proof program's
 //! mirror of the Core (`prover/lib/src/kernel.rs`).
 //!
+//! Run with `cd formal/kani && cargo kani`. Success: every harness ends
+//! `VERIFICATION:- SUCCESSFUL`; any other end is a failure.
+//!
 //! What the harnesses reach. A harness outside `prover/lib` reaches only the
 //! crate's public items, and `prover/lib` carries no Kani attribute:
 //!

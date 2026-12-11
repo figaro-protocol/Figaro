@@ -3,7 +3,8 @@ import Link from "@/components/shared/Link";
 /**
  * CtaLink — the marketing call-to-action, in one place.
  *
- * The shape is DESIGN_TOKENS.md §1's hover form (a): a CTA inverts its FILL
+ * The shape is the call-to-action hover form (`Button.tsx` has the utility
+ * form): a CTA inverts its FILL
  * STATE within one hue — outline-sumi (`bg-paper text-ink-primary
  * border-ink-primary`) flipping to filled-sumi on hover — rather than crossing
  * hue families, which reads as a register break instead of activation. Sumi

@@ -7,7 +7,7 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 // Every color, border and ring value resolves to a token in
-// docs/DESIGN_TOKENS.md §1; the shape is the §7 form-input contract shared
+// lib/shared/designTokenValues.ts; the shape is the form-input contract shared
 // with Select and Textarea. `min-h-11` (44px), not a fixed height, is the
 // WCAG 2.5.5 Target Size floor. The focus indicator is `focus-visible:`
 // rather than `focus:` so a pointer click draws no ring — matching the

@@ -17,8 +17,8 @@ import { Footer } from "@/components/shared/Footer";
  * Does NOT mount `<Providers>` (WagmiProvider + ChainGuard
  * + CommerceProvider + HandoffCleanupProvider + CommitmentSignPreviewProvider
  * + ConfigurationBanner + ClientInit + Toaster + RpcBanner) — pure
- * publication pages have no wallet semantics. See docs/FRONTEND.md
- * "Wallet-provider scope per route" for the canonical classification.
+ * publication pages have no wallet semantics. The classification is held by
+ * `frontend/tests/lib/marketingWalletScope.test.ts`.
  */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
     return (

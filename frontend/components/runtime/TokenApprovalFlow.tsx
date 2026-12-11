@@ -154,8 +154,8 @@ export function TokenApprovalFlow({
                     <p>• This exact amount will be authorized — nothing more.</p>
                 </div>
                 {/* The action is the filled-sumi default, not an amber fill:
-                    white on `warning` measures 3.97:1 and DESIGN_TOKENS §7 bans
-                    amber under white text. Amber stays on the surround. */}
+                    white on `warning` measures 3.97:1, and `Button.tsx` keeps
+                    amber from under white text. Amber stays on the surround. */}
                 <div className="flex gap-3">
                     <Button onClick={handleApprove} disabled={isApproving}>
                         {isApproving ? "Authorizing..." : "Authorize Payment"}

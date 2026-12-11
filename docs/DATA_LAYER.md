@@ -970,7 +970,7 @@ benchmark reasoning but fails one of the three is wrong here.
 
 This section is load-bearing: it explains why the geo/coordination clauses exist and
 get written, when the reward is **no more for them than for any other term.**
-The reward is UNIFORM (contract surface: `CONTRACTS.md` § "`src/rewards/` — designer rewards: usage accounting, the florin, the minter"): only a
+The reward is UNIFORM (contract surface: `src/rewards/`): only a
 process design earns, and its tally is its **real usage alone** — one count for each seller of each resolved process naming it — with
 **no tag, no category, no weight multiplier.** A clause earns nothing from the designers'
 reserve. Neutrality is achieved by the **stake, not by weighting.**

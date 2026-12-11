@@ -1,7 +1,7 @@
 /**
  * The data channel — fetched network content arrives QUOTED and
- * provenance-tagged (F4; docs/AI_AGENT_COORDINATION.md § "The sandboxed
- * signer runtime", component 2 of the design).
+ * provenance-tagged (F4 in ecosystem-agents/figaro-operator.md § "Security
+ * requirements on the execution runtime").
  *
  * Everything an agent syncs is attacker-authorable: clause text, member
  * profiles, catalog descriptions, assemblies, offer envelopes,

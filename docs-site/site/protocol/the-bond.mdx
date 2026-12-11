@@ -1,0 +1,64 @@
+---
+title: The bond
+description: What each party locks at commit, what resolution pays and refunds, and why each bond is twice the value its party could hold — with the worked numbers of a three-order process and the code each figure comes from.
+---
+
+A process moves value two ways. The work, the goods or the service pass off the chain, from each seller onward and at the end to the buyer; the payment passes on the chain, at resolution. No contract sees the work. What the chain does is make each party lock, at commit, a bond of twice the off-chain value it could walk away with, and refund every bond at the one resolution. This page states the amounts, the outcomes they produce and the code that fixes them. The theorem and its proof are in [Asymmetric Bonding and Buyer Dominance](https://figaroprotocol.com/papers/asymmetric-bonding); its best responses are machine-checked in `formal/lean/FigaroEquilibrium.lean`.
+
+## The amounts
+
+For an order with payment `P` and running total `G` — the sum of the payments of every order of the process committed so far, its own included:
+
+| | At commit, the Core pulls | At resolution, the Core pays | Net |
+|---|---|---|---|
+| Buyer | `2P` | `P` | `−P`: the payment, paid out of its bond |
+| Seller | `2G` | `2G + P` | `+P`: its bond refunded, and the payment |
+
+`commit` pulls both bonds with `_pullExact`, which refuses a token that delivers less than it was asked (`commit`, `src/core/kernel/FigaroCore.sol`). `resolveProcess` pays `c.runningTotal * 2 + c.payment` to each seller and `c.payment` to the buyer, per order, by direct transfer (`resolveProcess`, `src/core/kernel/FigaroCore.sol`). Every token that enters as a bond leaves to one of the two parties; the Core keeps no balance and no part of any payment. A bond is never consumed: the same tokens bond the next process.
+
+The running total is not a declaration. `commit` admits exactly one value: the payment itself on a process's first order (`InvalidRootRunningTotal`), and the live running total plus the new payment on every later one (`RunningTotalMismatch`, `src/core/kernel/FigaroCore.sol`). A commitment signed for a total another order has since taken is refused and signed again.
+
+The SDK's `calculateBonds(runningTotal, payment)` and `calculateResolution(payment, sellerBond, buyerBond)` (root export) compute the same figures; `calculateRootApproval` and `calculateSubOrderApproval` give the allowance each party grants the Core before a commit. Every commit pulls its full bonds; nothing is offset against bonds the Core already holds.
+
+## A worked process
+
+Three orders, payments 100, 50 and 30 of the process's token, committed in that order (output of `calculateBonds` and `calculateResolution` over the SDK's `dist`):
+
+| Order | Payment | Running total | Buyer locks | Seller locks | Seller is paid at resolution | Buyer is refunded |
+|---|---|---|---|---|---|---|
+| 1 | 100 | 100 | 200 | 200 | 300 | 100 |
+| 2 | 50 | 150 | 100 | 300 | 350 | 50 |
+| 3 | 30 | 180 | 60 | 360 | 390 | 30 |
+
+1,220 tokens enter and 1,220 leave. The buyer stands in 360, twice the 180 it pays, for the life of the process; the third seller locks the most, because the most value has passed into its hands by its turn. Each seller ends 100, 50 and 30 up; the buyer ends 180 down, holding the work it paid for.
+
+## Why twice
+
+Each bond is twice the off-chain value its party could hold: the buyer, once a seller has delivered, holds work worth `P`; a seller holds at most `G`, everything accumulated through its order. The outcomes, from the state where both bonds of an order are locked, counting the Core's transfers plus what each party holds at the value the parties signed:
+
+| | the buyer resolves | nobody resolves |
+|---|---|---|
+| **the seller performs** | buyer `0`, seller `+P` | buyer `−P`, seller `−2G` |
+| **the seller does not** | buyer `−P`, seller at most `P + G` | buyer `−2P`, seller at most `−G` |
+
+Three comparisons follow, and none needs a clock or a third party:
+
+1. **After the work is delivered, the buyer resolves.** Resolving leaves it at `0`; never resolving leaves it at `−P`, with no assumption about the seller. Were the buyer's bond only `P`, keeping the work and never resolving would also leave it at `0`, no worse than keeping its word; the bond's second `P` makes resolving strictly better.
+2. **Given that, the seller performs.** Performing ends at `+P`; holding out, keeping what it holds, ends at most at `−G`. The gap is `P + G`, at least `2P`, and it grows with every payment ahead of the seller's own.
+3. **Before the work, the buyer waits.** Resolution is final, so resolving early ends at `−P`.
+
+Steps 2 and 3 hold given the other side's plan: the result is an equilibrium, not a dominance result, and it is proved for parties beyond each other's coercive reach.
+
+## Why nothing else moves a bond
+
+The comparisons weigh two continuations at each step: doing, and never doing. A third operation would add a third continuation — a timeout, a cancellation, a split exit — and seat the decision with a party the bonds do not constrain. So `FigaroCore` has two state-changing functions, `commit` and `resolveProcess`, and no other: no admin, no pause, no upgrade, no clock that releases a bond (`src/core/kernel/FigaroCore.sol`). A process nobody resolves keeps every bond locked, the buyer's own included; that standoff is the deterrent. A remedy the parties want is made with the same primitives before the buyer resolves: a transfer between their own wallets, or a further commitment under the same schedule.
+
+The same holds for a lost key. `resolveProcess` checks only that the caller is the process's buyer, so code the buyer's account installed while it held its key (an EIP-7702 delegation with a recovery rule of the wallet's own) can still resolve; a buyer key lost with no such code leaves every bond of the process locked (`resolveProcess`, `src/core/kernel/FigaroCore.sol`).
+
+Resolution is atomic: `resolveProcess` takes the complete list of open orders or reverts (`IncompleteOrderList`), so nobody is paid until everybody is, and each seller has an interest in every other seller's performance.
+
+## Where the arithmetic sits in the code
+
+- The Core sees a flat process: a `processId`, a running total that only grows, and a count of open orders. It stores no parent or child. Who works after whom is the agreement's topology leaf, `follows`, read off the chain ([Clauses and agreements](/protocol/clauses/)).
+- One resolution pays every order of the process in one transaction, so the number of orders one process can hold is bounded by the chain's gas limits; the SDK reads it live (`maxOrdersResolvablePerProcess`) and refuses an order past it ([Scaling](/protocol/scaling/)).
+- The nine invariants that hold these amounts, each beside the line that enforces it, are on [Invariants](/verification/invariants/).

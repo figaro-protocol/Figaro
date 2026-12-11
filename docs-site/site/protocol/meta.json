@@ -1,5 +1,5 @@
 {
     "title": "The protocol",
     "defaultOpen": true,
-    "pages": ["contracts", "clauses", "composition", "open-world", "data-layer", "scaling", "sharp-edges"]
+    "pages": ["nouns", "the-bond", "contracts", "clauses", "composition", "data", "scaling", "sharp-edges"]
 }

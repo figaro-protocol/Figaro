@@ -6,6 +6,9 @@
 //! things: the decoder never panics, and every stream it accepts re-encodes,
 //! through `encode_stream_parts`, to exactly the bytes it read (the decoder's
 //! own doc comment states the round trip).
+//!
+//! Success: the run ends on `Done N runs` and leaves no crash file under
+//! `fuzz/prover/artifacts/`; any other end is a failure.
 #![no_main]
 
 use figaro_kernel::operation_stream::{decode_operation_stream, encode_stream_parts};

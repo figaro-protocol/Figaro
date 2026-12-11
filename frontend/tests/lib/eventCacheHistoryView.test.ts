@@ -10,7 +10,7 @@
  * second even once the first answers again; a view opened later holds the
  * first; a receipt whose block differs from the caller's log is refused, and
  * one in the same block is taken. Does not prove: that each reader opens one
- * view per call (read at each reader; `docs/FRONTEND.md`).
+ * view per call (read at each reader).
  */
 import { describe, expect, it, vi } from "vitest";
 

@@ -1,7 +1,6 @@
 /**
  * Every page of `app/(app)` and `app/(tools)` is held to "the wallet signs; it
- * is never a login" (docs/FRONTEND.md § "Wallet-provider scope per route") by
- * a named case, or says why it has none.
+ * is never a login" by a named case, or says why it has none.
  *
  * The routes are read from the directory tree at test time, never from a
  * kept list: a page added under either group fails here until it is placed.

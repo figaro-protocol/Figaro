@@ -182,23 +182,7 @@ a graph is something a reader DERIVES from the data it holds, so what exists to 
 derived changes as the list of keys' clause entries changes. Nothing here is a feed to subscribe
 to. The shipped projections are in `@figaro-protocol/sdk/derive`.
 
-**Reconstructing the free part.** `fetchCoreEvents(client, addresses, fromBlock)`
-then `reconstruct(events)` (`@figaro-protocol/sdk`) returns the processes as a map;
-`FigaroContext.sync()` (`@figaro-protocol/sdk/agent`) does both and adds the live
-registry catalog. What a wallet may then DO is read off that state
-(`proposeActions` / `proposeInitiations`, above), never off a stored role.
-
-Two things the Core does not hold, which no amount of querying will produce:
-
-- **There is no pending order and no open job board.** `OrderState` is `Active` or
-  `Resolved` — an order exists only once BOTH signatures committed it. An offer
-  awaiting acceptance lives on the coordination channel, so work reaches a seller by
-  being ROUTED to it (`makeSellerOfferHandler`, or the race / RFQ handlers), not by
-  the seller finding it on chain.
-- **There is no unfilled edge.** `FigaroCore` sees a linear chain of commits against a
-  monotonic accumulator; parent-order edges are committed — the agreement's
-  topology leaf, `follows`, empty for a root — so the DAG is
-  reconstructed off-chain from agreements, never queried from the Core.
+The state a wallet reads, and the two things the chain does not hold (no pending order, no unfilled edge), are stated once in `ecosystem-agents/README.md` § "Two things the chain does not hold".
 
 **Committed content is read against the spec that declares it, never against a
 name.** A clause states the standard its values are in, and the reader takes that

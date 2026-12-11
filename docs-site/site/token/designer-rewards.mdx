@@ -5,7 +5,7 @@ description: The 600M-florin reserve that rewards the designers of record of the
 
 600M florins are reserved for the designers whose process designs the network actually runs. The reward is retroactive and it is uniform: a designer earns for counted use alone, and nothing about who they are, what their process design trades, or how the DAO feels about it enters the count. Neutrality comes from the stakes, not from weighting.
 
-Read the [whole model](/) first, and [The contracts](/protocol/contracts/) for the two surfaces named below (`UsageCounter`, `RpgfMinter`). The reasoning this page states in brief is owned in full by [`docs/DESIGNER_REWARDS.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/DESIGNER_REWARDS.md); the florin itself and the reserve's place in the supply are on [Florin](/token/florin/); the discretionary, human-judged half is the [DAO](/token/dao/) treasury, at a different tier.
+Read the [whole model](/) first, and [The contracts](/protocol/contracts/) for the two surfaces named below (`UsageCounter`, `RpgfMinter`). The florin itself, and the DAO treasury beside the reserve, are at the end of this page, as far as a builder deals with them.
 
 ## Who earns
 
@@ -46,7 +46,7 @@ function recordUse(CommitmentTypes.Commitment calldata order, bytes32 agreementH
 - **The first order** passes the two keys its provenance leaf names and the leaf's proof under `checkoutHash`. The call attributes the process, once, then counts its seller. If a gate then refuses the count (a seller not yet seasoned, for example), the attribution stands and the call does not revert.
 - **Every other order** passes `processDesignHash = 0` and an empty proof, and is counted under the stored attribution; before the first order has attributed the process it reverts `ProcessNotAttributed`. It needs only the public order, so once the process is attributed anyone can send that call from the commit events.
 
-The provenance leaf is a reserved leaf of the agreement format, not a clause: its key is `provenanceLeaf()` = `keccak256("figaro-agreement-provenance")` (`provenanceLeaf` `src/rewards/UsageCounter.sol:133`), and its committed bytes are `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`. The counter rebuilds those bytes from the two keys and proves the leaf; it proves no membership of the agreement in the process design's tree, since every process design's tree is public. The leaf and how a party attests it are on [Clauses and agreements](/protocol/clauses/).
+A non-zero `processDesignHash` on any order but the first reverts `NotRootOrder`; a first order naming a second process design reverts `AttributedElsewhere`. The counter rebuilds the provenance leaf's bytes from the two keys it is given (`provenanceLeaf` `src/rewards/UsageCounter.sol:133`) and proves the leaf; it proves no membership of the agreement in the process design's tree, since every process design's tree is public. The leaf's format, and how a party attests it, are on [Clauses and agreements](/protocol/clauses/#how-a-process-design-composes-from-registered-agreements).
 
 From the SDK:
 
@@ -116,3 +116,14 @@ await walletClient.writeContract({
 Never minted: the share of a process design whose stake was withdrawn before its claim; the rounding of each claim; uses not counted before the last period closed; and the fraction of the reserve still unreleased after the last period. Claims never expire. The minter enforces the reserve twice: `minted[p] ≤ alloc[p]`, and the florin's own cap on the minter.
 
 Deliberately absent, each absence load-bearing: no posting, bonding, challenge, or forum; no match pool, crowd round, or quadratic funding; no multiplier, tag, category, or weight; no claim expiry; no admin, pause, sweep, upgrade, or parameter that changes after deploy; and no emission tied to resolution — florins are minted only through claims. The revert reasons an integrator hits on these surfaces are cataloged on [The contracts](/protocol/contracts/).
+
+## The florin
+
+The florin is an ERC-20 token with EIP-2612 permit, capped at one billion (`src/rewards/FlorinToken.sol`). The deploy mints 400 million at genesis — the DAO treasury 300 million, the founder 70 million, supporters 30 million — registers the minter for the 600 million of the reserve, and renounces, after which no minter can be added (`script/DeployBase.s.sol`). It carries no vote, no claim on revenue and no role in any trade: to the Core it is one ERC-20 token like any other, and nothing requires or favors it.
+
+A builder meets it in two places:
+
+- **Claiming.** A designer of record receives florins by `claim`, above. Nothing else mints them.
+- **As a process's token.** A process design may fix one token as the token of every process run from it, by composing a clause of the `denomination` article that binds the whole design, filled with the token's address; the florin's is the deployment record's `florinToken`. The sign gate refuses a commitment in another token ([Clauses and agreements](/protocol/clauses/#the-clause-spec-format)). The pin is a term of the design, so the same composition fixed to another token, or to none, is another process design with its own `processDesignHash`. The reference logistics process designs stand both ways, each beside a twin that fixes the florin, and the counter counts a twin and its original by the same rule. A process in florins bonds in florins, as a process in any token bonds in that token.
+
+The treasury's 300 million is held by a shared wallet that spends by its signers' judgment, for what the count cannot measure: grants, payments, or buying through a process like any buyer. No contract names it; it registers and claims as any designer does, and it can change no stake, period, release or registration. The deployment record names its wallet as `daoTreasury` where the deploy created it.

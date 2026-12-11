@@ -29,7 +29,7 @@ src/core/kernel/FigaroCore.sol :: FigaroCore.resolveProcess :: token.safeTransfe
 # any deployment — git history). TRACKED here: the swap route is bound into a
 # Permit2 witness, so its token movements are an accounted surface. Deploy-wired and
 # UI-wired (the checkout's swap-funding panel builds the witness-signed buyer leg —
-# docs/CONTRACTS.md owns the wiring). The Permit2 pull moves the party's input token into the
+# script/DeployBase.s.sol and frontend/lib/composability/ hold the wiring). The Permit2 pull moves the party's input token into the
 # coordinator under the party's witness signature; the two transfers forward
 # swapped bond currency / unconsumed input to the party (`c.buyer`/`c.seller`);
 # none of the three touches FigaroCore escrow (FigaroCore pulls the bond itself).

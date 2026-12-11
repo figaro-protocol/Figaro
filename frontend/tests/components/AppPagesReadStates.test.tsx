@@ -16,8 +16,7 @@
  *
  * A fourth state, for the rows that carry a `present` fixture: no wallet is
  * connected and the read answers with content. The content shows, and no
- * prompt to connect stands in for it (docs/FRONTEND.md § "Wallet-provider
- * scope per route": the wallet signs, it is never a login).
+ * prompt to connect stands in for it: the wallet signs, it is never a login.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

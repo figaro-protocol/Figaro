@@ -118,7 +118,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
         <>
             {/* Sits in the designer canvas toolbar — a dense tool row acting on
                 the canvas beside it, which is what `size="compact"` is for
-                (DESIGN_TOKENS §7). Migrated with the rest of that row so no
+                (`Button.tsx`). Migrated with the rest of that row so no
                 control in it stands at a different height. */}
             <Button
                 type="button"

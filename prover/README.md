@@ -43,7 +43,7 @@ tests.
 ```bash
 cd prover
 cargo fetch          # pull crates.io deps (CONTRIBUTING.md quickstart)
-cargo test           # all four crates, one suite — see docs/TESTING.md "Rust" for the inventory
+cargo test           # all four crates, one suite; each crate's tests/ is its inventory
 ```
 
 `cargo test -p figaro-sequencer` (etc.) scopes to a single crate.

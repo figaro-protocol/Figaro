@@ -7,7 +7,7 @@ those limits.
 
 Two subjects have their own documents: what the DAO is for and how it spends is `docs/DAO.md`;
 how the 600M is earned and paid is `docs/DESIGNER_REWARDS.md`. Contract
-surfaces are inventoried in `docs/CONTRACTS.md`.
+surfaces are the NatSpec of `src/rewards/`.
 
 ---
 

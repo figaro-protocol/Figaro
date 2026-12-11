@@ -179,8 +179,7 @@ function assertSiteRpcMapInProductionBuild() {
 //     nonces need middleware, which is incompatible with output: export;
 //     a static deploy applies a hash- or 'unsafe-inline'-based CSP +
 //     the HSTS/X-Frame/etc. headers at the edge. The full policy that must
-//     be reproduced there is documented in `docs/FRONTEND.md` §
-//     "Static export".
+//     be reproduced there is `public/_headers`, which ships in the export.
 //   - `redirects()` / `rewrites()` → the hosting layer. The RPC transport
 //     points straight at the chain endpoint in every environment (see
 //     `lib/shared/publicClient.ts`).

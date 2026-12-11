@@ -10,8 +10,7 @@ import { NewAssemblyClient } from "./NewAssemblyClient";
  * NewAssemblyClient (which carries all the React state, autosave,
  * and TopologyCanvas wiring). `NewAssemblyClient` reads `useSearchParams`
  * (the optional `?draft=` and `?fresh=` seeds), so it mounts behind the shared
- * `SearchParamsBoundary` — required for the static export prerender. See
- * `docs/FRONTEND.md` § "Static export".
+ * `SearchParamsBoundary` — required for the static export prerender.
  */
 
 export const metadata: Metadata = withOg({

@@ -109,7 +109,7 @@ a review from the maintainer, not a committee.
 
 Per repository policy, when a code change makes an existing doc statement stale, update the affected docs in the same change. Key files to keep in sync include:
 
-- `docs/CONTRACTS.md`, `docs/CLAUSES.md`, `docs/FRONTEND.md`, `docs/TESTING.md`, `docs/LOCAL_DEV.md` — the inventories
+- `docs/CLAUSES.md`, `docs/LOCAL_DEV.md` — the inventories; a contract's NatSpec and a runner's header, beside the code they describe
 - `sdk/README.md`
 - `docs/` design docs referenced by the code you change
 

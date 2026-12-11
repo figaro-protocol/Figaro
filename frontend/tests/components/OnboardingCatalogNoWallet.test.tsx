@@ -1,6 +1,6 @@
 /**
  * `/members/catalog` with no wallet connected: the wallet signs, it is never a
- * login (docs/FRONTEND.md § "Wallet-provider scope per route").
+ * login.
  *
  * The page reads the item fields each bound assembly's clauses ask the catalog
  * for. The anonymous draft binds one registered assembly; the registry read

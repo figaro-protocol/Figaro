@@ -74,7 +74,7 @@ is a choice, not an exploit.
 and MembersRegistry have no admin, no
 pause function, no upgrade path, and no admin recovery. FlorinToken has a one-shot
 deployer who registers minter contracts then renounces (`deployerMintRenounced`)
-— a bounded privileged actor, documented separately in `CONTRACTS.md`.
+— a bounded privileged actor (`src/rewards/FlorinToken.sol`).
 
 **Why it looks wrong**: Most protocols include emergency controls for incident
 response.
@@ -377,7 +377,7 @@ trust-minimization.
    same transaction. `FigaroCore` sees one clean commitment; slippage is absorbed
    pre-bond. Modern wallets (Rabby, MetaMask Swap, Rainbow) do this natively.
    The shipped form of this pattern is `WitnessSwapAndCommitCoordinator`
-   (`CONTRACTS.md`): the swap route is bound into the party's Permit2 witness
+   (`src/composability/`): the swap route is bound into the party's Permit2 witness
    signature, the coordinator supplies the party in-place, and `FigaroCore` pulls
    the bond as always — still one monotoken process.
 
@@ -1070,8 +1070,8 @@ design) pair as easily as a fabricated one, and such a proof would check only
 that the declared bytes agree with each other (§ 47).
 
 **Tests**: the SDK rebuilds the agreement leaves, the process clauses leaf, the root and
-the membership proofs of `test/fixtures/process-design-vectors.json` (`TESTING.md` §
-"Assembly parity").
+the membership proofs of `test/fixtures/process-design-vectors.json`
+(`sdk/tests/assemblyParity.test.ts`).
 
 ## 25. An assembly's agreements are ordered — one registered agreement may hold two agreements
 
@@ -2919,6 +2919,38 @@ another commitment is refused; a buyer with code is left to the dry run);
 
 ---
 
+## 56. The site's structure: concept pages at the root, tools beneath, sections named for an act
+
+**Pattern**: two rules of the site's map.
+
+1. A page that explains a protocol object in plain words sits at the site's root
+   (`/clauses`, `/processes`, `/composition`, `/security`). The tool that does what
+   it explains sits one level beneath its object (`/clauses/register`,
+   `/processes/designer`, `/data/explore`). A tool keeps at most one paragraph of
+   introduction and a link back to its concept page, and never explains the
+   concept again. Each concept page links its tool where its own text reaches it.
+2. No section gathers pages for one audience. The sections are the three doors,
+   participate, build and research, each named for what a reader does
+   (`frontend/lib/shared/sections.json`). What a kind of visitor needs sits on the
+   page of the object it needs.
+
+**Why it looks wrong**: a hub per audience (for builders, for traders, for
+researchers) is the usual shape of a product site, and putting a tool beside the
+page that explains it looks simpler than a second level.
+
+**Why it is correct**: the depth of a URL tells a reader whether a page explains
+or acts, and a concept page stays readable by a visitor who will not act. A tool
+that explains again keeps a second copy of the concept, which drifts from the
+first. An audience hub repeats the object pages for each audience, and a visitor
+who does several things, as a wallet that buys in one order and sells in the next
+does, has no single hub; one page per object serves every visitor.
+
+**Held by**: the routes themselves (`frontend/app/`) and the section map
+(`frontend/lib/shared/sections.json`), which `frontend/lib/shared/sections.ts`
+reads for every page.
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2978,3 +3010,4 @@ another commitment is refused; a buyer with code is left to the dry run);
 | 53 | No contract of the project sends a token's EIP-2612 permit with the commit | composability | One signature could replace the first approval, and a permit-and-commit contract beside the swap coordinator looks missing | Neither `permit` nor `commit` checks its sender, so any batching contract or the party's own wallet sends both in one transaction; a contract of the project would add audited surface for nothing; a stranger may build one, and the Core does not change |
 | 54 | A sender's copy of an order it sent lives for the tab, never past it | frontend/data | The receiver's opened copy outlives the tab, and a row signed by both vanishes with it | The copy carries the agreement's private plaintext; no event forgets an order never committed; the row is a view, the counterparty holds the payload and the chain's row replaces it once committed |
 | 55 | Each party names its own swap coordinator, and no term of the order names one | composability | The coordinator runs inside the commit, so it looks like a term both should agree on | It is never a party and delivers the tokens of the party's own bond, the party's own act; the party's witness binds its route and coordinator; a clause naming one is a term the Core never reads; two browsers that differ are refused by the page before any signature |
+| 56 | Concept pages at the root, tools beneath, sections named for an act | frontend/site map | A hub per audience and a tool beside its concept page look simpler | URL depth tells explaining from acting; a tool that explains again keeps a second copy; one page per object serves every visitor, a wallet that both buys and sells included |

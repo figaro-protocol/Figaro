@@ -153,7 +153,7 @@ function escapeHatchNames(names: readonly string[]): string[] {
     return names.filter((n) => /owner|admin|pause|upgrade|sweep|withdraw|rescue|recover|implementation|proxy/i.test(n)).sort();
 }
 
-describe("the Core has no third action (docs/CONTRACTS.md § 'src/core/ — the Core': no admin, no pause, no upgrade, no third entry point)", () => {
+describe("the Core has no third action (no admin, no pause, no upgrade, no third entry point)", () => {
     it("FigaroCore changes state only through commit and resolveProcess", () => {
         expect(stateChanging(compiled("FigaroCore"))).toEqual(["commit", "resolveProcess"]);
     });

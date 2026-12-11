@@ -13,7 +13,7 @@ export const metadata: Metadata = withOg({
  * agreements as terms a person reads, with no wallet. The slug is an
  * open-world id, so it rides in a query parameter read client-side
  * (`DesignAgreements` through `QueryParamPage`); the page prerenders to a
- * static shell (docs/FRONTEND.md § "Static export").
+ * static shell.
  */
 export default function Page() {
     return <DesignAgreements />;

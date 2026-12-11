@@ -156,8 +156,8 @@ pre-commit hook, the mutation runs); the deployed bytecode is the IR pipeline's.
 ### Validation commands — the verification gate
 
 The gate is every row at exit code 0 with the stated result. Prerequisites
-and environment: `docs/LOCAL_DEV.md` § "Commands"; the harness inventory:
-`docs/TESTING.md`.
+and environment: `docs/LOCAL_DEV.md` § "Commands"; the tests themselves are
+under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`.
 
 | Command | Expected |
 |---|---|
@@ -188,8 +188,8 @@ every noun; the ones this document uses:
 - **The batch path.** The guest runs inside the zkVM over a stream of signed operations and commits nine public-value words. The relay collects operations, proves, and calls `settleBatch`, which is permissionless: it checks the proof, the public values (previous state root, chain id, its own address, a batch timestamp no later than its own block, of any age) and four calldata hashes, refuses a commit whose deadline is before its own block, asks a buyer's wallet code about a wallet-code resolve and an attesting party's wallet code about a wallet-code attestation (emitting it on the magic value), reverting on a refusal of either, moves the tokens (every pull before any payout), re-emits the Core's events, hands the uses to `UsageCounter` inside a try/catch, and advances the root. The two paths share no state: a process opened on one resolves on it, and `UsageCounter` is where they meet.
 - `WitnessSwapAndCommitCoordinator` sources a commit's bonds through a Permit2 witness transfer and a SwapRouter02 swap in the same transaction, then calls `FigaroCore.commit`.
 
-`docs/SCALING_STRATEGY.md` draws the batch path; `docs/CONTRACTS.md` lists every
-contract's surface.
+`docs/SCALING_STRATEGY.md` draws the batch path; each contract's NatSpec states
+its surface.
 
 ## Actors, privileges and external dependencies
 
@@ -411,8 +411,6 @@ nightly compiler the host does not use).
 | `docs/DESIGN_DECISIONS.md` | The intended patterns that look like vulnerabilities; read first |
 | `docs/LEXICON.md` | Every noun, defined once |
 | `docs/VERIFICATION_MAP.md` | Every invariant → code → test → formal layer; § 14, every bench's status |
-| `docs/TESTING.md` | The inventory of tests, vectors, fuzz streams and CI |
-| `docs/CONTRACTS.md` | Every contract's surface, and what the protocol has no contract for |
 | `docs/CLAUSES.md` | The clause spec format, the generic engine, the portable pattern core |
 | `docs/SCALING_STRATEGY.md` | The batch path's architecture and its trust analysis |
 | `prover/README.md` | The four crates, the toolchain, how the tests run |

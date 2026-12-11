@@ -2,9 +2,8 @@
  * lib/shared/designTokenValues.ts
  *
  * The MUJI palette as raw hex strings — the SINGLE source for every color
- * token in docs/DESIGN_TOKENS.md §1, in two themes: `colorTokens` (light,
- * the canonical one) and `darkColorTokens` (§1 "Dark theme"), with the same
- * keys. `tailwind.config.ts` writes each theme as CSS custom properties
+ * token, in two themes: `colorTokens` (light, the canonical one) and
+ * `darkColorTokens`, with the same keys. `tailwind.config.ts` writes each theme as CSS custom properties
  * (`themeVariables`: light on `:root`, dark on `.dark`) and points every
  * color utility at its property (`colorUtilities`), so a value edited here
  * changes the Tailwind utilities, the raw-hex consumers and both themes at
@@ -14,9 +13,11 @@
  * SVG canvases (React Flow edge `stroke` / marker `color`), `<canvas>`
  * painters, QR encoders and `next/og` image routes all need a literal
  * hex at render time. Those sites are the reason this file exists — they
- * are NOT license to hardcode hexes elsewhere (DESIGN_TOKENS §8 still
- * bans hardcoded hex in components; the fix for such a site is to import
- * from here).
+ * are NOT license to hardcode hexes elsewhere (no component carries a
+ * hardcoded hex; the fix for such a site is to import from here).
+ *
+ * A `focus:outline-none` is written only beside a `focus-visible:` indicator
+ * that replaces it.
  *
  * Dependency-free by contract: this module is loaded by the Tailwind
  * config through jiti/esbuild before any path alias, bundler or React
@@ -25,6 +26,9 @@
 
 export const colorTokens = {
     // ── Surfaces ────────────────────────────────────────────────────────
+    // Grounds, never text: `text-paper`, `text-subtle` and `text-canvas` are
+    // invisible or nearly so on the canvas. The one text use is `text-paper`
+    // on a dark fill.
     canvas: '#f5f5f2',
     paper: '#ffffff',
     surface: '#ffffff',
@@ -32,6 +36,11 @@ export const colorTokens = {
     'subtle-hover': '#e6e2d8',
 
     // ── Borders ─────────────────────────────────────────────────────────
+    // `default-strong` measures 2.14:1 on canvas and 2.34:1 on paper, under
+    // WCAG 1.4.11's 3:1. It serves only where another channel marks the
+    // control (the base `button` rule pairs it with a `bg-subtle` fill and a
+    // label). Where a border alone carries a boundary or a state, use a 3:1
+    // value: `focus`, an `ink-*` or a status token.
     default: '#e0dccf',
     'default-strong': '#b3a98f',
 
@@ -61,6 +70,8 @@ export const colorTokens = {
 
     // ── Accent ──────────────────────────────────────────────────────────
     // Traditional MUJI aizome indigo; the single CTA-only contrast color.
+    // `text-accent` on the canvas is not legible as prose at small sizes:
+    // keep it for short labels.
     accent: '#2a578f',
 
     // ── Status ──────────────────────────────────────────────────────────
@@ -75,6 +86,10 @@ export const colorTokens = {
     // ocher fill darkens the ground it sits on. Same hue and saturation
     // (hsl 36 57%), darkened to L 30% so it clears 4.55:1 on `bg-warning/20`
     // over `subtle` (4.56:1; on `/10` over canvas, the banner case, 5.41:1).
+    // A status surface tints its fill at `/10` or `/20` and frames it with a
+    // hairline at `/30`–`/40`. The bare `border-<status>` is kept for where the
+    // border alone carries the state (an invalid input marked only by
+    // `aria-invalid`).
     success: '#6b7a4a',
     'success-fg': '#637044',
     warning: '#a8762d',
@@ -100,7 +115,7 @@ export type Palette = {
 };
 
 /**
- * The dark theme (docs/DESIGN_TOKENS.md §1 "Dark theme"): the same roles at
+ * The dark theme: the same roles at
  * the same hues, the lightness ramp turned over. Surfaces are warm near-blacks;
  * ink, focus, accent and status are lightened until each clears the floor of
  * its channel on every ground it sits on — text 4.5:1 (WCAG 1.4.3) on canvas,

@@ -67,7 +67,7 @@ const GRAPH_LINES = ["the designs published", "the bindings sellers make", "the 
 
 // Every mark is currentColor at an opacity, so the one ink class on the <svg>
 // themes the whole drawing: ink-primary on the light canvas, canvas on a
-// surface that opts into `.dark` (docs/DESIGN_TOKENS.md § "Dark mode").
+// surface that opts into `.dark` (lib/shared/theme.ts).
 const TILE = { fill: "none", stroke: "currentColor", strokeOpacity: 0.35, strokeWidth: 1 } as const;
 const CORE = { fill: "currentColor", fillOpacity: 0.05, stroke: "currentColor", strokeWidth: 1.5 } as const;
 const CHAIN = { fill: "currentColor", fillOpacity: 0.12, stroke: "currentColor", strokeOpacity: 0.5, strokeWidth: 1 } as const;

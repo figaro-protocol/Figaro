@@ -387,7 +387,7 @@ Before any public genesis seeding, on any chain:
    which `populate-clauses.mjs` resolves to keys over the specs it loads from
    `clauses/`.
 2. Rehearse the plan on an Anvil fork of the target chain with the real devices before its broadcast.
-3. Keep `CONTRACTS.md` § "`src/rewards/` — designer rewards: usage accounting, the florin, the minter", `DESIGNER_REWARDS.md`, and `DAO.md` in
+3. Keep the NatSpec of `src/rewards/`, `DESIGNER_REWARDS.md`, and `DAO.md` in
    sync if the rule moves.
 
 ## Deployment verification, on every chain

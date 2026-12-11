@@ -2,7 +2,7 @@ import { formatUnits, parseUnits } from "viem";
 import { type ClassValue, clsx } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// The theme's own scale keys (tailwind.config.ts, docs/DESIGN_TOKENS.md §2-§4),
+// The theme's own scale keys (tailwind.config.ts),
 // so a caller's `rounded-full` beats a primitive's `rounded-tile`, `px-2` beats
 // `px-lg` and `text-heading-h2` merges as a size, not a color.
 const twMerge = extendTailwindMerge({

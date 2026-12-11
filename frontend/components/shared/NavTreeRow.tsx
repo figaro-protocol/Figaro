@@ -19,7 +19,9 @@ import { Disclosure } from "@/components/ui/Disclosure";
  * confusable: FILL is hover (pointer is here), RING is focus (keyboard is
  * here), RULE + WEIGHT is current (the reader is here). The current rule is
  * `border-ink-heading` — the amber already carried by the row's own text, so
- * no new hue family enters for a state. The panel is closed by default, so
+ * no new hue family enters for a state. `text-ink-heading` alone never marks
+ * the current entry: it is the nav's own color, and at 4.57:1 on `bg-subtle`
+ * it sits at WCAG 1.4.3's floor; deepen within the ink ramp instead. The panel is closed by default, so
  * the section button is the only positional signal a reader gets on desktop:
  * it carries `aria-current="true"` whenever the section map
  * (`lib/shared/sections.json`) gives the route to its door (`doorOfRoute`).

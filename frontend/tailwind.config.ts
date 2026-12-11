@@ -13,14 +13,14 @@ const config: Config = {
         // the `.dark` variables below are kept by content detection.
         "./lib/shared/theme.ts",
     ],
-    // Class-based dark mode strategy (docs/DESIGN_TOKENS.md §1 "Dark theme").
+    // Class-based dark mode strategy (lib/shared/theme.ts).
     // The `(app)` and `(tools)` layouts put `dark` on `<html>` before first
     // paint when the visitor's choice resolves to dark
     // (`lib/shared/theme.ts`); the marketing pages never do.
     darkMode: 'class',
     theme: {
         extend: {
-            // Per docs/DESIGN_TOKENS.md §1 (Color tokens).
+            // Color tokens (lib/shared/designTokenValues.ts).
             // DERIVED, never re-declared: every hex lives once, in
             // `lib/shared/designTokenValues.ts`, so the Tailwind utilities and
             // the raw-hex consumers (SVG strokes, QR, next/og) cannot drift.
@@ -39,7 +39,7 @@ const config: Config = {
             // default serves every surface, in either theme; override per-site
             // only if a ring ever sits on a fill of the other lightness.
             ringOffsetColor: { DEFAULT: "rgb(var(--color-canvas))" },
-            // Per docs/DESIGN_TOKENS.md §3 (Spacing tokens).
+            // Spacing tokens.
             // Six-step scale aliasing the muji-* values; named `xs..2xl` so
             // utilities read as `p-md`, `gap-lg`, `mt-2xl`. Page containers pad
             // with the default `px-6` (1.5rem, the value of `space.lg`).
@@ -51,12 +51,12 @@ const config: Config = {
                 xl: '2.5rem',
                 '2xl': '3.5rem',
             },
-            // Per docs/DESIGN_TOKENS.md §3 (Measure). The paper column; every
+            // Measure. The paper column; every
             // other page type reads at the default `max-w-3xl`.
             maxWidth: {
                 paper: '46rem',
             },
-            // Per docs/DESIGN_TOKENS.md §4 (Radius tokens).
+            // Radius tokens.
             // Spec ties `link`, `button`, `input` all to 0.75rem; deduplicated
             // here to a single `tile` key. `section` and `invariant`
             // keep their distinct roles.
@@ -65,7 +65,7 @@ const config: Config = {
                 invariant: '1rem',
                 tile: '0.75rem',   // shared by .muji-links a, button, input
             },
-            // Per docs/DESIGN_TOKENS.md §2 (Typography tokens — Font stack).
+            // Typography tokens — font stack.
             // Fonts are self-hosted from `app/fonts` via `next/font/local` in
             // `app/layout.tsx` and exposed as CSS variables so the Tailwind
             // stacks resolve to the shipped files at runtime. The default `sans` and `mono`
@@ -87,7 +87,7 @@ const config: Config = {
                     'monospace',
                 ],
             },
-            // Per docs/DESIGN_TOKENS.md §2 (Type scale).
+            // Type scale.
             // Each entry is [size, { lineHeight, letterSpacing, fontWeight }]
             // so a single utility (e.g. `text-heading-h1`) carries the full
             // metric set without needing a chain of utilities.
@@ -97,7 +97,7 @@ const config: Config = {
                 'heading-h3': ['1.125rem', { lineHeight: '1.4', letterSpacing: '0.005em', fontWeight: '600' }],
                 'body-lead': ['1.125rem', { lineHeight: '1.6', letterSpacing: '0.005em', fontWeight: '400' }],
             },
-            // Per docs/DESIGN_TOKENS.md §5 (Shadow tokens).
+            // Shadow tokens.
             // Only the section-card shadow is named; link and invariant cards
             // are explicitly shadow-less and use Tailwind's existing `shadow-none`.
             boxShadow: {

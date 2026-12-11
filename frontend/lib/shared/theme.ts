@@ -3,7 +3,7 @@
  * kept in this browser's localStorage through the one storage seam
  * (`storage.ts`) and sent nowhere. The `dark` class on `<html>` turns the
  * palette over (`designTokenValues.ts` `darkColorTokens`, written as custom
- * properties by `tailwind.config.ts`). docs/DESIGN_TOKENS.md §1 "Dark theme".
+ * properties by `tailwind.config.ts`).
  */
 import { readStorage, writeStorage } from "@/lib/shared/storage";
 

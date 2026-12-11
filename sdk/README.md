@@ -21,8 +21,11 @@ Figaro-shaped one.
 > **Provenance:** `@figaro-protocol/sdk` is live on the npm registry with a
 > Sigstore provenance attestation binding the tarball to this repository and
 > the workflow that built it — `npm audit signatures` verifies it downstream.
-> Working from a repo checkout instead? Wire `"@figaro-protocol/sdk": "file:../sdk"`
-> (build it first: `npm run build --workspace sdk` from the repo root).
+> The registry carries the last published release; this manual follows the
+> SDK as the repository holds it, so a symbol named here can be newer than
+> that release. When one is missing, work from a repo checkout: wire
+> `"@figaro-protocol/sdk": "file:../sdk"` (build it first: `npm run build --workspace sdk`
+> from the repo root).
 
 **Trap — a consumer `npm install` can DELETE the SDK's `dist/`.** Read this
 before you wire the `file:` dependency; it is the one way to make the SDK
@@ -79,7 +82,7 @@ writes the deployed addresses to `frontend/.env.local` (and
 from. It installs nothing: run `npm install` once at the repo root first (that
 is what puts `tsc` where the SDK build below finds it — see the Install trap
 above), and Foundry (`anvil`, `cast`) plus a running Kubo must already be there.
-Full prerequisites, env vars and the native-Kubo recipe: `docs/LOCAL_DEV.md`.
+`scripts/devup.sh` states in its header what it starts and what it needs.
 
 **2. Put something on the network to discover.** A fresh chain is an EMPTY
 network — no process designs, no members, nothing to buy, and discovery correctly
@@ -1373,7 +1376,7 @@ const tx = await originateProcess(buyerWallet, publicClient, addresses, {
 // document fetched and checked against its content address (only an
 // `ipfs://` profile carries one). It returns null only when the member
 // publishes no profile, and THROWS when the read fails: a failed read is
-// never "no key" (docs/DATA_LAYER.md § "Sealing an order to a published key").
+// never "no key" (the manual's data page, https://figaroprotocol.com/docs/protocol/data/#sealed-content-the-sdks-convention).
 const sealing = {
     readProfile,                         // reads the SELLER's profile for its key
     deployment: { chainId, contract: core },
@@ -1406,8 +1409,8 @@ const out = await respondHttp(rawRequestBody); // { status, body, answer }
 // the `data` part of an A2A message, and the JSON-RPC `message/send`
 // request/response IS the handshake's request/response — so a third-party A2A
 // agent interoperates WITHOUT importing this SDK: it opens the data part with
-// its sealing key (the format is docs/DATA_LAYER.md § "Sealing an order to a
-// published key"), counter-signs, and replies in kind.
+// its sealing key (the format is on the manual's data page,
+// https://figaroprotocol.com/docs/protocol/data/#sealed-content-the-sdks-convention), counter-signs, and replies in kind.
 import { A2aChannel, makeA2aOfferResponder, didWebEndpointResolver } from "@figaro-protocol/sdk/agent";
 // BUYER: resolve the seller's A2A endpoint — a did:web service entry of type
 // "A2AEndpoint", a static map, or a read of the seller's published profile
@@ -1605,8 +1608,8 @@ const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
 // confirm from chain (BatchSettled, the ERC-20 transfers, tallyOf).
 // FigaroCore.orderStatus(orderHash) stays 0 for this order FOREVER — 0 means
 // "not on this path", never "not resolved". Gating any read on orderStatus is
-// blind to everything that resolves here; see docs/SCALING_STRATEGY.md §
-// "The two paths share no state".
+// blind to everything that resolves here; see https://figaroprotocol.com/docs/protocol/scaling/
+// § "The two paths share no state".
 // The buyer's resolve signs ResolveProcess(bytes32 processId, uint256
 // runningTotal) under the verifier's domain (RESOLVE_PROCESS_TYPES): the
 // process's cumulative value as the buyer accepts it. The proof applies it
@@ -1701,8 +1704,8 @@ can land. The message that carries this is the offer envelope
 
 ```jsonc
 {
-  "commitment": { /* the EIP-712 Commitment: processId, buyer, seller, currency, payment,
-                     runningTotal, checkoutHash, salt, deadline */ },
+  "commitment": { /* the EIP-712 Commitment: processId, buyer, seller, token, payment,
+                     runningTotal, checkoutHash, salt, commitDeadline */ },
   "agreement":  { /* the full off-chain agreement whose merkle root == checkoutHash,
                      pinned inline so the recipient hydrates everything from one message */ },
   "buyerSig":   "0x…",   // filled by the buyer
@@ -1799,8 +1802,8 @@ table, and the run-your-own recipe are in
 Clause-agnostic attestation filtering, witness content addressing, geo math,
 the commits==resolves withdraw gate, and the **graph projections** — the
 semantic graphs a Figaro deployment emits, as first-class objects you can
-query. The model they project is `docs/DATA_LAYER.md`; this section is
-the calling convention.
+query. What the chain carries and how content is checked is the manual's data page
+(https://figaroprotocol.com/docs/protocol/data/); this section is the calling convention.
 
 ```ts
 import {
@@ -2022,11 +2025,11 @@ returns. The key covers `clauseId`, `version`, `title`, `description`, `fields`,
 `stages` and every other top-level attribute; `block` is presentation and stays
 outside it. The reference tooling pins `canonicalize(spec)`, `block` included.
 The key, never the name, is the identity; the byte form a spec is pinned in and
-its `block` do not change it (docs/CLAUSES.md § "On-chain anchoring").
+its `block` do not change it (https://figaroprotocol.com/docs/protocol/clauses/).
 
 The list of keys' `register(bytes32 kind, bytes32 key, string contentURI)` is
 payable, permissionless and first-write-wins on the (kind, key), under the
-stake (`docs/CLAUSES.md` holds the adding-a-clause checklist). The list is one
+stake (the `figaro-clause-author` prompt in `ecosystem-agents/` walks a clause from spec to registration). The list is one
 contract, `KeyRegistry`, at one address (`addresses.keyRegistry`): clauses,
 registered agreements and process designs are each an entry under its kind,
 and an entry is found by its kind and its key together. The SDK exports the
@@ -2289,7 +2292,7 @@ SDK does not constrain it. Full signatures: `dist/handoff/messages.d.ts` +
 *Lost track of where a name below lives? → [Synopsis](#synopsis--which-entry-point-is-each-export-from).*
 
 The protocol-shaped half of the sandboxed signer runtime
-(`docs/AI_AGENT_COORDINATION.md` § "The sandboxed signer runtime"): a daemon
+(`ecosystem-agents/README.md`, "Security limit"): a daemon
 that holds the wallet key in ITS process only (encrypted V3 keystore,
 passphrase at start) or on a Ledger (`--ledger [--hd-path <path>]`, default
 `m/44'/60'/0'/0/0`; needs `@ledgerhq/hw-transport-node-hid` installed beside
@@ -2460,7 +2463,7 @@ state file deleted in every case.
 An adopted process design's registered agreements ship their clause maps mostly
 empty — an empty `{}` means the designer *selected* the clause but set no
 fields, deferring them downstream (the seller at first use, the buyer at
-checkout — `assembly.d.ts`). Turning a hydrated process design into the filled,
+checkout — `process.d.ts`). Turning a hydrated process design into the filled,
 hashed `Agreement` that
 `buildCommitment` signs is a **deterministic projection**: both parties, and any
 second frontend, must reproduce it byte-exactly because its outputs are hashed
@@ -2478,9 +2481,11 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 
 // Build a SpecSource from the raw spec JSON you fetched from the registry.
 // A view is the parsed spec PLUS the `block` hints the reference tooling
-// collects the data by (`design.article`, `design.scope`, `design.fills`,
-// `checkout.catalogueFills`, `checkout.profileFills`,
-// `checkout.catalogueMeasures`) that parseProjectionHints extracts. No
+// collects the data by — eleven: `design.article`, `design.scope`,
+// `design.fills`, and `checkout.catalogueFills`, `checkout.profileFills`,
+// `checkout.catalogueMeasures`, `checkout.pricedLines`, `checkout.derives`,
+// `checkout.timeWindow`, `checkout.endpoints`, `checkout.dataSources` —
+// that parseProjectionHints extracts (`ProjectionHints`). No
 // fingerprint reads them: another frontend may collect the data differently,
 // and both parties sign one checkoutHash either recomputes from the agreement
 // alone. Everything else in `block` is presentation the SDK never reads. `design.fills` names
@@ -2494,10 +2499,11 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // content for it; every other spec signs content validated over its fields.
 // "attestations" marks a process log for presentation (specIsProcessLog),
 // and two values are read by name:
-//   "denomination"       — on a clause that binds the whole process design, its unfilled
-//                          designer-filled address-hex fields take the
-//                          deployment's token at seeding
-//                          (fillDeployTimeCurrency)
+//   "denomination"       — on a clause that binds the whole process design, its one
+//                          designer-filled address-hex field is the token pin
+//                          (specDenominationPinField): the sign gate refuses a
+//                          commitment in another token, and fillDeployTimeCurrency
+//                          fills the pin with a deployment's token where it is empty
 //   "dispute-resolution" — the frontend's audit view reads the clause as the
 //                          process's named forum (frontend/lib/semantic/
 //                          processRecourse.ts)
@@ -2559,7 +2565,7 @@ leaf per field, each under a blinding value of its own derived from the set's,
 laid out by name, with the list of present names committed beside the root
 (`clauseFieldTree`), so one field can be disclosed and checked without
 the others (`discloseClauseField`, `verifyClauseFieldInAgreement`;
-`docs/CLAUSES.md` § "Clause-spec format", "One field of a private set"). A
+the manual's clauses page, https://figaroprotocol.com/docs/protocol/clauses/#one-field-of-a-private-set). A
 public clause's entry carries no format and is hashed as its canonical JSON,
 as is a private entry signed before the field tree. The gate refuses a
 private clause's entry hashed as one set, and a format on a public one.
@@ -3048,7 +3054,19 @@ registration at all.
     each known path once and leaves out a path it does not know. Given the
     order's path, `checkSellerBindsProcess` refuses an order on a path the
     binding does not accept.
-  - `services` is an open set of endpoints keyed by transport. The key
+  - `services` is an open set of endpoints keyed by transport (the ERC-8004
+    shape: `mcp`, `a2a`, `rest`, `did`, `ens`, or any key the member names),
+    with a free list of `capabilities` beside it; `projectAgentServices`
+    reads both and says whether the member is `reachable`. It declares
+    reachability, never what kind of actor stands behind the wallet: a wallet
+    with no endpoints is unreachable for inbound offers, not human. A `did`
+    entry is a `did:web` identifier, resolved to
+    `https://<domain>/.well-known/did.json` (or `/<path>/did.json` for a
+    `did:web:<domain>:<path>`) by `resolveDidWeb`; its verification method
+    binds the wallet as a CAIP-10 `blockchainAccountId`,
+    `eip155:<chainId>:<address>` (`didDocumentMatchesAddress`), and its
+    service entries of type `MCPEndpoint` or `A2AEndpoint` are read with
+    `extractServiceEndpoints` (`buildSellerDidDocument` writes one). The key
     `relay` (`RELAY_SERVICE_KEY`) names a relay for the batch path, read with
     `profileRelayUrl`: a URL, never a verdict. Check it against the chain
     (§ "The relay wire") before you send it anything.
@@ -3058,8 +3076,9 @@ registration at all.
     (`signedSealingKey`), read and checked with `profileSealingKey`. The
     strict parser throws and the lenient one returns null on a malformed key
     or signature of the scheme `figaro:sealed-message:v1`; a key of an
-    unknown scheme is dropped. `docs/DATA_LAYER.md` § "Sealing an order to a
-    published key" owns the key's format and what ties it to its wallet: the
+    unknown scheme is dropped. The manual's data page
+    (https://figaroprotocol.com/docs/protocol/data/#sealed-content-the-sdks-convention)
+    states the key's format, the SDK's convention, and what ties it to its wallet: the
     signature, which every sealing step checks, and the registry event and
     the content-address check, which find the latest profile and are the
     reader's work.

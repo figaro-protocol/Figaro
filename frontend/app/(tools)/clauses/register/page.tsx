@@ -28,7 +28,7 @@ export const metadata: Metadata = withOg({
  * steps that take it from an editor to an anchored clause. For which part of
  * a spec reaches which hash, and what a reserved `article` value changes, it
  * links `/clauses#what-the-hash-covers` and copies none of that section (the
- * URL-depth rule in `docs/FRONTEND.md`). Reading state needs no
+ * URL-depth rule, `docs/DESIGN_DECISIONS.md` § 56). Reading state needs no
  * wallet; the register + reclaim WRITES do (connect is a signing prerequisite,
  * gated inline, not a login).
  */

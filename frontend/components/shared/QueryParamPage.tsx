@@ -5,7 +5,7 @@
  * parameter (a process id, a seller wallet, a design's slug). The subject is an
  * open-world id, so it is read client-side rather than from a build-time route
  * segment: the page prerenders to a static shell and hydrates against chain +
- * IPFS (`docs/FRONTEND.md` § "Static export").
+ * IPFS (`output: 'export'` in `next.config.mjs`).
  *
  * `useSearchParams` needs a Suspense boundary for the static-export prerender;
  * `SearchParamsBoundary` is that boundary, with the loading line as its
@@ -15,7 +15,7 @@
  * subject: the subject's view never mounts on it, and the page's place says in
  * one line what the page shows and that its address names none, the way
  * `/orders` says its list is one address's and none is named
- * (docs/FRONTEND.md § "The wallet is a signer, never a login"). No read
+ * (`tests/components/NoWalletPagesCoverage.test.ts`). No read
  * starts and no default subject stands in (docs/OPEN_WORLD.md § 1 "No
  * fallbacks").
  */

@@ -19,8 +19,8 @@ forge test --via-ir
 # --- Symbolic / formal / fuzz ---
 ./scripts/test-halmos.sh      # Halmos symbolic execution (z3), 39 properties in 6 passes. Prereq: brew install z3 && pipx install halmos
 ./scripts/test-echidna.sh     # Echidna property fuzzing.       Prereq: brew install echidna
-./scripts/test-tla.sh         # TLA+ (70 invariants and 5 action properties / 5 models — see TESTING.md § TLA+). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
-(cd formal/lean && lake build) # Lean 4 equilibrium proof (see TESTING.md § Lean 4). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned
+./scripts/test-tla.sh         # TLA+ (70 invariants and 5 action properties / 5 models — see formal/README.md). Prereq: Java 11+ and a one-time manual `tla2tools.jar` download into `formal/` (the script prints the curl and exits if absent)
+(cd formal/lean && lake build) # Lean 4 equilibrium proof (see formal/lean/). Prereq: elan (curl elan.lean-lang.org); toolchain auto-pinned
 ./scripts/test-certora.sh     # Certora (paid cloud). Prereq: pip install certora-cli ; export CERTORAKEY=...
 ./scripts/test-certora-mutants.sh # Certora, the mutation check of the two batch specs (seven cloud jobs; same prereqs)
                               #   Prelude: the maintainers' pre-commit guard battery gates
@@ -46,7 +46,7 @@ cd frontend && npx vitest run            # UI logic — component + unit tier
 cd frontend && npm run check:paper-pdfs  # after a build: every paper PDF's text layer keeps each inline formula in its sentence (pypdf, python3 -I)
 cd frontend && npm run test:e2e:mobile   # responsive/viewport chrome
 cd frontend && npm run test:e2e:devnet   # e2e — real UI against Anvil + contracts
-cd frontend && E2E_CHAIN=sepolia SMOKE_SELLER_KEY=0x… SMOKE_BUYER_KEY=0x… npx playwright test --project=sepolia   # the Sepolia smoke (funded keys; TESTING.md § projects)
+cd frontend && E2E_CHAIN=sepolia SMOKE_SELLER_KEY=0x… SMOKE_BUYER_KEY=0x… npx playwright test --project=sepolia   # the Sepolia smoke (funded keys; the projects are in frontend/playwright.config.ts)
 cd frontend && npm run estate:crawl      # whole-estate residue/vocab sweep (scripts/estate-crawl.mjs): every sitemap route + machine text (/llms.txt, index.txt, /_headers) + ALL pinned contentURIs from the two registries (KeyRegistry, every kind, and MembersRegistry); read-only, exit 1 on any hit; ESTATE_SKIP_PINS=1 for site-only
                                          #   crawls the LIVE deployed site by default (ESTATE_SITE_URL overrides) — no local webServer involved.
 
@@ -91,7 +91,48 @@ rm -rf frontend/out/docs && cp -R docs-site/out frontend/out/docs   # the docs-s
 node scripts/check-export-no-personal-info.mjs frontend/out   # refuses the upload if the export carries an email, a private-list name outside a citation, or a token whose decoded JSON holds a personal field; the testnet pinning key passes only while robots.txt disallows every crawler (RELEASE_READINESS § "Public on testnet", item 5)
 ```
 
-Full harness inventory (file lists, property names, rule counts) → `TESTING.md`.
+Each harness's inventory is its runner's header and its files: `scripts/test-*.sh`, `formal/README.md`,
+`frontend/playwright.config.ts`, `sdk/vitest.chain.config.ts`. What each holds is `VERIFICATION_MAP.md`.
+
+## Browser tests
+
+**What e2e means.** An e2e test acts through the UI, the action travels the real stack (UI, contract,
+chain, the reads back), and the reaction is asserted in the UI. A spec that drives a party through a
+viem helper breaks the action end; a spec that asserts only events breaks the reaction end. A spec
+that drives contracts and never touches the UI is a contract test and belongs in Foundry. A test
+against a mock backend is never e2e.
+
+**`npm run test:e2e:devnet` runs the `devnet` project only.** The self-contained specs
+(`clause-coverage`, `permissionless-clause`, `assembly-withdraw`, `clause-authoring`) are in the
+`devnet-standalone` project (`frontend/playwright.config.ts`). Run them too before calling the e2e
+suite green:
+
+```bash
+cd frontend && npx playwright test --project=devnet-standalone --workers=1
+```
+
+**A spec asserts the chain facts the UI was meant to write.** It reads each one back out of band,
+with its own client (`readContract`, `getContractEvents`, `getBalance`), as a stranger auditing the
+chain would. A correct contract can still be fed nothing: a call that never happens, reverts, or is
+never read shows in no diff and raises no error. The UI's own figure is a second assertion, never the
+primary evidence. Contract behavior stays in Foundry; this covers whether the product calls the
+contract with the right arguments and reads the answer. The defects that only such assertions caught, while `UsageCounter` stayed correct:
+
+1. The usage call ran after a call that always reverts, so no process design was ever counted; the `UsageRecorded` events showed it.
+2. The audit's witness decode threw into a silent `catch`, and the page showed zero evidence rows; `toHaveCount(3)` showed it.
+3. The claim button compared `Date.now()` with a block timestamp and stayed disabled; driving the claim and asserting the ETH moved showed it.
+
+The mistakes a spec avoids:
+
+1. Asserting its own setup in place of what the product wrote.
+2. Asserting an absolute where the design accumulates (`pendingDeposit`); assert the delta across the action.
+3. Asserting a total true only on an empty chain; assert the real relation (`>=`).
+4. Quoting a different set than the UI acts on; assert the figure the UI promised against what the chain moved.
+5. Running a consumer spec without the spec that produces its data.
+6. Reading a swallowed failure as absence; assert the populated case with `toHaveCount(n)`.
+7. Leaving a page before its action finished; wait for the UI's own sign of completion before switching wallet.
+8. Reading a figure after the action that hides it; read it before, then assert the chain moved that amount.
+9. Two specs registering one seller wallet; each spec owns its seller indices, or every sharer rewrites the whole profile on entry and says so. New indices go past the last, and `--accounts` in `scripts/devup.sh` and the CI workflow grow with `frontend/tests/anvilAccounts.ts`.
 
 ---
 
@@ -149,12 +190,12 @@ flight) and never touches `:3000` (the interactive dev server).
 
 ### Paper PDFs — the Tectonic prerequisite
 
-`npm run build` in `frontend/` ends with `frontend/scripts/build-paper-pdfs.mjs` (the npm `postbuild` hook, after `prettify-export.mjs`), which writes `out/papers/<slug>/<slug>.pdf` beside every exported paper page (FRONTEND.md § "Static export" owns the step). It needs:
+`npm run build` in `frontend/` ends with `frontend/scripts/build-paper-pdfs.mjs` (the npm `postbuild` hook, after `prettify-export.mjs`), which writes `out/papers/<slug>/<slug>.pdf` beside every exported paper page. It needs:
 
 - **Tectonic** on `PATH` (`tectonic --version`). Without it the build FAILS — no export ships a paper page with a dead PDF link. `brew install tectonic` where Homebrew has a bottle; on macOS 13 (Ventura) Homebrew has none and builds LLVM and Rust from source, so install the release binary instead: `tectonic-<version>-x86_64-apple-darwin.tar.gz` from https://github.com/tectonic-typesetting/tectonic/releases, unpacked into a directory on `PATH`. Frontend CI installs the Linux release binary, pinned by version and checksum. Tectonic fetches the TeX files it uses on its first run and caches them, so the first build needs the network.
 - **Playwright's Chromium** (`npx playwright install chromium`), which renders each SVG figure to PDF.
 
-The Playwright e2e harness build (`FIGARO_ALLOW_TEST_HELPERS=1`) skips the step. After a build, `npm run check:paper-pdfs` checks every PDF's text layer (pypdf under `python3 -I`; TESTING.md § "Frontend Vitest").
+The Playwright e2e harness build (`FIGARO_ALLOW_TEST_HELPERS=1`) skips the step. After a build, `npm run check:paper-pdfs` checks every PDF's text layer (pypdf under `python3 -I`; `frontend/scripts/check-paper-pdfs.mjs`).
 
 ---
 
@@ -227,7 +268,7 @@ NEXT_PUBLIC_ENABLE_TEST_HELPERS=true   # devnet only
 # does not hold stops the build; a public-network build MUST set it or the
 # export targets Anvil. The NEXT_PUBLIC_* addresses beside it are the build's
 # own deployment record; a public build also lists every record under
-# deployments/ (docs/FRONTEND.md § "One site, several deployments").
+# deployments/ (lib/shared/chains.ts, pageDeployment).
 # NEXT_PUBLIC_RPC_URL_BY_CHAIN is the site's own read endpoint for each chain
 # the build serves: a JSON object from the chain's number to a free public
 # endpoint, '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}', or to
@@ -282,7 +323,7 @@ NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL=
 # NEXT_PUBLIC_XMTP_GATEWAY_HOST (its gateway); a deploy build refuses it, and
 # `dev` or `production` refuse either URL. NEXT_PUBLIC_E2E_HANDOFF_CHANNEL=xmtp
 # moves the e2e devnet sessions off the mock bus onto that broker
-# (docs/TESTING.md, a real XMTP broker in the `devnet` project). Anything else is refused at first
+# (a real XMTP broker in the `devnet` project; .github/workflows/on-demand-docker.yml). Anything else is refused at first
 # use. The dev-only installation housekeeping runs only on `dev`.
 NEXT_PUBLIC_XMTP_ENV=
 ```
@@ -291,7 +332,6 @@ The `/evidence-display` forum iframing allowlist is a **hosting/CDN-layer**
 concern, not an app env var. Since the static-export migration (`output:
 export`) the app runs no server middleware, so the CSP `frame-ancestors` that
 lets an arbitration forum iframe `/evidence-display` is set at the edge along
-with the rest of the security headers (see `docs/FRONTEND.md` § "Static
-export") — the SPACE-SEPARATED list of forum origins in CSP source syntax, e.g.
+with the rest of the security headers (`frontend/public/_headers`) — the SPACE-SEPARATED list of forum origins in CSP source syntax, e.g.
 `'self' https://resolve.kleros.io https://*.kleros.io`. Unset, the route admits
 no third-party ancestor — a forum is deployment config, never a code default.

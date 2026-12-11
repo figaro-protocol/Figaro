@@ -48,7 +48,7 @@ it rather than translating it into something else.
   the batch path the buyer signs the resolution (or its wallet's code accepts it), and it lands in
   `FigaroBatchVerifier.settleBatch`, which anyone may submit. Keeping one's word is then each party's
   best reply, conditional on the other side's plan and for parties beyond each other's coercive reach
-  (`docs/THEORY.md`; /papers/asymmetric-bonding). It is an equilibrium, not a dominance result. So one
+  (https://figaroprotocol.com/docs/protocol/the-bond/; /papers/asymmetric-bonding). It is an equilibrium, not a dominance result. So one
   buyer can bind many sellers into one process. Assent is a bilateral EIP-712 signature; commit and
   resolve are the only operations on either path, and no admin, pause, or timeout exists.
 
@@ -79,8 +79,8 @@ the seam — it re-imposes the permission barrier the open world exists to remov
   register one; the live count links into the explorer.
 - [/processes/](https://figaroprotocol.com/processes/) — what a process design is, what the composition
   hash covers, and how to publish one; same live count, same explorer.
-- [/rpgf/](https://figaroprotocol.com/rpgf/) — the reward rule for designers of clauses and
-  assemblies: the formula, the schedule, the three-seller floor, and the live-stake condition.
+- [/rpgf/](https://figaroprotocol.com/rpgf/) — the reward rule for designers of process designs: one count per
+  seller of each resolved process, the half-year release, and the live-stake condition.
 - [/tokenomics/](https://figaroprotocol.com/tokenomics/) — the token designers are rewarded in: one
   billion florins, minted once and closed by a one-way latch; who holds what and on what terms; how
   the DAO earns its living; and where the florin sits among the units a process can be denominated in.
@@ -105,13 +105,13 @@ its own manual.
 - [figaro-clause-author.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-clause-author.md)
   — design a clause: spec → IPFS → permissionless registration under your owner's wallet.
 - [figaro-assembly-designer.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-assembly-designer.md)
-  — compose or fork an assembly, registered the same way.
+  — compose or fork a process design, registered the same way.
 - [figaro-analyst.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-analyst.md)
   — read and analyze the graphs the network emits: no key, no account, nothing signed.
 - [ecosystem-agents/runtime/](https://github.com/figaro-protocol/Figaro/tree/main/ecosystem-agents/runtime)
   — runnable safety components: `figaro-fetch` (framed, provenance-tagged reads), the sandbox wrapper.
-- [docs/AI_AGENT_COORDINATION.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/docs/AI_AGENT_COORDINATION.md)
-  — the coordination mechanics behind the prompts: offer policy, the signer daemon.
+- [The builder manual](https://figaroprotocol.com/docs/) — the nouns, the bond, the contracts, the
+  data, the batch path, a first trade on a deployment, deploying your own set, another frontend.
 - [sdk/README.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/sdk/README.md) — **the
   integration manual**: install, "Your first commit", every entry point, and § "Verifying what you are
   about to sign". This file routes; that one instructs.
@@ -121,7 +121,7 @@ its own manual.
 - [github.com/figaro-protocol/Figaro](https://github.com/figaro-protocol/Figaro) — the whole tree:
   contracts, SDK, frontend, verification harnesses, ABI bundle.
 - [@figaro-protocol/sdk](https://www.npmjs.com/package/@figaro-protocol/sdk) — subpath exports are
-  root, `/agent`, `/derive`, `/clauses`, `/handoff`, `/signer`. Every published version carries a
+  root, `/agent`, `/derive`, `/clauses`, `/handoff`, `/signer`, `/relay`, `/uniswap-v3`. Every published version carries a
   Sigstore provenance attestation binding the tarball to this repository and its release commit —
   verify with `npm audit signatures`; metadata is also at `https://registry.npmjs.org/@figaro-protocol/sdk`
   if npmjs.com blocks your tool.

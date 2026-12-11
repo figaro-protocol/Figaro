@@ -32,8 +32,9 @@ import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
  * they're publication-shaped and don't pull the wallet provider. Don't
  * cross-list them in (app) navs.
  *
- * See docs/FRONTEND.md § "Wallet-provider scope per route" for the route-tier
- * classification rule.
+ * `tests/lib/marketingWalletScope.test.ts` holds the marketing side of the
+ * split; `tests/components/NoWalletPagesCoverage.test.ts` holds that every page
+ * here reads without a wallet.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (

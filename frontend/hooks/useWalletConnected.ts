@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 
 // Header chrome reads connection state WITHOUT mounting the wallet provider:
 // the site header renders on marketing routes too, where `<Providers>` is
-// deliberately absent (wallet-provider scope rules, docs/FRONTEND.md), so a
+// deliberately absent (tests/lib/marketingWalletScope.test.ts), so a
 // wagmi `useAccount()` here would either throw or force the provider onto
 // every page. The injected EIP-1193 provider answers the one question the
 // chrome asks — is a wallet connected — and nothing else.

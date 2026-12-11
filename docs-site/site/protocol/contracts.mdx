@@ -5,7 +5,7 @@ description: Every deployed contract a builder calls — purpose, external signa
 
 Everything on this page is a permissionless primitive. No contract belongs to an app, and none has an admin, an owner, a pause, or an upgrade key. You reach them with a wallet and `cast` or `viem` over a public RPC — nothing is gated on who you are.
 
-Read the [whole model](/) first; this page assumes it. In those terms: **`FigaroCore`** holds the two mechanisms — asymmetric bonding at commit, buyer dominance with atomic resolution — and the [lexicon](/start-here/lexicon/)'s nouns (clause, agreement, process, commitment, attestation, composition) live in the data those calls carry and in the list of keys that anchors them. Buyer and seller are roles a wallet takes per order, not nouns. An order has exactly two operations, **commit** and **resolve**, and they happen one of two ways that share no state: the **direct path** calls `FigaroCore`; the **batch path** proves many operations at once against `FigaroBatchVerifier`. Both paths carry commit *and* resolve.
+Read the [whole model](/) first; this page assumes it. In those terms: **`FigaroCore`** holds the two mechanisms — asymmetric bonding at commit, buyer dominance with atomic resolution — and [the nouns](/protocol/nouns/) (clause, agreement, process, commitment, attestation, composition) live in the data those calls carry and in the list of keys that anchors them. Buyer and seller are roles a wallet takes per order, not nouns. An order has exactly two operations, **commit** and **resolve**, and they happen one of two ways that share no state: the **direct path** calls `FigaroCore`; the **batch path** proves many operations at once against `FigaroBatchVerifier`. Both paths carry commit *and* resolve.
 
 Solidity 0.8.39, MIT, at [figaro-protocol/Figaro](https://github.com/figaro-protocol/Figaro). Every fact below is cited to the source line a builder would read; nothing here asks you to edit a repository file — the path is the chain, the SDK, and IPFS.
 
@@ -14,12 +14,18 @@ Solidity 0.8.39, MIT, at [figaro-protocol/Figaro](https://github.com/figaro-prot
 `@figaro-protocol/sdk` builds the EIP-712 commitments, reconstructs process state from events, and computes every hash on this page, over `viem` as a peer dependency. Build it from a checkout of the public repository:
 
 ```bash
+npm install @figaro-protocol/sdk viem
+```
+
+The registry carries the last published release, under a provenance attestation (`npm audit signatures`). The samples on these pages follow the SDK as the repository holds it, so a symbol they name can be newer than that release; when one is missing, build the SDK from a checkout and depend on it with `"@figaro-protocol/sdk": "file:<path to the checkout>/sdk"`:
+
+```bash
 git clone https://github.com/figaro-protocol/Figaro && cd Figaro
 npm install                       # root: hoists typescript for the sdk workspace
 npm run build --workspace sdk     # produces sdk/dist
 ```
 
-Then depend on it with `"@figaro-protocol/sdk": "file:<path to the checkout>/sdk"` beside `viem`. The samples on these pages use exports of the SDK as the repository holds it; the package on the npm registry may lag behind it, so install from the checkout. The order of steps and the one trap of a `file:` install are in the SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section.
+The order of steps and the one trap of a `file:` install are in the SDK manual's [Install](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#install) section.
 
 You do not need it — every call below is reachable with raw `cast` — but it is the difference between signing a struct by hand and calling `buildCommitment`. Its manual is the [SDK page](/building/sdk/); its generated API reference is at [`/sdk-api/`](/sdk-api/index.html).
 
@@ -208,9 +214,7 @@ The constructor takes `(verifier, programVKey, usageCounter)`; the verifier read
 
 ### The two paths share no state
 
-A batch-resolved process never acquires `FigaroCore` status: `core.orderStatus` stays `0` for it, permanently, and there is no migration between the two. The single thing that crosses is the uses for designer rewards, which the counter counts into the same tally the direct path feeds. `settleBatch` is `external` with no caller gate — anyone who can produce the proof may land it — but producing the proof is the work a **sequencer** relay does for you. The relay is transport, not an authority; its powers are to delay and to censor. It cannot withhold the state its batches are built on: `settleBatch` refuses operations whose hash is not the proof's committed `operationsHash` and logs the whole stream in `BatchOperations` beside `BatchSettled`, so the state behind any root the verifier holds is rebuilt from the verifier's logs alone (a relay started with `REBUILD_FROM_CHAIN=1` does exactly that). A batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract` and does not verify on `FigaroCore`: going direct opens a new process on `FigaroCore`, signed for its domain, while a process already open on the batch path resolves only through a batch built on the state behind the verifier's root. The relay's wire format is in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-four-routes-a-published-format), and `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks it.
-
-Running your own relay, as opposed to using one, is the one advanced path that is not public-surface-only: the proving apparatus is the repository's `prover/` Rust workspace, and its reproducible build and run recipe are in [`prover/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/README.md) and [`prover/sequencer/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/sequencer/README.md). Because `settleBatch` is permissionless, a relay adds throughput, never trust.
+A process lives on one path for good: a batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract`, `core.orderStatus` stays `0` for a batched order, and only the uses for designer rewards cross to the shared counter. Why, what a reader does about it, and how a relay lands a batch are on [Scaling](/protocol/scaling/); the relay's wire format is in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-four-routes-a-published-format), and `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks it.
 
 | Question | Direct — `FigaroCore` | Batch — `FigaroBatchVerifier` |
 |---|---|---|
@@ -221,7 +225,7 @@ Running your own relay, as opposed to using one, is the one advanced path that i
 | Designer-reward credit | `ProcessAttributed` once per process, `UsageRecorded` per counted seller, `tallyOf(processDesignHash, period)` — one tally, route-blind | the same events and the same tally |
 | Period total | `UsageCounter.totalTallyIn(period)` — the sum of the period's tallies | same |
 
-Operation by operation, the two paths are compared in [`docs/VERIFICATION_MAP.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/VERIFICATION_MAP.md), invariant E-13. The comparison covers who authorizes each operation, what is checked, what is emitted, what moves in tokens and who receives which data. A test replays the model's traces through both paths and holds each one to the other.
+Operation by operation, the two paths are held to each other by a test that replays the model's traces through both and compares the events each emits, under one normalization stated in its header (`test/core/verifier/CoreBatchEquivalenceTest.t.sol`). What that test does not reach is on [Status and limitations](/verification/status/).
 
 ## UsageCounter — each seller of a resolved process, one count of one process design
 
@@ -251,11 +255,7 @@ function periodClosed(uint8 period) external view returns (bool);
 function periodCount() external pure returns (uint256);                          // (256)
 ```
 
-**Attribution.** A resolved process is attributed to exactly one process design: the one named by the provenance leaf of its first order, the order whose signed `processId` is zero. For that order the caller passes the registered agreement and the process design the leaf names and the leaf's proof under `checkoutHash`; the counter rebuilds the leaf — key `provenanceLeaf()` = `keccak256("figaro-agreement-provenance")`, bytes `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}` — and proves it, then writes `processUse[processId]` once and emits `ProcessAttributed(processId, processDesignHash)`. It never changes after. A non-zero `processDesignHash` on any other order reverts `NotRootOrder`; a first order naming a second process design reverts `AttributedElsewhere`. Every other order passes `processDesignHash = 0` and an empty proof and counts under the stored attribution (`ProcessNotAttributed` before there is one). No membership of the agreement in the process design's tree is proved: every process design's tree is public.
-
-**The gates**, read from live chain state at the count, the same on both paths (`_refusal`): the process design is registered, its stake not withdrawn, and registered at least `seasoning` seconds ago; the seller's member stake is live and began at least `seasoning` seconds ago (`MembersRegistry.liveSince`); the process does not belong to an earlier period; this seller of this process is not already counted. When the call that attributes a process meets a refused gate, the attribution stands and the call does not revert; otherwise a direct call reverts with the gate's reason. `applyBatchAccrual` takes the uses a proved batch carries — each a `(processDesignHash, processId, seller)` the guest proved, `processDesignHash` non-zero only on the use proved through the first order — and counts each exactly as a direct call does, through the same internal path, skipping (never reverting on) a use a gate refuses, so the batch's resolution still lands; a skipped use may be presented again while a period is open.
-
-**The tally.** Each seller of a resolved process is one count of its process design, in the period open when the count is submitted. A process belongs whole to the period its first seller is counted in; a seller of it first presented in a later period adds nothing. A seller of a process counts once ever (`sellerCounted`). Per process design per period the counter keeps ONE tally, route-blind: `tallyOf`, the number of (process, seller) pairs counted; `totalTallyIn` is the period's sum. The same pairs give the same total however they are split among process designs. Periods follow by arithmetic from `genesis` and `periodLength`, which the deployment sets; the counter computes the open period and holds 256 of them. Uniform — no tag, category, weight, floor, payment or token term.
+**Attribution, the gates and the tally.** A resolved process is attributed once to the process design its first order's provenance leaf names, each seller is counted once under it after the gates of `_refusal` pass, and the counter keeps one tally per process design per period, the same for both paths. The rule is stated once, on [Designer rewards](/token/designer-rewards/); the leaf's bytes are on [Clauses and agreements](/protocol/clauses/).
 
 **Runtime errors**: `AccrualNotOpen` (before `genesis`), `AccrualClosed` (`currentPeriod()` reverts once the last period ends — the revert is the answer), `UnknownOrder`, `OrderNotResolved`, `AlreadyCounted`, `InvalidInclusionProof`, `NotRootOrder`, `ProcessNotAttributed(processId)`, `AttributedElsewhere(processId, attributedTo)`, `ProcessDesignNotLive(processDesignHash)`, `ProcessDesignNotSeasoned(processDesignHash)`, `SellerNotStaked(seller)`, `SellerNotSeasoned(seller)`, `NotBatchVerifier`, `PeriodMismatch(open, claimed)`, `ProvenanceLeafMismatch(expected, claimed)` (the batch's claimed provenance leaf key is not `provenanceLeaf()`). **Events:** `ProcessAttributed(processId, processDesignHash)`, once per process; `UsageRecorded(processDesignHash, period, processId, seller, tally)`, one per seller counted, on either route — an indexer folds one stream.
 
@@ -269,7 +269,7 @@ function mint(address to, uint256 amount) external;               // (registered
 function renounceDeployerMint() external;
 ```
 
-**Errors**: `NotDeployer`, `DeployerMintRenounced`, `ZeroAddress`, `SupplyCapExceeded`, `MinterAlreadySet`, `MinterNotRegistered`, `MinterCapExceeded`. **Events:** `MinterRegistered(minter, cap)`, one per minter registered; `DeployerRenounced()`, once the deployer renounces, from which block no minter can be registered. A florin carries no rights of any kind; nothing is minted on resolution. Allocation and the token argument are on the [florin page](/token/florin/).
+**Errors**: `NotDeployer`, `DeployerMintRenounced`, `ZeroAddress`, `SupplyCapExceeded`, `MinterAlreadySet`, `MinterNotRegistered`, `MinterCapExceeded`. **Events:** `MinterRegistered(minter, cap)`, one per minter registered; `DeployerRenounced()`, once the deployer renounces, from which block no minter can be registered. A florin carries no rights of any kind; nothing is minted on resolution. What a builder does with the florin, and its allocation, are on [Designer rewards](/token/designer-rewards/#the-florin).
 
 ## RpgfMinter — claiming designer rewards
 
@@ -332,7 +332,7 @@ curl -s https://raw.githubusercontent.com/figaro-protocol/Figaro/main/deployment
   | shasum -a 256
 ```
 
-If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped. The site computes the fingerprint only when the deployment record carries all nine fields; for a deployment record that lacks one, it shows none, and the recipe's hash then matches nothing. `deployments/11155111.json` has no `keyRegistry` field, so its checkout shows no fingerprint.
+If the printed hash matches the one the checkout shows, the client is transacting against the canonical deployment. If it differs, stop — the addresses have been swapped. The site computes the fingerprint only when the deployment record carries all nine fields; for a deployment record that lacks one, it shows none, and the recipe's hash then matches nothing. `deployments/11155111.json` names contracts of an earlier build and no `keyRegistry`, so its checkout shows no fingerprint; `deployments/11155111.expected.json` states what that chain must read once the deployment of the current code is made, and was written before it.
 
 Then map it into the SDK's address type in one call — the record keys are **not** the SDK's field names, and spreading a record verbatim leaves renamed fields `undefined`, silently:
 
@@ -343,4 +343,4 @@ const addresses = addressesFromDeploymentRecord(record);   // never { ...record 
 
 Two keys are renamed (`figaroCore → core`, `tokenAddress → token`), five carry no SDK field (`chainId`, `florinToken`, `programVKey`, `deploymentBlock`, `releaseCommit`), and the other address keys the deployment record type names pass through under their own names (`sdk/src/types.ts`, `addressesFromDeploymentRecord`). Only a missing `figaroCore` throws; every unknown key is ignored, never an error. Start every `getLogs` scan at the deployment record's `deploymentBlock` — there are no getters to fall back on, so the event log is the read path, and scanning from block `0` on a public network is a great deal of range for nothing.
 
-The audit scope, its baseline commit and the change policy for a change inside it are in [`docs/AUDITOR_HANDOVER.md`](https://github.com/figaro-protocol/Figaro/blob/main/docs/AUDITOR_HANDOVER.md).
+To deploy a set of your own, see [Deploy your own set](/building/deploy-your-own/); a first trade against any deployment record is [A trade on a deployment](/building/trade-on-a-deployment/).

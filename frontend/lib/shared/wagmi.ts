@@ -7,7 +7,7 @@
  * Wallet dev/test shims   → lib/shared/devShims.ts
  *
  * Only `app/providers.tsx` imports this module, so no marketing page loads it
- * (docs/FRONTEND.md § "Wallet-provider scope per route").
+ * (`tests/lib/marketingWalletScopeFileLevel.test.ts`).
  */
 import { createConfig } from "wagmi";
 import { activeChain } from "./chains";

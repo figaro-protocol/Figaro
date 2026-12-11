@@ -1,12 +1,10 @@
 # docs-site — the builders' documentation
 
-The Figaro Protocol's own documents, rendered as a static site for the people who build on the protocol. The public site (`frontend/`) presents the protocol; this one holds the detail behind it. It is a separate app with its own dependencies; nothing in `frontend/`, `docs/`, or `sdk/` refers to it.
+The builder's manual for the Figaro Protocol, rendered as a static site. The public site (`frontend/`) presents the protocol; this one is for the people and the software agents who build on it. It is a separate app with its own dependencies; nothing in `frontend/` or `sdk/` depends on it.
 
 ## What renders here
 
-Nothing is written here twice. Every page is one file that lives elsewhere in the repository — `docs/*.md`, `sdk/README.md`, `ecosystem-agents/*.md` — and `scripts/assemble-content.mjs` copies it into the ignored `content/` tree at build time, adds the frontmatter fumadocs needs, and rewrites repo-relative links (to the sibling page when the target is also rendered here, to GitHub otherwise). The typedoc output under `frontend/public/sdk-api/` is copied into `public/sdk-api/` the same way, so the export carries the API reference at `/sdk-api/`. Each page names its source at the top. To change a page, edit its source; to add or reorder one, edit the `SOURCES` table in the script and the `meta.json` under `site/`.
-
-`site/` holds the pages written here, and the sidebar map (`meta.json` per section) that orders them beside the copied documents.
+The manual is written here, for a builder: every page under `site/` is the manual's own, and `site/` also holds the sidebar map (`meta.json` per section). Beside those pages the site renders the public agent prompts (`ecosystem-agents/*.md`), which live where they are and are copied in at build time by `scripts/assemble-content.mjs`; it adds the frontmatter fumadocs needs and rewrites repo-relative links (to the sibling page when the target is also rendered here, to GitHub otherwise). `docs/`, the internal build reference, is never rendered, and the script refuses a copied page that links into it. The typedoc output under `frontend/public/sdk-api/` is copied into `public/sdk-api/` the same way, so the export carries the API reference at `/sdk-api/`. To add or reorder a page, edit `site/` and its `meta.json`; to render another prompt, edit the `SOURCES` table in the script.
 
 `$…$` in a source is LaTeX (remark-math + rehype-katex); the sources are compiled as plain markdown, so braces and angle brackets in prose stay literal.
 

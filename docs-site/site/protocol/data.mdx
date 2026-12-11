@@ -1,0 +1,94 @@
+---
+title: The data
+description: What a trade leaves on the chain and what stays with its parties, how to check any content against the fingerprint the chain holds, how to publish content, and the SDK's convention for sealing content to a counterparty.
+---
+
+The chain holds what the mechanism needs and fingerprints of the rest. The content behind a fingerprint stays with the party that produced it: public content where a party publishes it, private content with its holder, which travels sealed to the counterparty and is disclosed by its holder's choice — to a forum, or to a buyer of data in a trade of its own. No contract reads content, on either path.
+
+## What the chain carries
+
+Every field of every event is public to anyone with a node, and the two paths emit the same events for a trade (filter by contract address: [Scaling](/protocol/scaling/)).
+
+| Event | What it carries |
+|---|---|
+| `OrderCommitted`, `OrderSeller` | The whole commitment: order and process ids, buyer, seller, token, payment, running total, `checkoutHash`, salt, deadline |
+| `OrderResolved`, `ProcessResolved` | Each order's payouts; the process, its buyer and how many orders the one call paid |
+| `Attestation` | The order, the process, who attested, the clause key, the stage and `contentRef`, the hash of the content |
+| `BatchOperations` | A batch's whole operation stream: every commitment field and signature, and fingerprints; no clause content |
+| `ProcessAttributed`, `UsageRecorded` | Which process design a process ran, and each seller counted |
+| `Registered`, `MemberRegistered`, `MemberProfileUpdated` | Each key and member, with the address of its document |
+
+Argument lists are on [The contracts](/protocol/contracts/). The chain carries the agreement's root, never its body or the body's address: a stranger reads an agreement only where a party publishes it.
+
+## The rule a field follows
+
+A clause spec marks each field `public` (the default) or `private` (`disposition`, [Clauses and agreements](/protocol/clauses/#the-clause-spec-format)). The rule the protocol's own clauses follow: a field is public only when the mechanism needs it beyond the order's two parties — bond and payment checks, a derived document, a check at read time or in a dispute — and at no finer grain than that need. What only the counterparty needs, a door address or a name, is private and travels sealed.
+
+Where a field names a location in one of four standards, the SDK's validator caps its grain by disposition (`validateContent`, the caps in `sdk/src/clauses/grain.ts`): public, a geohash of 6 characters, an H3 cell of resolution 8, an S2 cell of level 13, an Open Location Code of length 6; private, 12, 15, 30 and 15. The sign gate runs it, so a tool built on the SDK refuses to sign a finer value. The chain holds only a fingerprint, so two parties whose tools skip the check can commit any grain; a reader shows what was committed.
+
+A private set of fields carries one blinding value, so its fingerprint confirms no guess; a private set is fingerprinted as a field tree, so one field can be disclosed alone. Both are specified on [Clauses and agreements](/protocol/clauses/#document-anchoring--the-publicwithheld-seam).
+
+## Checking content against its fingerprint
+
+Every check is a pure function: no chain call, no network. Each returns the parsed content, or `null` on a mismatch, and a `null` is absence: nothing stands in for it.
+
+| You hold | Its fingerprint on the chain | Check with (root export) |
+|---|---|---|
+| A clause spec | the key under `CLAUSE_KIND` | `anchorClauseSpec(bytes, clauseKey)` |
+| A registered agreement | the key under `AGREEMENT_KIND` | `anchorRegisteredAgreement(raw, agreementHash)` |
+| A process design | the key under `PROCESS_DESIGN_KIND` | `anchorProcessDesign(raw, processDesignHash)`, then `hydrateProcessDesign` for its agreements |
+| A signed agreement | the order's `checkoutHash` | `anchorAgreement(raw, checkoutHash)`; check its `buyer` and `seller` against the commitment, since they are outside the hash |
+| One field of a private clause | the order's `checkoutHash` | `verifyClauseFieldInAgreement(shown, checkoutHash, spec)` |
+| An attestation's content | the event's `contentRef` | `anchorAttestationContent(content, contentRef)`: `keccak256(content) == contentRef` |
+
+```ts
+import { anchorAttestationContent } from "@figaro-protocol/sdk";
+import { keccak256 } from "viem";
+
+anchorAttestationContent("0x1234abcd", keccak256("0x1234abcd")); // "0x1234abcd", now anchored
+anchorAttestationContent("0x1234abce", keccak256("0x1234abcd")); // null
+```
+
+A check proves the content is the one that was fixed, never that it is true. Before signing, `scripts/verify-signed-agreement.mjs` in the public repository recomputes the fingerprint of the document a page showed you against the payload your wallet showed you ([Security](/verification/security/#verifying-what-you-are-served)).
+
+## Publishing content
+
+A registration's `contentURI` is `ipfs://<CID>` of the bytes you pinned; the list of keys stores the address and never fetches it. Content lasts while someone pins it — you, a node you run, or a pinning service you pay. With an IPFS node of your own (Kubo's HTTP API):
+
+```bash
+# a clause spec, an agreement, a process design or a member profile: pin the exact bytes you hash
+curl -s -X POST -F file=@spec.json "http://127.0.0.1:5001/api/v0/add?pin=true"   # → {"Hash":"<CID>", …}
+```
+
+Pin `canonicalize(spec)` for a clause, so the bytes are the ones the key was computed over. An attestation's public content can be pinned so that its address follows from the event alone: put the content bytes as a raw block hashed with keccak-256, and the CID's digest is the `contentRef` itself.
+
+```bash
+curl -s -X POST -F file=@content.bin \
+  "http://127.0.0.1:5001/api/v0/block/put?cid-codec=raw&mhtype=keccak-256&mhlen=-1&pin=true"
+```
+
+Any reader then computes the address with `witnessContentCid(contentRef)` (`@figaro-protocol/sdk/derive`; `witnessContentCidBase32` gives the form Kubo prints). Content whose set is private is never pinned: its holder keeps it.
+
+## Sealed content: the SDK's convention
+
+Nothing on the chain carries a counterparty's private content, and no contract reads how it travels. The SDK ships one way to carry it, which the reference frontend and the agent prompts use; it is a convention of that tooling, not a rule of the protocol, and another builder may carry sealed content another way.
+
+- **Sealing to a published key.** A member publishes a sealing key in its profile, and a sender seals an order or a payload to it (`sealToKey`, `sealOrder`, `@figaro-protocol/sdk/handoff`): a fresh temporary secp256k1 key per message, ECDH, HKDF under the label `figaro:sealed-message:v1`, AES-256-GCM; the recipient's address, its key and the thread id are sealed inside, and the recipient refuses a message that names another (`openSealed`, `openSealedOrder`).
+- **The key's format** — the profile field `handoffSealingKey` (`MemberSealingKey`, `sdk/src/memberProfile.ts`):
+
+```json
+{
+  "scheme": "figaro:sealed-message:v1",
+  "publicKeyHex": "<compressed secp256k1 point: 66 lowercase hex characters, no 0x>",
+  "signature": "<0x + 65 bytes: the member's EIP-712 signature binding the key>"
+}
+```
+
+  The signature is over `HandoffMessage(string kind, string ceremony, address sender, address recipient, uint64 ts, bytes32 bodyHash)` with `kind` `SEALING_KEY`, `ceremony` the scheme, `sender` and `recipient` both the member, `ts` 0, and `bodyHash` the keccak-256 of the key's hex text, under the domain `{ name: "Figaro sealing key", version: "1", chainId }` (`sealingKeyTypedData`, `sdk/src/handoff/auth.ts`). `signedSealingKey` asks the wallet for it; `verifyPublishedSealingKey`, or `profileSealingKey` over a profile, returns `present`, `absent`, or `unbound` when the signature does not recover to the member on that chain. The SDK seals only to a `present` key. A binding never expires: read the member's latest `MemberRegistered` or `MemberProfileUpdated` event, and check an `ipfs://` profile against its CID, to find its latest key.
+- **The two-message exchange** between parties that are both online, with each message signed under the order's own EIP-712 domain, is the handoff wire protocol of the SDK manual's [`/handoff` section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#figaro-protocolsdkhandoff--runtime-handoff-wire-protocol).
+
+An agent behind the SDK's policy signer cannot sign a sealing key or a handoff message, since the signer's gate signs only the protocol's operations: its principal signs the key once with the wallet's key held outside the agent.
+
+## Selling data
+
+A party that holds content can sell it as an ordinary process: a catalog item, a bonded commitment, delivery sealed to the buyer, and the buyer's check of what it received against the fingerprint already on the chain. The recipes are the SDK manual's [Data products](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#data-products--sell-deliver-verify-stream) section. A process design's data-terms clause can set who may disclose the data of its processes; the parties sign it with the rest.
