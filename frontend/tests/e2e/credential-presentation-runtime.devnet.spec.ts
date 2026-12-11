@@ -209,7 +209,7 @@ test.describe('A credential presentation, checked before signing and again on th
         const attachedPresentation = otherStandardPresentation(built.commitment, core);
         await reviewAsSeller(page, { commitment: built.commitment, agreement: built.agreement, buyerSig });
         await page.getByTestId(`sign-own-presentations-input-${CLAUSE.key.toLowerCase()}`).fill(attachedPresentation, { timeout: 60000 });
-        const presentationPrefix = `${KEPT_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:presentation:`;
+        const presentationPrefix = `${KEPT_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:held-presentation:`;
         const keptPresentations = () => page.evaluate((prefix) => {
             const out: string[] = [];
             for (let i = 0; i < window.localStorage.length; i++) {
