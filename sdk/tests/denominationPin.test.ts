@@ -40,7 +40,7 @@ const settlementAsset = (article: string) => ({
     description: "The token the composition settles in.",
     fields: [{ name: "settleIn", type: "string", format: "address-hex", required: true }],
     stages: {},
-    block: { design: { article, scope: "assembly", fills: ["settleIn"] } },
+    block: { design: { article, scope: "process", fills: ["settleIn"] } },
 });
 
 const PINNED = viewOf(settlementAsset("denomination"));

@@ -27,8 +27,8 @@ import { ERC20_ABI } from "../abis.js";
 import { commit, type TxResult } from "./autonomous.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../assembly.js";
-import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../assembly.js";
+import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
+import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { checkSellerBindsProcess, type MemberProfileReader } from "../memberProfile.js";
 import {
@@ -39,12 +39,12 @@ import {
 } from "../presentation.js";
 
 // ── Assembly (the pinned document, hydrated off-SDK) ─────────────────
-// The shapes' single home is ../assembly.js; re-exported here so the /agent
+// The shapes' single home is ../process.js; re-exported here so the /agent
 // subpath keeps offering them alongside instantiate/originate.
 
 export type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement };
 
-// The root entry is `rootAgreementOf`'s (../assembly.ts): the first entry
+// The root entry is `rootAgreementOf`'s (../process.ts): the first entry
 // that follows nothing. A design in which every entry names a parent states
 // no order that opens the process; it is refused there, and the
 // instantiation below never signs a topology the design did not state.
@@ -80,8 +80,8 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
     // clause bag, so the agreement carries them and every party signs them.
     // Skipping the fold was the audit-confirmed parity hole: the pin escaped
     // the sign gate.
-    const assemblyClauses = assembly.assemblyClauses ?? {};
-    const folded = { ...assemblyClauses, ...agreementClauses(hydrated, root) };
+    const processClauses = assembly.processClauses ?? {};
+    const folded = { ...processClauses, ...agreementClauses(hydrated, root) };
     const merged = mergeOverrides(folded, params.overrides);
     // The one clause-bag → Agreement builder (root and multi-order alike)
     // lives with the assembly walk: ../reconstructOrders.js. The agreement

@@ -782,7 +782,7 @@ provenance entries carry the two-key bytes
 **Assembly parity — the composition-tree lock.**
 `sdk/tests/assemblyParity.test.ts` freezes, for the three vector composed
 agreements, each `agreementHash` with its key bytes, the agreement bytes and
-leaves, the process design's terms leaf, the process design's root, every agreement's
+leaves, the process clauses leaf, the process design's root, every agreement's
 membership proof, and the provenance bytes and leaf for each agreement's two keys
 into `test/fixtures/process-design-vectors.json` (`HARVEST_ASSEMBLY_VECTORS=1`
 regenerates). No contract and no guest proves a membership
@@ -790,7 +790,7 @@ regenerates). No contract and no guest proves a membership
 frozen file is a regression lock on the SDK's output; the test rebuilds every
 frozen value from its bytes with `sdk/tests/independentMerkle.ts`, a few lines
 over `@noble/hashes` that restate OpenZeppelin's pair order and the leaf shapes
-and share no code with the SDK, and `sdk/tests/assembly.test.ts` holds
+and share no code with the SDK, and `sdk/tests/process.test.ts` holds
 `processDesignHashOf` to a root that file builds from literal bytes; `test/core/attestation/MerkleParityTest.t.sol`
 (`test_everyAgreementHashIsTheRootOverItsClauseLeaves`) and
 `prover/lib/tests/merkle_parity.rs`
@@ -830,7 +830,7 @@ a spec with floats, integers above 2^53 and index-like keys, gives one key in
 object's array-index keys come first. The resolver from
 written clause names to keys — a local authoring read run before a document
 is published — is covered by
-`sdk/tests/assembly.test.ts` § `resolveAuthoredClauseKeys`: a name two loaded
+`sdk/tests/process.test.ts` § `resolveAuthoredClauseKeys`: a name two loaded
 specs share is refused unless written `name@version`, and every reference
 assembly in `process-designs/` resolves against `clauses/` and re-hashes.
 

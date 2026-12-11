@@ -147,13 +147,13 @@ export interface ProcessDesign {
      *  assembly hash like the rest of the editorial prose. */
     faq?: readonly ProcessDesignFaqEntry[];
     /** ASSEMBLY-SCOPED clauses — clauses declaring
-     *  `design.scope: "assembly"`, composed ONCE for the whole design
+     *  `design.scope: "process"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values, `design.fills` only — same
      *  value-free rule as agreements). At checkout every one of these folds
      *  into EVERY agreement, so every party signs the assembly-wide term in
      *  their own agreement. Sparse: absent when none composed; when present,
-     *  one leaf of the composition tree (`PROCESS_TERMS_LEAF_KEY`). */
-    assemblyClauses?: Record<Hex, Record<string, unknown>>;
+     *  one leaf of the composition tree (`PROCESS_CLAUSES_LEAF_KEY`). */
+    processClauses?: Record<Hex, Record<string, unknown>>;
     /** The composition: one agreement per future FigaroCore order, in
      *  assembly order — each a registered agreement and its own fills. */
     agreements: ProcessDesignAgreement[];
@@ -241,7 +241,7 @@ export function processDesignComposedClauseKeys(
     agreements: Readonly<Record<Hex, RegisteredAgreement>>,
 ): Hex[] {
     const hydrated: HydratedProcessDesign = { assembly, agreements: agreements as Record<Hex, RegisteredAgreement> };
-    const keys = new Set<Hex>(Object.keys(assembly.assemblyClauses ?? {}) as Hex[]);
+    const keys = new Set<Hex>(Object.keys(assembly.processClauses ?? {}) as Hex[]);
     for (const entry of assembly.agreements) {
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry)) as Hex[]) keys.add(clauseKey);
     }
@@ -250,20 +250,20 @@ export function processDesignComposedClauseKeys(
 
 // ── The composition tree ────────────────────────────────────────────────────
 
-/** The label the assembly-terms leaf's key is the hash of — a bare string no
+/** The label the process clauses leaf's key is the hash of — a bare string no
  *  spec or agreement document serializes to. */
-export const PROCESS_TERMS_LEAF_LABEL = "figaro-assembly-terms";
+export const PROCESS_CLAUSES_LEAF_LABEL = "figaro-process-clauses";
 
-/** The reserved key of the composition tree's assembly-terms leaf, whose
- *  bytes are the canonical JSON of `assemblyClauses`. */
-export const PROCESS_TERMS_LEAF_KEY: Hex = keccak256(toHex(PROCESS_TERMS_LEAF_LABEL));
+/** The reserved key of the composition tree's process clauses leaf, whose
+ *  bytes are the canonical JSON of `processClauses`. */
+export const PROCESS_CLAUSES_LEAF_KEY: Hex = keccak256(toHex(PROCESS_CLAUSES_LEAF_LABEL));
 
 /** The label the assembly tree's leaf domain is the hash of — a bare string
  *  no spec or agreement document serializes to. */
-export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-assembly-leaf";
+export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-process-design-leaf";
 
 /** The domain mixed into every leaf of the assembly tree (the agreement
- *  leaves and the assembly-terms leaf), `keccak256("figaro-assembly-leaf")`:
+ *  leaves and the process clauses leaf), `keccak256("figaro-process-design-leaf")`:
  *  an assembly root is built as `keccak256(keccak256(domain ‖ key ‖ dataHash))`
  *  per leaf where the agreement format builds `keccak256(keccak256(key ‖
  *  dataHash))`, so a tree over agreements and a tree over clauses never share
@@ -273,7 +273,7 @@ export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-assembly-leaf";
 export const PROCESS_LEAF_DOMAIN: Hex = keccak256(toHex(PROCESS_LEAF_DOMAIN_LABEL));
 
 /** A leaf of the assembly tree: the domain, the leaf's key (an agreement's
- *  `agreementHash`, or the assembly-terms key) and the keccak256 of its
+ *  `agreementHash`, or the process clauses leaf's key) and the keccak256 of its
  *  committed bytes, double-hashed as every leaf of the format is. */
 export function computeProcessLeaf(key: Hex, dataHash: Hex): Hex {
     if (!isBytes32Hex(key) || !isBytes32Hex(dataHash)) throw new Error("an assembly leaf takes a 32-byte key and a 32-byte data hash");
@@ -303,10 +303,10 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
 }
 
 /** The two format keys an agreement hash may never be: the provenance leaf's
- *  and the assembly-terms leaf's. Throws for either. */
+ *  and the process clauses leaf's. Throws for either. */
 export function assertNotReservedKey(agreementHash: Hex, where = "agreementHash"): void {
     const k = agreementHash.toLowerCase();
-    if (k === PROVENANCE_LEAF_KEY.toLowerCase() || k === PROCESS_TERMS_LEAF_KEY.toLowerCase()) {
+    if (k === PROVENANCE_LEAF_KEY.toLowerCase() || k === PROCESS_CLAUSES_LEAF_KEY.toLowerCase()) {
         throw new Error(`${where} ${agreementHash} is a reserved format key, never a registered agreement`);
     }
 }
@@ -320,19 +320,19 @@ function agreementLeaf(entry: ProcessDesignAgreement, i: number): Hex {
 }
 
 /** Every leaf of the composition tree, sorted as the tree is built: one per
- *  agreement, plus the assembly-terms leaf when any assembly-scoped clause is
+ *  agreement, plus the process clauses leaf when any assembly-scoped clause is
  *  composed. */
 export function processDesignLeaves(assembly: ProcessDesign): Hex[] {
     const leaves = assembly.agreements.map((entry, i) => agreementLeaf(entry, i));
-    const terms = assembly.assemblyClauses;
+    const terms = assembly.processClauses;
     if (terms && Object.keys(terms).length > 0) {
-        leaves.push(computeProcessLeaf(PROCESS_TERMS_LEAF_KEY, hashClauseData({ clause: PROCESS_TERMS_LEAF_KEY, data: terms })));
+        leaves.push(computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: terms })));
     }
     return sortLeaves(leaves);
 }
 
 /** The assembly's identity — the merkle root over its agreement leaves and its
- *  assembly-terms leaf (`processDesignLeaves`, each in the assembly tree's own
+ *  process clauses leaf (`processDesignLeaves`, each in the assembly tree's own
  *  leaf shape, `computeProcessLeaf`), built by the format's tree
  *  (`buildMerkleRoot`): a one-leaf tree's root is its leaf.
  *  Editorial prose is excluded, so renaming never forks identity. This is
@@ -391,7 +391,9 @@ export interface AuthoredSpecSet {
  * chain read by name: on chain a clause is only its key.
  *
  * Rewritten in an authored agreement: the top-level `clauses` keys. In a
- * assembly: every `agreements[].clauses` and `assemblyClauses` key. In a
+ * process design: every `agreements[].clauses` and `processClauses` key; a
+ * process design that carries `assemblyClauses` is refused, so a clause composed
+ * for the whole process design is never dropped under a name no reader reads. In a
  * member profile: `processBindings[].coSellerBindings[].clauseId` (becomes
  * `clauseKey`), and the `profileClauseValues` keys. In a catalog: every
  * `items[].clauseValues` key.
@@ -442,6 +444,9 @@ export function resolveAuthoredClauseKeys<T extends object>(doc: T, specs: Autho
     if ("clauseVersions" in src || "assemblyClauseVersions" in src) {
         throw new Error("the document carries a version map — write a clause as name@version instead");
     }
+    if ("assemblyClauses" in src) {
+        throw new Error("the document carries assemblyClauses — write the clauses composed for the whole process design under processClauses");
+    }
     const out: Record<string, unknown> = { ...src };
     if ("clauses" in src) out.clauses = rekey(src.clauses, "clauses");
     if ("agreements" in src) {
@@ -453,7 +458,7 @@ export function resolveAuthoredClauseKeys<T extends object>(doc: T, specs: Autho
             return { ...agreement, clauses: rekey(agreement.clauses, `agreements[${i}].clauses`) };
         });
     }
-    if ("assemblyClauses" in src) out.assemblyClauses = rekey(src.assemblyClauses, "assemblyClauses");
+    if ("processClauses" in src) out.processClauses = rekey(src.processClauses, "processClauses");
     if ("profileClauseValues" in src) out.profileClauseValues = rekey(src.profileClauseValues, "profileClauseValues");
     if ("processBindings" in src) {
         out.processBindings = mapArray(src.processBindings, (binding, i) => {

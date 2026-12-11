@@ -34,7 +34,7 @@ import {
     type ProcessDesign,
     type RegisteredAgreement,
     type HydratedProcessDesign,
-} from "./assembly.js";
+} from "./process.js";
 import { isBytes32Hex } from "./types.js";
 
 declare const ANCHORED: unique symbol;
@@ -146,7 +146,7 @@ export async function hydrateProcessDesign(
 
 /** An assembly, verified against the list of keys under the process design kind's
  *  `processDesignHash`: the merkle root over its agreement leaves and its
- *  assembly-terms leaf is the hash. A document with no `agreements` array
+ *  process clauses leaf is the hash. A document with no `agreements` array
  *  carries no composition and is not a assembly; an agreement whose key is
  *  malformed or reserved does not hash. */
 export function anchorProcessDesign(raw: unknown, processDesignHash: Hex | string): Anchored<ProcessDesign> | null {

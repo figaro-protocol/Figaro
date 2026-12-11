@@ -214,7 +214,7 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // ASSEMBLY-SCOPED (design.scope: "assembly"), BUYER-FILLED: the designer
+        // PROCESS-SCOPED (design.scope: "process"), BUYER-FILLED: the designer
         // composes the clause once on the AssemblyTermsPanel with no values;
         // the buyer chooses the law and the forum at checkout, once for every
         // agreement of the process, and both are required once the clause is
@@ -234,7 +234,7 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // ASSEMBLY-SCOPED (design.scope: "assembly"), BUYER-FILLED: the same
+        // PROCESS-SCOPED (design.scope: "process"), BUYER-FILLED: the same
         // recourse family as figaro-applicable-law; the subcourt is the buyer's
         // choice at checkout and carries no default.
         clauseId: 'figaro-arbitration-kleros',
@@ -509,7 +509,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
             await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
 
-            // ASSEMBLY-SCOPED clauses (design.scope: "assembly") compose ONCE on the AssemblyTermsPanel, never per
+            // PROCESS-SCOPED clauses (design.scope: "process") compose ONCE on the AssemblyTermsPanel, never per
             // order — AgreementDrawer's registry list excludes them by design
             // (AgreementDrawer.tsx / AssemblyTermsPanel.tsx partition the live
             // registry by declared scope). Everything else keeps the per-order

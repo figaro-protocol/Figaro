@@ -125,19 +125,19 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with only a buyer side registers, with no seller side pinned", async () => {
-        w.state = { ...w.state, assemblies: [], buyerAssemblies: [{ processDesignHash: DESIGN }] };
+        w.state = { ...w.state, assemblies: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
         render(<OnboardingReviewPage />);
         expect(screen.queryByRole("alert")).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
         await screen.findByText("Registered.");
         const profile = w.published[0] as Record<string, unknown>;
-        expect(profile.buyerAssemblies).toEqual([{ processDesignHash: DESIGN }]);
+        expect(profile.buyerProcessDesigns).toEqual([{ processDesignHash: DESIGN }]);
         expect(profile.processBindings).toEqual([]);
         expect(w.send).toHaveBeenCalledWith(expect.objectContaining({ functionName: "register", args: ["ipfs://bafyprofile"] }));
     });
 
     it("a profile with neither side is refused, and nothing is pinned or sent", () => {
-        w.state = { ...w.state, assemblies: [], buyerAssemblies: [] };
+        w.state = { ...w.state, assemblies: [], buyerProcessDesigns: [] };
         render(<OnboardingReviewPage />);
         expect(screen.getByRole("alert").textContent).toMatch(/both empty: pick at least one published process design/);
         expect(screen.queryByRole("button", { name: "Publish & register" })).toBeNull();

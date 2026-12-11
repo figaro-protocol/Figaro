@@ -16,7 +16,7 @@
  * Six `block` attributes are the reference tooling's rules for collecting
  * the data a party signs: `design.article` (`"denomination"`: the deploy-time
  * currency fill),
- * `design.scope` (`"assembly"`: composed once for the whole design and folded
+ * `design.scope` (`"process"`: composed once for the whole design and folded
  * into every agreement at checkout), `design.fills` (the fields whose values
  * the DESIGNER composes into the assembly; every other clause's assembly
  * values are `{}` and its fields fill at checkout), and the `checkout` fills
@@ -55,7 +55,7 @@ import {
     type RegisteredAgreement,
     type ProcessDesignAgreement,
     type HydratedProcessDesign,
-} from "./assembly.js";
+} from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec } from "./clauses/index.js";
 import { generateSalt } from "./commitments.js";
 import { isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
@@ -70,7 +70,7 @@ import { isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } f
 export interface ProjectionHints {
     /** The spec's `block.design.article` (e.g. `"attestations"`, `"denomination"`). */
     article?: string;
-    /** The spec's `block.design.scope` — `"assembly"` marks a clause composed
+    /** The spec's `block.design.scope` — `"process"` marks a clause composed
      *  ONCE for the whole design (a term of the composition: a denomination
      *  pin, a dispute forum) and folded into EVERY agreement at checkout so
      *  every party signs it. Absent/`"agreement"` = the default: composed
@@ -418,13 +418,27 @@ export function specIsProcessLog(spec: ProjectionSpecView): boolean {
     return spec.hints?.article === "attestations";
 }
 
-/** True for ASSEMBLY-SCOPED clauses (`block.design.scope: "assembly"`) —
- *  terms of the composition itself (a denomination pin, a dispute forum),
- *  composed ONCE for the whole design and folded into EVERY agreement at
- *  checkout so every party signs them. Every other clause is agreement-scoped:
- *  a term of one relationship, composed per-order. */
+/** True for a clause that binds the whole process design
+ *  (`block.design.scope: "process"`) — a term of the composition itself (a
+ *  denomination pin, a dispute forum), composed ONCE for the whole design and
+ *  folded into EVERY agreement at checkout so every party signs it. Every other
+ *  clause is agreement-scoped: a term of one relationship, composed per order. */
 export function specIsProcessScoped(spec: ProjectionSpecView): boolean {
-    return spec.hints?.scope === "assembly";
+    return spec.hints?.scope === "process";
+}
+
+/** The two values `block.design.scope` takes; a spec that declares none binds
+ *  one agreement. */
+const DESIGN_SCOPES: readonly string[] = ["agreement", "process"];
+
+/** Throws when a composed clause declares a `block.design.scope` outside
+ *  `"agreement"` and `"process"`: the composition never guesses where such a
+ *  clause binds. */
+function assertKnownScope(clauseKey: Hex, spec: ProjectionSpecView): void {
+    const scope = spec.hints?.scope;
+    if (scope !== undefined && !DESIGN_SCOPES.includes(scope)) {
+        throw new Error(`${clauseLabel(clauseKey, spec)} declares design.scope "${scope}" — a scope is "agreement" or "process"`);
+    }
 }
 
 /** The CATALOG-authored field names of a clause
@@ -549,7 +563,7 @@ export function specCheckoutDerivations(spec: ProjectionSpecView): Readonly<Reco
 
 /** The field of a clause that pins the COMPOSITION's denomination, or
  *  undefined. It reads three of the spec's hints (`spec.hints`, lifted from
- *  the `block` by `parseProjectionHints`): the scope is `"assembly"`
+ *  the `block` by `parseProjectionHints`): the scope is `"process"`
  *  (`block.design.scope`), the article is `"denomination"`
  *  (`block.design.article`), and exactly one of the fields listed in
  *  `block.design.fills` is a top-level `string` field of format
@@ -818,19 +832,19 @@ function designClauseBags(
     design: HydratedProcessDesign,
     agreementHash: Hex,
 ): DesignOrderBag[] {
-    const assemblyClauses = design.assembly.assemblyClauses ?? {};
+    const processClauses = design.assembly.processClauses ?? {};
     return design.assembly.agreements
         .filter((entry) => entry.agreementHash.toLowerCase() === agreementHash.toLowerCase())
         .map((entry) => {
             const composed = agreementClauses(design, entry);
             const clauses: Record<string, Record<string, unknown>> = {};
-            for (const [key, values] of Object.entries({ ...assemblyClauses, ...composed })) {
+            for (const [key, values] of Object.entries({ ...processClauses, ...composed })) {
                 clauses[key.toLowerCase()] = values;
             }
             // Every clause the order carries: its registered agreement's, and
             // the assembly-scoped clauses the walk folds into every order.
             const required = new Set(Object.keys(composed).map((key) => key.toLowerCase()));
-            for (const key of Object.keys(assemblyClauses)) required.add(key.toLowerCase());
+            for (const key of Object.keys(processClauses)) required.add(key.toLowerCase());
             return { clauses, required: [...required], edges: processDesignFollows(entry).length };
         });
 }
@@ -996,7 +1010,7 @@ function designBlindingValues(design: HydratedProcessDesign, specs: SpecSource):
             }
         }
     };
-    scan(design.assembly.assemblyClauses);
+    scan(design.assembly.processClauses);
     for (const entry of design.assembly.agreements) scan(entry.clauses);
     for (const registered of Object.values(design.agreements ?? {})) scan(registered?.clauses);
     return found;
@@ -1665,9 +1679,10 @@ export function composeOrderAgreement(args: {
         if (!spec) {
             throw new Error(`clause ${clauseKey} is composed on an order but its spec is not loaded`);
         }
+        assertKnownScope(clauseKey, spec);
         if (specIsProcessScoped(spec)) {
             throw new Error(
-                `${clauseLabel(clauseKey, spec)} declares design.scope "assembly" — compose it once at the assembly level, not on an order`,
+                `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
             );
         }
     }
@@ -1708,13 +1723,13 @@ export function buildProcessDesign(args: {
      *  its key) the agreement binds as is. An order named here composes no
      *  clauses of its own. */
     registeredByOrderId?: Readonly<Record<string, RegisteredAgreement>>;
-    /** ASSEMBLY-SCOPED composition — clauses declaring
-     *  `block.design.scope: "assembly"`, composed ONCE for the whole design
+    /** The clauses that bind the whole process design — clauses declaring
+     *  `block.design.scope: "process"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values). Optional; absent = none. */
-    assemblyClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
+    processClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
     specs: SpecSource;
 }): BuiltProcessDesign {
-    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, specs } = args;
+    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses, specs } = args;
     // SCOPE VERIFICATION: a clause binds where its spec
     // declares — an assembly-scoped clause composed on an order (or an
     // agreement-scoped clause composed at assembly level) is a build error,
@@ -1726,6 +1741,7 @@ export function buildProcessDesign(args: {
         if (!spec) {
             throw new Error(`clause ${clauseKey} is composed ${level} but its spec is not loaded`);
         }
+        assertKnownScope(clauseKey, spec);
         return spec;
     };
     for (const clauseMap of Object.values(clausesByOrderId)) {
@@ -1733,16 +1749,16 @@ export function buildProcessDesign(args: {
             const spec = composedSpec(clauseKey, "on an order");
             if (specIsProcessScoped(spec)) {
                 throw new Error(
-                    `${clauseLabel(clauseKey, spec)} declares design.scope "assembly" — compose it once at the assembly level, not on an order`,
+                    `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
                 );
             }
         }
     }
-    for (const clauseKey of Object.keys(assemblyClauses ?? {}) as Hex[]) {
-        const spec = composedSpec(clauseKey, "at the assembly level");
+    for (const clauseKey of Object.keys(processClauses ?? {}) as Hex[]) {
+        const spec = composedSpec(clauseKey, "for the whole process design");
         if (!specIsProcessScoped(spec)) {
             throw new Error(
-                `${clauseLabel(clauseKey, spec)} does not declare design.scope "assembly" — compose it on an order, not at the assembly level`,
+                `${clauseLabel(clauseKey, spec)} does not declare design.scope "process" — compose it on an order, not for the whole process design`,
             );
         }
     }
@@ -1753,7 +1769,7 @@ export function buildProcessDesign(args: {
     // Assembly-scoped clauses keep the same value-free rule as agreements:
     // only design.fills values survive into the assembly.
     const assemblySelection: Record<Hex, Record<string, unknown>> = {};
-    for (const [clauseKey, values] of Object.entries(assemblyClauses ?? {}) as [Hex, Record<string, unknown>][]) {
+    for (const [clauseKey, values] of Object.entries(processClauses ?? {}) as [Hex, Record<string, unknown>][]) {
         assemblySelection[clauseKey] = designFillValues(specs.get(clauseKey), values);
     }
     const agreements: Record<Hex, RegisteredAgreement> = {};
@@ -1785,7 +1801,7 @@ export function buildProcessDesign(args: {
             ...(description ? { description } : {}),
             ...(imageURI ? { imageURI } : {}),
             ...(imageAlt ? { imageAlt } : {}),
-            ...(Object.keys(assemblySelection).length > 0 ? { assemblyClauses: assemblySelection } : {}),
+            ...(Object.keys(assemblySelection).length > 0 ? { processClauses: assemblySelection } : {}),
             agreements: entries,
         },
         agreements,
@@ -1854,7 +1870,7 @@ export function composeAuthoredAgreements(
  * Build an AUTHORED assembly (`process-designs/*.json`) over authored agreements:
  * each agreement names the agreement it binds (`agreements[].agreement`,
  * the authored agreement's name) and carries its own topology as
- * `follows` (`agreement-<j>` labels); `assemblyClauses` are written by
+ * `follows` (`agreement-<j>` labels); `processClauses` are written by
  * clause name. The entry binds the named agreement's hash — the same key
  * whether a designer registers that agreement on its own or this seeding
  * registers it — and carries the written `follows` (`[]` when absent). Returns the assembly and each DISTINCT agreement once, keyed.
@@ -1872,7 +1888,7 @@ export function composeAuthoredProcessDesign(
         imageURI?: string;
         imageAlt?: string;
         faq?: ProcessDesign["faq"];
-        assemblyClauses?: Record<Hex, Record<string, unknown>>;
+        processClauses?: Record<Hex, Record<string, unknown>>;
         agreements?: { id?: string; agreement?: string; follows?: string[]; clauses?: unknown }[];
     };
     if (!Array.isArray(doc.agreements) || doc.agreements.length === 0) {
@@ -1903,7 +1919,7 @@ export function composeAuthoredProcessDesign(
             ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
             ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
             ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-            ...(doc.assemblyClauses !== undefined ? { assemblyClauses: doc.assemblyClauses } : {}),
+            ...(doc.processClauses !== undefined ? { processClauses: doc.processClauses } : {}),
             agreements: entries,
         },
         agreements,
@@ -1925,7 +1941,7 @@ export function composeAuthoredProcessDesign(
  * unfilled, set to `tokenAddress`. A field already filled is never overwritten;
  * an assembly with no such field is returned as it was. Seed time only.
  */
-export function fillDeployTimeCurrency<T extends { assemblyClauses?: Record<string, Record<string, unknown>> }>(
+export function fillDeployTimeCurrency<T extends { processClauses?: Record<string, Record<string, unknown>> }>(
     assembly: T,
     tokenAddress: Address,
     specs: SpecSource,
@@ -1933,7 +1949,7 @@ export function fillDeployTimeCurrency<T extends { assemblyClauses?: Record<stri
     if (!isAddressHex(tokenAddress) || /^0x0{40}$/.test(tokenAddress)) {
         throw new Error(`the deployment's token is not an address: ${String(tokenAddress)}`);
     }
-    const entries = assembly.assemblyClauses ?? {};
+    const entries = assembly.processClauses ?? {};
     let filledAny = false;
     const filled = Object.fromEntries(Object.entries(entries).map(([clauseKey, values]) => {
         const spec = specs.get(clauseKey as Hex);
@@ -1944,7 +1960,7 @@ export function fillDeployTimeCurrency<T extends { assemblyClauses?: Record<stri
         filledAny = true;
         return [clauseKey, { ...(values ?? {}), [field]: tokenAddress }];
     }));
-    return filledAny ? { ...assembly, assemblyClauses: filled } : assembly;
+    return filledAny ? { ...assembly, processClauses: filled } : assembly;
 }
 
 /**

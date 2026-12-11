@@ -8,7 +8,7 @@
  * is the one it wrote.
  */
 import type { Hex } from "viem";
-import { agreementHashOf, processDesignHashOf, type RegisteredAgreement, type HydratedProcessDesign, type ProcessDesignAgreement } from "../src/assembly.js";
+import { agreementHashOf, processDesignHashOf, type RegisteredAgreement, type HydratedProcessDesign, type ProcessDesignAgreement } from "../src/process.js";
 import type { MemberProfileReader } from "../src/memberProfile.js";
 
 export interface AuthoredAssembly {
@@ -16,7 +16,7 @@ export interface AuthoredAssembly {
     summary?: string;
     description?: string;
     faq?: { question: string; answer: string }[];
-    assemblyClauses?: Record<Hex, Record<string, unknown>>;
+    processClauses?: Record<Hex, Record<string, unknown>>;
     agreements: { id: string; clauses: Record<Hex, Record<string, unknown>>; follows?: string[] }[];
 }
 

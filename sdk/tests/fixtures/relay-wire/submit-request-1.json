@@ -1,21 +1,21 @@
 {
   "operation": {
     "AttestAsSeller": {
-      "clause_id": "0x037534789810d0f2a242575421dd8d44e4fc401d6b1b622b318af636354f53e3",
+      "clause_id": "0xfd26cd7cc01ca20a4604eb336c4bdc2638b21eee9b4f6355f96e3d98e80b50ff",
       "content_ref": "0x6dd61bc4773ace7e33c4df8fa41d334da8afb24c2d4be55ccd99cc03af22f439",
       "proof": {
         "clause_data_hash": "0xe85d2ce8c15fa9c68d775ae45e40e1f0d851a20a43350cf101e514e34000b7d1",
         "inclusion_proof": []
       },
       "seller_sig": {
-        "r": "0x1ae2b997254a04c4de1b9505b42812d2e0a713876fb9613e256eb4626f05e1d3",
-        "s": "0x185f7f4b68a40e0562240f8c321ab3970a20fbc8a062e2dca2470fa06b03b908",
-        "v": 28
+        "r": "0x9c1037cda80dc7986e1064739fe726f2cd0a1ed1280564f894b9a3b71aa556ee",
+        "s": "0x605299c55d9e4cb541071dcb50fe85e9e1009b747afd0ab895bf5d3712e3d402",
+        "v": 27
       },
       "stage": 0,
       "target": {
         "buyer": "0x0376aac07ad725e01357b1725b5cec61ae10473c",
-        "checkout_hash": "0xe5801a45b9e0e0dd86b4b0570d83bb4c86db3136ae44c268a7dbaacc5ffcf032",
+        "checkout_hash": "0xaea7601a08082de8dc32348637230a8f89f6560aa744ca6870ae84d5e870aab8",
         "commit_deadline": "0x7d0",
         "payment": "0x56bc75e2d63100000",
         "process_id": "0x0000000000000000000000000000000000000000000000000000000000000000",

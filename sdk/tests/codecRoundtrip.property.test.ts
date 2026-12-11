@@ -20,7 +20,7 @@ import {
     type CommitmentPayload,
 } from "../src/agent/coordination.js";
 import { serializeProcessDesign } from "../src/projection.js";
-import { processDesignHashOf, type ProcessDesign } from "../src/assembly.js";
+import { processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import {
     addressArb,
     agreementArb,

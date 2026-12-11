@@ -31,7 +31,7 @@ beforeEach(() => {
     m.push = vi.fn();
     // The member's saved draft: one assembly subscribed. One object across
     // renders, as the hook keeps it.
-    m.onboarding = { state: { buyerAssemblies: [{ processDesignHash: SUBSCRIBED }] }, loaded: true, subject: ADDRESS, update: vi.fn() };
+    m.onboarding = { state: { buyerProcessDesigns: [{ processDesignHash: SUBSCRIBED }] }, loaded: true, subject: ADDRESS, update: vi.fn() };
 });
 
 describe("OnboardingBuyerForm — the wizard chrome", () => {

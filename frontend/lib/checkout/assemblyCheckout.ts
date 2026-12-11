@@ -239,7 +239,7 @@ export async function executeAssemblyCheckout(
     // processDesignHash), the commitment currency MUST be that token — refuse
     // before any signature rather than let the signed struct contradict the
     // signed term.
-    const pin = readUtilityTokenPin(assembly.assemblyClauses ?? {}, specs);
+    const pin = readUtilityTokenPin(assembly.processClauses ?? {}, specs);
     if (pin && !hexEqual(pin, currency)) {
         throw new Error(
             `this assembly is denominated by design (${pin}); the commitment currency ${currency} contradicts the pinned term`,

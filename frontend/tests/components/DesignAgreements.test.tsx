@@ -63,7 +63,7 @@ describe("DesignAgreements", () => {
             ],
         }, { compose: false });
         withForum = hydrateAuthored({
-            assemblyClauses: { [keyOf("figaro-applicable-law")]: {} },
+            processClauses: { [keyOf("figaro-applicable-law")]: {} },
             agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-geolocation")]: { geocoder: GEOCODER } } }],
         }, { compose: false });
     });

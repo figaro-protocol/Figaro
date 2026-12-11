@@ -43,9 +43,9 @@ const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clause
 // The canonical spec declares `currency` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
-/** A bound process design whose design-scoped clauses are `assemblyClauses`. */
-function boundDesign(assemblyClauses: Record<string, Record<string, unknown>> | undefined) {
-    const hydratedAssembly = { assembly: { name: "d", agreements: [], assemblyClauses }, agreements: {} } as unknown as HydratedProcessDesign;
+/** A bound process design whose design-scoped clauses are `processClauses`. */
+function boundDesign(processClauses: Record<string, Record<string, unknown>> | undefined) {
+    const hydratedAssembly = { assembly: { name: "d", agreements: [], processClauses }, agreements: {} } as unknown as HydratedProcessDesign;
     return { slug: "d", name: "d", hydratedAssembly, coSellerBindings: [] };
 }
 

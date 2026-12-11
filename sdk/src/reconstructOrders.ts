@@ -24,8 +24,8 @@
  * leaf, `Agreement.follows`, written from the assembly entry's `follows`).
  */
 
-import { agreementClauses, processDesignFollows, processDesignHashOf } from "./assembly.js";
-import type { HydratedProcessDesign, ProcessDesignAgreement } from "./assembly.js";
+import { agreementClauses, processDesignFollows, processDesignHashOf } from "./process.js";
+import type { HydratedProcessDesign, ProcessDesignAgreement } from "./process.js";
 import {
     computeCheckoutHash,
     type Agreement,
@@ -84,13 +84,13 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
     // denomination pin, a dispute forum) — fold into EVERY node's clause bag,
     // so every agreement carries them and every party signs them. Mechanical:
     // neither the designer nor any party repeats anything.
-    const assemblyClauses = assembly.assemblyClauses ?? {};
+    const processClauses = assembly.processClauses ?? {};
     return orderedIds.map((id, index) => {
         const entry = byId.get(id) as ProcessDesignAgreement;
         return {
             nodeId: id,
             agreementHash: entry.agreementHash,
-            clauses: { ...assemblyClauses, ...agreementClauses(hydrated, entry) },
+            clauses: { ...processClauses, ...agreementClauses(hydrated, entry) },
             parentLocalIds: [...processDesignFollows(entry)],
             index,
         };

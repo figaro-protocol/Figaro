@@ -190,7 +190,7 @@ export function OnboardingAssembliesForm({
         // A profile names a process design on at least one side. In the
         // wizard the buyer step is still ahead, so the review step holds the
         // rule; in edit mode the buyer side is already known.
-        if (onSave && selected.size === 0 && (state.buyerAssemblies ?? []).length === 0) {
+        if (onSave && selected.size === 0 && (state.buyerProcessDesigns ?? []).length === 0) {
             setSubmitError("Bind at least one published process design here, or keep one on the buyer side — a member profile names at least one.");
             return;
         }

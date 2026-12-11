@@ -35,7 +35,7 @@ THE MODEL, and the code each definition stands for:
   topology leaf, `keccak256(keccak256(domain ‖ n ‖ dataHash))`, hashes a
   96-byte inner input (`sdk/src/agreement.ts:219`).
   `processDesignLeaf`: `keccak256(keccak256(domain ‖ key ‖ dataHash))` —
-  `sdk/src/assembly.ts:270` (`computeProcessLeaf`).
+  `sdk/src/process.ts:278` (`computeProcessLeaf`).
 
 WHAT IS NOT PROVED. No lemma here proves completeness: that an honest proof
 verifies. A `verify` that refused every proof would satisfy both binding

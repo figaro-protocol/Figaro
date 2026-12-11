@@ -47,7 +47,7 @@ import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerm
 export { verifyRaceReply };
 import { assertAgreementSignable, publicForm, type SpecSource } from "../projection.js";
 import { derivePricedFields } from "../checkoutPlan.js";
-import type { HydratedProcessDesign } from "../assembly.js";
+import type { HydratedProcessDesign } from "../process.js";
 import type { MemberProfileReader } from "../memberProfile.js";
 
 /**

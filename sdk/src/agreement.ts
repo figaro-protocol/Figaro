@@ -199,8 +199,8 @@ export const TOPOLOGY_LEAF_LABEL = "figaro-agreement-topology";
  *  parties and the readers that rebuild the root, never attested and never
  *  counted. An assembly leaf's inner preimage is also 96 bytes (domain, key,
  *  data hash), and it is kept apart from the topology leaf by its first
- *  word, the domain: `PROCESS_LEAF_DOMAIN` (`keccak256("figaro-assembly-leaf")`,
- *  sdk/src/assembly.ts) against this one. */
+ *  word, the domain: `PROCESS_LEAF_DOMAIN` (`keccak256("figaro-process-design-leaf")`,
+ *  sdk/src/process.ts) against this one. */
 export const TOPOLOGY_LEAF_DOMAIN: Hex = keccak256(toHex(TOPOLOGY_LEAF_LABEL));
 
 /** The topology leaf's committed bytes — canonical JSON of the edges,

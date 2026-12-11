@@ -156,7 +156,7 @@ async function onboardViaWizard(
     // assembly-scoped terms pin a token, read by its declared field — and
     // read off its row, with the pinned address verbatim.
     await primeRegisteredClauseSpecs();
-    const pinOf = (a: DiscoveredAssembly) => readUtilityTokenPin(a.hydrated.assembly.assemblyClauses ?? {}, specSource());
+    const pinOf = (a: DiscoveredAssembly) => readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource());
     const pinned = (await discoverAnchoredAssemblies()).find((a) => pinOf(a) !== undefined);
     expect(pinned, 'an anchored assembly whose designer pinned its token').toBeDefined();
     await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(pinOf(pinned!)!);
@@ -360,7 +360,7 @@ test.describe("member registration wizard (devnet)", () => {
             const permitToken = (config.permitTokenAddress ?? "").toLowerCase();
             // The buyer half is part of the premise: at least one subscription.
             // An older seller-only profile gets repaired in update mode.
-            const buyerSubs = (doc.buyerAssemblies ?? []) as Array<{ processDesignHash: string }>;
+            const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
             conformant = bindings.length === 1 && isBindingOf(bindings[0], singleOrderAssembly!.processDesignHash)
                 && !!permitToken
                 && acceptedTokens.some((t) => t.address?.toLowerCase() === permitToken)
@@ -383,8 +383,8 @@ test.describe("member registration wizard (devnet)", () => {
         {
             const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
             const doc = await (await fetch(`${gateway}/ipfs/${profileURI!.slice("ipfs://".length)}`)).json();
-            const buyerSubs = (doc.buyerAssemblies ?? []) as Array<{ processDesignHash: string }>;
-            expect(buyerSubs.length, "the buyer's assembly subscription is in the pinned profile").toBeGreaterThanOrEqual(1);
+            const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
+            expect(buyerSubs.length, "the buyer's process design subscription is in the pinned profile").toBeGreaterThanOrEqual(1);
             const tokens = (doc.acceptedTokens ?? []) as Array<{ address?: string }>;
             const permitToken = (readLocalDeploymentConfig().permitTokenAddress ?? "").toLowerCase();
             expect(

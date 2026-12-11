@@ -109,7 +109,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs
 vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => ({
         status: "present",
-        value: [{ slug: "plain", name: "Plain", hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], assemblyClauses: {} } }, coSellerBindings: [] }],
+        value: [{ slug: "plain", name: "Plain", hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } }, coSellerBindings: [] }],
     }),
     withBoundCoSellers: (a: unknown) => a,
 }));

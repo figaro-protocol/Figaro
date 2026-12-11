@@ -31,7 +31,7 @@
             "minLength": 1,
             "maxLength": 256,
             "label": "Geocoder",
-            "description": "A Nominatim-compatible geocoding endpoint the parties resolve typed locations through when producing the origin/destination codes \u2014 a DESIGN fill: the designer pins it when tailoring the assembly, so every party to the trade resolves through the SAME service instead of whatever each client happened to configure. Optional: a party may produce the codes without one. An OPEN axis: any https endpoint speaking the declared standard's resolution is valid."
+            "description": "A Nominatim-compatible geocoding endpoint the parties resolve typed locations through when producing the origin/destination codes \u2014 a DESIGN fill: the designer pins it when tailoring the process design, so every party to the trade resolves through the SAME service instead of whatever each client happened to configure. Optional: a party may produce the codes without one. An OPEN axis: any https endpoint speaking the declared standard's resolution is valid."
         },
         {
             "name": "origin",

@@ -62,7 +62,7 @@ describe("parseAssemblyJson", () => {
         const r = parseAssemblyJson(JSON.stringify({ agreements: [entry] }));
         expect(r.ok).toBe(false);
         expect(narrow(r, "ok", false).error).toMatch(/clause key/);
-        const terms = parseAssemblyJson(JSON.stringify({ ...assembly, assemblyClauses: { "some-term": {} } }));
+        const terms = parseAssemblyJson(JSON.stringify({ ...assembly, processClauses: { "some-term": {} } }));
         expect(terms.ok).toBe(false);
     });
 

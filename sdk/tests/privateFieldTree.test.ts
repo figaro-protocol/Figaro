@@ -98,9 +98,9 @@ describe("4. a clause with only public fields keeps the fingerprint it had (vect
         const pub = buildOrderAgreement(B, S, { [COMMERCE_KEY]: COMMERCE, [GEO_KEY]: GEO }, SPECS);
         expect(pub.agreement.clauses.map((c) => [c.clause, hashClauseData(c)])).toEqual([
             ["0x128c1085a5bb6ac319b038833c1b41ae9ca8652e78a50cd2f4052abe586cba02", "0x00a033ff1bdd8f0f4f625a70e52c70e09718f3fd43de816634aa84e0197a313f"],
-            ["0xe1a07470b03d454f1e7690c92137e293e4eabc125a4eead234995f2a21afa774", "0xfef3673e4872a3aa4d0a1d6fa0fc7d4dcc04ca5f9c98814c7feb4398761befbf"],
+            ["0x3e11b40c634201ccad7259015c9536d264ddaff62dc112b35e299b97cf531926", "0xfef3673e4872a3aa4d0a1d6fa0fc7d4dcc04ca5f9c98814c7feb4398761befbf"],
         ]);
-        expect(pub.checkoutHash).toBe("0x0ce1860c2ef5ef9c4d531689e2d9118e77b07ff7bcdef6ce11113999fc3c899f");
+        expect(pub.checkoutHash).toBe("0xce1f3c8f3d14dca54e4e719e4983e2b07be882f21243f6164dfe5f7c6e5ea6fc");
         // A public entry carries no format: its fingerprint is keccak256 of
         // the canonical bytes anyone reproduces from the published content.
         for (const c of pub.agreement.clauses) {

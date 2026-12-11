@@ -511,7 +511,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `specHeldValues` | root | A raw spec's `block.checkout.heldValues` entries: the well-formed ones as hints, the rest by field name as malformed. |
 | `readPricedLines` | root | The priced lines an agreement commits, read through each clause spec's `block.checkout.pricedLines` mark; `pricedLinesSum` sums quantity × unit price, which nothing holds equal to the payment. |
 | `readTokenReport` | root | What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a `paused()` that answers (facts), a part kept from a `transferFrom` or a `transfer`, measured by `eth_simulateV1` for the holder and amount a probe names (a fact), and blocklist functions found in the code or answering (a guess). A read that fails, or a node that serves no `eth_simulateV1`, leaves its property `not-determined` with the reason; a rebase is not read. It never scores a token or calls one safe. |
-| `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "assembly"`) of the denomination article (`specDenominationPinField`). |
+| `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "process"`) of the denomination article (`specDenominationPinField`). |
 | `reconstruct` | root | Rebuild the full process topology from parsed core events. |
 | `reconstructDiscovery` | root | Rebuild the live registry view; a member's current profile URI is EVENT-derived, not a getter. |
 | `reconstructOrdersFromProcessDesign` | root | THE hydrated-process-design→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
@@ -550,7 +550,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `agreementClauses` | root | The clauses an agreement instantiates: its registered agreement's, with the agreement's own fills over them. |
 | `composeAuthoredAgreement` | root | SEED-TIME only: a written agreement file (`agreements/*.json`, clause names, the designer's fills) → the document the seeding pins and its key. |
 | `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`process-designs/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
-| `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "assembly"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
+| `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "process"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
 | `processDesignComposedClauseKeys` | root | Every clause key a hydrated process design composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
 | `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design terms. |
 | `topologicalOrder` | root | Order ids so every node follows its parents; `throw` or degrade on a cycle. |
@@ -2085,7 +2085,7 @@ A reader verifies a fetched spec by recomputing its key:
 **Seed-time authoring: `resolveAuthoredClauseKeys(doc, specs)`.** A person
 writes a process design or a member document by clause NAME; a published
 document carries keys. `resolveAuthoredClauseKeys` rewrites your OWN
-file — the `clauses` keys in a written agreement, `assemblyClauses` keys in a process design;
+file — the `clauses` keys in a written agreement, `processClauses` keys in a process design;
 `processBindings[].coSellerBindings[].clauseId` (becomes `clauseKey`) and
 `profileClauseValues` keys in a profile; `items[].clauseValues` keys in a catalog — to
 the keys of the specs you loaded (`specs.list()`), matching each spec's
@@ -2629,14 +2629,14 @@ agreements, each binding a registered agreement by key and carrying the
 agreement's own fills and its own `follows` (the `["agreement-<j>", …]`
 labels of the entries it follows), plus the terms that bind the whole process design; its `processDesignHash` is
 the MERKLE ROOT over one leaf per agreement (key = the agreement hash, bytes =
-canonical `{"agreement":i,"clauses":{…},"follows":[…]}`) and one terms leaf (key
-`PROCESS_TERMS_LEAF_KEY`, bytes = canonical `assemblyClauses`, present only
+canonical `{"agreement":i,"clauses":{…},"follows":[…]}`) and one process clauses leaf (key
+`PROCESS_CLAUSES_LEAF_KEY`, bytes = canonical `processClauses`, present only
 when any is composed), built with the process design tree's own leaf convention,
 `computeProcessLeaf(key, dataHash) = keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ key ‖ dataHash))`
-with `PROCESS_LEAF_DOMAIN = keccak256("figaro-assembly-leaf")` (the agreement format's
+with `PROCESS_LEAF_DOMAIN = keccak256("figaro-process-design-leaf")` (the agreement format's
 leaf carries no domain, so the two trees never share a shape; the list of keys' process design entries). Membership of an agreement in a process design is a merkle
 proof (`buildAgreementInclusionProof`). `PROVENANCE_LEAF_KEY` and
-`PROCESS_TERMS_LEAF_KEY` are format keys, never an agreement hash
+`PROCESS_CLAUSES_LEAF_KEY` are format keys, never an agreement hash
 (`assertNotReservedKey`).
 
 ```ts
@@ -2649,7 +2649,7 @@ import {
 // (`registeredByOrderId`, the hydrated document) or compose clauses (`clausesByOrderId`),
 // which become a NEW agreement carrying exactly those clauses.
 const { assembly, agreements } = buildProcessDesign({
-  name, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, specs,
+  name, orders, clausesByOrderId, registeredByOrderId, processClauses, specs,
 });
 // `agreements` holds only the newly composed ones: pin each as canonical JSON
 // and register it (one stake each; a key already registered is skipped).
@@ -2702,7 +2702,7 @@ key (`composeAuthoredAgreements` composes a whole set by name); a process design
 and carrying their own `follows`) binds each named agreement's hash
 and carries the written `follows` on each entry, returning each DISTINCT
 agreement once beside the process design. Neither runs on a read path. Each document's published shape is its JSON Schema,
-`src/agreement.schema.json` and `src/assembly.schema.json`, held to the composer and the builder by
+`src/agreement.schema.json` and `src/process-design.schema.json`, held to the composer and the builder by
 `tests/documents/schema-conformance.test.ts`.
 
 A process design's document carries the designer's own words beside the
@@ -2948,7 +2948,7 @@ await reconstructOrdersFromProcessDesign(assembly, {
     // `planned.clauses` is ALREADY the process-design-scope FOLD over the order
     // agreement's clauses: planProcessOrders (the walk
     // `reconstructOrdersFromProcessDesign` runs internally) merges
-    // `assembly.assemblyClauses` into `agreementClauses(assembly, entry)` before you
+    // `assembly.processClauses` into `agreementClauses(assembly, entry)` before you
     // ever see it — start the fills from `planned.clauses`, never from a map
     // you build yourself.
     const filled = fillProfileClauses(
@@ -2968,14 +2968,14 @@ await reconstructOrdersFromProcessDesign(assembly, {
 **The sequencing nuance the fold does NOT save you from.** Each fill above
 finds its target clause by what its spec declares, searching only the keys of the map
 you pass it (`composedClauseWhere`, `checkoutPlan.ts`) — it never reads
-`assembly.assemblyClauses` itself. So the fold's guarantee is scoped to
+`assembly.processClauses` itself. So the fold's guarantee is scoped to
 `planned.clauses`, not to whatever local map your own code builds. The moment
 you have a reason to rebuild that map from the hydrated process design yourself, you
 must re-apply the same fold by hand before running any fill:
 
 ```ts
 const entry = assembly.assembly.agreements.find((a) => a.id === planned.nodeId)!;
-const clauses = { ...assembly.assembly.assemblyClauses, ...agreementClauses(assembly, entry) }; // ← the pre-merge
+const clauses = { ...assembly.assembly.processClauses, ...agreementClauses(assembly, entry) }; // ← the pre-merge
 const filled = fillProfileClauses(clauses, profileValuesFor(seller, memberCatalogs), specs);
 ```
 
@@ -3005,7 +3005,7 @@ registration at all.
   `MembersRegistry.metadataURI`. `name` is the ONLY required field; everything
   else is optional (`subjectAddress`, `description`, `specialty`, `location`,
   `branding`, `assets`, `acceptedTokens`, `defaultTokenAddress`,
-  `profileClauseValues`, `processBindings`, `buyerAssemblies`,
+  `profileClauseValues`, `processBindings`, `buyerProcessDesigns`,
   `services`, `handoffSealingKey`, and `catalogURI` — the pointer to the
   catalog). Token
   acceptance is an identity declaration, not a market position. Carries no
@@ -3023,7 +3023,7 @@ registration at all.
     process design the wallet sells through, each
     `{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }`.
     `processDesignHash` is the bound process design's full key in the list of keys — the
-    same identity a `buyerAssemblies` entry and an agreement's provenance leaf
+    same identity a `buyerProcessDesigns` entry and an agreement's provenance leaf
     carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
     never stored. A seller accepts an order only under a process design this list
     binds (`checkSellerBindsProcess`), and every seller in a process must have
@@ -3068,7 +3068,7 @@ registration at all.
     a reader who cannot see it). Each is optional and a locator as
     `logoURI` is; the parser refuses one that is not a string. A profile that
     names no cover has none, and a reader supplies no picture in its place.
-  - `buyerAssemblies` is an array of `BuyerProcessSubscription` — the buyer's
+  - `buyerProcessDesigns` is an array of `BuyerProcessSubscription` — the buyer's
     process design SUBSCRIPTIONS, `{ processDesignHash }` each: which registered
     process designs this member buys through and monetizes data from.
     Independent of `processBindings` (the seller's list — a wallet does not

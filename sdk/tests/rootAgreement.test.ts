@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { rootAgreementOf, type ProcessDesignAgreement } from "../src/assembly.js";
+import { rootAgreementOf, type ProcessDesignAgreement } from "../src/process.js";
 import { instantiateRootAgreement } from "../src/agent/originate.js";
 import { planSubOrderSellers } from "../src/checkoutPlan.js";
 import { planProcessOrders } from "../src/reconstructOrders.js";

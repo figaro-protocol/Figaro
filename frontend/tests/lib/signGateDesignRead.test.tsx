@@ -208,7 +208,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
     it("refuses an agreement whose assembly does not verify against its assembly root", async () => {
         const d = design();
         d.anchor();
-        pinned.set(`ipfs://assembly-${d.id}`, JSON.stringify({ ...d.assembly, assemblyClauses: { [keyOf("figaro-consent")]: {} } }));
+        pinned.set(`ipfs://assembly-${d.id}`, JSON.stringify({ ...d.assembly, processClauses: { [keyOf("figaro-consent")]: {} } }));
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);

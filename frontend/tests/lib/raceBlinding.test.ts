@@ -151,7 +151,7 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
         const rootHash = agreementHashOf({ clauses: root });
         return {
             assembly: {
-                assemblyClauses: { [PRIVATE.clauseKey]: {} },
+                processClauses: { [PRIVATE.clauseKey]: {} },
                 agreements: [
                     { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
                     { id: "agreement-1", agreementHash: rootHash, clauses: {}, follows: ["agreement-0"] },

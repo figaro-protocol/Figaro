@@ -45,7 +45,7 @@ import { primeClauseSpecs, resolveAuthored } from "./primeClauseSpecs";
  *  the seeding's resolution (`resolveAuthoredClauseKeys`); the inputs below
  *  stay legible while every hashed byte carries keys. */
 const byKey = (authored: Record<string, Record<string, unknown>>): Record<`0x${string}`, Record<string, unknown>> =>
-    resolveAuthored({ agreements: [], assemblyClauses: authored }).assemblyClauses as Record<`0x${string}`, Record<string, unknown>>;
+    resolveAuthored({ agreements: [], processClauses: authored }).processClauses as Record<`0x${string}`, Record<string, unknown>>;
 
 const HARVEST = process.env.HARVEST_GOLDEN_VECTORS === "1";
 // Vitest cwd = frontend/; the fixture is shared with sdk/tests.
@@ -89,9 +89,10 @@ function projectionCases() {
 
 /** Two-node parent-edged design (root + child), each order composing the
  *  commerce clause, exercising the local relabeling, the sparse-version
- *  normalization, and the ASSEMBLY-SCOPE placement (applicable-law declares
- *  design.scope "assembly" and no design fill — the designer composes it once
- *  at the assembly level with no values, and the buyer fills it at checkout). */
+ *  normalization, and the placement of a clause that binds the whole process
+ *  design (applicable-law declares design.scope "process" and no design fill —
+ *  the designer composes it once for the whole process design with no values,
+ *  and the buyer fills it at checkout). */
 function assemblyCase() {
     const orders = [
         { orderHash: "synthetic-root", follows: [] },
@@ -101,7 +102,7 @@ function assemblyCase() {
         name: "Golden Vector Chain",
         orders,
         clausesByOrderId: { "synthetic-root": byKey({ "figaro-commerce": {} }), "synthetic-child": byKey({ "figaro-commerce": {} }) },
-        assemblyClauses: byKey({ "figaro-applicable-law": {} }),
+        processClauses: byKey({ "figaro-applicable-law": {} }),
         specs: specSource(),
     });
     return {

@@ -82,7 +82,7 @@ async function load(...pins: { clauseKey: `0x${string}`; bytes: string }[]): Pro
 
 function design(): HydratedProcessDesign {
     return hydrateAuthored({
-        assemblyClauses: { [UTILITY_TOKEN.clauseKey]: { currency: TOKEN } },
+        processClauses: { [UTILITY_TOKEN.clauseKey]: { currency: TOKEN } },
         agreements: [
             {
                 id: "agreement-0",

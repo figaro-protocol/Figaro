@@ -10,7 +10,7 @@ import {
     tryParseMemberProfileDocument,
     type MemberProfileMetadata,
 } from "../src/memberProfile.js";
-import { deriveProcessDesignSlug } from "../src/assembly.js";
+import { deriveProcessDesignSlug } from "../src/process.js";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { bytesToHex } from "@noble/hashes/utils";
 import type { Agreement } from "../src/agreement.js";
@@ -183,18 +183,18 @@ describe("member profile metadata parser", () => {
         });
     });
 
-    describe("buyerAssemblies (buyer-side subscriptions)", () => {
+    describe("buyerProcessDesigns (buyer-side subscriptions)", () => {
         const HASH = `0x${"cd".repeat(32)}`;
 
         it("parses a subscription list and round-trips it", () => {
             const doc = {
                 name: "Bob Pizza",
-                buyerAssemblies: [{ processDesignHash: HASH }],
+                buyerProcessDesigns: [{ processDesignHash: HASH }],
             };
             const first = parseMemberProfileDocument(doc);
 
-            expect(first.buyerAssemblies).toHaveLength(1);
-            expect(first.buyerAssemblies?.[0]?.processDesignHash).toBe(HASH);
+            expect(first.buyerProcessDesigns).toHaveLength(1);
+            expect(first.buyerProcessDesigns?.[0]?.processDesignHash).toBe(HASH);
 
             const second = parseMemberProfileDocument(first);
             expect(second).toEqual(first);
@@ -210,22 +210,22 @@ describe("member profile metadata parser", () => {
                 }],
             });
 
-            expect(result.buyerAssemblies).toBeUndefined();
+            expect(result.buyerProcessDesigns).toBeUndefined();
             expect(result.processBindings).toHaveLength(1);
         });
 
         it("throws on a malformed processDesignHash", () => {
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
-                buyerAssemblies: [{ processDesignHash: "0x1234" }],
-            })).toThrow(/buyerAssemblies\[0\]\.processDesignHash must be a 32-byte hex hash/);
+                buyerProcessDesigns: [{ processDesignHash: "0x1234" }],
+            })).toThrow(/buyerProcessDesigns\[0\]\.processDesignHash must be a 32-byte hex hash/);
         });
 
         it("throws when the field is not an array", () => {
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
-                buyerAssemblies: { processDesignHash: HASH },
-            })).toThrow(/buyerAssemblies must be an array/);
+                buyerProcessDesigns: { processDesignHash: HASH },
+            })).toThrow(/buyerProcessDesigns must be an array/);
         });
     });
 

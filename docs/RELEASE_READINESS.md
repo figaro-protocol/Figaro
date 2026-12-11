@@ -83,7 +83,7 @@ key built from the release guest, a gas figure read on that chain) are left to i
      and never that field, unless a party fills it by hand.
    - An assembly pinned in the entry bytes `{"agreement":i,"clauses":{…}}` does not hash to its
      registered key: the key is computed over `{"agreement":i,"clauses":{…},"follows":[…]}`
-     (`agreementLeafBytes`, `sdk/src/assembly.ts`). `anchorProcessDesign` (`sdk/src/anchored.ts`)
+     (`agreementLeafBytes`, `sdk/src/process.ts`). `anchorProcessDesign` (`sdk/src/anchored.ts`)
      recomputes the key from the fetched document and refuses it.
    - An order whose edges sit in a `figaro-topology` clause shows no edges: every reader
      reads `Agreement.follows` only.
@@ -388,7 +388,7 @@ Before any public genesis seeding, on any chain:
    maintainer reviews BEFORE the first broadcast. The expectations files give the
    vault no clause (`deployments/1.expected.json` and
    `deployments/11155111.expected.json` § registrations hold `default`,
-   `assemblies`, `agreements`, `members` and `assemblyToken`, and no `byClause`),
+   `processDesigns`, `agreements`, `members` and `processDesignToken`, and no `byClause`),
    so every run uses the founder's Ledger as direct registrar. Were a plan to
    give the vault a clause, the vault-registrar mode is invoked with
    `SEED_CLAUSES` naming exactly those clauses, as `name` or `name@version`,

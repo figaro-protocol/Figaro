@@ -86,7 +86,7 @@ export default function Clauses() {
                                 <td className="py-2">Makes the clause a process log: the parties sign the <em>empty anchor</em> <code>{"{}"}</code> for it, and its content arrives in attestations while the process is open. The SDK&apos;s sign gate accepts <code>{"{}"}</code> for such a clause and refuses any other content; no contract reads it. The attribute sits outside <code>block</code>, so it is part of the clause key. A spec that declares it carries no field <code>default</code>.</td>
                             </tr>
                             <tr>
-                                <td className="py-2 pr-4"><code>block.design.scope: &quot;assembly&quot;</code></td>
+                                <td className="py-2 pr-4"><code>block.design.scope: &quot;process&quot;</code></td>
                                 <td className="py-2 pr-4"><strong><code>processDesignHash</code></strong> + <strong><code>checkoutHash</code></strong></td>
                                 <td className="py-2">Marks a term of the composition itself (a denomination pin, a dispute forum): composed <em>once</em> for the whole design, then folded into <em>every</em> agreement at checkout, so every party signs it. Composing it on a single order is a build error, not a silent no-op.</td>
                             </tr>

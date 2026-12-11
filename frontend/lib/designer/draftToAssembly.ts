@@ -73,7 +73,7 @@ export function snapshotToAssembly(snapshot: DesignSnapshot): BuiltProcessDesign
         orders: snapshot.orders,
         clausesByOrderId: snapshot.clausesByOrderId ?? {},
         registeredByOrderId: readAgreements(snapshot.registeredByOrderId, "bound to an agreement"),
-        assemblyClauses: snapshot.assemblyClauses,
+        processClauses: snapshot.processClauses,
         specs: specSource(),
     });
 }
@@ -178,7 +178,7 @@ export type SnapshotReview =
          *  review's listing. */
         composedClausesByOrderId: Record<string, ComposedClause[]>;
         /** The assembly-scoped composition exactly as the assembly carries it. */
-        assemblyClauses: Record<string, Record<string, unknown>>;
+        processClauses: Record<string, Record<string, unknown>>;
     }
     | { ok: false; error: string };
 
@@ -217,7 +217,7 @@ export function projectSnapshotForReview(snapshot: DesignSnapshot): SnapshotRevi
             slug: deriveProcessDesignSlug(processDesignHash),
             composedByOrderId,
             composedClausesByOrderId,
-            assemblyClauses: assembly.assemblyClauses ?? {},
+            processClauses: assembly.processClauses ?? {},
         };
     } catch (cause) {
         return {
@@ -285,7 +285,7 @@ export function assemblyClauseDefaults(clauseKey: string): Record<string, unknow
 
 /**
  * One toggle of a registered clause row — one key — on the canvas's
- * composition of one scope: the assembly terms (`assemblyClauses`) or one
+ * composition of one scope: the assembly terms (`processClauses`) or one
  * order's terms (`clausesByOrderId[id]`). Both scopes call this; the rule is
  * one.
  *
@@ -312,10 +312,10 @@ export function toggleClauseByKey(
 }
 
 export function unfilledAssemblyTerms(
-    assemblyClauses: Readonly<Record<string, Record<string, unknown>>>,
+    processClauses: Readonly<Record<string, Record<string, unknown>>>,
 ): MissingAssemblyTerm[] {
     const missing: MissingAssemblyTerm[] = [];
-    for (const { clauseKey, value: values, spec } of entriesWithLoadedSpec(assemblyClauses)) {
+    for (const { clauseKey, value: values, spec } of entriesWithLoadedSpec(processClauses)) {
         const fills = clauseDesignFills(clauseKey);
         for (const field of spec.fields) {
             if (!field.required || !fills.includes(field.name)) continue;

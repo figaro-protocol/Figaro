@@ -89,7 +89,7 @@ const PRIVATE = pinSpec({
     fields: [{ name: "note", type: "string", required: true, minLength: 1, maxLength: 140, label: "Note" }],
     stages: { "1": READING_FIELDS, "2": READING_FIELDS },
     block: {
-        design: { article: "test-article", scope: "assembly", nestsUnder: null, fills: ["note"], composes: null },
+        design: { article: "test-article", scope: "process", nestsUnder: null, fills: ["note"], composes: null },
         checkout: { catalogueFills: [], profileFills: [] },
         runtime: { interaction: null },
     },

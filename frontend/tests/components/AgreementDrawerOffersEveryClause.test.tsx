@@ -12,7 +12,7 @@
  * `lib/shared/clauseBlockBinding.ts`, read by `clauseIsAssemblyScoped`): the
  * drawer offers every agreement-scoped clause and no assembly-scoped one, and
  * the assembly terms panel offers every assembly-scoped clause and no
- * agreement-scoped one. A stranger's clause that declares `"assembly"` is
+ * agreement-scoped one. A stranger's clause that declares `"process"` is
  * read by its declaration alone, never by its name.
  */
 import React from "react";
@@ -49,7 +49,7 @@ import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSou
 import { canonicalFileBytes, keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 let strangers: Hex;
-/** A stranger's clause with commerce's fields that declares `design.scope: "assembly"`. */
+/** A stranger's clause with commerce's fields that declares `design.scope: "process"`. */
 let strangersShared: Hex;
 
 beforeAll(async () => {
@@ -73,7 +73,7 @@ beforeAll(async () => {
         ...raw,
         clauseId: "stranger-shared-terms",
         title: "A stranger's shared terms",
-        block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } },
+        block: { ...raw.block, design: { ...raw.block.design, scope: "process" } },
     };
     const sharedBytes = canonicalize(shared);
     strangersShared = computeClauseKey(shared);

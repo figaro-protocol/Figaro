@@ -80,7 +80,7 @@ function draft(slug: string, name: string): DesignSnapshot {
         nextSellerIndex: session.nextSellerIndex,
         orders: [root.order, sub.order],
         clausesByOrderId: { [sub.order.orderHash]: { [`0x${"a1".repeat(32)}`]: { note: "unsaved" } } },
-        assemblyClauses: { [`0x${"c3".repeat(32)}`]: { forum: "kleros" } },
+        processClauses: { [`0x${"c3".repeat(32)}`]: { forum: "kleros" } },
         createdAt: 1,
         updatedAt: 1,
     };

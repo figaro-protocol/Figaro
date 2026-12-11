@@ -5,7 +5,7 @@
     "deployTimeCurrency": {
         "deployment": "florinToken"
     },
-    "assemblyClauses": {
+    "processClauses": {
         "figaro-utility-token": {}
     },
     "agreements": [

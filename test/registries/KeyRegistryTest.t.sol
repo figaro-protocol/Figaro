@@ -154,7 +154,7 @@ contract KeyRegistryTest is Test {
 
     /// The registry reserves no key but zero and checks no key against any
     /// format: the agreement format's provenance leaf key and the process
-    /// design format's terms leaf key register like any other key.
+    /// design format's process clauses leaf key register like any other key.
     function testFuzz_register_acceptsAnyNonzeroKindAndKey(bytes32 kind, bytes32 key) public {
         vm.assume(kind != bytes32(0) && key != bytes32(0));
         vm.prank(alice);
@@ -165,7 +165,7 @@ contract KeyRegistryTest is Test {
 
     function test_register_theFormatsLeafKeysAreNotReserved() public {
         bytes32 provenance = keccak256("figaro-agreement-provenance");
-        bytes32 terms = keccak256("figaro-assembly-terms");
+        bytes32 terms = keccak256("figaro-process-clauses");
         vm.startPrank(alice);
         registry.register{value: DEPOSIT}(KIND, provenance, CONTENT_URI);
         registry.register{value: DEPOSIT}(KIND, terms, CONTENT_URI);

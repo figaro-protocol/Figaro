@@ -2,7 +2,7 @@
     "clauseId": "figaro-arbitration-kleros",
     "version": 1,
     "title": "Kleros decentralized arbitration",
-    "description": "Off-chain dispute resolution via Kleros, the decentralized juror court. Selects a Kleros subcourt and a minimum juror count for any dispute escalated from this process. This clause names one forum; another forum is another clause. Compose with `figaro-applicable-law` to name the governing law beside it. CHOSEN BY THE BUYER AT CHECKOUT, once for every agreement of the process: the designer composes the clause at assembly scope with no values (no field is a design fill); the buyer chooses the subcourt at checkout, and may set the minimum juror count, 3 when left empty; checkout writes the values into every order's agreement; each seller accepts them by counter-signing its order. Once composed, the subcourt is required and carries no default — the buyer chooses it, and an agreement with the subcourt empty fails the sign gate on both sides. Each court value names a Kleros court by the name its policy carries in Kleros's PolicyRegistry, never by a court number: Kleros numbers its courts per deployment, so the number differs from chain to chain. The court number and the minimum juror count go into the arbitrator's extraData on the chain where the dispute is raised, and the number is read there at that time, from the arbitrator's court list and its PolicyRegistry. A chain whose Kleros deployment has no court of that name has no court for the value, and no other court stands in for it. The court enum is the declared subset, extended by editing the spec.",
+    "description": "Off-chain dispute resolution via Kleros, the decentralized juror court. Selects a Kleros subcourt and a minimum juror count for any dispute escalated from this process. This clause names one forum; another forum is another clause. Compose with `figaro-applicable-law` to name the governing law beside it. CHOSEN BY THE BUYER AT CHECKOUT, once for every agreement of the process: the designer composes the clause once for the whole process design with no values (no field is a design fill); the buyer chooses the subcourt at checkout, and may set the minimum juror count, 3 when left empty; checkout writes the values into every order's agreement; each seller accepts them by counter-signing its order. Once composed, the subcourt is required and carries no default — the buyer chooses it, and an agreement with the subcourt empty fails the sign gate on both sides. Each court value names a Kleros court by the name its policy carries in Kleros's PolicyRegistry, never by a court number: Kleros numbers its courts per deployment, so the number differs from chain to chain. The court number and the minimum juror count go into the arbitrator's extraData on the chain where the dispute is raised, and the number is read there at that time, from the arbitrator's court list and its PolicyRegistry. A chain whose Kleros deployment has no court of that name has no court for the value, and no other court stands in for it. The court enum is the declared subset, extended by editing the spec.",
     "fields": [
         {
             "name": "klerosCourt",
@@ -38,7 +38,7 @@
     "block": {
         "design": {
             "article": "dispute-resolution",
-            "scope": "assembly",
+            "scope": "process",
             "nestsUnder": null,
             "fills": [],
             "composes": {

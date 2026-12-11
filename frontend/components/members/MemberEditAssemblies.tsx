@@ -25,7 +25,7 @@ export function MemberEditAssemblies() {
         // empty seller side would leave the profile with no side.
         <MemberEditStep seed={(existingProfile, update) => update({
             assemblies: existingProfile.processBindings ?? [],
-            buyerAssemblies: existingProfile.buyerAssemblies ?? [],
+            buyerProcessDesigns: existingProfile.buyerProcessDesigns ?? [],
         })}>
             {(editor, chrome) => (
                 <OnboardingAssembliesForm

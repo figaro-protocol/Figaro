@@ -66,13 +66,13 @@ interface ClauseBlockDesign {
      *  reads under. REQUIRED: every clause declares exactly one. */
     article: ClauseArticle;
     /** What the clause binds. `"agreement"` (the default) = a term of ONE
-     *  relationship, composed per-order in the drawer. `"assembly"` = a term
-     *  of the COMPOSITION itself (a denomination pin, a dispute forum):
-     *  composed once at the assembly level, carried once in the assembly
-     *  (part of the processDesignHash), folded into EVERY agreement at checkout
+     *  relationship, composed per order in the drawer. `"process"` = a term
+     *  of the whole process design (a denomination pin, a dispute forum):
+     *  composed once for the whole process design, carried once in its
+     *  `processClauses` (part of the processDesignHash), folded into EVERY agreement at checkout
      *  so every party signs it. Wrong-level composition is a build/publish
      *  error, never a silent no-op. */
-    scope: "agreement" | "assembly";
+    scope: "agreement" | "process";
     /** The FIELD name (on another, parent clause) this clause nests under in
      *  the designer drawer — a containment relationship read from the spec,
      *  never a hardcoded tree (e.g. a proximity-policy clause nests under a
@@ -354,10 +354,10 @@ export function parseBlockBinding(
         errors.push({ path: `${path}.design.article`, message: "article is required and must be a non-empty string (the drawer grouping heading)" });
         return null;
     }
-    let scope: "agreement" | "assembly" = "agreement";
+    let scope: "agreement" | "process" = "agreement";
     if (rawDesign.scope !== undefined) {
-        if (rawDesign.scope !== "agreement" && rawDesign.scope !== "assembly") {
-            errors.push({ path: `${path}.design.scope`, message: 'scope must be "agreement" or "assembly" when present' });
+        if (rawDesign.scope !== "agreement" && rawDesign.scope !== "process") {
+            errors.push({ path: `${path}.design.scope`, message: 'scope must be "agreement" or "process" when present' });
             return null;
         }
         scope = rawDesign.scope;

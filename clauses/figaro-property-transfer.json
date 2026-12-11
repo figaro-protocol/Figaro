@@ -2,7 +2,7 @@
     "clauseId": "figaro-property-transfer",
     "version": 1,
     "title": "Property transfer",
-    "description": "A transfer of property in what a process trades, agreed by its parties between the commits and the buyer's resolution, in answer to an external event: a cargo resold in transit, title passed to a financier, a consignment taken over by another buyer's agent. Composed once for the whole assembly, so every agreement signed under it carries the clause from signing and each party can attest the transfer against its own order while the process stands open. The designer names the transfers the trade is known to admit; the list anticipates and never closes, and a transfer answering an event it does not name is attested the same way. The transfer is the stage-1 attestation: the event in the parties' words, the fingerprint of the transferable instrument through which the property passed (a bill of lading, a warehouse receipt, a contract of sale) when there is one, the transfers between the process's parties that net the committed payments to the positions they agreed, and the fingerprint of the revised terms. The parties make the transfers themselves before resolution, out of their own balances; the Core executes the committed payments unchanged, and every bond stays locked until the buyer resolves. The instrument and the revised terms stay with the parties and the clause carries their fingerprints. Whether the parties' attestations agree is derived at read time, never stored.",
+    "description": "A transfer of property in what a process trades, agreed by its parties between the commits and the buyer's resolution, in answer to an external event: a cargo resold in transit, title passed to a financier, a consignment taken over by another buyer's agent. Composed once for the whole process design, so every agreement signed under it carries the clause from signing and each party can attest the transfer against its own order while the process stands open. The designer names the transfers the trade is known to admit; the list anticipates and never closes, and a transfer answering an event it does not name is attested the same way. The transfer is the stage-1 attestation: the event in the parties' words, the fingerprint of the transferable instrument through which the property passed (a bill of lading, a warehouse receipt, a contract of sale) when there is one, the transfers between the process's parties that net the committed payments to the positions they agreed, and the fingerprint of the revised terms. The parties make the transfers themselves before resolution, out of their own balances; the Core executes the committed payments unchanged, and every bond stays locked until the buyer resolves. The instrument and the revised terms stay with the parties and the clause carries their fingerprints. Whether the parties' attestations agree is derived at read time, never stored.",
     "fields": [
         {
             "name": "anticipatedEvents",
@@ -94,7 +94,7 @@
     "block": {
         "design": {
             "article": "external-events",
-            "scope": "assembly",
+            "scope": "process",
             "nestsUnder": null,
             "fills": [
                 "anticipatedEvents"

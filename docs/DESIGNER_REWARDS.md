@@ -284,13 +284,13 @@ order to the registered agreement and the process design it instantiated
 (`CLAUSES.md` § "Every clause is a merkle leaf"). It is no registration: its
 key, `keccak256("figaro-agreement-provenance")`, is a constant of the format,
 distinct from every clause key under keccak256's second-preimage resistance.
-The format's other constant is the process design's terms leaf key,
-`keccak256("figaro-assembly-terms")`. The list of keys refuses neither as a
+The format's other constant is the process clauses leaf key,
+`keccak256("figaro-process-clauses")`. The list of keys refuses neither as a
 registration: it takes any key under any kind, since a registry lists and never
 admits. The SDK refuses both as a reserved format key, where a process design
 names an agreement and where an agreement composes a clause
-(`assertNotReservedKey` `sdk/src/assembly.ts:307`, called at `assertNotReservedKey` `sdk/src/assembly.ts:58` and
-`assertNotReservedKey` `sdk/src/assembly.ts:318`). The line they draw is **terms versus
+(`assertNotReservedKey` `sdk/src/process.ts:307`, called at `assertNotReservedKey` `sdk/src/process.ts:58` and
+`assertNotReservedKey` `sdk/src/process.ts:318`). The line they draw is **terms versus
 meter**.
 
 A clause is a contract *term* the parties agree to, and a designer composes it

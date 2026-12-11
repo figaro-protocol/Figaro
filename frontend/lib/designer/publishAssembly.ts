@@ -230,7 +230,7 @@ export function usePublishAssembly() {
         // refuse, before any pin, a value of a private field or of a clause
         // whose spec cannot be read, however it reached the build.
         const specs = specSource();
-        assertPublicClauseValues(assembly.assemblyClauses ?? {}, specs, "the process design");
+        assertPublicClauseValues(assembly.processClauses ?? {}, specs, "the process design");
         for (const entry of assembly.agreements) assertPublicClauseValues(entry.clauses, specs, "the process design");
         for (const doc of Object.values(built.agreements)) assertPublicClauseValues(doc.clauses, specs, "the agreement");
         const ipfs = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(json));

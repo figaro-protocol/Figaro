@@ -116,7 +116,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
         const agreementHash = agreementHashOf({ clauses });
         return {
             assembly: {
-                ...(where === "assembly" ? { assemblyClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
+                ...(where === "assembly" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
                 agreements: [{ id: "agreement-0", agreementHash, clauses: {}, follows: [] }],
             },
             agreements: { [agreementHash.toLowerCase() as Hex]: { clauses } },
@@ -127,7 +127,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
         const design = designWith(where);
         // The checkout page's own merge: an assembly clause's designer values
         // are the floor of the buyer's fills (`mergeAssemblyTermFills`).
-        const assemblyEntry = design.assembly.assemblyClauses?.[PRIVATE.clauseKey];
+        const assemblyEntry = design.assembly.processClauses?.[PRIVATE.clauseKey];
         const fills: CheckoutFills = {
             "agreement-0": { [PRIVATE.clauseKey]: assemblyEntry ? mergeAssemblyTermFills(assemblyEntry, { grade: "b" }) : { grade: "b" } },
         };

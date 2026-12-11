@@ -16,9 +16,9 @@ REUSE, anywhere, anytime — a **process design** of agreements (a `ProcessDesig
 `@figaro-protocol/sdk`: one agreement per future `FigaroCore` order, each naming the
 `agreementHash` of a **registered agreement** — a reusable composition of clauses, registered once
 on the list of keys under the agreement kind — plus the agreement's own fills, the topology) **plus the clauses that bind the whole
-process design (`scope: "assembly"`), composed once for the whole design**. Its identity IS its composition:
+process design (`scope: "process"`), composed once for the whole design**. Its identity IS its composition:
 `processDesignHash = processDesignHashOf(assembly)` — a merkle root over one leaf per order
-agreement (keyed by its `agreementHash`) and one leaf for `assemblyClauses` when any are composed;
+agreement (keyed by its `agreementHash`) and one leaf for `processClauses` when any are composed;
 editorial prose — `name`, `summary`, `description` — excluded, so renaming never forks
 identity. Concretely: pick a registered agreement for each agreement, or compose and register
 a new one where none fits → compose the **process design** → pin it to IPFS (`contentURI`) → register
@@ -38,7 +38,7 @@ change it, and register the fork under your own key; the fork is yours, and the 
   registering makes it discoverable everywhere that reads the registry — no frontend to
   satisfy. A clause's `block` is presentation, outside its clause key — but **eleven hints in
   it are the reference tooling's rules for collecting the data, and two of them decide
-  what the reference tooling writes into YOUR process design**: `design.scope: "assembly"` (composed once for the whole
+  what the reference tooling writes into YOUR process design**: `design.scope: "process"` (composed once for the whole
   design, carried by every agreement — composing it on an agreement is a build error, not a
   no-op), and `design.fills` (the only fields whose design-time values survive into a
   agreement; every other clause's entry is `{}`). Read a composed clause's hints with
@@ -114,7 +114,7 @@ A withdrawn registration still hydrates, but it is not one to bind into a new de
 The published process design document is the **exact process design shape `@figaro-protocol/sdk` hashes** — not a
 canvas sketch. `processDesignHashOf(assembly)` is the registry key, so any other shape
 computes a hash that matches nothing and cannot be registered. The process design is
-`{ name?, summary?, description?, imageURI?, imageAlt?, faq?, assemblyClauses?, agreements: ProcessDesignAgreement[] }`, each
+`{ name?, summary?, description?, imageURI?, imageAlt?, faq?, processClauses?, agreements: ProcessDesignAgreement[] }`, each
 `ProcessDesignAgreement` `{ id: "agreement-<i>", agreementHash, clauses, follows? }`, every clause map keyed by clause
 KEY — `keccak256` of the canonical clause spec without its `block`, the `clauseKey` each registry row carries
 — never by the name a spec displays.
@@ -122,14 +122,14 @@ KEY — `keccak256` of the canonical clause spec without its `block`, the `claus
 **Build it with `buildProcessDesign` (root `@figaro-protocol/sdk`), not by hand.** It takes, per
 order, EITHER the
 registered agreement it binds (`registeredByOrderId`, hydrated) OR the clauses composed for a
-new one (`clausesByOrderId`), plus the selection of clauses that bind the whole process design (`scope: "assembly"`) and a `SpecSource`, and returns `{ assembly, agreements }` — `agreements` being every NEW composed
+new one (`clausesByOrderId`), plus the selection of clauses that bind the whole process design (`scope: "process"`) and a `SpecSource`, and returns `{ assembly, agreements }` — `agreements` being every NEW composed
 agreement keyed by its `agreementHash`, to register before the process design. It enforces the rules
 below BY CONSTRUCTION rather than by your care: it REFUSES an agreement composing no clause,
 REFUSES an order that both binds a registered agreement and composes clauses, keeps exactly
 the clauses composed for each new agreement, strips every
 value that is not a declared designer fill — **field-granular**, so one stray transaction particular sitting
 beside a legitimate fill on the same clause strips too, instead of riding its neighbor's
-declaration — and REFUSES a scope error outright (a clause that binds the whole process design (`scope: "assembly"`) composed on an
+declaration — and REFUSES a scope error outright (a clause that binds the whole process design (`scope: "process"`) composed on an
 agreement, or an agreement-scoped clause composed at process design level, throws; neither is a
 silent no-op). It also throws when a composed clause's spec is not loaded. Then `serializeProcessDesign(assembly)` returns the JSON
 to pin and the `processDesignHash` to register. Checkout later fills values and writes the
@@ -160,15 +160,15 @@ derive identity.
   `"agreement-<i>"` labels. At checkout each order's agreement carries the edges as the
   format's topology leaf (`Agreement.follows`, the parents' order hashes). There are **no** `nodes`/`edges` arrays —
   that is a canvas-internal editing form, never the published document.
-- **`assemblyClauses` is where a clause that binds the whole process design (`scope: "assembly"`) lives** — the same
+- **`processClauses` is where a clause that binds the whole process design (`scope: "process"`) lives** — the same
   `clauseKey → designer values` map, composed ONCE for the whole design, at the top level of
   the process design. At checkout every one of these is carried into EVERY order's agreement, so every party
   signs the process-design-wide term inside their own agreement. A clause belongs here iff its
-  spec declares `block.design.scope: "assembly"` (read it with `parseProjectionHints`);
+  spec declares `block.design.scope: "process"` (read it with `parseProjectionHints`);
   putting it on an order instead is a build error, not a variant. This is the only place a
-  **utility-token pin** can be composed — `figaro-utility-token` declares the scope that binds the whole process design (`scope: "assembly"`) and
+  **utility-token pin** can be composed — `figaro-utility-token` declares the scope that binds the whole process design (`scope: "process"`) and
   a `currency` designer fill, so a process design denominated in a designer's own token is
-  expressible ONLY through `assemblyClauses`. Once pinned, the pin is part of the process design's
+  expressible ONLY through `processClauses`. Once pinned, the pin is part of the process design's
   identity: the same composition in another token is a different process design.
 - **The key IS the clause you compose.** A clause is its spec: its key is `keccak256` of the
   canonical spec without its `block`, and the spec's `clauseId` and `version` are labels. Two registrations
@@ -187,7 +187,7 @@ derive identity.
   DISTINCT agreement once. They refuse a name two loaded specs share unless the file
   says which, and a name no loaded spec carries. Validate each written file first against
   its published JSON Schema in the SDK — `sdk/src/agreement.schema.json` for an agreement,
-  `sdk/src/assembly.schema.json` for a process design — which also describe the registered and
+  `sdk/src/process-design.schema.json` for a process design — which also describe the registered and
   pinned forms a reader fetches. Run them once, before
   pinning, over a spec set you chose and inspected; it is never a read path, and the pinned
   documents carry keys.
@@ -199,7 +199,7 @@ catalog values, not process design fields.
 ```json
 {
   "name": "<slug>", "summary": "<short>", "description": "<one sentence>",
-  "assemblyClauses": {
+  "processClauses": {
     "0x<utility-token clause key>": { "currency": "0x<erc20>" }
   },
   "agreements": [
@@ -222,7 +222,7 @@ catalog values, not process design fields.
 Each `agreementHash` names an agreement registered on the list of keys under the agreement kind, pinned as
 `{ "name": "<optional>", "clauses": { "0x<commerce clause key>": {}, "0x<handoff clause key>": {} } }`.
 
-`assemblyClauses` is omitted entirely when no clause that binds the whole process design is composed. A registered
+`processClauses` is omitted entirely when no clause that binds the whole process design is composed. A registered
 agreement you bind carries exactly its own clauses; anyone can register one, so read its
 clauses by key, and review every key in each agreement before you register it.
 
@@ -238,7 +238,7 @@ attribution. Only process designs earn from the designers' reserve: you are cred
 designer of record while your process design registry stake is live, and the counter counts a use only
 once your registration and each seller's member stake have stood for its `seasoning()`, which
 the deployment sets. No registered agreement and no clause earns on its own. The two reserved
-keys of the format — the provenance key and `PROCESS_TERMS_LEAF_KEY` — are never an
+keys of the format — the provenance key and `PROCESS_CLAUSES_LEAF_KEY` — are never an
 `agreementHash`.
 
 Track any NEW clauses separately (Step 2 / Step 6 output) — the process design composes only
@@ -253,7 +253,7 @@ the list of keys' `bindings(AGREEMENT_KIND, agreementHash)` and skip it if alrea
 document and call the list of keys' `register(AGREEMENT_KIND, agreementHash, contentURI)` with
 `msg.value == registrationDeposit()` (one stake per distinct agreement). The list of keys takes any
 non-zero key; the SDK refuses a process design that names a reserved format key, when it builds or
-reads the tree (`assertNotReservedKey`, `sdk/src/assembly.ts:307`, called at `:58` and `:318`). Then pin the canonical process design to IPFS → `contentURI`; compute `processDesignHash = processDesignHashOf(assembly)` and the
+reads the tree (`assertNotReservedKey`, `sdk/src/process.ts:307`, called at `:58` and `:318`). Then pin the canonical process design to IPFS → `contentURI`; compute `processDesignHash = processDesignHashOf(assembly)` and the
 slug with `deriveProcessDesignSlug(processDesignHash)` (both from `@figaro-protocol/sdk` — never hand-roll
 the hash). Register the process design: `register(PROCESS_DESIGN_KIND, processDesignHash, contentURI)` — payable, and
 `msg.value` must EQUAL `registrationDeposit()` exactly (read the view, never hardcode; the contract

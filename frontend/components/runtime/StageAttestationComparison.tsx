@@ -6,7 +6,7 @@
  * what.
  *
  * NAMES NO CLAUSE. A (clause, stage) takes part when the clause's own spec
- * declares it assembly-scoped (`block.design.scope: "assembly"`, so every
+ * declares that it binds the whole process design (`block.design.scope: "process"`, so every
  * party of the process signed it) and declares the stage a witness stage
  * (`spec.stages[N]`, so the filing carries content). Every filing is compared —
  * the latest per attester per order — and each row names its party and order. The comparison is

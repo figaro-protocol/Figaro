@@ -275,7 +275,7 @@ echo ""
 echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS, anchor → the list of keys, each under its kind)..."
 (cd "$REPO_ROOT/frontend" && \
     NEXT_PUBLIC_KEY_REGISTRY="$KEY_ADDR" \
-    ASSEMBLY_TOKEN_ADDRESS="$TOKEN_ADDR" \
+    PROCESS_DESIGN_TOKEN_ADDRESS="$TOKEN_ADDR" \
     DEPLOYMENT_RECORD="$CORE_DEPLOYMENT" \
     node scripts/populate-clauses.mjs)
 

@@ -130,6 +130,28 @@ give the detail of each change.
 - **`/handoff`: no unsealed send.** `HandoffChannel` no longer has `sendCommitmentPayload`. An
   order goes sealed to its recipient's published key (`prepareForCarrier`); `onCommitmentPayload`
   and `onAnyCommitmentPayload` still receive an unsealed order another builder's sender sent.
+- **The member profile's buyer list is `buyerProcessDesigns`.** `MemberProfileMetadata.buyerAssemblies`
+  is removed, and `parseMemberProfileDocument` reads the process designs a member buys through from
+  `buyerProcessDesigns` alone; a profile that carries only `buyerAssemblies` has no buyer side.
+- **The process design schema is `src/process-design.schema.json`.** Its `$id` is
+  `https://figaro.org/schemas/process-design.json` and its title "Figaro Process Design";
+  `src/assembly.schema.json` is removed.
+- **A clause that binds the whole process design declares `block.design.scope: "process"`.** The
+  published format `src/clauses/clause-spec.schema.json` takes `"agreement"` or `"process"`.
+  `specIsProcessScoped` reads `"process"`, and `buildProcessDesign` and `composeOrderAgreement`
+  refuse a composed clause whose scope is any other value, `"assembly"` included.
+- **A process design carries its whole-design clauses in `processClauses`.** `ProcessDesign.processClauses`,
+  the `processClauses` argument of `buildProcessDesign` and the `processClauses` field of
+  `process-design.schema.json` replace `assemblyClauses`; `resolveAuthoredClauseKeys` refuses a
+  document that carries `assemblyClauses`.
+- **The process design tree's leaf domain is `keccak256("figaro-process-design-leaf")`.**
+  `PROCESS_LEAF_DOMAIN_LABEL` is `"figaro-process-design-leaf"`, and `PROCESS_LEAF_DOMAIN` is its hash,
+  so every `processDesignHash` and every provenance leaf that names one is a new value.
+- **The process clauses leaf is keyed `keccak256("figaro-process-clauses")`.**
+  `PROCESS_CLAUSES_LEAF_LABEL` (`"figaro-process-clauses"`) and `PROCESS_CLAUSES_LEAF_KEY` replace
+  `PROCESS_TERMS_LEAF_LABEL` and `PROCESS_TERMS_LEAF_KEY`.
+- **The process design module is `src/process.ts`.** `src/assembly.ts` is removed; the root entry
+  point exports the same names.
 
 #### Added
 

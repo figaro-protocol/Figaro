@@ -1,4 +1,4 @@
-// Who registered each reference agreement and assembly the expectations file
+// Who registered each reference agreement and process design the expectations file
 // names — the part of scripts/check-deployment.mjs that reads
 // the list of keys' bindings(kind, key) under the agreement and the process
 // design kinds, as the clause part reads it under the clause kind. Its own module so
@@ -6,16 +6,16 @@
 // chain read; check-deployment.mjs is a command and cannot be imported.
 //
 // The expectations file names them under "registrations":
-//   "agreements":    { "<file in agreements/, no .json>": "<wallet>" }
-//   "assemblies":    { "<file in process-designs/, no .json>": "<wallet>" }
-//   "assemblyToken": the token the seeding filled into the assemblies'
-//                    denomination pin (ASSEMBLY_TOKEN_ADDRESS); the
-//                    assembly's key depends on it. A written assembly that
-//                    names an address of the deployment for its pin (`deployTimeCurrency`,
-//                    the florin-gated twins' `florinToken`) takes that
-//                    entry's address from the deployment record instead.
+//   "agreements":         { "<file in agreements/, no .json>": "<wallet>" }
+//   "processDesigns":     { "<file in process-designs/, no .json>": "<wallet>" }
+//   "processDesignToken": the token the seeding filled into the process designs'
+//                         denomination pin (PROCESS_DESIGN_TOKEN_ADDRESS); the
+//                         process design's key depends on it. A written process design that
+//                         names an address of the deployment for its pin (`deployTimeCurrency`,
+//                         the florin-gated twins' `florinToken`) takes that
+//                         entry's address from the deployment record instead.
 // The key is derived the way the seeding derives it (populate-clauses.mjs:
-// the agreement's merkle root over its composed clauses, the assembly's hash
+// the agreement's merkle root over its composed clauses, the process design's hash
 // over its composition), never read from a name.
 
 import fs from "node:fs";
@@ -38,14 +38,14 @@ export function plannedRegistrations(plan, record = {}) {
         agreements.push({ name, key: agreementHashOf(doc), wallet });
     }
     const assemblies = [];
-    for (const [name, wallet] of Object.entries(plan.assemblies ?? {})) {
+    for (const [name, wallet] of Object.entries(plan.processDesigns ?? {})) {
         const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
         if (!fs.existsSync(file)) { errors.push(`process-designs/${name}.json does not exist`); continue; }
         let deployed;
         try {
-            deployed = readDeployedAssembly(file, { record, deploymentToken: plan.assemblyToken ?? undefined }, authored, agreementsByName);
+            deployed = readDeployedAssembly(file, { record, deploymentToken: plan.processDesignToken ?? undefined }, authored, agreementsByName);
         } catch (e) {
-            errors.push(`process-designs/${name}: not decided — ${/^not decided/.test(e.message) ? "registrations.assemblyToken is not named, and the key depends on it" : e.message}`);
+            errors.push(`process-designs/${name}: not decided — ${/^not decided/.test(e.message) ? "registrations.processDesignToken is not named, and the key depends on it" : e.message}`);
             continue;
         }
         assemblies.push({ name, key: processDesignHashOf(deployed.assembly), wallet, token: deployed.token });

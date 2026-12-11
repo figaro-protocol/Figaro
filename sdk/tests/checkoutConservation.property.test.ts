@@ -20,7 +20,7 @@ import { parseUnits } from "viem";
 import { describe, expect, it } from "vitest";
 import { reconstructOrdersFromProcessDesign } from "../src/reconstructOrders.js";
 import { resolveSubOrderPricing, type PricingCatalog } from "../src/checkoutPlan.js";
-import type { HydratedProcessDesign } from "../src/assembly.js";
+import type { HydratedProcessDesign } from "../src/process.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { addressArb } from "./propertyArbs.js";

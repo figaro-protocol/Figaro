@@ -39,7 +39,7 @@ test.describe('The agreements of a process design (devnet) — read as terms, wi
         // The titles the page must show, from the anchored specs: every clause
         // of the whole design's terms and of each agreement whose spec loaded.
         const clauseKeys = [
-            ...Object.keys(design.hydrated.assembly.assemblyClauses ?? {}),
+            ...Object.keys(design.hydrated.assembly.processClauses ?? {}),
             ...design.agreements.flatMap((a) => Object.keys(a.clauses)),
         ];
         const expectedTitles = clauseKeys

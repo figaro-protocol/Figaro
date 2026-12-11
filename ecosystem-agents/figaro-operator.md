@@ -470,7 +470,7 @@ hash comparison cannot see:
   commitment's fields and nothing else's: `figaro-commerce` declares only its priced lines, so
   a clause carrying either beside its declared fields breaks its own spec and is refused.
 - **A broken pin.** Where the process design composes a denomination pin (a
-  clause that binds the whole process design (`scope: "assembly"`) declaring `currency` as a designer fill), the gate asserts
+  clause that binds the whole process design (`scope: "process"`) declaring `currency` as a designer fill), the gate asserts
   pin == the commitment's token — so a process design denominated by design cannot be resolved
   in a token the designer did not pin.
 - **A designer value a party changed.** `design` is the hydrated process design the agreement's

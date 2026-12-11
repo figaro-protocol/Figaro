@@ -238,17 +238,17 @@ deployment record names it `keyRegistry`. The contract reads no other
   - a registered agreement: `agreementHash` is the merkle root over one leaf
     per composed clause, `keccak256(keccak256(clauseKey ‖ keccak256(fills)))`
     (the SDK's `agreementHashOf(doc)`), value-free and with no topology
-    (`ProcessDesignAgreement.follows`, `sdk/src/assembly.ts`); the editorial
+    (`ProcessDesignAgreement.follows`, `sdk/src/process.ts`); the editorial
     fields are excluded, a mismatch on recomputing is absence, and the key is
     never the runtime `checkoutHash`.
   - a process design: `processDesignHash` is a merkle root over the process
     design's agreements, built with the design tree's own leaf convention
     (`leaf = keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))`,
-    `processLeafDomain = keccak256("figaro-assembly-leaf")`, sorted-pair
+    `processLeafDomain = keccak256("figaro-process-design-leaf")`, sorted-pair
     hashing; the agreement format's leaf has no domain, so the two trees never
     share a shape): one leaf per agreement `i`, keyed by its `agreementHash`,
     whose bytes are the canonical JSON `{"agreement":i,"clauses":{…},"follows":[…]}`;
-    and one terms leaf, keyed by `keccak256("figaro-assembly-terms")`, whose
+    and one process clauses leaf, keyed by `keccak256("figaro-process-clauses")`, whose
     bytes are the canonical JSON of the design-scoped clauses, present only when
     any are composed. The agreements are ordered, so one registered agreement
     may sit in two positions; membership is a merkle proof, never a lookup.

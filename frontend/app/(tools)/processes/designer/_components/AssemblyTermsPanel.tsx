@@ -2,7 +2,7 @@
 
 /**
  * AssemblyTermsPanel — the ASSEMBLY-LEVEL composition surface:
- * every registered clause declaring `design.scope: "assembly"`
+ * every registered clause declaring `design.scope: "process"`
  * (a term of the composition itself — a denomination pin, a dispute forum),
  * read live from the list of keys under the clause kind, a checkbox each, composed ONCE for the
  * whole design. Field editors render exactly for `design.fills` — the same
@@ -89,7 +89,7 @@ export function AssemblyTermsPanel({
     // Live registry ∩ loaded specs, filtered to assembly scope — derived,
     // never a roster; a never-seen assembly-scoped clause appears here with
     // zero code change. Withdrawn stakes de-surface exactly as in the drawer.
-    const assemblyClauses = useMemo(() => {
+    const processClauses = useMemo(() => {
         const live = new Set(
             (registered ?? []).filter(isLiveRegistration).map((e) => e.clauseKey.toLowerCase()),
         );
@@ -100,7 +100,7 @@ export function AssemblyTermsPanel({
     }, [registered, specsVersion]);
 
     const entries = composition ? <CompositionAgreements composition={composition} /> : null;
-    if (assemblyClauses.length === 0) return entries;
+    if (processClauses.length === 0) return entries;
 
     return (
         <>
@@ -112,7 +112,7 @@ export function AssemblyTermsPanel({
                 process design&rsquo;s identity, and folded into <strong>every</strong> agreement at
                 checkout so every party signs them.
             </p>
-            {assemblyClauses.map(({ clauseKey }) => {
+            {processClauses.map(({ clauseKey }) => {
                 const spec = getClauseSpec(clauseKey);
                 if (!spec) return null;
                 // A term is one key: checked when the composition holds it.

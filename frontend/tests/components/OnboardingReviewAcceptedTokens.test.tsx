@@ -63,7 +63,7 @@ const PIN = pinSpec(canonical);
 /** A loaded published process design whose design-scoped clauses pin `currency`. */
 function choice(processDesignHash: string, currency: string) {
     const hydratedAssembly = {
-        assembly: { name: "d", agreements: [], assemblyClauses: { [PIN.clauseKey]: { currency } } },
+        assembly: { name: "d", agreements: [], processClauses: { [PIN.clauseKey]: { currency } } },
         agreements: {},
     } as unknown as HydratedProcessDesign;
     return { processDesignHash, hydratedAssembly, state: "loaded" };

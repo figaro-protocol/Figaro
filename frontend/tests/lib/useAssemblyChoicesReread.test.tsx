@@ -16,7 +16,7 @@ import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 const EVENT = {
     slug: "asm-fresh", registeredBy: "0xA", processDesignHash: "0x1", contentURI: "ipfs://fresh", blockNumber: 2n,
 };
-const ASSEMBLY = { assembly: { name: "Containerized import chain", agreements: [], assemblyClauses: {} }, agreements: {} };
+const ASSEMBLY = { assembly: { name: "Containerized import chain", agreements: [], processClauses: {} }, agreements: {} };
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 

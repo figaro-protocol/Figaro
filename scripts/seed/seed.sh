@@ -5,8 +5,8 @@
 #
 # Every chain value is an input: the record (deployments/<chainId>.json), the
 # plan in the expectations file (deployments/<chainId>.expected.json
-# § registrations: who registers which clause, agreement, assembly and member
-# profile, and the token the assemblies' denomination pin is filled with), and
+# § registrations: who registers which clause, agreement, process design and member
+# profile, and the token the process designs' denomination pin is filled with), and
 # the chain id read from RPC_URL. The steps wrap frontend/scripts/populate-clauses.mjs
 # and populate-members.mjs, which skip every key already registered, so a step
 # re-run after a failure registers only what is missing. The order is the plan's
@@ -18,9 +18,9 @@
 #   fund-vault              the founder sends the vault the stakes of the clauses the plan gives it
 #                           (AMOUNT in ether overrides: that many stakes, read from the chain)
 #   vault-clauses           the vault registers exactly the clauses the plan gives it
-#   founder [assembly ...]  the founder registers the named reference assemblies with the
+#   founder [design ...]    the founder registers the named reference process designs with the
 #                           clauses and distinct agreements they compose (SEED_LIMIT caps new
-#                           registrations); no name: every clause, agreement and assembly
+#                           registrations); no name: every clause, agreement and process design
 #                           still missing that the plan gives no other wallet
 #   member <file>           registers members/<file>.json from the wallet the plan names for it
 #   delegation              the DAO operator grants the vault its bounded delegation
@@ -175,7 +175,7 @@ case "$STEP" in
     VAULT=$(plan --get wallet daoVault)
     CLAUSES=$(plan --get clauses-for daoVault)
     [ -n "$CLAUSES" ] || { echo "   the plan gives the vault no clause"; exit 0; }
-    unset REGISTRAR_LEDGER_HD_PATH REGISTRAR_IMPERSONATE REGISTRAR_PRIVATE_KEY SEED_ASSEMBLIES ASSEMBLY_TOKEN_ADDRESS
+    unset REGISTRAR_LEDGER_HD_PATH REGISTRAR_IMPERSONATE REGISTRAR_PRIVATE_KEY SEED_PROCESS_DESIGNS PROCESS_DESIGN_TOKEN_ADDRESS
     vault_owners
     export REGISTRAR_VAULT="$VAULT" SEED_CLAUSES="$CLAUSES"
     echo "   the vault $VAULT registers $CLAUSES"
@@ -194,9 +194,9 @@ case "$STEP" in
     done
     signer_for founder
     unset REGISTRAR_VAULT SEED_CLAUSES
-    export ASSEMBLY_TOKEN_ADDRESS="$(plan --get assembly-token)"
-    if [ "$#" -gt 0 ]; then export SEED_ASSEMBLIES="$(IFS=,; echo "$*")"; else unset SEED_ASSEMBLIES; fi
-    echo "   assemblies: ${SEED_ASSEMBLIES:-every one still missing}; token $ASSEMBLY_TOKEN_ADDRESS, or the record's entry a file names (deployTimeCurrency)"
+    export PROCESS_DESIGN_TOKEN_ADDRESS="$(plan --get process-design-token)"
+    if [ "$#" -gt 0 ]; then export SEED_PROCESS_DESIGNS="$(IFS=,; echo "$*")"; else unset SEED_PROCESS_DESIGNS; fi
+    echo "   process designs: ${SEED_PROCESS_DESIGNS:-every one still missing}; token $PROCESS_DESIGN_TOKEN_ADDRESS, or the record's entry a file names (deployTimeCurrency)"
     populate populate-clauses.mjs ;;
 
   member)

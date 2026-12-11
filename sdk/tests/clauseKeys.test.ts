@@ -10,7 +10,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { keccak256, toBytes, type Hex } from "viem";
 import { agreementLeaves, canonicalize } from "../src/agreement.js";
-import { agreementHashOf, resolveAuthoredClauseKeys, type RegisteredAgreement } from "../src/assembly.js";
+import { agreementHashOf, resolveAuthoredClauseKeys, type RegisteredAgreement } from "../src/process.js";
 import { anchorClauseSpec } from "../src/anchored.js";
 import { clauseKeyPreimage, computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement } from "../src/projection.js";

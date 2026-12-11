@@ -1,5 +1,5 @@
-// Conformance corpus: the published agreement and assembly JSON Schemas
-// (`sdk/src/agreement.schema.json`, `sdk/src/assembly.schema.json`) and the
+// Conformance corpus: the published agreement and process design JSON Schemas
+// (`sdk/src/agreement.schema.json`, `sdk/src/process-design.schema.json`) and the
 // reference composer and builder (`composeAuthoredAgreement`, `composeAuthoredProcessDesign`)
 // MUST agree, in both forms each document takes. If they drift, a designer who
 // validates a written file against the published schema could write one the
@@ -15,14 +15,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { composeAuthoredAgreement, composeAuthoredProcessDesign } from "../../src/projection.js";
-import { agreementHashOf, processDesignHashOf, type RegisteredAgreement } from "../../src/assembly.js";
+import { agreementHashOf, processDesignHashOf, type RegisteredAgreement } from "../../src/process.js";
 import { specSourceFromFixtures } from "../specFixtures.js";
 import agreementSchema from "../../src/agreement.schema.json" with { type: "json" };
-import assemblySchema from "../../src/assembly.schema.json" with { type: "json" };
+import processDesignSchema from "../../src/process-design.schema.json" with { type: "json" };
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validAgreement = ajv.compile(agreementSchema);
-const validAssembly = ajv.compile(assemblySchema);
+const validAssembly = ajv.compile(processDesignSchema);
 
 const ROOT = join(__dirname, "../../..");
 const clauseNames = readdirSync(join(ROOT, "clauses")).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
@@ -65,7 +65,7 @@ describe("agreement.schema.json <-> composeAuthoredAgreement conformance", () =>
     });
 });
 
-describe("assembly.schema.json <-> composeAuthoredProcessDesign conformance", () => {
+describe("process-design.schema.json <-> composeAuthoredProcessDesign conformance", () => {
     it("the reference assemblies are present (floor guard, not a census)", () => {
         expect(assemblyFiles.length).toBeGreaterThanOrEqual(4);
     });

@@ -420,9 +420,9 @@ async function main() {
         }
     }
 
-    console.log("\nWho registered each named agreement and assembly");
-    if (!plan?.agreements && !plan?.assemblies) {
-        console.log("  · the expectations file names none under registrations.agreements or registrations.assemblies — not checked");
+    console.log("\nWho registered each named agreement and process design");
+    if (!plan?.agreements && !plan?.processDesigns) {
+        console.log("  · the expectations file names none under registrations.agreements or registrations.processDesigns — not checked");
     } else {
         await checkRegistrars({
             planned: plannedRegistrations(plan, record),

@@ -77,7 +77,7 @@ describe("the florin-gated twins — the reference set holds them", () => {
 
             it("names the deployment's florin for its pin, and leaves the pin unfilled", () => {
                 expect(written(twin).deployTimeCurrency).toEqual({ deployment: "florinToken" });
-                expect((written(twin).assemblyClauses as Record<string, unknown>)["figaro-utility-token"]).toEqual({});
+                expect((written(twin).processClauses as Record<string, unknown>)["figaro-utility-token"]).toEqual({});
             });
 
             // A twin of a written process design, and a twin of one agreement,
@@ -87,9 +87,9 @@ describe("the florin-gated twins — the reference set holds them", () => {
                     const t = built(twin).assembly;
                     const o = built(original).assembly;
                     expect(t.agreements).toEqual(o.agreements);
-                    expect(t.assemblyClauses).toEqual({ ...(o.assemblyClauses ?? {}), [keyOf("figaro-utility-token")]: {} });
+                    expect(t.processClauses).toEqual({ ...(o.processClauses ?? {}), [keyOf("figaro-utility-token")]: {} });
                     // The original stays open: it composes no pin.
-                    expect(o.assemblyClauses?.[keyOf("figaro-utility-token")]).toBeUndefined();
+                    expect(o.processClauses?.[keyOf("figaro-utility-token")]).toBeUndefined();
                 });
             } else {
                 it("composes its one agreement as a single order, unchanged, and adds only the pin", () => {
@@ -98,7 +98,7 @@ describe("the florin-gated twins — the reference set holds them", () => {
                     // The one order binds the written agreement itself: the same key, the same clauses.
                     expect(t.agreements[0].agreementHash).toBe(agreementHashOf(AGREEMENTS[base]));
                     expect(t.agreements[0].follows).toEqual([]);
-                    expect(t.assemblyClauses).toEqual({ [keyOf("figaro-utility-token")]: {} });
+                    expect(t.processClauses).toEqual({ [keyOf("figaro-utility-token")]: {} });
                 });
             }
 
@@ -106,7 +106,7 @@ describe("the florin-gated twins — the reference set holds them", () => {
                 const token = deployTimeCurrencyOf(written(twin), DEPLOYMENT, DEPLOYMENT_TOKEN);
                 expect(token).toBe(FLORIN);
                 const filled = fillDeployTimeCurrency(built(twin).assembly, token, SPECS);
-                expect(filled.assemblyClauses?.[keyOf("figaro-utility-token")]).toEqual({ currency: FLORIN });
+                expect(filled.processClauses?.[keyOf("figaro-utility-token")]).toEqual({ currency: FLORIN });
                 const withOther = fillDeployTimeCurrency(built(twin).assembly, DEPLOYMENT_TOKEN, SPECS);
                 expect(processDesignHashOf(filled)).not.toBe(processDesignHashOf(withOther));
             });

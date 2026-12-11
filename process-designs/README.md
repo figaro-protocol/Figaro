@@ -4,7 +4,7 @@ Each file here is a real-world composition a newcomer can recognize, fork, and
 bind to on day one, written in the readable shape: one agreement per order
 (`agreements[]`), each naming the written agreement it binds (`agreement`, a
 file in `agreements/`, the sibling directory) and carrying its own topology
-(`follows`, `agreement-<j>` labels); `assemblyClauses` by clause name
+(`follows`, `agreement-<j>` labels); `processClauses` by clause name
 (`name@version`) for the terms composed once for the whole design. The
 agreements are written first and reused: `agreements/counter-sale.json` is
 bound by `pos.json` and `equipment-hire.json`, `freelance-deliverable.json` by
@@ -67,7 +67,7 @@ filled assembly too (`referenceAssemblySlugWithLiveCurrency`,
 `devnet-helpers.ts`), not the raw file.
 
 The written shape is published as a JSON Schema beside the clause's,
-`sdk/src/assembly.schema.json`, which also describes the pinned form;
+`sdk/src/process-design.schema.json`, which also describes the pinned form;
 `sdk/tests/documents/schema-conformance.test.ts` keeps that `.schema.json` and
 `composeAuthoredProcessDesign` in lockstep over these files.
 Conformance: `frontend/tests/lib/referenceAssemblies.test.ts` — every written

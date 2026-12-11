@@ -168,7 +168,7 @@ describe("the designer's publish", () => {
 
     it("usePublishAssembly refuses a private value in the process design's own clause data", async () => {
         const built = builtWith(values(PUBLIC.clauseKey));
-        s.built = { ...built, assembly: { ...built.assembly, assemblyClauses: values(PRIVATE.clauseKey) } };
+        s.built = { ...built, assembly: { ...built.assembly, processClauses: values(PRIVATE.clauseKey) } };
         const { result } = renderHook(() => usePublishAssembly());
         expect((await caught(() => result.current.publish(snapshot)))?.message).toMatch(/the process design is pinned in public/);
         expect(s.pins).toEqual([]);

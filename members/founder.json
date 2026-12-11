@@ -1,7 +1,7 @@
 {
   "subjectAddress": "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
   "name": "Figaro Founder",
-  "description": "Founder of the Figaro protocol. A buyer-side member: procures work through the freelancer assembly and buys a stream of live data through the data stream assembly. The seller side of this profile (consulting, speaking, books) follows later on the same wallet.",
+  "description": "Founder of the Figaro protocol. A buyer-side member: procures work through the freelancer process design and buys a stream of live data through the data stream process design. The seller side of this profile (consulting, speaking, books) follows later on the same wallet.",
   "specialty": "protocol design — digital contracts, mechanism design",
   "acceptedTokens": [
     {
@@ -11,12 +11,12 @@
     }
   ],
   "defaultTokenAddress": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
-  "buyerAssemblies": [
+  "buyerProcessDesigns": [
     {
-      "processDesignHash": "0xc256e99944b6991fe03a954ca07468be382d4ef1b12e876664d07397a60cc69c"
+      "processDesignHash": "0x27b3829f16ae77ab1c76535cd9bae7ed7e0f63bcc6cbf2bac70bec43a143f0dc"
     },
     {
-      "processDesignHash": "0x5207af4319fae9a3f1a3cfac93f0a80e2b7dbb7025bfc8472e64269fb4f05b9e"
+      "processDesignHash": "0x067bef8f4d83adb8f54ec2a5ac7dc556ea7cf892eedb57b60c8031c047603e7d"
     }
   ]
 }
