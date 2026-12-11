@@ -79,7 +79,7 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
         value: [{
             slug: "plain",
             name: "Plain",
-            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], assemblyClauses: {} } },
+            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } },
             coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
             ...(m.paths ? { paths: m.paths } : {}),
         }],

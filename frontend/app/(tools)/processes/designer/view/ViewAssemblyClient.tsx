@@ -309,14 +309,14 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     /** The assembly-scoped terms the composition carries — composed once for the
      *  whole design, folded into every agreement at checkout. */
     const composedAssemblyClauses = useMemo(() => {
-        if (resolved.kind === "published") return resolved.hydratedAssembly.assembly.assemblyClauses ?? {};
-        return review?.ok ? review.assemblyClauses : {};
+        if (resolved.kind === "published") return resolved.hydratedAssembly.assembly.processClauses ?? {};
+        return review?.ok ? review.processClauses : {};
     }, [resolved, review]);
     // A required assembly term the assembly carries empty — the review says
     // which, and Confirm stays closed until the editor fills it.
     const missingTerms = useMemo(
         () => (resolved.kind === "draft" && review?.ok
-            ? unfilledAssemblyTerms(review.assemblyClauses)
+            ? unfilledAssemblyTerms(review.processClauses)
             : []),
         [resolved.kind, review],
     );

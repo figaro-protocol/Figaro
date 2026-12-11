@@ -594,7 +594,7 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
     });
 
     it("readUtilityTokenPin", () => {
-        const { specs, fake } = lookalike([GEO], GEO, [], { design: { article: "denomination", scope: "assembly", fills: ["currency"] } });
+        const { specs, fake } = lookalike([GEO], GEO, [], { design: { article: "denomination", scope: "process", fills: ["currency"] } });
         // The lookalike declares no address-hex field yet: no pin.
         expect(readUtilityTokenPin({ [fake]: { currency: TOKEN } }, specs)).toBeUndefined();
         const raw = rawSpecOf(GEO);
@@ -603,7 +603,7 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
             ...raw,
             title: `${GEO} (a stranger's denomination)`,
             fields: [...(raw.fields as Record<string, unknown>[]), { name: "currency", type: "string", format: "address-hex", required: true }],
-            block: { ...rawBlock, design: { ...rawBlock.design, article: "denomination", scope: "assembly", fills: ["currency"] } },
+            block: { ...rawBlock, design: { ...rawBlock.design, article: "denomination", scope: "process", fills: ["currency"] } },
         });
         const withPin = specSourceWithRegistrations(specSourceFromFixtures([GEO]), [pin]);
         expect(readUtilityTokenPin({ [REAL]: { currency: TOKEN } }, withPin)).toBeUndefined();

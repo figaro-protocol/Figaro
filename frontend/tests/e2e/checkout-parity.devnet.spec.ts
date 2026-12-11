@@ -225,7 +225,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         expect(sellerLabels[assembly.agreements.indexOf(root)], 'the root order is the lead\'s').toBe(lead.name);
         expect([...sellerLabels].sort(), 'each order is assigned one of the three sellers, each seller once')
             .toEqual(SELLERS.map((s) => s.name).sort());
-        const assemblyClauseKeys = Object.keys(assembly.hydrated.assembly.assemblyClauses ?? {});
+        const assemblyClauseKeys = Object.keys(assembly.hydrated.assembly.processClauses ?? {});
         for (const clauseKey of assemblyClauseKeys) {
             await expect(
                 terms.getByTestId('agreement-order-assembly').getByTestId(`agreement-clause-${clauseKey}`),

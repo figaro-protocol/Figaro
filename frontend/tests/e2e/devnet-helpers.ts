@@ -470,9 +470,9 @@ export interface SeedMemberProfile {
      *  makes the wallet an AGENT candidate: race/quote drafts POST there. A
      *  declared `relay` is a relay for the batch path (`profileRelayUrl`). */
     services?: { mcp?: string; a2a?: string; rest?: string; did?: string; ens?: string; relay?: string };
-    /** The buyer's assembly SUBSCRIPTIONS — the assemblies this member buys
+    /** The buyer's process design SUBSCRIPTIONS — the process designs this member buys
      *  through and monetizes records from (independent of the bindings). */
-    buyerAssemblies?: Array<{ processDesignHash: `0x${string}` }>;
+    buyerProcessDesigns?: Array<{ processDesignHash: `0x${string}` }>;
 }
 
 /** Result of `seedRegisteredMember`. Includes the on-chain address (derived
@@ -1163,7 +1163,7 @@ export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]
  *  same agreements (the florin-gated `*-florin` references) and shares the
  *  shape. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
 export function designerPinnedToken(a: DiscoveredAssembly): Hex | undefined {
-    return readUtilityTokenPin(a.hydrated.assembly.assemblyClauses ?? {}, specSource()) as Hex | undefined;
+    return readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource()) as Hex | undefined;
 }
 
 /** The pinned BYTES behind a registration's content URI: Kubo's `cat` for an

@@ -2,7 +2,7 @@
 
 /**
  * MemberEditBuyer — re-uses the wizard's buyer form to edit the
- * registered member's `buyerAssemblies` subscriptions and their
+ * registered member's `buyerProcessDesigns` subscriptions and their
  * buyer-posture disclosure entries. Routes from the `/members`
  * manage-list "Buyer" row.
  *
@@ -22,13 +22,13 @@ import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 async function saveSubscriptions(editor: UseMemberProfileEditorResult, subscriptions: BuyerProcessSubscription[]): Promise<void> {
     // Absence is the field's no-declaration state: an emptied list CLEARS the field
     // instead of pinning `[]`, so a member who never declared round-trips unchanged.
-    if (subscriptions.length > 0) await editor.updater.save({ buyerAssemblies: subscriptions });
-    else await editor.updater.save({}, { clear: ["buyerAssemblies"] });
+    if (subscriptions.length > 0) await editor.updater.save({ buyerProcessDesigns: subscriptions });
+    else await editor.updater.save({}, { clear: ["buyerProcessDesigns"] });
 }
 
 export function MemberEditBuyer() {
     return (
-        <MemberEditStep seed={(existingProfile, update) => update({ buyerAssemblies: existingProfile.buyerAssemblies ?? [] })}>
+        <MemberEditStep seed={(existingProfile, update) => update({ buyerProcessDesigns: existingProfile.buyerProcessDesigns ?? [] })}>
             {(editor, chrome) => (
                 <OnboardingBuyerForm {...chrome} onSave={(subscriptions) => saveSubscriptions(editor, subscriptions)} />
             )}

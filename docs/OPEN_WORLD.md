@@ -111,7 +111,7 @@ Three legitimately bundled categories (do NOT flag):
    its key — `keccak256` of the canonical spec without its `block` — and a
    reader checks the fetched spec against it. The reference `agreements/*.json`,
    `process-designs/*.json` and `members/*.json` are the maintainer's written source and name clauses by
-   name; `resolveAuthoredClauseKeys` (`sdk/src/assembly.ts`) maps each name to
+   name; `resolveAuthoredClauseKeys` (`sdk/src/process.ts`) maps each name to
    a key over the specs the caller loaded — a local authoring read run before
    a document is published (`sdk/src/documentParse.ts` `asClauseKey`), never
    a chain read by name — and everything pinned carries keys.

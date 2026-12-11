@@ -79,7 +79,7 @@ const BOUND_LIST = vi.hoisted(() => [{
                 { id: "agreement-0", agreementHash: `0x${"a0".repeat(32)}`, clauses: {} },
                 { id: "agreement-1", agreementHash: `0x${"a1".repeat(32)}`, clauses: {} },
             ],
-            assemblyClauses: {},
+            processClauses: {},
         },
         // Each agreement's registered agreement, by its key, as the hydration reads it.
         agreements: { [`0x${"a0".repeat(32)}`]: { clauses: {} }, [`0x${"a1".repeat(32)}`]: { clauses: {} } },

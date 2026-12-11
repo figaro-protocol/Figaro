@@ -3,7 +3,7 @@
  * is bound and before any buyer fills anything.
  *
  * For each agreement of the design, in the design's own order, and for the
- * terms that belong to the whole design (`assemblyClauses`), this lists every
+ * terms that belong to the whole design (`processClauses`), this lists every
  * clause whose spec is loaded, grouped by its article (`block.design.article`),
  * and for each content field: who fills it, the designer's value where the
  * design sets one, whether it is private, and the later stages a party attests
@@ -199,7 +199,7 @@ export function projectDesignTerms(hydrated: HydratedProcessDesign): DesignTerms
     let incomplete = false;
     // The design's own terms: checkout reads them without the walk's
     // mechanical fields (`deriveAgreementGroups`), and so does this.
-    const process = termsOf(hydrated.assembly.assemblyClauses ?? {}, () => NO_FIELDS);
+    const process = termsOf(hydrated.assembly.processClauses ?? {}, () => NO_FIELDS);
     incomplete ||= process.leftOut;
     const entries = hydrated.assembly.agreements;
     const positionOf = new Map(entries.map((entry, i) => [entry.id, i + 1]));

@@ -61,7 +61,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
     // both, and names at least one published process design on one of them
     // — the register is refused, not just the step navigation (deep links
     // and stale drafts land here too).
-    if ((state.assemblies ?? []).length === 0 && (state.buyerAssemblies ?? []).length === 0) {
+    if ((state.assemblies ?? []).length === 0 && (state.buyerProcessDesigns ?? []).length === 0) {
         return { error: `${onboardingStepLabel("assemblies")} and ${onboardingStepLabel("buyer")} are both empty: pick at least one published process design on either step.` };
     }
 
@@ -90,8 +90,8 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
         })),
         // Absence is each optional list's no-declaration state — an
         // empty list pins NO field, never `[]`.
-        buyerAssemblies: state.buyerAssemblies && state.buyerAssemblies.length > 0
-            ? state.buyerAssemblies
+        buyerProcessDesigns: state.buyerProcessDesigns && state.buyerProcessDesigns.length > 0
+            ? state.buyerProcessDesigns
             : undefined,
         services: state.services,
     };
@@ -111,7 +111,7 @@ function draftShowsNothing(state: DraftState): boolean {
     return profileEmpty
         && (state.catalog?.items ?? []).length === 0
         && (state.assemblies ?? []).length === 0
-        && (state.buyerAssemblies ?? []).length === 0
+        && (state.buyerProcessDesigns ?? []).length === 0
         && !(state.services && Object.values(state.services).some(Boolean));
 }
 
@@ -263,7 +263,7 @@ export function OnboardingReview() {
     const profile = state.profile;
     const items = state.catalog?.items ?? [];
     const bindings = state.assemblies ?? [];
-    const subscriptions = state.buyerAssemblies ?? [];
+    const subscriptions = state.buyerProcessDesigns ?? [];
     const hasServices = state.services && Object.values(state.services).some(Boolean);
     const showDraft = !!signer || !draftShowsNothing(state);
 

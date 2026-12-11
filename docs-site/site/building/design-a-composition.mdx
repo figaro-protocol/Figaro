@@ -210,7 +210,7 @@ const { assembly, agreements } = buildProcessDesign({
     summary: "Ten resource markets, each provider bonded directly to the passenger in one process.",
     description: "Aircraft-time, fuel, crew-hours, maintenance, catering, ground handling, two airport authorities, security screening and air navigation: each an order whose buyer is the passenger, who alone resolves the journey.",
     orders, clausesByOrderId: Object.fromEntries(ORDERS), specs,
-    assemblyClauses: { [keyOf("figaro-applicable-law")]: {}, [keyOf("figaro-arbitration-kleros")]: {} },
+    processClauses: { [keyOf("figaro-applicable-law")]: {}, [keyOf("figaro-arbitration-kleros")]: {} },
 });
 
 // Each newly composed agreement is registered once (first write wins; a key

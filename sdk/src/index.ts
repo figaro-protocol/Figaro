@@ -475,10 +475,10 @@ export {
     computeProcessLeaf,
     buildAgreementInclusionProof,
     assertNotReservedKey,
-    PROCESS_TERMS_LEAF_KEY,
-    PROCESS_TERMS_LEAF_LABEL,
+    PROCESS_CLAUSES_LEAF_KEY,
+    PROCESS_CLAUSES_LEAF_LABEL,
     resolveAuthoredClauseKeys,
-} from "./assembly.js";
+} from "./process.js";
 export type {
     ProcessDesign,
     ProcessDesignFaqEntry,
@@ -486,7 +486,7 @@ export type {
     RegisteredAgreement,
     HydratedProcessDesign,
     AuthoredSpecSet,
-} from "./assembly.js";
+} from "./process.js";
 
 // Member profile document — the identity envelope pinned to
 // MembersRegistry.metadataURI (discovery hands you the URI; this is the

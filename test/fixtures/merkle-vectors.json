@@ -3,60 +3,60 @@
     "agreements": [
         {
             "label": "three-clauses",
-            "checkoutHash": "0x7bf075df08c073349eb5e44c41226c6f86b7f705a5b931ff76fc8f9fb8351f75",
+            "checkoutHash": "0x1b809219ed13a40d1de3cad0988b3e477120005995f7e73464778ccb9375cda6",
             "clauseCount": 3,
             "clauses": [
                 {
-                    "clauseKey": "0x037534789810d0f2a242575421dd8d44e4fc401d6b1b622b318af636354f53e3",
+                    "clauseKey": "0xfd26cd7cc01ca20a4604eb336c4bdc2638b21eee9b4f6355f96e3d98e80b50ff",
                     "clauseData": "{\"modality\":\"delivery\"}",
-                    "leaf": "0xe5801a45b9e0e0dd86b4b0570d83bb4c86db3136ae44c268a7dbaacc5ffcf032",
+                    "leaf": "0xaea7601a08082de8dc32348637230a8f89f6560aa744ca6870ae84d5e870aab8",
                     "proof": [
-                        "0x98bcb222bda62e448392659a9d6e010bfb9360c53161740047c597b9d6e7255a"
+                        "0x3a3450bfcbf41c35b9e4c667c2eaec030772136c31148ce16eeb0e783e3ca475",
+                        "0xb50f68cd3f0870486619f8c77e0fd5a1c568c76538a41c56b7e4f1689526e387"
                     ]
                 },
                 {
-                    "clauseKey": "0xe1a07470b03d454f1e7690c92137e293e4eabc125a4eead234995f2a21afa774",
+                    "clauseKey": "0x3e11b40c634201ccad7259015c9536d264ddaff62dc112b35e299b97cf531926",
                     "clauseData": "{\"hops\":2,\"origin\":\"site-7\"}",
-                    "leaf": "0xc5977d758ead22232bb290e965e4152e941ecd91f3e4c889ffa4f2107f37c8e5",
+                    "leaf": "0x3a3450bfcbf41c35b9e4c667c2eaec030772136c31148ce16eeb0e783e3ca475",
                     "proof": [
-                        "0xe33e3cdd6670028d2acc9e1fe3502f8d62a41bead5809746dc313de1fe2de39b",
-                        "0xe5801a45b9e0e0dd86b4b0570d83bb4c86db3136ae44c268a7dbaacc5ffcf032"
+                        "0xaea7601a08082de8dc32348637230a8f89f6560aa744ca6870ae84d5e870aab8",
+                        "0xb50f68cd3f0870486619f8c77e0fd5a1c568c76538a41c56b7e4f1689526e387"
                     ]
                 },
                 {
-                    "clauseKey": "0x2e29cbbac16da434487896f98cb7083b8f39cf3b0bcb984d9fa6368f71ea0c90",
+                    "clauseKey": "0xaa47b258b14c77b27353f94c8b21089168870ae2cc1c4b50d69ffa273ad117ea",
                     "clauseData": "{\"law\":\"ch\"}",
-                    "leaf": "0xe33e3cdd6670028d2acc9e1fe3502f8d62a41bead5809746dc313de1fe2de39b",
+                    "leaf": "0xb50f68cd3f0870486619f8c77e0fd5a1c568c76538a41c56b7e4f1689526e387",
                     "proof": [
-                        "0xc5977d758ead22232bb290e965e4152e941ecd91f3e4c889ffa4f2107f37c8e5",
-                        "0xe5801a45b9e0e0dd86b4b0570d83bb4c86db3136ae44c268a7dbaacc5ffcf032"
+                        "0x05770e695a562e3b7d8208001e9acd2c6bd263b775e3f45fea8873c587ef4080"
                     ]
                 }
             ]
         },
         {
             "label": "one-clause",
-            "checkoutHash": "0x2a80e0390d23e6851e760d61d7ed4e9fd638ade1b091854d926aeaf408f9c863",
+            "checkoutHash": "0x7df153b90100d89dbd29a8e91c07f9cbfa826b63e1553fe2a6ebbabde3cfe67f",
             "clauseCount": 1,
             "clauses": [
                 {
-                    "clauseKey": "0x037534789810d0f2a242575421dd8d44e4fc401d6b1b622b318af636354f53e3",
+                    "clauseKey": "0xfd26cd7cc01ca20a4604eb336c4bdc2638b21eee9b4f6355f96e3d98e80b50ff",
                     "clauseData": "{\"modality\":\"pickup\"}",
-                    "leaf": "0x2a80e0390d23e6851e760d61d7ed4e9fd638ade1b091854d926aeaf408f9c863",
+                    "leaf": "0x7df153b90100d89dbd29a8e91c07f9cbfa826b63e1553fe2a6ebbabde3cfe67f",
                     "proof": []
                 }
             ]
         },
         {
             "label": "one-clause-a-topology-and-a-design",
-            "checkoutHash": "0xd1fa89ac5f496ad13b3927dc33598ac03b4ef23fe028c3743a46e0fe95c3e59b",
+            "checkoutHash": "0xb0d0fb29a0067a7a1bca0b4449b49889130a466eb2034ea40d6b91090dd49860",
             "clauseCount": 1,
             "provenance": {
                 "leafKey": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
                 "agreementHash": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
-                "processDesignHash": "0x916fb3797b722f04aae9d583a441e5cd8be05b0ca89e62cf27d3a584eb955d17",
-                "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0x916fb3797b722f04aae9d583a441e5cd8be05b0ca89e62cf27d3a584eb955d17\"}",
-                "leaf": "0x5441954a642be195f5d75d950682f622efe743aa8b372835e77e557dfd5466a4",
+                "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
+                "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2\"}",
+                "leaf": "0xcf8e3f250d1c1edc32cf0e4cb317d7c81d2a2d9bcc1ad5436c7f217511c72c2e",
                 "proof": [
                     "0xa17e1e2abf5a5709c413cce584db7e38200a19361ad5e98542a85c44a06b8709",
                     "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c"
@@ -73,7 +73,7 @@
                     "clauseData": "{\"lineItems\":[{\"itemId\":\"i-7\",\"name\":\"Item\",\"quantity\":1,\"unitPrice\":\"7\"}]}",
                     "leaf": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
                     "proof": [
-                        "0x0b829d167a38909b980f230e14474a8182d1b7c52ba6c6e87a1f1cb7221bd292"
+                        "0x474003f8ec131df6628adac29643de4456e3ef61416bdec6a15814a16e7db238"
                     ]
                 }
             ]

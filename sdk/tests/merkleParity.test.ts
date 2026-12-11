@@ -54,7 +54,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { agreementArb } from "./propertyArbs.js";
-import { agreementHashOf, processDesignHashOf } from "../src/assembly.js";
+import { agreementHashOf, processDesignHashOf } from "../src/process.js";
 import { ASSEMBLY_THREE, REGISTERED_DESIGN, K } from "./assemblyVectors.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";

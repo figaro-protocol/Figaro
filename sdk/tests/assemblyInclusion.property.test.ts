@@ -13,7 +13,7 @@ import {
     buildRegisteredClauseInclusionProof,
     buildAgreementInclusionProof,
     processDesignHashOf,
-} from "../src/assembly.js";
+} from "../src/process.js";
 import { decodeProvenanceContent, provenanceLeafBytes } from "../src/agreement.js";
 import { ozVerify } from "./independentMerkle.js";
 import { bytes32Arb, registeredAgreementArb, assemblyArb } from "./propertyArbs.js";

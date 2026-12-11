@@ -63,7 +63,7 @@ function drawCanvas(): { orders: Order[]; processId: string; session: ReturnType
  *  autosaves. */
 function snapshotOf(
     drawn: ReturnType<typeof drawCanvas>,
-    composition: Partial<Pick<DesignSnapshot, "clausesByOrderId" | "assemblyClauses" | "registeredByOrderId">> = {},
+    composition: Partial<Pick<DesignSnapshot, "clausesByOrderId" | "processClauses" | "registeredByOrderId">> = {},
 ): DesignSnapshot {
     return {
         slug: "asm-draft-review",
@@ -94,7 +94,7 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
                 [drawn.orders[0].orderHash]: { [keyOf("figaro-schedule")]: {}, [keyOf("figaro-acceptance-criteria")]: {} },
                 [drawn.orders[1].orderHash]: { [keyOf("figaro-acceptance-criteria")]: {} },
             },
-            assemblyClauses: {
+            processClauses: {
                 // The forum clauses carry no design fill: the designer composes
                 // them with no values and the buyer fills them at checkout.
                 [keyOf("figaro-arbitration-kleros")]: {},
@@ -158,18 +158,18 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
         for (const clauseKey of keys(ASSEMBLY_CLAUSES)) {
-            expect(review.assemblyClauses).toHaveProperty(clauseKey);
+            expect(review.processClauses).toHaveProperty(clauseKey);
         }
-        expect(review.assemblyClauses[keyOf("figaro-utility-token")]).toEqual({ currency: "MOCK" });
-        expect(review.assemblyClauses[keyOf("figaro-applicable-law")]).toEqual({});
+        expect(review.processClauses[keyOf("figaro-utility-token")]).toEqual({ currency: "MOCK" });
+        expect(review.processClauses[keyOf("figaro-applicable-law")]).toEqual({});
     });
 
     it("moves the hash when a composed value moves — the gate is value-sensitive", () => {
         const first = projectSnapshotForReview(composed);
         const other = projectSnapshotForReview({
             ...composed,
-            assemblyClauses: {
-                ...composed.assemblyClauses,
+            processClauses: {
+                ...composed.processClauses,
                 [keyOf("figaro-utility-token")]: { currency: "0x0000000000000000000000000000000000000001" },
             },
         });
@@ -207,7 +207,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
 
     it("refuses, without throwing, when an agreement-scoped clause sits at assembly level", () => {
         const review = projectSnapshotForReview(snapshotOf(drawn, {
-            assemblyClauses: { [keyOf("figaro-schedule")]: {} },
+            processClauses: { [keyOf("figaro-schedule")]: {} },
         }));
         expect(review.ok).toBe(false);
         if (review.ok) return;

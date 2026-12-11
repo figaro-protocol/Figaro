@@ -41,7 +41,7 @@
     },
     "registrations": {
         "default": "founder",
-        "assemblies": {
+        "processDesigns": {
             "aerial-survey": "founder",
             "aerial-survey-open-data": "founder",
             "courier-delivery-florin": "founder",
@@ -76,6 +76,6 @@
             "founder": "founder",
             "dao": "daoOperator"
         },
-        "assemblyToken": null
+        "processDesignToken": null
     }
 }

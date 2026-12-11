@@ -101,7 +101,7 @@ Beside each record, `<chainId>.expected.json` states what the chain must read
 after the deploy and the genesis registration, and is written BEFORE them: the
 audited guest key and the SP1 gateway the batch verifier pins, every
 parameter the contracts fix forever (registration stakes, the cooldown, the
-reward schedule, the provenance and assembly terms leaf keys), the florin genesis, and who registers
+reward schedule, the provenance and process clauses leaf keys), the florin genesis, and who registers
 each clause (the genesis registration plan). The plan names clauses by the
 `clauseId` of their spec in `clauses/` — the maintainer's authored name, under
 `registrations.byClause`, with `registrations.default` for the rest; the check
@@ -155,7 +155,7 @@ a file that leaves either `null` where a coordinator is to be deployed
   `treasurySafe` and the coordinator's router are `null` today.
 - `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`
   with `DEPLOY_CHAIN_ID=560048`. The wallets, `treasurySafe`, the guest key and
-  `assemblyToken` are `null` today. No Uniswap SwapRouter02 stands on Hoodi,
+  `processDesignToken` are `null` today. No Uniswap SwapRouter02 stands on Hoodi,
   so the deploy builds no swap coordinator there, and the file names
   `witnessSwapAndCommitCoordinator` under `fingerprintAbsent`.
 - `31337.expected.json` — the devnet, where `scripts/deploy-local.sh` runs the

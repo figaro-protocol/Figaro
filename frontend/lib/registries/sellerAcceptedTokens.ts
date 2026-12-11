@@ -41,7 +41,7 @@ interface DesignClauseSets {
  *  clauses, then each agreement's. */
 export function designClauseSets(hydrated: HydratedProcessDesign): DesignClauseSets["clauseSets"] {
     return [
-        ...(hydrated.assembly.assemblyClauses ? [{ clauses: hydrated.assembly.assemblyClauses }] : []),
+        ...(hydrated.assembly.processClauses ? [{ clauses: hydrated.assembly.processClauses }] : []),
         ...hydrated.assembly.agreements.map((entry) => ({ clauses: agreementClauses(hydrated, entry) })),
     ];
 }

@@ -147,11 +147,11 @@ export interface DesignSnapshot {
      *  here composes no clauses of its own (`clausesByOrderId`); the build
      *  refuses an agreement that does both. */
     registeredByOrderId?: Record<string, `0x${string}`>;
-    /** ASSEMBLY-SCOPED composition — clauses declaring
-     *  `design.scope: "assembly"`, composed once for the whole design
+    /** The clauses that bind the whole process design — clauses declaring
+     *  `design.scope: "process"`, composed once for the whole design
      *  (clause key → the designer's design.fills values; other clauses `{}`).
-     *  Drives the assembly's `assemblyClauses`. */
-    assemblyClauses?: Record<string, Record<string, unknown>>;
+     *  Drives the assembly's `processClauses`. */
+    processClauses?: Record<string, Record<string, unknown>>;
     /** Unix ms. */
     createdAt: number;
     /** Unix ms, this browser's clock at the write. Decides whether a draft
@@ -211,7 +211,7 @@ function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
             orders: serialized.orders,
             clausesByOrderId: serialized.clausesByOrderId ?? {},
             registeredByOrderId: serialized.registeredByOrderId ?? {},
-            assemblyClauses: serialized.assemblyClauses ?? {},
+            processClauses: serialized.processClauses ?? {},
         };
     };
     // Keys sorted at every depth, so the order fields were written in does not count.

@@ -43,7 +43,7 @@ import { isGeohash } from "./derive/geo.js";
 import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 import type { Agreement } from "./agreement.js";
-import { deriveProcessDesignSlug } from "./assembly.js";
+import { deriveProcessDesignSlug } from "./process.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/auth.js";
 
@@ -265,7 +265,7 @@ export interface MemberProfileMetadata {
      * designs this member buys through and sells the data of. Independent
      * of `processBindings` (the seller's list).
      */
-    buyerAssemblies?: BuyerProcessSubscription[];
+    buyerProcessDesigns?: BuyerProcessSubscription[];
     /** ERC-8004 agent service endpoints, keyed by transport (an open set). */
     services?: MemberAgentServices;
     /** The public key an order is sealed to (`MemberSealingKey`); read it
@@ -488,7 +488,7 @@ function parseProcessBindings(value: unknown, path: string): ProcessBindingRecor
  *  buyer's own list, apart from the seller bindings, because a wallet does not
  *  buy through the process designs it sells through. Absent is no
  *  subscription. */
-function parseBuyerAssemblies(value: unknown, path: string): BuyerProcessSubscription[] | undefined {
+function parseBuyerProcessDesigns(value: unknown, path: string): BuyerProcessSubscription[] | undefined {
     if (value === undefined) return undefined;
     return asArrayOf(value, path, (entry, entryPath) => {
         const record = asRecord(entry, entryPath);
@@ -536,7 +536,7 @@ export function parseMemberProfileDocument(
         defaultTokenAddress,
         profileClauseValues: parseClauseValueMap(record.profileClauseValues, `${sourceLabel}.profileClauseValues`),
         processBindings: parseProcessBindings(record.processBindings, `${sourceLabel}.processBindings`),
-        buyerAssemblies: parseBuyerAssemblies(record.buyerAssemblies, `${sourceLabel}.buyerAssemblies`),
+        buyerProcessDesigns: parseBuyerProcessDesigns(record.buyerProcessDesigns, `${sourceLabel}.buyerProcessDesigns`),
         services: parseAgentServicesField(record.services, `${sourceLabel}.services`),
         handoffSealingKey: parseSealingKeyField(record.handoffSealingKey, `${sourceLabel}.handoffSealingKey`),
         catalogURI: asOptionalString(record.catalogURI, `${sourceLabel}.catalogURI`),

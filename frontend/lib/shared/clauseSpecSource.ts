@@ -227,7 +227,7 @@ function toProjectionView(spec: ClauseSpecWithBlock): ProjectionSpecView {
     const hints: ProjectionHints = {};
     if (spec.block !== undefined) {
         hints.article = spec.block.design.article;
-        if (spec.block.design.scope === "assembly") hints.scope = "assembly";
+        if (spec.block.design.scope === "process") hints.scope = "process";
         if (spec.block.design.fills.length > 0) hints.designFills = spec.block.design.fills;
         if (spec.block.checkout.catalogueFills.length > 0) hints.catalogueFills = spec.block.checkout.catalogueFills;
         if (spec.block.checkout.profileFills.length > 0) hints.profileFills = spec.block.checkout.profileFills;
@@ -265,14 +265,14 @@ export function clauseNestsUnder(clauseKey: string): string | null {
     return NESTS_UNDER.get(norm(clauseKey)) ?? null;
 }
 
-/** True if a clause is ASSEMBLY-SCOPED (`block.design.scope: "assembly"`) —
- *  a term of the COMPOSITION itself (a denomination pin, a dispute forum):
- *  composed once at the assembly level of the designer, folded into EVERY
+/** True if a clause binds the whole process design (`block.design.scope: "process"`) —
+ *  a term of the composition itself (a denomination pin, a dispute forum):
+ *  composed once for the whole process design in the designer, folded into EVERY
  *  agreement at checkout so every party signs it. ANY registered clause
  *  declaring the scope participates — including one this codebase has never
  *  seen. False = agreement-scoped (the default): a per-order term. */
 export function clauseIsAssemblyScoped(clauseKey: string): boolean {
-    return getClauseSpec(clauseKey)?.block?.design.scope === "assembly";
+    return getClauseSpec(clauseKey)?.block?.design.scope === "process";
 }
 
 /** The content fields (by name) the DESIGNER fills into the assembly

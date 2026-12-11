@@ -64,7 +64,7 @@ describe("useMemberListings — a projection of the one member read", () => {
     });
 
     it("a member whose profile has only a buyer side lists", () => {
-        const r = listings({ status: "present", value: [row("0xabc", { name: "Buyer Only", buyerAssemblies: [{ processDesignHash: ASM }] })] });
+        const r = listings({ status: "present", value: [row("0xabc", { name: "Buyer Only", buyerProcessDesigns: [{ processDesignHash: ASM }] })] });
         expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Buyer Only"]);
     });
 

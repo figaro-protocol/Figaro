@@ -232,7 +232,7 @@ export function deriveAgreementGroups(args: {
     // the checkout walk folds them into every agreement, so every party
     // signs them. Same fillable rules as per-order clauses; keyed by the
     // reserved group key "assembly" (never a assembly order id).
-    const assemblyClauseFills: Record<string, Record<string, unknown>> = hydrated.assembly.assemblyClauses ?? {};
+    const assemblyClauseFills: Record<string, Record<string, unknown>> = hydrated.assembly.processClauses ?? {};
     const assemblyGroup: AgreementGroup[] = Object.keys(assemblyClauseFills).length === 0 ? [] : [{
         key: "assembly",
         label: "Assembly terms (every agreement)",
@@ -365,7 +365,7 @@ function isDemandedOfBuyer(field: FieldSpec): boolean {
 }
 
 /** The values of ONE assembly-scoped clause as checkout writes them into every
- *  order: the designer's values (`assemblyClauses`, the design fills) are the
+ *  order: the designer's values (`processClauses`, the design fills) are the
  *  floor and the buyer's entries fill only the buyer's fields — a buyer entry
  *  never stands where a designer's value stands. The sign gate refuses a
  *  changed designer value anyway (`designerValueIssues`); this keeps the form

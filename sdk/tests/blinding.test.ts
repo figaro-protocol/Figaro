@@ -248,7 +248,7 @@ describe("a blinding value that comes from the design is never kept and never si
     });
     /** The same, with the value in the assembly's own clause data. */
     const assemblyDesign = hydrateAuthored({
-        assemblyClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
+        processClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
     const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
@@ -345,7 +345,7 @@ describe("the reference designer's build never writes a blinding value", () => {
     const SCOPED = viewOf({
         ...PRIVATE_RAW,
         clauseId: "test-private-design-scoped",
-        block: { design: { article: "terms", scope: "assembly", fills: ["grade", "blinding"] } },
+        block: { design: { article: "terms", scope: "process", fills: ["grade", "blinding"] } },
     });
     const specs = specSourceWithRegistrations(SPECS, [NAMED, SCOPED]);
     const composedValues = { grade: "a", blinding: `0x${"6e".repeat(32)}` };
@@ -359,10 +359,10 @@ describe("the reference designer's build never writes a blinding value", () => {
         const { assembly } = buildProcessDesign({
             orders: [{ orderHash: "o-0" }],
             clausesByOrderId: { "o-0": { [COMMERCE]: {} } },
-            assemblyClauses: { [SCOPED.clauseKey]: composedValues },
+            processClauses: { [SCOPED.clauseKey]: composedValues },
             specs,
         });
-        expect(assembly.assemblyClauses?.[SCOPED.clauseKey]).toEqual({});
+        expect(assembly.processClauses?.[SCOPED.clauseKey]).toEqual({});
     });
 });
 

@@ -262,11 +262,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     // what the commitment carries), else the seller's declared default (the
     // unit of account the catalog quotes in). None ⇒ undefined — never a
     // coined default (resolved-empty = absence); ordering is gated off below.
-    // The pin lives at the ASSEMBLY level of the assembly (design.scope:
-    // "assembly") — a term of the composition, folded into
+    // The pin binds the whole process design (design.scope:
+    // "process") — a term of the composition, folded into
     // every agreement at checkout; the old root-order convention is dead.
     const utilityTokenPin = pickedAssembly
-        ? readUtilityTokenPin(pickedAssembly.hydratedAssembly.assembly.assemblyClauses ?? {}, specSource())
+        ? readUtilityTokenPin(pickedAssembly.hydratedAssembly.assembly.processClauses ?? {}, specSource())
         : undefined;
     const sellerDefault = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     // What this surface already knows, offered to the format inputs as
@@ -431,7 +431,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // the floor and the buyer's entries filling only the buyer's fields
     // (`mergeAssemblyTermFills`), so the walk and the price preview see one
     // merged map.
-    const assemblyClauseFills = pickedAssembly?.hydratedAssembly.assembly.assemblyClauses ?? {};
+    const assemblyClauseFills = pickedAssembly?.hydratedAssembly.assembly.processClauses ?? {};
     const assemblyFills = clauseFills["assembly"] ?? {};
     const mergedAssemblyEntries = Object.fromEntries(
         (Object.keys(assemblyClauseFills) as `0x${string}`[]).map((clauseKey) => [
@@ -462,7 +462,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         try {
             const hydrated = pickedAssembly.hydratedAssembly;
             return [
-                ...Object.keys(hydrated.assembly.assemblyClauses ?? {}),
+                ...Object.keys(hydrated.assembly.processClauses ?? {}),
                 ...hydrated.assembly.agreements.flatMap((order) => Object.keys(agreementClauses(hydrated, order))),
             ];
         } catch {

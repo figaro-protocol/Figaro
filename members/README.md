@@ -13,8 +13,8 @@ registration with that wallet's signer and refuses a signer whose address is
 not the plan's.
 
 - `founder.json` — the founder as a BUYER-side member: buyer
-  assembly subscriptions (`buyerAssemblies`, keyed by content-derived
-  processDesignHash — the assembly root over the assembly's agreements,
+  process design subscriptions (`buyerProcessDesigns`, keyed by content-derived
+  processDesignHash — the process design root over its agreements,
   stable across redeploys; the profile names no agreement hash). The seller side
   lands later on the same profile.
 - `dao.json` — the DAO's identity. Its owner is the DAO's OPERATOR EOA

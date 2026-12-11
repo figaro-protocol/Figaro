@@ -96,7 +96,7 @@ interface InitialState {
     slug: string | null;
     clausesByOrderId: Record<string, Record<string, Record<string, unknown>>>;
     registeredByOrderId: Record<string, `0x${string}`>;
-    assemblyClauses: Record<string, Record<string, unknown>>;
+    processClauses: Record<string, Record<string, unknown>>;
 }
 
 function buildBlankInitial(): InitialState {
@@ -115,7 +115,7 @@ function buildBlankInitial(): InitialState {
         slug: null,
         clausesByOrderId: {},
         registeredByOrderId: {},
-        assemblyClauses: {},
+        processClauses: {},
     };
 }
 
@@ -136,7 +136,7 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
         slug: snap.slug || null,
         clausesByOrderId: snap.clausesByOrderId ?? {},
         registeredByOrderId: snap.registeredByOrderId ?? {},
-        assemblyClauses: snap.assemblyClauses ?? {},
+        processClauses: snap.processClauses ?? {},
     };
 }
 
@@ -199,9 +199,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
     }, [registeredByOrderId]);
     // The assembly-scoped terms, clause key → the designer's values.
-    const [assemblyClauses, setAssemblyClauses] = useState<
+    const [processClauses, setAssemblyClauses] = useState<
         Record<string, Record<string, unknown>>
-    >(() => initial.assemblyClauses);
+    >(() => initial.processClauses);
     // Editorial metadata — the designer's own words (free-form, NOT a taxonomy).
     // Carried into the assembly but EXCLUDED from the content hash, so
     // renaming never forks the slug. Blank = unnamed; display falls back to slug.
@@ -291,7 +291,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             setSlug(restored.slug);
             setClausesByOrderId(restored.clausesByOrderId);
             setRegisteredByOrderId(restored.registeredByOrderId);
-            setAssemblyClauses(restored.assemblyClauses);
+            setAssemblyClauses(restored.processClauses);
             setHydrated(true);
             return;
         }
@@ -309,7 +309,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             setSlug(init.slug);
             setClausesByOrderId(init.clausesByOrderId);
             setRegisteredByOrderId(init.registeredByOrderId);
-            setAssemblyClauses(init.assemblyClauses);
+            setAssemblyClauses(init.processClauses);
         }
         setHydrated(true);
         // Mount-only; subsequent seed changes are ignored.
@@ -333,14 +333,14 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             orders,
             clausesByOrderId,
             ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
-            ...(Object.keys(assemblyClauses).length > 0 ? { assemblyClauses } : {}),
+            ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
             createdAt: Date.now(),
             updatedAt: Date.now(),
         };
         if (matchesSaved(snap, savedDraftRef.current)) clearAutosave(autosaveOwnerRef.current);
         else saveAutosave(autosaveOwnerRef.current, snap);
         setSavedAt(Date.now());
-    }, [hydrated, seedError, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, name, summary, description, imageURI, imageAlt, slug, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
+    }, [hydrated, seedError, orders, clausesByOrderId, registeredByOrderId, processClauses, name, summary, description, imageURI, imageAlt, slug, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
 
     // Read both chain gas ceilings (each depends on the live block gas limit, so
     // it's a runtime read; recompute when the chain changes).
@@ -554,7 +554,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setSlug(null);
         setClausesByOrderId(restored.clausesByOrderId);
         setRegisteredByOrderId(restored.registeredByOrderId);
-        setAssemblyClauses(restored.assemblyClauses);
+        setAssemblyClauses(restored.processClauses);
         setSelectedOrderId(null);
         return true;
     }, [session, orders, clausesByOrderId, holdNewDesign]);
@@ -589,12 +589,12 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 orders,
                 clausesByOrderId,
                 ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
-                ...(Object.keys(assemblyClauses).length > 0 ? { assemblyClauses } : {}),
+                ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
                 createdAt: Date.now(),
                 updatedAt: Date.now(),
             },
         };
-    }, [slug, name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, assemblyClauses, session]);
+    }, [slug, name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses, session]);
 
     function explainSnapshotReason(_reason: "empty-composition"): string {
         return "Add at least one order before publishing.";
@@ -920,14 +920,14 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     <AssemblyIdentity snapshot={identitySnapshot} />
 
                     {/* Assembly-level composition — clauses declaring
-                        design.scope: "assembly"; the drawer excludes them, so
+                        design.scope: "process"; the drawer excludes them, so
                         the two surfaces partition the registry by scope. */}
                     <AssemblyTermsPanel
-                        values={assemblyClauses}
+                        values={processClauses}
                         onToggleClause={(clauseKey, next) => {
                             // The same toggle as an order's terms; a fresh
                             // assembly term starts from the spec's declared defaults.
-                            setAssemblyClauses(toggleClauseByKey(assemblyClauses, clauseKey, next, assemblyClauseDefaults(clauseKey)));
+                            setAssemblyClauses(toggleClauseByKey(processClauses, clauseKey, next, assemblyClauseDefaults(clauseKey)));
                         }}
                         onSetClauseField={(clauseKey, field, value) => {
                             setAssemblyClauses((prev) => ({

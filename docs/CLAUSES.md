@@ -106,7 +106,7 @@ leaf when the agreement names a design, and the topology leaf when it carries
   empty tree's is `bytes32(0)`.
 
 An assembly's root is built by the same rules over the assembly tree's leaves
-(`processDesignHashOf`, `sdk/src/assembly.ts`).
+(`processDesignHashOf`, `sdk/src/process.ts`).
 
 The inner preimage of a clause leaf, and of the provenance leaf, is 64 bytes,
 a key and a data hash. No pair of a 32-byte key and a 32-byte data hash
@@ -117,8 +117,8 @@ counts it. Why a reserved key in the clause-leaf shape would not do is
 `docs/DESIGN_DECISIONS.md` § 31. An assembly leaf's inner
 preimage is also 96 bytes (domain, key, data hash), and it is kept apart from
 the topology leaf by its first word, the domain: `PROCESS_LEAF_DOMAIN` =
-`keccak256("figaro-assembly-leaf")` =
-`0xb44cab2cf6dbf97cfe57060c8f30ee31552bc93f52859b4f32bd145f2882dfc6`, against
+`keccak256("figaro-process-design-leaf")` =
+`0x802449f757d31bc3c9c7249e801c5412cb58fc141bc7f054d74cfbf85417b3c5`, against
 `TOPOLOGY_LEAF_DOMAIN` = `keccak256("figaro-agreement-topology")` =
 `0xbb19ab0597c6d28223160cd73f765e7ab09fb47de53be100cb982aec5ebc63af`. A
 field leaf of a private clause's data hash is no leaf of the agreement's
@@ -162,7 +162,7 @@ neither knows what uses it; every arrow is off-chain, in the pinned documents.
 The list of keys checks nothing about a process design's agreements, and the
 designer rewards read entries of the process design kind alone: only a process design earns. Each document's published
 shape is a JSON Schema beside the clause's: `sdk/src/agreement.schema.json` and
-`sdk/src/assembly.schema.json`, each covering the written form (clauses and
+`sdk/src/process-design.schema.json`, each covering the written form (clauses and
 agreements by name, as `agreements/` and `process-designs/` are written) and the
 registered or pinned form (by key), each `.schema.json` kept in lockstep with the
 composer and the builder over the reference files by
@@ -198,7 +198,7 @@ from it keeps working — while the drawer offers only live agreements for a new
 composition. A registered agreement earns nothing from the designers' reserve.
 
 **The assembly.** The assembly document is `{ name?, summary?, description?,
-faq?, assemblyClauses?, agreements: [{ id: "agreement-<i>", agreementHash,
+faq?, processClauses?, agreements: [{ id: "agreement-<i>", agreementHash,
 clauses, follows }] }`. Each entry of `agreements` is an agreement (`ProcessDesignAgreement`):
 a position that holds one registered agreement, the fills that belong to
 the position (`clauses`, `{}` when it fills none), and `follows`, the labels
@@ -209,27 +209,27 @@ assembly's key, `processDesignHash`, is the merkle root built with the clause-le
 convention above over one leaf per agreement `i` (0-based, assembly order) — key
 the agreement's `agreementHash`, content the canonical JSON
 `{"agreement":i,"clauses":{…},"follows":[…]}` (object keys sorted, arrays in
-assembly order, `follows` `[]` when absent) — and, when any
-assembly-scoped clauses are composed, one assembly terms leaf, key
-`PROCESS_TERMS_LEAF_KEY = keccak256("figaro-assembly-terms")`, content the
-canonical JSON of `assemblyClauses`. A one-leaf tree's root is its leaf.
+assembly order, `follows` `[]` when absent) — and, when any clause that
+binds the whole process design (`scope: "process"`) is composed, one process clauses leaf, key
+`PROCESS_CLAUSES_LEAF_KEY = keccak256("figaro-process-clauses")`, content the
+canonical JSON of `processClauses`. A one-leaf tree's root is its leaf.
 Agreements are ordered, so one registered agreement may hold two. The
 editorial fields are excluded from the root. Membership of an agreement in an
 assembly is a membership proof: the sorted-pair proof of its agreement leaf under
 `processDesignHash` (`buildAgreementInclusionProof(assembly, i)`, with
 `agreementLeafBytes(entry, i)` giving the content and `agreementContentHash` its
-hash). Every leaf of the assembly tree, the agreement leaves and the terms leaf,
+hash). Every leaf of the assembly tree, the agreement leaves and the process clauses leaf,
 is built in the assembly tree's own shape,
 `keccak256(keccak256(processLeafDomain ‖ key ‖ dataHash))` with
-`processLeafDomain = keccak256("figaro-assembly-leaf")`, where the agreement format's leaf is
+`processLeafDomain = keccak256("figaro-process-design-leaf")`, where the agreement format's leaf is
 `keccak256(keccak256(key ‖ dataHash))`: a tree over agreements and a tree over
 clauses never share one shape, so no agreement root opens an assembly
 leaf. The SDK owns the format (`processDesignHashOf`, `computeProcessLeaf`,
-`PROCESS_LEAF_DOMAIN`, `ProcessDesignAgreement`, `PROCESS_TERMS_LEAF_KEY` in
-`sdk/src/assembly.ts`); no contract and no guest holds it, since none proves an
+`PROCESS_LEAF_DOMAIN`, `ProcessDesignAgreement`, `PROCESS_CLAUSES_LEAF_KEY` in
+`sdk/src/process.ts`); no contract and no guest holds it, since none proves an
 agreement's membership in a process design (`DESIGN_DECISIONS.md` § 47).
 
-**Two reserved keys.** `PROVENANCE_LEAF_KEY` and `PROCESS_TERMS_LEAF_KEY` are
+**Two reserved keys.** `PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` are
 constants of the format, never a clause key and never an `agreementHash` a
 reader resolves. No registry refuses them: the list of keys
 (`src/registries/KeyRegistry.sol`) reserves no key but zero under any kind, and no contract credits a key, so a registration
@@ -237,8 +237,8 @@ under either is a listing no reader hydrates. The SDK refuses a clause entry
 under the provenance key or the topology leaf's domain
 (`agreementLeaves` `sdk/src/agreement.ts:714`), and refuses both reserved
 keys as an `agreementHash` in a process design or a composed clause key
-(`assertNotReservedKey` `sdk/src/assembly.ts:307`, called at `assertNotReservedKey` `sdk/src/assembly.ts:58` and
-`assertNotReservedKey` `sdk/src/assembly.ts:318`).
+(`assertNotReservedKey` `sdk/src/process.ts:307`, called at `assertNotReservedKey` `sdk/src/process.ts:58` and
+`assertNotReservedKey` `sdk/src/process.ts:318`).
 
 **An agreement carries the clauses its designer composed, and no other.**
 No clause is written into an agreement by the tooling: `composeOrderAgreement`

@@ -72,7 +72,7 @@ const MALFORMED: ReadonlyArray<readonly [string, unknown]> = [
     ["no article", { design: { scope: "agreement" } }],
     ["empty article", withPart("design", { article: "" })],
     ["article is a number", withPart("design", { article: 3 })],
-    ["scope outside its two values", withPart("design", { scope: "process" })],
+    ["scope outside its two values", withPart("design", { scope: "assembly" })],
     ["nestsUnder is a number", withPart("design", { nestsUnder: 3 })],
     ["fills is not an array", withPart("design", { fills: "a" })],
     ["fills holds an empty name", withPart("design", { fills: [""] })],

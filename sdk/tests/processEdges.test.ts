@@ -17,7 +17,7 @@ import { followsOfEdges, marketShape, processEdges } from "../src/derive/queries
 import { reconstructOrdersFromProcessDesign, type ReconstructedOrder } from "../src/reconstructOrders.js";
 import { composeAuthoredAgreements, composeAuthoredProcessDesign } from "../src/projection.js";
 import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
-import type { HydratedProcessDesign, RegisteredAgreement } from "../src/assembly.js";
+import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Address, Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";

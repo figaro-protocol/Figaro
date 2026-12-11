@@ -593,8 +593,8 @@ function ClauseRegistryPanel({
             .map((g) => ({
                 article: g.article,
                 entries: g.clauses
-                    // ASSEMBLY-SCOPED clauses (design.scope: "assembly")
-                    // compose once at the assembly level, never per order —
+                    // Clauses that bind the whole process design (design.scope: "process")
+                    // compose once for the whole process design, never per order —
                     // the drawer offering them here is how duplicates would
                     // happen.
                     .filter((c) => !clauseIsAssemblyScoped(c.clauseKey))

@@ -58,7 +58,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
 const BOUND_LIST = vi.hoisted(() => [{
     slug: "one",
     name: "One",
-    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], assemblyClauses: {} } },
+    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } },
 }]);
 const BOUND = { status: "present", value: BOUND_LIST };
 vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({

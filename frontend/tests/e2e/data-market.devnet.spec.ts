@@ -112,7 +112,7 @@ const CREDENTIAL_BYTES = Buffer.from(JSON.stringify({
 }));
 const CREDENTIAL_HASH = keccak256(new Uint8Array(CREDENTIAL_BYTES));
 
-/** One anchored assembly, hydrated: the assembly (assemblyClauses included,
+/** One anchored assembly, hydrated: the assembly (processClauses included,
  *  which `reconstructOrdersFromProcessDesign` needs) and every agreement's
  *  registered agreement, each verified. */
 type AnchoredAssembly = DiscoveredAssembly;

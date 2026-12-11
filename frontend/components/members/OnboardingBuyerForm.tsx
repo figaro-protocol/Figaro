@@ -53,14 +53,14 @@ export function OnboardingBuyerForm({
     // Hydrate during render, once: the draft is React state already read
     // (`loaded`), so the persistence effect below first runs with it.
     if (!hydrated && loaded) {
-        setSubscribed(new Set((state.buyerAssemblies ?? []).map((s) => s.processDesignHash)));
+        setSubscribed(new Set((state.buyerProcessDesigns ?? []).map((s) => s.processDesignHash)));
         markHydrated();
     }
 
     useEffect(() => {
         if (!hydrated) return;
         update({
-            buyerAssemblies: buildSubscriptions(subscribed),
+            buyerProcessDesigns: buildSubscriptions(subscribed),
         });
     }, [subscribed, hydrated, update]);
 

@@ -19,13 +19,13 @@ import {
 import { InProcessChannel } from "../src/agent/coordination.js";
 import { computeCheckoutHash } from "../src/agreement.js";
 import { buildDomain, COMMITMENT_TYPES } from "../src/commitments.js";
-import { processDesignHashOf } from "../src/assembly.js";
+import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import type { PublicClient } from "viem";
 import { makeSellerOfferHandler } from "../src/agent/originate.js";
-import { deriveProcessDesignSlug } from "../src/assembly.js";
+import { deriveProcessDesignSlug } from "../src/process.js";
 import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 
@@ -302,13 +302,13 @@ describe("the assembly-scope fold at root instantiation (audit hole (a), closed)
     const PIN = CURRENCY;
     const OTHER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const pinned = hydrateAuthored({
-        assemblyClauses: {
+        processClauses: {
             [keyOf("figaro-utility-token")]: { currency: PIN },
         },
         agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
     });
 
-    it("instantiateRootAgreement folds assemblyClauses into the root agreement", () => {
+    it("instantiateRootAgreement folds processClauses into the root agreement", () => {
         const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const ids = a.clauses.map((s) => s.clause);
         expect(ids).toEqual(expect.arrayContaining([
@@ -334,7 +334,7 @@ describe("the assembly-scope fold at root instantiation (audit hole (a), closed)
             ...pinned,
             assembly: {
                 ...pinned.assembly,
-                assemblyClauses: { ...pinned.assembly.assemblyClauses, [keyOf("figaro-utility-token")]: { currency: OTHER } },
+                processClauses: { ...pinned.assembly.processClauses, [keyOf("figaro-utility-token")]: { currency: OTHER } },
             },
         };
         await expect(buildBuyerOffer(buyerW, {
@@ -366,7 +366,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     // composed with no values — once for the whole process.
     const FORUM = { applicableLaw: "England-Wales", forum: "LCIA-arbitration" };
     const designed = hydrateAuthored({
-        assemblyClauses: {
+        processClauses: {
             [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS },
             [keyOf("figaro-applicable-law")]: {},
         },

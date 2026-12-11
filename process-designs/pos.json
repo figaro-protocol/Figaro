@@ -9,7 +9,7 @@
         },
         {
             "question": "What does the buyer need?",
-            "answer": "A wallet, a little ETH for gas, and twice the item's price in the token you price in. That is the buyer's bond, and the price is paid to you out of it when they resolve. A buyer without a wallet cannot use this assembly."
+            "answer": "A wallet, a little ETH for gas, and twice the item's price in the token you price in. That is the buyer's bond, and the price is paid to you out of it when they resolve. A buyer without a wallet cannot use this process design."
         },
         {
             "question": "What do I put up, and when am I paid?",
@@ -17,7 +17,7 @@
         },
         {
             "question": "What if the buyer walks off without resolving?",
-            "answer": "Nothing moves. Their bond, twice the price, stays locked with yours, where resolving would have cost them the price alone. They keep the item; you are out the item, and your bond stays locked too. Hand over after they commit, and resolve before they leave; the assembly is built for the two steps to happen at the counter."
+            "answer": "Nothing moves. Their bond, twice the price, stays locked with yours, where resolving would have cost them the price alone. They keep the item; you are out the item, and your bond stays locked too. Hand over after they commit, and resolve before they leave; the process design is built for the two steps to happen at the counter."
         }
     ],
     "agreements": [

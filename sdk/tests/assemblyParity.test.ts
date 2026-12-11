@@ -3,7 +3,7 @@
  * and the two-key provenance leaf.
  *
  * The SDK builds an assembly's `processDesignHash` (the merkle root over its
- * agreement leaves and its assembly-terms leaf), each agreement's
+ * agreement leaves and its process clauses leaf), each agreement's
  * membership proof, and the provenance leaf every instantiated order
  * carries. `UsageCounter` rebuilds the provenance leaf from the two keys and
  * verifies the agreement leaf under `processDesignHash`; the guest does the
@@ -11,7 +11,7 @@
  * and proofs into `test/fixtures/process-design-vectors.json`. The Solidity and
  * Rust parity tests read its agreements and provenance leaves. The process
  * design's own tree (its root, entry leaves, agreement bytes, membership
- * proofs and terms leaf) is read by no contract and no proof program
+ * proofs and process clauses leaf) is read by no contract and no proof program
  * (`prover/lib/tests/merkle_parity.rs` says so): for that half the frozen
  * file is a regression lock on the SDK's output, and the independent
  * rebuild below is the check that it follows the published format.
@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 import { clauseLeaf, keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
 import {
     computeProcessLeaf,
-    PROCESS_TERMS_LEAF_KEY,
+    PROCESS_CLAUSES_LEAF_KEY,
     agreementHashOf,
     buildRegisteredClauseInclusionProof,
     buildAgreementInclusionProof,
@@ -34,7 +34,7 @@ import {
     processDesignHashOf,
     type ProcessDesign,
     type RegisteredAgreement,
-} from "../src/assembly.js";
+} from "../src/process.js";
 import {
     hashClauseData,
     PROVENANCE_LEAF_KEY,
@@ -60,13 +60,13 @@ const SHAPE =
     "(a one-clause agreement's hash is its leaf). processDesigns[]: { label, processDesignHash, entries[], terms|null }. " +
     "slots[i]: { id, agreementHash, agreementBytes, agreementContentHash, leaf, membershipProof, provenance } — " +
     "agreementBytes is the canonical JSON {\"agreement\":i,\"clauses\":{…},\"follows\":[…]} (follows: the labels of the entries this one follows, [] on the root), agreementContentHash = keccak256(agreementBytes), " +
-    "leaf = keccak256(keccak256(processLeafDomain ‖ agreementHash ‖ agreementContentHash)) with processLeafDomain = keccak256(\"figaro-assembly-leaf\"), the process design tree's own leaf shape (the terms leaf takes it too), membershipProof is the sorted-pair proof of leaf " +
-    "under processDesignHash. terms: { leafKey (keccak256(\"figaro-assembly-terms\")), termsBytes (canonical JSON of " +
-    "assemblyClauses), clauseDataHash, leaf } or null when no assembly-scoped clause is composed. " +
+    "leaf = keccak256(keccak256(processLeafDomain ‖ agreementHash ‖ agreementContentHash)) with processLeafDomain = keccak256(\"figaro-process-design-leaf\"), the process design tree's own leaf shape (the process clauses leaf takes it too), membershipProof is the sorted-pair proof of leaf " +
+    "under processDesignHash. terms: { leafKey (keccak256(\"figaro-process-clauses\")), termsBytes (canonical JSON of " +
+    "processClauses), clauseDataHash, leaf } or null when no clause that binds the whole process design is composed. " +
     "provenance: { leafKey (keccak256(\"figaro-agreement-provenance\")), agreementHash, processDesignHash, clauseData " +
     "(canonical JSON {\"agreementHash\":\"0x…\",\"processDesignHash\":\"0x…\"}, lowercase hex), clauseDataHash = " +
     "keccak256(clauseData), leaf = keccak256(keccak256(leafKey ‖ clauseDataHash)) }. processDesignHash is the " +
-    "sorted-pair merkle root over every entry leaf and the terms leaf; a one-leaf tree's root is its leaf.";
+    "sorted-pair merkle root over every entry leaf and the process clauses leaf; a one-leaf tree's root is its leaf.";
 
 function agreementVector(label: string, composed: RegisteredAgreement) {
     return {
@@ -81,14 +81,14 @@ function agreementVector(label: string, composed: RegisteredAgreement) {
 
 function assemblyVector(label: string, assembly: ProcessDesign) {
     const processDesignHash = processDesignHashOf(assembly);
-    const terms = assembly.assemblyClauses && Object.keys(assembly.assemblyClauses).length > 0
+    const terms = assembly.processClauses && Object.keys(assembly.processClauses).length > 0
         ? (() => {
-            const termsBytes = canonicalize(assembly.assemblyClauses);
+            const termsBytes = canonicalize(assembly.processClauses);
             return {
-                leafKey: PROCESS_TERMS_LEAF_KEY,
+                leafKey: PROCESS_CLAUSES_LEAF_KEY,
                 termsBytes,
                 clauseDataHash: keccak256(toHex(termsBytes)),
-                leaf: computeProcessLeaf(PROCESS_TERMS_LEAF_KEY, hashClauseData({ clause: PROCESS_TERMS_LEAF_KEY, data: assembly.assemblyClauses })),
+                leaf: computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: assembly.processClauses })),
             };
         })()
         : null;
@@ -157,7 +157,7 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
         // the process design's own tree is read by no contract and no proof
         // program, so this rebuild is the only check of it outside the SDK.
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
-        const domain = keccakHex(utf8Hex("figaro-assembly-leaf"));
+        const domain = keccakHex(utf8Hex("figaro-process-design-leaf"));
         const designLeaf = (key: string, dataHash: string) => keccakHex(keccakHex(domain, key, dataHash));
         for (const a of frozen.agreements) {
             for (const c of a.clauses) {
@@ -179,12 +179,12 @@ describe("Assembly parity vectors — the composition tree's lock", () => {
             const leaves = [...asm.agreements.map((entry: { leaf: Hex }) => entry.leaf), ...(asm.terms ? [asm.terms.leaf] : [])];
             expect(rootOf(leaves)).toBe(asm.processDesignHash);
         }
-        // The assemblies that compose terms of their own: each terms leaf is
+        // The assemblies that compose terms of their own: each process clauses leaf is
         // rebuilt from its bytes. The fixture holds at least one.
         const withTerms = frozen.processDesigns.filter((asm: { terms?: unknown }) => asm.terms);
         expect(withTerms.length).toBeGreaterThan(0);
         for (const asm of withTerms) {
-            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-assembly-terms")));
+            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-clauses")));
             expect(keccakHex(utf8Hex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
             expect(designLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
         }

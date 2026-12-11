@@ -1,8 +1,8 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://figaro.org/schemas/assembly.json",
-    "title": "Figaro Assembly (written and pinned forms)",
-    "description": "The shape of an assembly's document — the agreements composed for one design, one per order, each binding a registered agreement and carrying its own topology, beside the designer's words and the designer's answers. The document has two forms with one shape. WRITTEN: each entry names the written agreement it binds (`agreement`, a file name under `agreements/`) and the entries it follows (`follows`, `agreement-<j>` labels), and `assemblyClauses` are written by clause name, as the files under `process-designs/` do; the reference builder is `composeAuthoredProcessDesign` (sdk/src/projection.ts), which binds each named agreement's hash and carries `follows` over. PINNED: each entry carries the bound agreement's `agreementHash` (the list of keys' agreement entries key), its own fills by clause key, and `follows`, the labels of the entries it follows, hashed into its leaf; the `processDesignHash` is the merkle root over the agreement leaves (`processDesignHashOf`, sdk/src/assembly.ts), the key the list of keys' process design entries takes, recomputed by every reader from the fetched bytes. The editorial fields and the designer's answers are excluded from the hash. A conformance test (sdk/tests/documents/schema-conformance.test.ts) keeps this schema and the builder in lockstep over the reference files. The schema is OPEN (additionalProperties allowed): unknown fields are tolerated and ignored by conforming readers.",
+    "$id": "https://figaro.org/schemas/process-design.json",
+    "title": "Figaro Process Design (written and pinned forms)",
+    "description": "The shape of a process design's document — the agreements composed for one process design, one per order, each binding a registered agreement and carrying its own topology, beside the designer's words and the designer's answers. The document has two forms with one shape. WRITTEN: each entry names the written agreement it binds (`agreement`, a file name under `agreements/`) and the entries it follows (`follows`, `agreement-<j>` labels), and `processClauses` are written by clause name, as the files under `process-designs/` do; the reference builder is `composeAuthoredProcessDesign` (sdk/src/projection.ts), which binds each named agreement's hash and carries `follows` over. PINNED: each entry carries the bound agreement's `agreementHash` (the list of keys' agreement entries key), its own fills by clause key, and `follows`, the labels of the entries it follows, hashed into its leaf; the `processDesignHash` is the merkle root over the agreement leaves (`processDesignHashOf`, sdk/src/process.ts), the key the list of keys' process design entries takes, recomputed by every reader from the fetched bytes. The editorial fields and the designer's answers are excluded from the hash. A conformance test (sdk/tests/documents/schema-conformance.test.ts) keeps this schema and the builder in lockstep over the reference files. The schema is OPEN (additionalProperties allowed): unknown fields are tolerated and ignored by conforming readers.",
     "type": "object",
     "required": ["agreements"],
     "additionalProperties": true,
@@ -14,7 +14,7 @@
         "imageAlt": { "type": "string", "description": "The designer's own words for a reader who cannot see the image; never part of the hash." },
         "faq": {
             "type": "array",
-            "description": "Questions a designer answers about the assembly, in plain words; never part of the hash.",
+            "description": "Questions a designer answers about the process design, in plain words; never part of the hash.",
             "items": {
                 "type": "object",
                 "required": ["question", "answer"],
@@ -32,9 +32,9 @@
                 "deployment": { "type": "string", "minLength": 1 }
             }
         },
-        "assemblyClauses": {
+        "processClauses": {
             "type": "object",
-            "description": "The clauses composed once for the whole design (a clause whose `block.design.scope` is `assembly`), keyed as the agreement document keys its clauses, each value the designer's fills.",
+            "description": "The clauses composed once for the whole design (a clause whose `block.design.scope` is `process`), keyed as the agreement document keys its clauses, each value the designer's fills.",
             "propertyNames": { "$ref": "#/$defs/clauseRef" },
             "additionalProperties": { "type": "object" }
         },
@@ -52,7 +52,7 @@
         "agreementLabel": {
             "type": "string",
             "pattern": "^agreement-[0-9]+$",
-            "description": "The entry's label within the assembly, `agreement-<index>`, the target `follows` names. Not a chain id and not a party: the assembly is party-agnostic."
+            "description": "The entry's label within the process design, `agreement-<index>`, the target `follows` names. Not a chain id and not a party: the process design is party-agnostic."
         },
         "writtenEntry": {
             "type": "object",

@@ -57,7 +57,7 @@ const spec = pinSpec({
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": [{ name: "note", type: "string", required: true, minLength: 1, maxLength: 140, label: "Note" }] },
     block: {
-        design: { article: "test-article", scope: "assembly", nestsUnder: null, fills: ["designNote"], composes: null },
+        design: { article: "test-article", scope: "process", nestsUnder: null, fills: ["designNote"], composes: null },
         checkout: { catalogueFills: [], profileFills: [] },
         runtime: { interaction: null },
     },

@@ -93,7 +93,7 @@
  * REFERENCE ASSEMBLIES ride the same invocation when the token is set: each
  * reference assembly's agreements register in the list of keys under the
  * agreement kind first, then the assembly under the process design kind.
- *   ASSEMBLY_TOKEN_ADDRESS        — the deployment's token, filled into the
+ *   PROCESS_DESIGN_TOKEN_ADDRESS  — the deployment's token, filled into the
  *                                   denomination pin a written reference
  *                                   leaves unfilled (Sepolia: USDC)
  *   DEPLOYMENT_RECORD             — the deployment record's path: a written
@@ -103,7 +103,7 @@
  *                                   filled with that entry's address instead
  *
  * INCREMENTAL RELEASE controls (the nudge-per-session Sepolia rollout):
- *   SEED_ASSEMBLIES       — comma-separated reference-assembly names (the
+ *   SEED_PROCESS_DESIGNS  — comma-separated reference process design names (the
  *                           `process-designs/<name>.json` basenames): anchor ONLY
  *                           these, and register ONLY the clauses they compose
  *                           (`processDesignComposedClauseKeys`) — a nudge is a
@@ -113,7 +113,7 @@
  *   SEED_CLAUSES          — comma-separated clause names (`name` or
  *                           `name@version`, resolved to keys over the
  *                           loaded specs): register ONLY these
- *                           (unioned with the SEED_ASSEMBLIES-derived set when
+ *                           (unioned with the SEED_PROCESS_DESIGNS-derived set when
  *                           both are given). The vault-registrar genesis run
  *                           names exactly the clauses the registration plan
  *                           gives the DAO's vault here.
@@ -670,10 +670,10 @@ export function loadAuthoredSpecs() {
  *  `name@version`), resolved over the loaded specs — seed time only. */
 export function resolveAuthoredClauseNames(names, authored = loadAuthoredSpecs()) {
     const doc = resolveAuthoredClauseKeys(
-        { agreements: [], assemblyClauses: Object.fromEntries(names.map((n) => [n, {}])) },
+        { agreements: [], processClauses: Object.fromEntries(names.map((n) => [n, {}])) },
         authored,
     );
-    return Object.keys(doc.assemblyClauses);
+    return Object.keys(doc.processClauses);
 }
 
 /** Every authored agreement (`agreements/*.json`) composed over the loaded
@@ -747,7 +747,7 @@ export async function populateClauses({ publicClient, walletClient, account, reg
     // First pass: what actually needs registering (idempotent skips are free).
     let pending = [];
     for (const { spec, clauseKey } of specs) {
-        // SEED_ASSEMBLIES / SEED_CLAUSES: only the selected clauses.
+        // SEED_PROCESS_DESIGNS / SEED_CLAUSES: only the selected clauses.
         if (only && !only.has(clauseKey)) continue;
         const label = `${spec.clauseId} v${spec.version}`;
         const [, registeredAt] = await publicClient.readContract({
@@ -1034,23 +1034,23 @@ async function main() {
         }
     }
 
-    // SEED_ASSEMBLIES: a nudge = named reference assemblies + exactly the
+    // SEED_PROCESS_DESIGNS: a nudge = named reference assemblies + exactly the
     // clauses they compose. Resolved from the assemblies themselves, so the
     // prerequisite set can never drift from the composition.
     let onlyAssemblies;
     let onlyClauses;
-    if (process.env.SEED_ASSEMBLIES) {
-        onlyAssemblies = new Set(process.env.SEED_ASSEMBLIES.split(',').map((s) => s.trim()).filter(Boolean));
+    if (process.env.SEED_PROCESS_DESIGNS) {
+        onlyAssemblies = new Set(process.env.SEED_PROCESS_DESIGNS.split(',').map((s) => s.trim()).filter(Boolean));
         onlyClauses = new Set();
         const authoredSpecs = loadAuthoredSpecs();
         const agreementsByName = loadAuthoredAgreements(authoredSpecs);
         for (const name of onlyAssemblies) {
             const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
-            if (!fs.existsSync(file)) throw new Error(`SEED_ASSEMBLIES names "${name}" but ${file} does not exist`);
+            if (!fs.existsSync(file)) throw new Error(`SEED_PROCESS_DESIGNS names "${name}" but ${file} does not exist`);
             const built = readBuiltAssembly(file, authoredSpecs, agreementsByName);
             for (const key of processDesignComposedClauseKeys(built.assembly, built.agreements)) onlyClauses.add(key);
         }
-        console.log(`SEED_ASSEMBLIES ${[...onlyAssemblies].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
+        console.log(`SEED_PROCESS_DESIGNS ${[...onlyAssemblies].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
     }
     if (process.env.SEED_CLAUSES) {
         onlyClauses ??= new Set();
@@ -1105,16 +1105,16 @@ async function main() {
     // devnet's populate-test-data passes its mock instead). An assembly's
     // agreements register under the agreement kind before the assembly anchors
     // under the process design kind, in the same list of keys.
-    const assemblyToken = process.env.ASSEMBLY_TOKEN_ADDRESS;
-    if (assemblyToken) {
+    const processDesignToken = process.env.PROCESS_DESIGN_TOKEN_ADDRESS;
+    if (processDesignToken) {
         const remaining = seedLimit === undefined ? undefined : Math.max(0, seedLimit - n);
         if (remaining === 0) {
             console.log(`\nSEED_LIMIT ${seedLimit} exhausted by clauses — reference assemblies deferred to a later run.`);
         } else {
-            console.log(`\nPopulating reference assemblies → the list of keys ${registry} (token ${assemblyToken})`);
+            console.log(`\nPopulating reference assemblies → the list of keys ${registry} (token ${processDesignToken})`);
             const a = await populateReferenceAssemblies({
                 publicClient, walletClient, account, registry, agreementRegistry: registry, ipfsApiUrl,
-                tokenAddress: assemblyToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyAssemblies,
+                tokenAddress: processDesignToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyAssemblies,
             });
             console.log(`Done — ${a} reference assembly(ies) newly anchored.`);
         }

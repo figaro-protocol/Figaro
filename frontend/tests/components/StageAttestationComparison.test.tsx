@@ -62,25 +62,25 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const blockOf = (scope: "assembly" | "agreement") => ({
+const blockOf = (scope: "process" | "agreement") => ({
     design: { article: "test-article", scope, nestsUnder: null, fills: ["designNote"], composes: null },
     checkout: { catalogueFills: [], profileFills: [] },
     runtime: { interaction: null },
 });
 
-const specOf = (clauseId: string, scope: "assembly" | "agreement") => ({
+const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     clauseId,
     version: 1,
-    title: scope === "assembly" ? "Shared variation" : "Per-order variation",
+    title: scope === "process" ? "Shared variation" : "Per-order variation",
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
     block: blockOf(scope),
 });
 
-const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "assembly"));
+const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));
 const privatePin = pinSpec({
-    ...specOf("figaro-test-private-reading", "assembly"),
+    ...specOf("figaro-test-private-reading", "process"),
     title: "Private reading",
     stages: {
         "1": [

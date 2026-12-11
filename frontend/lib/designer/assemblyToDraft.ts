@@ -91,8 +91,8 @@ export function assemblyToDraft(
         ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
         // Assembly-scoped clauses travel as their own level — never smeared
         // onto an order (scope placement is verified at build/publish).
-        ...(assembly.assemblyClauses && Object.keys(assembly.assemblyClauses).length > 0
-            ? { assemblyClauses: assembly.assemblyClauses }
+        ...(assembly.processClauses && Object.keys(assembly.processClauses).length > 0
+            ? { processClauses: assembly.processClauses }
             : {}),
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -123,7 +123,7 @@ export function parseAssemblyJson(text: string): ParsedAssemblyResult {
     }
     const bundle = parsed as { assembly?: unknown; agreements?: unknown };
     const isBundle = typeof bundle.assembly === "object" && bundle.assembly !== null && !Array.isArray(bundle.agreements);
-    const candidate = (isBundle ? bundle.assembly : parsed) as { agreements?: unknown; assemblyClauses?: unknown };
+    const candidate = (isBundle ? bundle.assembly : parsed) as { agreements?: unknown; processClauses?: unknown };
     const agreementDocs = isBundle && typeof bundle.agreements === "object" && bundle.agreements !== null
         ? bundle.agreements as Record<string, unknown>
         : {};
@@ -144,10 +144,10 @@ export function parseAssemblyJson(text: string): ParsedAssemblyResult {
             return { ok: false, error: `Each clause is named by its clause key (the 32-byte hash of its pinned spec); "${unkeyed}" is not one.` };
         }
     }
-    const assemblyClauses = candidate.assemblyClauses;
-    if (assemblyClauses !== undefined && (typeof assemblyClauses !== "object" || assemblyClauses === null
-        || Object.keys(assemblyClauses).some((k) => !isBytes32Hex(k)))) {
-        return { ok: false, error: "`assemblyClauses` maps clause keys (the 32-byte hash of each pinned spec) to the designer's values." };
+    const processClauses = candidate.processClauses;
+    if (processClauses !== undefined && (typeof processClauses !== "object" || processClauses === null
+        || Object.keys(processClauses).some((k) => !isBytes32Hex(k)))) {
+        return { ok: false, error: "`processClauses` maps clause keys (the 32-byte hash of each pinned spec) to the designer's values." };
     }
     const assembly = candidate as ProcessDesign;
     try {

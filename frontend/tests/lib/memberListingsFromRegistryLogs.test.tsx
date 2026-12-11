@@ -130,7 +130,7 @@ describe("the member listings read from the registry's logs and each member's ow
     });
 
     it("/discover shows a card for a member with only a buyer side, and none for a member that requested its stake back", async () => {
-        const buyerOnly = pin({ name: "Buys Only", buyerAssemblies: [{ processDesignHash: HELD }] });
+        const buyerOnly = pin({ name: "Buys Only", buyerProcessDesigns: [{ processDesignHash: HELD }] });
         const leaving = pin({ name: "Has Left", processBindings: [binding("held", LEAVING, HELD)] });
         cachedGetLogsMock.mockImplementation((_id: unknown, opts: { eventName: string }) => {
             switch (opts.eventName) {

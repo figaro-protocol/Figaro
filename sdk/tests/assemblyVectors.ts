@@ -12,8 +12,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Hex } from "viem";
-import type { ProcessDesign, RegisteredAgreement } from "../src/assembly.js";
-import { agreementHashOf } from "../src/assembly.js";
+import type { ProcessDesign, RegisteredAgreement } from "../src/process.js";
+import { agreementHashOf } from "../src/process.js";
 import { computeClauseKey } from "../src/discovery.js";
 
 const CLAUSES_DIR = path.resolve(__dirname, "../../clauses");
@@ -47,7 +47,7 @@ export const ASSEMBLY_TWO: ProcessDesign = {
     ],
 };
 export const ASSEMBLY_THREE: ProcessDesign = {
-    assemblyClauses: {
+    processClauses: {
         [K("figaro-applicable-law")]: { applicableLaw: "ch", forum: "Zurich", language: "en" },
     },
     agreements: [

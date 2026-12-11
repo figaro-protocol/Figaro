@@ -65,7 +65,7 @@
             "reefer-carriage": "founder",
             "shipper-consignment": "founder"
         },
-        "assemblies": {
+        "processDesigns": {
             "aerial-survey": "founder",
             "aerial-survey-open-data": "founder",
             "courier-delivery-florin": "founder",
@@ -81,7 +81,7 @@
             "tradelens": "founder",
             "tradelens-florin": "founder"
         },
-        "assemblyToken": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "processDesignToken": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
         "members": {
             "founder": "founder",
             "dao": "daoOperator",

@@ -7,7 +7,7 @@
  */
 import fc from "fast-check";
 import type { Agreement, AgreementClause } from "../src/agreement.js";
-import type { ProcessDesign, RegisteredAgreement, ProcessDesignAgreement } from "../src/assembly.js";
+import type { ProcessDesign, RegisteredAgreement, ProcessDesignAgreement } from "../src/process.js";
 import type { Commitment } from "../src/types.js";
 
 /** Fixed-width lowercase hex string of `bytes` bytes (0x-prefixed). */
@@ -98,7 +98,7 @@ export const registeredAgreementArb: fc.Arbitrary<RegisteredAgreement> = fc.reco
 /** An assembly: one to six agreements, each binding a random
  *  agreement hash (a key may repeat across agreements), each agreement
  *  after the root naming earlier agreements as parents in its own `follows`
- *  (the entry's field the design hash covers, src/assembly.ts), with
+ *  (the entry's field the design hash covers, src/process.ts), with
  *  optional fills and optional assembly-scoped terms. */
 export const assemblyArb: fc.Arbitrary<ProcessDesign> = fc.record({
     keys: fc.array(bytes32Arb, { minLength: 1, maxLength: 6 }),
@@ -110,5 +110,5 @@ export const assemblyArb: fc.Arbitrary<ProcessDesign> = fc.record({
         const follows = i === 0 ? [] : [...new Set(edges[i].map((n) => `agreement-${n % i}`))];
         return { id: `agreement-${i}`, agreementHash, clauses: fills[i] as ProcessDesignAgreement["clauses"], follows };
     });
-    return { ...(terms ? { assemblyClauses: terms as ProcessDesign["assemblyClauses"] } : {}), agreements };
+    return { ...(terms ? { processClauses: terms as ProcessDesign["processClauses"] } : {}), agreements };
 });

@@ -12,10 +12,10 @@
 //   clauses-for <wallet>   the clauses the plan gives <wallet>, as name@version, comma-separated
 //   wallet <wallet>        the wallet's address (a literal, or the record's address it names)
 //   member-wallet <file>   the wallet the plan registers members/<file>.json from
-//   assembly-token         the token the reference assemblies' denomination pin is filled with
+//   process-design-token   the token the reference process designs' denomination pin is filled with
 //
 // The plan's keys are derived the way the seeding derives them: a clause's
-// from its spec (`computeClauseKey`), an agreement's and an assembly's by
+// from its spec (`computeClauseKey`), an agreement's and a process design's by
 // scripts/check-deployment-registrars.mjs, which scripts/check-deployment.mjs
 // holds the chain to after the seeding.
 
@@ -57,7 +57,7 @@ function writtenPlan(expected, record) {
     const r = plannedRegistrations(expected.registrations ?? {}, record);
     lines.push("", "Agreements — key, file, registrar:");
     for (const a of r.agreements) lines.push(`  ${a.key}  agreements/${a.name}.json  ${a.wallet} ${addr(a.wallet)}`);
-    lines.push("", `Assemblies — key, file, registrar, the token its denomination pin is filled with (registrations.assemblyToken ${expected.registrations?.assemblyToken ?? "(not named)"}, or the record's entry the file names):`);
+    lines.push("", `Process designs — key, file, registrar, the token its denomination pin is filled with (registrations.processDesignToken ${expected.registrations?.processDesignToken ?? "(not named)"}, or the record's entry the file names):`);
     for (const a of r.assemblies) lines.push(`  ${a.key}  process-designs/${a.name}.json  ${a.wallet} ${addr(a.wallet)}  ${a.token}`);
     const m = plannedMembers(expected.registrations ?? {});
     lines.push("", "Member profiles — file, wallet (each registers from its own wallet):");
@@ -101,9 +101,9 @@ function main() {
             console.log(w);
             break;
         }
-        case "assembly-token": {
-            const t = expected.registrations?.assemblyToken;
-            if (!t) die("the plan names no registrations.assemblyToken");
+        case "process-design-token": {
+            const t = expected.registrations?.processDesignToken;
+            if (!t) die("the plan names no registrations.processDesignToken");
             console.log(t);
             break;
         }

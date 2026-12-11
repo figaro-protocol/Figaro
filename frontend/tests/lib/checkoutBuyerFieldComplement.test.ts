@@ -87,7 +87,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     const authored = {
-        assemblyClauses: { [DESIGN_PLUS.clauseKey]: { currency: TOKEN } },
+        processClauses: { [DESIGN_PLUS.clauseKey]: { currency: TOKEN } },
         agreements: [{
             id: "agreement-0",
             clauses: {

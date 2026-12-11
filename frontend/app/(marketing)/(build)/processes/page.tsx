@@ -189,7 +189,7 @@ export default function Assemblies() {
                                 <td className="py-2">The registered agreement carries none; each order&apos;s leaf carries its own. Re-wire the chain, get a new process design from the same agreements.</td>
                             </tr>
                             <tr>
-                                <td className="py-2 pr-4"><code>assemblyClauses</code> &mdash; the terms composed once for the whole design</td>
+                                <td className="py-2 pr-4"><code>processClauses</code> &mdash; the terms composed once for the whole design</td>
                                 <td className="py-2 pr-4 font-semibold">Yes</td>
                                 <td className="py-2">One more leaf, present only when any are composed. A process design with other such terms is a different process design.</td>
                             </tr>

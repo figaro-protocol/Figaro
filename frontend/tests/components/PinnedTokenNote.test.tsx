@@ -32,7 +32,7 @@ describe("PinnedTokenNote — binding a pinned assembly accepts its token", () =
     // Built per test: the specs are primed in beforeAll, after collection.
     const pinned = (): ProcessDesign => ({
         agreements: [],
-        assemblyClauses: { [keyOf("figaro-utility-token")]: { currency: TOKEN } },
+        processClauses: { [keyOf("figaro-utility-token")]: { currency: TOKEN } },
     });
 
     it("names the pinned token, by symbol and address, for every payment and bond under the assembly", () => {
@@ -45,7 +45,7 @@ describe("PinnedTokenNote — binding a pinned assembly accepts its token", () =
 
     it("renders nothing for an assembly whose designer pinned no token", () => {
         specsState.loaded = true;
-        const assembly: ProcessDesign = { agreements: [], assemblyClauses: {} };
+        const assembly: ProcessDesign = { agreements: [], processClauses: {} };
         const { container } = render(<PinnedTokenNote assembly={assembly} slug="open" />);
         expect(container.textContent).toBe("");
         expect(screen.queryByTestId("seller-assembly-pinned-token-open")).toBeNull();

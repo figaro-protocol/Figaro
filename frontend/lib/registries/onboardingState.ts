@@ -68,10 +68,10 @@ interface OnboardingState {
     catalog?: OnboardingCatalogDraft;
     /** Per-assembly bindings declared on the assemblies step. */
     assemblies?: ProcessBindingRecord[];
-    /** The buyer's assembly subscriptions, declared on the buyer step —
-     *  which assemblies this wallet buys through and monetizes data
+    /** The buyer's process design subscriptions, declared on the buyer step —
+     *  which process designs this wallet buys through and monetizes data
      *  from. Independent of `assemblies` (the bindings the member sells through). */
-    buyerAssemblies?: BuyerProcessSubscription[];
+    buyerProcessDesigns?: BuyerProcessSubscription[];
     /** Agent endpoints declared on screen 6 (advanced; optional). */
     services?: MemberAgentServices;
     /** True when the on-chain register/updateProfile transaction has confirmed. */

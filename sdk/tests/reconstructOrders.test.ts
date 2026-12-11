@@ -11,7 +11,7 @@ import {
     planProcessOrders,
     reconstructOrdersFromProcessDesign,
 } from "../src/reconstructOrders.js";
-import { processDesignHashOf } from "../src/assembly.js";
+import { processDesignHashOf } from "../src/process.js";
 import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProof } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";

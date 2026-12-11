@@ -1036,9 +1036,9 @@ it.
 The check knows a design entry only by the registered agreement it binds: an
 order's provenance names an `agreementHash`, never an entry, so the entries an
 order may instantiate are those that bind its agreement
-(`candidates` `sdk/src/projection.ts:1115`), and a followed order sits at the place an entry
+(`candidates` `sdk/src/projection.ts:1129`), and a followed order sits at the place an entry
 names when its agreement is the one that entry binds
-(`parentEntry` `sdk/src/projection.ts:1137`). Two parentless entries that bind the same
+(`parentEntry` `sdk/src/projection.ts:1151`). Two parentless entries that bind the same
 agreement are therefore one entry to the check: an order that should follow
 the first passes when it follows an order of the second, and the counter-signer
 cannot tell which of the two the followed order fills. A designer who wants

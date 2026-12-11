@@ -347,11 +347,11 @@ export async function syncCorpus({
                 // contributes no pin.
                 const binding = discovery.getAgreementBinding(entry.agreementHash);
                 const composed = binding ? await fetchAnchoredRegisteredAgreement(binding, { gateways }) : { absent: "not registered" };
-                // The pin is composed at the assembly level and folds into every
+                // The pin is composed once for the whole process design and folds into every
                 // agreement's bag, each clause read by its key.
                 const pin = readUtilityTokenPin(
                     {
-                        ...(hit.assembly.assemblyClauses ?? {}),
+                        ...(hit.assembly.processClauses ?? {}),
                         ...(composed.absent ? {} : composed.composed.clauses),
                         ...(entry.clauses ?? {}),
                     },

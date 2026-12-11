@@ -36,7 +36,7 @@ import {
     type ProjectionSpecView,
     type SpecSource,
 } from "./projection.js";
-import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./assembly.js";
+import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./process.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
 import { isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";

@@ -110,7 +110,7 @@ async function readPublishedDataMember(): Promise<PublishedDataMember | null> {
         // A binding names its assembly by the full assembly hash; the
         // slug it is compared under is derived from it.
         bindings: ((profile.processBindings ?? []) as Array<{ processDesignHash: `0x${string}` }>).map((b) => deriveProcessDesignSlug(b.processDesignHash)),
-        subscriptions: ((profile.buyerAssemblies ?? []) as Array<{ processDesignHash: string }>).map((s) => s.processDesignHash),
+        subscriptions: ((profile.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>).map((s) => s.processDesignHash),
         items: (catalog.items ?? []) as PublishedDataMember['items'],
     };
 }

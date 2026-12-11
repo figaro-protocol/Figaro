@@ -19,8 +19,8 @@ describe("content-derived assembly slug", () => {
         // Two compositions built apart, their keys in another order, name one
         // slug: the one fixed below for this content.
         const apart = { agreements: [{ clauses: {}, agreementHash: agreementHashOf({ clauses: { [CLAUSE]: { x: 1 } } }), id: "agreement-0" }] } as ProcessDesign;
-        expect(slugOf(composition(1))).toBe("asm-14d38787c5ddbff0");
-        expect(slugOf(apart)).toBe("asm-14d38787c5ddbff0");
+        expect(slugOf(composition(1))).toBe("asm-6d98f63d1b65ba1a");
+        expect(slugOf(apart)).toBe("asm-6d98f63d1b65ba1a");
     });
 
     it("distinct compositions → distinct slugs (no conflation)", () => {

@@ -1032,10 +1032,10 @@ a listing in that registry and nothing of the process design's reward.
 
 **Pattern**: An assembly's `processDesignHash` is a merkle root built with the
 assembly tree's own leaf convention, `keccak256(keccak256(processLeafDomain ‖
-key ‖ dataHash))` with `processLeafDomain = keccak256("figaro-assembly-leaf")`, over one
+key ‖ dataHash))` with `processLeafDomain = keccak256("figaro-process-design-leaf")`, over one
 leaf per agreement — key the agreement's `agreementHash`, content the canonical
-`{"agreement":i,"clauses":{…}}` — plus, when any are composed, the assembly terms
-leaf (`keccak256("figaro-assembly-terms")`). Only the assembly leaf carries the
+`{"agreement":i,"clauses":{…}}` — plus, when any are composed, the process clauses
+leaf (`keccak256("figaro-process-clauses")`). Only the assembly leaf carries the
 domain word, which is what stops an agreement-format tree from opening one
 (`docs/CLAUSES.md` § "The registered agreement and the assembly — units above
 the clause"). The list of keys' process design entries stores the root and
@@ -1069,7 +1069,7 @@ tree is public, so a stranger's checkout names a real (agreement, process
 design) pair as easily as a fabricated one, and such a proof would check only
 that the declared bytes agree with each other (§ 47).
 
-**Tests**: the SDK rebuilds the agreement leaves, the terms leaf, the root and
+**Tests**: the SDK rebuilds the agreement leaves, the process clauses leaf, the root and
 the membership proofs of `test/fixtures/process-design-vectors.json` (`TESTING.md` §
 "Assembly parity").
 
@@ -1955,7 +1955,7 @@ the content, and the registry holds no name, so there is nothing to take but
 bytes (§ 7). A designer whose exact bytes another registered first registers a
 new key. A clause's designer gets one by any change to the spec outside
 `block`. An agreement's key covers only its clauses' keys and the values filled
-for them (`agreementHashOf`, `sdk/src/assembly.ts`), so a new agreement key
+for them (`agreementHashOf`, `sdk/src/process.ts`), so a new agreement key
 needs a changed clause or a changed value. A process design's key is the root
 over its agreements, so a new one needs a changed agreement. A process design's
 stake prices it through the reward: it earns only while its stake is live, at

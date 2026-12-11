@@ -124,7 +124,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 nodeIds.push(after.find((id) => !before.has(id))!);
             }
 
-            // ASSEMBLY TERMS (design.scope: "assembly"): the dispute clauses
+            // PROCESS TERMS (design.scope: "process"): the dispute clauses
             // compose ONCE in the AssemblyTermsPanel with no values — the BUYER
             // chooses the law, the forum and the subcourt at checkout, once for
             // every agreement of the process (fillTradelensCheckout).

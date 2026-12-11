@@ -55,7 +55,7 @@ function serializeDraft(snapshot: DesignSnapshot | null): { json: string | null;
     try {
         // The ONE draft→assembly walk publish uses — so the handoff assembly
         // is byte-identical to what publish would anchor, the assembly-level
-        // terms (`assemblyClauses`) included.
+        // terms (`processClauses`) included.
         const built = snapshotToAssembly(snapshot);
         const json = canonicalize({ assembly: built.assembly, agreements: built.agreements });
         return { json: JSON.stringify(JSON.parse(json), null, 2), error: null };

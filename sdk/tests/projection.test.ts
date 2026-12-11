@@ -264,7 +264,7 @@ describe("projection — golden-vector byte-exactness", () => {
                     { orderHash: "synthetic-child", follows: ["synthetic-root"] },
                 ],
                 clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-                assemblyClauses: { [keyOf("figaro-applicable-law")]: {} },
+                processClauses: { [keyOf("figaro-applicable-law")]: {} },
                 specs: SPECS,
             });
             const assembly = serializeProcessDesign(built.assembly);
@@ -309,7 +309,7 @@ describe("projection — golden-vector byte-exactness", () => {
     });
 
     it("the composed clauses + relabeling + assembly terms reproduce the frozen assembly + processDesignHash", () => {
-        // figaro-applicable-law is ASSEMBLY-SCOPED (design.scope: "assembly")
+        // figaro-applicable-law is ASSEMBLY-SCOPED (design.scope: "process")
         // with no design fill: the designer composes it with no values and the
         // buyer fills it at checkout, so the assembly carries the clause under
         // its key with an empty value, and that is what the frozen output holds.
@@ -320,7 +320,7 @@ describe("projection — golden-vector byte-exactness", () => {
                 { orderHash: "synthetic-child", follows: ["synthetic-root"] },
             ],
             clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-            assemblyClauses: { [keyOf("figaro-applicable-law")]: {} },
+            processClauses: { [keyOf("figaro-applicable-law")]: {} },
             specs: SPECS,
         });
         const assembly = serializeProcessDesign(built.assembly);
@@ -337,14 +337,33 @@ describe("projection — golden-vector byte-exactness", () => {
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": { [keyOf("figaro-applicable-law")]: {} } },
             specs: SPECS,
-        })).toThrow(/design\.scope "assembly"/);
-        // …and an agreement-scoped clause at the assembly level likewise.
+        })).toThrow(/design\.scope "process"/);
+        // …and an agreement-scoped clause composed for the whole process design likewise.
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": COMMERCE },
-            assemblyClauses: { [keyOf("figaro-geolocation")]: {} },
+            processClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
-        })).toThrow(/does not declare design\.scope "assembly"/);
+        })).toThrow(/does not declare design\.scope "process"/);
+    });
+
+    it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
+        const raw = rawSpecOf("figaro-applicable-law") as Record<string, any>;
+        const stale = viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } } });
+        const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
+        const refused = /declares design\.scope "assembly" — a scope is "agreement" or "process"/;
+        expect(() => buildProcessDesign({
+            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
+            specs,
+        })).toThrow(refused);
+        expect(() => buildProcessDesign({
+            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            clausesByOrderId: { "synthetic-root": COMMERCE },
+            processClauses: { [stale.clauseKey]: {} },
+            specs,
+        })).toThrow(refused);
+        expect(() => composeOrderAgreement({ clauses: { [stale.clauseKey]: {} }, specs })).toThrow(refused);
     });
 });
 
@@ -631,9 +650,9 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
-            assemblyClauses: { [unloaded]: {} },
+            processClauses: { [unloaded]: {} },
             specs: base,
-        })).toThrow(new RegExp(`clause ${unloaded} is composed at the assembly level but its spec is not loaded`));
+        })).toThrow(new RegExp(`clause ${unloaded} is composed for the whole process design but its spec is not loaded`));
     });
 
     it("puts the topology's parents on each entry, and no topology in the registered agreement", () => {
@@ -728,7 +747,7 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
 
     it("refuses an assembly-scoped clause and a clause whose spec is not loaded", () => {
         expect(() => composeOrderAgreement({ clauses: { [keyOf("figaro-applicable-law")]: {} }, specs: SPECS }))
-            .toThrow(/design\.scope "assembly"/);
+            .toThrow(/design\.scope "process"/);
         expect(() => composeOrderAgreement({ clauses: { [`0x${"ab".repeat(32)}`]: {} }, specs: SPECS }))
             .toThrow(/spec is not loaded/);
     });
@@ -789,7 +808,7 @@ describe("the sign gate's design check — the designer's values against the des
     const agreementHash = agreementHashOf(registered);
     const design: HydratedProcessDesign = {
         assembly: {
-            assemblyClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS } },
+            processClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS } },
             agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
         },
         agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },

@@ -68,14 +68,14 @@ describe("deriveAgreementGroups — spec reads by key", () => {
     });
 
     it("keeps an assembly-scoped consent clause in the assembly terms", () => {
-        const groups = groupsFor({ assemblyClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: {} }] });
+        const groups = groupsFor({ processClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: {} }] });
         expect(reviewed(groups, "assembly")).toEqual([SPEC_V1.clauseKey]);
         expect(rowOf(groups, "assembly", SPEC_V1.clauseKey)?.fillable).toBe(false);
     });
 
     it("reads an assembly-scoped clause under the `mandatory` article as an ordinary assembly term", () => {
         const groups = groupsFor({
-            assemblyClauses: { [V99.clauseKey]: DOCUMENTS },
+            processClauses: { [V99.clauseKey]: DOCUMENTS },
             agreements: [{ id: "agreement-0", clauses: {} }],
         });
         expect(reviewed(groups, "assembly")).toEqual([V99.clauseKey]);

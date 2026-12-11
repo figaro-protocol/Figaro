@@ -23,7 +23,7 @@
  * when the real parties fill the clause fields.
  */
 
-// The assembly SHAPE's single home is the SDK (`@figaro-protocol/sdk` — assembly.ts):
+// The assembly SHAPE's single home is the SDK (`@figaro-protocol/sdk` — process.ts):
 // `ProcessDesign` with its `ProcessDesignAgreement` agreements; an agreement's
 // `clauses` is the same per-order bag `ClauseFields` names
 // (`Record<string, Record<string, unknown>>`).

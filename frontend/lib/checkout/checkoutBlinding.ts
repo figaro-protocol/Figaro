@@ -111,11 +111,11 @@ export function withCheckoutBlinding(
 ): CheckoutFills {
     const out: CheckoutFills = { ...fills };
     let refused = false;
-    const assemblyClauses = hydrated.assembly.assemblyClauses ?? {};
+    const processClauses = hydrated.assembly.processClauses ?? {};
     hydrated.assembly.agreements.forEach((entry, i) => {
         const nodeId = String(entry.id ?? i);
         const nodeFills = fills[nodeId] ?? {};
-        const keys = new Set([...Object.keys(assemblyClauses), ...registeredClauseKeys(hydrated, entry), ...Object.keys(nodeFills)]);
+        const keys = new Set([...Object.keys(processClauses), ...registeredClauseKeys(hydrated, entry), ...Object.keys(nodeFills)]);
         let nodeOut = nodeFills;
         for (const clauseKey of keys) {
             if (!specs.get(clauseKey as Hex)) continue;

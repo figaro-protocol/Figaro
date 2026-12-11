@@ -26,7 +26,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
-import { PROCESS_TERMS_LEAF_KEY, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/assembly.js";
+import { PROCESS_CLAUSES_LEAF_KEY, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
 
 const OTHER = `0x${"11".repeat(32)}` as const;
@@ -120,7 +120,7 @@ describe("anchorProcessDesign", () => {
         expect(anchorProcessDesign(changed, processDesignHashOf(assembly))).toBeNull();
     });
     it("refuses an agreement whose key is malformed or reserved", () => {
-        for (const agreementHash of ["0x1234", PROVENANCE_LEAF_KEY, PROCESS_TERMS_LEAF_KEY]) {
+        for (const agreementHash of ["0x1234", PROVENANCE_LEAF_KEY, PROCESS_CLAUSES_LEAF_KEY]) {
             expect(anchorProcessDesign({ agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] }, OTHER)).toBeNull();
         }
     });
@@ -153,7 +153,7 @@ describe("anchorRegisteredAgreement", () => {
         }
         expect(anchorRegisteredAgreement(composed, "0x1234")).toBeNull();
         expect(anchorRegisteredAgreement(composed, PROVENANCE_LEAF_KEY)).toBeNull();
-        expect(anchorRegisteredAgreement(composed, PROCESS_TERMS_LEAF_KEY)).toBeNull();
+        expect(anchorRegisteredAgreement(composed, PROCESS_CLAUSES_LEAF_KEY)).toBeNull();
     });
     it("strips prototype-pollution keys from what it parses", () => {
         const hostile = `{"__proto__":{"polluted":true},"clauses":${JSON.stringify(composed.clauses)}}`;

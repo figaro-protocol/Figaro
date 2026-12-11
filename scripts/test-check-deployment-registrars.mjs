@@ -23,8 +23,8 @@ const ZERO = "0x0000000000000000000000000000000000000000";
 
 const plan = {
     agreements: { "aerial-survey-flight": "seeder" },
-    assemblies: { "aerial-survey": "seeder" },
-    assemblyToken: TOKEN,
+    processDesigns: { "aerial-survey": "seeder" },
+    processDesignToken: TOKEN,
 };
 
 /** Run the check with a chain that holds `bindings` (key -> [registeredBy, registeredAt, withdrawn, uri]). */
@@ -77,12 +77,12 @@ test("a withdrawn deposit fails", async () => {
 });
 
 test("a name with no file in agreements/ or process-designs/ fails", () => {
-    const p = plannedRegistrations({ agreements: { nope: "seeder" }, assemblies: { nada: "seeder" }, assemblyToken: TOKEN });
+    const p = plannedRegistrations({ agreements: { nope: "seeder" }, processDesigns: { nada: "seeder" }, processDesignToken: TOKEN });
     assert.equal(p.errors.length, 2);
 });
 
-test("an assembly planned without its token fails: its key depends on it", () => {
-    const p = plannedRegistrations({ assemblies: { "aerial-survey": "seeder" } });
+test("a process design planned without its token fails: its key depends on it", () => {
+    const p = plannedRegistrations({ processDesigns: { "aerial-survey": "seeder" } });
     assert.equal(p.assemblies.length, 0);
     assert.match(p.errors[0], /not decided/);
 });
@@ -96,18 +96,18 @@ test("a wallet the expectations file does not define fails", async () => {
 
 test("a florin-gated twin's key is over the record's florin, whatever the plan's token", () => {
     const FLORIN = "0x097521270f1b6EEc47BD86D834E4995a068B260f";
-    const twin = { assemblies: { "courier-delivery-florin": "seeder" }, assemblyToken: TOKEN };
+    const twin = { processDesigns: { "courier-delivery-florin": "seeder" }, processDesignToken: TOKEN };
     const a = plannedRegistrations(twin, { florinToken: FLORIN });
     assert.deepEqual(a.errors, []);
     assert.equal(a.assemblies[0].token, FLORIN);
-    const b = plannedRegistrations({ ...twin, assemblyToken: STRANGER }, { florinToken: FLORIN });
+    const b = plannedRegistrations({ ...twin, processDesignToken: STRANGER }, { florinToken: FLORIN });
     assert.equal(b.assemblies[0].key, a.assemblies[0].key);
     const c = plannedRegistrations(twin, { florinToken: STRANGER });
     assert.notEqual(c.assemblies[0].key, a.assemblies[0].key);
 });
 
 test("a florin-gated twin planned against a record with no florin fails", () => {
-    const p = plannedRegistrations({ assemblies: { "tradelens-florin": "seeder" }, assemblyToken: TOKEN }, {});
+    const p = plannedRegistrations({ processDesigns: { "tradelens-florin": "seeder" }, processDesignToken: TOKEN }, {});
     assert.equal(p.assemblies.length, 0);
     assert.match(p.errors[0], /not decided.*florinToken/);
 });
