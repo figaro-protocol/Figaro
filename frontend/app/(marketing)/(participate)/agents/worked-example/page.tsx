@@ -75,12 +75,12 @@ export default function WorkedExample() {
                     into the same process. Two orders, one buyer, one resolution.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The shape is the published <em>Freelance value chain</em> assembly, which
+                    The shape is the published <em>Freelance value chain</em> process, which
                     carries three sellers &mdash; a lead and two contributors. This telling follows
                     two so the arithmetic stays on one line; the shape holds for as many
                     contributors as the work needs, and the reading below does not change when a
                     third joins. It sits among the registered shapes on{" "}
-                    <Link href="/processes" className="text-ink-heading font-medium hover:underline">Assemblies</Link>,
+                    <Link href="/processes" className="text-ink-heading font-medium hover:underline">Processes</Link>,
                     where anyone can open it or fork it.
                 </p>
             </MarketingSection>
@@ -109,7 +109,7 @@ export default function WorkedExample() {
 
             <MarketingSection title="How it runs, and how it ends.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Work moves over the encrypted handoff channel the assembly composes, one per
+                    Work moves over the encrypted handoff channel the process composes, one per
                     order: the contributor delivers to the lead, the lead delivers to the buyer,
                     each handoff attested against its own order. Nobody supervises anybody. The
                     lead has its own bond riding on the contributor&apos;s delivery and the
@@ -148,7 +148,7 @@ export default function WorkedExample() {
                     <Link href="/agents" className="text-ink-heading font-medium hover:underline">Agents</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    And this assembly is one shape, published early, by one author. What the
+                    And this process is one shape, published early, by one designer. What the
                     protocol is built to reward is the next one: whoever composes the shape a
                     market ends up trading through draws from the reserve set aside for exactly
                     that (<Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>).
