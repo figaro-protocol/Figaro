@@ -29,10 +29,10 @@ import { mnemonicToAccount } from 'viem/accounts';
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
     AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
-    loadAuthoredAgreements, readDeployedAssembly,
+    deployedProcessDesignHash, loadAuthoredAgreements,
     populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount,
 } from './populate-clauses.mjs';
-import { processDesignHashOf, resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
+import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
 
 // The specs in clauses/, each with its key — the set every authored clause
 // NAME below resolves against at seed time (`resolveAuthoredClauseKeys`);
@@ -66,15 +66,6 @@ const SELLERS = [
     { addressIndex: 11, name: 'Fernhill Nursery', specialty: 'plants, emissions-disclosed delivery', geohash: '9q8yyk8yz', binds: 'local-commerce.json', courierIndex: 8, products: [{ name: 'Potted plant', price: '1' }] },
     { addressIndex: 12, name: 'Sterling Goods', specialty: 'general goods, delivery with named recourse', geohash: '9q8yyk8z0', binds: 'pos.json', products: [{ name: 'Hardware kit', price: '1' }] },
 ];
-
-/** The assembly hash a reference assembly is anchored under — the hash of
- *  the assembly AFTER the deploy-time currency fill, the same hash
- *  populateReferenceAssemblies anchored, never the raw file's. A binding
- *  records it in full. */
-function referenceProcessDesignHash(file, tokenAddress, record) {
-    const { assembly } = readDeployedAssembly(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, AUTHORED, AUTHORED_AGREEMENTS);
-    return processDesignHashOf(assembly);
-}
 
 /** The devnet's deployment record (`scripts/deploy-local.sh` writes it): the
  *  entries a reference names for its pin (`deployTimeCurrency`, the
@@ -252,7 +243,7 @@ async function main() {
             processBindings: [{
                 bindingId: `seed-${s.addressIndex}`,
                 subjectAddress: account.address,
-                processDesignHash: referenceProcessDesignHash(s.binds, mockErc20, readDevnetRecord()),
+                processDesignHash: deployedProcessDesignHash(path.basename(s.binds, '.json'), { record: readDevnetRecord(), deploymentToken: mockErc20 }, AUTHORED, AUTHORED_AGREEMENTS),
                 coSellerBindings: s.courierIndex == null
                     ? []
                     : [{ clauseId: COURIER_CLAUSE, addresses: [mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.courierIndex }).address] }],

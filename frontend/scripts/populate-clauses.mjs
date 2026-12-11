@@ -710,6 +710,36 @@ export function readDeployedAssembly(file, { record = {}, deploymentToken } = {}
     return { assembly: fillDeployTimeCurrency(built.assembly, token, authored), agreements: built.agreements, token };
 }
 
+/** The key a reference process design (`process-designs/<name>.json`) is
+ *  registered under by a deployment: the hash of the design as
+ *  `readDeployedAssembly` builds it, its denomination pin filled. The key is
+ *  derived from the design's files, and a design that pins its token gets a
+ *  key that follows the deployment's token, so the key is computed for one
+ *  deployment and never stored in a file. Seed time only. */
+export function deployedProcessDesignHash(name, deployment = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
+    const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
+    if (!fs.existsSync(file)) throw new Error(`process-designs/${name}.json does not exist`);
+    return processDesignHashOf(readDeployedAssembly(file, deployment, authored, agreementsByName).assembly);
+}
+
+/** A member profile as it is pinned: each entry of `buyerProcessDesigns`
+ *  that names a reference process design (`{ "processDesign": "<name>" }`)
+ *  becomes `{ "processDesignHash": <the key this deployment registers it
+ *  under> }` (`deployedProcessDesignHash`); an entry that already carries a
+ *  hash is kept. The sibling of `resolveAuthoredClauseKeys` for the designs
+ *  a profile names. Seed time only. */
+export function resolveAuthoredProcessDesigns(profile, deployment = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
+    if (!Array.isArray(profile.buyerProcessDesigns)) return profile;
+    return {
+        ...profile,
+        buyerProcessDesigns: profile.buyerProcessDesigns.map((entry) => {
+            if (entry === null || typeof entry !== 'object' || !('processDesign' in entry)) return entry;
+            const { processDesign, ...rest } = entry;
+            return { ...rest, processDesignHash: deployedProcessDesignHash(processDesign, deployment, authored, agreementsByName) };
+        }),
+    };
+}
+
 /** The deployment record `DEPLOYMENT_RECORD` names (its path), parsed; `{}`
  *  when unset. A reference assembly that pins an address of the deployment
  *  (`deployTimeCurrency`) reads its token here. */

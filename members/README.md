@@ -12,11 +12,15 @@ each file is the wallet `deployments/<chainId>.expected.json` names for it
 registration with that wallet's signer and refuses a signer whose address is
 not the plan's.
 
-- `founder.json` — the founder as a BUYER-side member: buyer
-  process design subscriptions (`buyerProcessDesigns`, keyed by content-derived
-  processDesignHash — the process design root over its agreements,
-  stable across redeploys; the profile names no agreement hash). The seller side
-  lands later on the same profile.
+- `founder.json` — the founder as a BUYER-side member. `buyerProcessDesigns`
+  names each reference process design by its file name in `process-designs/`
+  (`{ "processDesign": "freelancer" }`). The seeding computes the key the
+  deployment registers that design under (`deployedProcessDesignHash`,
+  `frontend/scripts/populate-clauses.mjs`) and pins the profile with that
+  `processDesignHash`. The key is derived from the design's files, and the key
+  of a design that pins its token follows the token the deployment fills into
+  it, so no file stores one. The seller side lands later on the same
+  profile.
 - `dao.json` — the DAO's identity. Its owner is the DAO's OPERATOR EOA
   (`daoOperator` in the plan): the EOA registers it in a transaction signed
   with its own key (`DAO_OPERATOR_KEY`), staking from its own balance. The
