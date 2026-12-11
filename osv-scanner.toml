@@ -83,3 +83,14 @@ reason = "minimatch 10.2.6 under typedoc, escape() output; typedoc matches the S
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 reason = "minimatch 10.2.6 under typedoc, a denial of service by pattern amplification; the patterns are the SDK's own typedoc.json. No typedoc 0.28 release takes minimatch 11."
+
+# glob 10.5.0 comes with test-exclude, which @vitest/coverage-v8 2.1.9 uses to
+# choose the SDK's own source files for the coverage report. The fixes are in
+# glob 13 and 14, which no test-exclude release under vitest 2 takes.
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+reason = "glob 10.5.0 under test-exclude, a walk that goes on after its AbortSignal fires; the coverage run globs the SDK's own src/ in a test job, where a longer walk costs time only. Fixed only in glob 13."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+reason = "glob 10.5.0 under test-exclude, an absolute ignore pattern dropped when the root path holds braces; the root is the checkout's own path, and the worst outcome is a source file wrongly counted in a coverage report. Fixed only in glob 14."
