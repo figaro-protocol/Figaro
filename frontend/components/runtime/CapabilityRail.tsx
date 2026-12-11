@@ -5,6 +5,8 @@ import { FieldControl } from "@/components/runtime/FieldControl";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
+import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
+import type { FormatPreset } from "@/components/runtime/fieldFormatInputs";
 
 interface Props {
     capabilities: CapabilityModel[];
@@ -16,6 +18,11 @@ interface Props {
      *  cost beside the act (`GasCostLine`); null where none is known before
      *  the click, as for a signature or an act sent to a relay. */
     gasCallFor?: (capability: CapabilityModel) => ContractCall | null;
+    /** Values the surface already holds for one field of a capability's form,
+     *  offered to the field's format input as one-click fills beside typing
+     *  (`FieldFormatInputProps.presets`); nothing is filed until the party
+     *  executes the capability. */
+    presetsFor?: (capability: CapabilityModel, field: FieldSpec) => ReadonlyArray<FormatPreset> | undefined;
 }
 
 export function CapabilityRail({
@@ -25,6 +32,7 @@ export function CapabilityRail({
     onExecute,
     contextLabel,
     gasCallFor,
+    presetsFor,
 }: Props) {
     const sorted = capabilities.slice().sort((left, right) => (right.uiPriority ?? 0) - (left.uiPriority ?? 0));
     // Witness-form values, keyed by capability id → field name. The form is
@@ -150,6 +158,7 @@ export function CapabilityRail({
                                             [capability.id]: { ...prev[capability.id], [field.name]: next },
                                         }))}
                                         testId={`capability-input-${attestClauseKey(capability) ?? capability.id}-${field.name}`}
+                                        presets={presetsFor?.(capability, field)}
                                     />
                                 ))}
                             </div>

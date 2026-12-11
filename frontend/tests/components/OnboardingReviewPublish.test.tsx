@@ -8,7 +8,7 @@
  * pins and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
 const w = vi.hoisted(() => {
@@ -20,6 +20,7 @@ const w = vi.hoisted(() => {
         chain: {} as Record<string, unknown>,
         simulate: undefined as unknown as Mock<(call: unknown) => Promise<unknown>>,
         send: undefined as unknown as Mock<(call: unknown) => Promise<`0x${string}`>>,
+        estimate: undefined as unknown as Mock<(call: unknown) => Promise<bigint>>,
         pinned: [] as unknown[],
         published: [] as unknown[],
         state: {} as Record<string, unknown>,
@@ -35,6 +36,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
         readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
         simulateContract: (call: unknown) => w.simulate(call),
         waitForTransactionReceipt: async () => ({ status: "success" }),
+        estimateContractGas: (call: unknown) => w.estimate(call),
+        getGasPrice: async () => 2_000_000_000n,
     }),
 }, {
     // The page's own read of the stake, answered by the same chain.
@@ -81,6 +84,7 @@ beforeEach(() => {
     w.chain = { registered: false, registrationDeposit: 5n * 10n ** 16n };
     w.simulate = vi.fn(async () => ({}));
     w.send = vi.fn(async () => w.tx);
+    w.estimate = vi.fn(async () => 60_000n);
     w.pinned = [];
     w.published = [];
     w.state = {
@@ -149,5 +153,42 @@ describe("/members/review — Publish & register sends what the member reviewed"
         expect(w.send).toHaveBeenCalledWith(expect.objectContaining({
             address: MEMBERS_REGISTRY, functionName: "updateProfile", args: ["ipfs://bafyprofile"], value: undefined,
         }));
+    });
+});
+
+// The registry call takes the profile's URI, which exists only once the
+// profile is pinned: no gas cost shows before the click, and the call's own
+// shows while the wallet asks to send it.
+describe("/members/review — the gas cost of the registry call, while the wallet asks", () => {
+    function holdTheWallet(): () => void {
+        let answer!: () => void;
+        w.send = vi.fn(() => new Promise<`0x${string}`>((resolve) => { answer = () => resolve(w.tx); }));
+        return () => answer();
+    }
+
+    it("shows no figure before the click, then the estimate for register(profileURI) with the stake while the wallet asks, and none after", async () => {
+        const answer = holdTheWallet();
+        render(<OnboardingReviewPage />);
+        const publish = await screen.findByRole("button", { name: "Publish & register" });
+        expect(screen.queryByTestId("review-publish-gas-cost")).toBeNull();
+        fireEvent.click(publish);
+        // 60,000 gas at 2 gwei.
+        expect((await screen.findByTestId("review-publish-gas-cost-figure")).textContent).toBe("0.00012");
+        expect(w.estimate).toHaveBeenCalledWith(expect.objectContaining({
+            address: MEMBERS_REGISTRY, functionName: "register", args: ["ipfs://bafyprofile"], value: 5n * 10n ** 16n, account: w.address,
+        }));
+        await act(async () => { answer(); });
+        await screen.findByText("Registered.");
+        expect(screen.queryByTestId("review-publish-gas-cost")).toBeNull();
+    });
+
+    it("shows nothing while the wallet asks when the estimate fails", async () => {
+        w.estimate = vi.fn(async () => { throw new Error("execution reverted"); });
+        holdTheWallet();
+        render(<OnboardingReviewPage />);
+        fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
+        await waitFor(() => expect(w.send).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByTestId("review-publish-gas-cost-reading")).toBeNull());
+        expect(screen.queryByTestId("review-publish-gas-cost")).toBeNull();
     });
 });

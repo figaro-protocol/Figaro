@@ -42,6 +42,7 @@ import {
 import { useUpdateProfile } from "@/lib/registries/useMembersRegistry";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { assertPublicClauseValues } from "@figaro-protocol/sdk";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 
 type MemberProfilePatch = Partial<MemberProfileMetadata>;
 
@@ -97,6 +98,10 @@ export interface UseUpdateMemberProfileResult {
     error: Error | null;
     /** Pinned IPFS URI from the most-recent successful save. */
     publishedURI: string | null;
+    /** The `updateProfile` call a save is sending, from the moment the pin
+     *  gives it its URI until the send ends; null otherwise. Its gas cost is
+     *  shown while the wallet asks (`GasCostLine`). */
+    sendingCall: ContractCall | null;
 }
 
 export function useUpdateMemberProfile(
@@ -108,6 +113,7 @@ export function useUpdateMemberProfile(
 ): UseUpdateMemberProfileResult {
     const {
         updateProfile,
+        sendingCall,
         isPending: writePending,
         isConfirming,
         isSuccess,
@@ -203,6 +209,7 @@ export function useUpdateMemberProfile(
         isSaved: saved,
         error,
         publishedURI,
+        sendingCall,
     };
 }
 

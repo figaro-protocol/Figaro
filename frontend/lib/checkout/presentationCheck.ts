@@ -20,6 +20,12 @@
  *   - The counterparty's side: before it signs, the page runs the SDK's check
  *     (`checkAgreementPresentations`) and shows each outcome
  *     (`usePresentationOutcomes`). The outcome gates nothing.
+ *   - The holder's attestation, once the order is committed: the
+ *     presentation it sent with the order is kept in this browser
+ *     (`keepOwnPresentations`), and the attestation rail offers it as the
+ *     value of the stage's presentation field, chosen by the field's declared
+ *     format (`heldPresentationPresets`). The party files it, or another, by
+ *     its own act.
  *   - The audit's side, once the order is committed: the page runs the same
  *     check again, at its own time, over the presentations this browser holds
  *     for the order's attestations, each checked against the fingerprint the
@@ -51,11 +57,12 @@ import {
     type PresentationAttachment,
     type PresentationOutcome,
 } from "@figaro-protocol/sdk";
-import { encodePresentation, parsePresentation, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
+import { PRESENTATION_FORMAT, encodePresentation, parsePresentation, type FieldSpec, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { Order } from "@/lib/core/store";
 import { committedRowCommitment, namedPathContract } from "@/lib/core/signedCommitment";
-import type { WitnessPlace } from "@/lib/core/witnessContent";
+import { heldOwnPresentation, type WitnessPlace } from "@/lib/core/witnessContent";
+import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { hexEqual } from "@/lib/shared/evm";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { fetchCappedContent } from "@/lib/shared/ipfsService";
@@ -390,4 +397,32 @@ export function useOrderPresentationRecheck(args: {
     if (!key) return { status: "none" };
     if (!read || read.key !== key) return { status: "pending" };
     return { status: "present", outcomes: read.outcomes, checkedAt: read.checkedAt };
+}
+
+/** A value the attestation rail offers a field's input, with the words the
+ *  party reads on the button. */
+export interface HeldPresentationPreset {
+    label: string;
+    value: string;
+}
+
+/**
+ * The presentation the holder sent with an order, offered for one field of an
+ * attestation at the order's clause and stage: a field whose declared format
+ * is the presentation format, and a presentation this browser keeps for the
+ * order, clause and stage (`heldOwnPresentation`). The label names the request
+ * it answers, by the standard the presentation declares, which is the
+ * request's own. Empty for any other field, and where none is kept.
+ */
+export function heldPresentationPresets(
+    holder: WitnessHolder | null | undefined,
+    place: { orderHash: string; clauseKey: string; stage: number },
+    field: FieldSpec,
+): HeldPresentationPreset[] {
+    if (field.type !== "string" || field.format !== PRESENTATION_FORMAT) return [];
+    const value = heldOwnPresentation(holder, { orderHash: place.orderHash, clause: place.clauseKey, stage: place.stage, field: field.name });
+    if (value === null) return [];
+    const read = parsePresentation(value);
+    if (!read.ok) return [];
+    return [{ label: `Use the presentation you sent with this order, for this clause's ${read.value.standard} request`, value }];
 }

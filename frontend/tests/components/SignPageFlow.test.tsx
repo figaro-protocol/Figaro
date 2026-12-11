@@ -39,7 +39,7 @@ const m = vi.hoisted(() => ({
     client: { chain: { id: 31337 }, readContract: async () => `0x${"5a".repeat(32)}` },
     address: undefined as string | undefined,
     search: "",
-    flow: undefined as unknown as { step: Step; error: string | null; acceptOrder: (...a: unknown[]) => Promise<unknown>; reset: () => void },
+    flow: undefined as unknown as { step: Step; error: string | null; acceptOrder: (...a: unknown[]) => Promise<unknown>; reset: () => void; broadcastCall?: unknown },
     inbox: { entries: [] as unknown[], status: "listening" as "idle" | "listening" | "error", error: null as string | null, unopenedSealed: [] as Array<{ threadId: string; reason: string }> },
     swap: undefined as unknown as { fundingToken: Hex | null; authorization: string; candidates?: Array<{ address: Hex; symbol: string }> },
     // What the seller typed in the chooser's slippage margin field (null: untouched).
@@ -674,7 +674,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         // a different payment, running total or terms hash would be another commitment.
         const linked = payload();
         expect(m.flow.acceptOrder).toHaveBeenCalledWith(
-            expect.objectContaining({ commitment: linked.commitment, buyerSig: linked.buyerSig }), undefined, { relay: null });
+            expect.objectContaining({ commitment: linked.commitment, buyerSig: linked.buyerSig }), undefined, { relay: null, ownPresentations: null });
     });
 
     it("counter-signs with the chosen funding token's leg once it is authorized", async () => {
@@ -682,7 +682,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         await reviewing();
         await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign")); });
         // Untouched, the margin is the venue's own, and the leg is quoted with it.
-        expect(m.flow.acceptOrder).toHaveBeenCalledWith(expect.anything(), { inputToken: FUNDING_TOKEN, slippageBps: 100 }, { relay: null });
+        expect(m.flow.acceptOrder).toHaveBeenCalledWith(expect.anything(), { inputToken: FUNDING_TOKEN, slippageBps: 100 }, { relay: null, ownPresentations: null });
     });
 
     it("counter-signs with the slippage margin the seller set in the chooser", async () => {
@@ -690,7 +690,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         m.marginText = "2.5";
         await reviewing();
         await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign")); });
-        expect(m.flow.acceptOrder).toHaveBeenCalledWith(expect.anything(), { inputToken: FUNDING_TOKEN, slippageBps: 250 }, { relay: null });
+        expect(m.flow.acceptOrder).toHaveBeenCalledWith(expect.anything(), { inputToken: FUNDING_TOKEN, slippageBps: 250 }, { relay: null, ownPresentations: null });
     });
 
     it("holds the counter-signature while the slippage margin is refused", async () => {
@@ -807,6 +807,56 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
     });
 });
 
+// Counter-sign & submit: the commit exists only once this wallet has signed,
+// so the flow holds it (`broadcastCall`) while the wallet asks to send it, and
+// the page shows that call's gas cost then, and none before.
+describe("/sign — the gas cost of the counter-sign's commit, while the wallet asks", () => {
+    const CALL = {
+        address: "0x1111111111111111111111111111111111111111", abi: [], functionName: "commit",
+        args: ["0xc0", `0x${"22".repeat(65)}`, `0x${"33".repeat(65)}`], account: SELLER,
+    };
+    let estimated: unknown[] = [];
+    const plainClient = m.client;
+
+    async function sending(estimate: () => Promise<bigint>, broadcastCall: unknown) {
+        estimated = [];
+        m.client = {
+            ...plainClient,
+            estimateContractGas: async (config: unknown) => { estimated.push(config); return estimate(); },
+            getGasPrice: async () => 2_000_000_000n,
+        } as typeof m.client;
+        m.flow = { ...m.flow, step: "committing", broadcastCall };
+        m.search = await sealedLink(payload());
+        render(<SignPage />);
+        await flush();
+        await flush();
+        await flush();
+    }
+
+    afterEach(() => {
+        m.client = plainClient;
+    });
+
+    it("shows the estimate for the call the flow is sending", async () => {
+        await sending(async () => 90_000n, CALL);
+        expect((await screen.findByTestId("sign-accept-broadcast-gas-cost-figure")).textContent).toBe("0.00018");
+        expect(estimated).toEqual([expect.objectContaining({ functionName: "commit", args: CALL.args, account: SELLER })]);
+    });
+
+    it("shows nothing when the estimate fails", async () => {
+        await sending(async () => { throw new Error("execution reverted"); }, CALL);
+        await flush();
+        expect(screen.queryByTestId("sign-accept-broadcast-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("sign-accept-broadcast-gas-cost-reading")).toBeNull();
+    });
+
+    it("shows nothing, and reads nothing, while the flow sends no call", async () => {
+        await sending(async () => 90_000n, null);
+        expect(screen.queryByTestId("sign-accept-broadcast-gas-cost")).toBeNull();
+        expect(estimated).toEqual([]);
+    });
+});
+
 describe("/sign — an order sealed to this wallet's sealing key", () => {
     const sellerKey = generateOrderKeypair();
     const keepSellerKey = () => keepSealingKey({ address: SELLER, chainId: 31337 }, { publicKeyHex: sellerKey.publicKeyHex, privateKeyHex: sellerKey.privateKeyHex });
@@ -909,7 +959,8 @@ describe("/sign — where the answer to a draft goes", () => {
         await vi.waitFor(() => expect(screen.getByTestId("answer-destination").getAttribute("data-destination")).toBe("profile-key"));
         expect(screen.getByTestId("answer-destination").textContent).toContain("published sealing key");
         await act(async () => { fireEvent.click(screen.getByTestId("btn-counter-sign-return")); });
-        expect((m.counterSign as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBeUndefined();
+        // No presentation is attached to this answer.
+        expect((m.counterSign as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBeNull();
     });
 
     it("the buyer's profile cannot be read: never no key; nothing is answered, and a retry reads again", async () => {

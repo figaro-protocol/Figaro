@@ -8,7 +8,8 @@
  * order when the seller's side checks it (`checkAgreementPresentations` with
  * `holder: "buyer"`, the check `/sign` runs). Where the request names the
  * seller, the buyer is offered nothing. The panel is mounted by the request's
- * own `holder`, never by a clause's name.
+ * own `holder`, never by a clause's name. The buyer's own copy is kept in
+ * the holder store for its attestation (`keepOwnPresentations`).
  *
  * Does not prove: the path read from the signature (stood in here as the
  * direct path), or the sealed send itself (the share is stood in and records
@@ -64,6 +65,7 @@ vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ keepSentOrder: vi.fn() }))
 import {
     checkAgreementPresentations,
     computeCheckoutHash,
+    computeOrderHash,
     presentationChallenge,
     registerPresentationVerifier,
     type Agreement,
@@ -74,6 +76,7 @@ import { encodePresentationRequest, presentationFieldsOf, type PresentationReque
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
+import { heldOwnPresentation } from "@/lib/core/witnessContent";
 
 const STAND_IN = "frontend-test-stand-in-share";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -106,6 +109,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     shareCalls.length = 0;
+    localStorage.clear();
 });
 
 describe("CommitmentSharePanel — the buyer as the holder", () => {
@@ -129,6 +133,13 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
             attachments: sent.presentations, fetchJson: async () => null, holder: "buyer",
         });
         expect(outcomes.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
+        // The buyer's own copy is kept for its attestation, under the order's
+        // hash on the path it is signed for: exactly what was sent.
+        const sentAttachment = sent.presentations![0]!;
+        const [field, text] = Object.entries(sentAttachment.content)[0]!;
+        expect(heldOwnPresentation({ address: BUYER, chainId: CHAIN }, {
+            orderHash: computeOrderHash(payload.commitment, CHAIN, CORE), clause: sentAttachment.clause, stage: sentAttachment.stage, field,
+        })).toBe(text);
     });
 
     it("offers the buyer nothing where the request names the seller", async () => {

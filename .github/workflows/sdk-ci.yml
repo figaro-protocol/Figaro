@@ -25,6 +25,8 @@ on:
             - "process-designs/**"
             - "test/fixtures/**"
             - "deployments/**"
+            - "coverage-floors.json"
+            - "scripts/coverage-floor.mjs"
             - ".github/workflows/sdk-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -39,6 +41,8 @@ on:
             - "process-designs/**"
             - "test/fixtures/**"
             - "deployments/**"
+            - "coverage-floors.json"
+            - "scripts/coverage-floor.mjs"
 
 permissions:
     contents: read
@@ -76,9 +80,18 @@ jobs:
               working-directory: ./sdk
               run: npm run eslint:tests
 
-            - name: Run tests
+            # The unit selection under coverage (vitest.config.ts); the chain
+            # selection runs in prover-ci's sp1 job and is not counted here.
+            - name: Run tests with coverage
               working-directory: ./sdk
-              run: npm test -- --run
+              run: npm run test:coverage
+
+            # The figure may rise and never fall: scripts/coverage-floor.mjs
+            # fails below the floor in coverage-floors.json, and fails above it
+            # by more than the file's margin until the same change raises the
+            # floor.
+            - name: Hold coverage to its floor
+              run: node scripts/coverage-floor.mjs sdk sdk/coverage/coverage-summary.json
 
             - name: Build
               working-directory: ./sdk

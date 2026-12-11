@@ -1,0 +1,17 @@
+{
+    "margin": 0.5,
+    "suites": {
+        "sdk": {
+            "format": "istanbul-summary",
+            "floors": { "lines": 96.3, "statements": 96.3, "functions": 98.2, "branches": 91.4 }
+        },
+        "frontend": {
+            "format": "istanbul-summary",
+            "floors": { "lines": 85.2, "statements": 82.5, "functions": 83.2, "branches": 76.4 }
+        },
+        "foundry": {
+            "format": "lcov",
+            "floors": { "lines": 76.0, "functions": 83.1, "branches": 70.8 }
+        }
+    }
+}

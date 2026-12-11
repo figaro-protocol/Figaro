@@ -95,6 +95,7 @@ import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
+import type { ContractCall } from "@/lib/shared/contractWrite";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -163,7 +164,7 @@ function useCommitActReads(payload: CommitmentPayload, address: `0x${string}` | 
     return { pathRead, orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast };
 }
 
-export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listings }: {
+export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sendingCall = null, listings }: {
     act: keyof typeof TURN_WORDS;
     payload: CommitmentPayload;
     /** Opens the act's flow, handing it the bond-approval step it runs after
@@ -172,6 +173,10 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
     onAct: (beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => void;
     onDismiss: () => void;
     isActing: boolean;
+    /** The transaction the act's flow is sending for this card, while it is
+     *  sent: the accept's commit, which exists only once this wallet has
+     *  signed (`useOrderCommitmentFlow().broadcastCall`). */
+    sendingCall?: ContractCall | null;
     listings: ReadonlyArray<Listing>;
 }) {
     const words = TURN_WORDS[act];
@@ -195,7 +200,8 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
     // allowance falls short (on either path), else, for a fully signed
     // direct-path order, the broadcast itself. The batch path's commit goes
     // to the relay and the accept's broadcast waits on a signature not yet
-    // made, so neither has a figure.
+    // made, so neither has a figure here; the accept's shows once the
+    // signature exists, while it is sent (`sendingCall`).
     const gasCall = !pathReady || ownSellerSignature
         ? null
         : approvalOwed
@@ -262,6 +268,9 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, listing
                 </Button>
             </div>
             {!isActing && !isApproving && <GasCostLine call={gasCall} testId="orders-gas-cost" />}
+            {/* The accept's commit exists only once this wallet has signed:
+                its gas cost shows from then, while the wallet asks. */}
+            {isActing && <GasCostLine call={sendingCall} testId="orders-accept-broadcast-gas-cost" />}
         </Card>
     );
 }
@@ -624,7 +633,7 @@ export function OrdersList() {
 
     // YOUR TURN — relayed commitments awaiting my counter-signature (accept).
     const { pending: incoming, dismiss: dismissIncoming } = usePendingSellerSignature(awaitsMyCounterSign);
-    const { acceptOrder, commitOrder, error: flowError, reset, step: flowStep } = useOrderCommitmentFlow();
+    const { acceptOrder, commitOrder, error: flowError, reset, step: flowStep, broadcastCall } = useOrderCommitmentFlow();
     const [acceptingIndex, setAcceptingIndex] = useState<number | null>(null);
     const [acceptError, setAcceptError] = useState<string | null>(null);
 
@@ -864,6 +873,7 @@ export function OrdersList() {
                                         onAct={(beforeBroadcast, relay) => void handleAccept(index, beforeBroadcast, relay)}
                                         onDismiss={() => dismissIncoming(index)}
                                         isActing={acceptingIndex === index || flowStep === "signing" || flowStep === "committing"}
+                                        sendingCall={acceptingIndex === index ? broadcastCall : null}
                                         listings={listings}
                                     />
                                 ))}

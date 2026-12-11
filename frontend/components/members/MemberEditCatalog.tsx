@@ -27,6 +27,7 @@
 import { useEffect, useState } from "react";
 import { MemberEditGate } from "@/components/members/MemberEditGate";
 import { Button } from "@/components/ui/Button";
+import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useMemberProfileEditor } from "@/lib/registries/useMemberProfileEditor";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
 import { toError } from "@/lib/shared/errors";
@@ -178,6 +179,9 @@ export function MemberEditCatalog() {
                 }}
                 error={editor.updater.error?.message ?? null}
             />
+            {/* The update's URI exists only once the save has pinned the
+                profile: its gas cost shows from then, while the wallet asks. */}
+            <GasCostLine call={editor.updater.sendingCall} testId="member-profile-update-gas-cost" />
         </div>
     );
 }

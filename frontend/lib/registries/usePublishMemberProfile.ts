@@ -36,8 +36,9 @@
  * same undefined-when-submit-fires reason.
  */
 
+import { useState } from "react";
 import { usePublicClient } from "wagmi";
-import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { requirePresent, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { membersRegistryCall, readRegistrationDeposit } from "@/lib/registries/useMembersRegistry";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
@@ -78,6 +79,10 @@ export interface PublishMemberOutcome {
 export function usePublishMemberProfile() {
     const publicClient = usePublicClient();
     const { writeContractAsync, status } = useTrackedWrite();
+    // The `register` or `updateProfile` call `publish` is sending, from the
+    // moment the pin gives it its URI until the send ends; null otherwise.
+    // Its gas cost is shown while the wallet asks (`GasCostLine`).
+    const [sendingCall, setSendingCall] = useState<ContractCall | null>(null);
 
     async function publish(input: PublishMemberInput): Promise<PublishMemberOutcome> {
         const registry = requirePresent(getMembersRegistry(), "MembersRegistry address not configured (NEXT_PUBLIC_MEMBERS_REGISTRY).");
@@ -135,15 +140,21 @@ export function usePublishMemberProfile() {
         const call = alreadyRegistered
             ? membersRegistryCall(registry, input.wallet, "updateProfile", [profileURI], undefined)
             : membersRegistryCall(registry, input.wallet, "register", [profileURI], await readRegistrationDeposit(client, registry));
-        const txHash = await simulateWriteVerify({
-            client,
-            writeContractAsync,
-            ...call,
-            failureMessage: "The profile was not published.",
-        });
+        setSendingCall(call);
+        let txHash: `0x${string}`;
+        try {
+            txHash = await simulateWriteVerify({
+                client,
+                writeContractAsync,
+                ...call,
+                failureMessage: "The profile was not published.",
+            });
+        } finally {
+            setSendingCall(null);
+        }
 
         return { hash: txHash, profileURI, catalogURI };
     }
 
-    return { publish, ...status };
+    return { publish, sendingCall, ...status };
 }

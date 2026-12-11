@@ -41,7 +41,7 @@ import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
 import { createPublicClient, defineChain, http, type Hex } from "viem";
-import { assertPinnedInIpfs, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly } from "./devnet-helpers";
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly } from "./devnet-helpers";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 // The one place the seller-page route is written — the spec follows the same
@@ -104,6 +104,9 @@ async function onboardViaWizard(
     assembly: DiscoveredAssembly,
 ) {
     const slug = assembly.slug;
+    // The registry call's URI exists only once the profile is pinned: its
+    // send is held while the review is read for its gas cost.
+    const held = await holdWalletSend(page, (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry) as Hex);
     await gotoAsWallet(page, SELLER.address, "/members/manage");
     await waitForMembersReady(page);
     await page.goto("/members/identity", { waitUntil: "domcontentloaded" });
@@ -284,7 +287,11 @@ async function onboardViaWizard(
     ).toBe(sellerPageHref("<address>"));
     const promisedHref = promisedRoute.replace("<address>", SELLER.address);
 
+    await expect(page.getByTestId("review-publish-gas-cost")).toHaveCount(0);
     await page.getByTestId("review-confirm-publish").click();
+    await held.whileHeld(async () => {
+        await expect(page.getByTestId("review-publish-gas-cost-figure"), "the registry call's gas cost shows while the wallet asks").toBeVisible({ timeout: 30_000 });
+    });
     await expect(page.getByRole("heading", { name: /Registered\.|Profile updated/i }))
         .toBeVisible({ timeout: 60_000 });
     // The receipt's own link is the same promise, as a real href. Next's

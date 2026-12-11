@@ -19,6 +19,9 @@ on:
       - "docs-site/**"
       - "src/mocks/MockSwapVenue.sol"
       - ".nvmrc"
+      # The coverage job holds its figure to this floor with this script.
+      - "coverage-floors.json"
+      - "scripts/coverage-floor.mjs"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches: [main, develop]
@@ -37,6 +40,9 @@ on:
       - "docs-site/**"
       - "src/mocks/MockSwapVenue.sol"
       - ".nvmrc"
+      # The coverage job holds its figure to this floor with this script.
+      - "coverage-floors.json"
+      - "scripts/coverage-floor.mjs"
 
 permissions:
   contents: read
@@ -217,7 +223,15 @@ jobs:
       - name: Run tests with coverage
         run: npm run test:coverage -- --run
 
+      # The figure may rise and never fall: scripts/coverage-floor.mjs fails
+      # below the floor in coverage-floors.json, and fails above it by more
+      # than the file's margin until the same change raises the floor.
+      - name: Hold coverage to its floor
+        working-directory: .
+        run: node scripts/coverage-floor.mjs frontend frontend/coverage/coverage-summary.json
+
       - name: Upload coverage reports
+        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-report

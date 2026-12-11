@@ -1341,7 +1341,7 @@ Per workflow, what it runs and when:
 - **`foundry-ci`** — push/PR, path-filtered. Five jobs: `forge
   build`/`test`/`fmt`, the fork tests (mainnet's Permit2, Sepolia's
   SwapRouter02 — a failure fails, a skip fails), Forge Coverage (lcov
-  artifact), Halmos symbolic proofs (Certora is excluded by design — it needs the maintainer-held
+  artifact, held to its coverage floor), Halmos symbolic proofs (Certora is excluded by design — it needs the maintainer-held
   CERTORAKEY, never stored), and Static Analysis — Slither 0.11.3 over the
   audit scope, gated to exactly the High and Medium results
   `AUDITOR_HANDOVER.md` § "Static analysis" triages, and Semgrep's
@@ -1370,7 +1370,7 @@ Per workflow, what it runs and when:
   `docs/DATA_LAYER.md`, whose event-field table `sdk/tests/abiParity.test.ts`
   reads, and the data the tests read: `clauses/**`, `agreements/**`,
   `process-designs/**` and `test/fixtures/**`): tsc type-check, the test-file lint,
-  `npm test`, build, and the typedoc freshness gate — the committed API reference
+  `npm run test:coverage` held to its coverage floor, build, and the typedoc freshness gate — the committed API reference
   (`frontend/public/sdk-api`) must equal what typedoc emits from source. A second job runs the agent runtime's `node --test` suite
   (`ecosystem-agents/runtime/tests/`) against the SDK's build, on every push
   that changes the SDK or the runtime; `npm test` there leaves out the
@@ -1379,7 +1379,7 @@ Per workflow, what it runs and when:
   `sandbox-exec`; the live model test needs a model account and runs in no
   workflow.
 - **`frontend-ci`** — push/PR, path-filtered: type-check, ESLint, the test-file lint, Vitest
-  (+coverage), the **mobile** Playwright project, production build (its
+  (+coverage, held to its coverage floor), the **mobile** Playwright project, production build (its
   postbuild typesets the paper PDFs; the job installs Tectonic, pinned by
   version and checksum). The production build is the static export, built from
   a clean checkout with every package installed from its lockfile and no
@@ -1534,6 +1534,23 @@ Per workflow, what it runs and when:
 
 The EIP-712 parity harness (above) rides `foundry-ci` + `sdk-ci`; both run its
 two halves unconditionally.
+
+### Coverage floors
+
+`coverage-floors.json` holds one floor for each suite and metric: the SDK's
+unit selection, the frontend's Vitest suite (lines, statements, functions,
+branches, from the json-summary report) and the Foundry suite (lines,
+functions, branches, summed from `lcov.info`). A floor is the measured figure
+rounded down to one decimal, and it only rises. The job that measures a suite
+runs `node scripts/coverage-floor.mjs <suite> <report>` after the coverage run
+(`sdk-ci`, `frontend-ci`'s coverage job, `foundry-ci`'s Forge Coverage job).
+The script fails a figure below its floor; it fails a figure above its floor
+by more than the file's `margin` and states the floor to write, so the change
+that raises coverage raises the floor with it; and it fails a floor that is
+`null`, stating the figure to write. `node --test
+scripts/test-coverage-floor.mjs` proves each case both ways, in `guards-ci` on
+every change. The SDK's chain selection is not counted, and the Rust code
+(`prover/lib`) has no coverage run: no workflow installs `cargo llvm-cov`.
 
 ### Mutation runs and the test-first proof
 

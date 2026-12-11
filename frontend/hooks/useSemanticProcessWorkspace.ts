@@ -76,8 +76,9 @@ export function resolvePayoutLines(
  * after the resolve (`planUsageRecords`): how many, what each counts, that
  * the buyer earns nothing by them, and that any wallet may send one later,
  * since `UsageCounter.recordUse` asks nothing of its caller. No line when none
- * is planned. Their gas is not shown: the counter refuses an order that is
- * not yet resolved, so no estimate exists before the resolve.
+ * is planned. Their gas is not shown here: the counter refuses an order that
+ * is not yet resolved, so no estimate exists before the resolve. Each one's
+ * shows while it is sent (`usageSendingCall`).
  */
 export function usageWritesLines(planned: number): string[] {
     if (planned <= 0) return [];
@@ -407,6 +408,9 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         isSuccess: isActionSuccess,
         executeCapability,
         gasCallFor,
+        /** The usage write the resolve is sending after it landed, while it
+         *  is sent; else null (`usageRecordCall`). */
+        usageSendingCall: usageRecorder.sendingCall,
         retryLastAction,
     };
 }

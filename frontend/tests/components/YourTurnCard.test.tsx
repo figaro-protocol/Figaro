@@ -329,6 +329,37 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
         expect(wallet.estimated).toEqual([]);
     });
 
+    // The accept's commit exists only once this wallet has signed; while the
+    // flow sends it, the card shows that call's gas cost.
+    const SENDING = { address: "0x1111111111111111111111111111111111111111", abi: [], functionName: "commit", args: ["0xc0", "0xabcdef", "0x5e11"], account: SELLER } as const;
+    const accepting = (sendingCall: typeof SENDING | null) =>
+        render(<YourTurnCard act="accept" payload={PAYLOAD} onAct={vi.fn()} onDismiss={() => {}} isActing sendingCall={sendingCall} listings={[]} />);
+
+    it("while the accept sends its commit, prices exactly that call", async () => {
+        approval.covered = true;
+        accepting(SENDING);
+        expect((await screen.findByTestId("orders-accept-broadcast-gas-cost-figure")).textContent).toBe("0.0001");
+        expect(wallet.estimated).toEqual([expect.objectContaining({ functionName: "commit", args: SENDING.args, account: SELLER })]);
+    });
+
+    it("while the accept sends its commit, shows nothing when the estimate fails", async () => {
+        approval.covered = true;
+        wallet.client = { estimateContractGas: () => Promise.reject(new Error("execution reverted")), getGasPrice: () => Promise.resolve(2_000_000_000n) };
+        accepting(SENDING);
+        await new Promise((r) => setTimeout(r, 0));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-accept-broadcast-gas-cost")).toBeNull();
+        expect(screen.queryByTestId("orders-accept-broadcast-gas-cost-reading")).toBeNull();
+    });
+
+    it("while the accept signs, before any commit exists, shows nothing and reads nothing", async () => {
+        approval.covered = true;
+        accepting(null);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-accept-broadcast-gas-cost")).toBeNull();
+        expect(wallet.estimated).toEqual([]);
+    });
+
     it("shows nothing for a batch-path commit, which goes to the relay", async () => {
         approval.covered = true;
         wallet.path = { status: "present", value: "batch" };

@@ -43,6 +43,7 @@ import {
     type Agreement,
     type Commitment,
     type Hex,
+    type PresentationAttachment,
     type SwapFundingLeg,
     type FollowedOrderRead,
 } from "@figaro-protocol/sdk";
@@ -73,7 +74,7 @@ import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 import { answerDestination, NoSealingKeyError, SealingKeyReadFailedError, sealingKeyReaderFor } from "@/lib/data/handoff/sealedOrders";
 import { keepSentOrder, rememberSignedUnsent } from "@/lib/checkout/signedUnsentOrders";
-import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
+import { keepCommittedPrivateClauses, keepOwnPresentations } from "@/lib/core/witnessContent";
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { committedRowCommitment, commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
@@ -160,15 +161,16 @@ export function broadcastFundingLegs(
 }
 
 /** The direct-path broadcast of a payload that carries both signatures, sent
- *  from `account`: the call `commitOrder` sends there, whose gas cost a page
- *  shows before the send. Null without both signatures, without an account,
- *  or for a funded payload where no coordinator is configured. The batch
- *  path has no such call: the relay takes the signed order, and whoever
- *  submits the batch pays its gas. */
-export function commitBroadcastCall(payload: CommitmentPayload, account: Hex | undefined): ContractCall | null {
+ *  from `account`, with the seller's funding leg signed at accept when there
+ *  is one: the call `commitOrder` and `acceptOrder` send there, whose gas
+ *  cost a page shows before the send. Null without both signatures, without
+ *  an account, or for a funded payload where no coordinator is configured.
+ *  The batch path has no such call: the relay takes the signed order, and
+ *  whoever submits the batch pays its gas. */
+export function commitBroadcastCall(payload: CommitmentPayload, account: Hex | undefined, sellerFunding?: SwapFundingLeg): ContractCall | null {
     if (!account || !payload.buyerSig || !payload.sellerSig) return null;
     const { commitment, buyerSig, sellerSig } = payload;
-    const legs = broadcastFundingLegs(payload);
+    const legs = broadcastFundingLegs(payload, sellerFunding);
     const call = legs
         ? swapAndCommitCall(commitment, buyerSig as Hex, sellerSig as Hex, legs.buyer, legs.seller)
         : coreCommitCall(commitment, buyerSig as Hex, sellerSig as Hex);
@@ -418,12 +420,19 @@ export function useOrderCommitmentFlow() {
     // path has none here: the relay answers with an operation, and the
     // batch's transaction exists only once a batch carries it.
     const [commitHash, setCommitHash] = useState<Hex | null>(null);
+    // The direct-path commit `acceptOrder` is sending, from the moment the
+    // seller's signature makes it exist until the send ends: the page shows
+    // its gas cost while the wallet asks (`commitBroadcastCall`). Null at
+    // every other moment, and on the batch path, where the relay takes the
+    // order and the signer pays no gas.
+    const [broadcastCall, setBroadcastCall] = useState<ContractCall | null>(null);
 
     const reset = useCallback(() => {
         setStep("idle");
         setError(null);
         setRelayReceipt(null);
         setCommitHash(null);
+        setBroadcastCall(null);
     }, []);
 
     /**
@@ -712,7 +721,14 @@ export function useOrderCommitmentFlow() {
     const acceptOrder = useCallback(async (
         incoming: CommitmentPayload,
         funding?: SellerFundingRequest,
-        opts?: { beforeBroadcast?: () => Promise<void>; relay?: KnownRelay | null },
+        opts?: {
+            beforeBroadcast?: () => Promise<void>;
+            relay?: KnownRelay | null;
+            /** This wallet's own credential presentations for the order, kept
+             *  for its later attestation (`keepOwnPresentations`) before it
+             *  signs. */
+            ownPresentations?: readonly PresentationAttachment[] | null;
+        },
     ): Promise<Hex | RelayReceipt> => runStep("Accept failed", async () => {
         const role: PartyRole = hexEqual(address, incoming.commitment.buyer) ? "buyer" : "seller";
 
@@ -751,6 +767,15 @@ export function useOrderCommitmentFlow() {
             if (followedIssues.length > 0) {
                 throw new Error(`Refusing this order — the orders it follows do not match its design: ${followedIssues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
             }
+        }
+
+        // This wallet's own presentations, made for the contract of the path
+        // it signs for: kept before it signs, so the order's committed row
+        // finds them when the wallet attests.
+        if (keepOwnPresentations(address ? { address, chainId } : null, {
+            commitment: incoming.commitment, chainId, contract: pathContract(path), attachments: opts?.ownPresentations,
+        }) === "refused") {
+            throw new Error("This browser could not keep your credential presentation for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
         }
 
         setStep("signing");
@@ -793,13 +818,21 @@ export function useOrderCommitmentFlow() {
         // waits for no second one: a second `waitForTransactionReceipt` on
         // the same hash never resolves in the browser (viem's observer for
         // that hash is still registered when the first wait returns), which
-        // held this step at "committing" after a mined commit.
-        const hash = await commitSignedOrder({
-            payload,
-            commit: broadcasterFor(payload, sellerFunding),
-            publicClient,
-            waitForReceipt: false,
-        });
+        // held this step at "committing" after a mined commit. The call it
+        // sends exists only now, with the seller's signature, so its gas
+        // cost shows from here until the send ends.
+        setBroadcastCall(commitBroadcastCall(payload, address, sellerFunding));
+        let hash: Hex;
+        try {
+            hash = await commitSignedOrder({
+                payload,
+                commit: broadcasterFor(payload, sellerFunding),
+                publicClient,
+                waitForReceipt: false,
+            });
+        } finally {
+            setBroadcastCall(null);
+        }
 
         setCommitHash(hash);
         setStep("done");
@@ -838,6 +871,7 @@ export function useOrderCommitmentFlow() {
 
     const counterSignAndReturn = useCallback(async (
         incoming: CommitmentPayload,
+        ownPresentations?: readonly PresentationAttachment[] | null,
     ): Promise<CommitmentPayload> => {
         if (!address) throw new Error("Connect a wallet first.");
         return runStep("Counter-sign failed", async () => {
@@ -848,6 +882,14 @@ export function useOrderCommitmentFlow() {
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             await assertAnswerCanGo(incoming);
+            // This wallet's own presentations ride the answer: kept before it
+            // signs, under the order's hash on the direct path a draft is
+            // signed for.
+            if (keepOwnPresentations({ address, chainId }, {
+                commitment: incoming.commitment, chainId, contract: pathContract("direct"), attachments: ownPresentations,
+            }) === "refused") {
+                throw new Error("This browser could not keep your credential presentation for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
+            }
             setStep("signing");
             const sellerSig = await signAs(incoming.commitment, incoming.agreement);
             const returned: CommitmentPayload = { ...incoming, sellerSig };
@@ -1043,6 +1085,7 @@ export function useOrderCommitmentFlow() {
         error,
         relayReceipt,
         commitHash,
+        broadcastCall,
         signCommitment,
         quoteBuyerFunding,
         signAndShare,

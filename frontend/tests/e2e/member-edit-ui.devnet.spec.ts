@@ -33,6 +33,7 @@ import {
 } from 'viem';
 import {
     chainProfileReader,
+    holdWalletSend,
     isBindingOf,
     latestMemberProfileURI,
     pinJSONToIPFS,
@@ -168,16 +169,24 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         });
         expect(seeded.address.toLowerCase()).toBe(seller.toLowerCase());
 
+        // The update's URI exists only once the save has pinned the profile:
+        // its send is held while the page is read for its gas cost.
+        const held = await holdWalletSend(page, getMembersRegistry());
         await gotoAsWallet(page, SELLER, '/members/edit/identity?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // Wallet auto-connects via ?e2e=devnet. The form mounts once the
         // existing-profile IPFS fetch + onboarding-state seed complete —
         // we gate on the name input becoming editable with the seeded value.
         await expect(page.locator('#profile-name')).toHaveValue('Initial Name', { timeout: 30000 });
+        // No gas cost before the click: the call does not exist yet.
+        await expect(page.getByTestId('member-profile-update-gas-cost')).toHaveCount(0);
 
         // Edit the name. Submit kicks off re-pin → updateProfile → on-chain event.
         await page.locator('#profile-name').fill('Renamed Seller');
         await page.getByRole('button', { name: 'Save changes' }).click();
+        await held.whileHeld(async () => {
+            await expect(page.getByTestId('member-profile-update-gas-cost-figure'), "updateProfile's gas cost shows while the wallet asks").toBeVisible({ timeout: 30000 });
+        });
 
         const { metadataURI } = await waitForOneUpdateEvent(seller, blockBefore, seeded.profileURI);
         expect(metadataURI).toMatch(/^ipfs:\/\/[A-Za-z0-9]+/);

@@ -460,7 +460,7 @@ The Designer is a DAG editor — assembly designers start blank or fork an exist
 
 ## Components (`components/`)
 
-- **`runtime/`** — order flows, bond/token, attestation + capability surfaces (e.g. `CapabilityRail`)
+- **`runtime/`** — order flows, bond/token, attestation + capability surfaces (e.g. `CapabilityRail`). `GasCostLine` shows the chain's estimate for the exact call an act sends, built by the same builder the write uses, before the click; where the call exists only after an earlier step (the seller's commit once it has signed, `updateProfile` and `register` once the profile is pinned, a usage count once the resolve has landed), the write hook holds the call it is sending and the line shows its figure while the wallet asks. A batch-path act is a signature sent to a relay and shows none.
 - **`members/`** — member onboarding shell + edit panels (profile, catalog)
 - **`registries/`** — the registry-explorer surfaces (`RegistryExplorer`)
 - **`assemblies/`** — assembly display + designer surfaces

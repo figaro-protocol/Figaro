@@ -59,6 +59,18 @@
  * witnesses, and with the raw device captures the holder made, which
  * `lib/shared/deviceEvidence.ts` keeps under the same holder.
  *
+ * The same store keeps the party's own credential presentations: each
+ * attachment, kept once it is made and before it leaves with an order
+ * (`keepOwnPresentations`, called by the attach panel the share panel and
+ * `/sign` show, `PresentationAttachPanel`, and again by the counter-sign
+ * and accept steps of `useOrderCommitmentFlow` for what they are handed),
+ * under the
+ * order's hash in the domain of the contract the presentation was made for,
+ * the clause and the stage. The attestation rail offers it as the value of
+ * that stage's presentation field (`heldOwnPresentation`); the party files
+ * it by its own act. A tab's copy of a sent order (`keepSentOrder`) is
+ * forgotten once the order is committed; this entry is not.
+ *
  * The same store keeps the holder's sealing keys (`keepSealingKey`,
  * `heldSealingKeys`), under the same holder prefix, each at a place of its
  * own (`sealing-key:` and its public half), with one marked current
@@ -85,14 +97,17 @@ import {
     PROVENANCE_LEAF_KEY,
     anchorAttestationContent,
     computeCheckoutHash,
+    computeOrderHash,
     decodeProvenanceContent,
     hashClauseData,
     publicForm,
     type Agreement,
     type AgreementClause,
     type Anchored,
+    type Commitment,
+    type PresentationAttachment,
 } from "@figaro-protocol/sdk";
-import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
+import { decodeContentFromSpec, parsePresentation } from "@figaro-protocol/sdk/clauses";
 import { isCanonicalPublicKey, isSealingKeyPair } from "@figaro-protocol/sdk/handoff";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
@@ -490,6 +505,113 @@ export function readHeldAgreement<T extends Agreement>(holder: WitnessHolder | n
     return restored ? { ...agreement, clauses } : agreement;
 }
 
+// ── The holder's own credential presentations ──
+
+/** The first part of a presentation's place in its storage key, after the
+ *  holder: a witness's place starts with an order hash, never with it. */
+const PRESENTATION_PLACE = "presentation";
+
+/** Where a kept presentation sits: the order it was made for, under the
+ *  domain of the contract it was made for, and the clause and stage the
+ *  request names. */
+interface PresentationPlace {
+    orderHash: Hex | string;
+    clause: Hex | string;
+    stage: number;
+}
+
+function presentationKey(holder: WitnessHolder, place: PresentationPlace): string {
+    return keptPrefix(holder) + [PRESENTATION_PLACE, place.orderHash, place.clause, place.stage].map((p) => String(p).toLowerCase()).join(":");
+}
+
+/** A stored attachment's content, checked: an object whose every value is a
+ *  presentation in its format (`parsePresentation`). Null otherwise. */
+function checkedPresentationContent(stored: unknown): Record<string, string> | null {
+    if (!stored || typeof stored !== "object") return null;
+    const content = (stored as { content?: unknown }).content;
+    if (!content || typeof content !== "object" || Array.isArray(content)) return null;
+    const entries = Object.entries(content as Record<string, unknown>);
+    if (entries.length === 0) return null;
+    for (const [, value] of entries) {
+        if (typeof value !== "string" || !parsePresentation(value).ok) return null;
+    }
+    return Object.fromEntries(entries) as Record<string, string>;
+}
+
+function validPresentationPlace(place: { orderHash: unknown; clause: unknown; stage: unknown }): boolean {
+    return isBytes32Hex(place.orderHash) && isBytes32Hex(place.clause)
+        && typeof place.stage === "number" && Number.isInteger(place.stage) && place.stage >= 0 && place.stage <= 255;
+}
+
+/**
+ * Keep the holder's own credential presentations for an order, as they leave
+ * with it: each attachment's content, under the order's hash in the domain of
+ * the contract the presentations were made for (`computeOrderHash`), its
+ * clause and its stage. That is the hash the order's committed row carries
+ * when it lands on that contract's path, so the attestation rail finds the
+ * presentation by the row (`heldOwnPresentation`). A copy the holder already
+ * keeps for the place is replaced: the last presentation sent is the one the
+ * counterparty holds. Returns `"none"` when there is no attachment, `"kept"`
+ * once each is stored, and `"refused"` when no wallet is connected, an
+ * attachment is not a presentation, the order does not hash, or the browser
+ * refuses a write: the caller then sends nothing.
+ */
+export function keepOwnPresentations(holder: WitnessHolder | null | undefined, params: {
+    commitment: Commitment;
+    chainId: number;
+    contract: Hex;
+    attachments: readonly PresentationAttachment[] | null | undefined;
+}): "none" | "kept" | "refused" {
+    if (!params.attachments || params.attachments.length === 0) return "none";
+    const owner = usableHolder(holder);
+    if (!owner) return "refused";
+    let orderHash: Hex;
+    try {
+        orderHash = computeOrderHash(params.commitment, params.chainId, params.contract);
+    } catch {
+        return "refused";
+    }
+    for (const a of params.attachments) {
+        const place = { orderHash, clause: a.clause, stage: a.stage };
+        const content = checkedPresentationContent({ content: a.content });
+        if (!content || !validPresentationPlace(place)) return "refused";
+        if (!writeJsonStorage(presentationKey(owner, place), { content })) return "refused";
+    }
+    return "kept";
+}
+
+/** The presentation the holder keeps for one field of an order's request:
+ *  the text it sent with the order (`keepOwnPresentations`), checked as a
+ *  presentation; null where no wallet is connected or it keeps none. */
+export function heldOwnPresentation(
+    holder: WitnessHolder | null | undefined,
+    place: PresentationPlace & { field: string },
+): string | null {
+    const owner = usableHolder(holder);
+    if (!owner || !validPresentationPlace(place)) return null;
+    const content = checkedPresentationContent(readJsonStorage<unknown>(presentationKey(owner, place), null));
+    return content && Object.prototype.hasOwnProperty.call(content, place.field) ? content[place.field] : null;
+}
+
+/** One exported presentation: its place and its content. */
+interface ExportedPresentation extends PresentationPlace {
+    content: Record<string, string>;
+}
+
+/** Every presentation the holder keeps whose place and content check. */
+function heldOwnPresentations(holder: WitnessHolder): ExportedPresentation[] {
+    const prefix = keptPrefix(holder) + PRESENTATION_PLACE + ":";
+    const out: ExportedPresentation[] = [];
+    for (const key of listStorageKeys(prefix)) {
+        const [orderHash, clause, stageText] = key.slice(prefix.length).split(":");
+        const place = { orderHash, clause, stage: /^\d{1,3}$/.test(stageText ?? "") ? Number(stageText) : -1 };
+        if (!validPresentationPlace(place)) continue;
+        const content = checkedPresentationContent(readJsonStorage<unknown>(key, null));
+        if (content) out.push({ ...place, content });
+    }
+    return out;
+}
+
 // ── The private half of the holder's sealing keys ──
 
 /** The first part of a sealing key's place in its storage key, after the
@@ -656,12 +778,13 @@ function heldCommittedClauses(holder: WitnessHolder): ExportedCommittedClause[] 
 }
 
 /** How many private entries the holder keeps in this browser: its private
- *  witnesses, its private committed clauses, its raw device captures and its
- *  sealing keys. */
+ *  witnesses, its private committed clauses, its own credential
+ *  presentations, its raw device captures and its sealing keys. */
 export function countHeldWitnessContent(holder: WitnessHolder | null | undefined): number {
     const owner = usableHolder(holder);
     return owner
-        ? heldEntries(owner).length + heldCommittedClauses(owner).length + heldRawCaptures(owner).length + heldSealingKeys(owner).keys.length
+        ? heldEntries(owner).length + heldCommittedClauses(owner).length + heldOwnPresentations(owner).length
+            + heldRawCaptures(owner).length + heldSealingKeys(owner).keys.length
         : 0;
 }
 
@@ -669,7 +792,9 @@ export function countHeldWitnessContent(holder: WitnessHolder | null | undefined
  * The holder's own export of every private entry it keeps in this browser,
  * as JSON text: the chain, the wallet, each witness's place, bytes and
  * `received` mark (`entries`), each committed clause's place and clause
- * entry (`committed`), each raw device capture with the URI of its
+ * entry (`committed`), each of its own credential presentations with the
+ * order, clause and stage it was sent for (`presentations`), each raw device
+ * capture with the URI of its
  * pinned artifact (`captures`, `lib/shared/deviceEvidence.ts`), every sealing
  * key pair (`sealingKeys`) and the public half of the current one
  * (`currentSealingKey`, null when none is current). Null where no wallet is
@@ -682,15 +807,17 @@ export function exportKeptWitnessContent(holder: WitnessHolder | null | undefine
     const owner = usableHolder(holder);
     const entries = owner ? heldEntries(owner) : [];
     const committed = owner ? heldCommittedClauses(owner) : [];
+    const presentations = owner ? heldOwnPresentations(owner) : [];
     const captures = owner ? heldRawCaptures(owner) : [];
     const sealing = heldSealingKeys(owner);
-    if (!owner || entries.length + committed.length + captures.length + sealing.keys.length === 0) return null;
+    if (!owner || entries.length + committed.length + presentations.length + captures.length + sealing.keys.length === 0) return null;
     return JSON.stringify({
         format: KEPT_WITNESS_EXPORT_FORMAT,
         chainId: owner.chainId,
         address: owner.address.toLowerCase(),
         entries,
         committed,
+        presentations,
         captures,
         sealingKeys: sealing.keys,
         currentSealingKey: sealing.current?.publicKeyHex ?? null,
@@ -700,7 +827,8 @@ export function exportKeptWitnessContent(holder: WitnessHolder | null | undefine
 /**
  * Bring an export back into this browser for the holder that made it. The
  * file must name this format, this chain and this wallet; each entry is
- * checked again (its place, and its bytes against its reference; a raw
+ * checked again (its place, and its bytes against its reference; a
+ * presentation against its format; a raw
  * capture against the hash it names; a sealing key pair against itself)
  * and kept with its `received` mark. A copy the holder already keeps is never
  * overwritten. Sealing keys the browser lacks are added beside those it
@@ -725,7 +853,7 @@ export function importKeptWitnessContent(
         return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
     }
     const file = (parsed && typeof parsed === "object" ? parsed : {}) as {
-        format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; captures?: unknown;
+        format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; presentations?: unknown; captures?: unknown;
         sealingKeys?: unknown;
     };
     if ((file.format !== KEPT_WITNESS_EXPORT_FORMAT && file.format !== KEPT_WITNESS_EXPORT_FORMAT_EARLIER) || !Array.isArray(file.entries)) {
@@ -756,6 +884,18 @@ export function importKeptWitnessContent(
         if (checkedClause(readJsonStorage<unknown>(committedKey(owner, place), null), place)) { kept += 1; continue; }
         if (writeJsonStorage(committedKey(owner, place), { clauseEntry })) kept += 1;
     }
+    // The holder's own presentations: a copy it keeps for the place is never
+    // overwritten.
+    const presentations = Array.isArray(file.presentations) ? file.presentations : [];
+    for (const raw of presentations) {
+        const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const place = { orderHash: e.orderHash, clause: e.clause, stage: e.stage };
+        const content = checkedPresentationContent({ content: e.content });
+        if (!content || !validPresentationPlace(place)) continue;
+        const key = presentationKey(owner, place as PresentationPlace);
+        if (checkedPresentationContent(readJsonStorage<unknown>(key, null))) { kept += 1; continue; }
+        if (writeJsonStorage(key, { content })) kept += 1;
+    }
     const captures = Array.isArray(file.captures) ? file.captures : [];
     for (const raw of captures) {
         const uri = raw && typeof raw === "object" ? (raw as { uri?: unknown }).uri : undefined;
@@ -768,11 +908,12 @@ export function importKeptWitnessContent(
         const key = checkedSealingKey(raw);
         if (key && addSealingKey(owner, key, false) !== "not-kept") kept += 1;
     }
-    return { kept, dropped: file.entries.length + committed.length + captures.length + fileKeys.length - kept, refusal: null };
+    return { kept, dropped: file.entries.length + committed.length + presentations.length + captures.length + fileKeys.length - kept, refusal: null };
 }
 
 /** Remove from this browser every private entry the holder keeps, its
- *  witnesses, its committed clauses, its raw device captures and every
+ *  witnesses, its committed clauses, its own credential presentations, its
+ *  raw device captures and every
  *  sealing key. Returns how many entries it deletes. The content is then
  *  gone from this browser: its export, where the holder made one, is the
  *  copy left, and an order sealed to a removed key opens nowhere that keeps

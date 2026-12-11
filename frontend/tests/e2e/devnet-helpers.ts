@@ -1511,13 +1511,20 @@ export async function openFreshDesigner(page: Page): Promise<void> {
  * CHAIN FACTS, read out of band: `queryCommitted` (the spec's own read of
  * `OrderCommitted`) gains exactly one event, its commit transaction
  * succeeded, and the order was committed against that seller. Returns the
- * event, and notes it on the test.
+ * event, and notes it on the test. With `whileCommitSent`, the commit's send
+ * to `to` is held (`holdWalletSend`) while `check` reads the page.
  */
 export async function acceptOrderAs<E extends {
     transactionHash: Hex;
     args: { seller?: string; orderHash?: string; payment?: bigint; runningTotal?: bigint };
-}>(page: Page, seller: Hex, label: string, queryCommitted: () => Promise<readonly E[]>): Promise<E> {
+}>(page: Page, seller: Hex, label: string, queryCommitted: () => Promise<readonly E[]>, whileCommitSent?: {
+    /** The contract the commit is sent to. */
+    to: Hex;
+    /** What the page must show while the wallet is asked to send it. */
+    check: () => Promise<void>;
+}): Promise<E> {
     const before = (await queryCommitted()).length;
+    const held = whileCommitSent ? await holdWalletSend(page, whileCommitSent.to) : null;
     await gotoAsWallet(page, seller, '/orders?e2e=devnet');
     await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
     await waitForConnected(page);
@@ -1525,6 +1532,7 @@ export async function acceptOrderAs<E extends {
     await page.getByTestId('btn-accept-order').first().click();
     await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
     await page.getByTestId('preview-confirm').click();
+    if (held && whileCommitSent) await held.whileHeld(whileCommitSent.check);
     await expect.poll(async () => (await queryCommitted()).length, {
         timeout: 60000, message: `${label}'s accept lands OrderCommitted on-chain`,
     }).toBe(before + 1);
@@ -1607,6 +1615,75 @@ export async function holdIpfsApi(page: Page): Promise<{ release: () => void }> 
         await route.continue();
     });
     return { release: () => open() };
+}
+
+/**
+ * Hold the page's first wallet send of a transaction to `to` until `whileHeld`
+ * has run its check, then let it go on untouched. On the devnet the injected
+ * wallet answers at once, so what a page shows while a real wallet asks
+ * (the gas cost of a call that exists only once an earlier step has run)
+ * never stays on screen; holding the real request (nothing is faked: it is
+ * sent as asked once released) keeps it there long enough to assert.
+ *
+ * The hold wraps the injected wallet's `request` from an init script, so it
+ * catches a send whether the wallet forwards it to the node or signs it with
+ * a local key. Installed before the navigation that loads the act's page;
+ * once released, no later page of the tab holds a send.
+ */
+export async function holdWalletSend(page: Page, to: Hex): Promise<{ whileHeld: (check: () => Promise<void>) => Promise<void> }> {
+    await page.addInitScript((target: string) => {
+        type Provider = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown>; __figaroHeld?: true };
+        const w = window as unknown as {
+            ethereum?: Provider;
+            __FIGARO_SEND_HELD__?: boolean;
+            __FIGARO_RELEASE_SEND__?: () => void;
+        };
+        const releasedKey = `figaro-e2e-send-released:${target}`;
+        let release: (() => void) | null = null;
+        w.__FIGARO_RELEASE_SEND__ = () => {
+            sessionStorage.setItem(releasedKey, '1');
+            release?.();
+        };
+        const wrap = (provider: Provider) => {
+            if (provider.__figaroHeld) return;
+            provider.__figaroHeld = true;
+            const original = provider.request.bind(provider);
+            provider.request = async (args) => {
+                const tx = args.method === 'eth_sendTransaction' ? (args.params?.[0] as { to?: string } | undefined) : undefined;
+                if (tx && String(tx.to).toLowerCase() === target && sessionStorage.getItem(releasedKey) !== '1') {
+                    await new Promise<void>((resolve) => {
+                        release = resolve;
+                        w.__FIGARO_SEND_HELD__ = true;
+                    });
+                }
+                return original(args);
+            };
+        };
+        if (w.ethereum) {
+            wrap(w.ethereum);
+            return;
+        }
+        // The wallet's own init script has not run yet: wrap it as it is set.
+        let installed: Provider | undefined;
+        Object.defineProperty(window, 'ethereum', {
+            configurable: true,
+            get: () => installed,
+            set: (provider: Provider) => {
+                installed = provider;
+                wrap(provider);
+            },
+        });
+    }, to.toLowerCase());
+    return {
+        whileHeld: async (check) => {
+            await page.waitForFunction(() => (window as unknown as { __FIGARO_SEND_HELD__?: boolean }).__FIGARO_SEND_HELD__ === true, null, { timeout: 120000 });
+            try {
+                await check();
+            } finally {
+                await page.evaluate(() => (window as unknown as { __FIGARO_RELEASE_SEND__: () => void }).__FIGARO_RELEASE_SEND__());
+            }
+        },
+    };
 }
 
 /**
