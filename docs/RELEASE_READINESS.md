@@ -67,6 +67,15 @@ key built from the release guest, a gas figure read on that chain) are left to i
 4. **Sepolia works end to end.** The stack is redeployed on the current commitment type,
    every reference assembly is registered, and one trade is resolved through the site
    with a real wallet.
+
+   The redeploy waits on the proof verifier: `docs/DESIGN_DECISIONS.md` § 51 holds the
+   release key and every batch verifier deploy, on any chain, while SP1's on-chain
+   verifiers check over BN254, and says what lifts the hold. The stack does not go
+   public on the direct path alone, since a batch path added afterwards would earn no
+   designer reward (§ 51). So this item and the flip of item 5 wait on that verifier.
+   Meanwhile everything that needs neither the key nor the verifier is done: the last
+   change to the release paths, every bench at that commit, the fork rehearsal, the
+   site and the papers.
    - [maintainer] the redeploy and the registrations, in the Ledger session — check:
      `node scripts/check-deployment.mjs` exits 0 against `deployments/11155111.json`;
    - [agent] the smoke over every reference assembly — check: the Sepolia smoke's exit code,
@@ -176,9 +185,9 @@ read from a search summary, never the firm's own page):
 - **Repository controls, free.** Secret scanning with push protection, Dependabot
   security updates and the protection of `main` are on (read from the
   repository settings); CodeQL runs in advanced setup
-  (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. Still to
-  add, one CI step each: `zizmor` to audit the workflows and the OpenSSF Scorecard to
-  score the repository.
+  (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. The OpenSSF
+  Scorecard scores the repository (`.github/workflows/scorecard.yml`). Still to add, one
+  CI step: `zizmor` to audit the workflows.
 - **The trusted dependency.** SP1 has published five high- or medium-rated
   advisories; RustSec carries none of them, so `cargo audit` cannot see them.
   `prover/Cargo.lock` pins `sp1-sdk` 6.8.1, past every fix. A CI check reads the
@@ -428,7 +437,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   chain (their Guard 3); the devnet script (`scripts/deploy-local.sh`) deploys
   to whatever `RPC_URL` names, so pointed at a public chain it deploys its mock
   stack there.
-- `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
+- Held with item 4's proof verifier (`docs/DESIGN_DECISIONS.md` § 51); the values below are the Groth16 form's and change with the form adopted. `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
   `0x397A5f7f3dBd538f23DE225B51f532c34448dA9B` with `SP1_PROOF_MODE=groth16` — the
   deploy wrappers' Guard 4 (`scripts/check-sp1-gateway-route.sh`) refuses to
   broadcast otherwise: the gateway must ROUTE the proof's form, not merely exist.
