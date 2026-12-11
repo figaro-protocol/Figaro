@@ -32,7 +32,7 @@ export default function TradePage() {
 
             <MarketingSection title="When several sellers can do the job.">
                 <p className="text-base text-ink-body leading-relaxed mb-3">
-                    Say a shipment needs a truck to the port, and the assembly leaves that leg open. The buyer can ask every trucker that has bound the assembly and posts a price for the leg, all at once. Each trucker receives a draft of the order at its own posted price, with no signature on it, so whoever carries the draft can commit nothing with it.
+                    Say a shipment needs a truck to the port, and the process leaves that leg open. The buyer can ask every trucker that has bound the process and posts a price for the leg, all at once. Each trucker receives a draft of the order at its own posted price, with no signature on it, so whoever carries the draft can commit nothing with it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-3">
                     A trucker that can take the leg counter-signs its draft, which holds it to that one order, at that price, until the draft&apos;s deadline. When the window the buyer set closes, the cheapest counter-signature is picked, and the buyer may pick any other reply instead. The buyer signs one, and that trucker&apos;s bond is locked at commit like any seller&apos;s; if its wallet cannot fund the bond, the commit fails and the buyer can sign the next reply. Every draft the buyer never signs expires at its deadline and binds nobody.
@@ -53,7 +53,7 @@ export default function TradePage() {
                 <p className="text-base text-ink-body leading-relaxed mb-3">
                     The same six pictures carry a repair at the door, a freight leg across an ocean, a season of work, a survey flight: what you can trade is{" "}
                     <Link href="/communities" className="text-ink-heading font-medium hover:underline">
-                        every published assembly
+                        every published process
                     </Link>
                     .
                 </p>

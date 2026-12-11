@@ -126,7 +126,7 @@ export default function Invariants() {
                         </li>
                     </ul>
                     <p>
-                        Anything already on-chain composes too &mdash; a token, an item held in a wallet, another smart contract that prices or matches or pays out. The core never had to be taught about any of it: if a wallet holds it, an assembly can compose it. That openness was never something Figaro had to build &mdash; it is what having a boundary instead of a platform means.
+                        Anything already on-chain composes too &mdash; a token, an item held in a wallet, another smart contract that prices or matches or pays out. The core never had to be taught about any of it: if a wallet holds it, a process can compose it. That openness was never something Figaro had to build &mdash; it is what having a boundary instead of a platform means.
                     </p>
                 </div>
             </MarketingSection>

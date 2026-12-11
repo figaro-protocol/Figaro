@@ -94,7 +94,7 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
             <p className="text-base text-ink-body leading-relaxed mb-5">
                 Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing resolution holds the whole chain together &mdash; every bond is refunded, or none is. So each contributor has a direct, bond-backed reason to want everyone else to deliver. Nothing new arrives as the chain lengthens &mdash; no coordinator, no second mechanism, nothing further to trust: it is the same two-party arithmetic run once per link, so how many hands are in a trade is a property of the trade somebody composed, never of the machine that secures it. A lead freelancer with two contributors, or six parties moving a container from shipper to consignee, is this one move repeated; the chains published as reusable shapes are listed on{" "}
                 <Link href="/processes" className="text-ink-heading font-medium hover:underline">
-                    Assemblies
+                    Processes
                 </Link>
                 .
             </p>
