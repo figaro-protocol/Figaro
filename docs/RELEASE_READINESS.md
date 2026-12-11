@@ -49,17 +49,19 @@ key built from the release guest, a gas figure read on that chain) are left to i
    - [agent] no clause written in, commerce composed like any clause —
      `frontend/tests/lib/designerComposesEveryClause.test.ts`,
      `frontend/tests/components/AgreementDrawerOffersEveryClause.test.tsx`,
-     `sdk/tests/projection.test.ts` and `frontend/tests/e2e/designer-agreement-drawer.devnet.spec.ts` green;
+     `sdk/tests/projection.test.ts` and `frontend/tests/e2e/designer-agreement-drawer.devnet.spec.ts` green
+     in Frontend CI run 48800840740, SDK CI run 48689081986 and Devnet E2E CI run 48620834334;
    - [agent] dispute resolution chosen by the buyer at checkout, its field required once
      composed — `frontend/tests/lib/checkoutBuyerFieldComplement.test.ts` and
-     `frontend/tests/e2e/local-commerce.devnet.spec.ts` green;
+     `frontend/tests/e2e/local-commerce.devnet.spec.ts` green in Frontend CI run 48800840740 and
+     Devnet E2E CI run 48620834334;
    - [agent] the utility token as the assembly-level pin — `frontend/tests/components/PinnedTokenNote.test.tsx`
-     and `frontend/tests/e2e/assembly-chain.devnet.spec.ts` green;
+     and `frontend/tests/e2e/assembly-chain.devnet.spec.ts` green in Frontend CI run 48800840740 and
+     Devnet E2E CI run 48620834334;
    - [agent] topology as the agreement format's own leaf — `sdk/tests/topologyLeaf.test.ts`
-     and `sdk/tests/projection.test.ts` green;
+     and `sdk/tests/projection.test.ts` green in SDK CI run 48689081986;
    - [agent] a seller's attestation only about a clause of its own order —
-     `test/core/attestation/AttestationCoordinatorTest.t.sol` green;
-   - [maintainer] that the list above is the whole set of open threads: a reading, never a run.
+     `test/core/attestation/AttestationCoordinatorTest.t.sol` green in Foundry CI run 48689082113.
 2. **The site tells it correctly.** The maintainer has corrected the home page and the
    three landings, and every door page has had its copy sitting.
 3. **The papers stand.** The corpus passes the peer-review-ready gates, and each paper
@@ -67,6 +69,15 @@ key built from the release guest, a gas figure read on that chain) are left to i
 4. **Sepolia works end to end.** The stack is redeployed on the current commitment type,
    every reference assembly is registered, and one trade is resolved through the site
    with a real wallet.
+
+   The redeploy waits on the proof verifier: `docs/DESIGN_DECISIONS.md` § 51 holds the
+   release key and every batch verifier deploy, on any chain, while SP1's on-chain
+   verifiers check over BN254, and says what lifts the hold. The stack does not go
+   public on the direct path alone, since a batch path added afterwards would earn no
+   designer reward (§ 51). So this item and the flip of item 5 wait on that verifier.
+   Meanwhile everything that needs neither the key nor the verifier is done: the last
+   change to the release paths, every bench at that commit, the fork rehearsal, the
+   site and the papers.
    - [maintainer] the redeploy and the registrations, in the Ledger session — check:
      `node scripts/check-deployment.mjs` exits 0 against `deployments/11155111.json`;
    - [agent] the smoke over every reference assembly — check: the Sepolia smoke's exit code,
@@ -109,35 +120,34 @@ key built from the release guest, a gas figure read on that chain) are left to i
    - [maintainer] the pinning key an earlier testnet build shipped is revoked — check:
      read at the pinning service;
    - [agent] no shipped token carries a personal field — check:
-     `node scripts/check-export-no-personal-info.mjs` exits 0 on the build;
+     `node scripts/check-export-no-personal-info.mjs` exits 0 on the build. It runs on every push's
+     export (`.github/workflows/frontend-ci.yml`, green in run 48800840740), and the site's build
+     script runs it before each upload;
    - [agent] the sitemap and the lifted robots and noindex — check: `npm run estate:crawl`
      exits 0 over the export and the sitemap lists every canonical public page;
-   - [maintainer] the deployed headers on the live host (Task 12) — check: read on the host
-     after the upload, which only the maintainer runs.
+   - [agent] the deployed headers on the live host (Task 12) — check: read on the host.
+     They hold: plain HTTP answers 301 to HTTPS, and the host sends the HSTS and the
+     Content-Security-Policy of `frontend/public/_headers`.
 6. **The stack is hardened.** The repository's secret scanning, push protection, Dependabot
    security updates and protection of `main` are on; the frontend's high security gaps are
    closed; the
    site is built from a clean checkout of a named commit; an automated accessibility check runs
    against WCAG AA; and the SDK's next major version is published with the redeploy, so what a builder installs
    matches the contracts.
-   - [maintainer] the repository's switches (secret scanning, push protection, Dependabot
-     security updates, protection of `main`) — check: each reads on in the repository settings;
+   - [agent] the repository's switches (secret scanning, push protection, Dependabot
+     security updates, protection of `main`) — check: each reads on in the repository settings.
+     Each does, read with `gh api`;
    - [agent] the frontend's high security gaps — check: `node scripts/audit-frontend.mjs` reports
-     zero highs. It does: `npm audit --omit=dev` in `frontend/` reports one low and nothing
-     higher. The six highs of the full `npm audit` (`brace-expansion`, `browserslist`,
+     zero highs. It does, in Dependency Audit CI run 48800840668: `npm audit --omit=dev` in
+     `frontend/` reports no advisory. The six highs of the full `npm audit` (`brace-expansion`, `browserslist`,
      `picomatch`, `smol-toml`, `undici`, `vite`) are in build and test tooling, which the
-     static export does not ship. The low is `katex` (GHSA-238p-pmpm-9mq7: a prototype
-     pollution already in the process can bypass the `trust` option). It is set aside:
-     `frontend/components/papers/Math.tsx` calls `renderToString` with `trust` at its default
-     (off) on TeX the paper pages carry, at build time. The fix is 0.18.2 or later, a major
-     step from 0.17: 0.18.0 prefixes KaTeX's inner CSS classes and 0.19.0 reports missing
-     glyph metrics through `strict`. The outer classes `frontend/scripts/paper-latex.mjs`
-     reads (`katex`, `katex-display`, `katex-html`) stay the same in 0.19.1, so the step
-     waits only for a build that runs the paper checks over the new output;
-   - [agent] a clean-checkout build of a named commit — check: the build script's exit code from
-     a fresh clone;
+     static export does not ship. `katex` is at 0.18.10, past the fix of GHSA-238p-pmpm-9mq7
+     in 0.18.2, and Frontend CI run 48800840740 built the paper PDFs under it;
+   - [agent] a clean-checkout build of a named commit — check: the build script's exit code.
+     The site's build script builds only from a clean checkout of a commit on `origin/main`,
+     installed from the lockfiles, and it runs at each upload;
    - [agent] the accessibility check — check: `frontend/tests/e2e/accessibility.stranger.spec.ts`
-     green over the export;
+     green over the export in Frontend CI run 48800840740, on the local-chain build;
    - [maintainer] the SDK's next major version published with the redeploy — check:
      `npm view @figaro-protocol/sdk version` equals the version the deployment record names.
 
@@ -164,7 +174,7 @@ current code, and triage the open CodeQL alerts (§ 16.10).
    frontend and the ecosystem agents, the deployment and the estate — correct by
    construction wherever the opportunity exists
 2. audit firms' open-source tooling applied where it fits this stack; the survey
-   of their tools and programs lands here, with what each costs
+   of their tools and programs is below, with each cost a firm publishes
 3. findings resolved, or accepted in writing in `docs/DESIGN_DECISIONS.md`
 4. the outcome stated in the release docs and in the footer's one line, "Formally
    verified. Use as-is."
@@ -176,9 +186,9 @@ read from a search summary, never the firm's own page):
 - **Repository controls, free.** Secret scanning with push protection, Dependabot
   security updates and the protection of `main` are on (read from the
   repository settings); CodeQL runs in advanced setup
-  (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. Still to
-  add, one CI step each: `zizmor` to audit the workflows and the OpenSSF Scorecard to
-  score the repository.
+  (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. `zizmor`
+  audits the workflows (`.github/workflows/supply-chain.yml`) and the OpenSSF Scorecard
+  scores the repository (`.github/workflows/scorecard.yml`).
 - **The trusted dependency.** SP1 has published five high- or medium-rated
   advisories; RustSec carries none of them, so `cargo audit` cannot see them.
   `prover/Cargo.lock` pins `sp1-sdk` 6.8.1, past every fix. A CI check reads the
@@ -237,22 +247,6 @@ read from a search summary, never the firm's own page):
 - A status page for the relay and the services it depends on.
 - The bug bounty listed on a platform, and event-driven alerting on the contracts beside the
   daily scan (`SECURITY.md` § Monitoring).
-
-### Task 3 (residue): state each deployment's cost of a fabricated count
-
-The registry parameters are hardcoded in `script/DeployBase.s.sol`, which every chain's deploy script shares (reasoning
-inline). Before each public broadcast: re-measure the gas of one fabricated count on the
-batch path, on the target chain, and state it where the release facts are kept.
-`scripts/gamma-point.mjs deployments/<chainId>.expected.json --json` states it from the
-relay's gas plan and the chain's present gas price, beside the member stake, the design
-stake and the least time each is held over the seasoning time, read from the expectations
-file and checked against the deploy script. It leaves out the time value of the stakes and
-the bonds, since the repository holds no rate of return, and says so in its output. Its
-output is kept beside the deployment record as `deployments/<chainId>.gamma-point.json`,
-because the deployment record holds what the deploy put on the chain while the cost is a
-measurement at one block's gas price. The public deploy wrappers write it right after the
-deployment record (`keep_gamma_point`, `scripts/deploy-common.sh`), with the deployed counter's
-seasoning read back.
 
 ### Task 6: Content durability
 
@@ -351,11 +345,9 @@ is the delivery-of-the-frontend half:
    so anyone can rebuild and diff against the release CID. No public "reproducible"
    claim until CI has produced the same CID on two independent machines.
 3. **Second-frontend verification is stated in its honest present form.** `/security`
-   says: trust no single origin — verify the typed data on your own machine with the
-   SDK verifier (or any independent implementation built on the SDK; the
-   `clause.block` seam makes frontends replaceable). No statement implying a second
-   frontend exists. Copy edits go through the owner of each surface (the marketing pages, the
-   builder documentation) at execution time.
+   says it, under "Verifying what you are served": recompute the fingerprint on your own
+   machine before you sign, and check the signatures against the chain afterward. The page
+   names no second frontend.
 
 ### Task 12 (residue): opening the site to crawlers
 
@@ -364,8 +356,8 @@ explicit order. `frontend/app/layout.tsx` hardcodes `robots: noindex, nofollow`
 sitewide (a deliberate pre-publication hold; `frontend/public/robots.txt`
 Disallow-all is its sibling) — both flip at launch, not before.
 `NEXT_PUBLIC_SITE_URL` must be set for the deploy build or `metadataBase` falls
-back to `figaro.example` and every og:image/sitemap URL is dead — verify it in the
-deploy environment before the export is uploaded.
+back to `figaro.example` and every og:image/sitemap URL is dead. The site's build
+script sets it, and the live `sitemap.xml` lists the real site's URLs.
 
 ### Task 13: Genesis Registration Ownership
 
@@ -423,12 +415,11 @@ the deployment record as `releaseCommit`, and `scripts/check-deployment.mjs`
 fails when its own checkout differs from it. The check binds the result to
 the code, the guest key and the gateway. The list below is the procedure around it:
 
-- Verify the `--rpc-url` target by hand immediately before every `--broadcast`.
-  The Sepolia and mainnet wrappers read the chain id back and refuse any other
-  chain (their Guard 3); the devnet script (`scripts/deploy-local.sh`) deploys
+- The Sepolia and mainnet wrappers read the chain id back from `RPC_URL` before every
+  broadcast and refuse any other chain (Guard 3, `scripts/deploy-common.sh`); the devnet script (`scripts/deploy-local.sh`) deploys
   to whatever `RPC_URL` names, so pointed at a public chain it deploys its mock
   stack there.
-- `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
+- Held with item 4's proof verifier (`docs/DESIGN_DECISIONS.md` § 51); the values below are the Groth16 form's and change with the form adopted. `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
   `0x397A5f7f3dBd538f23DE225B51f532c34448dA9B` with `SP1_PROOF_MODE=groth16` — the
   deploy wrappers' Guard 4 (`scripts/check-sp1-gateway-route.sh`) refuses to
   broadcast otherwise: the gateway must ROUTE the proof's form, not merely exist.
@@ -465,8 +456,8 @@ the code, the guest key and the gateway. The list below is the procedure around 
   test-flavored member surfaced.
 - Every value a registered clause's `block.checkout.heldValues` hint names for the target chain is held there. `scripts/check-deployment.mjs` holds it, with `IPFS_GATEWAY_URL` set: it reads every clause the list of keys holds under the clause kind, fetches each spec, and reads each hint through the SDK's reader (`readHeldValuesOutcome`, `sdk/src/heldValues.ts`). A spec it cannot fetch, a malformed hint or a failed read fails as not read. A value the chain lacks fails unless the expectations file states it under `heldValuesAbsent`. For `figaro-arbitration-kleros` that means each court it names exists by its policy name in the Kleros arbitrator's court list; the clause pins no court number, since Kleros numbers its courts per deployment (`docs/CLAUSES.md` § "The clauses"). `test/fixtures/kleros-courts.json` is re-read on that chain and `sdk/tests/clauses/klerosCourts.test.ts` passes before the deployment is treated as live. On Ethereum Sepolia only the General Court of the four exists, so the Sepolia expectations must state the other three under `heldValuesAbsent`.
 - Agreement / assembly / profile content is pinned for durable retrieval per Task 6 — via sovereign per-party pinning (Option 3), never only a single Kubo node, on every chain — and is fetchable by CID across the 6-year (5 + 1) retrieval-availability floor.
-- Test-helper flags unset in the deploy build: `NEXT_PUBLIC_ENABLE_TEST_HELPERS`, `NEXT_PUBLIC_USE_TEST_SIGNER`, `NEXT_PUBLIC_TEST_PRIVATE_KEY`, `NEXT_PUBLIC_DEV_ADDRESS` must all be unset (else `?e2e=mock` / the injected test signer inline into the bundle). This is enforced at build time: `frontend/next.config.mjs` ABORTS a `NODE_ENV=production` build with any of these set unless `FIGARO_ALLOW_TEST_HELPERS=1` (the escape only the Playwright e2e build sets). Confirm the CDN build runs without that escape.
-- `public/_headers` CSP/HSTS set is applied at the CDN — verify at the hosting layer (cannot be checked from the repo tree). The header CSP carries `'unsafe-inline'` for scripts (a static export cannot do per-request nonces), and every exported page narrows it with its own Content-Security-Policy `<meta>` listing the sha256 of each inline script it ships (`frontend/scripts/csp-inline-hashes.mjs`), so an injected inline script does not run. XSS safety also rests on React auto-escaping, held by an ESLint error on `dangerouslySetInnerHTML` outside `components/papers/Math.tsx` (`frontend/eslint.config.mjs`, run by `frontend-ci` on every push).
+- Test-helper flags unset in the deploy build: `NEXT_PUBLIC_ENABLE_TEST_HELPERS`, `NEXT_PUBLIC_USE_TEST_SIGNER`, `NEXT_PUBLIC_TEST_PRIVATE_KEY`, `NEXT_PUBLIC_DEV_ADDRESS` must all be unset (else `?e2e=mock` / the injected test signer inline into the bundle). This is enforced at build time: `frontend/next.config.mjs` ABORTS a `NODE_ENV=production` build with any of these set unless `FIGARO_ALLOW_TEST_HELPERS=1` (the escape only the Playwright e2e build sets). The site's build script unsets that escape before the build.
+- `public/_headers` CSP/HSTS set is applied at the CDN: the live host sends both and redirects plain HTTP to HTTPS, read with `curl -sI`. The header CSP carries `'unsafe-inline'` for scripts (a static export cannot do per-request nonces), and every exported page narrows it with its own Content-Security-Policy `<meta>` listing the sha256 of each inline script it ships (`frontend/scripts/csp-inline-hashes.mjs`), so an injected inline script does not run. XSS safety also rests on React auto-escaping, held by an ESLint error on `dangerouslySetInnerHTML` outside `components/papers/Math.tsx` (`frontend/eslint.config.mjs`, run by `frontend-ci` on every push).
 - `next` npm advisories are static-export-INAPPLICABLE (this deploy ships no Next server: `output:'export'`, no middleware/rewrites/RSC-server/Server-Actions). They are build-host hygiene, NOT runtime blockers — do not conflate with runtime-reachable advisories in browser-shipped dependencies (wagmi/viem tree). The frontend runs Next 16, which clears every `next` advisory the audit reported on 14.2; `frontend/.audit-ignore.json` sets none aside.
 - Ecosystem-agent tier (`ecosystem-agents/`) ships ONLY behind the sandboxed signer
   runtime — **all four components must stand** (`AI_AGENT_COORDINATION.md` § the
@@ -484,5 +475,5 @@ the code, the guest key and the gateway. The list below is the procedure around 
   the operator is launched through `run-sandboxed` with the signer outside; launched
   bare, the guarantee degrades to behavioral-only and the specs say so. (Separate gate
   from the frontend's, and named by the frontend+SDK security audit.)
-- The IPFS gateway the app resolves `ipfs://` documents through MUST be a DIFFERENT origin than the app itself. An affixed consent/criteria document may be pinned as `text/html` (`ipfsService.ts` `ALLOWED_FILE_TYPES`); on click-through the gateway serves it and any script runs in the GATEWAY origin — harmless while that is a separate origin, an app compromise if the app is ever served same-origin as its gateway (named by the security audit).
+- The IPFS gateway the app resolves `ipfs://` documents through MUST be a DIFFERENT origin than the app itself. An affixed consent/criteria document may be pinned as `text/html` (`ipfsService.ts` `ALLOWED_FILE_TYPES`); on click-through the gateway serves it and any script runs in the GATEWAY origin — harmless while that is a separate origin, an app compromise if the app is ever served same-origin as its gateway (named by the security audit). The site's build script sets a gateway on another host than the site's.
 - Wallet-security screening: drive one real commit signature through MetaMask against the live deployment and confirm no Blockaid "deceptive request" flag on the EIP-712 request (legitimate contracts get false-flagged — a Kleros contract did); if flagged, file the MetaMask/Blockaid false-positive report and re-verify before launch. (Surfaced once already: the universal Anvil default-deployer addresses tripped the list on devnet; devnet now deploys from a randomized throwaway key.)
