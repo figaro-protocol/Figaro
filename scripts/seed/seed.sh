@@ -206,6 +206,8 @@ case "$STEP" in
     unset REGISTRAR_VAULT VAULT_OWNER_KEYS VAULT_LEDGER_HD_PATH VAULT_IMPERSONATE_OWNER VAULT_IMPERSONATE_THRESHOLD
     signer_for "$WALLET"
     export MEMBER_PROFILE="$REPO_ROOT/members/$FILE.json"
+    # A profile that names a reference process design gets the key this deployment registers it under.
+    export PROCESS_DESIGN_TOKEN_ADDRESS="$(plan --get process-design-token)"
     populate populate-members.mjs ;;
 
   delegation)

@@ -13,10 +13,10 @@
   "defaultTokenAddress": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
   "buyerProcessDesigns": [
     {
-      "processDesignHash": "0x27b3829f16ae77ab1c76535cd9bae7ed7e0f63bcc6cbf2bac70bec43a143f0dc"
+      "processDesign": "freelancer"
     },
     {
-      "processDesignHash": "0x067bef8f4d83adb8f54ec2a5ac7dc556ea7cf892eedb57b60c8031c047603e7d"
+      "processDesign": "data-stream-subscription"
     }
   ]
 }

@@ -25,6 +25,12 @@
  *   NEXT_PUBLIC_MEMBERS_REGISTRY — the MembersRegistry address (required;
  *                               frontend/.env.local unless overridden)
  *   RPC_URL                   — chain RPC (default http://127.0.0.1:8545)
+ *   PROCESS_DESIGN_TOKEN_ADDRESS, DEPLOYMENT_RECORD
+ *                             — the deployment's token and record, as
+ *                               populate-clauses.mjs reads them: a profile that
+ *                               names a reference process design
+ *                               (`{ "processDesign": "<name>" }`) gets the key
+ *                               this deployment registers that design under
  *   REGISTRAR_PRIVATE_KEY     — EOA registrar (devnet default anvil[0]), OR
  *   REGISTRAR_LEDGER_HD_PATH  — Ledger registrar (signed on the device), OR
  *   REGISTRAR_IMPERSONATE     — fork rehearsal only: an address impersonated
@@ -46,7 +52,8 @@ import path from 'node:path';
 import { createPublicClient, encodeFunctionData, http } from 'viem';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
-    VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readEnvLocal, registrarWalletClient, resolveChain, vaultExecute, vaultOwnerClients,
+    VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, readEnvLocal, registrarWalletClient, resolveAuthoredProcessDesigns,
+    resolveChain, vaultExecute, vaultOwnerClients,
 } from './populate-clauses.mjs';
 
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
@@ -59,8 +66,15 @@ async function main() {
     const profilePath = process.env.MEMBER_PROFILE;
     if (!profilePath) throw new Error('MEMBER_PROFILE (path to the profile JSON) is required');
     const authored = JSON.parse(fs.readFileSync(path.resolve(profilePath), 'utf8'));
-    // Seed time: the authored clause names become the keys of the loaded specs.
-    const raw = resolveAuthoredClauseKeys(authored, loadAuthoredSpecs());
+    // Seed time: the authored clause names become the keys of the loaded specs,
+    // and each reference process design the profile names becomes the key this
+    // deployment registers it under (derived from the design's files, never stored).
+    const specs = loadAuthoredSpecs();
+    const raw = resolveAuthoredProcessDesigns(
+        resolveAuthoredClauseKeys(authored, specs),
+        { record: readDeploymentRecordEnv(), deploymentToken: process.env.PROCESS_DESIGN_TOKEN_ADDRESS },
+        specs,
+    );
     // Strict SDK parse: a malformed profile fails HERE, not in every reader.
     const profile = parseMemberProfileDocument(raw);
 
