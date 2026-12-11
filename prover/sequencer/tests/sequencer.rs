@@ -2875,17 +2875,17 @@ fn the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block() {
     // and the public values, then the items.
     assert!(calldata.len() > 4 + 356 + pv.abi_encode().len());
     let planned = gas::settle_gas_estimate(&calldata, items);
-    // The plan, worked by hand. The calldata's 2,916 bytes, 1,305 of them
+    // The plan, worked by hand. The calldata's 2,916 bytes, 1,307 of them
     // zero, are the ABI encoding of this batch (pinned here, so a change of
-    // the encoding fails too): 21,000 + 1,305 × 4 + 1,611 × 16 = 51,996.
+    // the encoding fails too): 21,000 + 1,307 × 4 + 1,609 × 16 = 51,972.
     // Then the proof's verification 300,000, the fixed execution 105,000,
     // two positions at 120,000, two attestations at 6,000 and one use at
-    // 700,000: 51,996 + 300,000 + 105,000 + 240,000 + 12,000 + 700,000 =
-    // 1,408,996.
+    // 700,000: 51,972 + 300,000 + 105,000 + 240,000 + 12,000 + 700,000 =
+    // 1,408,972.
     assert_eq!(calldata.len(), 2_916);
-    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 1_305);
-    assert_eq!(gas::calldata_gas(&calldata), 51_996);
-    assert_eq!(planned, 1_408_996, "the canonical batch's plan");
+    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 1_307);
+    assert_eq!(gas::calldata_gas(&calldata), 51_972);
+    assert_eq!(planned, 1_408_972, "the canonical batch's plan");
     assert!(
         planned
             > gas::SETTLE_PROOF_VERIFY_GAS
@@ -4527,12 +4527,12 @@ fn the_relay_asks_the_buyers_code_the_verifiers_question() {
     // keccak256("FigaroCore"), keccak256("3"), 31337, 0x7777…7777))` =
     // 0x4943f477…6e4ef9; the struct is `keccak256(abi.encode(keccak256(
     // "ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId,
-    // 100 ether + 7))` = 0x315a01b9…9caea7, with the fixture's process id
-    // 0x1004f365…884f0e and the listed payments' sum, 100 ether and 7 wei;
+    // 100 ether + 7))` = 0xdf3d89d3…9fad2b, with the fixture's process id
+    // 0xb5d3b8fe…ea4671 and the listed payments' sum, 100 ether and 7 wei;
     // then `keccak256(0x1901 ‖ domain ‖ struct)`.
     assert_eq!(
         process_id,
-        "0x1004f3658ed1bda02aaeb886a53f1e63ba31b7b4af42c12ead46369ea6884f0e"
+        "0xb5d3b8fec86004e125df7ca684c5cfc0e4dbf49d73118aa108661f60bcea4671"
             .parse::<B256>()
             .unwrap(),
         "the fixture's process id the digest was computed for"
@@ -4544,7 +4544,7 @@ fn the_relay_asks_the_buyers_code_the_verifiers_question() {
     );
     assert_eq!(
         digest,
-        "0xcd2a6a5bfac631622ed7f73356eb11507d67f2146066d72e052e41f596d6a53a"
+        "0xe21d3e515c57b12bb3187f870f4a6f85271080cea039a7f4be1a9844ba2bbd53"
             .parse::<B256>()
             .unwrap(),
         "ResolveProcess over the listed payments, under the verifier's domain"
@@ -5175,8 +5175,8 @@ fn the_relay_asks_the_attesting_party_s_code_the_verifier_s_question() {
 }
 
 /// The literal digests `the_relay_asks_the_attesting_party_s_code_the_verifier_s_question` holds.
-const SELLER_DIGEST: &str = "0xe85d7041697244e50f3d4111293c3d4273adbb279346cc7b511b979e809d2b85";
-const BUYER_DIGEST: &str = "0x446ac9a72330842a8c405efdf7ff81a0cf233b2b92ff86dddd5fd08cdbebcfc2";
+const SELLER_DIGEST: &str = "0x4a04ec544e9f12327b16cac399bb3ced63090f10de89d4269f8cfa87dbe8fbc6";
+const BUYER_DIGEST: &str = "0x9107db3e30f9cd2c3b2c6bb894d358006ac6066f7eedf345ae95155f934f020e";
 
 /// The bytes are the party's code's to judge: they are in the identity
 /// key, so other bytes for the same attestation are another operation and
