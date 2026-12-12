@@ -35,7 +35,7 @@ interface ResolutionHistoryAttestations {
  * A seller's public-graph resolution history — every indicator reconstructed from
  * on-chain events, recomputable by anyone. NOT a stored or soulbound score;
  * it is the raw resolution/coordination history the public graph exposes
- * (DATA_LAYER.md §"Reputation derivation").
+ * (DATA_LAYER.md § "Why the public side is public").
  */
 export interface MemberResolutionIndicators {
     operatingSinceBlock: bigint | null;

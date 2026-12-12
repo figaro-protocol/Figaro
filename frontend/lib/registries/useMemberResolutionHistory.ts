@@ -3,7 +3,7 @@
 /**
  * useMemberResolutionHistory — a member's public-graph resolution history, fetched
  * from the indexer. Recomputed from on-chain events on every load; nothing
- * is stored as a score. See DATA_LAYER.md §"Reputation derivation".
+ * is stored as a score. See DATA_LAYER.md § "Why the public side is public".
  */
 
 import { useEffect, useState } from "react";

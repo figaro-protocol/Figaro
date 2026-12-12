@@ -2,7 +2,7 @@
 //! target the test suite builds and never runs. Run it with
 //! `cargo run --release -p figaro-prove-test --example guest_cycles`; it
 //! executes the guest in SP1's executor several times and prints one
-//! `CYCLES …` line per run, the lines `docs/SCALING_STRATEGY.md` cites,
+//! `CYCLES …` line per run, the lines `docs/VERIFICATION_MAP.md` § 14 cites,
 //! and exits non-zero when a bound below fails.
 //!
 //! Two measurements:
