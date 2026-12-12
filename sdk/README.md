@@ -121,8 +121,12 @@ channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
 }));
 
 // 3. The buyer's loop: build, gate, sign, send, check the reply, approve, commit.
+// `originateProcess` returns the transaction alone, so keep each offer you send:
+// it carries the agreement you signed, which the count of the use needs.
+const sent = [];
+const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
 const tx = await originateProcess(buyerWallet, pub, addresses, {
-  channel, assembly: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
+  channel: keeping, assembly: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
   deadline: computeDeadline(await readChainTimestamp(pub)),   // chain time, never the machine clock
   specs, overrides,                                            // overrides: the buyer's fields, by clause key
 });
@@ -156,6 +160,7 @@ const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
   .filter((a) => a.type === "resolve-process");
 await executeAction(buyerWallet, pub, addresses, resolve);   // restores each root's signed processId
 
+const agreement = sent[0].agreement;                         // from the offer the buyer kept
 const report = await recordProcessUsage(buyerWallet, pub, addresses.usageCounter!, [
   { commitment: resolve.commitments[0], agreement },          // every order of the process, with the agreement it signed
 ]);
@@ -1692,7 +1697,7 @@ clause adds a spec, never a code path here.
 
 No contract and no proof validates clause content, on either path: a signer's
 tool does, and this module is one such tool
-([Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#registration--permissionless-first-write-wins-eth-staked)).
+([Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#registration--permissionless-first-write-wins-under-a-stake)).
 
 ```ts
 import {

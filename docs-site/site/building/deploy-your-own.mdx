@@ -51,7 +51,7 @@ The script prints each address as it deploys it. It registers no clause: a claus
 
 ## Your deployment record
 
-Readers find a set through a deployment record, a JSON file named by its chain id. The SDK reads one with `addressesFromDeploymentRecord`, which requires only `figaroCore` and takes every other key it finds. The keys the project's deploy writes are these, and the SDK reads every one but `releaseCommit`:
+Readers find a set through a deployment record, a JSON file named by its chain id. The SDK reads one with `addressesFromDeploymentRecord`, which requires only `figaroCore` and maps each contract address it finds, with `tokenAddress`. It maps no `chainId`, `florinToken`, `programVKey`, `deploymentBlock` or `releaseCommit`: pass `deploymentBlock` yourself as the `fromBlock` of an event read. The keys the project's deploy writes are these:
 
 `chainId`, `figaroCore`, `attestationCoordinator`, `keyRegistry`, `membersRegistry`, `florinToken`, `daoTreasury`, `usageCounter`, `rpgfMinter`, `batchVerifier`, `programVKey`, `witnessSwapAndCommitCoordinator`, `deploymentBlock` (the first block to scan for events) and `releaseCommit` (the commit the code was built from, where its ABIs are read).
 
