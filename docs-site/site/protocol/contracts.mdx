@@ -91,7 +91,7 @@ struct Commitment {
 }
 ```
 
-`checkoutHash` is the seam to the [clause and agreement model](/protocol/clauses/): it is the merkle root over the order's composed clauses, and it is what offer and acceptance — the two signatures — are taken over. The `COMMITMENT_TYPEHASH` string is exported as `COMMITMENT_TYPES` from the SDK; never retype it.
+`checkoutHash` is the seam to the [clause and agreement model](/protocol/clauses/): it is the merkle root over the order's composed clauses, and it is what offer and acceptance — the two signatures — are taken over. The SDK exports the typed-data field list as `COMMITMENT_TYPES` and the type hash as `COMMITMENT_TYPEHASH`; never retype either.
 
 ## KeyRegistry — the list of keys
 

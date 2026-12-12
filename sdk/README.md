@@ -76,7 +76,7 @@ addresses, the RPC URL and the signer change.
 
 One shot, idempotent, safe to re-run: clean-rebuilds `sdk/dist`, ensures Anvil on
 `:8545` and a Kubo daemon (API `:5001`, gateway `:8080`), deploys the protocol
-stack, and pins every clause spec to IPFS + anchors it on the list of keys under the clause kind. It
+stack, and pins every clause spec, registered agreement and reference process design to IPFS and anchors each on the list of keys under its kind. It
 writes the deployed addresses to `frontend/.env.local` (and
 `.deployments/local.json`) — that file is where every step below reads addresses
 from. It installs nothing: run `npm install` once at the repo root first (that
@@ -84,9 +84,9 @@ is what puts `tsc` where the SDK build below finds it — see the Install trap
 above), and Foundry (`anvil`, `cast`) plus a running Kubo must already be there.
 `scripts/devup.sh` states in its header what it starts and what it needs.
 
-**2. Put something on the network to discover.** A fresh chain is an EMPTY
-network — no process designs, no members, nothing to buy, and discovery correctly
-returns nothing. Fill it either way:
+**2. Put something on the network to discover.** A fresh chain holds the reference
+process designs and no members — no seller has bound a design, so there is nothing
+to buy and discovery correctly returns nothing. Fill it either way:
 
 - **the real path**, identical to what you would do on a public chain: publish a
   profile + catalog (`MembersRegistry` — "Member Profile + Catalog
@@ -245,7 +245,7 @@ name**, and they are not interchangeable: the ARGUMENT is the DERIVED id — the
 INSIDE `commitments` must carry the SIGNED id, the one the parties put under
 their signatures — and a root order signed `processId = 0`. `FigaroCore`
 recomputes `keccak256(processId ‖ hashStruct(c))` from both
-(`src/core/kernel/FigaroCore.sol:266-271`), so putting the derived id inside the root
+(`commit` and `resolveProcess`, `src/core/kernel/FigaroCore.sol`), so putting the derived id inside the root
 struct — the natural move, since that is what `OrderCommitted` carries and what
 event reconstruction hands you — yields a hash that matches no committed order
 and reverts `OrderNotCommitted`. The bridge is `restoreSignedProcessId(c,
@@ -2116,10 +2116,10 @@ per-order ephemeral public key, safe on a public transport),
 secret, safe on a public transport), and `CommitmentSignatureMessage`
 (`COMMITMENT_PAYLOAD`, the JSON-serialized `CommitmentPayload` from
 `@figaro-protocol/sdk/agent` carried **inline**, as plaintext, capped at
-`MAX_COMMITMENT_PAYLOAD_BYTES` — never a public IPFS pin, since the payload can
-carry a `private`-disposition clause's plaintext). The SDK does not encrypt the
-payload: it stays between the parties only over an end-to-end encrypted
-transport, such as an XMTP DM, never a public one. This is a DIFFERENT
+`MAX_COMMITMENT_PAYLOAD_BYTES`). The SDK sends no order in this last form: its own
+orders go sealed (`prepareForCarrier`). It only receives one that another builder's
+sender sent, and it adds no encryption to it, so such a payload stays between the
+parties only over an end-to-end encrypted transport, never a public one. This is a DIFFERENT
 exchange from `@figaro-protocol/sdk/agent`'s `CoordinationChannel`, which carries the
 bilateral OFFER between agents — different vocabulary, different seam.
 
@@ -2498,7 +2498,10 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // anchor `{}`, whatever its article, and the sign gate refuses any other
 // content for it; every other spec signs content validated over its fields.
 // "attestations" marks a process log for presentation (specIsProcessLog),
-// and two values are read by name:
+// and three values are read by name:
+//   "consent"            — the frontend's agreement review, shown before signing,
+//                          lists the clause's values under a consent notice
+//                          (frontend/components/runtime/AgreementReview.tsx)
 //   "denomination"       — on a clause that binds the whole process design, its one
 //                          designer-filled address-hex field is the token pin
 //                          (specDenominationPinField): the sign gate refuses a
@@ -2630,7 +2633,7 @@ tree of clauses, value-free, with the designer's fills and no topology, since wh
 follows whom is the process design entry's `follows` — keyed by
 `agreementHashOf(composed)` = the merkle root over one leaf per composed clause
 (`buildRegisteredClauseInclusionProof` proves a clause's membership)
-(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). An **process design** is ordered
+(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). A **process design** is ordered
 agreements, each binding a registered agreement by key and carrying the
 agreement's own fills and its own `follows` (the `["agreement-<j>", …]`
 labels of the entries it follows), plus the terms that bind the whole process design; its `processDesignHash` is
@@ -2835,8 +2838,8 @@ For a single order outside a process design, use `buildOrderAgreement` (above) d
 feed its `checkoutHash` into `buildCommitment` as in the `@figaro-protocol/sdk` entry
 point; it names no process design, so it carries no provenance leaf. The empty
 agreement hashes to `bytes32(0)`; there is no separate "root" object — the
-`checkoutHash` IS the merkle root over the clause leaves and the provenance
-leaf.
+`checkoutHash` IS the merkle root over the clause leaves, the topology leaf and
+the provenance leaf.
 
 ## Checkout Planning
 
@@ -3613,7 +3616,7 @@ one `UsageRecorded` stream, which both paths feed.
 - **Minimal dependencies** — `viem` for chain I/O, `@noble/curves` + `@noble/hashes`
   for the handoff key-agreement (both zero-dependency). No ethers, no
   web3.js, no framework lock-in.
-- **Pure where possible** — price curves, bond math, and state reconstruction are pure functions. Chain reads are isolated and clearly marked.
+- **Pure where possible** — bond math and state reconstruction are pure functions. Chain reads are isolated and clearly marked.
 - **ECDSA signers only** — the SDK builds EIP-712 typed data, and any signer that
   produces a standard secp256k1 ECDSA signature works: an EOA, a hardware wallet, or
   an MPC / threshold scheme that outputs one signature. `FigaroCore` verifies both
