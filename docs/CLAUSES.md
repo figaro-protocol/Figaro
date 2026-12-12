@@ -48,7 +48,7 @@ The surfaces that move with a spec, each held by a check:
 | No code reads a field by its name | `frontend/tests/lib/noFieldNameReads.test.ts` |
 | The agreement and process design schemas, against the composer and the builder | `sdk/tests/documents/schema-conformance.test.ts` |
 | A clause naming outside contracts per chain | `sdk/tests/clauses/klerosCourts.test.ts` and `klerosCoreCourts.test.ts`, against the court lists read on each chain (`test/fixtures/kleros-courts.json`, `sdk/tests/fixtures/kleros-core-courts.json`) |
-| A choice field is a bounded `enum` | `scripts/lint-clause-choices-are-bounded.sh` |
+| A choice field is a bounded `enum` | a commit guard in the maintainer's private tooling |
 
 On the devnet a redeploy (`FORCE_REDEPLOY=1 scripts/devup.sh`) seeds a fresh
 list of keys from `clauses/`, so a spec there is edited in place and its

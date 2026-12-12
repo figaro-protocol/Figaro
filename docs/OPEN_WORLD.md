@@ -2,7 +2,7 @@
 
 This document answers one question: what the open-world rule is, and where a contract composed
 with Figaro may stand. Its reader has the code open. It is the full statement of the open-world
-paradigm that `CLAUDE.md` § "Open world" summarizes.
+paradigm.
 
 Four parts: the **paradigm** (§1), how the ecosystem **extends** (§2), how the runtime
 **composes** what a party sees (§3), and the **semantic layer** between the contracts and the UI
@@ -24,8 +24,7 @@ closed-world tell second.
    singular "participant", roles merged ("buyer composes"). The subtle collapse:
    "anyone may design" (true — permissionless) does NOT mean anyone composes *while*
    binding or buying — one wallet may play all three roles, but composition happens
-   only on the designer surface, never mid-checkout or mid-profile-edit
-   (`scripts/lint-composition-is-designer-only.sh`).
+   only on the designer surface, never mid-checkout or mid-profile-edit.
 
 2. **The SET is the live registry, read at runtime.** Clauses, sellers and process designs
    are an UNBOUNDED set defined by the network — read from the list of keys under the clause,
@@ -121,7 +120,7 @@ pill/badge for an empty result. A resolved-empty read renders as absence; a
 *pending* fetch may show a loading state — loading is not absence. A *failed* read
 is absence too: what it would have shown is not surfaced, and nothing
 stands in for it — no stand-in value, no assumed state. A page may tell the
-visitor that the network could not be read (`scripts/lint-no-network-fallbacks.sh`).
+visitor that the network could not be read.
 
 The evidence a party hands a forum is the stated exception: it is whole and says what it
 lacks. `/audit/view` names each read it could not make in the list "What this evidence file
@@ -153,8 +152,7 @@ every composition.
   key names (per-clause validator contracts do not
   exist, permanently — `SCALING_STRATEGY.md` § "The proof program reads no clause" owns it); (2)
   **deterministically encodable** — the generic encoder maps value → 0-based ordinal,
-  which a free string cannot; (3) **renderable** as a real choice control
-  (`scripts/lint-clause-choices-are-bounded.sh`).
+  which a free string cannot; (3) **renderable** as a real choice control.
 
 - **Extend by a new spec, not by unbounding.** To add an option, register a NEW
   spec. The clause key is `keccak256` of its canonical bytes without `block`, so any change
