@@ -369,8 +369,8 @@ export function hashClauseData(clauseEntry: AgreementClause): Hex {
 
 // ── The field tree of a private set — data-hash format 2 ───────────────────
 //
-// The normative statement is `docs/CLAUSES.md` § "Clause-spec format", "One
-// field of a private set"; the frozen vectors are
+// The normative statement is the published format,
+// `sdk/src/clauses/clause-spec.schema.json`; the frozen vectors are
 // `test/fixtures/field-tree-vectors.json`. In short, for a set's data and its
 // blinding field β, with seed = data[β]:
 //   names    every key of the data whose value has a JSON form, β among them,

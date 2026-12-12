@@ -59,6 +59,21 @@ validateContent(content, spec, { stage: 0 });// rejects unknown fields; applies 
 encodeContentFromSpec(content, spec);        // the one spec-driven encoder, any clause
 ```
 
+**The encoding, for a tool without the SDK.** A content's bytes are `encodeAbiParameters` over the set's fields in declaration order; an attestation's `contentRef` is their `keccak256`. Content attested at stage N is encoded over `stages[N]` where the spec declares it, else over `fields` (`contentFieldsFor`). An absent optional field encodes as its type's zero value (`0`, `""`, `false`, an empty array, zero bytes); a spec's `default` never enters the encoding. Each type maps one way (`encodeContentFromSpec` `sdk/src/clauses/encode.ts`):
+
+| Field | ABI type |
+|---|---|
+| `boolean` | `bool` |
+| `integer` | `int256`, signed, since a bound may be negative |
+| `bigint` | `uint256`, from the decimal string |
+| `enum` | `uint8`, the value's 0-based position in `values` |
+| `string`, no format or an unknown one | `string` |
+| `string`, `bytes32-hex` / `address-hex` / `bytes-hex` | `bytes32` / `address` / `bytes` |
+| `array` of T | `T[]` |
+| `object` | `tuple` of its fields, in declaration order |
+
+A value that names a thing an outside contract numbers per chain, such as an arbitration court, carries the outside party's own name for it, never one chain's number: the spec then reads the same on every chain, and the number is read where it is used.
+
 Every consumer loads each spec live from the list of keys (`KeyRegistry`, the clause kind) → IPFS; nothing bundles a copy. A never-seen clause hashes, validates, and encodes the same way as any other.
 
 ## How an agreement composes from clauses
@@ -126,6 +141,8 @@ The chain holds fingerprints, never preimages, so each clause is anchored by its
 - **Withheld** — the clause carries a `dataHash` fingerprint in place of `data` (paid-edge or private content), pinned encrypted. It contributes the exact same leaf, so the agreement root is unchanged — a party can publish or verify the agreement's structure while keeping the plaintext off every public surface.
 
 **A clause carries `data` XOR `dataHash`, never both.** The hashing function refuses a clause with both, at the hashing locus, so no consumer — leaf, root, or the sign gate — can pass a clause that signs one thing and shows another (`hashClauseData` `sdk/src/agreement.ts:328`). Per-field disposition (`"public"` default, or `"private"`) is declared in the spec and governs publication and grain policy; the chain carries only the clause data hash either way. Withholding is fail-closed: an unknown spec, or any private field in the encoded set, publishes nothing, and a lookup that resolves empty reads as absence.
+
+**A private field is named in no fills list.** A process design, a catalog and a member profile are public documents that pin a filled value in plain text, so a private field is never in `block.design.fills`, `block.checkout.catalogueFills` or `block.checkout.profileFills`; the sign gate refuses a spec that names one (`namedPrivateFieldIssues` `sdk/src/projection.ts`). The SDK's composer keeps no value of a private field in a process design or an agreement (`designFillValues`), and every public pin of one of those four documents refuses a private field's value, or a value of a clause whose spec it has not loaded (`assertPublicClauseValues`).
 
 **A private set carries one blinding field.** A withheld clause still publishes its fingerprint, and the spec is public, so a private value with few possibilities could be confirmed by hashing each guess. Every set of fields that declares a private field (the top-level `fields`, or one `stages[N]`) therefore declares exactly one blinding field, at its top level:
 

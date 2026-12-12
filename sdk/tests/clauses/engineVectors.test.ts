@@ -15,8 +15,8 @@
  * implementation reads them. They catch a change; they do not show
  * the engine was right. The rules themselves are held elsewhere, each with an
  * expected value stated from the published clause format and never taken
- * from the engine: the type mapping of the encoding (docs/CLAUSES.md § "The
- * type mapping") by the two independent encoding cases at the end of this
+ * from the engine: the type mapping of the encoding (docs-site/site/protocol/clauses.mdx,
+ * "The encoding, for a tool without the SDK") by the two independent encoding cases at the end of this
  * file, which build the bytes with viem's `encodeAbiParameters` from ABI
  * types written by hand; each value rule (lengths, pattern, format, bounds,
  * enum, items, required and unknown fields, the grain cap) by
@@ -1822,7 +1822,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
 
     it("every recorded encode case is the published type mapping's bytes, built without the engine", () => {
         // The ABI types and values below are written by hand from
-        // docs/CLAUSES.md § "The type mapping": enum → uint8 position,
+        // the manual's encoding table (docs-site/site/protocol/clauses.mdx): enum → uint8 position,
         // integer → int256, bigint → uint256, bytes32-hex → bytes32,
         // bytes-hex → bytes, a string of any other format → string.
         const independent: Record<string, Hex> = {
@@ -1845,7 +1845,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
     });
 
     it("encodes every row of the published type mapping as the hand-written ABI types say", () => {
-        // One field per row of docs/CLAUSES.md § "The type mapping", and an
+        // One field per row of the manual's encoding table, and an
         // absent optional field, which encodes as its ABI zero-value.
         const fields = [
             { name: "flag", type: "boolean", required: true },

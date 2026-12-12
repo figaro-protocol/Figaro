@@ -370,8 +370,8 @@ export function clauseIsProcessLog(clauseKey: string): boolean {
 }
 
 // ── The marks a spec declares, held to its own fields ─────────────────────────
-// A field's name carries no meaning to any code (docs/CLAUSES.md §
-// "Clause-spec format"). A role a field plays is read from a mark the spec
+// A field's name carries no meaning to any code (sdk/src/clauses/clause-spec.schema.json,
+// `block`). A role a field plays is read from a mark the spec
 // declares in its `block`, by the spec's own field names. Each reader below
 // holds its mark to the spec's own fields: a mark that names a field the spec
 // does not declare, one field twice, or a field of the wrong type marks

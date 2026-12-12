@@ -47,7 +47,10 @@ the single mistake that makes an analyst wrong about a market it has never seen.
   some process design composed a clause that gets attested; a family registered
   yesterday produces its overlay with zero code on your side, because the grouping key is
   the attestation's on-chain clause key — held opaque — and the content decodes through
-  the spec you loaded from the registry. Truth boundary: **protocol-derived**. The
+  the spec you loaded from the registry. A clause declares the standard its values are in
+  (`figaro-geolocation`'s `geocodeStandard`, one of four cell grids; another designer's
+  clause may declare a jurisdiction code): read that declaration first, and skip a leaf in
+  a standard you cannot parse rather than misread it. Truth boundary: **protocol-derived**. The
   anchoring is on chain (a timestamped attestation, merkle-bound to a signed agreement);
   the content behind the fingerprint lives off chain. Referential integrity, not
   substantive accuracy: the content is the attester's representation, weighed as the rules
@@ -400,7 +403,9 @@ proved once inside a batch, and an honest answer keeps them distinguishable.
    unset, the check is absent — one endpoint cannot corroborate, and that absence is
    silent.
 3. **Keep denominations apart.** Amounts are integers in a token's own base units. Volumes
-   never sum across tokens, and a "total" that crosses denominations is a fabrication.
+   never sum across tokens, and a "total" that crosses denominations is a fabrication. A
+   clearing price is no network object either: compute one only over the orders you chose to
+   treat as comparable, and say which they are. The protocol publishes no such comparison.
 4. **Show the path.** An analysis whose reader cannot re-run the same queries against the
    same block range is an opinion. Cite the range, the projections used, and the query.
 

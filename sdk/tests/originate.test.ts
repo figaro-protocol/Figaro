@@ -211,8 +211,8 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, assembly, BOUND)).rejects.toThrow(/does not recover/i);
     });
 
-    // THE MERKLE-LEAF SEAM (docs/CLAUSES.md § "Every clause is a merkle
-    // leaf"): the commitment alone carries the token and the payment, and a
+    // THE MERKLE-LEAF SEAM (sdk/README.md § "Projection: from Composed
+    // Clauses to the Hashed Agreement"): the commitment alone carries the token and the payment, and a
     // clause that restates either declares a field its spec does not —
     // refused with the same anti-tamper treatment as every other structural
     // check, but ONLY when the seller's SpecSource is supplied (`specs`).

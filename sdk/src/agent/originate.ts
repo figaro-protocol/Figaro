@@ -138,7 +138,8 @@ export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, Offe
     /** CHAIN-time deadline (readChainTimestamp) — never the machine clock. */
     deadline: bigint;
     /** The clause-spec source for the merkle-leaf seam (`assertAgreementSignable`,
-     *  docs/CLAUSES.md § "Every clause is a merkle leaf"): the buyer refuses to
+     *  sdk/README.md § "Projection: from Composed Clauses to the Hashed
+     *  Agreement"): the buyer refuses to
      *  sign an agreement whose terms contradict the commitment struct. Required:
      *  no signature leaves the SDK without the clause, term and designer checks. */
     specs: SpecSource;
@@ -236,8 +237,8 @@ export interface SellerSignCtx {
  * verification of the buyer signature is done in `counterSignOffer` (async).
  *
  * With `specs` supplied, ALSO runs the merkle-leaf seam
- * (`assertAgreementSignable` — docs/CLAUSES.md § "Every clause is a merkle
- * leaf"): every clause conforms to its clause spec, and any composed
+ * (`assertAgreementSignable` — sdk/README.md § "Projection: from Composed
+ * Clauses to the Hashed Agreement"): every clause conforms to its clause spec, and any composed
  * denomination pin equals the currency the seller is about to bond against —
  * the commitment struct's `currency` field. This is off-chain validation run on the
  * SELLER's side of the handshake (the buyer-side builders —

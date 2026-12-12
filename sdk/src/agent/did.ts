@@ -447,7 +447,7 @@ export function didDocumentMatchesAddress(
  * The counterpart to {@link extractEthereumAddresses}: that reads the wallet a
  * DID binds; this reads WHERE to reach the agent behind it. A seller/agent
  * publishes a coordination endpoint as a `service` entry (e.g.
- * `type: "MCPEndpoint" | "A2AEndpoint"`, see AI_AGENT_COORDINATION.md); a buyer
+ * `type: "MCPEndpoint" | "A2AEndpoint"`, see sdk/README.md § "Member Profile + Catalog Documents"); a buyer
  * resolves the DID, checks the wallet binding is consistent with
  * {@link didDocumentMatchesAddress}, then routes an offer to the endpoint this
  * returns. No Figaro-specific `type` is minted — the caller picks whichever

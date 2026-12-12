@@ -1,7 +1,7 @@
 /**
  * A second implementation of a private set's field tree (data-hash format 2),
- * written from the normative statement in `docs/CLAUSES.md` § "Clause-spec
- * format", "One field of a private set" and the published format
+ * written from the normative statement in the manual
+ * (docs-site/site/protocol/clauses.mdx § "One field of a private set") and the published format
  * (`sdk/src/clauses/clause-spec.schema.json`, the blinding field's
  * description), and from nothing in `sdk/src/`. It hashes with
  * `@noble/hashes` directly and builds its own bytes and its own tree, so the

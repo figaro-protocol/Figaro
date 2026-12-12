@@ -465,5 +465,5 @@ component **plus a semantic contract** (it depends on `ProcessModel` /
 
 Related: [DATA_LAYER.md](DATA_LAYER.md) (the data a runtime renders against, and
 the seam between what is public and what is bought from its owner),
-[CLAUSES.md](CLAUSES.md) (the versioning/validation mechanics §2 relies on),
+`docs-site/site/protocol/clauses.mdx` (the versioning and validation mechanics §2 relies on),
 `src/registries/` (the registries §1–§2 read from).

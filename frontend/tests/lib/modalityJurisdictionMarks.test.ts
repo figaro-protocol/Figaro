@@ -1,8 +1,8 @@
 /**
  * The order's modality and its jurisdiction are read through the marks a
  * clause's spec declares in `block.runtime` (`modality`, `jurisdiction`),
- * never through a field's name (docs/CLAUSES.md §
- * "Clause-spec format"). Two readers show them: the
+ * never through a field's name (sdk/src/clauses/clause-spec.schema.json,
+ * `block.runtime`). Two readers show them: the
  * audit's contract document (`extractContract`) and the process model
  * (`deriveProcessModelFromRuntime`, `rootModality`).
  *

@@ -14,7 +14,7 @@ This document states the seam and why it falls where it does. It does not enumer
 graphs. A graph is something a reader DERIVES from the data it can reach, so what
 can be drawn changes as the list of keys' clause entries changes; a reader composing a clause
 family this document never named draws its view the same way as any other. How an
-agent performs that reading is `AI_AGENT_COORDINATION.md`.
+agent performs that reading is `ecosystem-agents/figaro-analyst.md`.
 
 ---
 
@@ -80,7 +80,7 @@ a value finer than its disposition's cap, and a value that is no code of the
 standard. The public caps are neighborhood grade: a geohash of 6 characters, an
 H3 cell of resolution 8, an S2 cell of level 13, an Open Location Code of
 length 6. The private caps are 12 characters, resolution 15, level 30 and
-length 15 (`docs/CLAUSES.md` gives the equivalence). A standard outside the
+length 15 (`docs/CLAUSES.md` § "Why the format has these limits" gives the equivalence). A standard outside the
 table is bounded by `maxLength` only. The `figaro-geolocation` spec names only
 the four in its `geocodeStandard` enum, so its public `origin` and
 `destination` are capped under every standard it admits; a clause whose
@@ -191,8 +191,8 @@ in the attestation calls and in the usage claims, and a witness's
 few possibilities would then be confirmed by hashing each guess with the rest
 of the set and comparing. So every set that declares a private field declares
 one blinding field, and the fingerprint over the set includes its value: 32
-random bytes (`docs/CLAUSES.md` § "Clause-spec format", "Public and private
-fields, and the blinding field").
+random bytes (the published definition, `sdk/src/clauses/clause-spec.schema.json`,
+`blinding`).
 
 - **Who draws it.** The party that fills the set: the buyer at checkout for a
   committed clause, the attesting party for a private witness stage. Its
@@ -420,8 +420,8 @@ traded, when, and the clause key and stage of every attestation.
 ### One field of a private clause, disclosed alone
 
 The holder of a private committed clause can hand a forum or a buyer of data
-one field and keep the rest sealed. The format is owned by `docs/CLAUSES.md`
-§ "Clause-spec format", "One field of a private set", and the reasoning by
+one field and keep the rest sealed. The format is owned by the published definition,
+`sdk/src/clauses/clause-spec.schema.json`, and the reasoning by
 `docs/DESIGN_DECISIONS.md` § 33; what follows is what it means for the data.
 
 - **Who holds what.** The holder keeps the clause's whole data, the set's
@@ -979,7 +979,7 @@ reserve. Neutrality is achieved by the **stake, not by weighting.**
 (the chain — who comes before whom), a leaf the agreement format itself
 carries (`Agreement.follows`, never a clause), and its
 commitment says who pays whom, in what token, how much; a clause whose spec
-marks priced lines (`block.checkout.pricedLines`, `docs/CLAUSES.md`), where a
+marks priced lines (`block.checkout.pricedLines`, `sdk/src/clauses/clause-spec.schema.json`), where a
 designer composes one, adds only the lines the payment buys, and nothing holds
 their sum equal to the payment. The chain emits one part of the trade's economic skeleton
 itself: each order's buyer, seller, token, payment and running total, in the
@@ -1195,8 +1195,8 @@ frontend knows in advance.
 The corpus links an order to the registered agreement and the process design it
 instantiated through the counter's `ProcessAttributed`, where the process has one, or else
 through one attestation: a party of the order, its buyer or its
-seller, attests the agreement format's reserved provenance leaf (`CLAUSES.md`
-§ "Every clause is a merkle leaf") while the process is open. That link is the
+seller, attests the agreement format's reserved provenance leaf (`docs-site/site/protocol/clauses.mdx`
+§ "How a process design composes from registered agreements") while the process is open. That link is the
 attesting party's declaration. The `Attestation`
 event carries the clause key, the stage and the content reference; the
 coordinator proves the leaf from the clause data hash and never ties the content

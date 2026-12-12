@@ -3,7 +3,7 @@
  *
  * The policy signer (daemon + out-of-model gate + keystore or Ledger custody) and the
  * socket-backed account the agent layer consumes. Design and requirements:
- * docs/AI_AGENT_COORDINATION.md § "The sandboxed signer runtime";
+ * ecosystem-agents/README.md (the security limit);
  * ecosystem-agents/figaro-operator.md § "Security requirements" (F1–F6).
  * The host-shaped half — the sandbox wrapper with the egress allowlist —
  * lives beside the agent prompts, not in this package.

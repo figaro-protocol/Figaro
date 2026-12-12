@@ -48,7 +48,7 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   `docs/DAO.md` (the treasury that bootstraps).
 - **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
   seed data) and `process-designs/` (reference assemblies, anchored at deploy).
-  `docs/CLAUSES.md`, `process-designs/README.md`.
+  `docs/CLAUSES.md` (adding a clause here), `process-designs/README.md`.
 - **SDK** — `sdk/`, published as `@figaro-protocol/sdk`: reading and
   reconstructing state, building and signing commitments, validating and
   encoding clause content, the agent runtime. `sdk/README.md` opens with
