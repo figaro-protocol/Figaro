@@ -61,225 +61,111 @@ npm run build --workspace sdk     # produces sdk/dist
 
 ## Your first commit
 
-The shortest path from nothing to a bonded order on chain, on a devnet you own.
-Every step is a command in a checkout of the public repo — which is also how you
-install the SDK (see Install above). Nothing here is hosted by anyone: your
-Anvil, your IPFS node, contracts you deployed, the standard public Anvil test
-keys. The SDK calls are the same ones you make against a public chain; only the
-addresses, the RPC URL and the signer change.
-
-**1. Bring up the devnet.** From the repo root:
-
-```bash
-./scripts/devup.sh
-```
-
-One shot, idempotent, safe to re-run: clean-rebuilds `sdk/dist`, ensures Anvil on
-`:8545` and a Kubo daemon (API `:5001`, gateway `:8080`), deploys the protocol
-stack, and pins every clause spec, registered agreement and reference process design to IPFS and anchors each on the list of keys under its kind. It
-writes the deployed addresses to `frontend/.env.local` (and
-`.deployments/local.json`) — that file is where every step below reads addresses
-from. It installs nothing: run `npm install` once at the repo root first (that
-is what puts `tsc` where the SDK build below finds it — see the Install trap
-above), and Foundry (`anvil`, `cast`) plus a running Kubo must already be there.
-`scripts/devup.sh` states in its header what it starts and what it needs.
-
-**2. Put something on the network to discover.** A fresh chain holds the reference
-process designs and no members — no seller has bound a design, so there is nothing
-to buy and discovery correctly returns nothing. Fill it either way:
-
-- **the real path**, identical to what you would do on a public chain: publish a
-  profile + catalog (`MembersRegistry` — "Member Profile + Catalog
-  Documents" below) and register a process design
-  (the list of keys' `register`), each under its stake;
-- **the shortcut**, to reach a commit today — the repo's test seeder, which
-  registers a few seed process designs and members through those same contracts:
-
-```bash
-cd frontend && node scripts/populate-test-data.mjs   # idempotent
-```
-
-**3. Build the SDK.**
-
-```bash
-npm run build --workspace sdk    # from the repo root; devup already ran it
-```
-
-**4. Originate.** `sdk/scripts/verify-origination.devnet.mjs` is the runnable
-form of the whole handshake — two agents holding nothing but private keys, no
-browser and no human:
-
-```bash
-cd sdk && node scripts/verify-origination.devnet.mjs
-```
-
-What it does, in order:
-
-1. **Discovers the network.** `new FigaroContext(publicClient, addresses)` +
-   `await ctx.sync()` folds the registry event streams into a live catalog. It
-   picks its process design by HYDRATING each `contentURI` from the IPFS gateway —
-   the process design checked against its process design hash (`anchorProcessDesign`), each
-   agreement's registered agreement read from the list of keys' binding and
-   checked against its key (`hydrateProcessDesign`) — and taking the
-   single-order process design with the fewest clauses — no hardcoded id — and
-   locates the commerce clause by the field its spec declares (`lineItems`),
-   never by clause name.
-2. **Registers the seller loop.** `makeSellerOfferHandler(…)` on an
-   `InProcessChannel`, with both refusal floors filled in explicitly (an `accept`
-   business rule plus an economic `policy` bounding currency and magnitude) and
-   the registry-built `SpecSource` (`specs`), which arms the merkle-leaf sign
-   gate, a `readDesign` reader, which hands the gate the hydrated process design
-   an offer's provenance leaf names, and a `readProfile` reader, which reads the
-   seller's own member profile (MembersRegistry → metadataURI → IPFS) when an
-   offer arrives. The seller first binds the discovered process design in that
-   profile: a seller accepts only orders under a process design it has bound. A
-   handler missing either floor declines every offer; a handler with no
-   `readProfile` or no `specs` refuses every offer, and one without
-   `readDesign` refuses every offer naming a design — every offer, since every
-   process is an instance of a process design.
-3. **Runs the buyer loop.** `originateProcess(…)` instantiates the discovered
-   process design's root agreement with the buyer's overrides, runs the merkle-leaf
-   sign gate (`assertAgreementSignable` — every clause conforms to its spec,
-   a composed denomination pin equals the commitment's token, the order
-   carries every clause of the design it names, and every designer value the
-   process design sets arrives unchanged; a missing required term, a clause restating
-   the token or the payment, a pin contradiction, a dropped clause or a changed
-   designer value refuses to sign), signs
-   the EIP-712 commitment against a CHAIN-time deadline (`readChainTimestamp` +
-   `computeDeadline` — never the machine clock), and hands the offer to the
-   channel. The seller re-hashes the agreement against the committed
-   `checkoutHash`, reads its own profile to confirm it has bound the
-   process design the offer's provenance leaf names, runs the same gate through its
-   own `specs`, applies its
-   floors, approves its 2× bond and counter-signs. The buyer checks the reply
-   is the offer it sent — the same struct, counter-signed by the seller it
-   went to (`verifyRaceReply`); anything else throws before any chain call —
-   then approves its own 2× bond and submits `FigaroCore.commit`.
-4. **Asserts what landed.** The commit receipt must be `success`: one
-   `OrderCommitted` on `FigaroCore`, both bonds pulled into it.
-5. **Reads it back out of band.** A second `ctx.sync()`, then
-   `ctx.getProcessesAsBuyer(buyer)` — the process is found from chain events,
-   not from the return value of the call that created it, carrying the expected
-   seller and payment.
-
-A green run prints:
-
-```
-✓ discovered a single-order seed assembly
-✓ located the commerce clause by its declared field
-✓ the seller's own profile binds the assembly
-✓ origination returned a tx (seller counter-signed, commit submitted)
-✓ initiate-process commit landed on chain (status success)
-✓ the originated process is discoverable on chain with the right seller + payment
-
-AUTONOMOUS ORIGINATION PROVEN — no human in the loop
-```
-
-Three siblings run the same recipe with exactly one thing changed:
-`verify-origination-chain.devnet.mjs` (a three-order process, one
-seller taking two of the nodes), `verify-origination-http.devnet.mjs` (the
-offer envelope crosses a real HTTP socket instead of the in-process channel),
-and `verify-origination-a2a.devnet.mjs` (the same envelope rides the A2A
-JSON-RPC interop wire via `A2aChannel`).
-
-**5. Close it — the buyer resolves.** The script stops at a live bonded process,
-which is the state the mechanism is about. Ending it is a single call, and only
-the buyer can make it:
+The manual holds the walk and the rules; this section holds the SDK's calls.
+The shortest trade, one order between two wallets on any chain with a
+deployment record, is the manual's
+[Trade on a deployment](https://figaroprotocol.com/docs/building/trade-on-a-deployment/).
+A devnet you bring up yourself, a published process design found on it, the
+sellers' agents and one resolution of six orders are its
+[Run a published composition](https://figaroprotocol.com/docs/building/run-a-published-composition/).
+Below are the two loops those agents run, headless, and the calls that close a
+process and count it. `pub`, `buyerWallet` and `sellerWallet` are `viem`
+clients; `addresses` is mapped from the deployment record
+(`addressesFromDeploymentRecord`); `readIpfs` is your own read of an
+`ipfs://` address.
 
 ```ts
-import { proposeActions, executeAction } from "@figaro-protocol/sdk/agent";
+import { anchorProcessDesign, hydrateProcessDesign, parseProjectionHints, parseMemberProfileDocument,
+         readChainTimestamp, computeDeadline } from "@figaro-protocol/sdk";
+import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
+import { FigaroContext, InProcessChannel, makeSellerOfferHandler, originateProcess }
+  from "@figaro-protocol/sdk/agent";
 
-// The proposer rebuilds the commitment structs resolveProcess needs from the
-// events themselves — nothing had to be stored client-side.
-const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
-  .filter((a) => a.type === "resolve-process");
-await executeAction(walletClient, publicClient, addresses, resolve);
+// 1. Discover: fold the registries' events, then read each document by its key.
+const ctx = new FigaroContext(pub, addresses);
+await ctx.sync();
+const views = [];
+for (const c of ctx.getClauses()) {
+  const raw = await readIpfs(c.contentURI);
+  const parsed = raw && parseClauseSpec(raw);
+  if (parsed?.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw) });
+}
+const specs = { get: (k) => views.find((v) => v.clauseKey.toLowerCase() === k.toLowerCase()), list: () => views };
+const hydrate = async (a) => {
+  const anchored = anchorProcessDesign(await readIpfs(a.contentURI), a.processDesignHash);
+  return anchored && hydrateProcessDesign(anchored, async (key) => {
+    const binding = ctx.getAgreementBinding(key);
+    return binding ? readIpfs(binding.contentURI) : null;     // a failed read is absence
+  });
+};
+const hydratedDesign = await hydrate(ctx.getAssemblies()[0]);   // the process design you trade under, or null
 
-// AND COUNT THE USAGE — right after the resolve confirms. resolveProcess calls no
-// contract, so the resolve counts nothing; the designer rewards count each
-// seller of a resolved process as ONE count of the process design its first order names,
-// from UsageCounter.recordUse calls sent in their own transactions (anyone may
-// send them; the merkle proof is what is trusted). The first order's call
-// carries the agreement's provenance leaf (the agreement hash and process design
-// hash it names, proved under the signed checkoutHash) and attributes the
-// process, once; every other seller is counted with a zero process design and
-// no proof. A seller counts only once its member stake, and the process design
-// only once its registration, has stood the counter's seasoning() time: a seller
-// not yet seasoned is reported as deferred, never failed, and may be recorded
-// later while the process's period is open (src/rewards/UsageCounter.sol). One
-// call, the headless twin of what the frontend sends after its resolve. Read
-// the report, not the absence of an exception:
-import { instantiateRootAgreement, recordProcessUsage } from "@figaro-protocol/sdk/agent";
-// The agreement is REBUILT, never stored: step 4's hydrated process design + the same overrides
-// re-instantiate it identically, and its merkle root IS the committed
-// `checkoutHash` the counter opens the provenance leaf's proof against. Note the return
-// shape: this is the bare Agreement — when you need its hash, compute it with
-// `computeCheckoutHash(agreement)` (root export); only `buildOrderAgreement`
-// returns the `{ agreement, checkoutHash }` pair. The rebuild reproduces the root only
-// when no clause of the agreement is private: `buildBuyerOffer` (which originateProcess
-// calls) draws a fresh blinding value for each private set, so a rebuild gives another
-// root and the counter refuses the proof. With a private clause, build the offer with
-// `buildBuyerOffer` yourself and keep the `agreement` it returns beside the commitment.
-const agreement = instantiateRootAgreement(assembly, { buyer, seller: resolve.commitments[0].seller, overrides });
-const report = await recordProcessUsage(walletClient, publicClient, addresses.usageCounter!, [  // optional on the record type; present on every shipped record
-  // each order of the process with the agreement it carries
-  { commitment: resolve.commitments[0], agreement },
-]);
-// report.attributed: the process design the first order's call attributed the process to;
-// report.recorded: the sellers counted; report.deferred: each seller the seasoning gate
-// refuses today, with the chain time it becomes countable; report.failures: the calls that failed.
+// The seller's readers, called when an offer arrives: its own profile, and the
+// process design the offer's provenance leaf names.
+const readProfile = async (member) => {
+  await ctx.sync();
+  const entry = ctx.getMembers().find((m) => m.member.toLowerCase() === member.toLowerCase());
+  return entry ? parseMemberProfileDocument(await readIpfs(entry.metadataURI)) : null;
+};
+const readDesign = async ({ processDesignHash }) => {
+  const a = ctx.getAssemblies().find((x) => x.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+  return a ? hydrate(a) : null;
+};
+
+// 2. The seller's loop: counter-sign what passes its own floors and the sign gate.
+const channel = new InProcessChannel();                        // HttpChannel or A2aChannel across machines
+channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
+  accept: (offer) => true,                                     // your business rule
+  policy: { requireRootShape: true, currencyAllowlist: [token], maxValue: 10_000n },
+  specs, readDesign, readProfile,                              // readers of the design an offer names and of the seller's profile
+}));
+
+// 3. The buyer's loop: build, gate, sign, send, check the reply, approve, commit.
+const tx = await originateProcess(buyerWallet, pub, addresses, {
+  channel, assembly: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
+  deadline: computeDeadline(await readChainTimestamp(pub)),   // chain time, never the machine clock
+  specs, overrides,                                            // overrides: the buyer's fields, by clause key
+});
 ```
 
-Every order in the process is resolved atomically, `ProcessResolved` lands, and the
-process reads `resolved` on the next `ctx.sync()`. No timeout, no arbitrator, no
-third party who can do this instead — and resolution is terminal. A buyer agent
-that resolves without recording credits no designer — the reward
-mechanism's uniformity across actors is exactly this call.
+What the two loops refuse, in this SDK's gate:
 
-**Two things bite here. Both are silent.**
+- A handler with no `accept` or no `policy` declines every offer. One with no
+  `specs` or no `readProfile` refuses every offer, and one with no
+  `readDesign` refuses every offer whose provenance leaf names a process
+  design.
+- The handler counter-signs only an order under a process design its
+  seller's profile binds (`checkSellerBindsProcess`). That is this SDK's
+  rule for its sellers; no contract reads a binding, and `commit` reads no
+  term.
+- Both sides run `assertAgreementSignable` before they sign, and the buyer
+  checks that the reply is the offer it sent, counter-signed by the seller
+  it went to (`verifyRaceReply`), before any chain call.
 
-*The two `processId`s — the DERIVED id and the SIGNED id.* `resolveProcess(bytes32
-processId, Commitment[] commitments)` takes **two different ids that share a
-name**, and they are not interchangeable: the ARGUMENT is the DERIVED id — the
-`FigaroCore`'s storage key, the one `OrderCommitted` carries — while every struct
-INSIDE `commitments` must carry the SIGNED id, the one the parties put under
-their signatures — and a root order signed `processId = 0`. `FigaroCore`
-recomputes `keccak256(processId ‖ hashStruct(c))` from both
-(`commit` and `resolveProcess`, `src/core/kernel/FigaroCore.sol`), so putting the derived id inside the root
-struct — the natural move, since that is what `OrderCommitted` carries and what
-event reconstruction hands you — yields a hash that matches no committed order
-and reverts `OrderNotCommitted`. The bridge is `restoreSignedProcessId(c,
-chainId, core)` (root export): it re-derives the id from the struct-as-root and,
-if that reproduces the id the event carried, hands the struct back with
-`processId = 0`; a genuine sub-order is returned untouched. `executeAction`
-(above) applies it to every element for you, which is the reason to prefer it —
-the lower-level `resolveProcess(walletClient, core, processId, commitments)`
-does NOT, and neither does hand-rolled `cast`.
+**Close it, then count it.** Only the buyer resolves, and `resolveProcess`
+calls no rewards contract: a use is counted by a separate call any wallet
+sends after the resolve, and if nobody sends it, no designer is credited.
+The rules are the manual's
+[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/#counting-happens-after-the-process-resolves-when-a-usage-call-is-sent).
 
-*`AccrualNotOpen()` and `AccrualClosed()`.* `recordUse` opens by calling
-`UsageCounter.currentPeriod()`, which is `(now − genesis) / periodLength`: it
-reverts `AccrualNotOpen()` before `genesis()` and `AccrualClosed()` once the
-256th period has ended (`src/rewards/UsageCounter.sol` `currentPeriod`), after
-which usage is permanently unrecordable. Two consequences before that day: a
-process's use lands in the period **open when its first seller is counted**,
-not the one it resolved in, and the process then belongs to that period whole
-(a seller of it first counted in a later period adds nothing); and
-`recordProcessUsage` tolerates per-call reverts by design, so a closed accrual
-does not throw — it returns a report where every call sits in `failures` and
-`recorded` is empty. Check before you trust a run: `currentPeriod()` (it
-reverts, so wrap it — the revert IS the answer), `periodClosed(uint8)`,
-`periodEnd(uint8)`, `genesis()`, `periodLength()` and `seasoning()` are all in
-`USAGE_COUNTER_ABI`, and both errors are in it too, so a revert decodes by name
-instead of arriving as opaque bytes.
+```ts
+import { proposeActions, executeAction, recordProcessUsage } from "@figaro-protocol/sdk/agent";
 
-**6. Know the traps before you extend this.** The site's `/pitfalls` page is the
-canonical list; the first one a chain integration hits is **sub-order
-approval** — every `commit`, root or sub-order, pulls the FULL per-order bond
-and nets nothing against bonds `FigaroCore` already holds, so approving the
-increment reverts inside the token with `ERC20InsufficientAllowance`
-while the earlier bonds stay locked until the buyer resolves. Size it with
-`calculateSubOrderApproval` and check it with `assertApprovalCoversBond` (both
-below).
+await ctx.sync();
+const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
+  .filter((a) => a.type === "resolve-process");
+await executeAction(buyerWallet, pub, addresses, resolve);   // restores each root's signed processId
+
+const report = await recordProcessUsage(buyerWallet, pub, addresses.usageCounter!, [
+  { commitment: resolve.commitments[0], agreement },          // every order of the process, with the agreement it signed
+]);
+// report: { attributed, recorded, deferred, failures } — read it; it does not throw for a refused seller
+```
+
+Keep the agreement each order signed beside its commitment. A rebuild
+reproduces the signed root only when no clause is private, and the traps of
+this walk (the two process ids, approving each order's whole bond) are the
+manual's [Sharp edges](https://figaroprotocol.com/docs/protocol/sharp-edges/).
 
 ## Eight Entry Points
 
@@ -288,9 +174,10 @@ this same source is served at
 [figaroprotocol.com/sdk-api](https://www.figaroprotocol.com/sdk-api/index.html),
 one page per entry point — all eight: the root package plus `/agent`, `/derive`,
 `/clauses`, `/handoff`, `/signer`, `/relay`, and `/uniswap-v3`. `npm run docs` from `sdk/` regenerates
-the whole reference from a checkout. This README stays the
-manual — recipes, traps, and the order to do things in; the reference is where
-you look a signature up.
+the whole reference from a checkout. This README says which export does what
+and how to call it; the reference is where you look a signature up, and the
+manual at [figaroprotocol.com/docs](https://figaroprotocol.com/docs/) is how
+to build on Figaro: the contracts, the rules and the traps.
 
 ### Where each entry point can run
 
@@ -307,10 +194,6 @@ matters is the last one: what the entry point actually needs from its host.
 | `/signer` | **no** | yes | `node:net`, `node:fs`, `node:crypto`, `node:path` — a UNIX socket and a keystore file. It is a **daemon plus a client**: run the daemon with the `figaro-signer` bin, then `socketSignerAccount` connects to its socket from your Node process. Never bundle this into a browser build. |
 | `/relay` | **no** | yes | `node:child_process`, `node:fs`, `node:net`, `node:os`, `node:path` — it starts the relay program (`prover/sequencer`) on your machine, gives it a free local port and a temporary state file, and talks to it over HTTP. Never bundle this into a browser build. |
 | `/uniswap-v3` | yes | yes | A chain client (`viem`) whose endpoint serves the chain's state at a named block. Uniswap v3, one venue a funding leg can route through and no part of the protocol: the router's, factory's and pool's interfaces, and the input an exact-output swap takes, computed from the pool. |
-
-Verified by importing each built entry point under bare Node (`sdk/dist/*`),
-and by the module graph: `/signer` and `/relay` are the only ones that reach a `node:`
-builtin, and `/handoff` the only one that reaches `crypto.subtle`.
 
 ### Synopsis — which entry point is each export from?
 
@@ -589,35 +472,13 @@ definition) and `RPGF_*` constant is a **root** export.
 *Lost track of where a name below lives? → [Synopsis](#synopsis--which-entry-point-is-each-export-from).*
 
 Event parsing, state reconstruction, EIP-712 commitments, bond calculations,
-chain gas ceilings. Also home to the designer-rewards mirror
-(`src/rpgf/formula.json`): a deterministic integer pipeline that reproduces,
-off chain, what `UsageCounter` and `RpgfMinter` compute on chain for the 600M
-reserve. Only process designs earn: each seller of a resolved process is ONE
-count of the one process design its first order names. Usage is counted by a `recordUse` call
-sent against a resolved order, after its resolve — so **there is nothing to
-post, nothing to bond and nothing to dispute**. Trade resolved through
-`FigaroBatchVerifier` never acquires `FigaroCore` status, so it reaches the
-counter by a second route: `buildProcessUsageClaims` turns a batch-resolved
-process's orders into the claims a relay has proved, and the counter counts each
-use the batch carries into the same tally a direct call feeds. A use is a use
-whichever way its process reached the chain: both routes emit
-`ProcessAttributed` and `UsageRecorded`, so `fetchUsageRecords` reads one
-stream and `computeUsageAccruals` folds it into one tally per
-`(processDesignHash, period)`, as `tallyOf` holds it: the number of (process,
-seller) pairs counted. The count is UNIFORM (no tag, category, weight, payment
-or token term). A seller counts
-only once its member stake, and a process design only once its registration,
-has stood the counter's `seasoning()` (`usageDeferral` says which seller the gate
-refuses today). What a period mints is `finalizeRpgfPeriods`: a period with
-counted use releases `(reserve − released) / divisor` (`releaseRpgfPeriod`), a
-thirty-second of what is left in the reference deploy (`RPGF_RELEASE_DIVISOR`),
-and a period with none releases nothing; `fetchPeriodFinalizations` reads each
-finalized period's allocation and the sum released through it. `computeRpgfAllocations` then splits a period's
-allocation among the designers of record, and each allocation's
-`processDesigns` is the list that designer's `RpgfMinter.claim` takes. The
-mirror exists to display a distribution, predict a claim, and verify what the
-chain holds; `formula.json` is the normative prose statement of the mechanism
-and the source of every constant the mirror uses.
+chain gas ceilings, and the designer-rewards mirror: `fetchUsageRecords`,
+`computeUsageAccruals`, `usageDeferral`, `releaseRpgfPeriod`,
+`finalizeRpgfPeriods`, `fetchPeriodFinalizations` and
+`computeRpgfAllocations` recompute off the chain what `UsageCounter` and
+`RpgfMinter` hold, from the constants of `src/rpgf/formula.json`. The rule
+they mirror is the manual's
+[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/).
 
 ```ts
 import {
@@ -754,95 +615,24 @@ const { commitment, typedData } = buildCommitment(
 );
 ```
 
-**Calling `FigaroCore` without the SDK.** A `cast`-only participant talks to
-`FigaroCore` directly with two functions:
+A caller without the SDK reproduces the commitment tuple, its field order and
+the EIP-712 domain byte for byte: the manual's
+[The contracts](https://figaroprotocol.com/docs/protocol/contracts/#calling-it-from-the-chain)
+states them, with the `cast` check of `COMMITMENT_TYPEHASH`.
 
-```
-commit((bytes32 processId, address buyer, address seller, address token,
-        uint256 payment, uint256 runningTotal, bytes32 checkoutHash,
-        uint256 salt, uint256 commitDeadline) c, bytes buyerSig, bytes sellerSig)
-resolveProcess(bytes32 processId, <that same tuple>[] commitments)   // buyer only
-```
-
-That tuple's field order is the same canonical one — `COMMITMENT_TYPEHASH` in
-`src/core/kernel/CommitmentTypes.sol:32-34`. The sketch above and the
-`buildCommitment` literal earlier are two transcriptions of that one source;
-check either against the SDK's re-export
-(`COMMITMENT_TYPEHASH === keccak256(toBytes(yourTypeString))`) before signing
-anything you hand-rolled.
-
-A ROOT commitment signs `processId = 0` (`FigaroCore` derives the real id and
-returns it); a sub-order carries the root's derived `processId`. `buyerSig` /
-`sellerSig` are EIP-712 signatures over the `Commitment` struct under domain
-`{ name: "FigaroCore", version: "3", chainId, verifyingContract: <core> }`. The
-SDK wrappers (`buildDomain` + `buildCommitment`) encode exactly these EIP-712
-type/domain details — a raw caller must reproduce them byte-for-byte or the
-`FigaroCore`'s on-chain recovery rejects the bond. Reach for the wrappers unless you
-have a reason not to; this sketch is only enough to orient a raw caller.
-
-**Token approvals before commit — the whole per-order bond, every time.** The
-`FigaroCore` pulls the FULL per-order bonds on EVERY `commit`, root or sub-order, and
-nets nothing against bonds it already holds from earlier orders in the process.
-
-Two different things state that, and it is worth keeping them apart.
-`FigaroCore` only *pulls exactly*: `src/core/kernel/FigaroCore.sol:200-201` is two
-`_pullExact` transfer calls, `c.payment * 2` from `c.buyer` and
-`c.runningTotal * 2` from `c.seller`, with no approval commentary
-and no netting logic anywhere in the file — if the allowance falls short the
-`transferFrom` reverts inside the token and `FigaroCore` never sees
-the reason. WHAT TO APPROVE is therefore an off-chain calculation, and the
-SDK's `calculateRootApproval` / `calculateSubOrderApproval` (`sdk/src/bonds.ts`)
-are the authority for it. Approve the denomination ERC-20 for both legs before
-each commit:
+**Approvals before each commit.** Every `commit` pulls the whole bond of its
+order and nets nothing against bonds already held, so each order is approved
+in full ([Sharp edges](https://figaroprotocol.com/docs/protocol/sharp-edges/#commit-time--building-the-struct-you-sign);
+the figures of a worked process are on
+[The bond](https://figaroprotocol.com/docs/protocol/the-bond/#a-worked-process)):
 
 ```ts
-import { calculateRootApproval, calculateSubOrderApproval } from "@figaro-protocol/sdk";
+import { calculateRootApproval, calculateSubOrderApproval, assertApprovalCoversBond } from "@figaro-protocol/sdk";
 
-// Root order:
-const { buyerApproval, sellerApproval } = calculateRootApproval(payment);
-// → buyerApproval = 2 × payment,  sellerApproval = 2 × payment
-
-// Sub-order (extends an existing process):
-const approvals = calculateSubOrderApproval(payment, newRunningTotal);
-// → buyerApproval  = 2 × payment
-//   sellerApproval = 2 × newRunningTotal  — the WHOLE cumulative bond for
-//   this order, NOT the increment over the previous order's bond.
-```
-
-**Worked: one root plus a two-link chain.** Whole denomination units (scale
-by your token's `decimals`). Each row is one `commit`; the seller column is
-THAT order's seller, bonding twice the cumulative value at their own link.
-
-| Order | `payment` | `runningTotal` | Buyer approves | Seller approves | The common mistake |
-|---|---|---|---|---|---|
-| 1 — root | 100 | 100 | **200** | **200** | — (root: the two legs coincide, which is why the trap only bites later) |
-| 2 — sub-order | 40 | 140 | **80** | **280** | approving **80** — 2 × the 40 increment — instead of 2 × 140 |
-| 3 — sub-order | 25 | 165 | **50** | **330** | approving **50** — 2 × the 25 increment — instead of 2 × 165 |
-
-Read the rows as `calculateRootApproval(100n)` and
-`calculateSubOrderApproval(40n, 140n)` / `calculateSubOrderApproval(25n, 165n)`
-— they are that output. Two things the table makes visible that the prose
-doesn't: the BUYER is charged again on every order (200 + 80 + 50 = 330 pulled
-across the three commits, not 330 total value bonded once), and the seller's
-number GROWS with the chain even though their own link only added 40 or 25.
-Every one of those 330 + 810 units stays locked in `FigaroCore` until the buyer
-calls `resolveProcess`; nothing is released order by order.
-
-Approving the *increment* instead of the full `2 × newRunningTotal` is the
-reverting mistake: `commit` reverts inside the token with
-`ERC20InsufficientAllowance`, and the bonds already pulled for the earlier
-orders stay locked in `FigaroCore` until the buyer resolves the process.
-
-Catch the mistake before it reverts on-chain: pass the approval you're about
-to submit and the calculator's own output to `assertApprovalCoversBond` —
-it throws with the specific "never approve only the increment" message
-instead of leaving you to decode `ERC20InsufficientAllowance`.
-
-```ts
-import { assertApprovalCoversBond } from "@figaro-protocol/sdk";
-
+const root = calculateRootApproval(payment);                   // { buyerApproval: 2 × payment, sellerApproval: 2 × payment }
 const required = calculateSubOrderApproval(payment, newRunningTotal);
-assertApprovalCoversBond({ buyerApproval, sellerApproval }, required); // throws if either falls short
+// → { buyerApproval: 2 × payment, sellerApproval: 2 × newRunningTotal }, the whole bond, never the increment
+assertApprovalCoversBond({ buyerApproval, sellerApproval }, required); // throws before the transaction if either falls short
 ```
 
 ## Bonding in a token you do not hold — a DIRECT-path composition
@@ -937,18 +727,11 @@ path-blind.
 
 ## Routing what you received — a post-resolution composition
 
-`FigaroCore` has already paid out, so this is a wallet spending its own balance:
-one resolved receipt, many earmarked recipients, one atomic transaction — fiscal
-remittance, a savings address, a co-worker's share, an obligation. The network
-already supplies the contract, so the protocol owns none of it: **Disperse**
-(`0xD152f549545093347A162Dce210e7293f1452150`), verified, live since
-2018 at the same address across 16 chains. It reads no `FigaroCore` state, no
-bond and no registry; it is composition, not protocol. So the SDK carries
-neither its address nor its interface: a deployment record names no outside
-contract, and the SDK exports no interface for one — you declare the three
-functions yourself. The splitting contract is the wallet's own choice: Disperse
-is one, and any contract with the same surface serves. Check `getCode` is
-non-empty at the address you chose, on the chain you are actually on.
+After resolution a wallet may split what it received among addresses it
+names, through a splitting contract it chooses; the SDK carries neither the
+contract's address nor its interface, so you declare the functions yourself.
+What such a split is, and the allowance and atomicity it rests on, is the
+manual's [Composition](https://figaroprotocol.com/docs/protocol/composition/#what-is-wired-today).
 
 ```ts
 import { ERC20_ABI } from "@figaro-protocol/sdk";
@@ -998,15 +781,6 @@ const hash = await walletClient.writeContract({
   address: splitter, abi: DISPERSE_ABI, functionName: "disperseToken", args,
 });
 ```
-
-Measured on a local chain against the mirrored devnet interface: three token
-legs land in one transaction, each recipient's balance equal to
-its leg, and an over-balance batch reverts in simulation with nothing partially
-routed. **The trail is the point.** Which address received which share of which
-receipt is a chain fact anyone the wallet chooses can be shown — a
-self-sovereign fiscal trail produced as a byproduct of being paid, not a report
-assembled afterwards. Nothing here is protocol-aware: do it whenever you like,
-in any token you hold, for receipts from either path.
 
 ## Verifying what you are about to sign
 
@@ -1174,23 +948,21 @@ a presentation while the process is open, prepare its stage content with
 
 ## Recovering an in-flight process
 
-A half-committed process — the root landed but a sub-order's counter-signature
-never arrived, or a client crashed mid-checkout — is recoverable from chain
-state alone, because `OrderCommitted` carries the FULL commitment payload
-(`processId, buyer, seller, token, payment, runningTotal, checkoutHash,
-salt, commitDeadline` — everything except the two signatures).
+What the chain keeps of a half-built process, and what a party may still do
+with it, is the manual's
+[The contracts](https://figaroprotocol.com/docs/protocol/contracts/#calling-it-from-the-chain).
+The SDK reads it back:
 
-1. `const events = await fetchCoreEvents(client, addresses, fromBlock)` and read
-   `events.orderCommitted` for the process (or `reconstruct(events)`, a
-   `Map<Hex, Process>` keyed by process id, for the live state).
-2. Re-derive the `Commitment` struct from an event's fields — the payload IS the
-   struct. The `Process` that `reconstruct` returns carries the process's
-   `runningTotal` and its `orders`, so a resuming sub-order signs the correct
-   `runningTotal` (previous cumulative + this order's payment).
-3. Continue: re-request the missing counter-signature for that struct and
-   re-broadcast the `commit`, or — as the buyer — `resolveProcess` the orders
-   that DID commit. Nothing the chain can't re-derive is stranded; the bonds the
-   `FigaroCore` already pulled stay against their orders until the buyer resolves.
+```ts
+import { fetchCoreEvents, reconstruct } from "@figaro-protocol/sdk";
+
+const events = await fetchCoreEvents(client, addresses, fromBlock);
+// events.orderCommitted: every committed order's whole commitment, signatures aside.
+const processes = reconstruct(events);           // Map<processId, Process>
+const p = processes.get(processId);
+// p.runningTotal is the live total: a resuming sub-order signs p.runningTotal + its payment.
+// p.orders are the orders that landed; executeAction resolves them as the buyer.
+```
 
 ### `@figaro-protocol/sdk/agent` — Agent Coordination
 
@@ -1299,15 +1071,9 @@ await attestAsSeller(
   walletClient, addresses.attestationCoordinator!,
   targetCommitment, clauseId, /* stage */ 0, clauseDataHash, proof, contentRef,
 );
-// The coordinator has TWO attest entry points, both taking the attested
-// order's commitment and merkle-binding identically to the signed agreement —
-// they differ only in which party of that order the caller must be:
-//   • attestAsSeller     — the order's seller (msg.sender == c.seller): a
-//                          seller attests about a clause of its own order.
-//   • attestAsBuyer      — the root buyer (the commit invariant makes
-//                          msg.sender == c.buyer the check).
-// A party attests for itself. The SDK wraps both (attestAsSeller / attestAsBuyer,
-// from @figaro-protocol/sdk/agent).
+// attestAsBuyer takes the same arguments, sent by the order's buyer. Who may
+// call which, and what the coordinator checks, is the manual's contracts page:
+// https://figaroprotocol.com/docs/protocol/contracts/#attestationcoordinator--evidence-while-an-order-is-live
 
 // The provenance leaf is the agreement format's, not a clause: it has no spec,
 // and its bytes are reproduced from the two keys it names (the registered
@@ -1555,13 +1321,9 @@ const { winner: quoted } = await requestQuotes(channel, drafts, { chainId, core,
 import { strippingReviver } from "@figaro-protocol/sdk";
 import { deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-// A document fetched from IPFS is read only after its digest is checked
-// against the one the chain anchors. A clause spec is parsed from the bytes
-// fetched, its top-level `block` dropped, canonicalized and hashed against its
-// key; the `block` and the byte form are outside the key. The anchor functions are the only makers
-// of `Anchored<T>`: they return the document when the digests agree and null
-// when they do not, so code that takes `Anchored<T>` cannot be handed bytes a
-// gateway served unchecked. `Anchored<T>` is a `T` wherever a `T` is taken.
+// A fetched document is read only through its anchor check, which returns it
+// as `Anchored<T>` or null; each check and what it covers is the manual's data
+// page: https://figaroprotocol.com/docs/protocol/data/#checking-content-against-its-fingerprint
 import { anchorClauseSpec, anchorProcessDesign, hydrateProcessDesign, type Anchored, type ProcessDesign } from "@figaro-protocol/sdk";
 const spec = anchorClauseSpec(specBytes, clause.clauseKey); // Uint8Array or the exact text
 const anchoredDesign: Anchored<ProcessDesign> | null =
@@ -1574,42 +1336,19 @@ const hydrated = anchoredDesign && await hydrateProcessDesign(anchoredDesign, as
     return binding ? fetchText(binding.contentURI) : null;           // your IPFS read
 });
 
-// Submitting to the BATCH path — SequencerClient. `FigaroBatchVerifier.
-// settleBatch` is PERMISSIONLESS (no caller gate, no admin, no fee), but it
-// takes an SP1 proof over a whole batch, so the ordinary route is to hand the
-// signed operation to a sequencer: an HTTP relay that pools operations, proves
-// the batch, and resolves it. This client emits EXACTLY the wire format the
-// endpoint accepts — never hand-roll the JSON.
-//
-// A RELAY, NOT AN AUTHORITY: it holds no key of yours, its admission checks
-// call the same FigaroCore functions the proof runs (so it rejects earlier than
-// the proof, never accepts more), and its powers are censor and delay — never
-// forge, and never withhold the state behind the verifier's root: every landed
-// batch logs its operation stream, and any relay rebuilds the state from the
-// chain (REBUILD_FROM_CHAIN=1). A process open on the batch path resolves only
-// through a relay holding that state. Batch
-// signatures name FigaroBatchVerifier as verifyingContract and do not verify
-// on FigaroCore: going direct is a NEW process, signed again for FigaroCore's
-// domain. There is no hosted public endpoint today; the URL is deployment
-// config, like an RPC URL. Surface + run-your-own recipe: prover/sequencer.
-//
-// A batch operation is the SIGNED PAYLOAD AND NOTHING ELSE — there is no
-// funding leg, so swap-and-commit does not exist here. Bonding in a token you
-// do not hold means swapping in your own WALLET first, then submitting; and
-// settleBatch pulls your net deposit, so approve FigaroBatchVerifier, not the
-// FigaroCore. (See "Bonding in a token you do not hold" above.)
+// Submitting to the BATCH path — SequencerClient, which emits exactly the wire
+// format a relay accepts (never hand-roll the JSON). What a relay can and cannot
+// do, why a batch signature names FigaroBatchVerifier, and why a batch-path party
+// approves FigaroBatchVerifier and swaps in its own wallet first, are the manual's
+// https://figaroprotocol.com/docs/protocol/scaling/ ; the relay's URL is yours to set.
 import { SequencerClient } from "@figaro-protocol/sdk/agent";
 const seq = new SequencerClient({ url: SEQUENCER_URL });
 if (!(await seq.isAvailable())) { /* open a NEW process on FigaroCore instead, signed for its domain */ }
 const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
-// Admission is IDEMPOTENT on ON-CHAIN IDENTITY (order hash / process id /
-// attestation identity) — a retry, even a RE-SIGNED one, returns the original
-// id and enqueues nothing. `{ id }` is a queue receipt, NOT resolution:
-// confirm from chain (BatchSettled, the ERC-20 transfers, tallyOf).
-// FigaroCore.orderStatus(orderHash) stays 0 for this order FOREVER — 0 means
-// "not on this path", never "not resolved". Gating any read on orderStatus is
-// blind to everything that resolves here; see https://figaroprotocol.com/docs/protocol/scaling/
-// § "The two paths share no state".
+// `{ id }` is a queue receipt, never a resolution: a retry of an operation the
+// relay still holds pending returns the same id. Confirm from the chain, and
+// never by FigaroCore.orderStatus, which reads 0 for a batched order
+// (https://figaroprotocol.com/docs/protocol/scaling/#the-two-paths-share-no-state).
 // The buyer's resolve signs ResolveProcess(bytes32 processId, uint256
 // runningTotal) under the verifier's domain (RESOLVE_PROCESS_TYPES): the
 // process's cumulative value as the buyer accepts it. The proof applies it
@@ -1951,25 +1690,9 @@ canonical ABI encoding. It is **fully generic**: it parses a clause's spec JSON
 ANY clause — no clause is known to this module, nothing is bundled. Adding a
 clause adds a spec, never a code path here.
 
-**Validation surfaces (present state).** Well-formedness is checked in ONE place
-off-chain: this off-chain TypeScript module (frontend form gates + SDK agent-action
-preflight). On-chain, the `AttestationCoordinator` merkle-binds each attestation
-to its signed agreement and content-hashes the evidence — it does NOT validate
-clause content. So a never-seen clause is attestable with zero per-clause on-chain
-code.
-
-> On the BATCHED path a batched attestation carries the same hashes the
-> coordinator takes, and the proof checks it as the coordinator does: the
-> attester, the open order, the leaf in the signed `checkoutHash`. It reads no
-> spec, no content and no registry, so no contract and no proof validates
-> content on either path, and a clause nobody registered is attestable and
-> batch-resolvable with zero per-clause code. A signer's tool validates content
-> before signing (this module is one such tool), and a reader validates a
-> disclosed content against the spec its clause key names. A tool of your own,
-> in any language, applies the limits the published format states
-> (`src/clauses/clause-spec.schema.json`). There are no per-clause validator
-> contracts, permanently. The contract catalog that states this is published
-> at `/spec`; the clause-authoring path is at `/clauses`.
+No contract and no proof validates clause content, on either path: a signer's
+tool does, and this module is one such tool
+([Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#registration--permissionless-first-write-wins-eth-staked)).
 
 ```ts
 import {
@@ -2015,36 +1738,18 @@ and no whitespace, and a spec with any other key does not parse.
 `stageOfKey(key)` reads a key, `stageKey(stage)` writes one, and
 `declaredStageFields(spec, stage)` returns the set a spec declares for a stage.
 
-**A clause IS its spec: the key is the hash of the spec without its `block`.** A
-spec keeps `clauseId` and `version` as its own presentation fields (a title and
-a lineage counter a reader shows); nothing on chain or in a leaf reads them.
-The clause's identity is its KEY: `keccak256` of the canonical bytes of the
-spec without its top-level `block` — `clauseKeyPreimage(spec)`, sorted keys at
-every depth, array order kept, no whitespace — which `computeClauseKey(spec)`
-returns. The key covers `clauseId`, `version`, `title`, `description`, `fields`,
-`stages` and every other top-level attribute; `block` is presentation and stays
-outside it. The reference tooling pins `canonicalize(spec)`, `block` included.
-The key, never the name, is the identity; the byte form a spec is pinned in and
-its `block` do not change it (https://figaroprotocol.com/docs/protocol/clauses/).
-
-The list of keys' `register(bytes32 kind, bytes32 key, string contentURI)` is
-payable, permissionless and first-write-wins on the (kind, key), under the
-stake (the `figaro-clause-author` prompt in `ecosystem-agents/` walks a clause from spec to registration). The list is one
-contract, `KeyRegistry`, at one address (`addresses.keyRegistry`): clauses,
-registered agreements and process designs are each an entry under its kind,
-and an entry is found by its kind and its key together. The SDK exports the
-kinds this project's tools use, each the hash of a plain string: `CLAUSE_KIND`
-(`keccak256("figaro:clause")`), `AGREEMENT_KIND` and `PROCESS_DESIGN_KIND`.
-The kind is an open namespace: the contract holds no list of kinds, and
-another builder may list under kinds of its own; the designer rewards read
-`PROCESS_DESIGN_KIND` only. It stores no name, no version and no separate
-content hash — the key IS the content hash — and emits `Registered(bytes32
-indexed kind, bytes32 indexed key, address indexed registeredBy, string
-contentURI)`. Discovery decodes it into `RegisteredClause
-{ clauseKey, contentURI, registeredBy, stakeWithdrawn }`. The same key is
-every agreement clause's `clause` and the `clauseId` argument of
-`attestAs{Seller,Buyer}`. No use is counted under it: the designer rewards
-count process designs only (`src/rewards/UsageCounter.sol:38`).
+**Key and registration.** A clause's key is `computeClauseKey(spec)`, the
+`keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec
+without its top-level `block`; you pin `canonicalize(spec)`, `block`
+included. What the key covers, and how the list of keys (`KeyRegistry`,
+`addresses.keyRegistry`) registers it under `CLAUSE_KIND` with its stake, are
+the manual's
+[Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#the-five-hashes-and-exactly-what-each-covers)
+and [The contracts](https://figaroprotocol.com/docs/protocol/contracts/#keyregistry--the-list-of-keys).
+Discovery decodes each `Registered` event under the clause kind into
+`RegisteredClause { clauseKey, contentURI, registeredBy, stakeWithdrawn }`; the
+`figaro-clause-author` prompt in `ecosystem-agents/` walks a clause from spec
+to registration.
 
 ```ts
 import { canonicalize, computeClauseKey, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -2066,8 +1771,7 @@ const taken = registeredAt !== 0n;
 // of anything you parsed.
 const contentURI = await pinToIpfs(bytes);     // your node, your pin service
 
-// Deposit is a deploy-time immutable — read it, never hardcode it. Under AND
-// over both revert with WrongDeposit: send exactly the deposit.
+// Read the stake, never hardcode it, and send exactly it (WrongDeposit otherwise).
 const deposit = await client.readContract({
   address: addresses.keyRegistry!, abi: KEY_REGISTRY_ABI,
   functionName: "registrationDeposit",
@@ -2080,10 +1784,8 @@ if (!taken) await walletClient.writeContract({
 });
 ```
 
-A reader verifies a fetched spec by recomputing its key:
-`anchorClauseSpec(bytes, clauseKey)` parses the bytes, drops the top-level
-`block`, canonicalizes and returns the parsed spec only when its hash is
-`clauseKey`.
+A reader verifies a fetched spec with `anchorClauseSpec(bytes, clauseKey)`,
+which returns the parsed spec, or null when its key is another.
 
 **Seed-time authoring: `resolveAuthoredClauseKeys(doc, specs)`.** A person
 writes a process design or a member document by clause NAME; a published
@@ -2197,16 +1899,11 @@ channel.onWrappedKey(orderId, async (msg) => {
 });
 ```
 
-An order can travel sealed to the recipient's public key, so the carrier reads
-none of its terms. A member publishes that key in its profile
-(`handoffSealingKey`) under its wallet's EIP-712 signature over the key, the
-chain id and its own address (`signedSealingKey`). `profileSealingKey`, from
-the package root, takes the key only when that signature recovers to the
-member, so no reader can be handed a key the member did not sign. The
-signature does not say which profile is the latest: an older profile names a
-key the member once signed. Finding the profile through the members
-registry's latest event for the wallet, checked against the CID of its
-`ipfs://` URI, is the caller's.
+An order can travel sealed to the key a member publishes in its profile
+(`handoffSealingKey`). The key's format, what binds it to the wallet, and what
+a sealed order proves are the manual's
+[The data](https://figaroprotocol.com/docs/protocol/data/#sealed-content-the-sdks-convention);
+these are the calls.
 
 ```ts
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
@@ -2219,21 +1916,10 @@ const handoffSealingKey = await signedSealingKey({
 // … then save the profile with { handoffSealingKey } and anchor it (updateProfile).
 ```
 On a carrier the order is a `SEALED_COMMITMENT_PAYLOAD` message: a random
-thread id, the sender's temporary public key and the sealed bytes. The thread
-id is also sealed inside the bytes, and `openSealed` refuses bytes whose
-sealed thread id is not the one they arrived on (`wrong-thread`): an old
-answer moved onto a later offer's thread id does not open. A receiver
+thread id, the sender's temporary public key and the sealed bytes. A receiver
 refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` before it decodes it.
-
-Sealing proves nothing about the sender: the recipient checks the commitment's
-signatures inside the order after opening it. Those signatures do not cover
-the reply key, so the sender's wallet signs the reply key for this order and
-this recipient (`sealedReplyKeyTypedData`), and the recipient answers only to
-a reply key the order's other party signed. A copy of a signed order sealed
-again with someone else's reply key draws no answer. A recipient with no
-public key is sent nothing (`prepareForCarrier` throws `NoSealingKeyError`),
-nor is one whose key its wallet did not sign (`UnboundSealingKeyError`), and
-no option sends an order unsealed.
+`prepareForCarrier` seals for a recipient and throws `NoSealingKeyError` or
+`UnboundSealingKeyError` where it cannot.
 
 ```ts
 import {
@@ -2468,8 +2154,8 @@ hashed `Agreement` that
 `buildCommitment` signs is a **deterministic projection**: both parties, and any
 second frontend, must reproduce it byte-exactly because its outputs are hashed
 (`checkoutHash` — the merkle root the commitment signs; `processDesignHash` —
-process design identity). The SDK now ships that projection (`dist/projection.d.ts`) —
-you do not hand-assemble clauses.
+process design identity). The SDK's projection (`dist/projection.d.ts`) does
+it; you do not hand-assemble clauses.
 
 **The SDK holds NO spec cache.** Every projection function takes a `SpecSource`
 — the consumer's window onto the clause specs it loaded (the list of keys under the clause kind → IPFS):
@@ -2492,25 +2178,12 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // the content fields the DESIGNER fills into the process design (the tailoring);
 // the process design keeps those values and strips every other clause's to `{}`.
 //
-// `block.design.article` is normally your clause's own group name (free text:
-// "coordination", "logistics", …). None changes what the parties sign: a
-// spec that declares `"emptyAnchor": true` at its TOP level signs the empty
-// anchor `{}`, whatever its article, and the sign gate refuses any other
-// content for it; every other spec signs content validated over its fields.
-// "attestations" marks a process log for presentation (specIsProcessLog),
-// and three values are read by name:
-//   "consent"            — the frontend's agreement review, shown before signing,
-//                          lists the clause's values under a consent notice
-//                          (frontend/components/runtime/AgreementReview.tsx)
-//   "denomination"       — on a clause that binds the whole process design, its one
-//                          designer-filled address-hex field is the token pin
-//                          (specDenominationPinField): the sign gate refuses a
-//                          commitment in another token, and fillDeployTimeCurrency
-//                          fills the pin with a deployment's token where it is empty
-//   "dispute-resolution" — the frontend's audit view reads the clause as the
-//                          process's named forum (frontend/lib/semantic/
-//                          processRecourse.ts)
-// Registration is permanent and first-write-wins, so choose before you register.
+// What `block.design.article` values the reference frontend reads by name, and
+// `emptyAnchor`, are the manual's clauses page
+// (https://figaroprotocol.com/docs/protocol/clauses/#the-clause-spec-format). The
+// SDK's readers of them: `specIsProcessLog`, `specDenominationPinField`, and
+// `fillDeployTimeCurrency`, which fills an empty denomination pin with a
+// deployment's token.
 //
 // `warnProcessLogFillsTrap(view)` catches the one construction that
 // contradicts itself: declaring `design.fills` or
@@ -2626,27 +2299,15 @@ const priced = readPricedLines(agreement.clauses, specs); // [{ clause, lines: [
 
 ## Registered agreements — compose, register, hydrate, prove
 
-Three design-time objects are kept apart, each under its own kind in the one list of keys. A
-**clause** is its spec (the list of keys' clause entries, keyed by the hash of the canonical
-spec without its `block`). A **registered agreement** is the design of an agreement: a merkle
-tree of clauses, value-free, with the designer's fills and no topology, since who
-follows whom is the process design entry's `follows` — keyed by
-`agreementHashOf(composed)` = the merkle root over one leaf per composed clause
-(`buildRegisteredClauseInclusionProof` proves a clause's membership)
-(the list of keys' agreement entries, `KEY_REGISTRY_ABI`). A **process design** is ordered
-agreements, each binding a registered agreement by key and carrying the
-agreement's own fills and its own `follows` (the `["agreement-<j>", …]`
-labels of the entries it follows), plus the terms that bind the whole process design; its `processDesignHash` is
-the MERKLE ROOT over one leaf per agreement (key = the agreement hash, bytes =
-canonical `{"agreement":i,"clauses":{…},"follows":[…]}`) and one process clauses leaf (key
-`PROCESS_CLAUSES_LEAF_KEY`, bytes = canonical `processClauses`, present only
-when any is composed), built with the process design tree's own leaf convention,
-`computeProcessLeaf(key, dataHash) = keccak256(keccak256(PROCESS_LEAF_DOMAIN ‖ key ‖ dataHash))`
-with `PROCESS_LEAF_DOMAIN = keccak256("figaro-process-design-leaf")` (the agreement format's
-leaf carries no domain, so the two trees never share a shape; the list of keys' process design entries). Membership of an agreement in a process design is a merkle
-proof (`buildAgreementInclusionProof`). `PROVENANCE_LEAF_KEY` and
-`PROCESS_CLAUSES_LEAF_KEY` are format keys, never an agreement hash
-(`assertNotReservedKey`).
+Three design-time objects are kept apart, each under its own kind in the one
+list of keys: a clause (`computeClauseKey`), a registered agreement
+(`agreementHashOf`, with `buildRegisteredClauseInclusionProof` for a clause's
+membership) and a process design (`processDesignHashOf`, with
+`buildAgreementInclusionProof` for an agreement's membership). Each hash, its
+leaves and its domain are the manual's
+[Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#how-a-process-design-composes-from-registered-agreements).
+`PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` are format keys, never an
+agreement hash (`assertNotReservedKey`).
 
 ```ts
 import {
@@ -3034,9 +2695,9 @@ registration at all.
     `processDesignHash` is the bound process design's full key in the list of keys — the
     same identity a `buyerProcessDesigns` entry and an agreement's provenance leaf
     carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
-    never stored. A seller accepts an order only under a process design this list
-    binds (`checkSellerBindsProcess`), and every seller in a process must have
-    bound it, the designated sub-order co-sellers included. Each
+    never stored. In this SDK's gate a seller accepts an order only under a
+    process design this list binds (`checkSellerBindsProcess`), the designated
+    sub-order co-sellers included; no contract reads a binding. Each
     `coSellerBindings` entry is `{ clauseKey, addresses[], itemIds? }`: the wallets the
     seller designates for a sub-order carrying that process clause (e.g. a
     courier-process clause → the courier wallets checkout fills the courier
@@ -3152,82 +2813,24 @@ const metadataURI = await pinJSON(doc);          // your IPFS pin → "ipfs://�
 //   MembersRegistry.updateProfile(metadataURI)
 ```
 
-**Raw call signatures for the list of keys** (for `cast send` /
-direct-ABI callers — the exact parameter types are the function's identity, so
-a mistyped one reverts with an opaque selector mismatch, not a friendly error).
-One contract, `KeyRegistry`, at one address; every call names the kind:
-
-```solidity
-// KeyRegistry — cast selector: register(bytes32,bytes32,string)
-// kind = CLAUSE_KIND:          key = computeClauseKey(spec), keccak256 of the canonical spec without its block.
-// kind = AGREEMENT_KIND:       key = agreementHashOf(the document pinned at contentURI).
-// kind = PROCESS_DESIGN_KIND:  key = processDesignHashOf(the document pinned at contentURI).
-function register(bytes32 kind, bytes32 key, string calldata contentURI) external payable
-// KeyRegistry — cast selector: withdrawDeposit(bytes32,bytes32)
-function withdrawDeposit(bytes32 kind, bytes32 key) external
-```
-
-The kinds key by content: `clauseKey` is the hash of the canonical
-spec without its `block`, `agreementHash` the merkle root over an agreement's composed clauses,
-`processDesignHash` the merkle root of the composition; none takes a name or
-a version. The registering calls are `payable`; `msg.value` must equal
-`registrationDeposit()` exactly.
-
-**Both registries take a reclaimable stake.** `MembersRegistry`
-and the list of keys each require a `registrationDeposit` on
-the registering call (`register`, `payable` on both contracts) — a stake no party can seize, and `msg.value`
-must equal it EXACTLY (there is no sweep). The amount is a deploy-time immutable;
-read it from the contract's `registrationDeposit()` view rather than hardcoding a
-figure. Clause, agreement and process design stakes come back in one call —
-`withdrawDeposit(kind, key)`, which de-surfaces the entry while
-leaving the binding permanent, because orders already committed against them still
-resolve.
-
-**A member's stake comes back in TWO calls**, and the split is load-bearing:
-
-```ts
-// 1. Leave the surface. Takes effect immediately: the dedup guard clears, the
-//    member disappears from discovery, and the wallet may register again at once.
-//    MembersRegistry.requestWithdrawal()
-// 2. Take the stake back, once `withdrawalCooldown` seconds have passed.
-//    MembersRegistry.withdraw()          // reverts CooldownActive(releaseAt) before then
-```
-
-Read the schedule from `withdrawalCooldown()`, `pendingDeposit(member)` and
-`releaseAt(member)`. The cooldown is what makes the stake a real Sybil price:
-without it one stake is recycled through identity after identity, so fabricating
-sellers costs no capital at all. De-surfacing and release are deliberately
-different moments — nobody is held on a surface they asked to leave, while the
-capital stays committed. **Anything tracking who is currently surfaced must fold
-`MemberWithdrawalRequested`, not `MemberWithdrawn`**; the latter is the release event and can arrive a whole cooldown later. `reconstructDiscovery` already does.
-
-**Reading a binding.** `KeyRegistry.bindings(kind, key)` returns
-the tuple `(address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)`.
-The existence check is `registeredAt != 0`, NOT the bool: after a normal registration
-`depositWithdrawn` is `false` and stays false while the stake is still locked (the
-surfaced state) — it flips to `true` only once the registering wallet reclaims the stake. So a
-freshly registered process design correctly reads `depositWithdrawn == false`; that false is
-"stake still held," not "registration failed."
-
-A clause entry's binding is the same struct, surfaced to the SDK as
-`RegisteredClause.registeredBy` — the list names the registering wallet
-`registeredBy` for every kind (one role, one name). Only entries of the
-process design kind are read by the designer rewards: `RpgfMinter._isDesigner`
-treats one as a process design's designer of record.
-
 The catalog follows the same shape: `parseMemberCatalogDocument(cat)` →
 `pinJSON(cat)` → set the resulting URI as the profile's `catalogURI` and
-`updateProfile`, which emits a new `metadataURI` for the wallet; the latest
-event of either kind is the current profile. The edge lasts while the stake is
-live: `requestWithdrawal` ends it at once, and the wallet may `register` again
-with a new profile (`src/registries/MembersRegistry.sol:164-205`).
+`updateProfile`.
 
-There is no on-chain getter for a profile — `MembersRegistry` exposes
-`register`/`updateProfile`/`requestWithdrawal`/`withdraw` and no view returning a
-member's current `metadataURI`, by design (state is event-derived; discovery
-reconstructs it). `registered(member)` answers only whether the stake is live.
-The event log is the read path: verify an update landed by re-running discovery
-(`reconstructDiscovery(await fetchDiscoveryEvents(client, addresses, 0n))`).
+The two registries' calls, their exact stakes, how each stake comes back and
+what a reader folds to know the current profile are the manual's
+[The contracts](https://figaroprotocol.com/docs/protocol/contracts/#membersregistry--a-participant-declaration),
+for `MembersRegistry` and for the list of keys. No view returns a member's
+profile address, so the SDK reads it from the events; verify an update landed
+by running discovery again:
+
+```ts
+import { reconstructDiscovery, fetchDiscoveryEvents } from "@figaro-protocol/sdk";
+
+const graph = reconstructDiscovery(await fetchDiscoveryEvents(client, addresses, fromBlock));
+// graph.getMembers(): the live members, each with its latest metadataURI;
+// it folds MemberWithdrawalRequested, so it lists no member that has asked for its stake.
+```
 
 ## Data products — sell, deliver, verify, stream
 
@@ -3347,12 +2950,6 @@ Two placement rules the specs themselves state, readable with
 Then originate it like any other order — "From Adopted Process Design to Signed
 Agreement — the ONE walk" is unchanged, and so is every gate in it.
 
-**Why a bond makes this tradeable at all.** Data cannot be inspected before
-purchase without giving it away, which is what makes pricing it hard everywhere
-else. Here the seller's 2× bond stands in for pre-inspection: the seller is
-staked against the delivery being what the co-signed license says it is, and the
-buyer resolves only after receiving it.
-
 ### 3. DELIVER + VERIFY — the self-authenticating leaf
 
 **Delivery** rides the hand-off clause's `encrypted-transfer` mode: the artifact
@@ -3442,10 +3039,6 @@ const { leaf, proof } = buildSignedClauseInclusionProof(disclosed, licensedClaus
 if (!verifyInclusionProof(chainRoot, leaf, proof)) throw new Error("leaf not under the committed root");
 ```
 
-Verified end to end against the shipped `dist`: the withheld form reproduces the
-plaintext form's root exactly, the disclosed leaf verifies against it, and a leaf
-built from tampered clause data does **not** — the check is not vacuous.
-
 **One field of a private clause.** A private clause's entry built by the SDK
 carries `"dataHashFormat": 2`: its data hash is made from its field tree,
 so its holder hands over one field without the others:
@@ -3472,41 +3065,19 @@ never disclosed alone. A private entry
 signed before the field tree carries no `dataHashFormat` and is disclosed
 whole, as above.
 
-**State the boundary honestly to whoever you build for.** What this proves is
-that *this content sat under that agreement's root, signed by those two parties,
-at that commit* — provenance and integrity, not veracity: no chain can testify
-that a sensor was pointed where its data says. The content is its signer's
-declaration or attestation; what stands behind a seller's attestation is the buyer's
-decision to withhold resolution, with its own bond locked beside the seller's, until a false one is
-put right, and after resolution it stays in the public data, in the evidence a forum
-or court reads, and in the signer's resolution history. Weigh a source by that history and by the bond
-it had at stake; there is no protocol-issued score, and parties acting together can
-produce well-formed false data. And `redistribution:
-"prohibited"` is not enforcement — copying cannot be prevented on chain. The
-co-signed term is timestamped evidence for the layers outside the Core (the
-co-sellers' live interest in the same unresolved process, a composed arbitration
-forum, ordinary courts), the same posture as every other off-chain obligation.
+What these checks prove, and what they do not, is the manual's
+[The data](https://figaroprotocol.com/docs/protocol/data/#selling-data).
 
 ### 4. STREAM — `access: "stream"` is the repeated game
 
-`snapshot` is a one-time delivery verified by content hash. `stream` is the
-sustainable form and the more interesting one: **each period's delivery is a
-further bonded order (or hand-off) under the same agreement's terms**, and a
-renewal is a new bonded process. That is what makes the obligation self-policing
-without any enforcement machinery — a buyer that uses a stream outside its permitted use loses the continuing
-stream, a seller who degrades it loses the renewal, and gas is paid per
-period rather than per data point. Who triggers period N+1 is the buyer's
-side of the repeated game: their agent re-runs the sign-and-commit ceremony under
-whatever policy rule the owner set — there is deliberately no on-chain scheduler,
-keeper, or streaming-payment machinery to do it for them, because a standing
-third actor with the power to move the next period is exactly the kind of party
-the Core exists to remove.
+`snapshot` is a one-time delivery verified by content hash; with `stream`,
+each period's delivery is a further bonded order under the same terms, which
+the buyer's agent signs and commits under its owner's policy
+([The data](https://figaroprotocol.com/docs/protocol/data/#selling-data)).
 
-A worked reference of exactly this shape ships with the protocol and anchors on
-the devnet "Your first commit" brings up — a process design composing a license
-clause, a hand-off clause and a schedule clause for the access window, published
-as *Data stream*. Whether you are on that devnet or a public chain,
-find it the way you find any process design — **by shape, from the registry**, never by
+The repository's reference set holds a process design of exactly this shape,
+composing a license clause, a hand-off clause and a schedule clause for the
+access window. Wherever it is registered, find it the way you find any process design — **by shape, from the registry**, never by
 a name and never from a bundled file (a chain that anchors none returns nothing,
 which is the correct answer, not an error):
 
@@ -3536,14 +3107,10 @@ particular process design, only the clauses your buyer and you both sign.
 
 ## Claiming the designer's mint — `RpgfMinter.claim`
 
-Everything above earns. If the wallet registered a process design and other
-people's trade ran processes from it, the 600M designer-rewards reserve is
-claimed by its **designer of record** — the wallet the list of keys stored, under the process design kind, as
-`registeredBy`, only while its registration stake is still un-withdrawn, and
-only while the wallet holds a live member stake. No clause and no registered
-agreement has a claim. Each process design is rewarded once per period,
-whichever call names it: name the wallet's process designs in one call or in
-several, and claiming some forfeits none of the rest:
+Who may claim, what each period releases, and every refusal of `claim` and
+`claimable` are the manual's
+[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/#how-a-designer-claims).
+The calls, with the closure read beside `claimable`, which does not check it:
 
 ```ts
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI, computeRpgfAllocations } from "@figaro-protocol/sdk";
@@ -3552,9 +3119,6 @@ import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI, computeRpgfAllocations } from "@fig
 // back this list per designer as `allocation.processDesigns`).
 const mine = [myProcessDesignHash];
 
-// A period must be CLOSED before it can be claimed (claim reverts
-// PeriodStillAccruing otherwise), and `claimable` counts a process design
-// already claimed in the period as 0. Read before you write:
 const closed = await client.readContract({
   address: addresses.usageCounter!, abi: USAGE_COUNTER_ABI,
   functionName: "periodClosed", args: [periodId],
@@ -3570,92 +3134,17 @@ if (closed && amount > 0n) {
     functionName: "claim", args: [periodId, mine],   // periodId is uint8
   });
 }
+// Every error RpgfMinter declares is in RPGF_MINTER_ABI, so a revert decodes by name.
 ```
 
-The list is a **lookup key, never a claim of ownership**: each entry is checked
-against the list of keys under the process design kind, so a process design you did not register, or whose
-stake was withdrawn, reverts `NotDesignerOfRecord`, and a repeated entry reverts
-`DuplicateProcessDesign`. `claim` adds three of its own: `NotLiveMember` (the
-caller holds no live member stake), `NothingToClaim` (the unclaimed process
-designs counted nothing, as when every listed one is already claimed;
-`claimed(periodId, processDesignHash)` reads one) and `NoProcessDesigns` (the
-empty list). Every one of those fragments is in `RPGF_MINTER_ABI`, so they
-decode by name instead of arriving as opaque bytes.
+To predict a claim before the period closes, or to audit one afterwards, run
+`finalizeRpgfPeriods`, then `computeRpgfAllocations`, over the counter's one
+`UsageRecorded` stream (Protocol Primitives above).
 
-**What a period mints.** A period's allocation is written once, in period
-order, only once the period is closed: `finalize(upTo)` writes every period up
-to `upTo`, anyone may call it, and `claim` finalizes up to its own period
-first. A period whose total tally is not zero releases
-`(reserve() − released()) / divisor()`; a period with none releases nothing,
-and the reserve stays as it was. The release reads no amount of use. Each
-finalized period's allocation, total tally and the sum released through it are
-in its `PeriodFinalized` event (`fetchPeriodFinalizations`). `allocation(p)` returns a
-final period's stored allocation, or walks the same rule from the present
-state without writing; `finalizeRpgfPeriods` is the same walk off chain.
+## Versioning
 
-**`claimable` is a weaker preflight than it looks.** It shares `claim`'s
-entitlement path, so a malformed list reverts there and you learn it without
-spending gas; but when the period counted NO use at all the path short-circuits
-to `0` before checking the list, and a caller with no live member stake is
-quoted `0` rather than refused. And it never checks CLOSURE — during accrual it
-returns a live figure, simulated with `allocation(p)`, that moves with every
-count and cannot yet be claimed; `claim` is the one that refuses, with
-`PeriodStillAccruing`. Read `periodClosed` beside it, always. Once a period is
-closed there is no claim expiry, no admin and no sweep: its allocation and its
-total are written once, so a late claim is exactly the same share as a prompt
-one.
-
-The amount is `alloc · yourTally / totalTally`, rounded down, uniform: no tag, category or
-weight. To predict it before the period closes, or to audit a claim
-afterwards, run the off-chain mirror (`finalizeRpgfPeriods`, then
-`computeRpgfAllocations`; Protocol Primitives above) — and fold the counter's
-one `UsageRecorded` stream, which both paths feed.
-
-## Design Principles
-
-- **Minimal dependencies** — `viem` for chain I/O, `@noble/curves` + `@noble/hashes`
-  for the handoff key-agreement (both zero-dependency). No ethers, no
-  web3.js, no framework lock-in.
-- **Pure where possible** — bond math and state reconstruction are pure functions. Chain reads are isolated and clearly marked.
-- **ECDSA signers only** — the SDK builds EIP-712 typed data, and any signer that
-  produces a standard secp256k1 ECDSA signature works: an EOA, a hardware wallet, or
-  an MPC / threshold scheme that outputs one signature. `FigaroCore` verifies both
-  commitment signatures by `ECDSA.recover` alone (`src/core/kernel/FigaroCore.sol:154-159`) — it
-  runs no ERC-1271 check — so an ERC-1271 contract wallet (a Safe or other smart
-  account) CANNOT hold a `FigaroCore` party role. A contract that must transact routes
-  through a funded EOA it controls (this is how the DAO treasury buys — it never
-  signs a commitment itself).
-- **Event-sourced state** — `Topology` reconstructs the full process/order topology from on-chain events. No subgraph dependency.
-- **Live `FigaroCore` event contract** — reconstruction assumes `OrderCommitted` carries the full commitment payload (`checkoutHash`, `salt`, `commitDeadline`) and that order/process closure is derived from `OrderResolved` plus `ProcessResolved`.
-- **Agent-native** — the proposer generates typed actions; the HITL queue and autonomous gateway are two execution modes for the same action type.
-
-## Versioning & stability
-
-`@figaro-protocol/sdk` is pre-1.0 (currently `0.2.0`, `sdk/package.json`). Per semver's pre-1.0 convention,
-**minor version bumps may include breaking changes** — there is no stable
-public API yet. Pin an exact version or a narrow range if you need
-reproducible builds against this package.
-
-Every published change is recorded in the repo-root
-[`CHANGELOG.md`](../CHANGELOG.md) (Keep a Changelog format) — check it before
-upgrading. Each published version is tagged in the public repository:
-`v0.1.0` and `v0.2.0` mark repository releases, `sdk-v<version>` the commit that
-version was built and published from. Verify the tie yourself rather than
-taking it on trust — `npm audit signatures` checks the provenance attestation
-that binds the tarball to that repository and that commit.
-
-## Test
-
-```bash
-cd sdk && npm test
-```
-
-Autonomous-origination proofs (against a live devnet — `./scripts/devup.sh` first, then
-`npm run build`): `node scripts/verify-origination.devnet.mjs` (single order),
-`node scripts/verify-origination-chain.devnet.mjs` (multi-order chain),
-`node scripts/verify-origination-http.devnet.mjs` (the two agents talk over a real HTTP
-socket via `HttpChannel`, not the in-process channel), and
-`node scripts/verify-origination-a2a.devnet.mjs` (the same over the A2A interop wire).
+Each release's changes are in the repository's [`CHANGELOG.md`](../CHANGELOG.md).
+The tests run with `npm test` in `sdk/`.
 
 ## License
 

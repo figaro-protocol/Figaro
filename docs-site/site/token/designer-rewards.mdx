@@ -56,6 +56,8 @@ From the SDK:
 
 The timing is forced, not chosen: the chain cannot look backwards — the Core never calls the registries, and no contract can read an event. A use is counted only when someone presents it to the counter while a period is open, and it can never count once the last period has closed (`AccrualClosed`). Read `tallyOf(processDesignHash, period)` (`tallyOf` `src/rewards/UsageCounter.sol:157`), the one tally, beside `totalTallyIn(period)`, and `processUse(processId)` for a process's attribution and the period it counted in.
 
+Every `recordUse` opens with `currentPeriod()`, `(now − genesis) / periodLength`, which reverts `AccrualNotOpen` before `genesis()` and `AccrualClosed` once the 256th period has ended; from then on no use can be counted. `recordProcessUsage` catches each call's revert into its report, so a closed accrual throws nothing: every call sits in `failures` and `recorded` is empty. Before you trust a run, read `currentPeriod()` (its revert is the answer), `periodClosed(uint8)`, `periodEnd(uint8)`, `genesis()`, `periodLength()` and `seasoning()`; all of them, and both errors, are in `USAGE_COUNTER_ABI`.
+
 ## How a period is allocated
 
 Periods follow by arithmetic: period `p` runs from `genesis + p·periodLength` to `genesis + (p+1)·periodLength`, for 256 periods; the deployment sets both, as `UsageCounter` immutables, and the counter only does the arithmetic (`PERIOD` `script/DeployBase.s.sol:57` uses half a year).
@@ -94,6 +96,8 @@ const walk = finalizeRpgfPeriods(start, rule, periods);
 
 A finalized period's figures are in its `PeriodFinalized` event; `fetchPeriodFinalizations(publicClient, rpgfMinter, { fromBlock, toBlock })` reads them all.
 
+The rest of the SDK's mirror reproduces the counter the same way, off the chain, to display a distribution, predict a claim or audit one: `fetchUsageRecords` reads the one `ProcessAttributed` and `UsageRecorded` stream both paths feed, and `computeUsageAccruals` folds it into one tally per process design and period, as `tallyOf` holds it. `releaseRpgfPeriod` is one period's release and `RPGF_RELEASE_DIVISOR` the divisor of the repository's deploy. Every constant the mirror uses comes from one file, [`sdk/src/rpgf/formula.json`](https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/rpgf/formula.json), which also states the rule in prose.
+
 ## How a designer claims
 
 ```solidity
@@ -109,7 +113,9 @@ await walletClient.writeContract({
 });
 ```
 
-`claim` requires the period closed, finalizes every period up to it, and mints `alloc(p) · yourTally / totalTally(p)`, where `yourTally` sums the listed process designs not yet claimed in the period. A designer claims whenever it likes. Each process design is paid once per period: one already claimed counts zero, so a list may name it again; a duplicate within one list reverts `DuplicateProcessDesign`, and an entry the caller did not register, or whose stake was withdrawn, reverts `NotDesignerOfRecord`. `claimable(periodId, account, designs)` reads the figure first. The SDK's `computeRpgfAllocations(period, designerOf, allocated)` returns each designer's share with the list to pass as `allocation.processDesigns`.
+`claim` requires the period closed, finalizes every period up to it, and mints `alloc(p) · yourTally / totalTally(p)`, where `yourTally` sums the listed process designs not yet claimed in the period. A designer claims whenever it likes. Each process design is paid once per period: one already claimed counts zero, so a list may name it again; a duplicate within one list reverts `DuplicateProcessDesign`, and an entry the caller did not register, or whose stake was withdrawn, reverts `NotDesignerOfRecord`. Before any process design, `claim` refuses an unknown period (`UnknownPeriod`), a period not closed (`PeriodStillAccruing`), an empty list (`NoProcessDesigns`) and a caller with no live member stake (`NotLiveMember`); it reverts `NothingToClaim` when the unclaimed process designs listed counted nothing, and `claimed(periodId, processDesignHash)` says whether one was claimed. Claiming in several calls rounds each call down apart, so each extra call can mint one unit less, never more (`_entitlement` `src/rewards/RpgfMinter.sol`).
+
+`claimable(periodId, account, designs)` reads the figure first, and it is a weaker check than `claim`. It reverts on a malformed list, but returns `0` before reading the list when the period counted no use, and quotes `0` to a caller with no live member stake rather than refusing it. It never checks that the period is closed: while the period runs it returns a live figure, simulated with `allocation(p)`, which moves with every count and cannot yet be claimed. Read `periodClosed(periodId)` on the counter beside it. Once a period is closed its allocation and total are written once and a claim never expires, so a late claim is the same share as a prompt one. The SDK's `computeRpgfAllocations(period, designerOf, allocated)` returns each designer's share with the list to pass as `allocation.processDesigns`.
 
 ## What is never minted, and what does not exist
 
