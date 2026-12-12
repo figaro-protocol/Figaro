@@ -39,14 +39,9 @@ no additional storage. The closure semantic is derived from data
 `FigaroCore` already keeps. This is invariant enforcement using existing state,
 not a state machine added on top.
 
-**`FigaroCore`'s overall design philosophy**: bilateral EIP-712 signatures
-are the principal enforcement mechanism, and `FigaroCore` deliberately
-avoids state that signatures alone could enforce. This entry is the one
-place where state-based enforcement is justified: the bond-locking and
-cumulative-value invariants tie the process together as a single
-institution, and that institution's lifetime is finite. Reopening would
-require the cumulative-value accumulator to reset, which would break the
-cumulative-bonding property for any new orders.
+Reopening a resolved process would require its running total to reset, which
+would break the bonding of every new order: each seller bonds twice the running
+total through its order.
 
 ---
 
@@ -70,9 +65,10 @@ is a choice, not an exploit.
 
 ## 3. No admin, no escape hatch — by design
 
-**Pattern**: FigaroCore, AttestationCoordinator, the list of keys (`KeyRegistry`)
-and MembersRegistry have no admin, no
-pause function, no upgrade path, and no admin recovery. FlorinToken has a one-shot
+**Pattern**: `FigaroCore`, `AttestationCoordinator`, `FigaroBatchVerifier`, the list of keys
+(`KeyRegistry`), `MembersRegistry`, `UsageCounter` and `RpgfMinter` have no admin, no
+pause function, no upgrade path, and no admin recovery. `UsageCounter` names one batch
+writer, which is no admin (§ 15). FlorinToken has a one-shot
 deployer who registers minter contracts then renounces (`deployerMintRenounced`)
 — a bounded privileged actor (`src/rewards/FlorinToken.sol`).
 
@@ -81,10 +77,8 @@ response.
 
 **Why it is correct**: The protocol's core property is that a stranger's promise is made good before
 the trade, by the parties' own bonds. An admin escape hatch is a trusted third party by another name. The
-absence of admin controls is not an omission — it is the mechanism. The six
-properties (asymmetric bonding, cumulative bonding, buyer dominance,
-atomic resolution, immutable evidence, no escape hatches) are mutually
-reinforcing. Removing any one of them degrades the Nash equilibrium.
+absence of admin controls is not an omission — it is the mechanism. Why any exit
+path weakens the equilibrium is `THEORY.md` § "No exit path".
 
 If a contract is deployed with a bug, a new version is deployed. Immutability
 is the safety guarantee, not a liability.
@@ -116,23 +110,15 @@ the buyer EOA. `resolveProcess` authorizes by `msg.sender`
 (`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:254`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
-stranded. The same code reaches the proof-batched path: a batched resolve
-carries its authorization in one of two forms, the buyer's ECDSA signature over
-`ResolveProcess`, or bytes the buyer's own account code validates for that
-digest through ERC-1271's `isValidSignature` (`KernelOp::ResolveByWalletCode`,
-`prover/lib/src/types.rs`). The guest cannot run the wallet's code, so it
-applies the second form on the process, the value and the order list alone and
-publishes the bytes in the operation stream; `FigaroBatchVerifier.settleBatch`
-derives the digest under its own domain, requires the buyer's account to have
-code, and asks the code before any token moves; any answer but the magic value
-reverts the whole batch, because the proven root already holds the resolve, so
-the entry cannot be dropped alone (`_checkWalletCode`). So after key loss the delegated code resolves the
-buyer's batched processes too, and on both paths only the buyer's wallet, by
-its key or by its code, resolves (`formal/RelayState.tla` `ResolveSpec`,
-`OnlyBuyerWalletResolves`). New commitments on either path are not rescuable:
-each requires a fresh EIP-712 ECDSA signature from the lost key. The
-delegation must be installed while the key is still held; it cannot be added
-after loss.
+stranded. The same code reaches the batch path: a batched resolve carries the
+buyer's ECDSA signature over `ResolveProcess`, or bytes the buyer's own account
+code validates for that digest through ERC-1271, which `FigaroBatchVerifier`
+asks of the code before any token moves (`_checkWalletCode`; § 21). On both
+paths only the buyer's wallet, by its key or by its code, resolves
+(`formal/RelayState.tla` `ResolveSpec`, `OnlyBuyerWalletResolves`). New
+commitments on either path are not rescuable: each requires a fresh EIP-712
+ECDSA signature from the lost key. The delegation must be installed while the
+key is still held; it cannot be added after loss.
 
 **The seller, likewise.** A seller's key loss stalls nothing on chain: only the
 buyer resolves, and resolution pays the seller's address and refunds its bond
@@ -142,28 +128,15 @@ before resolving waits in vain. What the lost key takes is the seller's voice wh
 the process is open: its attestations. The same pre-installed EIP-7702
 delegation answers it. The delegated code can originate `attestAsSeller` from
 the seller's address. What the code allows is the seller's own act and the
-seller's own risk, as the buyer's is. The same code reaches the proof-batched
-path: a batched attestation, the seller's or the buyer's, carries its
-authorization in one of two forms, the party's ECDSA signature over
+seller's own risk, as the buyer's is. On the batch path a batched attestation,
+the seller's or the buyer's, carries the party's ECDSA signature over
 `AttestSeller` / `AttestBuyer`, or bytes the party's own account code validates
-for that digest through ERC-1271's `isValidSignature`
-(`KernelOp::AttestByWalletCode`, `prover/lib/src/types.rs`). The guest cannot
-run the code, so it applies the second form with every check of the first but
-the signer's recovery, leaves it out of the attestation events, and publishes
-the role, the target, the clause id, the stage, the content reference and the
-bytes in the operation stream's `0x05` entry. `FigaroBatchVerifier.settleBatch`
-derives the target's ids and the role's digest under its own domain, takes the
-attester from the role, and asks that account's code before any token moves;
-it emits the coordinator's `Attestation` on the magic value, and reverts the
-batch by name on any other answer (`WalletCodeAttestationRefused`) or an
-account with no code (`AttesterHasNoCode`), as a refused wallet-code resolve
-does (`_attestByWalletCode`; § 21). An attestation moves no token and no
-state, so the verifier could let a refused one drop alone; it does not,
-because the batch publishes its stream: a landed stream then says what
-happened, each `0x05` entry in it with its `Attestation`. So after key loss the
-delegated code attests on both paths, and only the party's wallet, by its key
-or by its code, attests (`formal/RelayState.tla` `AttestSpec`,
-`OnlyPartyAttests`).
+for that digest (ERC-1271). The verifier asks that account's code before any
+token moves and reverts the batch on any answer but the magic value
+(`_attestByWalletCode`, `WalletCodeAttestationRefused`, `AttesterHasNoCode`);
+why it reverts and does not skip is § 21. So after key loss the delegated code
+attests on both paths, and only the party's wallet, by its key or by its code,
+attests (`formal/RelayState.tla` `AttestSpec`, `OnlyPartyAttests`).
 
 A party's code may validate, for ERC-1271, more signers than it lets originate
 calls: a session key it accepts for `isValidSignature` is one example. On the
@@ -224,15 +197,12 @@ receive the resolved process's complete, closed evidentiary data as input.
 ## 7. The list of keys' clause entries is fully permissionless
 
 **Pattern**: Anyone can call the list of keys' `register(kind, key, contentURI)` under the clause kind with any
-key and any URI, placing the fixed registration stake
-(`registrationDeposit`, immutable at deploy). There is no approval and no identity check.
-First write wins per key (`AlreadyRegistered` revert) and
-the binding is permanent — `withdrawDeposit(kind, key)` returns the stake without
-clearing it; readers de-surface a withdrawn clause for new compositions.
+key and any URI, placing the fixed registration stake. There is no approval and no identity check.
+First write wins per key, and the binding is permanent: a withdrawal returns the stake
+and clears nothing (the header of `src/registries/KeyRegistry.sol`).
 The key is `keccak256` of the canonical bytes of the spec without its
 top-level `block` (`computeClauseKey(spec)`); `block` is presentation and
-stays outside the key, and the spec's `clauseId` and `version` are words
-inside the document.
+stays outside the key.
 
 **Why it looks wrong**: Permissionless registration looks like it enables
 namespace squatting and spam: a well-known clause name is public, so a
@@ -253,31 +223,31 @@ a reader verifies a fetched spec by recomputing `computeClauseKey` from it,
 two specs with one name are two clauses, and a lookalike shares nothing with
 the original but its label.
 
-Clause governance — which clauses are authoritative — is a convention-layer
-concern resolved off-chain, consistent with the event-sourced architecture.
-
 **Reward escalation, accepted:**
 a clause earns nothing from the designers' reserve, so a front-runner who
 copies an in-flight clause registration takes only its listing. On
-the list of keys' process design entries the registering wallet is also the reward CLAIMANT key
+the list of keys' process design entries the registering wallet is also the reward's claimant
 (`RpgfMinter._isDesigner`), so a front-runner who copies an in-flight process
 design registration captures its future reward, not just a discovery listing,
-once its registration has stood the counter's seasoning time (§ 46). A front-runner also chooses the `contentURI`, and with it the `block` that tooling reads for that key, since the clause key covers the spec without `block`: it can mislabel fields and steer a tool's collection of the data, and it cannot change the fields, the stages, the key or any hash a party signs. A wallet that uses only the Core and the registries loses nothing by this; a frontend that reads `block` chooses how far to trust it. This was weighed and the
-first-write-wins design KEPT, for two reasons. First, the shared flat keyspace
-IS the coordination commons — namespacing keys under the designer's address
-(the structural fix) would fragment it, and signature-based registration breaks the designer-is-staker assumption the reward's live-stake gate rests on. Second, reward
-follows real USAGE (network truth): a squatted process design earns nothing unless
-buyers actually run it, which the squatter cannot force, and a squatter that KEEPS the key keeps its stake live to claim, so the stake prices that attempt. A front-runner that registers a key and withdraws it in the same transaction pays only gas; the stake prices nothing there, and § 41 states that residual. The reactive-front-run window is already minimal —
-registration pins the spec to the designer's OWN node and registers in one atomic UI
-action, so nothing is publicly observable before the register tx hits the mempool.
-The residual — a mempool front-run of that tx by a wallet that keeps the key — is the accepted,
-stake-priced cost; no registry has a guessable id to claim in advance,
-since a clause key, an `agreementHash` and an assembly's `processDesignHash` are all derived from
-content. The same holds on the list of keys under the agreement kind and the list of keys' process design entries: anyone can
-compute a pinned agreement's hash or a process design's root from the document, so a
-front-runner can become designer of record there too, at the same stake, and
-on the list of keys under the process design kind under the same usage-only reward; the list of keys accepts it under either kind, as stated. Revisit only if reward-capture griefing is
-observed in the wild; the fallback is commit-reveal on the list of keys under the process design kind alone.
+once its registration has stood the counter's seasoning time (§ 46). A front-runner also chooses the `contentURI`, and with it the `block` that tooling reads for that key, since the clause key covers the spec without `block`: it can mislabel fields and steer a tool's collection of the data, and it cannot change the fields, the stages, the key or any hash a party signs. A wallet that uses only the Core and the registries loses nothing by this; a frontend that reads `block` chooses how far to trust it.
+
+First write wins all the same, for two reasons. First, the shared flat keyspace
+is the coordination commons: namespacing keys under the designer's address
+would fragment it, and signature-based registration breaks the designer-is-staker
+assumption the reward's live-stake gate rests on. Second, the stake prices the
+registration: a front-runner that keeps the key keeps its stake live to claim.
+The stake stops nothing. A wallet that controls a buyer and staked sellers can
+close processes of its own under a key it took, as under any key (§ 16), and a
+front-runner that registers a key and withdraws it in the same transaction pays
+only gas (§ 41). Nothing on the chain guards a registration before it lands:
+the content is public first (the header of `src/registries/KeyRegistry.sol`).
+The reference frontend pins the spec to the designer's own node and sends the
+registration in one action, which is one builder's choice. No registry has a
+guessable id to claim in advance, since a clause key, an `agreementHash` and a
+process design's `processDesignHash` are all derived from content. The same
+holds under the agreement kind and the process design kind: anyone can compute
+a pinned agreement's hash or a process design's root from the document, so a
+front-runner can become designer of record there too, at the same stake.
 
 ---
 
@@ -303,19 +273,20 @@ concern (e.g. rate × geohash distance).
 
 **Pattern**: `_pullExact` uses a before/after balance check with strict equality
 around the one `transferFrom` call. Any token that delivers less than requested
-(fee-on-transfer) reverts at commit. A rebasing token passes the check — the
-balance moves at the token's rebase events, not inside the transfer — so
-`FigaroCore` does not detect it: a downward rebase leaves the Core's pooled balance in that token short,
+reverts at commit: a fee-on-transfer token, and a rebasing token whose transfer,
+converted through shares, rounds down. A change of balances the token makes
+outside the transfer is not seen: a downward rebase leaves the Core's pooled balance in that token short,
 and the resolve that runs it dry — possibly a process committed after the
 rebase — reverts on the transfer out; an upward rebase strands the surplus in
-the contract, since nothing sweeps it.
+the contract, since nothing sweeps it (the NatSpec of `_pullExact`,
+`src/core/kernel/FigaroCore.sol`).
 
 **Why it looks correct and IS correct**: The MAD bonding model requires that
 the exact committed amount is locked. If the received amount differs from the
-committed amount, the bond math is broken. Rejecting fee-on-transfer is the
+committed amount, the bond math is broken. Rejecting a short delivery is the
 correct behavior, and detecting a rebase would need state `FigaroCore` does not
-keep. Wrapped, non-rebasing variants (e.g., wstETH instead of stETH) must be
-used; `FigaroCore`'s NatSpec above `_pullExact` states the same. `RELEASE_READINESS.md` carries the deployment precondition.
+keep. The token is the parties' choice; a non-rebasing wrapper (wstETH in place
+of stETH) keeps the bond.
 
 **The same holds for a token with an issuer blocklist.** Resolution is atomic:
 if the currency refuses a transfer to one party, the whole process stays open
@@ -341,12 +312,8 @@ balances would break the exact refund the equilibrium rests on. So the closing
 pays every party in one transaction or reverts whole, and the token's issuer
 stays a term the parties accepted. A party's guard is to read what the token's
 contract can do, a blocklist, a pause, an upgrade or a fee-on-transfer, before
-it signs. The SDK's `readTokenReport` (`sdk/src/tokenReport.ts`) is one
-builder's tool for that read: it reads the token's EIP-1967 and EIP-1822
-upgrade storage keys, calls `paused()`, simulates the Core's `transferFrom`
-and `transfer` with `eth_simulateV1` to measure a part kept from a transfer, and searches the
-token's code for blocklist functions, which it reports as a guess; a read it
-cannot make leaves that property not determined.
+it signs; the SDK's `readTokenReport` (`sdk/src/tokenReport.ts`) is one
+builder's tool for that read.
 
 ---
 
@@ -356,47 +323,29 @@ cannot make leaves that property not determined.
 sub-orders with a mismatched currency revert (`TokenMismatch`). Two parties
 cannot buy and sell in different tokens within the same process.
 
-**Why it looks correct and IS correct**: The 2:1 asymmetric bond ratio is
-Nash-stable from chain state alone — no oracle, no DEX dependency, no pre-agreed
+**Why it looks correct and IS correct**: The bonds are computed from chain state
+alone, twice the payment for the buyer and twice the running total for each
+seller — no oracle, no DEX dependency, no pre-agreed
 FX rate. Mixing currencies within one process would require all three to compare
-"buyer bond" against "seller bond" at resolution, and each reintroduces a
+the bonds at resolution, and each reintroduces a
 discretionary actor (oracle seller, DEX router, a counterparty picking the
-rate). Single-currency binding in `FigaroCore` is precisely what preserves
-trust-minimization.
+rate). Single-currency binding in `FigaroCore` is what keeps the bonds free of
+all three.
 
-**The composition patterns** (no Core change required):
-
-1. **Process-DAG composition.** A "single transaction with N vendors in N
-   currencies" is N independent monotoken processes, one per vendor relationship,
-   each in the vendor's preferred token. `FigaroCore` sees N bonded handshakes; the
-   UI or wallet correlates them. Closer in spirit to "every participant is an
-   independent value-adder." Buyer holds each currency or swaps upstream.
-
-2. **Wallet-side atomic swap → monotoken commit.** Buyer holds DAI, vendor wants
-   USDC. The wallet performs a DEX swap, then calls `commit` with USDC in the
-   same transaction. `FigaroCore` sees one clean commitment; slippage is absorbed
-   pre-bond. Modern wallets (Rabby, MetaMask Swap, Rainbow) do this natively.
-   The shipped form of this pattern is `WitnessSwapAndCommitCoordinator`
-   (`src/composability/`): the swap route is bound into the party's Permit2 witness
-   signature, the coordinator supplies the party in-place, and `FigaroCore` pulls
-   the bond as always — still one monotoken process.
-
-3. **Level-3 atomic bundler mechanism.** When all-or-nothing semantics is needed
-   across N differently-denominated vendor processes, a Level-3 composition contract
-   can orchestrate N monotoken commits as a wallet-bundled group with
-   revert-on-any-fail. `FigaroCore` still sees N independent monotoken processes.
-
-Do not propose adding oracles, DEX routers, or "multi-currency bonds" to
-FigaroCore. The perceived limitation is a misframing — point inquirers at the
-three composition patterns above.
+**Composition, with no Core change**: a trade with N sellers in N tokens is N
+processes, one for each token, which a wallet or a frontend correlates. A party
+that holds another token swaps into the process's token as it commits
+(`WitnessSwapAndCommitCoordinator`, `src/composability/`; § 55; `OPEN_WORLD.md`
+§ "The shape of a coordinator"). An oracle, a DEX router or a bond in several
+tokens inside `FigaroCore` would each bring back the discretionary actor above.
 
 ---
 
 ## 11. No MLETR-style transferable records — by design
 
-**Pattern**: Figaro's audit bundle assembles a Bill-of-Lading view (and
-contract-of-carriage, invoice, and stage-progression views) from the
-clauses committed at order signing, but exposes no `transferTitle`,
+**Pattern**: The reference frontend derives a bill of lading and a commercial
+invoice (`frontend/lib/data/audit/documentLayouts.ts`) from the
+clauses committed at order signing, but no contract exposes a `transferTitle`,
 `endorse`, `nominate`, or `surrender` operation. Once an order is
 committed, neither the buyer nor the seller can be substituted; the
 right-to-claim does not transfer between addresses during the order's
@@ -407,14 +356,10 @@ nothing.
 
 **Why it looks wrong**: Industry-standard electronic Bills of Lading are
 *negotiable* by construction — the right-to-claim transfers with possession
-of the document, in the same way a paper BoL transfers by physical
-endorsement. TradeTrust implements this via TitleEscrow's holder /
-beneficiary split with a two-step `nominate` + `transferBeneficiary`
-endorsement; CargoX implements it via direct ERC-721 token transfer;
-TradeLens implemented it via consortium-mediated ledger updates. Three
-production protocols — and the legal framework all three align to —
-treat transferability as load-bearing. Figaro's absence of any
-equivalent mechanism appears to be a missing feature.
+of the document, as a paper BoL transfers by physical endorsement
+(`/papers/after-tradelens` § 8 compares TradeTrust, CargoX, TradeLens and
+MLETR). Figaro's absence of any equivalent mechanism appears to be a missing
+feature.
 
 **Why it is correct**: Three independent `FigaroCore` properties each
 separately rule transferability out:
@@ -450,43 +395,15 @@ fixed root buyer, or (b) introducing a J ∉ {B, S} authorization path,
 which weakens the Nash equilibrium that makes the bonded commitment
 work. Neither is acceptable.
 
-The framing is the same kind of structural choice as Bitcoin's
-non-reversibility relative to fiat clearing: a substrate that does
-less, on purpose, so the less it does is unconditional. **Cargo does
-not carry rights in Figaro; the *commitment* carries rights.** When a
-right must CIRCULATE as an instrument — trade finance with the bank as
-temporary holder, negotiable warehouse receipts — Figaro is the wrong
-tool, by design.
-
-**What this does not close off: the commerce those instruments carry.**
-A cargo resale in transit needs no transferable right and no party
-substitution. The buyer agrees the sale under the outside instrument; the
-sellers are not asked to agree to it (what they agree is the variation, the
-transfers and the revised terms), and ownership passes when the outside
-instrument says, here at resolution. The sellers make the sale possible, exactly as every
-other outside event is squared before the buyer's one terminal call: each
-returns to the buyer the whole, or the part, of its committed payment
-that answers to what the buyer will not receive, the transfer is
-attested under `figaro-property-transfer` (the event in the parties' words,
-the sale instrument's fingerprint, the netting transfers, the revised terms'
-fingerprint; each party against its own order, agreement among the
-attestations derived when read), and a single `resolveProcess` executes the
-schedule unchanged,
-so the sellers' transfers net inside one bond cycle. Ownership then passes to
-the new owner on the sale instrument's terms, which in this composition set it at
-resolution; a bond is tokens and references no goods. The new owner never becomes a
-process party, so no in-protocol right is minted; it does what it wants
-with its own property once the transfer is final, and its protection
-between the agreed sale and the resolution is the ordinary legal layer
-plus the attested data.
-
-`/papers/external-events` owns the general rule (§5) and the
-netting-completeness result behind it (§4); `/papers/after-tradelens` §7 works
-this instance in full, and its §8 compares the approach against CargoX,
-TradeTrust, MLETR, and TradeLens. What remains
-expressible here is the non-negotiable BoL — the consignee fixed at signing,
-the document a read-only projection over committed leaves, in any topology the
-buyer commits upfront.
+Cargo does not carry rights in Figaro; the commitment does. When a right must
+circulate as an instrument (trade finance with a bank as temporary holder, a
+negotiable warehouse receipt), a process holds only that instrument's
+fingerprint. A cargo resale in transit needs no transferable right and no party
+substitution: `/papers/external-events` § 4 and § 5 own the rule, and
+`/papers/after-tradelens` § 7 works the instance. What remains expressible here
+is the non-negotiable BoL — the consignee fixed at signing, the document a
+read-only projection over committed leaves, in any topology the buyer commits
+upfront.
 
 ---
 
@@ -512,7 +429,6 @@ the only passive protection a no-cancel `FigaroCore` can offer. Doctrinal check:
 it gates ENTRY only; nothing expires post-commit (bonds have no timeout),
 so it is the mirror image of an escape hatch, not an instance of one.
 
-
 ---
 
 ## 13. Committed `lineItems.name` and `cargo.marks` are public — accepted
@@ -533,8 +449,8 @@ keeps its plaintext off-chain.
 **Why it is correct**: the public/confidential boundary rule
 (`DATA_LAYER.md` § "The public side, and the rule that decides it") puts a datum on the committed side iff
 the mechanism needs it beyond the two endpoints — and line items are exactly that:
-invoices and audit documents derive from them, disputes verify against them, and
-bond/price checks read them. Mitigation is compositional, not mechanical: item
+invoices and audit documents derive from them, and disputes verify against them.
+Mitigation is compositional, not mechanical: item
 *names* are the seller's catalog authoring choice, so a discreet catalog names
 discreetly ("item #123" — `itemId` is already committed alongside), and `marks`
 follows bill-of-lading practice (reference codes, never personal names — the spec
@@ -542,17 +458,17 @@ description says so). Pseudonymity of the wallet does the rest.
 
 ---
 
-## 14. `MembersRegistry` time-locks a requested withdrawal — that ETH is not stuck
+## 14. `MembersRegistry` time-locks a requested withdrawal — that stake is not stuck
 
 **Pattern**: `requestWithdrawal()` clears the registration guard and schedules the
-deposit; the ETH itself is only claimable via `withdraw()` once the immutable
-`withdrawalCooldown` has elapsed. Between the two calls the contract holds ETH that
-its owner has explicitly asked for and cannot yet take. There is no admin path, no
+stake's release; the stake itself is only claimable via `withdraw()` once the immutable
+`withdrawalCooldown` has elapsed. Between the two calls the contract holds tokens that
+their owner has explicitly asked for and cannot yet take. There is no admin path, no
 early release, and no way for anyone — including the depositor — to shorten it.
 
-**Why it looks wrong**: it reads as two separate red flags. First, held ETH with a
+**Why it looks wrong**: it reads as two separate red flags. First, held tokens with a
 timer look like §4's stuck-fund shape, and this file is emphatic that the Core has
-no time locks. Second, a mandatory waiting period on someone's own capital looks like
+no time locks. Second, a mandatory waiting period on someone's own tokens looks like
 the "escape hatch in reverse" — a protocol asserting a hold it has no business
 asserting.
 
@@ -561,20 +477,17 @@ no-time-lock rule is a *Core* law about bonded commitments, where any timer woul
 hand a party a unilateral exit and break the MAD equilibrium. Nothing here touches a
 bond, a commitment, or a resolution. Citing the Core rule at this contract is a tier error.
 
-What the cooldown does is make the stake *mean* something. Without it,
-withdrawal is a single call that clears the guard and pays out at once,
-making one stake recyclable through identity after identity: register →
-transact → withdraw → re-register from a fresh address. The capital cost of sustaining N fabricated
-identities is therefore one stake, not N stakes — O(1) no matter how much
-count was manufactured. Since designer rewards count only sellers with a LIVE, SEASONED member stake and **no counting rule can distinguish a fabricated counterparty
-from a genuine one**, the
-identity stake is the only place Sybil resistance can live — and an instantly
-recyclable stake is not a stake. With the cooldown, sustaining N identities across a
-reward period `P` costs `stake · N · T / P`. Seasoning compounds it: a stake
-counts only once `liveSince` is the counter's seasoning time old, so a
-recycled stake also waits that long again before it adds a count (§ 46).
+What the cooldown does is give the stake a price in time. Without it,
+withdrawal is a single call that pays out at once, and one stake serves identity
+after identity: register → transact → withdraw → re-register from a fresh
+address, so N identities cost one stake. Designer rewards count only sellers
+with a live, seasoned member stake, and **no counting rule can distinguish a fabricated counterparty
+from a genuine one**, so the stake is where an identity is priced. It prices,
+and it stops nothing. With the cooldown, sustaining N identities across a
+reward period `P` costs `stake · N · T / P`, and each new stake counts only
+once it has stood the seasoning time (§ 46).
 
-The ETH is not stuck, on any reading:
+The stake is not stuck, on any reading:
 - **Bounded and known.** `withdrawalCooldown` is an immutable constructor parameter,
   readable on-chain before anyone stakes. Nobody is surprised by it.
 - **Unconditionally claimable.** After `releaseAt`, `withdraw()` succeeds with no
@@ -677,13 +590,11 @@ refuses. So the proof program is treated as final at the deploy that fixes the
 florin, and a later program is a new rewards deployment under a new token, or
 a batch path with no reward.
 
-**Related**: the two paths are DISJOINT — a batch-resolved
-process never acquires `FigaroCore` status, and a `FigaroCore`-resolved one is never in a
-batch, and a batch-path process id is derived under the verifier's EIP-712
-domain. That is why one counted set serves both routes: counting a (process id,
-seller) pair once is counting that seller of that process once. Both routes count into one tally (`tallyOf`),
-so a count is the same whichever way its process reached the chain.
-
+**Related**: the two paths share no state (`SCALING_STRATEGY.md` § "The two
+paths share no state"), and a batch-path process id is derived under the
+verifier's EIP-712 domain. That is why one counted set serves both routes:
+counting a (process id, seller) pair once is counting that seller of that
+process once, into one tally (`tallyOf`).
 
 ---
 
@@ -704,6 +615,8 @@ returned (§ 17). The release of a period does not grow with the counts (§ 48),
 so fabricated counts take a share of a fixed release and never enlarge it, and
 every count is a public event that holders and the DAO read.
 
+---
+
 ## 17. Recording costs gas and nothing else — no protocol charge, no burn
 
 **Looks wrong because:** `recordUse` costs only gas, so fabricating counts looks
@@ -713,24 +626,22 @@ per-recording charge routed to the DAO treasury.
 **Is correct because (both variants declined):** a burn does not tell a real
 count from a fabricated one any better than the gas does; it raises the price of
 both alike, and destroys real value to do it (the EIP-1559 base fee of every
-recording is already burned at the protocol level). Routing the charge to the DAO instead is WORSE, not better: it inserts an
-institution into the identity-free mechanical path (the mechanism must survive the
-no-institutions stress tests, and the DAO is not yet instantiated), gives the treasury
-usage-coupled revenue (exactly the value-accrual coupling the pure-Schelling-point florin
-design refuses, and a fresh Howey fact), and turns permissionless recording into a charge
-paid TO an entity. If the Sybil bound's algebra ever exposes a gap here, the reserve
-lever is lengthening the withdrawal cooldown — which moves no tokens at all.
+recording is already burned by the network). Routing the charge to the DAO is
+worse: it inserts an institution into a path that names none, gives the treasury
+revenue coupled to use, which the florin's design refuses (`FLORIN_TOKEN.md`
+§ "What the token is not"), and turns permissionless recording into a charge
+paid to an entity.
 
-**The accepted posture (recorded so it is not re-litigated):** the ONLY non-recoverable
-per-trade cost in the reward path is the network's own EIP-1559 base-fee burn — in base
-currency, automatic, free of protocol machinery, and scaling with fake volume exactly as
-with real. That this is the WHOLE per-recording cost is accepted, knowingly: together with
-the live, seasoned stakes a count must carry, it is the residual anti-Sybil bite. A
-farmer's counts take a share of a period's release and never enlarge it, since the
-release reads no amount of use (§ 48), and every count is public, so the answer to
-farming is what holders and the DAO's spending by judgment do with what they read.
-Do not "fix" it by adding a protocol-side cost — both variants above
-are declined and the door is closed on the family.
+So the only cost of a recording that is never returned is the network's own
+base-fee burn, in the chain's own currency, which scales with fabricated counts
+exactly as with real ones. Beside it stand the live, seasoned stakes a count
+must carry, which price an identity and stop nothing. A fabricated count takes
+a share of a period's release and never enlarges it, since the release reads no
+amount of use (§ 48), and every count is public, so the answer to fabricated
+counts is what holders and the DAO's spending by judgment do with what they
+read.
+
+---
 
 ## 18. Usage accrual requires the process design to hold a live, seasoned registration stake — an unregistered key scores nothing
 
@@ -749,6 +660,8 @@ and seasoning makes that stake stand publicly before it earns (§ 46). Only proc
 are counted, so a registered key multiplies nothing: each seller of one process is one
 count of one process design (§ 47). Direct path reverts (a standalone transaction that changed nothing; a call that
 attributed the process keeps the attribution and returns); the batch path skips (see §19).
+
+---
 
 ## 19. The rewards accrual never blocks batch resolution — a reverting reward gate does not unwind trade
 
@@ -781,14 +694,10 @@ held before it therefore consumed what it was given, and `settleBatch` reverts
 which hands the counter back at most 1/64 of its remainder.
 
 The check holds on a chain that prices new state apart (EIP-8037,
-https://eips.ethereum.org/EIPS/eip-8037, read at its specification). There the gas a contract
-reads leaves out a reservoir that exists only for a transaction above the per-transaction cap, and
-a state charge is taken from the reservoir first and from the readable gas after. A gate's refusal
-is a revert, which hands the callee's remaining gas back with the state charges it made, so it
-still reads as a refusal. A call that cannot pay a charge of either kind halts, and a halt leaves
-the callee nothing to hand back, so it still reads as starved. This project's relay sends no batch
-above the cap (`DEFAULT_SETTLE_GAS_CAP`, `prover/sequencer/src/gas.rs`), so its batches carry no
-reservoir and every charge comes from the gas the verifier reads.
+https://eips.ethereum.org/EIPS/eip-8037). A gate's refusal is a revert, which
+hands the callee's remaining gas back, so it still reads as a refusal. A call
+that cannot pay a charge halts and hands nothing back, so it still reads as
+starved.
 
 The revert stays because `settleBatch` is open to anyone. An observer can copy a relay's pending
 call and send it first with a gas limit inside the band. Without the revert, that copy lands the
@@ -796,23 +705,17 @@ batch with its uses uncounted. The relay's own send then fails its root check, b
 has moved. So anyone could leave designers' uses uncounted for the price of one batch's gas. With
 the revert, the copy fails, the root stays, and the relay's batch lands with every use counted.
 
-The relay that sends its own batch keeps it out of the band: a batch that carries uses is sent with
-at least its plan, which counts `SETTLE_GAS_PER_USE` for each use, never past the batch's ceiling
+What gas this project's relay sends a batch with is the relay's plan
 (`gas::settle_send_gas_limit`, `docs/SCALING_STRATEGY.md` § "What a batch may cost the relay").
-The node's estimate is the lowest gas at which the call does not revert. A limit at that estimate
-plus its headroom is not tied to the cost of a use, so it could still revert the relay's batch here. A use a batch leaves uncounted for another reason, a
-gate of the counter, is proved again by whoever sends its claim; a stranger's relay may choose
-another gas limit, and loses only its designers' counts until someone sends their claims again.
+A stranger's relay may choose another limit, and loses only its designers' counts until someone
+sends their claims again.
 
-The probe `test_settleBatch_gasStarvationProbe` (`test/core/verifier/FigaroBatchVerifierTest.t.sol`)
-walks the gas limit down from a full run at one, sixteen, thirty-two and sixty-four uses. It
-asserts that no limit lands the batch with `BatchAccrualSkipped`, and that the relay's plan is at
-or above the lowest gas that lands the batch. `test_settleBatch_aStarvedAccrualRevertsTheBatch`
-sends sixty-four uses at 95% of a full run, inside the band that landed them uncounted before the
-check, and the batch reverts by name.
-`test_settleBatch_aCopiedCallSentFirstAtAStarvingLimitRevertsAndTheRelaysSendLands` holds the
-reason: a third party's copy at a starving limit reverts, and the same batch sent afterwards at
-its plan lands with every use counted.
+**Tests**: `test_settleBatch_gasStarvationProbe`,
+`test_settleBatch_aStarvedAccrualRevertsTheBatch` and
+`test_settleBatch_aCopiedCallSentFirstAtAStarvingLimitRevertsAndTheRelaysSendLands`
+(`test/core/verifier/FigaroBatchVerifierTest.t.sol`).
+
+---
 
 ## 20. The member-stake gate on the seller of record is retroactive — usage must be recorded while the stake is live and seasoned
 
@@ -825,10 +728,11 @@ That reads like a griefing hole.
 **Is correct because:** the chain cannot
 see WHEN a process resolved (`FigaroCore` stores no per-order timestamp), which is
 the same reason `sellerCounted` is global — so the stake and its seasoning can only be gated at
-RECORDING time, never at resolution time. No stateless on-chain fix exists. The mitigation is a
-habit, not state: usage is recorded AT RESOLUTION (`createCapabilityExecutors.ts`, right after
-`resolveProcess` confirms), when a seasoned seller is definitionally still staked, closing the
-normal window; a seller not yet seasoned is reported as deferred and counted once it is. The
+RECORDING time, never at resolution time. No stateless on-chain fix exists. The
+reference frontend sends each count right after `resolveProcess` confirms
+(`createCapabilityExecutors.ts`), when a seasoned seller is still staked; that
+is one builder's choice, and another builder's tool may send it later. A seller
+not yet seasoned is counted once it is, when someone sends its count again. The
 denial is not lost usage: `sellerCounted` is once-ever and tied to no period, and a seller can
 stake again at once, so an uncounted seller is counted in whichever period is open when it is
 next presented with its stake live and seasoned, on either route, unless its process was
@@ -836,6 +740,8 @@ already a use in an earlier period (§ 43). It is lost only once the last period
 residual grief is self-limiting — to deny a designer the griefer must stay unstaked, forfeiting
 their own eligibility, locking their stake for the cooldown and seasoning a new one, and it
 defers the count rather than erasing it. Accepted as the cost of the stateless Core.
+
+---
 
 ## 20a. The member-stake gate on the designer is read at the claim, not across the period
 
@@ -848,8 +754,8 @@ for one block.
 
 **Is correct because:** the stake is a stake, not a history. What the one-block
 rental costs is the registration stake locked for the cooldown, per claim
-(0.05 ether for 28 days on the public networks; the devnet sets a stake of 0.001 ether and no wait, `_deployRegistries` `script/Deploy.s.sol:125`),
-which is the same price the seller-side gate puts on an identity (§20), and a
+(0.05 ether for 28 days in `script/DeployBase.s.sol`; the local devnet's script sets a stake of 0.001 ether and no wait, `_deployRegistries` `script/Deploy.s.sol:125`),
+which is the same price the seller-side gate puts on an identity (§ 14), and a
 withdrawal request withholds every later claim until the wallet registers again,
 since `registered` clears at the request. The alternative, reading membership at
 accrual time, would have `UsageCounter` resolve each counted process design to its designer
@@ -857,6 +763,8 @@ through the list of keys under the process design kind and read that designer's 
 and a new arrow between the registries for every usage counted, to enforce a
 continuity the stake does not promise. The claim is the one moment the designer
 acts, so the gate reads there, stateless, as every other gate in the minter does.
+
+---
 
 ## 21. Batch-path resolve is a `ResolveProcess(processId, runningTotal)` authorization — no nonce, no deadline
 
@@ -910,41 +818,26 @@ must be carried as a signature or as bytes the buyer's code answers for, in
 its minimal sufficient form.
 
 **The wallet-code form's residual.** The verifier asks the buyer's code with
-the gas left, before any token moves, so the question it asks is about the
-state before the batch; the relay asks the same code the same question against
-the latest block at its door and at batch formation
-(`prover/sequencer/src/submitter.rs`, `check_wallet_code`). Any
-refusal reverts the whole batch, because the proven root already holds the
-resolve, so the entry cannot be dropped alone. A wallet's code can answer yes
-to every `eth_call` and no in the transaction (branching on `tx.origin`,
-`gasleft()` or a block field) at no cost and with no state change, so the
-relay's re-ask after the revert may name nobody. The relay then dead-letters
-the refused batch's wallet-code resolves alone, re-submittable, counts each
-buyer in the adversarial signal, and re-queues every other operation
-(`classify_deterministic_revert`). Such a wallet's cost is its own
-resubmission; each co-batched operation it sinks spends one of its three
-re-queues. When the chain refuses a batch with no wallet-code operation in it
-and no re-read names anyone (a revoker who re-approved in time, a token whose
-transfer reverts), the relay does not drop the whole batch, since most of its
-operations did nothing wrong. It splits the refused set until the culprit
-stands alone (`Mempool::isolate`); the splits, the round cap and what `/status`
-shows are in `prover/sequencer/README.md` § "Mempool bounds". The split
-budget is finite, so a batch with more offenders than it covers can still
-cost an honest operation its batch; and while the isolation runs the queue
-waits and deferral windows keep running (`formal/RelayState.tla`
-`IsolateSpec`: `HonestNeverDroppedForAnother`, which `WholeBatchOnUnnamedRevert`
-TRUE, the old relay, fails). The relay's gas plan for
-the wallet's own code (`WALLET_CODE_EXECUTION_GAS`) and for the bytes'
-length (`MAX_WALLET_AUTHORIZATION_BYTES`) is the relay's, never the protocol's:
-the verifier sets no gas limit on the code, and the stream's 16-bit length
-bounds the bytes at 65,535 (§ 45), so code that needs more than the relay
-plans resolves through a relay that plans more or a batch its wallet submits
-itself.
+the gas left, before any token moves. Any refusal reverts the whole batch,
+because the proven root already holds the resolve, so the entry cannot be
+dropped alone. A wallet's code can answer yes to every `eth_call` and no in the
+transaction (branching on `tx.origin`, `gasleft()` or a block field) at no cost
+and with no state change, so one such wallet can cost every co-batched
+operation its batch. What this project's relay does about it is the relay's
+own: it asks the code at its door and at batch formation, sets the refused
+wallet-code operations aside, and splits a refused batch until the culprit
+stands alone (`prover/sequencer/README.md` § "Mempool bounds";
+`formal/RelayState.tla` `IsolateSpec`, `HonestNeverDroppedForAnother`). The
+relay's gas plan for the wallet's code and for the bytes' length is the relay's
+too, never the protocol's: the verifier sets no gas limit on the code, and the
+stream's 16-bit length bounds the bytes at 65,535 (§ 45), so code that needs
+more than a relay plans resolves through a relay that plans more or a batch its
+wallet submits itself.
 
 **The wallet-code attestation's residual.** An attestation in the wallet-code
 form (§ 4) reverts the batch when the party's code refuses it, as a wallet-code
 resolve does. The verifier could skip a refused entry and let the batch land,
-since an attestation moves no token and no state, and it once did. A skip is
+since an attestation moves no token and no state. A skip is
 unsound against the submitter's gas limit. The verifier asks with all the gas
 left and sets no cap, so the call receives 63/64 of it (EIP-150) and the batch
 keeps 1/64; as § 19 measures for the accrual, a large enough batch finishes on
@@ -965,17 +858,8 @@ account with no code): a batch that lands carries the `Attestation` of every
 account's own frame and one frame below it, and find every landing carries the
 attestation). The cost is the resolve's: code that refuses in the transaction
 what it validated for the relay reverts any batch carrying its attestation.
-The relay plans the same `WALLET_CODE_EXECUTION_GAS` for the attestation's code
-as for the resolve's, asks the code at its door and at batch formation, and
-after a refused batch that names nobody dead-letters the wallet-code operations
-alone, attestations included, re-submittable, counting each party in the
-adversarial signal (`classify_deterministic_revert`). Because the verifier
-forwards the code all the gas left, code can cost more at inclusion than in
-the relay's check; the relay answers with headroom over the node's estimate
-and a per-batch ceiling it never sends past, so such code costs it no
-transaction or at most that ceiling. The send's limit, the ceiling and its
-margin are stated once in `docs/SCALING_STRATEGY.md` § "What a batch may cost
-the relay".
+What this project's relay plans and asks for such code is stated once in
+`docs/SCALING_STRATEGY.md` § "What a batch may cost the relay".
 
 ---
 
@@ -995,7 +879,7 @@ sent, and a publishing page shows that line with a link to the setting
 (`frontend/components/shared/PublishTargetNotice.tsx`).
 
 **Why it looks wrong**: A visitor with no node of its own cannot publish a
-profile, a clause, an assembly or the agreement checkout pins until it sets
+profile, a clause, a process design or the agreement checkout pins until it sets
 one; a site account would let it publish at once.
 
 **Why it is correct**: A credential compiled into a public bundle belongs to
@@ -1014,29 +898,26 @@ nothing.
 
 ## 23. The reward counts process designs alone — see § 47
 
-The counter, the minter, the verifier's usage interface and the proof program
-carry no kind: a count is one seller of a resolved process, attributed to the
-one process design its first order names, and a claim names process designs
-alone. Why one process is attributed to one process design is § 47; why that process design's
-stake is read at the count and at the claim is § 18 and § 41. A clause key, an
-`agreementHash` and a `processDesignHash` are not told apart by their bytes,
-and nothing needs to tell them apart: only the list of keys' process design entries is read, so a
-stranger who stakes a process design's bytes as a clause or an agreement holds
-a listing in that registry and nothing of the process design's reward.
+A count is one seller of a resolved process, attributed to the one process
+design its first order names (§ 47), and that process design's stake is read at
+the count and at the claim (§ 18, § 41). The rewards read only the list of
+keys' process design entries, so a stranger who stakes a process design's bytes
+as a clause or an agreement holds a listing and nothing of the reward.
 
 **Tests**: `test_aStrangerCannotClaimAProcessDesignItDidNotRegister`
 (`test/rewards/RpgfIntegrationTest.t.sol`); `isDesignerIsTheLiveRegistrant`
 (`certora/RpgfMinterAuthor.spec`).
 
-## 24. The assembly root is a merkle tree over registered agreement hashes — membership is proved, never looked up
+---
 
-**Pattern**: An assembly's `processDesignHash` is a merkle root built with the
-assembly tree's own leaf convention, `keccak256(keccak256(processLeafDomain ‖
-key ‖ dataHash))` with `processLeafDomain = keccak256("figaro-process-design-leaf")`, over one
+## 24. A process design's root is a merkle tree over registered agreement hashes — membership is proved, never looked up
+
+**Pattern**: A process design's `processDesignHash` is a merkle root over one
 leaf per agreement — key the agreement's `agreementHash`, content the canonical
-`{"agreement":i,"clauses":{…}}` — plus, when any are composed, the process clauses
-leaf (`keccak256("figaro-process-clauses")`). Only the assembly leaf carries the
-domain word, which is what stops an agreement-format tree from opening one
+`{"agreement":i,"clauses":{…},"follows":[…]}` — plus, when any are composed, the process clauses
+leaf. The tree's leaves carry a domain word of their own (`PROCESS_LEAF_DOMAIN`,
+`computeProcessLeaf` and `agreementLeafBytes`, `sdk/src/process.ts`), which is
+what stops an agreement-format tree from opening one
 (`docs-site/site/protocol/clauses.mdx` § "How a process design composes from
 registered agreements"). The list of keys' process design entries stores the root and
 a URI and checks nothing about the agreements inside it; the list of keys' agreement entries
@@ -1044,9 +925,9 @@ knows no process design. No contract and no proof program proves an
 agreement's membership: the counter proves only a first order's provenance leaf
 under `checkoutHash` (§ 47), and the SDK rebuilds the tree.
 
-**Why it looks wrong**: An assembly that composes registered agreements reads
+**Why it looks wrong**: A process design that composes registered agreements reads
 like it should hold an on-chain list of them, and the list of keys like
-it should refuse an assembly naming an unregistered agreement. A proof
+it should refuse a process design naming an unregistered agreement. A proof
 supplied by the caller reads like trust handed to the caller.
 
 **Why it is correct**: A list stored in the list of keys under the process design kind, or a lookup into
@@ -1073,11 +954,13 @@ that the declared bytes agree with each other (§ 47).
 the membership proofs of `test/fixtures/process-design-vectors.json`
 (`sdk/tests/assemblyParity.test.ts`).
 
-## 25. An assembly's agreements are ordered — one registered agreement may hold two agreements
+---
 
-**Pattern**: The agreements of an assembly are a sequence, and each agreement leaf
+## 25. A process design's agreements are ordered — two of them may name one registered agreement
+
+**Pattern**: The agreements of a process design are a sequence, and each agreement leaf
 carries its 0-based index in its content (`"agreement":i`). Two agreements may
-name the same `agreementHash`; their leaves differ by index and by the order
+name the same `agreementHash`; their leaves differ by index and by each
 agreement's own fills.
 
 **Why it looks wrong**: A set of agreement hashes is the smaller structure and
@@ -1094,7 +977,7 @@ process counts for its process design whatever agreements its orders run, and
 each of its sellers is counted once (§ 43), so a repeated agreement adds no
 count.
 
-**Tests**: the third vector assembly in `test/fixtures/process-design-vectors.json`
+**Tests**: the third vector process design in `test/fixtures/process-design-vectors.json`
 holds one `agreementHash` in two of its three agreements, and every parity leg
 rebuilds its distinct leaves and its root.
 
@@ -1143,26 +1026,23 @@ What a party gives up is having its own content checked inside the proof.
 Since the witness is fingerprints, neither a relay nor a proving network ever
 sees a party's content.
 
-**Tests**: `prover/lib/tests/attestation_vectors.rs`
-(`a_batched_attestation_emits_the_coordinator_s_event_bytes`, against
-`test/core/attestation/AttestationVectorsTest.t.sol`);
-`prover/script/tests/guest_program.rs`
-(`guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold`);
-`prover/lib/tests/usage.rs`
-(`a_provenance_attestation_is_accepted_on_inclusion_alone`,
-`a_provenance_attestation_of_an_uncommitted_leaf_is_refused`);
-`test/core/verifier/FigaroBatchVerifierTest.t.sol`
-(`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch`);
-`test/core/verifier/BatchVerifierNeverRegistersTest.t.sol`
-(`test_theVerifierMakesNoCallToAnyRegistryReadOrWrite`);
-`prover/sequencer/tests/sequencer.rs`
-(`an_attestation_in_another_witness_shape_is_refused_without_logging_its_values`).
+**Tests**: `prover/lib/tests/attestation_vectors.rs` against
+`test/core/attestation/AttestationVectorsTest.t.sol`;
+`prover/script/tests/guest_program.rs`; `prover/lib/tests/usage.rs`;
+`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch`
+(`test/core/verifier/FigaroBatchVerifierTest.t.sol`);
+`test_theVerifierMakesNoCallToAnyRegistryReadOrWrite`
+(`test/core/verifier/BatchVerifierNeverRegistersTest.t.sol`). The equality of
+the two paths, observable by observable, is `docs/VERIFICATION_MAP.md` §
+"E-13 — the two paths, operation by observable".
+
+---
 
 ## 27. A state-neutral batch's proof can land twice — the root check is the replay guard, and it is inert there
 
 **Pattern**: `settleBatch` guards against a second landing by one check,
-`pv.prevStateRoot == stateRoot`. A batch that moves no state — usage claims
-only, or attestations only — has `prevStateRoot == newStateRoot`, so after it
+`pv.prevRoot == stateRoot`. A batch that moves no state — usage claims
+only, or attestations only — has `prevRoot == newRoot`, so after it
 lands its proof still names the current root, and anyone may land it again
 at any later time, until a batch that moves the root lands. The verifier
 bounds the committed clock only to be no later than the block's, never its
@@ -1227,9 +1107,8 @@ bound), `test_MintMakesNoExternalCall` and
 ## 29. Public pieces no code of ours reads stay for a stranger's reader
 
 **Pattern**: Each piece below is public, and no contract, SDK reader, page,
-relay or agent in this repository reads it (searched over `src`, `sdk/src`
-without its ABI lists, `frontend`, `prover/sequencer/src`, `scripts` and
-`ecosystem-agents`; tests and ABI lists are not readers).
+relay or agent in this repository reads it; tests and ABI lists are not
+readers.
 
 **Why it looks wrong**: Surface nothing reads is surface to audit for nothing.
 
@@ -1241,17 +1120,10 @@ chain without trusting this project's software or documents.
 | `FlorinToken.MinterRegistered(minter, cap)` | The list of every wallet that may mint florins and its cap; the `minters(address)` getter answers only for an address already known | Anyone checking the florin supply plan against the chain, from the token's logs alone |
 | `FlorinToken.DeployerRenounced()` | The block from which no minter can be registered and the deployer cannot mint; the `deployerMintRenounced()` getter says only that it has happened | Anyone checking from the token's logs alone that the minter list is closed, and when it closed |
 | `MembersRegistry.MemberWithdrawn(member, amount)` | The receipt of the release: the stake left the registry, to which wallet, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
-| `registeredAt` in the list of keys' `bindings(kind, key)`, read under the agreement kind | The block timestamp at which the key was registered, which our readers test only against zero (the counter reads the list of keys' for seasoning, § 46) | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
+| `registeredAt` in the list of keys' `bindings(kind, key)`, read under the agreement kind | The block timestamp at which the key was registered, which our readers test only against zero (the counter reads `registeredAt` for seasoning under the process design kind only, § 46) | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
 | `UsageCounter.PERIOD_COUNT()` | The number of periods, 256, as a constant of the bytecode; our readers call `periodCount()`, which returns it | Anyone reading the schedule's length from the verified source and its getter alike |
 | `RpgfMinter.finalize(upTo)` | Writes the allocation and the sum released of every closed period up to `upTo`, in order, without a claim; our tooling claims, and `claim` finalizes up to its period itself | A stranger who wants a period's allocation written and logged (`PeriodFinalized`) before any designer claims, or who finalizes a long run of periods in chunks (§ 48) |
 | `amount` in the list of keys' `DepositWithdrawn`, for an entry of any kind | How much stake left the registry with this withdrawal, which the SDK's parsers skip | Anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
-
-A commit-time guard, `scripts/lint-contract-surface-read.sh`, holds this
-entry: it refuses a commit that leaves a public function, variable or event of
-the Core, the registries, the designer rewards or the composability contracts
-with no reader in the contracts, the deploy scripts, the SDK, the app, the
-relay, the scripts or the agents' runtime, unless an allowlist line cites the
-entry that says why it stays.
 
 ---
 
@@ -1282,19 +1154,6 @@ The counter-signer reads the edges first, and checks each one before it signs
 (`followedOrderIssues`, `sdk/src/projection.ts`; `DATA_LAYER.md`, "The
 counter-signer is the first reader of the edges").
 
-**History**: Each earlier version of the Core held the edges in a different
-place. Version 3 took a list of parent order ids at each sub-order and
-validated it on the chain: each id existed, was in the same process, was not
-past the tail and was not repeated, up to four
-(its `_validateUiParents`). It took the bond's
-parent from the process's tail, never from that list. Version 4 put the
-parents in the signed struct, `SubOrderCommitment.parentOrderHashes`, signed
-and not validated. Version 5 moved them
-into the agreement. The repository's history starts at version 5, and no
-document states a reason for the move. The reason above
-is the one that stands: the bonds read only the running total, and the
-counter-signer and the registered process design give each reader the edges.
-
 **Tests**: `COMMITMENT_TYPEHASH is the hash of the type string CommitmentTypes.sol declares`
 (in `sdk/tests/commitments.test.ts`) pins the struct's fields.
 
@@ -1304,11 +1163,9 @@ counter-signer and the registered process design give each reader the edges.
 
 **Pattern**: The orders an order follows are a leaf of the agreement format,
 not a registered clause, and not a reserved key in the clause-leaf shape. The
-leaf is `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`,
-with `TOPOLOGY_LEAF_DOMAIN = keccak256("figaro-agreement-topology")`, `n` the
-number of edges and `dataHash` the `keccak256` of the canonical JSON
-`{"follows":[…]}`: an inner preimage of 96 bytes, where a clause leaf's and the
-provenance leaf's are 64 (`computeTopologyLeaf`, `sdk/src/agreement.ts`;
+leaf has a domain word of its own and an inner preimage of 96 bytes, where a
+clause leaf's and the provenance leaf's are 64 (`computeTopologyLeaf`,
+`sdk/src/agreement.ts`; the formula is in
 `docs-site/site/protocol/clauses.mdx` § "How an agreement composes from clauses"). No contract and no proof
 program holds the domain.
 
@@ -1332,7 +1189,7 @@ data hash is a `bytes32`; off chain the SDK refuses a withheld clause whose
 `sdk/src/agreement.ts`), so no entry of a served agreement rebuilds either
 format leaf, and `anchorAgreement` refuses a document that tries
 (`sdk/tests/topologyLeaf.test.ts`, `sdk/tests/anchored.test.ts`). The leaf's
-exact shape, and the domain word that keeps an assembly leaf of the same
+exact shape, and the domain word that keeps a process design leaf of the same
 length apart from it, are in `docs-site/site/protocol/clauses.mdx` § "How an
 agreement composes from clauses". What the shape costs is that nothing can attest the edges, which
 matters nowhere, since they never change after commit. A reader proves them by rebuilding the root
@@ -1433,27 +1290,15 @@ blinding value": the filler draws the value, so a careless or hostile filler
 weakens the other party's privacy in that clause, and the gate catches only
 a zero or a repeat.
 
-**Tests**: `sdk/tests/clauses/spec.test.ts` and
-`sdk/tests/clauses/schema-conformance.test.ts` (each rule, in the parser and
-in the published definition); `sdk/tests/clauses/engineVectors.test.ts`
-(each rule, both verdicts);
-`sdk/tests/blinding.test.ts` (two commitments of one private value differ in
-data hash and `checkoutHash`; the holder reproduces the fingerprint through
-`anchorAgreement` and a guess of the value alone does not; a public clause
-gains nothing; a present value is kept; private-stage preparations differ and
-public-stage ones agree; without Web Crypto the fill throws; the agent paths
-draw it); `sdk/tests/projection.test.ts` (the sign gate's three refusals;
-the public form keeps the `checkoutHash` and withholds the value with the
-clause); `frontend/tests/lib/checkoutBlinding.test.ts` (a rebuild of a
-checkout draft keeps its `checkoutHash`);
-`frontend/tests/lib/contentHandoffFingerprint.test.ts` (the hand-off
-clause's private stage 1: one artifact under two orders gives two
-fingerprints, a guessed artifact is not confirmed, the counterparty
-recomputes the fingerprint and keeps its copy, and the evidence file pinned
-in public carries neither the hash nor the value);
-`frontend/tests/lib/deviceEvidence.test.ts` (a device capture's public
-identifiers, under a value drawn per capture, the same scheme outside a
-clause).
+**Tests**: `sdk/tests/clauses/spec.test.ts`,
+`sdk/tests/clauses/schema-conformance.test.ts` and
+`sdk/tests/clauses/engineVectors.test.ts` (each rule, in the parser and in the
+published definition); `sdk/tests/blinding.test.ts` (two commitments of one
+private value differ in data hash and `checkoutHash`, and a guess of the value
+alone reproduces neither); `sdk/tests/projection.test.ts` (the sign gate's
+three refusals); `frontend/tests/lib/checkoutBlinding.test.ts`;
+`frontend/tests/lib/contentHandoffFingerprint.test.ts`;
+`frontend/tests/lib/deviceEvidence.test.ts`.
 
 **One field of a committed private set, disclosed alone.** A committed
 private set fingerprinted as `keccak256` of the canonical JSON of the whole
@@ -1542,23 +1387,13 @@ two hash it differently; a reader that rebuilds orders without specs
 (`reconstructOrdersFromProcessDesign` with no `specs`) cannot tell a private
 set and rebuilds no field tree.
 
-*Tests*: `sdk/tests/privateFieldTree.test.ts` (a public agreement's data
-hashes and `checkoutHash`, and a private agreement signed before the tree,
-against vectors computed before it; the SDK against the frozen vectors that
-`sdk/tests/fieldTreeReference.ts`, a second implementation, computed; one
-field opens to the data hash, the withheld public form's data hash and the
-signed root, and a wrong value, blinding value, name, path or clause does
-not; two leaves for one name, a name outside the committed list, a leaf at
-another place and a path that stops at an internal node open for no reader;
-a disclosed name the spec does not declare, the blinding field, a value of
-the wrong type, and a field from a hand-built tree that holds an undeclared
-name, lacks a required field or lacks the blinding leaf are refused with the
-spec; the second implementation reproduces every value of the vectors; a boolean and a small enumeration give
-a different leaf at every commitment; two entries built from one input never
-share a `b`; a lone-surrogate name and a zero seed make no tree; the sign
-gate refuses an entry hashed by another rule than its spec's set asks);
-`sdk/tests/blinding.test.ts` (the fill draws over a seed the buyer's own
-data carries).
+*Tests*: `sdk/tests/privateFieldTree.test.ts` (the SDK against the frozen
+vectors that `sdk/tests/fieldTreeReference.ts`, a second implementation,
+computed; one field opens to the data hash and the signed root; a duplicated
+name, a misplaced leaf, an undeclared name and a zero seed open for no reader;
+the sign gate refuses an entry hashed by another rule than its spec's set
+asks); `sdk/tests/blinding.test.ts` (the fill draws over a seed the buyer's
+own data carries).
 
 ---
 
@@ -1571,23 +1406,18 @@ hand. The gate (`validateCommitmentAgreement`, thrown by
 required argument, and `designIssues` refuses the agreement when the design is
 `null`: "the agreement instantiates assembly …, which was not read, so its
 designer values cannot be checked". Every reader that hands the gate its
-design answers `null` on a failed or empty read: `readSigningInputs`
-(`frontend/lib/checkout/orderCommitmentFlow.ts`), which first loads the
-agreement's clause specs through the list of keys under the clause kind, on the buyer's sign, the
-counterparty's accept, the race candidate's counter-sign, the broadcast of a
-fully signed payload and the `/sign` review; `readOfferDesign` (`sdk/src/agent/originate.ts`) on
-the agents' offer, race and quote handlers, which refuse every offer naming a
-design when the operator gives no reader. On `/sign` the review shows the
-refusal before any signature, and its heading names the design that was not
-read. The gate compares the merkle root with the signed `checkoutHash` only
-when no other issue stands, so the review says the terms do not match that
-hash only beside the gate's `(merkle)` issue; any other refusal reads that
-the terms are refused. An agreement with
-no provenance leaf names no design and is not checked against one.
+design answers `null` on a failed or empty read: the reference frontend's
+`readSigningInputs` (`frontend/lib/checkout/orderCommitmentFlow.ts`) and the
+agents' `readOfferDesign` (`sdk/src/agent/originate.ts`), which refuses every
+offer naming a design when the operator gives no reader. The gate compares the
+merkle root with the signed `checkoutHash` only when no other issue stands. An
+agreement with no provenance leaf names no design: the gate checks it against
+none when its caller passes none, and refuses it as naming no design when its
+caller passes one (`designIssues`).
 
 **Why it looks wrong**: `docs/OPEN_WORLD.md` § 1 holds that a read which
 fails or resolves empty is absence, never a stand-in and never an error a
-page builds on. A failed fetch of an assembly from IPFS is an ordinary event,
+page builds on. A failed fetch of a process design from IPFS is an ordinary event,
 so refusing on it hands a party's signature to a gateway's uptime. And an
 agreement that names no design signs without the check, so naming a design
 looks to cost its parties more than naming none.
@@ -1600,7 +1430,7 @@ agreement composes, which values its designer set under
 `block.design.fills`, and how many orders the entry follows. Without it the
 signer cannot tell whether the counterparty dropped a clause, added one, or
 changed a designer's value. Were an unread design read as nothing to check,
-a party could escape every one of these checks by naming an assembly no
+a party could escape every one of these checks by naming a process design no
 registry anchors, since its read then resolves empty
 (`frontend/tests/e2e/sign-gate-design.devnet.spec.ts` signs such a payload
 and is refused). The refusal is the same rule the gate holds for a clause
@@ -1623,7 +1453,7 @@ the unread design in its heading; a clause that breaks its spec is refused
 without being called a mismatch, beside an unread design or alone; only a
 signed hash that differs from the root is called one; a malformed provenance
 is not called an unread design);
-`frontend/tests/e2e/sign-gate-design.devnet.spec.ts` (an assembly no
+`frontend/tests/e2e/sign-gate-design.devnet.spec.ts` (a process design no
 registry anchors is refused on counter-sign and on broadcast, with no
 `OrderCommitted` and no balance moved, read out of band).
 
@@ -1684,6 +1514,9 @@ payouts are those of a resolution with no callback), and
 `test_aResolutionThatReverts_takesTheCallbacksAttestationsAndCountWithIt`
 holds that a reverted resolution takes the callbacks' writes with it. Moving
 the status write before the transfers fails both.
+
+---
+
 ## 36. A stage-0 attestation is not the signed content; a reader compares its `contentRef` with the leaf's data hash
 
 **Pattern**: A clause may declare a `"0"` key in `stages`. The content the
@@ -1843,16 +1676,6 @@ every signature, the guest's bytes, and so the verification key, the verifier
 and the SDK's parity vectors (`sdk/tests/eip712Parity.test.ts`,
 `prover/lib/tests/eip712_vectors.rs`), for no gain in what is bound.
 
-The difference comes from the Version 5 baseline (commit `74005ba36`). There
-the direct path's `attestAsBuyer` took `processId` and `orderHash` as its
-arguments, and `attestAsSeller` took the seller's commitment and `orderHash`;
-each batch type listed the ids its direct call named. Commit `6acabf95c`
-gave the buyer's call the target commitment in place of the ids, and the
-seller's a role and a target commitment; commit `2d7d03260` left the seller
-only the target (`attestAsSeller` `src/core/attestation/AttestationCoordinator.sol:105` and
-`attestAsBuyer` `src/core/attestation/AttestationCoordinator.sol:127`). The two signed types kept their shape (`schemaId` since named
-`clauseId`).
-
 **Tests**: `prover/lib/tests/eip712_vectors.rs` and
 `sdk/tests/eip712Parity.test.ts` hold both types' digests equal in the guest
 and the SDK; `FigaroBatchVerifierTest` and `OperationStreamVectorsTest` hold
@@ -1875,16 +1698,10 @@ Bytes that do not match, and a URI whose CID form it cannot recompute, are a
 permanent load failure (`getClauseSpecLoadError`), and every surface leaves the
 clause's place empty (`docs/OPEN_WORLD.md` § 1).
 
-The forms it recomputes are the ones the project's pinning produces: Kubo's
-`add` with its defaults (`pinBlob` and `pinJSON` in
-`frontend/lib/shared/ipfsService.ts`, which the seeding scripts call through
-`publishBytesWith` in `frontend/scripts/contentPublishTarget.ts`), which gives a CIDv0 over UnixFS
-dag-pb blocks under sha2-256; `add --cid-version=1`, which gives a raw block
-or a UnixFS root with raw leaves; and `block/put` with the raw codec under
-sha2-256 or keccak-256. A UnixFS file is rebuilt with Kubo's default import,
-262144-byte chunks under one balanced root of at most 174 links. Any other
-hash function, codec, chunker, a deeper tree, a path below the CID, a base36
-CID and an `http(s)://` locator are refused, never trusted.
+The forms it recomputes are the ones Kubo's `add` and `block/put` produce for
+one file, listed in the header of `frontend/lib/shared/contentAddress.ts`.
+Any other hash function, codec, chunker, a deeper tree, a path below the CID, a
+base36 CID and an `http(s)://` locator are refused, never trusted.
 
 **Why it looks wrong**: The key already anchors every byte a party signs and
 every hash the chain or the proof program reads, and a hostile `block` cannot
@@ -1938,11 +1755,11 @@ keys returning an entry's stake at once looks like a missing guard.
 
 **Why it is correct**: the forfeit is the claim-time half of the live-stake
 check, and the check runs at both ends: at the count (§ 18) and at the claim.
-The paper at `/papers/substrate-broadening-rpgf` grounds it: it closes the path
-of registering, farming and withdrawing, because the stake that makes a
-registration costly cannot be recovered while the registration still earns. A
+The paper at `/papers/substrate-broadening-rpgf` grounds it: the stake that
+prices a registration cannot be recovered while the registration still earns.
+The check stops no fabricated count (§ 16); it sets what one costs. A
 check at the count alone would let a designer withdraw as soon as its last use
-counted and still claim, so the stake would be held only through the farming,
+counted and still claim, so the stake would be held only until the last count,
 not through the period and its claim. With seasoning (§ 46) a process design's
 stake also stands for the seasoning time before its first count. The forfeited
 share stays allocated and is never minted, so the reserve under-mints and
@@ -1950,17 +1767,13 @@ never over-mints. The order that keeps a period is claim first, then withdraw,
 and that order costs the designer nothing.
 
 The list of keys needs no wait. § 14's wait stops one stake being recycled
-across identities, and the list holds no identity. A key is the hash of
-the content, and the registry holds no name, so there is nothing to take but
-bytes (§ 7). A designer whose exact bytes another registered first registers a
-new key. A clause's designer gets one by any change to the spec outside
-`block`. An agreement's key covers only its clauses' keys and the values filled
-for them (`agreementHashOf`, `sdk/src/process.ts`), so a new agreement key
-needs a changed clause or a changed value. A process design's key is the root
-over its agreements, so a new one needs a changed agreement. A process design's
-stake prices it through the reward: it earns only while its stake is live, at
-the count and at the claim. A clause's or an agreement's stake is its listing
-price, and neither earns from the reserve. A designer releases a new version by
+across identities, and the list holds no identity: a key is the hash of the
+content, and the registry holds no name, so there is nothing to take but bytes
+(§ 7; what each key covers is `docs-site/site/protocol/clauses.mdx` § "The
+five hashes, and exactly what each covers"). A process design's stake prices
+it through the reward: it earns only while its stake is live, at the count and
+at the claim. A clause's or an agreement's stake is its listing price, and
+neither earns from the reserve. A designer releases a new version by
 withdrawing the old key and registering the new one. A wait would hold a second
 stake for its whole length on every release.
 
@@ -1972,10 +1785,10 @@ withdrawn for good: no use of a process design so burned is ever counted
 (§ 18), and the designer's transaction reverts as a second registration. The
 rival can do so again for each new key the designer tries. The stake prices a
 front-runner that keeps the key, because that stake must stay live for the key
-to earn; it prices nothing for one that burns the key. What bounds the burn is
-that the registering page pins the content and registers in one act, so
-nothing shows before the transaction reaches the mempool, and a private
-mempool closes the rest.
+to earn; it prices nothing for one that burns the key. Nothing on the chain
+bounds the burn. The reference frontend pins the content and registers in one
+act, by its own choice, so nothing shows before the transaction reaches the
+mempool, and a private mempool hides the transaction itself.
 
 **Tests**: `test/rewards/KeyWithdrawalRegressionTest.t.sol`
 (`test_withdrawBeforeClaim_forfeitsTheUnclaimedPeriod`,
@@ -2011,11 +1824,8 @@ its pattern can be refused because it is long, and a list of values can be
 refused because it is long. Three numbers decide this, and nothing in the
 mechanism fixes them. The size limit also refuses patterns a narrower count
 would admit: one that multiplies a counted item by its count and adds nothing
-for a group, a `|`, `*`, `+` or `?`. Under such a count, counted
-items under counts at the bound would parse: `(?:a{64}){64}`, `(?:\w{64}){64}`,
-`(?:a{1,64}){64}` and `^(?:a{64}){63}a{62}$`. So would alternation under
-counts, such as `(?:(?:ab|cd){64}){16}`, and nested quantifiers under
-counts, such as `^(?:(?:a+){64}){63}$`. None of them parses.
+for a group, a `|`, `*`, `+` or `?`
+(`sdk/tests/clauses/engineVectors.test.ts` holds each such shape).
 
 **Why it is correct**: anyone registers a spec, so the tool that checks a
 content runs a stranger's pattern on a value it may not have chosen, and its
@@ -2034,15 +1844,11 @@ per-value budget alone bounds one value, not one content, so the content's
 total bounds the sum. The published format states the three numbers, so a
 tool in any language that applies the format gives the same verdict as the
 SDK on every spec and every content, and changing a number needs no new
-verification key, since the proof program reads no pattern. At the per-value
-edge the costliest pattern found cost the SDK up to about 150 ms; at the
-content's edge the costliest content found cost the SDK about 0.6 seconds.
+verification key, since the proof program reads no pattern.
 The list of reasons a refused content carries is not bounded; one reason per
-value at most, so the number of values bounds its cost. The reference
-patterns are far under all three numbers: the domain-name pattern counts 13
-and runs on up to 322,638 characters, and a content holds 1,925 32-byte
-hashes. A field that wants short values declares `maxLength`, which is
-refused first and adds nothing to the total.
+value at most, so the number of values bounds its cost. A field that wants
+short values declares `maxLength`, which is refused first and adds nothing to
+the total.
 
 **Tests**: `sdk/tests/clauses/safeRegex.test.ts` holds the measure on each
 construct and on the reference patterns, the size limit at 4,096 and 4,097,
@@ -2055,6 +1861,8 @@ the SDK parses builds its automaton, and holds both edges of each limit, the
 many-small-values shape and a total over two fields included. The SDK refuses
 a value under a pattern it cannot run, with a reason of its own, and builds
 the automaton when the spec parses (`safeRegex.test.ts`).
+
+---
 
 ## 43. Each seller of a process is one count of the one process design its first order names, and is counted once
 
@@ -2090,15 +1898,13 @@ a seller of the process not yet counted adds nothing: the direct path reverts
 `AlreadyCounted` and a batch skips it. What this costs is stated plainly: a
 seller whose order is first counted after the boundary is never counted for
 that process, and whoever presents the first seller just before a boundary
-decides that, for the price of gas. Presenting every order of a process right
-after its resolution, as the SDK and the app do, keeps a process in one period
-whenever those calls land in one period: each seller's call is its own
-transaction, so a boundary that falls between two of them shuts the later
-sellers out with no one intending it, and so does a seller deferred for
-seasoning past the boundary. `processUse` is public so that any reader, with no
-index of events, can ask the chain which process design a process is
-attributed to, whether a seller of it is already counted, and in which period,
-before it presents an order.
+decides that, for the price of gas. A boundary that falls between two
+recording transactions shuts the later sellers out with no one intending it,
+and so does a seller deferred for seasoning past the boundary (§ 46); when a
+tool presents the orders is its builder's choice (§ 20). `processUse` is
+public so that any reader, with no index of events, can ask the chain which
+process design a process is attributed to, whether a seller of it is already
+counted, and in which period, before it presents an order.
 
 The edges, stated plainly. A seller already counted never counts again, in any
 period, on either route. One seller with two orders in one process is one
@@ -2222,14 +2028,12 @@ parse, where without it the SDK throws on its stack. An `enum` and a stage are `
 sign and in the event the coordinator emits. A 16-bit count keeps the stream
 compact and read by one rule on both sides, and its ceiling for an
 authorization is some thirty times the 2,048 bytes the project's relay plans.
-The sizes are stated where a builder
-reads them: the integer range, the `enum` bound and the stage range in
-`docs-site/site/protocol/clauses.mdx` and the published definition, the authorization plan in the docs-site's
-scaling page. The nesting bound and the stream's 16-bit counts are stated in
-the code that holds them (`spec.ts`, `operation_stream.rs` and the
-verifier's stream comment) and in this entry. The clause format's sizes are
-the published format's and the SDK's; the proof program reads no spec, so
-changing one needs no new verification key.
+The integer range, the `enum` bound and the stage range are stated in
+`docs-site/site/protocol/clauses.mdx` § "The clause-spec format" and the
+published definition; the nesting bound and the stream's 16-bit counts are
+stated in the code that holds them (`spec.ts`, `operation_stream.rs` and the
+verifier's stream comment) and in this entry. The proof program reads no spec,
+so changing a size of the clause format needs no new verification key.
 
 **Tests**: `sdk/tests/clauses/validate.test.ts` ("keeps integer content
 inside the safe range"); the vectors of
@@ -2271,10 +2075,8 @@ entry against the period's public total; seasoning makes a fabricator commit
 its wallets and its process design publicly for the seasoning time before they
 earn, so honest designers see it coming and the stake is held for that long.
 It compounds with the cooldown of § 14: a recycled stake also waits again. A
-use refused for seasoning is deferred, never lost: the seller is counted later
-with no proof, in whichever period is then open, unless its process was
-already a use in an earlier one (§ 43); the SDK reports each deferred seller
-with the time from which it is countable (`recordProcessUsage`,
+use refused for seasoning is deferred, never lost (§ 20, § 43); the SDK reports
+each deferred seller with the time from which it is countable (`recordProcessUsage`,
 `usageDeferral`). The clock is no Core rule: the Core's rules bind the Core
 only, no bond is held by it, and the registries state each start time and hold
 no rule, so a registry still lists and never admits. The count's
@@ -2290,6 +2092,8 @@ transaction.
 `test_batch_unseasonedProcessDesignIsSkipped_butAttributed`;
 `check_seasoningReadAtTheCount` (`test/rewards/HalmosUsageCounter.t.sol`);
 `check_liveSinceIsTheStakesOwnStart` (`test/registries/HalmosMembersRegistry.t.sol`).
+
+---
 
 ## 47. A process is attributed by its first order's provenance leaf, once, with no membership proof
 
@@ -2344,27 +2148,18 @@ checkout's rule, and no contract code is added for it.
 `test/core/verifier/CoreBatchEquivalenceTest.t.sol`, which compares
 `ProcessAttributed` on both paths.
 
+---
+
 ## 48. Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts
 
-**Pattern**: five rules, and nothing else.
-
-1. Each half-year, `RpgfMinter` releases `1/32` of the florins still in the
-   designers' reserve: `alloc(p) = (reserve − released) / divisor`, with
-   `divisor` 32 and `reserve` the 600M the florin caps the minter at, both
-   immutables fixed at deploy. A half-year with no counted use
-   (`UsageCounter.totalTallyIn(p) = 0`) releases nothing, and the reserve stays
-   as it was.
-2. A process design gets one count for each seller of each closed process that
-   names it (§ 43).
-3. A process design counts once it has stood 90 days under stake, and a seller
-   once it has been a staked member for 90 days (§ 46).
-4. A half-year's release is shared among process designs in proportion to their
-   counts: a claim mints `alloc(p) · tally / S(p)`.
-5. A designer claims whenever it likes, and claims never expire; every count is
-   a public event (`UsageRecorded`).
-
-Periods are finalized once, in order (`finalize(upTo)`, which anyone may call
-and `claim` calls up to its period). No setter exists.
+**Pattern**: each half-year with a counted use, `RpgfMinter` releases a
+thirty-second of the florins still in the designers' reserve; a half-year with
+none releases nothing, and the reserve stays as it was. The release is shared
+among process designs in proportion to their counts (§ 43, § 46). Periods are
+finalized once, in order (`finalize(upTo)`, which anyone may call and `claim`
+calls up to its period), a claim never expires, and no setter exists. The
+arithmetic is the NatSpec of `src/rewards/RpgfMinter.sol` and
+`docs/DESIGNER_REWARDS.md` § "The schedule".
 
 **Why it looks wrong**: a release that never reads how much use there was looks
 blind; a thin half-year with few counts pays its whole release to a few
@@ -2431,8 +2226,8 @@ relies on.
 
 1. Packing saves one fresh word per process. It also bounds the token amounts
    a process may hold, which the Core states nowhere else. It changes the
-   `processes` getter, which every reader decodes, `AttestationCoordinator` and
-   `UsageCounter` among them.
+   `processes` getter, which a reader of a process's state decodes
+   (`sdk/src/events.ts`).
 2. `AttestationCoordinator` and `UsageCounter` each learn an order's state in
    one read of `orderStatus(orderHash)`. A hash of the process's orders would
    make each of them hold, and send, the whole list to check one order.
@@ -2461,25 +2256,15 @@ relies on.
 **Pattern**: no contract stores a history a reader needs. The Core, the
 verifier, the registries and the counter emit every field a reader needs, and
 each reader rebuilds state from those events: the SDK's readers, the reference
-frontend (`frontend/lib/core/indexer.ts`, a cache in the visitor's own browser
-over `getLogs`, kept apart for each endpoint it reads through, so a scan never
-resumes from another endpoint's cursor, and read through the page's endpoint and
-never a wallet's: `frontend/lib/core/eventCache.ts`; a watcher of new events
-reads the same way, driven by the chain's blocks, and scans that cache from its
-cursor on each new head with no filter: `frontend/lib/core/useWatchOrderEvents.ts`), the
-software agents, and the relay, which rebuilds the state
-behind the verifier's root from the chain alone (`REBUILD_FROM_CHAIN=1`;
-`docs/VERIFICATION_MAP.md` § 5, E-13). The project runs no indexer and rents
-none. A visitor reads through an endpoint it chooses, and the app lets it set
-its own (`frontend/lib/shared/publicClient.ts`). Where the visitor has set
-none, the build may name, for a chain, one free endpoint or a list of them,
-and the reference frontend bundles no list of its own. Point reads try the list
-in order, moving on only when one refuses; a scan reads through the first that
-answers when it starts and stays on it to its end, never part way on another,
-because the cache is kept for each endpoint and a history is never made of two
-endpoints' answers. An empty answer is an answer: the order never moves on
-because a range came back empty, and the order never decides which endpoint is
-right.
+frontend (a cache in the visitor's own browser over `getLogs`,
+`frontend/lib/core/eventCache.ts`), the software agents, and the relay, which
+rebuilds the state behind the verifier's root from the chain alone
+(`REBUILD_FROM_CHAIN=1`; `docs/VERIFICATION_MAP.md` § "E-13 — the two paths,
+operation by observable"). The project runs no indexer and rents none. A
+visitor reads through an endpoint it chooses, and the app lets it set its own
+(`frontend/lib/shared/publicClient.ts`); the reference frontend bundles no
+list of endpoints. A history is never made of two endpoints' answers: the
+cache is kept for each endpoint, and a scan stays on the one it started on.
 
 **Why it looks wrong**: someone must still serve the old logs. Ethereum's
 history expiry lets a node drop old receipts, and events are part of receipts,
@@ -2495,65 +2280,26 @@ with any endpoint that serves the logs. Each party brings and pays for its own
 access: its own node, an archive service it chooses, or any indexer whose user
 pays for its own queries. The limit is accepted and stated: a reader whose
 endpoint does not serve a contract's old events reads them through an endpoint
-that does (`docs/AUDITOR_HANDOVER.md`, "Accepted risks and
-known limitations", row 6). A page that cannot read the network says so and
+that does. A page that cannot read the network says so and
 shows nothing in its place (`docs/OPEN_WORLD.md` § 1).
 
 A service can also answer short with no error: it drops old logs, or answers a
 range empty. A page with no server of its own cannot see that from one
-service, so the reference frontend asks a second service the visitor already
-has: the connected wallet's own (`frontend/lib/core/useSecondHistoryReading.ts`).
-A reader's call opens one view of the history (`openHistoryView` and
-`historyRead` in `frontend/lib/core/eventCache.ts`): one endpoint of the page,
-chosen once, which every scan and every point read of that call goes through,
-so a history is never joined with a point read another endpoint answered. The
-cache compares each scanned history with the wallet's service over the blocks
-both call finalized, with the SDK's pure check (`checkEndpointLogAgreement`,
-`sdk/src/logAgreement.ts`). Neither service is made the authority: the page
-never shows the wallet's rows, never the union of the two, and never names one
-as right. A wallet's service that cannot answer leaves the range unchecked;
-with no wallet, or with an endpoint the visitor entered itself, nothing is
-compared and nothing is said. What a disagreement does to a read depends on
-what the read is for:
-
-1. A read that only displays the events fails, and the page shows the
-   failed-read line. A display reader already rendered reads again when a
-   disagreement is found, so the rows it showed go too.
-2. A read whose rows a party acts on, where the chain refuses the wrong act,
-   never fails (`HistoryReadOptions.ownAct`). It is compared all the same, in
-   the background, and a disagreement it finds reaches the banner. These are:
-   the set of signed commitments a party may still send, the path of a process,
-   the order an attestation is built on, the order list of a closing, the
-   claim, the rows of a reclaim, the lists of process designs and members at
-   checkout, the clause specs read for signing, and the seller's
-   counter-signature. Where such a read takes an `OrderCommitted` row as an
-   order, the order hash is computed again from the row's own fields with the
-   SDK's function, and a row that does not hash to its order hash is refused
-   (`committedRowCommitment`, `frontend/lib/core/signedCommitment.ts`).
-3. A gate that fails closed, and that the chain never checks again, fails on a
-   disagreement and says so: whether a stake may be reclaimed
-   (`frontend/lib/registries/withdrawGate.ts`), and whether a seller has bound a
-   process design (`frontend/lib/registries/profileFetcher.ts`). The page says
-   the gate could not be decided because the two services disagree, and names
-   the way out.
-4. The attestations a process's page reads never fail, so no disagreement
-   stands between the buyer and its closing. The page says beside them that the
-   two services disagree on those events and that the rows are shown as the
-   page's endpoint returned them.
-
-The banner on the pages that load a wallet names the events the two return
-differently, and says that the page cannot tell which is complete
-(`frontend/components/runtime/RpcBanner.tsx`). The way out depends on which
-falls short: where it is the page's endpoint, the visitor enters its own at
-`/endpoints`; where it is the wallet's service, the party changes its wallet's
-network endpoint or disconnects. The comparison has three known limits. Rows in
-blocks after the lower of the two finalized blocks are never compared. Point
-reads are never compared. A second service that answers a range partly, with
-no error, makes a disagreement where the page's endpoint is complete; the page
-then shows a failed read, and `/endpoints` is the way out. The comparison also
-sends, for each event a page reads, the deployment's block ranges to the
-wallet's service, which can link the wallet's address to what it reads; that
-is why it stops when the visitor has entered its own endpoint.
+service, so the reference frontend, by its own choice, compares each scanned
+history with a second service the visitor already has, the connected wallet's
+own, over the blocks both call finalized (`checkEndpointLogAgreement`,
+`sdk/src/logAgreement.ts`; `frontend/lib/core/eventCache.ts`, whose comments
+state the rule for each kind of read; `docs/VERIFICATION_MAP.md` § 17).
+Neither service is made the authority: the page never shows the wallet's rows,
+never the union of the two, and never names one as right. What a disagreement
+does to a read follows from what the read is for. A read that only displays
+fails. A read whose rows a party acts on, where the chain refuses the wrong
+act, never fails, so no disagreement stands between a party and its own act. A
+gate that fails closed, and that the chain never checks again, fails and says
+so. The comparison sends the block ranges a page reads to the wallet's
+service, which can link the wallet's address to what it reads; that is why it
+stops when the visitor has entered its own endpoint. It never compares rows
+past the lower of the two finalized blocks, and never a point read.
 
 **Tests**: `sdk/tests/batch-e2e.test.ts` ("the pass test": a relay rebuilt from
 the chain alone, the buyer's resolve paying out); `sdk/tests/direct-readers-e2e.test.ts`;
@@ -2614,14 +2360,9 @@ touched: `FigaroCore`, the attestation coordinator, the registries and the
 rewards check ECDSA signatures over secp256k1 and Keccak-256 hashes, and none
 uses BN254.
 
-**What is held, and what is open**: no release key is built and no batch
-verifier is deployed on any chain until a proof form that does not rest on
-BN254 can be verified on Ethereum, or Succinct publishes a remedy that the
-project's own review accepts. One batch verifier stands deployed, on chain
-11155111 at `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`
-(`deployments/11155111.json`). It pins the key of an earlier proof program
-(`programVKey` there), not the key `deployments/11155111.expected.json` names, and what it holds a reader reads
-from the token balances of that address. The open work is on the punch-list.
+**What follows for a deployment**: a batch verifier is deployed only over a
+proof verifier the project's own review accepts, and a proof checked over
+BN254 is not one. `docs/RELEASE_READINESS.md` holds what is open.
 
 **Tests**: `test/core/verifier/OperationStreamVectorsTest.t.sol`
 (`test_aVerifierWithoutACircuitHashIsRefused`,
@@ -2648,10 +2389,11 @@ only because of a rule elsewhere. `resolveProcess` pays an order only at
 status 1, so a status written twice would pay one order twice; the check keeps
 that true if the zero-payment rule or the running-total rule ever changed in a
 new deployment. The minter reads the count from the counter it names, so the
-check keeps a claim inside the counter's periods whatever counter a new
-deployment names: past a counter's last period every count reads as closed
-with use, so without it a quote and a claim would pay a period that does not
-exist. Each costs one read, and no outcome changes. § 28 and § 38
+check keeps a claim inside that counter's periods whatever counter a new
+deployment names: under a counter of fewer periods than a `uint8` can name, a
+quote and a claim would otherwise pay a period that does not exist.
+`UsageCounter` has 256, so no period id passes it. Each costs one read, and no
+outcome changes. § 28 and § 38
 keep two backstops of the same kind.
 
 **Tests**: `test/rewards/RpgfMinterPeriodBoundTest.t.sol` reaches
@@ -2668,17 +2410,15 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 first commit. `FigaroCore.commit` pulls each bond by `transferFrom` from the
 party the commitment names, `c.buyer` for twice the payment and `c.seller` for
 twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:123`, its
-`safeTransferFrom` at line 126, called at lines 201 and 202). The allowance it
+`safeTransferFrom` at line 125, called at lines 200 and 201). The allowance it
 spends is the one that party gave `FigaroCore`. `commit` never reads
 `msg.sender`: it recovers both parties' ECDSA signatures over the commitment
-itself (lines 155 and 158), so any wallet or contract may send it. No contract
+itself (lines 154 and 157), so any wallet or contract may send it. No contract
 of the project calls a token's `permit`.
 
 **Why it looks wrong**: a token that implements EIP-2612 lets its holder set
-an allowance by a signature in place of a transaction. EIP-2612 defines
-`permit(owner, spender, value, deadline, v, r, s)`, which sets
-`allowance[owner][spender]` to `value`, and states that the caller of `permit`
-can be any address (https://eips.ethereum.org/EIPS/eip-2612). So a first buyer
+an allowance by a signature in place of a transaction, and any address may
+send that `permit` (https://eips.ethereum.org/EIPS/eip-2612). So a first buyer
 holding such a token could sign once and send one transaction. A contract
 beside `WitnessSwapAndCommitCoordinator` that calls `permit` and then `commit`
 looks like the missing piece.
@@ -2709,9 +2449,10 @@ none is built.
    have to handle tokens whose `permit` differs from EIP-2612, which the EIP
    itself notes exist.
 4. The layer boundaries decide who builds it. The bundle is composability, the
-   sixth layer, and it supplies an allowance at the Core's pull without
-   becoming a party (`docs/OPEN_WORLD.md` § "Where a composed contract may
-   stand", placement 2). A stranger who wants a dedicated contract may deploy
+   sixth layer: it sets the allowance the Core's pull spends and never becomes
+   a party. It delivers no bond currency, so it is not the funding placement of
+   `docs/OPEN_WORLD.md` § "Where a composed contract may stand — the four
+   placements". A stranger who wants a dedicated contract may deploy
    one; the Core accepts its `commit` as it accepts any sender's. A stranger
    who uses only the Core loses nothing when the project builds none.
 
@@ -2733,13 +2474,9 @@ the means of item 1, with no change to the coordinator.
 `spender` the verifier can be sent by any wallet before the batch lands. The
 operation stream carries no permit, so it is never part of a batch.
 
-**What is held, and what is open**: a party whose bond currency has no
-EIP-2612 `permit` still approves in a transaction of its own. Whether a given
-token implements `permit` is read from that token's contract on the chain
-where it trades. Whether the reference tooling bundles the permit with the
-commit is the tooling's choice. The reference frontend's wagmi configuration
-does not assume Multicall3 is deployed (`frontend/lib/shared/wagmi.ts`), so
-such a bundle first reads, on the chain it runs on, that the batching contract it uses is deployed there.
+**What a party still does**: a party whose bond currency has no EIP-2612
+`permit` approves in a transaction of its own. Whether a tool bundles the
+permit with the commit is that tool's choice.
 
 **Tests**: none; no code is added.
 
@@ -2797,12 +2534,8 @@ signatures can send it to the chain until its deadline; once it is committed,
 `/orders` shows the chain's row in every tab. A sender that wants a lasting
 copy keeps the signed payload itself, which the share panel lets it copy.
 
-**What another builder may do**: keep the sent copy durably, encrypted at rest
-under a key the wallet holds, with a rule that forgets a copy past its
-`commitDeadline`, since the chain refuses the order after it. Or seal a copy
-to the sender's own published key and send it through the same carrier, so
-the sender's inbox holds it in every browser. Either is a builder's choice
-over the same payload; no contract and no part of the SDK reads where a
+**What another builder may do**: keep the sent copy another way, durably or
+in the sender's own inbox. No contract and no part of the SDK reads where a
 sender keeps its copy.
 
 **Tests**: `frontend/tests/components/OrdersListSignedUnsentRelay.test.tsx`
@@ -2853,14 +2586,12 @@ browsers that disagree look like a broken order.
    state the Permit2 the deployment record's coordinator states, since the
    page approves the party's input token to that Permit2
    (`permit2Refusal` `frontend/lib/composability/swapFunding.ts:58`).
-5. `docs/OPEN_WORLD.md` § "Where a composed contract may stand" places it.
-   Funding is placement 2, inside the `commit` transaction, delivering the
-   bond currency to the party's own address; terms are placement 1, content
-   both parties sign under `checkoutHash`. A clause that named a coordinator
-   would put a funding choice among the terms: the Core never reads it, the
-   coordinator never checks it, and only a frontend that chose to honor it
-   would. The section decides where funding stands; this entry adds that the
-   reference tooling therefore reads no coordinator from a clause.
+5. `docs/OPEN_WORLD.md` § "Where a composed contract may stand — the four
+   placements" places funding inside the `commit` transaction and terms under
+   `checkoutHash`. A clause that named a coordinator would put a funding
+   choice among the terms: the Core never reads it, the coordinator never
+   checks it, and only a frontend that chose to honor it would. So the
+   reference tooling reads no coordinator from a clause.
 
 **What happens when the two browsers differ**: one commit transaction calls
 one coordinator's `swapAndCommit`, which runs both legs and then the commit
@@ -2901,14 +2632,10 @@ design's fixed token (`specDenominationPinField`,
 `validateCommitmentAgreement`, `sdk/src/projection.ts`). No contract and no
 SDK check reads a coordinator, and the commitment carries none.
 
-**What another builder may do**: a designer may compose a clause of its own
-with an `address-hex` field that names a coordinator; the parties then sign
-the address under `checkoutHash` as any other content, and a frontend that
-chooses to may preselect it. The reference tooling reads no such field, for
-the reason of item 5. Another tool may carry the coordinator's address beside
-the relayed leg, outside what either party signs, so the receiving browser
-can name it without asking. Anyone may deploy another coordinator with
-another router, and a party names it in its own browser
+**What another builder may do**: a designer may compose a clause with an
+`address-hex` field that names a coordinator, which the parties then sign as
+any other content and a frontend may preselect. Anyone may deploy another
+coordinator with another router, and a party names it in its own browser
 (`writeSwapCoordinatorSetting`).
 
 **Tests**: `frontend/tests/lib/swapFundingQuoteSign.test.ts` (a leg signed for
@@ -2963,39 +2690,40 @@ reads for every page.
 | 6 | Attestation reverts on resolved orders | evidence-layer | Rejecting legitimate late evidence | Evidence window closes with the institution; forums get the closed data |
 | 7 | Permissionless clause registry | registry/discovery | Namespace squatting | The key is the hash of the canonical spec without its `block`: there is nothing to squat but bytes, two specs with one name are two clauses; integrity routes through the key, never the registry; garbage pollutes discovery only, priced by the stake |
 | 8 | No competitive-pricing contract | — | A market protocol without a price primitive looks unfinished | Mid-chain unknown price or counterparty is incompatible with the exact-match accumulator; pricing is a catalog concern |
-| 9 | Strict token compatibility rejection | Core-critical | Overly restrictive | Bond math requires exact amounts; wrapping is the solution |
-| 10 | Single currency per process | Core-critical | Can't do multi-token commerce | 2:1 bond ratio is Nash-stable only in one currency; multi-token lives at composition layer (process / wallet swap / Level-3 bundler) |
+| 9 | Strict token compatibility rejection | Core-critical | Overly restrictive | Bond math requires exact amounts; the token is the parties' choice, and a non-rebasing wrapper keeps the bond |
+| 10 | Single currency per process | Core-critical | Can't do multi-token commerce | The bonds, twice the payment and twice the running total, are computed from chain state alone only in one currency; a trade in several tokens is several processes, or a swap at the commit |
 | 11 | No `transferTitle` / `endorse` / `nominate` for BoLs | Core-critical | Industry-standard MLETR-aligned eBLs are negotiable; CargoX / TradeTrust / TradeLens all implement this | Single-buyer invariant + parties-fixed-at-commit + no-escape-hatches each separately rule it out; cargo doesn't carry rights, the commitment does |
 | 12 | `commitDeadline` alongside `salt` | Core-critical | Redundant / auction residue | Salt is identity, deadline is expiry of the unconsummated signature window; no-cancel `FigaroCore` needs signatures to age out |
 | 13 | Committed `lineItems.name` / `cargo.marks` are public | privacy/evidence | Wallet-linkable purchase content leaks | Mechanism needs line items beyond the endpoints (invoices, disputes, price checks); mitigation is compositional (discreet catalog naming, coded marks) + wallet pseudonymity |
-| 14 | `MembersRegistry` withdrawal cooldown holds ETH on a timer | registry/stake | Looks like stuck funds + a Core-forbidden time lock | PROTOCOL tier, not the Core — no bond or commitment involved; without it one stake is recycled across identities and prices nothing; bounded, immutable, and unconditionally claimable after `releaseAt` |
+| 14 | `MembersRegistry` withdrawal cooldown holds a stake on a timer | registry/stake | Looks like stuck funds + a Core-forbidden time lock | PROTOCOL tier, not the Core — no bond or commitment involved; without it one stake is recycled across identities and prices none of them; bounded, immutable, and unconditionally claimable after `releaseAt` |
 | 15 | `applyBatchAccrual` has one privileged caller | reward-path | A named writer on the reward path is the shape of an admin backdoor | Discretion, not permission, is the test: the caller may only hand over uses an immutable vkey committed; the counter enforces the period, the attribution, the process design's and the seller's live, seasoned stakes and once-ever counting itself |
 | 16 | No minimum-support floor: every counted seller is one count | reward-path | One actor alone can stake a seller and be counted | No counting rule tells a fabricated counterparty from a genuine one; a floor only moves the line and zeroes honest early use; every count is gated by seasoned stakes, costs gas, and takes a share of a release that never grows with the counts |
 | 17 | No per-recording charge or burn | reward-path | Fabricating counts costs only gas | A burn raises the price of real and fabricated counts alike and destroys value; a DAO-routed charge inserts an institution + usage-coupled revenue into an identity-free mechanism; the release never grows with the counts |
-| 18 | Usage needs a live, seasoned process design registration stake | reward-path | A proven, resolved use that scores nothing reads like lost accrual | The `processDesignHash` is otherwise a free-choice `bytes32`; without the gate a self-dealt process inflates the shared denominator at gas cost; only process designs count, so a registered key multiplies nothing |
+| 18 | Usage needs a live, seasoned process design registration stake | reward-path | A proven, resolved use that scores nothing reads like lost accrual | The `processDesignHash` is otherwise a free-choice `bytes32`; the stake prices each process design a count may name, and stops no fabricated count (§ 16); only process designs count, so a registered key multiplies nothing |
 | 19 | Rewards accrual never reverts resolution (skip + try/catch) | reward-path | A silently-droppable reward write looks like lost/manipulable accrual | A reward-tier gate must not unwind resolution-tier trade; a skipped use stays uncounted and may be proved again in a later batch (conservative under-count); the sequencer pre-filters what the counter would skip; an accrual starved of gas reverts the batch, never skips, since anyone could send a copied call starved first |
 | 20 | Member-stake gate on the seller of record is retroactive | reward-path | A withdrawal stops resolved-but-uncounted trades counting, and a new stake must season again — looks like a grief hole | Chain can't see resolve time (`FigaroCore` stores none), so the gate is read when a use is counted; counting at resolution closes the normal window; an uncounted seller counts in whichever period is open once its stake is live and seasoned, unless its process was a use in an earlier period, lost only after the last period closes; residual grief is self-limiting (griefer forfeits own eligibility while unstaked) |
+| 20a | The member-stake gate on the designer is read at the claim, not across the period | reward-path | A wallet can register, claim and request withdrawal in one transaction, so the gate looks rented for one block | The stake is a stake, not a history: the rental costs the stake locked for the cooldown at each claim, and a withdrawal request withholds every later claim; reading membership at the count would add a read from the counter to the list of keys and the members registry for every count |
 | 21 | Batch resolve: nonce-less, deadline-less `ResolveProcess(processId, runningTotal)` authorization, by the buyer's key or its wallet code | batch-path | The canonical EIP-712 replay shape | The authorization binds a cumulative value, so it pays exactly the prefix of the process that value names and a later commit invalidates it; resolution is terminal and single-shot — the guest's root-chained state rejects a second resolve; the domain pins chain + verifier so the signature travels nowhere; a wallet-code attestation's refusal reverts the batch by name, a call that ran out of gas included, so no gas limit lands a batch without it, and the relay dead-letters it alone |
 | 22 | No site pinning account; a browser with no node and no service publishes nothing | site/pinning | A visitor without a node cannot publish until it sets one | A bundled credential names its holder and makes one account a central dependency; each publishing wallet pins through its own node or a service it chose, on every chain; with neither, a publishing page shows one line and the setting, and nothing is sent |
 | 23 | The reward counts process designs alone (see § 47) | reward-path | A clause key, an agreement hash and a process design hash are not told apart by their bytes, and all three are listed in one list of keys | The list stores every entry under its kind and its key together (`KeyRegistry.bindings(kind, key)`), and the counter and the minter read entries of the process design kind only, through `standing(kind, key)` (`PROCESS_DESIGN_KIND`, `src/rewards/ProcessDesignKind.sol`): the same bytes listed under the clause or the agreement kind are, to them, an unlisted key, and earn nothing of the reward, on the direct path (`RpgfIntegrationTest.test_aKeyListedUnderAnotherKindIsAnUnlistedKeyToTheRewards`) and on the batch path (`FigaroBatchVerifierTest.test_settleBatch_aKeyListedUnderAnotherKindIsSkippedAsAnUnlistedKeyIs`) |
-| 24 | The process design root is a merkle tree over registered agreement hashes | registry | No stored list of a process design's agreements | A stored list or a lookup from one kind to another is an edge the list of keys does not hold; the root commits membership; the reward proves no membership, since every tree is public (§ 47) |
-| 25 | Ordered agreements; one agreement may hold two | registry | A repeated key looks like a duplicate leaf | Designs repeat terms; the index makes each leaf distinct and the root commits the multiplicity; the reward counts no agreement, so a repeat adds no use |
+| 24 | A process design's root is a merkle tree over registered agreement hashes | registry | No stored list of a process design's agreements | A stored list or a lookup from one kind to another is an edge the list of keys does not hold; the root commits membership; the reward proves no membership, since every tree is public (§ 47) |
+| 25 | A process design's agreements are ordered; two of them may name one registered agreement | registry | A repeated key looks like a duplicate leaf | Designs repeat terms; the index makes each leaf distinct and the root commits the multiplicity; the reward counts no agreement, so a repeat adds no use |
 | 26 | The batch path validates no content and reads no registry | batch-path/evidence | A proof could check each attested content against its spec, and the chain could vouch that the spec is registered | The direct path validates no content either, so the two paths apply the same checks; a check inside the proof is no evidence to a reader; the Core depends on no registry; one unregistered key would revert every party's batch; the key freezes no clause format |
 | 27 | A state-neutral batch's proof can land twice | batch-path/reward-path | A proof submitted twice is the replay shape, and `BatchSettled` repeats | A batch that moves no state has prev root == new root; its second landing moves no token, and the counter's once-ever `sellerCounted` skips every use, so nothing a reader relies on changes; a batch that moved the root cannot land twice |
 | 28 | `FlorinToken.mint` checks the supply cap the minters' caps already bound | token | A check that cannot fire reads as dead code | It states the billion bound in the token, at the one function that creates florins, where a stranger reads it; one storage read, no outcome changes |
 | 29 | Public pieces no code of ours reads | registry/reward-path/token | Surface nothing reads is surface to audit for nothing | Each answers a stranger's question of the chain: who may mint and up to what cap, where a member's stake went and how much, when an agreement was registered, how many periods, each finalized period's allocation before a claim, and how much stake a withdrawal from the list of keys returned |
-| 30 | Topology is not in the commitment struct | Core-critical | The process's shape reads as part of what is bonded, and the events alone do not show the graph of orders | The bonds are sized by the running total alone; the parties sign the edges through the `checkoutHash`; a wallet outside the trade reads the design's edges between its entries from the registered process design, and matches no entry to an order; the counter-signer checks a sub-order's edges before it signs; version 3 validated parent ids on the chain, version 4 signed them in the struct, version 5 moved them into the agreement |
+| 30 | Topology is not in the commitment struct | Core-critical | The process's shape reads as part of what is bonded, and the events alone do not show the graph of orders | The bonds are sized by the running total alone; the parties sign the edges through the `checkoutHash`; a wallet outside the trade reads the design's edges between its entries from the registered process design, and matches no entry to an order; the counter-signer checks a sub-order's edges before it signs |
 | 31 | The topology leaf has a shape of its own | agreement format/registry | The provenance leaf takes the clause-leaf shape under a reserved key, and a leaf no contract rebuilds reads as unprovable | A reserved key in the clause-leaf shape could be listed and attested by anyone; a 96-byte inner preimage opens under no clause key, with no contract or verification key moved, and the edges have no stage after commit to attest |
 | 32 | A reader names the opening order from the chain, and the edges from the agreement | reader/frontend | A test on `runningTotal` in a reader of the process's shape reads as bond arithmetic deciding the graph | It decides no edge: it answers which order opened the process, the Core's own fact at commit; the edges come only from the agreement's topology leaf, and unknown edges are shown as none |
 | 33 | A private set carries its own blinding value | data/spec format | The commitment's `salt` looks like the same random value, a declared field looks like boilerplate, and a public clause carries none | The commitment's `salt` is emitted in `OrderCommitted` and blinds nothing; a declared field enters the hashed bytes with no hash, contract or proof change and is what a stranger's tool reads from the spec; public content is published, so a random value there hides nothing; a committed private set is a field tree whose leaves take blinding values derived from that one value (independent under a pseudorandom-function reading of keccak256), with the present names and every leaf's place committed, so one field is disclosed alone and binds its name to one value for any reader; the fill always draws, and an entry signed before the tree carries no format and is read as signed |
-| 34 | The sign gate refuses an agreement whose design it could not read | sign gate/SDK/frontend | A failed or empty read is absence elsewhere, and an agreement naming no design signs without the check | A signature binds the provenance leaf; only the design shows its clauses, designer values and edge count, and reading "not read" as "nothing to check" lets a party escape them by naming an assembly no registry anchors; the gate is the SDK's, never the Core's |
+| 34 | The sign gate refuses an agreement whose design it could not read | sign gate/SDK/frontend | A failed or empty read is absence elsewhere, and an agreement naming no design signs without the check | A signature binds the provenance leaf; only the design shows its clauses, designer values and edge count, and reading "not read" as "nothing to check" lets a party escape them by naming a process design no registry anchors; the gate is the SDK's, never the Core's |
 | 35 | `resolveProcess` pays an order before it marks it resolved | Core-critical | An external call precedes the status write, against checks-effects-interactions | `nonReentrant` refuses a callback into `commit` or `resolveProcess`; the coordinator only emits and accepts no late evidence the window did not already allow; the counter counts only finished orders once; a revert takes every callback's effect with it |
 | 36 | A stage-0 attestation is not the signed content | evidence/reader | Stage 0 reads as the signing stage, so a reader takes any stage-0 attestation for the signed content | The stage is a `uint8` the attester picks and a `"0"` stage key validates stage-0 content over `stages["0"]`; only `contentRef` equal to the leaf's data hash makes a re-assertion, and the reader compares the two |
 | 37 | The grain cap is as firm as the sibling's allowed values | spec format/data | One word in the sibling lifts a privacy cap | The validator knows four standards' grain and no closed list of the others; a designer makes the cap firm with an `enum` or `pattern` sibling; the filler of the field fills the sibling, and the counterparty reads both before it signs |
-| 38 | `RpgfMinter.claim` checks the period's allocation consistent counter data already bounds | reward-path | A check that cannot fire reads as dead code | A backstop like § 28: it states the allocation in the minter, so a fault in the counter's tally is refused rather than minted from other designers' share |
+| 38 | `RpgfMinter.claim` checks the period's allocation although consistent counter data already bounds it | reward-path | A check that cannot fire reads as dead code | A backstop like § 28: it states the allocation in the minter, so a fault in the counter's tally is refused rather than minted from other designers' share |
 | 39 | `AttestBuyer` signs `processId` beside `orderHash`; `AttestSeller` does not | batch-path/evidence | The seller's message looks one field short | `orderHash = keccak256(processId ‖ structHash)` binds the process on every path, and both ids derive from the one target commitment; the buyer's extra field adds nothing to what is bound, and changing a type changes every signature and the verification key |
 | 40 | The reference frontend reads a clause spec only when its bytes hash to the CID in the registered URI | frontend/reader | The key already anchors everything a party signs, and the registry accepts any URI | The key leaves the `block` out, so without the CID the `block` read is the transport's choice; with it, the registrant's; a URI form the frontend cannot recompute is the unchecked transport, so it is refused |
-| 41 | A withdrawn process design forfeits its unclaimed periods; the list of keys returns a stake in one call | registry/reward-path | A period scored under a live stake and lost at a later withdrawal looks like earned rewards taken back; no wait beside the members' cooldown looks like a missing guard | The live-stake check runs at the count and at the claim, so the stake stays held through the period and its claim (`/papers/substrate-broadening-rpgf`); a designer claims first, then withdraws. A key holds no identity and no name, only bytes (§ 7); a process design's stake prices it through the reward, a clause's or an agreement's is its listing price, and a wait would hold a second stake on every new version. Accepted residual: a rival can register a key and withdraw it in one transaction for gas, burning it, once per key tried; the one-act pin and register and a private mempool bound it |
+| 41 | A withdrawn process design forfeits its unclaimed periods; the list of keys returns a stake in one call | registry/reward-path | A period scored under a live stake and lost at a later withdrawal looks like earned rewards taken back; no wait beside the members' cooldown looks like a missing guard | The live-stake check runs at the count and at the claim, so the stake stays held through the period and its claim (`/papers/substrate-broadening-rpgf`); a designer claims first, then withdraws. A key holds no identity and no name, only bytes (§ 7); a process design's stake prices it through the reward, a clause's or an agreement's is its listing price, and a wait would hold a second stake on every new version. Accepted residual: a rival can register a key and withdraw it in one transaction for gas, burning it, once per key tried; nothing on the chain bounds it; the reference frontend pins and registers in one act, by its own choice |
 | 42 | A pattern past a size is refused at parse, and long values are refused rather than run | spec format/clause validation | The SDK is linear in the value, so a limit looks like a skip; a matching value or list can be refused; the fuller count refuses patterns a narrower count would admit | Linear is not cheap: the cost per character is the automaton's size, which the fuller count measures; a skip leaves a signed term unchecked, a refusal keeps every admitted term checked; the budgets bound the checking tool's own work on any spec, and the published format states them so every tool gives one verdict |
 | 43 | Each seller of a process is one count of the one process design its first order names, counted once | reward-path | A chain of three sellers counts three times one seller; a seller presented after the period's end adds nothing | Each seller is gated by its own seasoned stake; the seller stays in the key of `sellerCounted`, so the tally is the same in any sequence and however the pairs are split; a process belongs whole to the period of its first counted seller |
 | 44 | A pattern-checked value is printable ASCII | spec format/clause validation | A designer writing in another script cannot pattern-check a value, which reads as a Latin bias | Regex libraries in different languages classify and count characters differently outside ASCII, and every tool that applies the published format must give one verdict; a pattern is for a code, free text is bounded by `maxLength` and takes any script |
@@ -3003,9 +2731,9 @@ reads for every page.
 | 46 | Seasoning: a seller and a process design count only once their stakes have stood 90 days | reward-path/registry | A real, staked seller is refused for months, and a time rule beside a registry reads as the clock the Core refuses | A stake read only at the count can be placed just before it; seasoning makes a fabricator commit its wallets and its process design publicly first; a refused count is deferred, never lost; the registries state the times and hold no rule, and no bond is involved |
 | 47 | Attribution by the first order's provenance leaf, once, with no membership proof | reward-path | Reading one order's leaf looks arbitrary, and no membership proof looks like accepting any process design | The first order fixes one process design that its buyer and seller signed, whoever calls; every tree is public, so a membership proof checks nothing; only the first order needs the parties' witness, and its attribution stands when its count is refused |
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
-| 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the getter every reader decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
-| 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated |
-| 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to, whose counter no minter pays once the florin's deployer has renounced; the direct path uses no BN254; no release key or batch verifier deploy until a remedy |
+| 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the `processes` getter a reader of a process's state decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
+| 50 | History is rebuilt from events; each party brings its own access, and the project hosts no indexer | evidence/reader | Ethereum's history expiry and free endpoints' limits leave old events hard to reach, so a hosted indexer looks needed | A hosted indexer is one more party a reader must trust and that can stop, and the project would run a service for others; each reader rebuilds from any endpoint that serves the logs, and the limit is stated in the entry |
+| 51 | A broken proof verifier is replaced by a new deployment, never swapped in place | batch-path | The SP1 verifiers Ethereum runs check over BN254, now advised insecure, and the batch verifier binds one for good | A key that swaps the verifier is a key over every bond on the batch path; the remedy is a new deployment parties move to, whose counter no minter pays once the florin's deployer has renounced; the direct path uses no BN254 |
 | 52 | Two checks no call can reach are kept: `DuplicateCommitment` and `UnknownPeriod` | Core-critical/reward-path | A check that cannot fire reads as dead code | Each states a bound at the place it guards that holds only by a rule elsewhere; a status written twice would pay an order twice, and a period past the counter's would pay a period that does not exist; one read each, no outcome changes |
 | 53 | No contract of the project sends a token's EIP-2612 permit with the commit | composability | One signature could replace the first approval, and a permit-and-commit contract beside the swap coordinator looks missing | Neither `permit` nor `commit` checks its sender, so any batching contract or the party's own wallet sends both in one transaction; a contract of the project would add audited surface for nothing; a stranger may build one, and the Core does not change |
 | 54 | A sender's copy of an order it sent lives for the tab, never past it | frontend/data | The receiver's opened copy outlives the tab, and a row signed by both vanishes with it | The copy carries the agreement's private plaintext; no event forgets an order never committed; the row is a view, the counterparty holds the payload and the chain's row replaces it once committed |
