@@ -24,6 +24,79 @@ in the code to look, and is itself a claim checked against the code.
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `TRADEMARK.md`, `LICENSE` | Someone arriving at the repository | What is this repository, how do I contribute, and how do I report a flaw? |
 | `CHANGELOG.md` | A user of a release | What changed in each release? |
 
+### The marketing pages, one by one
+
+Each is one screen for a visitor, under `frontend/app/(marketing)/`. The question is read from the page's own description.
+
+| Route | The question it answers |
+|---|---|
+| `/` | What is Figaro, and what changes for me? |
+| `/participate` | Who can take part, and in which ways? |
+| `/trade` | How does one process run, from the signed terms to the closing? |
+| `/communities` | Which processes can I trade through today, and who offers each? |
+| `/communities/agreements` | What does closing ask of the buyer, and what do one process's agreements say? |
+| `/members` | How does a wallet become a member, and what does its profile publish? |
+| `/data/yours` | What data does a trade leave me, and how do I sell it? |
+| `/faq` | What do I need in hand before my first trade? |
+| `/agents` | Can software take part, and on what footing? |
+| `/agents/how` | How does a software agent sign, commit, attest and resolve? |
+| `/agents/worked-example` | What does a process between software agents look like, order by order? |
+| `/terms` | What can I publish, and how is a designer rewarded? |
+| `/terms/faq` | What does a designer ask about registration, the stake, the reward and forking? |
+| `/clauses` | What is a clause, and which are registered? |
+| `/processes` | What is a process design, and which are registered? |
+| `/composition` | Which contracts already on the chain can work with a process? |
+| `/registries` | What is registered on the network right now? |
+| `/spec` | Where are the contracts specified? One screen that links the manual. |
+| `/pitfalls` | Which traps does a builder meet, and when does each bite? One screen that links the manual. |
+| `/core` | What are the Core's four contracts, and what secures a trade? |
+| `/core/faq` | What is frozen in the Core, and what has been verified? |
+| `/rpgf` | How do the designer rewards count use and release florins? |
+| `/tokenomics` | What is the florin, and how is it issued and allocated? |
+| `/dao` | What is the DAO's treasury for, and how may it spend? |
+| `/research` | Where are the arguments, the proofs and the checks behind Figaro? |
+| `/kernel` | Why is keeping its word each party's better move? |
+| `/invariants` | Which facts can the Core never violate? |
+| `/security` | How is the code tested and verified, and how do I verify a trade myself? |
+| `/attestations` | What is an attestation, and what does it prove? |
+| `/data` | What does a resolved trade leave on the chain, and what with its parties? |
+| `/working-groups` | Which papers belong to which discipline, and how does a group form around them? |
+| `/working-groups/on/<tag>, /working-groups/for/<tag>` | Which papers treat this subject, or serve this industry? |
+| `/about` | Who is behind Figaro, and why does it not matter? |
+
+### The papers, one by one
+
+Each is one argument for a scholar or a professional of its discipline, at `/papers/<slug>`. The question is read from the paper's title and subtitle; the paper itself states its claim.
+
+| Slug | Title | The question it answers |
+|---|---|---|
+| `asymmetric-bonding` | Asymmetric Bonding and Buyer Dominance | Why do the bond and the buyer's one closing make keeping one's word the equilibrium among N strangers? |
+| `figaro-as-a-cryptoeconomic-system` | Figaro as a Cryptoeconomic System | How does Figaro read as a cryptoeconomic system against the field's three definitions? |
+| `behavioral-game-theory` | Behavioral Game Theory of the Two-Mechanism Bonded Commitment | Will people play the move the theorem gives them? |
+| `verified-resolution-kernel` | What Formal Verification Transfers to a Bonded Contract | What does a formal check prove of a bonded contract, and what does no check reach? |
+| `external-events` | External Events and the Resolution Frame | What happens to a process when the world changes between the commit and the closing? |
+| `markets-without-a-venue` | Markets Without a Venue | How do a price and a counterparty form with no venue in the middle? |
+| `coordination-substrates` | Coordination Substrates: Firm, Court, and Bond | Which trades does the bond carry better than the firm, the platform or the court? |
+| `transaction-scoped-institutions` | From Firms to Transaction-Scoped Institutions | What becomes of the firm when an institution lasts as long as one process? |
+| `coercion-variable` | The Coercion Variable | Where does the bond stand in for the sovereign's coercion, and where can it not? |
+| `subordination-variable` | The Subordination Variable | Why does one mechanism admit both the free-association reading and the frictionless-market reading? |
+| `visibility-of-coordination` | The Visibility of Coordination | What changes when the coordination a platform hides is public? |
+| `ungoverned-substrate` | The Ungoverned Substrate | How does a commercial layer with no seat differ from the governed bodies the field builds? |
+| `code-is-constitution` | Code Is Constitution | What kind of law is code that nobody can amend? |
+| `corridors-without-a-hegemon` | Corridors Without a Hegemon | Can rival trade corridors share one layer of commitment that no state holds? |
+| `wallet-legal-subject` | The Wallet as Legal Subject | Who is the legal subject behind a wallet, and what becomes of the line between employee and contractor? |
+| `wallet-without-polity` | The Wallet Without a Polity | What can a person whom no state's banking or courts reach do with a bonded commitment? |
+| `on-chain-evidence` | On-Chain Evidence, Off-Chain Adjudication | How does a forum rule on a process from its evidence, in layers? |
+| `the-disclosure-asymmetry` | The Disclosure Asymmetry | What does a party consent to disclose, and how is that consent engineered? |
+| `self-authenticating-data-sales` | Self-Authenticating Data Sales | How can data be sold to a stranger who can check it before trusting the seller? |
+| `the-graph-layer` | The Graph Layer | What economic form can a reader derive from the signed data alone? |
+| `self-closing-ledger-periods` | Bookkeeping as Protocol Byproduct | How do the books of a process derive from its own data? |
+| `florin-schelling-point-token` | The Florin: A Schelling-Point Token Issued at Zero | What is a token that is issued at zero and carries no right? |
+| `substrate-broadening-rpgf` | Substrate-Broadening Retroactive Public-Goods Funding | How is a fixed reserve allocated on use counted from resolved trade? |
+| `actor-neutral-coordination` | What a Trust Layer for Agents Acting for Principals Needs | What makes a software agent's promise believable to a stranger? |
+| `after-tradelens` | After TradeLens | How does container shipping run as a process with no platform one participant controls? |
+| `air-service-coordination` | Air Service as Coordinated Resource Markets | How does an air journey run as a process among its resource providers? |
+
 ### What a person with the code open reads
 
 | Place | Reader | The question it answers |
