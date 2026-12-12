@@ -1,846 +1,358 @@
 # Scaling Strategy
 
-Two resolution paths, one set of rules — `FigaroCore`'s. The direct path — `FigaroCore`'s atomic
-`resolveProcess`, its per-process ceiling set by two limits on one transaction (its execution gas within EIP-7825's cap, which mainnet enforces; its execution gas and the state gas of every balance it creates, EIP-8037, within the block's budget; the SDK reads the block's limit live and takes the smaller ceiling, `maxOrdersResolvablePerProcess`) — is
-the always-available floor. The batch path is the throughput tier beside it: a
-Rust mirror of `FigaroCore` and of `AttestationCoordinator`'s checks
-(`prover/lib`) executes many `FigaroCore` transitions off-chain, an SP1 guest
-(`prover/program`) proves them, and `FigaroBatchVerifier` verifies the proof
-on-chain and reconciles net token positions. A sequencer (`prover/sequencer`)
-carries operations to the prover; the SDK's `SequencerClient` speaks its wire.
-Which networks carry a deployment is stated by the deployment records in
-`deployments/`, never here.
+This document answers one question: why Figaro has two paths, and what the batch path
+guarantees and what it trusts. Its reader has the code open.
 
-## `FigaroCore`'s Shape
+A trade runs on the direct path, through `FigaroCore`, or on the batch path, through
+`FigaroBatchVerifier`. On the batch path a Rust mirror of `FigaroCore` and of
+`AttestationCoordinator`'s checks (`prover/lib`) applies many operations off the chain, an SP1
+guest (`prover/program`) proves them, and `settleBatch` verifies the proof and moves each party's
+net tokens. A relay (`prover/sequencer`) carries signed operations to the prover. Where to read
+what this document does not repeat:
 
-FigaroCore has six external functions, and two of them change state:
-`commit` and `resolveProcess`. The other four are views: `DOMAIN_SEPARATOR`,
-`eip712Domain` (from OpenZeppelin's `EIP712`), and the getters of its two
-mappings, `processes` and `orderStatus` (`src/core/kernel/FigaroCore.sol`). No
-admin, no timeout, no cancel, no escape hatches.
+- what each function of the verifier does: the NatSpec of `src/core/verifier/FigaroBatchVerifier.sol`;
+- the mirror's rules: `prover/lib/src/kernel.rs`, `prover/lib/src/state_tree.rs`;
+- the relay's modules, routes, bounds and run-your-own recipe: `prover/sequencer/README.md`;
+- the builder's account of running or replacing the relay, and the batch's data layouts (the public
+  values, the calldata and the operation stream): the public manual's scaling page,
+  `docs-site/site/protocol/scaling.mdx`;
+- what the two paths' equality rests on and what its tests do not reach: `CLAUDE.md` § "The two
+  paths, and what equal means" and `docs/VERIFICATION_MAP.md` § "E-13 — the two paths, operation by
+  observable";
+- the last recorded run of each bench, the proof program's cycle count among them:
+  `docs/VERIFICATION_MAP.md` § 14;
+- which networks carry a deployment: the deployment records in `deployments/`.
 
-`FigaroCore` is small and correct. Scaling must preserve it exactly. Any
-execution environment must preserve these properties:
+## What any execution environment keeps
 
-1. asymmetric bonding: buyer bond = 2 × payment, seller bond = 2 × runningTotal
-2. dual-signed commitment entry, not staged offer/accept
-3. buyer dominance at resolution
-4. atomic process resolution
-5. monotonic cumulative value per process
-6. single-denomination invariant per process
-7. direct transfer at resolution
-8. `FigaroCore` takes nothing from any transfer
-9. no timeout / cancel / admin escape hatches
+`FigaroCore` has two state-changing functions, `commit` and `resolveProcess`, and no admin, timeout
+or cancel. An environment that executes Figaro trades keeps these properties:
 
-If an execution environment changes any of these, it is not scaling the
-`FigaroCore`. It is proposing a different protocol.
+1. asymmetric bonding: the buyer bonds 2 × payment, a seller 2 × runningTotal (K-1);
+2. a commitment enters signed by both parties, never as a staged offer and acceptance (K-8);
+3. only the buyer resolves (K-2);
+4. a process resolves whole (K-3);
+5. the running total of a process only grows (K-5);
+6. one token per process (K-7);
+7. direct transfer at resolution (K-6);
+8. the Core takes nothing from any transfer (no K id);
+9. no timeout, cancel or admin exit (K-4).
 
-(Eight of these nine are `FigaroCore` invariants of `VERIFICATION_MAP.md` § 2:
-1 is K-1, 2 is K-8, 3 is K-2, 4 is K-3, 5 is K-5, 6 is K-7, 7 is K-6 and 9 is
-K-4. Item 8 has no K id, and K-9, the content-addressed order id, is not on
-this list. Their canonical definitions and code/test/formal-layer mappings are
-authoritative in `VERIFICATION_MAP.md` — this list is the scaling-relevant
-restatement, not a second source.)
+The K ids are those of `docs/VERIFICATION_MAP.md` § 2, which owns each definition and its tests.
+The list holds eight of the nine `FigaroCore` invariants there; K-9, the content-addressed order id,
+is not on it, and item 8 has no K id. Where this document says "the properties above", it means this
+list, not § 2's set.
 
-## Two Constraints
+An environment that changes one of these does not scale `FigaroCore`. It proposes another protocol.
 
-Scaling involves two distinct constraints. Do not conflate them.
+## Two constraints
 
-**Throughput**: many concurrent processes competing for block space. Solved by
-cheaper execution — the batch path below.
+Throughput and depth are two limits, and the batch path answers only the first.
 
-**Depth**: single-process order count bounded by gas. `resolveProcess`
-iterates every commitment in the process in one transaction (the per-order
-constant `RESOLVE_GAS_PER_ORDER` in `sdk/src/gasCeilings.ts`, read from live
-post-fork receipts), so the ceiling is the smaller of two counts (`maxOrdersResolvablePerProcess`): the orders whose execution gas fits the chain's cap on one transaction, and the orders whose execution gas plus the state gas of a new balance for every seller and for the buyer (`STATE_GAS_PER_NEW_STORAGE_ENTRY`, EIP-8037) fit the block's budget; practical processes stay well
-below it (50–100). No code links one process to another, so the ceiling bounds
-each process; clients read it live and refuse the order that would pass it
-(`assertOrderFitsResolveCap`, `VERIFICATION_MAP.md` A-6). (`FigaroCore` sees
-linear process chains; topology lives off-chain — `OPEN_WORLD.md` §1.)
+**Throughput** is many processes competing for block space. The batch path answers it with
+cheaper execution.
+
+**Depth** is the order count of one process. `resolveProcess` pays every order of a process in one
+transaction, so one transaction's gas bounds it, on either path. No code links one process to
+another, so the bound is per process. The SDK reads the limit live and refuses the order that would
+pass it (`maxOrdersResolvablePerProcess` and `assertOrderFitsResolveCap`, `sdk/src/gasCeilings.ts`;
+`docs/VERIFICATION_MAP.md` A-6). A design deeper than that runs as several processes.
 
 ## The two paths share no state
 
-This is the single most important thing to hold about the scaling path.
+`FigaroCore` and `FigaroBatchVerifier` share no state and never call each other. A process resolved
+through a batch advances the verifier's own `stateRoot`. It never acquires `FigaroCore` status:
+`core.orderStatus(orderHash)` returns 0 for it, permanently. A `FigaroCore` process is never inside
+a batch.
 
-`FigaroCore` and `FigaroBatchVerifier` do not share state and never call each
-other. A process resolved through a batch advances the verifier's own
-`stateRoot`; it **never acquires `FigaroCore` status**. `core.orderStatus(orderHash)`
-returns 0 — UNKNOWN — for it, permanently. And the converse holds: a
-`FigaroCore`-resolved process is never inside a batch.
+What follows from it:
 
-**What follows from it, mechanically:**
+- **Anything gated on `orderStatus` cannot see batched trade.** `AttestationCoordinator` requires a
+  committed order and `UsageCounter.recordUse` a resolved one, so a batched process satisfies
+  neither. That is why the uses cross by their own bridge, below.
+- **One counted set serves both paths.** The counter's `sellerCounted` counts each pair of a process
+  id and a seller once, whichever path presents it, and the guest keeps no usage state of its own. A
+  batch-path process id is derived under the verifier's EIP-712 domain and a direct one under
+  `FigaroCore`'s, so no id names a process on both paths.
+- **A reader must fold BOTH.** The verifier emits `FigaroCore`'s own order and process events for
+  every batched order, and re-emits its attestations under the coordinator's topic. A reader that
+  reads only `FigaroCore` sees the direct path alone. The two streams are told apart by contract
+  address.
 
-- **Anything gated on `orderStatus` cannot see batched trade.** Not "sees it
-  late" — cannot see it at all. `AttestationCoordinator` requires an ACTIVE
-  order; `UsageCounter.recordUse` requires a RESOLVED one. A
-  batch-resolved process satisfies neither, forever. That is why the usage
-  bridge below exists.
-- **It is also why one counted set serves both routes.** The counter's
-  `sellerCounted` counts each (process id, seller) pair once, whichever route
-  presents it; the guest keeps no usage state of its own. A batch-path process
-  id is derived under the verifier's EIP-712 domain, a direct one under
-  `FigaroCore`'s, so no id names a process on both paths, and counting a pair
-  once is counting that seller of that process once.
-- **A reader must fold BOTH.** The verifier emits `FigaroCore`'s own
-  `OrderCommitted`, `OrderSeller`, `OrderResolved` and
-  `ProcessResolved` for every batched order, and re-emits its attestations, so
-  an indexer, a reward calculator or an interface reads both addresses with
-  one decoder; one that reads only `FigaroCore` sees the direct path alone and
-  under-reports everything that scaled. The streams stay distinguishable by
-  contract address (`FigaroBatchVerifier.Attestation` shares the coordinator's
-  topic hash; the order events share `FigaroCore`'s).
+**What crosses the boundary.** One thing crosses: the uses for designer rewards. `settleBatch` hands
+the uses the guest proved to `UsageCounter.applyBatchAccrual`, which counts them into the same tally
+a direct call feeds. Value crosses as net token positions, which is payment, not state. No status,
+no process and no attestation entry crosses. A registration in a registry never enters a batch.
 
-**What crosses the boundary, and what does not.** Exactly one thing crosses:
-the uses for designer rewards — each a (process, seller) the guest proved,
-naming the process design when it is proved through the process's first
-order — carried by `settleBatch` into `UsageCounter.applyBatchAccrual`, which
-counts them into the same tally a direct call feeds, never as `FigaroCore`
-state. A use is a use whichever way its process reached the chain.
-Value crosses as net token positions, which is payment, not state. Nothing
-else does — no status, no process, no attestation entry. Registry mutations
-never enter a batch at all (they are once-per-registry-entry staked intents on
-the direct path).
+**Pre-commit composition is direct-path only.** `WitnessSwapAndCommitCoordinator.swapAndCommit`
+pays a party's bond through a swap and calls `FigaroCore.commit` in the same transaction. A batch
+operation carries no funding leg (`KernelOp::Commit`, `prover/lib/src/types.rs`), and `settleBatch`
+pulls each party's net deposit when the batch lands. So a party on the batch path holds the process's
+token and has approved the verifier before its commitment is submitted. Composition after
+resolution is the same on both paths: both deliver by ERC-20 transfer to the party's own address.
 
-**Pre-commit composition is direct-path only.**
-`WitnessSwapAndCommitCoordinator.swapAndCommit` supplies a party's bond from a
-token they hold and then calls `FigaroCore.commit` in the same transaction.
-The batch path has no such contract and can have none in-batch: a batch
-operation is `KernelOp::Commit { commitment, buyer_sig, seller_sig }`
-(`prover/lib/src/types.rs`) — there is no funding leg in the wire format or in
-the proof — and `settleBatch` pulls each party's NET deposit by `transferFrom`
-when the batch lands, so the party must already hold the denomination and have
-approved the VERIFIER, not `FigaroCore`. The batch-path equivalent is a
-wallet-side swap performed before the signed commitment is submitted.
-Post-resolution composition is identical on both paths — both contracts
-deliver by ERC-20 transfer to the party's own address, so wallet-side routing
-of received tokens is path-blind.
+**The direct path remains the fallback.** Falling back means opening a new process on `FigaroCore`.
+A signature fixes its path when it is made, so a batched process never migrates. The disjointness is
+the design, not a gap in it.
 
-**The direct path remains the fallback.** The sequencer is a liveness
-convenience, never a trust assumption — but "fall back to direct" means
-starting a NEW process on `FigaroCore`, not migrating a batched one. There is no
-migration between the paths and none is planned; the disjointness is the
-design, not a gap in it.
+### Where this project's tools differ between the paths
 
-**What a party cannot do on the batch path through this project's tools.**
-The app and the SDK read both paths. Each marks an order with the path whose
-contract emitted it, from the emitter's address at read time
-(`frontend/lib/core/indexer.ts` `parseCoreLogsByPath`; `FigaroContext.sync`,
-`Order.path`, `Process.path`). What a party can do on the direct path and
-cannot do on the batch path, as the code stands:
+`CLAUDE.md` § "The two paths, and what equal means" item 4 asks that each place where a person or an
+agent cannot do on the batch path what it can do on the direct path be stated. The app and the SDK
+read both paths and mark each order with the path whose contract emitted it (`parseCoreLogsByPath`,
+`frontend/lib/core/indexer.ts`; `Order.path` and `Process.path` in the SDK).
 
-- Through the app (`frontend/lib/registries/useCheckedRelay.ts`, `frontend/components/runtime/RelayPanel.tsx`), the app places, attests and resolves on the batch path through a relay whose reported chain, verifier and program key match the chain and whose operator lets the page's origin submit. What it does not do:
-  - It sends nothing on the batch path while no such relay is in use; the order page states so.
-  - It offers no send of an address detail or a content delivery on a batched order, because the send files its anchor through the coordinator.
-  - It drafts a dispatch race and a quote request on the direct path alone, because a draft carries no signature that names a path.
-  - It pays a bond through a swap on the direct path alone, because the swap coordinator commits through `FigaroCore`.
-  - No reader of the app shows the operations a relay holds in its queue for one process.
-  - It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`, `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`, `frontend/lib/core/relayTransport.ts`). A seller's binding names the batch path and no verifier (`paths`, `sdk/src/memberProfile.ts`), so it accepts the batch path of whichever verifier the buyer's tool reads.
-- Through the SDK:
-  - The agents start trades on the direct path only: `originateProcess`, the seller loop and `executeAction`'s `initiate-process` commit through `FigaroCore`.
-  - `executeAction` sends a batched process's resolve or attestation to a relay only when it is given one (`ExecuteActionConfig.relay`); without one it sends nothing and returns `sent: "nothing"`.
-  - `recordProcessUsage` counts the uses of a direct resolution only; a batched one's go through `buildProcessUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call.
-  - `SequencerClient.status` reports the relay's counts, and no reader lists the operations it holds for one process.
-  - `executeAction` does not check the relay it is given against the chain, as the app's `checkRelay` does. The wallet signs under the domain of `addresses.batchVerifier` and the chain id (`buildDomain`, `sdk/src/agent/autonomous.ts`), so a relay that lands at another verifier, on another chain or under another key lands nothing of it. The relay's answer is an operation id, and the outcome is read from the chain.
+- The app (`frontend/lib/registries/useCheckedRelay.ts`, `frontend/components/runtime/RelayPanel.tsx`)
+  places, attests and resolves on the batch path through a relay whose reported chain, verifier and
+  program key match the chain and whose operator lets the page's origin submit. It does not:
+  - send anything on the batch path while no such relay is in use; the order page says so;
+  - send an address detail or a content delivery on a batched order, since the send files its anchor
+    through the coordinator;
+  - draft a dispatch race or a quote request on the batch path, since a draft carries no signature
+    that names a path;
+  - pay a bond through a swap on the batch path, for the reason above;
+  - show the operations a relay holds in its queue for one process.
+  It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`,
+  `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`,
+  `frontend/lib/core/relayTransport.ts`). A seller's binding names the batch path and no verifier
+  (`paths`, `sdk/src/memberProfile.ts`).
+- The SDK:
+  - its agents start trades on the direct path only (`originateProcess`, the seller loop, and
+    `executeAction`'s `initiate-process`);
+  - `executeAction` sends a batched process's resolve or attestation only to a relay it is given
+    (`ExecuteActionConfig.relay`), and otherwise returns `sent: "nothing"`; it does not check that
+    relay against the chain as the app's `checkRelay` does, and a relay that lands at another
+    verifier, chain or key lands nothing the wallet signed (`buildDomain`, `sdk/src/agent/autonomous.ts`);
+  - `recordProcessUsage` counts a direct resolution's uses only; a batched one's go through
+    `buildProcessUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call;
+  - no reader lists the operations a relay holds for one process.
 
-`SequencerClient` itself submits every batch-path operation, the commit
-included (`submitCommit`); the lists above say what the app and the agent
-loop do with it, not what the relay accepts.
+`SequencerClient` itself submits every batch-path operation, the commit included; the lists say what
+the app and the agent loop do with it.
 
-## Proof-Based `FigaroCore` Scaling
+## What the proof enforces
 
-`FigaroCore` scaling problem: how do you batch many `commit` and
-`resolveProcess` transitions so that the on-chain cost is sublinear in the
-number of operations?
+A prover applies many transitions off the chain and proves that the new state root follows from the
+prior one under `FigaroCore`'s rules. The proof binds:
 
-The answer is validity proofs. A prover executes many `FigaroCore` transitions
-off-chain and publishes a succinct proof that the resulting state root is
-reachable from the prior state root under `FigaroCore`'s rules.
+1. each commit: the bond formulas, both signatures, the running total and the one token;
+2. each resolve: only the buyer's authorization over `ResolveProcess(bytes32 processId,uint256
+   runningTotal)`, applied only while the process holds the value signed; which orders it pays is
+   E-14 (`docs/VERIFICATION_MAP.md` § 5). The authorization is the buyer's ECDSA signature, which the
+   proof recovers, or bytes the buyer's wallet code validates, which the proof publishes and the
+   verifier asks the buyer's code about before any token moves. As `FigaroCore.resolveProcess` reads
+   `msg.sender == rootBuyer`, the buyer's key or code its wallet installed resolves on both paths, and
+   nothing else does (`docs/DESIGN_DECISIONS.md` § 4);
+3. each attestation: the coordinator's checks, and no more (§ "What a batched attestation carries");
+4. the root: no transition skipped, reordered or fabricated.
 
-### The live surface
+The rules are enforced as the properties above require, at batch scale. The interface, the events,
+buyer dominance, atomic resolution and the absence of an escape hatch do not change. The rules each
+check enforces are `prover/lib/src/kernel.rs`; what the batch path adds and how each check is tested is
+`docs/VERIFICATION_MAP.md` § "E-13 — the two paths, operation by observable".
 
-**Rust `FigaroCore` mirror** (`prover/lib/`): `FigaroCore`'s commit/resolve logic
-plus the coordinator's attestation checks (the attesting party, an open order,
-the leaf's inclusion under the signed `checkoutHash`) and the usage bridge,
-translated to Rust. It reads no clause, no spec and no content.
-Six `KernelOp` variants — `Commit`, `Resolve`, `ResolveByWalletCode`,
-`AttestAsSeller`, `AttestAsBuyer`, `AttestByWalletCode` (registry mutations never enter a batch);
-the two resolves are one rule under two forms of the buyer's authorization, and
-`AttestByWalletCode` is an attestation the party's own code authorizes. Two-member state
-(processes, orderStatus), committed as one sparse merkle tree with a leaf per
-process and a leaf per order (`prover/lib/src/state_tree.rs`); the guest reads only the entries a
-batch touches, proved against the previous root, so its work grows with the batch and with the
-logarithm of the state, not with the state; a usage claim moves no state. EIP-712 signature
-verification with byte-exact parity to the Solidity.
+## Why batching is cheaper
 
-**SP1 guest program** (`prover/program/`): reads the batch with the witness of
-the state entries it touches (`GuestInput`), executes `apply_guest()` in the SP1
-zkVM and commits `PublicValues` — nine fields, 288 bytes: prev/new state roots, chain
-binding (chainId + verifyingContract), four commitment hashes (token
-positions, attestation events, the uses, and the
-operation stream: every commit and resolve the batch applied, whole — a
-wallet-code resolve with its authorization bytes — and every usage claim,
-`prover/lib/src/operation_stream.rs`), and the clock the
-guest checked deadlines against. The canonical
-batch (a commit, a seller attestation, a buyer attestation and a resolve,
-four of the six operation variants of `KernelOp` `prover/lib/src/types.rs:80`,
-and one usage claim;
-`build_canonical_batch_input` `prover/script/src/lib.rs:103`) executes in 976,636 cycles with the k256 SP1
-precompile on an otherwise empty state, 1,496,355 beside 1,000 stored orders
-and 1,527,895 beside 10,000, measured at `927013e75` by
-`cargo run --release --locked -p figaro-prove-test --example guest_cycles`
-(`prover/script/examples/guest_cycles.rs`): the witness grows with the logarithm of the state, not with the
-state. A batch of one hundred operations, the size this project's relay cuts
-a batch at by default (`MAX_BATCH_OPS`), executes in 21,341,586 cycles in the
-same run, about 213,000 an operation: twenty-five processes of a commit, two attestations and
-a resolve each, with their usage claims (`the_guests_cycles_for_a_full_batch`).
+The batch path does not compete with `resolveProcess` for one block. It replaces the whole direct
+lifecycle, a `commit` transaction for each order and a share of one `resolveProcess`, with one
+`settleBatch` whose cost is the proof's verification once and a hash check and a transfer for each
+net position.
 
-**On-chain verifier** (`src/core/verifier/FigaroBatchVerifier.sol`):
-accepts SP1 proofs, verifies state-root continuity and chain binding,
-hash-verifies auxiliary calldata (positions, attestation events, the uses,
-the operation stream), reads no registry, executes net
-token transfers, re-emits
-proven `Attestation` events, emits the Core's order and process events from
-the operation stream and logs the stream itself (`BatchOperations`), asks
-the buyer's account code about every wallet-code resolve in the stream before
-any token moves (ERC-1271 `isValidSignature` over the `ResolveProcess` digest
-it derives under its own domain, the batch reverting on any answer but the
-magic value, since the proven root already holds the resolve), and
-hands the batch's uses to `UsageCounter.applyBatchAccrual`. It is not a florin minter. Uses a
-`BatchEventData` struct to avoid stack-too-deep.
+**Netting.** The prover sums every movement of one token for one wallet into one net position. A
+hundred buyers paying one seller in one token are a hundred commit transactions on the direct path
+and one position on the batch path.
 
-**Verifier interface and mock** (`ISP1Verifier.sol`, `MockSP1Verifier.sol`):
-the SP1 verifier interface (`verifyProof`, and `VERIFIER_HASH()`, which the
-constructor reads to pin one SP1 verifier contract), and a devnet stand-in
-that accepts any proof.
+**Not half of the Core.** The batch verifier's ceiling, in orders of one resolution, is lower than
+`resolveProcess`'s under the same cap. The comparison misleads: `resolveProcess` is the cheapest step
+of the direct lifecycle, and each `commit` before it costs more than its share of the resolve. The
+right comparison is the whole lifecycle. The models are `sdk/src/gasCeilings.ts` for the direct path
+and `prover/sequencer/src/gas.rs` for the batch path; no figure is quoted here, since each moves with
+the network.
 
-### What the proof must verify
+**O(n) hashing.** The functions that check the calldata against the proof's hashes write into
+pre-allocated memory at a fixed stride. A `bytes.concat` loop allocates O(n²) memory, which cuts the
+ceiling several-fold and removes the batch path's advantage.
 
-1. each `commit` in the batch preserved asymmetric bond formulas,
-   dual-signature validity, monotonic cumulative value, and the
-   single-denomination invariant
-2. each `resolveProcess` in the batch preserved buyer dominance, atomic
-   resolution, conservation, and direct transfer semantics, its buyer's
-   authorization over `ResolveProcess(bytes32 processId,uint256 runningTotal)`
-   applied only while the process holds the authorized cumulative value; which
-   orders it then pays is invariant E-14 (`docs/VERIFICATION_MAP.md`
-   § "5) Composition invariants → enforcement map"). The
-   authorization is the buyer's ECDSA signature, which the proof recovers, or
-   bytes the buyer's wallet code validates, which the proof publishes in the
-   operation stream and the verifier checks against the buyer's code at
-   resolution: as `FigaroCore.resolveProcess` reads `msg.sender == rootBuyer`,
-   code the buyer's wallet installed while it held its key resolves on both
-   paths, and nothing else does (`docs/DESIGN_DECISIONS.md` § 4)
-3. each attestation preserved the coordinator's checks — its signer is the
-   party, its order is committed and open, and its `clauseDataHash` opens
-   against the order's signed `checkoutHash` under its inclusion proof — and
-   re-emits its `contentRef` as signed; like the coordinator, the proof reads
-   no clause, no spec and no content
-4. the resulting state root follows from the prior state root under the
-   `FigaroCore`'s rules — no transition skipped, reordered, or fabricated
+## Design decisions
 
-### What this changes
-
-- throughput becomes a function of proof generation, not block gas limits
-- the on-chain footprint per batch collapses to a single proof verification,
-  state-root update, and net token reconciliation
-- attestation events are hash-verified against the proof and re-emitted, and
-  the order and process events are emitted from the proof-bound operation
-  stream, for interface and indexer compatibility; the stream itself is
-  logged, so the state behind any root is rebuilt from the chain alone
-- `FigaroCore` invariants are preserved exactly — the proof enforces the same
-  rules the Solidity `FigaroCore` enforces, at batch scale
-
-### What this does not change
-
-- `FigaroCore`'s external interface (`commit`, `resolveProcess`)
-- the nine invariants listed above
-- the interfaces and the events: the verifier emits the Core's own order, process and attestation events for batched trade under its address, so an event-sourced reader folds both paths by filtering on two addresses
-- buyer dominance, atomic resolution, no escape hatches
-
-### Gas economics — why batching is cheaper
-
-The batch path is not competing with `resolveProcess` for per-block
-throughput. It replaces the *entire* direct lifecycle (`commit` +
-`resolveProcess`) with a single on-chain transaction whose cost is dominated
-by token transfers, not `FigaroCore` logic.
-
-**Direct path — what each order pays on-chain:** one `commit()` transaction
-per order (two ECDSA recoveries, the order's storage writes, two to four
-token transfers; a process's first commit also creates its `ProcessState`),
-then its share of the one `resolveProcess()` call (the order's hash, its
-status read and write, two token transfers and an event), plus the call's
-fixed overhead once per process and the memory the loop expands into. The
-SDK's model of the resolve is `RESOLVE_FIXED_OVERHEAD`,
-`RESOLVE_GAS_PER_ORDER` and the memory term
-`(RESOLVE_MEMORY_WORDS_PER_ORDER·N)² / RESOLVE_MEMORY_QUADRATIC_DIVISOR`, and
-of the commit `COMMIT_GAS_PER_ORDER` (`sdk/src/gasCeilings.ts`, locked to
-`test/core/kernel/GasCeilingTest.t.sol` by `scripts/lint-chain-gas.sh`).
-Read the ceilings from the SDK; no figure is quoted here, since each moves
-with the network and its upgrades.
-
-**Batch path — what each position pays on-chain:** one `settleBatch()`
-transaction for the whole batch: the proof's verification once, then per net
-position its hash check and one `safeTransfer`. The relay plans each item at
-a ceiling over the measurement (`prover/sequencer/src/gas.rs`, measured in
-`test/core/verifier/BatchGasCeilingTest.t.sol`, whose allowance over the
-pre-fork measurement is stated there).
-
-**The netting effect.** On the direct path, every order triggers its own token
-transfers. On the batch path, the prover aggregates all movements per
-(token, wallet) pair into a single net position. If 100 buyers all pay the
-same seller in the same token, that is 100 commit transactions on the direct
-path but one net position on the batch path. Netting is the batch path's
-structural advantage.
-
-**Why it is not "half of FigaroCore."** A naive comparison of the batch
-verifier's ceiling (the orders of one resolution, as the relay plans a batch from its own
-execution — `prover/sequencer/src/gas.rs`) against `resolveProcess`'s
-ceiling, which is several times higher under the same cap, is misleading: that figure measures only the resolve step — the
-cheapest part of the direct lifecycle. The `commit()` calls that precede
-those resolutions are one transaction per order, each dearer than its share
-of the resolve. The batch path eliminates all of that: every commit, resolution,
-and attestation runs off-chain inside the prover, and only the net effects
-land on-chain.
-
-**Ceilings.** The direct path's resolve ceiling is set by the chain's cap on one
-transaction's execution gas, or by the block's gas limit, which the resolve's
-execution gas and its state gas share, whichever gives fewer orders
-(`maxOrdersResolvablePerProcess` reads the limit live); its
-commit rate is how many `commit()` transactions fit a block
-(`maxCommitsLandableInOneBlock`). The batch path's ceiling is the orders
-of one resolution that fit the same cap (EIP-7825, mainnet), each one
-position, its commitment published in the operation stream and its events,
-planned in the dearer of the resolve's two forms (the wallet-code one, with
-the wallet's own execution); without the cap it grows with the block limit,
-as the relay plans it from the batch's own execution
-(`prover/sequencer/src/gas.rs`); a batch-path process is kept within what one
-transaction resolves.
-
-The correct comparison is total lifecycle cost: on the direct path every
-order pays its own `commit()` transaction and its share of the resolve; on
-the batch path a net position pays its share of one `settleBatch()`, with
-further improvement from netting.
-
-**Implementation note — O(n) hashing required.** The hash-verification
-functions that check auxiliary-data parity between the proof and the calldata
-must use pre-allocated memory with fixed-stride writes (assembly). A naive
-`bytes.concat` loop produces O(n²) memory allocation, which collapses the
-ceiling several-fold and negates the batch path's gas advantage entirely.
-
-### Resolved design decisions
-
-1. **Proof system**: SP1 (Succinct) — a RISC-V zkVM. Chosen for Rust
-   compatibility, a mature toolchain, and a mock prover for development.
-2. **State representation**: the mirror's two maps (`processes` `prover/lib/src/state.rs:54` and
-   `order_status` `prover/lib/src/state.rs:55`), committed as a compact
-   sparse merkle tree over keccak256 (`prover/lib/src/state_tree.rs`): a leaf
-   per process and a leaf per order (its status and process id), a lone leaf
-   its own subtree, the empty state's root zero. The guest receives a witness
-   of the entries a batch reads or writes, proved against the previous root,
-   refuses any access outside it, and computes both roots by one descent; the
-   on-chain root chain prevents fabricated transitions.
-3. **Sequencing**: a single-instance sequencer per deployment. It collects
-   signed operations, runs advisory pre-checks, assembles `BatchInput`, runs
-   the prover, and submits. It cannot fabricate, steal, or violate invariants;
-   the direct `FigaroCore` path is always available beside it.
-4. **Verification wiring**: a devnet wires `MockSP1Verifier`; a public
-   deployment pins one specific SP1 verifier contract for one proof form,
-   never a gateway, and the program vkey, by environment. The batch verifier
-   and `FigaroCore` coexist — two resolution paths.
-5. **Event reconstruction**: the verifier re-emits proven attestation events
-   with protocol-compatible signatures, hash-verified against proof
-   commitments. It emits `OrderCommitted`, `OrderSeller`, `OrderResolved` and
-   `ProcessResolved` from the operation stream, with the Core's signatures and
-   ids derived under its own domain, so a reader filters them by contract
-   address. Within one order it emits `OrderCommitted`, then `OrderSeller`,
-   as `FigaroCore.commit` does (`_emitCommitted`). A batch is one transaction,
-   so the order of its events across orders differs from the direct path. It
-   emits every `Attestation` before any order event: a wallet-code
-   attestation's during the walk that checks the batch, then the proof's
-   attestations, then the order events, then the counter's `ProcessAttributed`
-   and `UsageRecorded`
-   (`FigaroBatchVerifier`, steps 4, 6 and 7). A reader that depends on the
-   order of logs within a transaction treats the two paths apart.
-   `CoreBatchEquivalenceTest` compares the two paths' whole sequences under
-   that one normalization.
-6. **The deadline clock**: the proof program checks each commitment's
-   `commitDeadline` against the clock the batch commits in its public values, never
-   against the landing block. Whoever builds and proves the batch chooses that
-   clock; `settleBatch` accepts it when it is no later than the landing
-   block's `block.timestamp`, however old it is
-   (`BatchTimestampOutOfRange` `src/core/verifier/FigaroBatchVerifier.sol:420`), so a proof that took
-   long to make still lands. `settleBatch` then reads
-   each commit's deadline in the operation stream's `0x01` entry and refuses
-   the batch (`DeadlineExpired` `src/core/verifier/FigaroBatchVerifier.sol:755`) when it is before the landing block's
-   `block.timestamp`, as `FigaroCore.commit` refuses the commitment
-   (`DeadlineExpired` `src/core/kernel/FigaroCore.sol:146`). A commitment therefore bonds on
-   either path only while its deadline has not passed at the block that bonds
-   it; a batch proven before a deadline and landed after it reverts whole.
+1. **The proof system is SP1**, a RISC-V zkVM, for its Rust toolchain and its mock prover.
+2. **The state is two maps** (processes and order statuses) under one sparse merkle tree
+   (`prover/lib/src/state_tree.rs`). The guest reads only the entries a batch touches, proved against
+   the previous root, so its work grows with the batch and the logarithm of the state.
+3. **One relay instance per deployment is enough.** It cannot fabricate, steal or break a rule, and
+   the direct path stays open beside it (§ "The Batch Sequencer").
+4. **The verifier pins one SP1 verifier contract and one program key** (§ "Proving Infrastructure —
+   Succinct (SP1)"). A devnet wires `MockSP1Verifier`.
+5. **The event order.** The verifier emits the Core's order and process events from the operation
+   stream, with the Core's signatures and ids derived under its own domain. Within one order it emits
+   `OrderCommitted`, then `OrderSeller`, as `FigaroCore.commit` does (`_emitCommitted`). A batch is one
+   transaction, so its order of events across orders differs from the direct path. It emits every
+   `Attestation` before any order event: a wallet-code attestation's during the walk that checks the
+   batch, then the proof's attestations, then the order events, then the counter's
+   `ProcessAttributed` and `UsageRecorded`. A reader that depends on the order of logs within a
+   transaction treats the two paths apart. `CoreBatchEquivalenceTest` compares the two paths' whole
+   sequences under one normalization.
+6. **The deadline clock.** The guest checks each `commitDeadline` against the clock the batch commits
+   in its public values. Whoever proves the batch chooses that clock, and `settleBatch` accepts any
+   clock no later than the landing block (`BatchTimestampOutOfRange`), so a slow proof still lands.
+   `settleBatch` then reads each commit's deadline in the operation stream and refuses the batch when it
+   is before the landing block (`DeadlineExpired`), as `FigaroCore.commit` refuses the commitment. So a
+   commitment bonds on either path only while its deadline has not passed at the block that bonds it,
+   and a batch proven before a deadline and landed after it reverts whole.
 
 ### What is not `FigaroCore` scaling
 
-- merkle trees for evidence or disclosure bundles → composition infrastructure
-- zk proofs for proximity, compliance, or selective reveal → composition-layer
-  tooling
-- deploying on a cheaper network → an execution-environment choice
-
-## Secondary-network deployment
-
-An execution-environment decision, not a scaling architecture. It is gated on
-the canonical deployment being live and on the token-reward doctrine for
-multi-network deployment being specified.
-
-**Evaluation criteria, in priority order:**
-
-1. **Security** — what trust assumptions are added relative to the canonical
-   chain? Sequencer, upgrade, governance, and withdrawal assumptions must be
-   explicitly acceptable. Only public networks with verifiable security
-   properties qualify.
-2. **`FigaroCore` fidelity** — the same Solidity, the same ABI, the same event
-   semantics, the same ERC-20 interaction model.
-3. **Operational continuity** — standard RPC, stable explorers, reliable
-   archive and log access, standard wallet compatibility.
-4. **Token-reward coherence** — whether florin issuance remains single-domain
-   or becomes network-aware; whether adding a network strengthens or muddies
-   denomination as a signal.
-5. **Cost under real process shapes** — root commit, sub-order commit,
-   resolution across realistic order counts, attestation writes.
-
-**Rules:** each chain is an independent domain; no bridge dependency for the
-first secondary deployment; no mixed-chain single-process resolution; no
-cross-chain routing before single-chain parity exists; candidate selection is
-security-first, never cost-first.
+- merkle trees for evidence or disclosure bundles: composition infrastructure;
+- zk proofs for proximity, compliance or selective reveal: composition-layer tooling;
+- deploying on a cheaper network: a choice of execution environment.
 
 ## The proof program reads no clause
 
-Permissionless clause composition is an axiom of the protocol, not a forecast.
-The list of keys' `register` is permissionless and first-write-wins;
-designer rewards reach the designers of process designs across 256 periods; the composition
-doctrine assumes third-party clause families forever. An architecture is
-correct only if it serves an unbounded, ever-growing clause population — "is
-there enough demand to justify it" is a product question and has no place
-here.
+Permissionless clause composition is an axiom of the protocol, not a forecast. The list of keys'
+`register` is permissionless, and the designer rewards run for 256 periods over clauses anyone
+writes. An architecture is correct only if it serves an unbounded, growing set of clauses.
 
-Compiling specs into the guest fails that test: adding a clause would change
-the guest ELF → the program verification key → a `FigaroBatchVerifier`
-redeploy, making registration a protocol-side migration event and the prover a
-gatekeeper of the clause namespace — a component with opinions about which
-clauses exist. `FigaroCore` owns nothing; a prover that knows the clause list
-owns something. Per-clause anything — embedded specs, `clauseId` dispatch,
-per-clause validator contracts — is permanently rejected.
+Compiling specs into the guest fails that test. A new clause would change the guest's bytes, so the
+program key, so the verifier's address. Registering a clause would become a protocol migration, and
+the prover a gatekeeper of which clauses exist. `FigaroCore` owns nothing; a prover that knows the
+clause list owns something. Per-clause anything (an embedded spec, a `clauseId` branch, a per-clause
+validator contract) is rejected for good.
 
-**No contract and no proof validates content.** A clause's content is checked
-against its spec off the chain alone: by a signer's tool before it signs
-(`validateCommitmentAgreement`, `sdk/src/projection.ts`), and by a reader
-against content a party discloses (`sdk/src/clauses/clause-spec.schema.json`). On the direct path
-`AttestationCoordinator` takes the `clauseDataHash`, the inclusion proof and the
-`contentRef`, and binds hashes; a batched attestation carries exactly those.
-No contract exists for one clause, and a clause nobody has seen is attested and
-resolved on either path with no code of its own. A clause that names a forum
-(`block.design.composes`) is a term the parties sign; no contract calls the forum.
+**No contract and no proof validates content.** A signer's tool checks a clause's content against
+its spec before it signs (`validateCommitmentAgreement`, `sdk/src/projection.ts`), and a reader checks
+a disclosed content against the spec its clause key names (`sdk/src/clauses/clause-spec.schema.json`;
+`docs/DESIGN_DECISIONS.md` § 26). `AttestationCoordinator` binds hashes, and a batched attestation
+carries the same hashes. A clause nobody has seen is attested and resolved on either path with no code
+of its own. A clause that names a forum is a term the parties sign; no contract calls the forum.
 
-**The live architecture.** The guest reads no clause: no spec, no content, no
-embedded table and no per-clause code path anywhere in `prover/`. It checks a
-batched attestation as `AttestationCoordinator` checks a direct one, and
-`FigaroBatchVerifier` reads no registry. Adding a clause is the list of keys' clause entries
-transaction and nothing else: no guest rebuild, no vkey change, no verifier
-redeploy. A clause key nobody registered is attested through a batch as it is
-through the coordinator
-(`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch`), and
-the verifier makes no call to any registry
-(`test_theVerifierMakesNoCallToAnyRegistryReadOrWrite`). The vkey freezes the
-Core's rules and the coordinator's checks, never a clause format: a change to
-the clause format's rules needs no new key, as a new clause, agreement or
-process design needs none. The protocol's own specs in `clauses/` are clauses
-like any other, and a never-seen clause resolves through the proven path with
-zero code changes.
+The guest holds no spec, no content, no table and no per-clause code path, and the verifier reads no
+registry. A new clause is a registration in the list of keys and nothing else. Two tests hold it:
+`test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch` and
+`test_theVerifierMakesNoCallToAnyRegistryReadOrWrite`. The program key fixes the Core's rules and the
+coordinator's checks, never a clause format.
 
 ### What a batched attestation carries
 
-A batched attestation carries what `AttestationCoordinator` takes on the
-direct path (`AttestationWitness`, `prover/lib/src/types.rs`): the committed
-clause data's hash (`clauseDataHash`) and the inclusion proof, beside the
-signed `contentRef`. The guest checks who attests, that the order is committed
-and open, and that the leaf
-`keccak256(keccak256(clauseId ++ clauseDataHash))` opens against the order's
-signed `checkoutHash` (`validate_attestation_witness`,
-`prover/lib/src/kernel.rs`), and re-emits the `contentRef` as signed. No
-operation carries a clause's content, so the relay and, under
-`SP1_PROVER=network`, the proving network never receive it.
+It carries what `AttestationCoordinator` takes on the direct path: the `clauseDataHash`, the
+inclusion proof and the signed `contentRef` (`AttestationWitness`, `prover/lib/src/types.rs`). The
+guest checks who attests, that the order is committed and open, and that the clause's leaf opens
+against the order's signed `checkoutHash` (`validate_attestation_witness`, `prover/lib/src/kernel.rs`).
+It re-emits the coordinator's event byte for byte (`prover/lib/tests/attestation_vectors.rs` against
+`test/core/attestation/AttestationVectorsTest.t.sol`). No operation carries a clause's content, so
+neither the relay nor a proving network receives it.
 
-The reserved provenance leaf (`PROVENANCE_LEAF_KEY`) is attested like any
-leaf, on inclusion alone (`a_provenance_attestation_is_accepted_on_inclusion_alone`,
-`a_provenance_attestation_of_an_uncommitted_leaf_is_refused`,
-`prover/lib/tests/usage.rs`). The check that the leaf names the agreement and
-the process design a first order's usage claim gives is made at that claim:
-`UsageCounter`, and the guest's `apply_usage_claims`, rebuild the leaf from the
-claim's `agreementHash` and `processDesignHash`; the counter then reads the
-process design's registration, and no contract reads the agreement's.
-
-The event the verifier re-emits is the coordinator's byte for byte
-(`prover/lib/tests/attestation_vectors.rs`,
-`a_batched_attestation_emits_the_coordinator_s_event_bytes`, against
-`test/core/attestation/AttestationVectorsTest.t.sol`; the differential fuzz,
-`KernelDifferentialFuzzTest` with `fuzz_stream.rs`, replays every coordinator
-attestation through the batch path).
-
-Neither path checks a content against its spec. A signer's tool checks the
-content before signing, and a reader checks a disclosed content against the
-spec its clause key names; this project's SDK (`@figaro-protocol/sdk/clauses`)
-is one such tool, and the published clause format
-(`sdk/src/clauses/clause-spec.schema.json`) states its rules for any other
-(`docs/DESIGN_DECISIONS.md` § 26).
+The reserved provenance leaf is attested on inclusion alone, as any leaf
+(`prover/lib/tests/usage.rs`). What it names is checked where it is used, at a first order's usage
+claim: the counter and the guest's `apply_usage_claims` rebuild the leaf from the claim's
+`agreementHash` and `processDesignHash`.
 
 ## Proving Infrastructure — Succinct (SP1)
 
-Two Succinct surfaces beyond the zkVM itself; both are proving
-infrastructure.
+**One pinned SP1 verifier.** `FigaroBatchVerifier` verifies through one SP1 verifier contract, bound
+at construction. The constructor reads its `VERIFIER_HASH()` and refuses a contract that names none
+(`VerifierNotPinned`), a gateway included. A gateway's owner can freeze a route. This verifier fixes
+one program key and has no upgrade path, so a route buys nothing, and a frozen route would leave every
+open batch-path process unresolvable. SP1 verification is plain EVM code, so the verifier runs on any
+EVM chain: the deployment target is Figaro's choice, not an SP1 limit.
 
-**On-chain verification — one pinned SP1 verifier.** `FigaroBatchVerifier`
-verifies a batch proof through `ISP1Verifier.verifyProof` on one specific SP1
-verifier contract, bound immutably at construction. The constructor reads that
-contract's `VERIFIER_HASH()` and refuses any contract that names none
-(`VerifierNotPinned`), a gateway included. A gateway routes proofs to verifier
-versions, and its owner can freeze a route; this verifier fixes one program key
-and has no upgrade path, so a route buys nothing and a frozen route would leave
-every open batch-path process unresolvable. The deployment binds the one SP1
-verifier contract for the chosen proof form, passed as `SP1_VERIFIER`
-(`script/DeploySepoliaPair.s.sol`). SP1 verification is
-EVM-pure — a Solidity Groth16/PLONK verifier — so it runs on any EVM chain; a
-chain with no Succinct deployment can host the verifier contract directly.
-Figaro is therefore not chain-constrained — the deployment target is a Figaro
-decision, not an SP1 limit.
-
-**Proof generation — the Succinct Prover Network.** The sequencer's
-`prove_wrapped` (`prover/sequencer/src/prover.rs`) proves with the backend
-`SP1_PROVER` names: `cpu`/`cuda` locally (Groth16 wrapping is RAM-heavy —
-~14 GB), or `network` — the Succinct Prover Network, a decentralized proof
-marketplace: submit program + inputs, receive a proof, paid per proof in PROVE
-by the REQUESTER (the relay operator; never the protocol, never its
-participants). It is a liveness dependency only: the proof still verifies
-against the program vkey, so a faulty or adversarial prover cannot forge a
-proof that resolves — the same liveness-not-safety boundary the sequencer
-trust model draws. It is not only a cost choice: under `network` the whole
-batch input reaches the network's provers: the signed commitments (the
-parties, the token, the payment, the running total, the salt and the
-deadline), the signatures or wallet-code authorization bytes, the clause keys
-and stages, and the fingerprints (`KernelOp` and `UsageClaim`,
-`prover/lib/src/types.rs`). No operation carries a clause's content.
-`SP1_PROOF_MODE` (`groth16` default | `plonk`) picks the
-form; it must be the form of the SP1 verifier contract the deployed verifier pins.
-
----
+**Who proves is a liveness choice.** The relay proves with the backend `SP1_PROVER` names: locally
+(`cpu`, `cuda`) or on the Succinct Prover Network (`network`), paid by the relay's operator
+(`prover/sequencer/src/prover.rs`). The proof verifies against the program key whoever made it, so a
+faulty prover can delay a batch and cannot forge one. Under `network` the whole batch input reaches
+the network's provers: the signed commitments, the signatures or wallet-code authorization bytes, the
+clause keys and stages, and the fingerprints (`KernelOp` and `UsageClaim`,
+`prover/lib/src/types.rs`). No clause content is among them. `SP1_PROOF_MODE` must name the proof form
+of the SP1 verifier the batch verifier pins.
 
 ## The Batch Sequencer
 
-The off-chain service that collects signed protocol operations, assembles
-them into batches, runs the SP1 prover, submits the proof and auxiliary data
-to `FigaroBatchVerifier.settleBatch()`. It publishes nothing a reader needs:
-the batch it lands carries its operation stream and the Core's own events. It
-is implemented as a Rust crate in
-`prover/sequencer/`; that crate's README owns the module contract, the route
-contract and the run-your-own recipe. This section owns
-the trust model.
+The relay collects signed operations, assembles a batch, proves it and sends `settleBatch`. Its
+modules, routes and run-your-own recipe are `prover/sequencer/README.md`; this section owns its trust
+model.
 
-The sequencer is a **coordination convenience, not a trust assumption**. It
-cannot fabricate operations (every operation requires valid EIP-712
-signatures, verified inside the zkVM). It cannot keep a new process out
-(any process can open on `FigaroCore` directly); a process already open on
-the batch path resolves only through a batch built on the state behind the
-verifier's root, which any relay rebuilds from the verifier's logs
-(§ "Operational requirements"). It cannot collect
-anything (`FigaroCore` takes no cut, and the relay's order chooses only among what the parties authorized).
-
-### Operation lifecycle
-
-**1. Submission.** Participants submit signed operations over HTTP. Each
-carries the operation type (commit, resolve, attest-as-seller,
-attest-as-buyer), the payload, and the required EIP-712 signatures; an
-attestation carries what the coordinator takes (§ "What a batched attestation
-carries"). The
-sequencer validates signatures on receipt and rejects malformed or mis-signed
-operations.
-
-**2. Pre-checks.** Before including an operation in a batch, the sequencer
-verifies signature validity, token balance and approval for the VERIFIER (for
-commits), and state consistency (no duplicate commitments; the process exists
-for an extension). Pre-checks are advisory — the proof itself enforces every
-invariant — but they avoid wasting prover compute on batches that would fail.
-
-**3. Batch assembly.** Operations are drained into a `BatchInput` on a
-timer: every `BATCH_INTERVAL_SECS` seconds the relay drains at most
-`MAX_BATCH_OPS` operations, oldest first, and the rest wait for the next tick
-(`prover/sequencer/src/main.rs`, `batch_loop.rs`) —
-together with the sequencer's local state snapshot, the usage claims for
-batch-resolved orders (each the order and, for a process's first order, its
-provenance: the `agreementHash`, the `processDesignHash` and the provenance
-leaf's proof; the stream's `0x03` entry carries a flag byte, `0x01` before
-those three, `0x00` before nothing) and the period. The provenance leaf's key
-is no input: the guest proves first orders' claims under its own constant and
-commits it in the usage hash. The relay's pre-filter reads, against the
-latest block's time, the counter's open period, its `seasoning`, its
-`processUse` for the claim's process and its `sellerCounted` for the process
-and seller, the process design's entry in the list of keys (`standing`) and the seller's
-`MembersRegistry.liveSince`, and drops a claim the counter would skip or one
-whose read fails; it keeps a first order's claim whose count would be refused,
-since its attribution stands. A zero registry address drops every claim. The local
-state is the sequencer's mirror of the batch path's state, maintained
-by replaying its own landed batches.
-
-**4. Proving.** The prover executes the mirror program in the zkVM and
-produces the validity proof, the nine `PublicValues`, the `NetPosition[]`
-(aggregated token movements), and the `BatchEvents` (attestations, the uses
-and their period). A devnet uses the
-mock prover; otherwise `SP1_PROVER` selects `cpu`, `cuda`, or `network`. No
-backend is a trust assumption: the proof verifies against the program vkey
-regardless of who generated it — a sequencer self-proves the way a validator
-runs node software, or buys liveness, never safety, from the network.
-
-**5. The resolution transaction.** One call to `settleBatch(proof,
-publicValues, positions, events, usage, operations)`. The verifier: verifies the proof;
-checks state-root continuity and chain binding; verifies the auxiliary
-calldata hashes against the proof's commitments; executes the net token transfers, every pull before any payout, so a payout listed before the pull it needs lands;
-re-emits the attestations and emits the Core's order and process events from
-the operation stream, and logs the stream (`BatchOperations`); hands the
-uses to `UsageCounter.applyBatchAccrual`; advances the state root.
+The relay is a convenience, not a trust assumption. It cannot fabricate an operation: every one
+carries signatures the guest checks. It cannot keep a new process out: any process can open on
+`FigaroCore`. It cannot collect anything: `FigaroCore` takes no cut, and the relay's order chooses
+only among what the parties authorized. A process already open on the batch path resolves only
+through a batch built on the state behind the verifier's root, which any relay rebuilds from the
+verifier's logs.
 
 ### Trust analysis
 
-**What the sequencer CAN do:**
+**What the relay can do:**
 
-- **Delay** — withhold operations from a batch. Mitigation for a process not yet
-  opened on the batch path: open it directly on `FigaroCore`. A process already open
-  on the batch path cannot move to the direct path; its buyer lands its own
-  resolve instead, with a relay of its own started on the state rebuilt from
-  the chain (`proveAndSettle`, `@figaro-protocol/sdk/relay`), proving with a
-  prover of its choice (§ "Operational requirements" 4).
-- **Order within a batch** — the relay places the operations, and where two
-  signed operations conflict, its order decides which one the guest applies.
-  The guest refuses a commit placed after its process's resolve
-  (`ProcessAlreadyResolved`, `prover/lib/src/kernel.rs` `apply_commit`), the
-  second of two sub-orders signed against one running total
-  (`RunningTotalMismatch`), a resolve placed after a commit that moved the
-  value it was signed over (`StaleResolveAuthorization`, `apply_resolve`),
-  and an attestation placed after its process's resolve
-  (`OrderAlreadyResolved`). Every operation the relay orders is one a party
-  signed or its wallet code authorized, so its order chooses among what the
-  parties authorized and adds nothing they did not; the same choice falls to
-  a block builder on the direct path. A buyer that will not leave the choice
-  to a relay signs no resolve while a commit of its process is pending, and no
-  two sub-orders over one running total; a seller's attestation races the
-  buyer's resolve on either path (`docs/DESIGN_DECISIONS.md` § 6).
-- **Refuse service** — same mitigation as delay.
+- **Delay or refuse.** A process not yet open on the batch path opens on `FigaroCore` instead. A
+  process already open there lands its buyer's resolve through another relay, or through the buyer's
+  own, started on the state rebuilt from the chain and proving with a prover of its choice
+  (`proveAndSettle`, `@figaro-protocol/sdk/relay`).
+- **Order within a batch.** Where two signed operations conflict, the relay's order decides which the
+  guest applies. The guest refuses a commit after its process's resolve (`ProcessAlreadyResolved`),
+  the second of two sub-orders signed for one running total (`RunningTotalMismatch`), a resolve after a
+  commit that moved the value it was signed over (`StaleResolveAuthorization`), and an attestation
+  after its process's resolve (`OrderAlreadyResolved`). Every operation it orders is one a party
+  authorized, and a block builder holds the same choice on the direct path. A buyer that will not leave
+  the choice to a relay signs no resolve while a commit of its process is pending
+  (`docs/DESIGN_DECISIONS.md` § 6).
 
-**What the sequencer CANNOT do:**
+**What the relay cannot do:**
 
-- **Fabricate operations** — every operation requires valid EIP-712
-  signatures, verified inside the zkVM.
-- **Steal tokens** — movements are determined by `FigaroCore` logic inside the
-  proof; the verifier executes only the movements the proof commits to.
-- **Violate invariants** — a batch that violates any of the nine produces no
-  valid proof.
-- **Forge state** — the on-chain state-root chain rejects a proof against a
-  fabricated prior state, and rejects a second landing of a batch that moved
-  the root. A batch that moves no state — usage claims or attestations only —
-  names the current root as both prev and new, so anyone may land its proof
-  again until the root moves: the counter's once-ever
-  `sellerCounted` skips every use the second time, no token moves, and the
-  verifier re-emits the stream, the attestations and `BatchSettled` under a new
-  batch id (`DESIGN_DECISIONS.md` § 27).
-- **Replay across chains or contracts** — `chainId` and `verifyingContract`
-  are in the proof's public inputs.
+- **Fabricate operations:** the guest checks every signature.
+- **Steal tokens:** the verifier moves only what the proof commits to.
+- **Break a rule:** a batch that breaks one of the properties above has no valid proof.
+- **Forge state:** the on-chain root chain refuses a proof against a fabricated prior state, and a
+  second landing of a batch that moved the root. A batch that moves no state names the current root
+  twice, so anyone may land it again until the root moves; the counter's once-ever `sellerCounted`
+  then skips every use, and no token moves (`docs/DESIGN_DECISIONS.md` § 27).
+- **Replay across chains or contracts:** the chain id and the verifier's address are public values.
 
-Correctness of what resolves requires no trust in the sequencer. What does
-require trust is **liveness**: a slow or stopped sequencer delays
-net-position payout for participants waiting on a batch, and a lost state (every copy
-of the root's preimage gone) blocks it until someone holds that state again — by
-rebuilding it from the operation streams every landed batch publishes in its
-transaction (a relay started with `REBUILD_FROM_CHAIN=1`). It cannot affect
-`FigaroCore` — `FigaroCore`'s path is independent of batches — so the sequencer
-is liveness-trusted infrastructure, never safety-trusted: an off-protocol
-convenience, not a trade party, and the direct path stays open to every new
-process. This is
-also why it does not weaken no-escape-hatches: the invariants are enforced by
-the proof, and the sequencer is analogous to a block producer ordering
-transactions, never to a council making discretionary decisions.
-
-| Property | Trust required? | Enforcement |
-|---|---|---|
-| State-transition correctness | none | SP1 proof + on-chain verifier |
-| Chain continuity | none | `prevStateRoot == stateRoot` check |
-| Cross-chain replay prevention | none | `chainId` + `verifyingContract` in public inputs |
-| Batch liveness | the sequencer and the prover it proves with | operational; a new process can open on the direct path, and an open batch-path process resolves when its buyer's signed resolve reaches a relay of the pinned guest, which rebuilds the state behind the verifier's root from the chain |
-| Approval integrity before a batch | the sequencer | pre-submission approval check (operational) |
-| Ordering within a batch | the sequencer | the relay drains oldest first and trial-applies each operation against its mirror (`filter_applicable_ops`, `prover/sequencer/src/assembler.rs`); of two conflicting signed operations, such as two commits signed for one running total, the one it applies first lands and the other is refused. Execution of the chosen order is deterministic |
-
-### State synchronization
-
-The sequencer starts from its kept state (`STATE_PATH`; genesis on a first
-run; with `REBUILD_FROM_CHAIN=1`, the state it rebuilds from the operation
-streams the verifier logs), reads the verifier's on-chain `stateRoot` at
-startup and before every batch, and builds only when it holds a state with
-that root; it advances its
-mirror only after a `settleBatch` of its own has landed. Direct `FigaroCore`
-transactions never touch this state — the two paths share none — so nothing
-on the direct path can move the verifier's root. What CAN move it is another
-submitter: `settleBatch` is permissionless, so if a different sequencer
-instance lands a batch, this one holds no state for the new root and builds
-nothing until it is restarted with `REBUILD_FROM_CHAIN=1`, which replays that
-batch's stream from the chain like every other. No relay serves its state to
-another: the chain is the one source every relay rebuilds from.
+So what resolves needs no trust in the relay. Liveness does. A slow or stopped relay delays payout on
+the batch path, and a lost state blocks it until someone rebuilds it from the operation streams every
+landed batch logs (a relay started with `REBUILD_FROM_CHAIN=1`). No relay serves its state to another:
+the chain is the one source. The relay cannot touch `FigaroCore`, whose path is independent of every
+batch. It is a block producer ordering transactions, never a council deciding, which is why it does
+not weaken the absence of an escape hatch.
 
 ### Batch DoS via approval revocation
 
-`settleBatch` calls `safeTransferFrom` for each net deposit. If any
-participant has revoked their ERC-20 approval between proof generation and
-the transaction landing, the entire batch reverts. This is not fixable
-on-chain — a per-participant "revoked recently" flag would break the
-stateless design and add attack surface — so the mitigation is operational,
-at the sequencer, where it belongs.
+`settleBatch` pulls each net deposit by `transferFrom`. A party that revokes its approval between
+proving and landing reverts the whole batch. The accidental case costs the revoker its own payout. The
+deliberate case is asymmetric: a party with a small position watches for the proof's submission and
+revokes first, delaying every other party's payout at the cost of one approval, again and again.
 
-The **accidental** case costs the revoker their own payout and a re-batch.
-The **deliberate** case is worse because it is asymmetric: an attacker with a
-small position in the batch watches the proof submission in the mempool,
-revokes their approval in a higher-priority transaction, and the whole batch
-reverts — other participants' payouts are delayed at a cost to the attacker
-of one approval transaction, repeatable against specific counterparties.
+The chain cannot fix it: a per-wallet flag of recent revocation would break the verifier's stateless
+design and add attack surface. So the guard is the relay's. It reads each commit's balance and
+allowance at its door and again just before proving, and drops a commit its wallets do not cover
+(`prover/sequencer/README.md` § "Funding" and § "Before proving"). A revocation inside the proving
+window still reverts the batch; the relay reads that refusal as deterministic and never proves the
+batch again.
 
-**What the relay does about it** (`prover/sequencer`):
-
-1. **Funding is checked twice, against the latest block.** A commit's two
-   bonds — the buyer's 2 × payment, the seller's 2 × cumulative value — are
-   read as balance and allowance to the verifier when the operation arrives
-   (`/submit` refuses an unfunded commit with `402`, naming the party and the
-   shortfall) and again at
-   batch formation, right before proving, where each wallet's balance and allowance are
-   allocated across the batch's commits in order (the verifier pulls a
-   wallet's bonds from one balance and one allowance, so a commit is kept only
-   if its wallet still covers it after the commits kept before it, and both
-   bonds of a commit whose buyer is its seller count together); a commit that
-   does not fund is dropped there and dead-lettered, never proved, and is
-   re-submittable once funded. A commit whose balance or allowance could not
-   be read is not dropped: it is deferred with what was filtered behind it and
-   read again when next drained. A revocation inside the
-   proving window itself still reverts the batch; the chain's evaluated
-   refusal is deterministic, so the batch is dead-lettered on the first
-   attempt, never re-proved, and its operations are re-submittable.
-   The door reads a commit's bonds from the landed chain alone. A commit
-   whose bond would come from a payout of a resolution sent earlier in the
-   same round is refused there (`unfunded commitment`), though `FigaroCore`
-   accepts it, because there the two are separate transactions. That is the
-   batch path's own rule: `settleBatch` makes every pull before any payout,
-   so a payout of a batch cannot fund a pull of the same batch. The order
-   lands in a later batch, once the payout has landed.
-2. **The door is bounded.** A per-IP submit rate limit (`429`), an in-flight
-   cap and a request timeout stand in front of the mempool's queue caps and
-   body cap; an operation re-queued after transient submission trouble is
-   dead-lettered after a fixed number of attempts, so nothing loops.
-3. **The direct path stays open** to every address, always: a relay's refusal
-   is a liveness decision about its own batches, never a protocol outcome.
+One rule follows from the verifier and is the batch path's own. `settleBatch` makes every pull before
+any payout, so a payout of a batch cannot fund a pull of the same batch. A commit whose bond would come
+from a resolution sent in the same round lands in a later batch, once the payout has landed, though
+`FigaroCore` accepts it, since there the two are separate transactions.
 
 ### What a batch may cost the relay
 
-The relay pays the gas of every `settleBatch` call it sends. The verifier
-forwards a party's wallet code (an EIP-7702 delegation or a contract
-wallet's `isValidSignature`) and a token's `transferFrom` all the gas left.
-Code that burns that gas and then answers yes lands the batch, and nothing
-names the party. The relay therefore bounds what it pays for a batch by that
-batch's own plan, never by the tick's whole budget:
+The relay pays the gas of every `settleBatch` it sends. The verifier forwards all the gas left to a
+party's wallet code (an EIP-7702 delegation or a contract wallet's `isValidSignature`) and to a
+token's `transferFrom`. Code that burns that gas and then answers yes lands the batch, and nothing
+names the party. So the relay bounds what it pays by the batch's own plan, never by the tick's whole
+budget:
 
-1. **The plan is read from the batch sent.** `submitter::submit_batch`
-   computes the plan from the positions, events, operation stream and
-   calldata it sends (`submitter::planned_settle_gas`), by the same function
-   the tick cut the batch by (`submitter::settle_plan`,
-   `gas::settle_gas_estimate`). No caller passes a ceiling of its own.
-2. **The ceiling is the plan with a stated margin.** One more planned
-   transfer per net position (`SETTLE_GAS_PER_POSITION`), then a quarter
-   over the whole (`SETTLE_GAS_HEADROOM_PCT`), never past the tick's budget
-   (`gas::settle_ceiling`). A batch whose plan is all positions costs the
-   relay at most about two and a half times its plan; a batch with no
-   position, at most a quarter over its plan.
-3. **Above it, nothing is sent.** A node's estimate above the ceiling is a
-   deterministic refusal that names nobody. The batch's wallet-code
-   operations are dead-lettered alone and the rest re-queued; a batch with
-   none is isolated by splitting, so the operation that reverts alone is
-   dead-lettered alone (`classify_deterministic_revert`, `Mempool::isolate`).
-   A party's code can answer the relay's check within
-   `WALLET_CODE_EXECUTION_GAS` and burn far more in the node's estimate; a
-   limit set at that estimate would make the relay pay past its plan for
-   every batch the code rides in. Past the most the node takes for one
-   transaction, the node refuses the send with an error that is not a revert;
-   read as transient, it would have the batch re-proved until the re-queue
-   cap dead-lettered every operation beside the wallet's.
-4. **The send never passes it.** The gas limit is the estimate with a quarter
-   of headroom, capped at the ceiling (`gas::settle_gas_limit`), so code that
-   burns whatever it is forwarded at inclusion burns at most the ceiling.
-5. **A batch with uses is sent with at least its plan.** The verifier
-   reverts a batch whose call to the counter ran out of the gas it was
-   handed (`AccrualStarvedOfGas`, `docs/DESIGN_DECISIONS.md` § 19). The
-   node's estimate is the lowest gas at which the call does not revert, and
-   it can sit near the band where the counter's call is starved. A relay
-   that sent only the estimate with its headroom could see its own batch
-   revert there. A batch that carries a use is therefore sent with the larger
-   of the estimate with its headroom and the batch's plan, which counts
-   `SETTLE_GAS_PER_USE` for each use, and never past the ceiling
-   (`gas::settle_send_gas_limit`). A batch with no use keeps item 4's rule.
-   The plan fits under the ceiling for every batch the relay forms, because
-   the tick cuts a batch's claims until its plan fits the budget
-   (`gas::trim_claims_to_budget`) and the ceiling is at least the plan under
-   that budget. The Forge probe `test_settleBatch_gasStarvationProbe` holds
-   the plan at or above the lowest gas at which the batch lands, at one,
-   sixteen, thirty-two and sixty-four uses.
+1. The plan is computed from the batch sent (`submitter::planned_settle_gas`).
+2. The ceiling is the plan with a stated margin, never past the tick's budget (`gas::settle_ceiling`,
+   `SETTLE_GAS_PER_POSITION`, `SETTLE_GAS_HEADROOM_PCT`).
+3. Above it nothing is sent, and the refusal is handled as one that names nobody
+   (`classify_deterministic_revert`, `Mempool::isolate`).
+4. The send's limit is the estimate with its headroom, capped at the ceiling (`gas::settle_gas_limit`).
+5. A batch that carries a use is sent with at least its plan (`gas::settle_send_gas_limit`), since
+   the verifier reverts a batch whose call to the counter ran out of gas (`AccrualStarvedOfGas`,
+   `docs/DESIGN_DECISIONS.md` § 19). `test_settleBatch_gasStarvationProbe` holds the plan at or above
+   the lowest gas at which the batch lands.
 
-A use a batch leaves uncounted for a gate of the counter, such as a period
-that closed in flight, is not lost: the verifier logs the batch's operation
-stream, and whoever sends its claim again has a later batch prove it
-(`fetchSkippedBatchUses`, `SequencerClient.submitUsageClaim`). This relay
-keeps no claim once its batch lands. A stranger's relay may set its gas limit
-otherwise; a limit that starves the counter only reverts its own batch.
-
-The margin is sized for an honest token. A token whose transfer costs up to
-twice what a position is planned at lands, and its send keeps the whole
-headroom over the estimate. The quarter covers the one-time storage a first
-batch writes. The headroom shrinks only for an estimate past the plan and its
-per-position margin. The tests are
-`a_batch_whose_code_burns_the_forwarded_gas_costs_the_relay_no_more_than_its_own_ceiling`
-and `a_batch_in_a_token_costing_twice_the_planned_transfer_lands`
-(`prover/sequencer/src/submitter.rs`).
-
-### Operational requirements
-
-1. **Monitor the verifier** — the relay reads `stateRoot` before every batch
-   and builds only on a state it holds whose root that is, so a batch landed
-   by another submitter is detected before the next proof is generated
-   against a stale root.
-2. **Check approvals before submission** — for every position,
-   `allowance(participant, verifier) >= netAmount` at a recent block; exclude
-   shortfalls.
-3. **Reorgs** — the relay applies no finality threshold: it advances its
-   mirror once the `settleBatch` receipt shows success
-   (`prover/sequencer/src/submitter.rs`), and reads the verifier's `stateRoot`
-   before every batch, so a mirror a reorg left ahead of the chain's root
-   builds nothing until it holds a state with that root.
-4. **Keep the root's preimage** — the sequencer holds the off-chain PREIMAGE
-   of the on-chain state root, on disk at `STATE_PATH`, written before each
-   batch is sent. Losing that copy loses nothing: a relay
-   started with `REBUILD_FROM_CHAIN=1` (`prover/sequencer/src/rebuild.rs`)
-   replays every landed batch's operation stream from the verifier's
-   `BatchOperations` logs, holds each root to the one its `BatchSettled` names, and
-   starts on the result. A relay
-   that does not hold the state behind the verifier's root refuses to start.
-5. **A revert is not retried** — a `settleBatch` the chain refuses, at
-   estimate or mined, is deterministic: the refused batch is never re-sent;
-   the operations a refusal names are dead-lettered, the rest re-queued, and
-   a refusal that names nobody is isolated by splitting
-   (`prover/sequencer/src/submitter.rs`, `batch_loop.rs`). Only transport
-   trouble re-queues the batch's operations for the next tick. A batch with
-   uses is sent with at least its planned gas (`gas::settle_send_gas_limit`).
-
-### Relationship to protocol safety
-
-The sequencer's trusted scope cannot reach `FigaroCore`: it cannot undo a
-resolved process, cannot reorder or modify payouts, cannot drain `FigaroCore`
-(the verifier is a separate contract), and cannot forge proofs. The worst
-outcome of a compromised or stopped sequencer is delayed batch resolution:
-any relay, started on the state rebuilt from the verifier's logs
-(`REBUILD_FROM_CHAIN=1`), resumes (`AUDITOR_HANDOVER.md` § "Accepted risks and known limitations", row 6).
+The tests that hold the ceiling are
+`a_batch_whose_code_burns_the_forwarded_gas_costs_the_relay_no_more_than_its_own_ceiling` and
+`a_batch_in_a_token_costing_twice_the_planned_transfer_lands` (`prover/sequencer/src/submitter.rs`).
+A use a batch leaves uncounted for a gate of the counter is not lost: whoever sends its claim again
+has a later batch prove it (`fetchSkippedBatchUses`, `SequencerClient.submitUsageClaim`). A stranger's
+relay may set its gas otherwise; a limit that starves the counter reverts only its own batch.

@@ -3,7 +3,7 @@
 /**
  * MemberResolutionHistory — renders a member's public-graph resolution history:
  * the resolution + coordination history reconstructed from on-chain events
- * (DATA_LAYER.md §"Reputation derivation"). Pure render — the
+ * (DATA_LAYER.md § "Why the public side is public"). Pure render — the
  * caller supplies the history via useMemberResolutionHistory.
  *
  * Every figure is recomputed from events, never a stored score. A seller

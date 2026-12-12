@@ -84,8 +84,9 @@ SP1_REAL_PROOF=1 cargo run -p figaro-prove-test --release
 This runs a real local CPU proof of the canonical batch and prints cycle
 count, proof generation time, and proof size for your machine. Without
 `SP1_REAL_PROOF=1` it only mock-executes (fast, no proof). `SP1_PROVER=cpu`
-(or `cuda`) is what this sequencer runs itself, entirely locally — no
-external proving service is wired into this codebase today. Because
+(or `cuda`) proves locally; `SP1_PROVER=network` submits the same program and
+inputs to the Succinct Prover Network, paid by the requester's
+`NETWORK_PRIVATE_KEY` (`src/prover.rs`). Because
 `FigaroBatchVerifier.settleBatch` is permissionless, a proof produced any
 other way — bigger hardware, or a third-party SP1 proving network — resolves
 identically; this crate's local flow is one way to produce a proof, not the

@@ -45,8 +45,7 @@
  * counted in, and belongs whole to that period.
  *
  * THE CREASE. FigaroCore and FigaroBatchVerifier share no state and never call
- * each other (docs/SCALING_STRATEGY.md § "Two resolution paths, two DISJOINT
- * state universes"). Exactly ONE thing crosses: the batch's uses, as proved
+ * each other (docs/SCALING_STRATEGY.md § "The two paths share no state"). Exactly ONE thing crosses: the batch's uses, as proved
  * (process design named or none, process, seller) entries. Money crosses as
  * net token positions, which is resolution, not state. This model is the
  * instrument that sees both universes at once and interleaves them
