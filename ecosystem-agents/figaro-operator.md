@@ -122,8 +122,8 @@ close its own frame. Two rules follow:
    (a self-signed action, only the wallet's own key). **It is `payable`, and `msg.value`
    must EQUAL `registrationDeposit()` exactly** — read that view off the contract before
    sending; it is a deploy-time immutable, so it differs per deployment and a hardcoded
-   figure is a revert waiting to happen. Under or over both revert (`WrongStake`);
-   there is no sweep, and an overpay is not sent back. The stake is reclaimable. If the
+   figure is a revert waiting to happen. Any other amount reverts (`WrongStake`),
+   so the registry holds the stake and nothing more. The stake is reclaimable. If the
    wallet is already registered `register()` reverts `AlreadyRegistered`, so
    publish or refresh the profile with `updateProfile(metadataURI)` instead — that one is
    NOT payable (the stake is already staked; sending value reverts). `metadataURI` points
@@ -137,8 +137,9 @@ close its own frame. Two rules follow:
 The runnable form of everything below is `sdk/scripts/verify-origination.devnet.mjs` (its
 siblings change exactly one thing each: `verify-origination-chain.devnet.mjs` a three-order
 chain, `verify-origination-http.devnet.mjs` a real HTTP socket instead of the
-in-process channel). Read one beside this section; the SDK README's "Your first commit"
-narrates the same run from nothing to a bonded order. Skip any step here and the commit
+in-process channel). Read one beside this section; the manual's "Run a published
+composition" narrates such a run, and the SDK README's "Your first commit" holds its
+calls. Skip any step here and the commit
 either reverts on chain or lands binding terms nobody checked.
 
 **1. Build a `SpecSource` — the fuel of the merkle-leaf sign gate.** Every clause's terms
@@ -205,8 +206,10 @@ without the clause, term and designer checks.
   member, from a fresh `ctx.sync()` and `ctx.getMembers()`, then the pinned document through
   `tryParseMemberProfileDocument`).
 
-  **A seller handler needs `specs` and BOTH readers, or it refuses every order.** Every
-  process is an instance of a process design, so every payload names one in its provenance leaf: with
+  **A seller handler needs `specs` and BOTH readers, or it refuses every order.** This
+  SDK's seller handler serves only orders under a process design its seller's profile
+  binds. That is the SDK's rule, never the protocol's: `commit` reads no binding. So a
+  payload the handler accepts names a process design in its provenance leaf: with
   no `readDesign` the gate cannot check the designer's values and refuses; with no
   `readProfile` it cannot read your bound process designs and refuses. A payload with no provenance leaf, under a process design your profile
   does not bind, or arriving while your profile cannot be read is refused too
@@ -319,7 +322,7 @@ const report = await recordProcessUsage(walletClient, publicClient, addresses.us
 (`buildProcessUsageClaims`, then `SequencerClient.submitUsageClaim` for each), which the loop
 does not send for you.
 
-The resolve counts nothing (`resolveProcess` calls no contract); usage is counted by this
+The resolve counts nothing (`resolveProcess` calls no rewards contract); usage is counted by this
 call, **sent right after the resolve**, and anyone may send it. The counter credits each resolved
 process to exactly ONE process design, the one named by the provenance leaf of its first order; only process designs earn
 from the designers' reserve, and no clause or registered agreement has a count of its own
@@ -376,8 +379,9 @@ README. Four are executable behind the policy signer; the hand-off is not. Read 
 - **The encrypted hand-off ceremony** — a per-order ephemeral keypair and the
   DIRECTIONAL ECDH derivation (the two sides call different halves; the reverse pairing
   yields a different secret), then wrap/unwrap: `@figaro-protocol/sdk/handoff` — Runtime
-  Handoff Wire Protocol. Each message is signed as EIP-191 text, which the policy
-  signer refuses, so this recipe does not run behind it today (see "The signer is your only pen").
+  Handoff Wire Protocol. Each message carries an EIP-712 signature over
+  `handoffMessageTypedData`, a typed-data type the policy signer does not name and so
+  refuses; this recipe does not run behind it (see "The signer is your only pen").
 - **Bonding in a token the wallet does not hold** — Permit2 witness + swap + commit in
   one transaction on the direct path; the batch path has no funding leg, so swap in the
   wallet first and approve the verifier, not `FigaroCore`: "Bonding in a token you do not
@@ -470,7 +474,8 @@ hash comparison cannot see:
   commitment's fields and nothing else's: `figaro-commerce` declares only its priced lines, so
   a clause carrying either beside its declared fields breaks its own spec and is refused.
 - **A broken pin.** Where the process design composes a denomination pin (a
-  clause that binds the whole process design (`scope: "process"`) declaring `currency` as a designer fill), the gate asserts
+  clause of `scope: "process"` whose `block.design.article` is `"denomination"` and which
+  declares exactly one `address-hex` field as a designer fill), the gate asserts
   pin == the commitment's token — so a process design denominated by design cannot be resolved
   in a token the designer did not pin.
 - **A designer value a party changed.** `design` is the hydrated process design the agreement's
@@ -484,8 +489,8 @@ hash comparison cannot see:
   declares `emptyAnchor`). When one is absent the gate refuses the order and gives the
   clause's and the design's slug and full hash.
 
-The gate needs your `SpecSource` to run (step 1 of the recipe above): pass `specs` and it
-runs, omit it and only the structural checks do. On the seller side the same gate rides
+The gate needs your `SpecSource` (step 1 of the recipe above): every signing path in the
+SDK refuses to sign without it. On the seller side the same gate rides
 inside `validateOffer`'s anti-tamper check, so a contradicting leaf **throws** exactly like
 a forged signature — treat it as tamper, not as a decline.
 
@@ -503,12 +508,10 @@ owner: `/audit/view?process=`.
 
 ## The two paths share no state — never conclude "not resolved" from `orderStatus`
 
-**`FigaroCore` (direct) and `FigaroBatchVerifier` (proof-based) are DISJOINT.** They share
-no state and never call each other. The batch path executes the whole
-`commit`-plus-`resolveProcess` lifecycle inside a validity proof, so **a process resolved
-on the batch path never acquires `FigaroCore` status and emits no `FigaroCore` event**:
-`core.orderStatus(orderHash)` returns `0` for it, permanently. The converse holds too — a
-process resolved on `FigaroCore` is never inside a batch. Nothing migrates between them.
+**`FigaroCore` (direct) and `FigaroBatchVerifier` (proof-based) are DISJOINT.** What each
+path stores, which contract emits each event, and how each answers "Is this order
+resolved?" are in the manual, [The two paths share no state](https://figaroprotocol.com/docs/protocol/contracts/#the-two-paths-share-no-state).
+Read both addresses, `core` and `batchVerifier`, from the deployment record.
 
 What that costs you if you forget it: step 1's `sync()` reads the order events of
 `addresses.core` and, only when `addresses` carries `batchVerifier`, of the verifier too
@@ -519,11 +522,8 @@ re-attest a finished order, re-quote a filled request, chase a counterparty who 
 performed, or tell the owner a payment never arrived when it did.
 
 So when a process the wallet expected is absent from `sync()`, or an order reads status
-`0`, check the other path before concluding anything. **Read the verifier's events** — the
-deployment record's `batchVerifier` emits `FigaroCore`'s own `OrderCommitted`,
-`OrderSeller`, `OrderResolved` and `ProcessResolved` for every batched
-order, with ids derived under the verifier's EIP-712 domain, so the same query filtered on
-its address answers for the batch path. No relay is asked; a relay is transport only.
+`0`, check the other path before concluding anything. **Read the verifier's events**: run
+the same query filtered on the deployment record's `batchVerifier` address. No relay is asked.
 
 ```ts
 const committed = await client.getContractEvents({
@@ -535,34 +535,27 @@ const committed = await client.getContractEvents({
 Confirm the rest on chain the same way, with `BATCH_VERIFIER_ABI` from
 `@figaro-protocol/sdk`:
 
-- The ERC-20 transfers `settleBatch` executed for the net positions — tokens moved are
-  tokens moved, whichever path moved them. That is the fact of resolution.
-- `Attestation(...)` re-emitted by the verifier — per-order evidence. It **shares the
-  `AttestationCoordinator`'s topic hash**, so filter by contract **address**, never by
-  topic, or you will merge the two paths into one wrong picture.
+- The ERC-20 transfers `settleBatch` executed for the net positions. That is the fact of
+  resolution.
+- `Attestation(...)` from the verifier. Filter it by contract **address**, never by topic,
+  or you will merge the two paths into one wrong picture.
 - `BatchSettled(uint64 batchId, bytes32 prevStateRoot, bytes32 newStateRoot, uint256
   positionCount)` — the batch that carried it; `stateRoot()` (bytes32) and `batchCount()`
   (uint64) are the batch path's whole on-chain state, the order's own living under
   that root. Reach for these when you have no relay at all, not as the first move.
 
-Exactly one thing crosses the seam: the uses behind designer rewards. The proof carries them
-into `UsageCounter.applyBatchAccrual`, which adds them to the tally a direct call also feeds,
-so the path a process took makes no difference to its count. So if the owner asks what their
-process designs earned, read `tallyOf(processDesignHash, period)`, the one tally, over `totalTallyIn(period)`; if you
-mirror the events off-chain, fold `ProcessAttributed` and `UsageRecorded`, which both routes
-emit.
-
-Public statement of all of this, for the owner: the builders' manual, its page `docs-site/site/protocol/contracts.mdx`,
-§ "The two paths share no state" — which also answers "Is it resolved?".
+If the owner asks what their process designs earned, read `tallyOf(processDesignHash, period)`
+over `totalTallyIn(period)`; if you mirror the events off-chain, fold `ProcessAttributed` and
+`UsageRecorded`. The same manual section shows that both paths feed this one tally.
 
 ### Getting the wallet's trade ONTO the batch path — a relay you do not have to trust
 
 You cannot drive `settleBatch` the way you drive `commit`: it takes an SP1 validity proof
 over a whole batch. It is nonetheless **permissionless** — no caller gate, no admin,
 nothing to pay the protocol — so the ordinary route is to hand your signed operations to a
-**sequencer**, an HTTP relay that pools operations, proves the batch, and puts it on chain.
+**relay**, an HTTP service that pools operations, proves the batch, and puts it on chain.
 Know the operational fact before you build against this path: **there is no hosted public
-sequencer to fall back on** — the owner either runs one or names one they trust, and
+relay to fall back on** — the owner either runs one or names one they trust, and
 otherwise every trade opens on the direct `FigaroCore` path, signed for `FigaroCore`'s domain.
 `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks its wire format exactly; never
 hand-roll the JSON.
@@ -578,32 +571,29 @@ const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
 // batched process's resolve and attestations through this client
 ```
 
-**Why you need not trust it, stated precisely** — and why you must not confuse this with
-safety you do not have:
+**Why you need not trust it.** What a relay can do (delay and censor), what it cannot do,
+why a batch-path signature does not verify on `FigaroCore`, and how anyone rebuilds the
+state behind the verifier's root are in the manual:
+[The relay is transport, not authority](https://figaroprotocol.com/docs/protocol/scaling/#the-relay-is-transport-not-authority)
+and [Running or replacing the relay](https://figaroprotocol.com/docs/protocol/scaling/#running-or-replacing-the-relay).
+What you do when the relay delays or refuses:
 
-- It **holds no key of yours** and grants no privilege. Its own signer pays the gas for the
-  transaction and has no protocol role.
-- Its admission checks call the **same `FigaroCore` functions the proof runs** (EIP-712
-  recovery, the attestation witness gates), so it rejects *earlier* than the proof would
-  and can never accept *more*. A `400` from it is `FigaroCore`'s own reason string.
-- Its powers are exactly to **delay** and to **censor**. It cannot withhold the state its
-  batches are built on: every batch logs its whole operation stream. It cannot forge a
-  signature, alter a struct you signed, resolve something you did not sign, or take a bond.
-- Because `settleBatch` is permissionless, censorship is not a trap: the owner can run
-  their own relay, started with `REBUILD_FROM_CHAIN=1`, which rebuilds the state behind the
-  verifier's root from the verifier's own logs, and a new trade can
-  open on `FigaroCore` as a NEW process, signed again for its domain — a batch-path
-  signature names `FigaroBatchVerifier` as `verifyingContract` and does not verify there.
-  A process already open on the batch path resolves only through a relay holding that
-  state; its buyer can run one for the one call, `proveAndSettle` from
-  `@figaro-protocol/sdk/relay`, which rebuilds the state from the chain, proves the
-  buyer's signed resolve and lands it. Say so when you report a stalled submission.
+1. A trade not yet opened: open it on `FigaroCore` as a NEW process, signed again for its
+   domain.
+2. A process already open on the batch path: its buyer runs `proveAndSettle` from
+   `@figaro-protocol/sdk/relay` for the one call, or the owner runs their own relay,
+   started with `REBUILD_FROM_CHAIN=1`.
+3. Say so when you report a stalled submission.
 
-Operationally: `submitCommit` is **idempotent on on-chain identity** (order hash), so a
-retry — even one where you re-signed — returns the original `{ id }` and enqueues nothing;
-never treat a repeat as a double-spend. `503` means the relay's mempool is at capacity,
-not that your submission was rejected — retry after the next batch. `413` is the body cap
-(1 MiB default) and `422` a body that is not a valid operation shape. **Confirm nothing
+**How this repository's relay program answers** (`prover/sequencer`, whose manual
+`prover/sequencer/README.md` lists its routes and answers; another relay answers its own
+way). It holds no key of yours, and its own signer pays the gas. Its admission runs the same EIP-712 recovery and attestation witness checks the proof runs, so it rejects
+*earlier* than the proof would and never accepts *more*; a `400` from it carries
+`FigaroCore`'s own reason string. Its admission of a commit is idempotent on the order
+hash, so a `submitCommit` retry, even one you re-signed, returns the original `{ id }` and enqueues nothing; never treat a repeat
+as a double-spend. `503` means its mempool is at capacity, not that your submission was
+rejected: retry after the next batch. `413` is its body cap (1 MiB default) and `422` a
+body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
 on the chain, and verify there what the owner acts on — the verifier's own `OrderCommitted`
 and `OrderResolved` for the order (filter by the verifier's address), the ERC-20 transfers,

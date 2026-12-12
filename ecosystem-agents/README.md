@@ -104,13 +104,14 @@ UIs compete — that is what permissionless and decentralized mean.
 ## The run that proves a stranger's wiring
 
 Before you trust any of these prompts with a key, run the whole handshake yourself on
-a local chain you own: `sdk/README.md` § "Your first commit" is the shortest path from nothing to
-a bonded order on chain — bring up the chain and an IPFS node, put something on the network
-to discover, originate through the SDK's two loops, read the process back out of band, and
-resolve it. Every step is a command; nothing in it is hosted by anyone. It is the same
-sequence `figaro-operator` runs, in a form you can watch, and its runnable script
-(`sdk/scripts/verify-origination.devnet.mjs`) is the reference these prompts are written
-against.
+a local chain you own. The manual's
+[Run a published composition](https://figaroprotocol.com/docs/building/run-a-published-composition/)
+walks it from nothing to a resolved process: bring up the chain and an IPFS node, find
+something on the network, originate, read the process back out of band, and resolve it.
+Every step is a command; nothing in it is hosted by anyone. `sdk/README.md` § "Your first
+commit" holds the SDK calls of the two loops, the resolve and the count of the use, and
+`sdk/scripts/verify-origination.devnet.mjs` runs those calls on a local chain. It is the
+same sequence `figaro-operator` runs, in a form you can watch.
 
 ## Three habits, stated once
 

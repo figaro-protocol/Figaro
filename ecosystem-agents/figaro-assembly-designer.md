@@ -113,11 +113,12 @@ A withdrawn registration still hydrates, but it is not one to bind into a new de
 
 The published process design document is the **exact process design shape `@figaro-protocol/sdk` hashes** — not a
 canvas sketch. `processDesignHashOf(assembly)` is the registry key, so any other shape
-computes a hash that matches nothing and cannot be registered. The process design is
-`{ name?, summary?, description?, imageURI?, imageAlt?, faq?, processClauses?, agreements: ProcessDesignAgreement[] }`, each
-`ProcessDesignAgreement` `{ id: "agreement-<i>", agreementHash, clauses, follows? }`, every clause map keyed by clause
-KEY — `keccak256` of the canonical clause spec without its `block`, the `clauseKey` each registry row carries
-— never by the name a spec displays.
+computes a hash that matches nothing and cannot be registered. The document's shape, its
+leaf and root convention, the process clauses leaf and the topology through `follows` are
+in the manual, [How a process design composes from registered agreements](https://figaroprotocol.com/docs/protocol/clauses/#how-a-process-design-composes-from-registered-agreements).
+Beside the fields named there, the document may carry `imageURI` and `imageAlt`. Key every
+clause map by clause KEY — `keccak256` of the canonical clause spec without its `block`, the
+`clauseKey` each registry row carries — never by the name a spec displays.
 
 **Build it with `buildProcessDesign` (root `@figaro-protocol/sdk`), not by hand.** It takes, per
 order, EITHER the
@@ -149,15 +150,13 @@ derive identity.
 - **One agreement per future `FigaroCore` order**, labeled `"agreement-<index>"` (`agreement-0`,
   `agreement-1`, …), in order. The label is the topology reference target — stable within the
   process design, not a chain id and not a party (the process design is party-agnostic; addresses bind at
-  runtime). Agreements are ordered, so one registered agreement may hold two.
+  runtime).
 - **Each agreement is a `clauses` map: `clauseKey → design-time fields`.** An empty
   `{}` = the clause is composed with no fields set (seller fills at first-use, buyer at
   checkout). Per-node clause choices AND the per-edge mechanism both live in this map. Its
   key is `agreementHashOf({ clauses })`.
-- **Topology is no clause — it is each entry's `follows`.** A registered agreement
-  carries no topology, so one registered agreement fits any position; each entry of the
-  process design carries `follows` — the root is `[]`; a child names its parents' local
-  `"agreement-<i>"` labels. At checkout each order's agreement carries the edges as the
+- **Topology is no clause — it is each entry's `follows`** (the manual section above). At
+  checkout each order's agreement carries the edges as the
   format's topology leaf (`Agreement.follows`, the parents' order hashes). There are **no** `nodes`/`edges` arrays —
   that is a canvas-internal editing form, never the published document.
 - **`processClauses` is where a clause that binds the whole process design (`scope: "process"`) lives** — the same
@@ -226,19 +225,14 @@ Each `agreementHash` names an agreement registered on the list of keys under the
 agreement you bind carries exactly its own clauses; anyone can register one, so read its
 clauses by key, and review every key in each agreement before you register it.
 
-No clause is composed for the link back to your design. Every agreement instantiated from
-the process design carries, as `agreement.provenance`, the `agreementHash` of the agreement it
-fills and the process design's `processDesignHash` — the agreement format's reserved provenance leaf
-(key `PROVENANCE_LEAF_KEY`, `keccak256("figaro-agreement-provenance")`), written by the
-instantiation, never by the process design. After resolution, `UsageCounter.recordUse` called with a
-process's first order (signed `processId` zero) proves that leaf under the order's
-`checkoutHash` and attributes the whole process, once and for good, to the `processDesignHash`
-it names (`ProcessAttributed`); each seller of the process is then counted under that
-attribution. Only process designs earn from the designers' reserve: you are credited as the
-designer of record while your process design registry stake is live, and the counter counts a use only
+No clause is composed for the link back to your design: the instantiation writes the
+provenance leaf, never the process design. Its key and bytes, and how `UsageCounter.recordUse`
+proves it to attribute a process, are in the manual section above. The attribution emits
+`ProcessAttributed`, and each seller of the process is then counted under it. You are
+credited as the designer of record while your process design registry stake is live, and the counter counts a use only
 once your registration and each seller's member stake have stood for its `seasoning()`, which
 the deployment sets. No registered agreement and no clause earns on its own. The two reserved
-keys of the format — the provenance key and `PROCESS_CLAUSES_LEAF_KEY` — are never an
+keys of the format — `PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` — are never an
 `agreementHash`.
 
 Track any NEW clauses separately (Step 2 / Step 6 output) — the process design composes only
@@ -263,8 +257,8 @@ signed by the **user's** key (or hand them the calldata).
 **Then PROVE it originates — registration is not origination.** A process design can be
 registered, discoverable, and still refuse to become a bonded order (a required term no
 one fills, a leaf contradicting the struct, a topology that cannot be walked). The proof
-is the SDK's own autonomous-origination runners, which the SDK README narrates as its
-"Your first commit" step 4: `verify-origination.devnet.mjs` for a single-order process design
+is the SDK's own autonomous-origination runners, whose calls the SDK README holds in its
+"Your first commit": `verify-origination.devnet.mjs` for a single-order process design
 and `verify-origination-chain.devnet.mjs` for a multi-order chain, run against a devnet
 the user brings up themselves. They DISCOVER their process design from the registry and
 hydrate it — nothing is hardcoded — but they take the first process design of their shape they

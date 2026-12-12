@@ -19,6 +19,13 @@
 <div class="tsd-comment tsd-typography"><p>Register a derivation rule under the name a spec's <code>block.checkout.derives</code>
 entry gives it. Last write wins — the registry's extension point: a rule
 a stranger's clause names lands here without touching checkout code.</p>
+<p>The SDK ships one rule, <code>dimensional-weight</code>: billed = max(gross mass,
+volumetric), where volumetric = packaged volume ÷ divisor and each packaged
+dimension is rounded up to the next whole centimeter first. Its inputs are
+<code>mass</code> (grams), <code>length</code>, <code>width</code>, <code>height</code> (millimeters) and <code>divisor</code>.
+It derives nothing when any input is missing or not positive: the greater
+of two weights is unknown while one is, and with no divisor dimensional
+weight does not apply.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -27,7 +34,7 @@ a stranger's clause names lands here without touching checkout code.</p>
 <li><span><span class="tsd-kind-parameter">derive</span>: <a href="../types/index.CheckoutDerivationRule.html" class="tsd-signature-type tsd-kind-type-alias">CheckoutDerivationRule</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L634">checkoutPlan.ts:634</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L635">checkoutPlan.ts:635</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

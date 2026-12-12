@@ -19,12 +19,101 @@
 <div class="tsd-comment tsd-typography"><p>A verifier for SD-JWT VC presentations, with the issuer keys the builder
 resolves by its own means, or the X.509 trust anchors it passes, or, when
 it passes neither, the issuer's JWT VC Issuer Metadata read through the
-check's <code>fetchJson</code> (see the module comment for what it checks and what it
-does not). It throws when given both, and when an anchor is not a DER
+check's <code>fetchJson</code>. It throws when given both, and when an anchor is not a DER
 certificate this module reads. The verifier
 returns what the presentation shows, or unchecked with a reason; it THROWS
 when the presentation does not verify, so that <code>checkPresentation</code>
 reports it as such.</p>
+<p>Where the issuer's key comes from. Never from the presentation: the
+holder's <code>issuerMaterial</code> is not read, since a key the holder supplies
+proves nothing about the issuer. The reader's policy picks one key
+discovery and validation mechanism of SD-JWT VC § 2.5, by the options it
+passes, never by what the presentation carries (§ 7.3: an attacker must not
+influence the type of verification process):</p>
+<ul>
+<li><code>x509TrustAnchors</code>: the Inline X.509 Certificates mechanism. The issuer
+JWT verifies under the key of the end-entity certificate of its <code>x5c</code>
+header, and the chain validates at <code>now</code> up to one of the anchors the
+reader passed (<code>validateCertificatePath</code>, <code>./x509.ts</code>, which states
+what it does not check: revocation of certificates, name constraints,
+policies, key usage, other extensions). The SDK bundles no anchor. The
+issuer this mechanism establishes is the subject of the end-entity
+certificate; the outcome names it by <code>iss</code>, and only when a
+subjectAltName of that certificate binds <code>iss</code> (§ 2.5, § 7.3).</li>
+<li><code>issuerKeys</code>: the keys of the issuer <code>iss</code> names, by the reader's own
+resolver.</li>
+<li>neither: the issuer's JWT VC Issuer Metadata (§ 4), read through the
+check's own <code>fetchJson</code>. An <code>x5c</code> header is then not read: under this
+mechanism it does not identify the issuer (§ 7.3).
+The SDK fetches nothing by itself and bundles no issuer. When the tool
+cannot obtain or validate the issuer's key (no <code>iss</code>, an <code>iss</code> the
+metadata rule does not take, a document it cannot read or that does not
+conform, a resolver that knows no key, no anchor passed, a chain that
+reaches no anchor, an <code>iss</code> no subjectAltName binds), the outcome is
+unchecked. When it obtains a key and the issuer JWT does not verify under
+it, or a certificate of the chain is outside its validity or is not signed
+by the one above it, the presentation does not verify.</li>
+</ul>
+<p>What a presentation must hold to verify, in the order checked:</p>
+<ol>
+<li>the compact form <code>&lt;issuer JWT&gt;~&lt;disclosure&gt;~...~&lt;KB-JWT&gt;</code> with a Key
+Binding JWT, since the order binding lives there (RFC 9901 § 4);</li>
+<li>a Key Binding JWT of <code>typ</code> <code>kb+jwt</code>, whose <code>nonce</code> is exactly the
+order's challenge, whose <code>aud</code> is exactly the audience
+<code>eip155:&lt;chainId&gt;:&lt;contract&gt;</code>, with an <code>iat</code>, and whose <code>sd_hash</code> is
+the digest of everything before it, its last <code>~</code> included;</li>
+<li>an issuer JWT of <code>typ</code> <code>dc+sd-jwt</code>, signed under a key of the issuer
+obtained as above;</li>
+<li>disclosures each referenced exactly once, no digest twice, none that
+names <code>_sd</code> or <code>...</code>, a claim already present, or a claim SD-JWT VC
+keeps out of disclosures (<code>iss</code>, <code>nbf</code>, <code>exp</code>, <code>cnf</code>, <code>vct</code>,
+<code>vct#integrity</code>, <code>aka_vcts</code>, <code>status</code>, and their subclaims);</li>
+<li><code>vct</code> a string; <code>exp</code> and <code>nbf</code> of the processed payload against
+<code>now</code>;</li>
+<li>the KB-JWT signed by the holder key the credential binds in
+<code>cnf.jwk</code>;</li>
+<li>the request's <code>query</code>, read as a DCQL Credential Query of format
+<code>dc+sd-jwt</code>: the credential's <code>vct</code>, or one of its <code>aka_vcts</code>, is in
+<code>meta.vct_values</code>, and its <code>claims</code>, with <code>claim_sets</code> when given,
+are answered by the processed payload;</li>
+<li>when the credential carries a <code>status</code> claim, its status (SD-JWT VC
+§ 2.2.2.3, § 2.4; Token Status List, draft-ietf-oauth-status-list-21,
+§ 6.2 and § 8.3): the <code>status_list</code> reference has a non-negative
+integer <code>idx</code> and a string <code>uri</code>; the Status List Token at <code>uri</code>, read
+through the check's <code>fetchText</code>, is a JWT of <code>typ</code> <code>statuslist+jwt</code>
+signed under the issuer's key obtained as above, with an <code>iat</code>, a
+<code>sub</code> equal to <code>uri</code>, and <code>exp</code> and <code>nbf</code> against <code>now</code>; the entry at
+<code>idx</code> exists and is 0, VALID. The token's <code>iat</code> is the status time a
+request's <code>maxStatusAge</code> is held against.
+No signature is trusted before it verifies: before the issuer signature
+holds, the payload is read only for <code>iss</code>, to find the issuer's keys.</li>
+</ol>
+<p>Status, in particular. A status entry other than 0 (INVALID, SUSPENDED or
+another, § 7.1) and an <code>idx</code> beyond the list (§ 8.3 step 6) do not verify.
+Where § 8.3 says no statement about the status can be made (no <code>fetchText</code>
+passed, a token that cannot be read, is not a JWT, whose signature does
+not verify under the issuer's key, whose <code>sub</code> is another list, that is
+expired, or whose list does not decompress), the outcome is unchecked. A
+Status List Token in CWT form, a <code>status</code> of another mechanism than
+<code>status_list</code>, and a status token under the X.509 mechanism whose <code>x5c</code>
+names another end-entity certificate than the credential's are unchecked.
+The token's <code>ttl</code> is not read: nothing is cached.</p>
+<p>What gives unchecked, never a pass: a signature algorithm other than ES256
+or EdDSA over Ed25519 (<code>none</code> and the symmetric HS algorithms do not
+verify); an <code>_sd_alg</code> other than <code>sha-256</code>; a holder key bound by a <code>cnf</code>
+method other than <code>jwk</code>; the <code>typ</code> <code>vc+sd-jwt</code> of earlier SD-JWT VC drafts,
+which draft 28 does not name; a query this verifier does not read (another format, a
+<code>trusted_authorities</code> constraint, a DCQL query of more than one credential
+or with <code>credential_sets</code>); a request that asks for a status time of a
+credential that carries no status.</p>
+<p>What a verified outcome shows: the presentation verifies under SD-JWT VC
+against the stated request, for this order's challenge and audience,
+under a key the reader obtained and validated for the issuer it names,
+and, when the credential carries a status list reference, with the entry
+VALID in the status list token the reader fetched. It does not show that
+the credential's subject is the wallet's holder, that the issuer checked
+the facts it signed, the status after that token's <code>iat</code>, or the
+revocation of any certificate of an <code>x5c</code> chain.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -32,7 +121,7 @@ reports it as such.</p>
 <li><span><span class="tsd-kind-parameter">options</span>: <a href="../interfaces/index.SdJwtVcVerifierOptions.html" class="tsd-signature-type tsd-kind-interface">SdJwtVcVerifierOptions</a><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="../types/index.PresentationVerifier.html" class="tsd-signature-type tsd-kind-type-alias">PresentationVerifier</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/sdJwtVc.ts#L696">sdJwtVc.ts:696</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/sdJwtVc.ts#L698">sdJwtVc.ts:698</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -887,15 +887,15 @@ checked the facts it signed, the status after the status time it reports
 `verifySdJwtVcPresentation` checks SD-JWT VC as RFC 9901 (SD-JWT) and
 draft-ietf-oauth-sd-jwt-vc-28 (SD-JWT VC, an Internet-Draft) state it, with
 the request's `query` read as a DCQL credential query of format `dc+sd-jwt`
-(OpenID for Verifiable Presentations 1.0, § 6). Its rules, each in
-`sdk/src/sdJwtVc.ts`:
+(OpenID for Verifiable Presentations 1.0, § 6). The docblock of
+[`sdJwtVcVerifier`](https://figaroprotocol.com/sdk-api/functions/index.sdJwtVcVerifier.html)
+states its rules in the order it applies them: where the issuer's key comes
+from, what a presentation must hold to verify, the status check, what gives
+`unchecked` and never a pass, and what a verified outcome shows. The issuer's
+metadata is read at `/.well-known/jwt-vc-issuer` under the https `iss`,
+through your `fetchJson`. One mechanism is told here in full, since its
+checks are those of `sdk/src/x509.ts`:
 
-- The issuer's key is the reader's, never the holder's: the presentation's
-  `issuerMaterial` is not read. The key comes from the issuer's JWT VC Issuer
-  Metadata, at `/.well-known/jwt-vc-issuer` under the https `iss`, through
-  your `fetchJson`, or from the resolver you pass to `sdJwtVcVerifier`. A key
-  the tool cannot obtain gives `unchecked`; keys obtained, none of which
-  verifies the issuer JWT, give `does-not-verify`.
 - With `x509TrustAnchors`, your policy is the Inline X.509 Certificates
   mechanism (SD-JWT VC § 2.5) for every presentation, never one the
   presentation picks (§ 7.3). The issuer JWT must carry `x5c` and verify
@@ -912,31 +912,6 @@ the request's `query` read as a DCQL credential query of format `dc+sd-jwt`
   `unchecked`. Not checked: revocation of certificates, name constraints,
   policies, key usage, and any other extension (`sdk/src/x509.ts`). Without
   `x509TrustAnchors`, an `x5c` header is not read.
-- A credential with a `status` claim is checked against its Status List
-  Token (draft-ietf-oauth-status-list-21, § 8.3), which the verifier reads
-  as text through the `fetchText` you pass to the check. The token must be a
-  JWT of `typ` `statuslist+jwt`, signed under the issuer's key obtained as
-  above, with `sub` equal to the credential's `uri`, an `iat`, and `exp`
-  against `now`. The entry at `idx` must be 0 (VALID); any other value, or an
-  `idx` beyond the list, gives `does-not-verify`. No `fetchText`, a token
-  that cannot be read or fails one of those checks, a CWT token, or another
-  status mechanism gives `unchecked`. The token's `iat` is the `statusAt` a
-  request's `maxStatusAge` is held against.
-- A Key Binding JWT is required. Its `nonce` must equal the order's
-  challenge and its `aud` the audience `eip155:<chainId>:<contract>`, both
-  exactly, and its `sd_hash` must be the SHA-256 of the presentation up to and
-  including the last `~`.
-- The issuer JWT's `typ` is `dc+sd-jwt`; the `vc+sd-jwt` of earlier drafts
-  gives `unchecked`. `none` and the HS algorithms never verify; ES256 and
-  EdDSA (Ed25519) are checked, and any other algorithm gives `unchecked`.
-- Each disclosure is referenced exactly once, no digest appears twice, and
-  no disclosure carries `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`,
-  `aka_vcts` or `status`. `exp` and `nbf` are checked against `now`.
-- The query: `meta.vct_values` must hold the credential's `vct` or one of its
-  `aka_vcts`; each `claims` entry's claims path pointer must reach a disclosed
-  value, of the same type and value as one of its `values` when it gives
-  them; `claim_sets` is honored. A query of another `format`, with
-  `trusted_authorities`, or of more than one credential gives `unchecked`.
 
 It is selective disclosure, not zero knowledge: the counterparty sees the
 issuer's whole signed token, so presentations of one credential can be
@@ -2543,8 +2518,8 @@ the map:
   [`fillProfileClauses`](https://figaroprotocol.com/sdk-api/functions/index.fillProfileClauses.html) and
   [`fillCheckoutDerivations`](https://figaroprotocol.com/sdk-api/functions/index.fillCheckoutDerivations.html), whose rules
   come from an open registry,
-  [`registerCheckoutDerivation`](https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html). The
-  reference rule `dimensional-weight` bills `max(gross, volumetric)`.
+  [`registerCheckoutDerivation`](https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html). Its
+  page states the one rule the SDK ships, `dimensional-weight`.
 - **Sub-order sellers**: [`planSubOrderSellers`](https://figaroprotocol.com/sdk-api/functions/index.planSubOrderSellers.html)
   orders the non-root agreements and resolves each one's seller from the
   adopting seller's co-seller bindings, matched against the order agreement's
@@ -2561,24 +2536,10 @@ the map:
   [`registerRateQuantitySource`](https://figaroprotocol.com/sdk-api/functions/index.registerRateQuantitySource.html) /
   [`getRateQuantityResolver`](https://figaroprotocol.com/sdk-api/functions/index.getRateQuantityResolver.html) — a
   `pricingPolicy: "rate"` item resolves
-  its billed quantity through this last-write-wins registry (shipped tenants:
-  `checkout-quantity` = the buyer enters units; `order-geodistance` = the
-  great-circle distance in km between the centroids of the order's two committed
-  geohash endpoints; `booking-window` = the hours between the two instants of
-  the order's committed window). A routed-distance
-  composition registers a new tenant without touching checkout code.
-  `order-geodistance` reads the two fields a clause's spec marks in
-  `block.checkout.endpoints` (`from`, `to`), never fields found by their shape,
-  a field name or a clause id. Each marked field names a declared sibling in
-  `formatFromField`, and that sibling's committed value must be `geohash`. The
-  distance is read only when exactly one composed clause marks its endpoints.
-  In every other case the quantity is unresolvable and the item is not priced.
-  `booking-window` reads the start and the end a clause's spec marks in
-  `block.checkout.timeWindow` (`start`, `end`). Both marked fields declare
-  `format: "iso-datetime"`. The hours are read only when exactly one composed
-  clause marks a window and its end is after its start. In every other case
-  the quantity is unresolvable and the item is not priced. A clause with no
-  mark yields no quantity, whatever its fields look like.
+  its billed quantity through this last-write-wins registry. The page of
+  `registerRateQuantitySource` states the three sources the SDK ships
+  (`checkout-quantity`, `order-geodistance`, `booking-window`), what each
+  reads, and when a quantity is unresolvable and the item is not priced.
 
 ### Worked example — the fill pipeline in sequence
 
