@@ -114,7 +114,7 @@ function roleCapabilities(
     // A ladder event is one party's own log, and the spec declares the ladder
     // but no attester, so who may attest is never engine policy: every party
     // to the order advances its own ladder, counted from its own attestations
-    // alone (docs/CLAUSES.md § runtime evidence). No clause names — a permissionlessly-registered process-log
+    // alone (the published format's `ladder`, sdk/src/clauses/clause-spec.schema.json). No clause names — a permissionlessly-registered process-log
     // clause flows through this loop unchanged. Committed-choice enum clauses
     // (coordination article, e.g. modalities) are content, not lifecycles —
     // classifying by "has an enum" fabricated seller capabilities for them.

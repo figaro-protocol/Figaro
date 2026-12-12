@@ -68,6 +68,33 @@ The clause must be **generic enough** to be reused across more than one workflow
 integrity (not "any document of any kind" — that's a fake universal). Name the family it
 belongs to, or argue for a new one.
 
+Before you add a clause, ask three questions. Each is cheap at design time and costly once a
+clause key is registered:
+
+1. **Does an existing clause cover the concept with another enum value?** Then the two are one
+   concept: one clause whose fields make the choice explicit, the choice a bounded `enum`, never
+   free text. Merge only facets of one decision: a requested modality and a physical hand-off
+   point are two decisions, and two honest clauses beat a merge that must be undone.
+2. **Does the concept need a runtime proof of a committed term?** Then it is a witness stage,
+   `stages[N]`, on the committed clause, never a sister clause: both are leaves of the same
+   `checkoutHash`, and only when the content is supplied differs (`figaro-emissions` stage 1
+   carries the measured emissions). A correction is a later attestation at the same stage.
+3. **Do the field values name one provider's internals?** Then split along the provider seam:
+   `figaro-arbitration-<provider>` beside the provider-agnostic `figaro-applicable-law`. The
+   tell is an "at least one of A or B" rule gluing two concerns. Which provider is a term the
+   clause key commits; one combined clause forces a closed enum, which ends permissionless
+   composition, or an open string, which commits to no provider.
+
+A new pair of counterparties is composition, never a new clause: one proximity policy composes
+onto a buyer↔seller pickup or a seller↔courier hand-off. A seller needs a process-log clause of
+its own (`figaro-merchant-process`, `figaro-courier-process`) only when its state changes happen
+off the chain and need a log as evidence. The buyer needs none: `commit` and `resolveProcess`
+emit its events.
+
+A value that names a thing an outside contract numbers per chain, such as an arbitration
+court, carries that party's own name for it, never one chain's number
+(https://figaroprotocol.com/docs/protocol/clauses/).
+
 ## Step 3 — Design the off-chain spec
 
 A closed JSON-Schema-subset per `parseClauseSpec` (`@figaro-protocol/sdk/clauses` — the

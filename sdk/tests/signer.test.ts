@@ -1,6 +1,6 @@
 /**
  * The sandboxed signer's gate discipline — every refusal the design names
- * (docs/AI_AGENT_COORDINATION.md § "The sandboxed signer runtime"): domain
+ * (sdk/README.md § "`@figaro-protocol/sdk/signer` — The Policy Signer"): domain
  * refusal, selector refusal, ceiling refusal (per-action and rolling),
  * simulation veto, audit log — plus keystore custody, window persistence
  * across a restart, and the full daemon ↔ socket-account round-trip with the

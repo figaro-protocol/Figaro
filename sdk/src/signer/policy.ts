@@ -4,7 +4,7 @@
  * The policy is CONFIGURATION THE MODEL CANNOT REACH: a JSON file the signer
  * process owns, loaded at start, validated strictly — a malformed policy
  * refuses to start rather than defaulting anything open. Everything the gate
- * decides (docs/AI_AGENT_COORDINATION.md § "The sandboxed signer runtime")
+ * decides (sdk/README.md § "`@figaro-protocol/sdk/signer` — The Policy Signer")
  * derives from this object plus the request; nothing is decided by the model
  * that proposes the signature.
  */

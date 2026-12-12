@@ -9,8 +9,8 @@ labels: clause-proposal
   A clause is a spec, not a code change — registering it on the list of keys under the clause kind is
   permissionless and requires no maintainer approval. This issue is for
   discussion before you register, not a gate you need cleared to register.
-  See docs/CLAUSES.md for the clause model and the adding-a-new-clause
-  checklist.
+  See the manual's clause page, https://figaroprotocol.com/docs/protocol/clauses/,
+  and the published format, sdk/src/clauses/clause-spec.schema.json.
 -->
 
 ## What it expresses

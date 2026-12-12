@@ -64,8 +64,8 @@ await ctx.sync();
 // (parseClauseSpec + parseProjectionHints — the construction any consumer
 // performs). Passing it on BOTH sides of the handshake engages the merkle-leaf
 // sign gate (assertAgreementSignable): neither agent signs an agreement whose
-// terms contradict the commitment struct (docs/CLAUSES.md § "Every clause is a
-// merkle leaf").
+// terms contradict the commitment struct (sdk/README.md § "Projection: from Composed
+// Clauses to the Hashed Agreement").
 const specViews = [];
 for (const c of ctx.getClauses()) {
     const raw = await tryHydrate(c.contentURI);

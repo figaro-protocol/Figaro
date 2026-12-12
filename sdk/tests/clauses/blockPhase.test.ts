@@ -3,7 +3,7 @@
 // checkout plan run before commit, in the design and checkout phases, for any
 // frontend that calls the SDK. So the hints the SDK reads (`parseProjectionHints`)
 // carry the design and checkout parts only, and neither module reads the
-// runtime part (docs/CLAUSES.md § "Clause-spec format").
+// runtime part (sdk/src/clauses/clause-spec.schema.json, `$defs.block`).
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

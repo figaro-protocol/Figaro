@@ -432,7 +432,7 @@ per-clause validator contracts — is permanently rejected.
 **No contract and no proof validates content.** A clause's content is checked
 against its spec off the chain alone: by a signer's tool before it signs
 (`validateCommitmentAgreement`, `sdk/src/projection.ts`), and by a reader
-against content a party discloses (`docs/CLAUSES.md`). On the direct path
+against content a party discloses (`sdk/src/clauses/clause-spec.schema.json`). On the direct path
 `AttestationCoordinator` takes the `clauseDataHash`, the inclusion proof and the
 `contentRef`, and binds hashes; a batched attestation carries exactly those.
 No contract exists for one clause, and a clause nobody has seen is attested and

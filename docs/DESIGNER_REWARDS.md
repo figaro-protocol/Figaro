@@ -282,7 +282,8 @@ rewards spec); the schedule is never shortened to be crossed.
 
 The meter is the agreement format's reserved provenance leaf, the link from an
 order to the registered agreement and the process design it instantiated
-(`CLAUSES.md` § "Every clause is a merkle leaf"). It is no registration: its
+(`docs-site/site/protocol/clauses.mdx` § "How a process design composes from registered
+agreements"). It is no registration: its
 key, `keccak256("figaro-agreement-provenance")`, is a constant of the format,
 distinct from every clause key under keccak256's second-preimage resistance.
 The format's other constant is the process clauses leaf key,
@@ -305,7 +306,7 @@ one another. Should a first order carry two provenance leaves, which the SDK nev
 writes, the one presented first attributes its process, once
 (`DESIGN_DECISIONS.md` § 47). The topology leaf, the orders an order follows,
 is the agreement format's own and no clause: no key opens it
-(`docs/CLAUSES.md` § "Every clause is a merkle leaf").
+(`docs-site/site/protocol/clauses.mdx` § "How an agreement composes from clauses").
 
 ---
 

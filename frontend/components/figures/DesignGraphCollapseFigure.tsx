@@ -45,7 +45,7 @@ export interface DesignGraphCollapseFigureProps extends BaseFigureProps {
  * buyer, with no parent-child structure anywhere in resolution state. The
  * ordering survives the collapse only because the parties committed it in
  * their agreement — the topology leaf is the agreement format's own, read
- * off-chain by whoever reconstructs the graph from the data (`docs/CLAUSES.md`).
+ * off-chain by whoever reconstructs the graph from the data (`docs-site/site/protocol/clauses.mdx`).
  */
 
 const ROW_H = 26;

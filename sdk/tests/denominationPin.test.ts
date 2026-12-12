@@ -7,7 +7,7 @@
  * commitment whose token differs from the pinned one. The `block` is outside
  * the clause key, so the same clause served under another article, or with
  * no hints at all, pins nothing and gets no check. These cases pin that
- * behavior as `docs/CLAUSES.md` (the `denomination` article) states it.
+ * behavior as `docs-site/site/protocol/clauses.mdx` (the `denomination` article) states it.
  */
 import { describe, expect, it } from "vitest";
 import { computeClauseKey } from "../src/discovery.js";

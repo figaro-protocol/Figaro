@@ -1,6 +1,6 @@
 /**
- * Committed content and evidence (docs/CLAUSES.md §
- * "Witness stages"). The content the parties sign at
+ * Committed content and evidence (sdk/src/clauses/clause-spec.schema.json,
+ * `stages`). The content the parties sign at
  * commit is validated over the spec's top-level `fields` alone, even when the
  * spec declares a `stages["0"]` set. Each attestation, at stage 0 or later, is
  * encoded over `stages[N]` where the spec declares it, else over `fields`: a

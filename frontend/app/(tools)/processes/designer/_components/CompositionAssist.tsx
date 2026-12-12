@@ -7,7 +7,7 @@
  * The world is the PUBLIC ecosystem seam: `figaro-assembly-designer` is a
  * prompt-defined agent any designer runs in their own agent runtime, acting
  * for their own wallet (`ecosystem-agents/figaro-assembly-designer.md`;
- * `docs/AI_AGENT_COORDINATION.md` owns the seam). This frontend is a static
+ * `ecosystem-agents/README.md` § "The seam" owns it). This frontend is a static
  * export with zero server routes, and assistance is the designer's DELEGATE
  * — so nothing is invoked from here. The surface is a round-trip:
  *

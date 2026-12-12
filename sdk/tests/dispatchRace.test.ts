@@ -461,7 +461,7 @@ describe("requestQuotes over the coordination channel", () => {
     });
 });
 
-describe("the merkle-leaf seam on the race + quote legs (docs/CLAUSES.md § 'Every clause is a merkle leaf')", () => {
+describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Projection')", () => {
     const BAD_CURRENCY = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const fullCommerce = (payment: string) => ({
         [keyOf("figaro-commerce")]: {

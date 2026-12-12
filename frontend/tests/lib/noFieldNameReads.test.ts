@@ -1,6 +1,6 @@
 /**
- * A field's name carries no meaning to any code (docs/CLAUSES.md §
- * "Clause-spec format"; docs/OPEN_WORLD.md § 1).
+ * A field's name carries no meaning to any code (sdk/src/clauses/clause-spec.schema.json,
+ * `block`; docs/OPEN_WORLD.md § 1).
  * Code classifies a clause by its article and reads the role a field plays
  * from a mark its spec declares in `block`, by the spec's own field names.
  * The test for every line: would it still work for a stranger who registered

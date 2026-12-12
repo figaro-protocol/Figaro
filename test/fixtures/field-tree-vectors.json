@@ -1,5 +1,5 @@
 {
-  "description": "Frozen vectors of a private set's field tree (data-hash format 2). Computed once by sdk/tests/fieldTreeReference.ts, a second implementation written from the normative statement in docs/CLAUSES.md § \"Clause-spec format\", \"One field of a private set\". Every value is lowercase hex. `names` is the tree's order; `paths[i]` is the sibling list of position i, leaf level first. Never edited by hand: a change here changes a format the parties have signed.",
+  "description": "Frozen vectors of a private set's field tree (data-hash format 2). Computed once by sdk/tests/fieldTreeReference.ts, a second implementation written from the normative statement in docs-site/site/protocol/clauses.mdx § \"One field of a private set\". Every value is lowercase hex. `names` is the tree's order; `paths[i]` is the sibling list of position i, leaf level first. Never edited by hand: a change here changes a format the parties have signed.",
   "domains": {
     "leaf": "keccak256(\"figaro-clause-field\")",
     "blinding": "keccak256(\"figaro-clause-field-blinding\")",

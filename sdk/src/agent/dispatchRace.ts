@@ -62,7 +62,8 @@ import type { MemberProfileReader } from "../memberProfile.js";
  * hashes to the committed `checkoutHash` (the sender cannot pin one agreement
  * and commit another), and the agreement's parties match the commitment. With
  * `specs`, ALSO runs the merkle-leaf seam (`assertAgreementSignable` —
- * docs/CLAUSES.md § "Every clause is a merkle leaf"), exactly as
+ * sdk/README.md § "Projection: from Composed Clauses to the Hashed
+ * Agreement"), exactly as
  * `validateOffer` does: a draft whose clause breaks its spec, or whose
  * denomination pin contradicts the token the candidate would bond against, is
  * refused before any signature. ALWAYS checks,

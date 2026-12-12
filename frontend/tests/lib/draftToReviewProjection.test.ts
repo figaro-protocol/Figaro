@@ -225,7 +225,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
 // No clause is required, and the list of what a payment buys may sit in any
 // clause under any field name: a stranger's itemized clause is composed as any
 // clause is. The review classifies no clause by a field's name or shape
-// (docs/CLAUSES.md, "block.design.article is the one grouping word"), so it
+// (docs-site/site/protocol/clauses.mdx, the paragraph on `block.design.article`), so it
 // names no order as lacking line items.
 describe("projectSnapshotForReview — an order's line items are any clause's", () => {
     let drawn: ReturnType<typeof drawCanvas>;

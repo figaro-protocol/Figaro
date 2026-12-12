@@ -1037,8 +1037,8 @@ leaf per agreement — key the agreement's `agreementHash`, content the canonica
 `{"agreement":i,"clauses":{…}}` — plus, when any are composed, the process clauses
 leaf (`keccak256("figaro-process-clauses")`). Only the assembly leaf carries the
 domain word, which is what stops an agreement-format tree from opening one
-(`docs/CLAUSES.md` § "The registered agreement and the assembly — units above
-the clause"). The list of keys' process design entries stores the root and
+(`docs-site/site/protocol/clauses.mdx` § "How a process design composes from
+registered agreements"). The list of keys' process design entries stores the root and
 a URI and checks nothing about the agreements inside it; the list of keys' agreement entries
 knows no process design. No contract and no proof program proves an
 agreement's membership: the counter proves only a first order's provenance leaf
@@ -1309,7 +1309,7 @@ with `TOPOLOGY_LEAF_DOMAIN = keccak256("figaro-agreement-topology")`, `n` the
 number of edges and `dataHash` the `keccak256` of the canonical JSON
 `{"follows":[…]}`: an inner preimage of 96 bytes, where a clause leaf's and the
 provenance leaf's are 64 (`computeTopologyLeaf`, `sdk/src/agreement.ts`;
-`docs/CLAUSES.md` § "Every clause is a merkle leaf"). No contract and no proof
+`docs-site/site/protocol/clauses.mdx` § "How an agreement composes from clauses"). No contract and no proof
 program holds the domain.
 
 **Why it looks wrong**: The provenance leaf, the format's other leaf, takes
@@ -1333,8 +1333,8 @@ data hash is a `bytes32`; off chain the SDK refuses a withheld clause whose
 format leaf, and `anchorAgreement` refuses a document that tries
 (`sdk/tests/topologyLeaf.test.ts`, `sdk/tests/anchored.test.ts`). The leaf's
 exact shape, and the domain word that keeps an assembly leaf of the same
-length apart from it, are in `docs/CLAUSES.md` § "Every clause is a merkle
-leaf". What the shape costs is that nothing can attest the edges, which
+length apart from it, are in `docs-site/site/protocol/clauses.mdx` § "How an
+agreement composes from clauses". What the shape costs is that nothing can attest the edges, which
 matters nowhere, since they never change after commit. A reader proves them by rebuilding the root
 from the signed agreement, which carries them in full.
 
@@ -1420,7 +1420,7 @@ under the `checkoutHash`, and a witness's `contentRef`, while the spec is
 public. Without a random value inside the hashed bytes, anyone confirms the
 value by hashing each guess. The value sits inside the set as a declared
 field, so it is hashed as every field is and nothing in the hashing or on
-chain treats it apart (`docs/CLAUSES.md` § "Clause-spec format"); the
+chain treats it apart (`sdk/src/clauses/clause-spec.schema.json`); the
 validator and the encoder take a `bytes32-hex` string like any other. The published format states the set's rules, and the
 SDK's parser applies them (`parseClauseSpec`). A reserved key that no spec declares would be
 refused as an undeclared field by the validator, dropped by the encoder
@@ -1463,8 +1463,8 @@ siblings and the blinding value with it. So a committed private set is
 fingerprinted as a field tree whose leaves each take a value derived from the set's one
 blinding value and the field's name, laid out in the order of the names'
 hashes, with the list of present names committed beside the tree's root; the
-formulas and rules are `docs/CLAUSES.md` § "Clause-spec format", "One field
-of a private set", the code is `clauseFieldTree` (`sdk/src/agreement.ts`)
+formulas and rules are the published definition,
+`sdk/src/clauses/clause-spec.schema.json`, the code is `clauseFieldTree` (`sdk/src/agreement.ts`)
 and `withPrivateFieldTree` (`sdk/src/projection.ts`), and the frozen vectors
 are `test/fixtures/field-tree-vectors.json`. The entry, not the spec, says
 which rule hashed it. A public set and the stages are unchanged.
@@ -1897,7 +1897,7 @@ change presentation without changing the clause; it does not make the `block`
 anyone's to change in transit. Without the CID check, the `block` the
 frontend reads is whatever the gateway or any transport between it and the
 reader serves: a field's label, its article and the reference tooling's rules
-for collecting the data (`docs/CLAUSES.md` § "Clause-spec format"). With it,
+for collecting the data (`sdk/src/clauses/clause-spec.schema.json`). With it,
 the `block` is the one the registrant pinned, so a gateway is an untrusted
 transport, as it is for the key-anchored half. The check binds the bytes to
 the registrant's choice, not to an honest registrant: a first registrant
@@ -2001,7 +2001,7 @@ value whose length in UTF-16 units times its pattern's size is past
 `MAX_PATTERN_WORK` (4,194,304) is refused with its own reason, "string too long
 for pattern", without the pattern run. A whole content also has a budget,
 `MAX_CONTENT_PATTERN_WORK`, summed over its values in a fixed order
-(`docs/CLAUSES.md` § "The SDK's validation" states the order, the figure and
+(the published definition, `sdk/src/clauses/clause-spec.schema.json` `pattern`, states the figure and
 the refusal). Every other value is run
 against its pattern, whatever the pattern's shape and the value's length.
 
@@ -2132,7 +2132,7 @@ does not match pattern" (`validateString`, `sdk/src/clauses/validate.ts`), and
 any script, bounded by its `maxLength`, which the published format counts in
 UTF-16 code units. The published definition states the rule in the `pattern` description
 (`sdk/src/clauses/clause-spec.schema.json`: "A patterned field's value is
-printable ASCII."), and `docs/CLAUSES.md` § "The SDK's validation" states the
+printable ASCII."), and the same description states the
 portable core.
 
 **Why it looks wrong**: a designer who writes in a script other than the Latin
@@ -2179,17 +2179,17 @@ with no pattern.
    a spec itself declares (its `version`, a bound, a length, an item count) is
    inside the same range, or the spec does not parse. A larger number is a
    `bigint` field's, written as a decimal string inside the uint256 word.
-   `docs/CLAUSES.md` § "The SDK's validation" states it.
+   The published definition (`sdk/src/clauses/clause-spec.schema.json`) states it.
 2. A field sits under at most 16 enclosing objects or arrays:
    `MAX_FIELD_DEPTH` (16) in `sdk/src/clauses/spec.ts`. A spec nested deeper does not parse, with
    "field nesting exceeds the maximum depth of 16".
 3. An `enum` has a ceiling of 256 values, set by its `uint8` encoding
    (`parseFieldSpecCore`, `sdk/src/clauses/spec.ts`; `docs/CLAUSES.md`
-   § "The SDK's validation"). A stage key is
+   § "Why the format has these limits"). A stage key is
    the decimal of an integer 0..255, since the attestation's `stage` is a
    `uint8` (`stageOfKey`, `sdk/src/clauses/spec.ts`). The published definition
-   (`sdk/src/clauses/clause-spec.schema.json`) and `docs/CLAUSES.md` § "The
-   SDK's validation" and § "Witness stages" state both.
+   (`sdk/src/clauses/clause-spec.schema.json`) and `docs-site/site/protocol/clauses.mdx`
+   § "The clause-spec format" state both.
 4. A count or a length in the operation stream is a big-endian 16-bit word, so
    one entry carries at most 65,535 of a thing: the orders a resolve lists,
    the words of an inclusion proof, and the bytes of a wallet-code
@@ -2224,7 +2224,7 @@ compact and read by one rule on both sides, and its ceiling for an
 authorization is some thirty times the 2,048 bytes the project's relay plans.
 The sizes are stated where a builder
 reads them: the integer range, the `enum` bound and the stage range in
-`docs/CLAUSES.md` and the published definition, the authorization plan in the docs-site's
+`docs-site/site/protocol/clauses.mdx` and the published definition, the authorization plan in the docs-site's
 scaling page. The nesting bound and the stream's 16-bit counts are stated in
 the code that holds them (`spec.ts`, `operation_stream.rs` and the
 verifier's stream comment) and in this entry. The clause format's sizes are
