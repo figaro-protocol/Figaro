@@ -101,8 +101,10 @@ export interface CatalogItemMetadata {
      * Where a rate item's quantity comes from at checkout — a key into the
      * rate-quantity resolver registry (an OPEN axis, same discipline as the
      * field `format` registry): "checkout-quantity" (the buyer enters the
-     * units) or "order-geodistance" (derived from the order's committed
-     * geolocation endpoints). New sources register without touching checkout.
+     * units), "order-geodistance" (derived from the order's committed
+     * geolocation endpoints) or "booking-window" (hours between the start
+     * and the end of the order's committed time window). New sources
+     * register without touching checkout.
      */
     rateQuantitySource?: string;
     /**

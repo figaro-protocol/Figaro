@@ -2529,41 +2529,38 @@ import {
 } from "@figaro-protocol/sdk";
 ```
 
-- **Clause fills** (by what the spec declares): `fillPricedLines` (the order's lines, where a clause whose spec marks priced lines is composed, written in the item shape the mark names; the payment and the token stay in the commitment), and the
-  fills `fillDerivedClauses` folds together — `fillCatalogueMeasures` (each
-  field a spec declares in `block.checkout.catalogueMeasures`, read from the
-  declared field of each line's `catalogItem`: summed × quantity, or taken from
-  a one-unit order; a measure the items do not supply stays missing, and
-  `missingCatalogueMeasures` names the required ones so the surface refuses the
-  order), `fillClassClauses` (catalog-filled freight-class/hazmat/…),
-  `fillProfileClauses` (the seller's profile-filled master data — dimweight's
-  divisor, a declared credential id — restricted to each spec's declared
-  `block.checkout.profileFills` subset, with the registered agreement's committed terms winning),
-  and `fillCheckoutDerivations` (each field a spec declares in
-  `block.checkout.derives`, computed by the named rule of an open registry,
-  `registerCheckoutDerivation`, over its declared inputs: a field of the same
-  clause or a catalog measure; the reference rule `dimensional-weight` bills
-  `max(gross, volumetric)`).
-- **Sub-order sellers**: `planSubOrderSellers({ hydratedAssembly, coSellerBindings })`
-  topologically orders the non-root agreements and resolves each one's seller
-  from the adopting seller's co-seller bindings (matched against the order
-  agreement's own clauses, `agreementClauses`) via a per-clause binding cursor — a clause shared by sibling orders
-  draws distinct wallets by commit order, so the ordering must match the
-  checkout's commit order (throws on a cyclic topology; `topologicalOrder` is the
-  underlying pure math). `seller` is `null` when no counterparty is bound;
-  `itemId` is the item the binding names for that seller (`itemIds`), or `null`.
-- **Pricing**: `resolveSubOrderPricing` prices a sub-order from its contributor's
-  OWN catalog — the named `itemId` when given, else the first available item; a
-  named item the catalog no longer offers yields payment `0n` with
-  `issue: "named-item-not-offered"`, which the surface refuses; an item whose
-  `price` is not in the amount grammar (`isDecimalAmountString`) or carries more fraction digits than the token's decimals yields
-  `issue: "unpriceable-price"`, never a rounded price
-  (`billedQuantity × unitPrice = payment` always holds, so the
-  committed line item replays the payment with no reference back to the mutable
-  catalog); `profileValuesFor` looks up a seller's profile-filled clause
-  values for the profile fold.
-- **Open rate-quantity registry**: `registerRateQuantitySource(source, resolver)`
-  / `getRateQuantityResolver(source)` — a `pricingPolicy: "rate"` item resolves
+Each export's docblock states its inputs, its outputs and its fold rules;
+treat the docblocks in `dist/checkoutPlan.d.ts` as the contract. This list is
+the map:
+
+- **Clause fills** (by what the spec declares):
+  [`fillPricedLines`](https://figaroprotocol.com/sdk-api/functions/index.fillPricedLines.html) writes the order's lines;
+  [`fillDerivedClauses`](https://figaroprotocol.com/sdk-api/functions/index.fillDerivedClauses.html) folds together
+  [`fillCatalogueMeasures`](https://figaroprotocol.com/sdk-api/functions/index.fillCatalogueMeasures.html) (with
+  [`missingCatalogueMeasures`](https://figaroprotocol.com/sdk-api/functions/index.missingCatalogueMeasures.html), which names
+  the required measures no item supplied, so the surface refuses the order),
+  [`fillClassClauses`](https://figaroprotocol.com/sdk-api/functions/index.fillClassClauses.html),
+  [`fillProfileClauses`](https://figaroprotocol.com/sdk-api/functions/index.fillProfileClauses.html) and
+  [`fillCheckoutDerivations`](https://figaroprotocol.com/sdk-api/functions/index.fillCheckoutDerivations.html), whose rules
+  come from an open registry,
+  [`registerCheckoutDerivation`](https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html). The
+  reference rule `dimensional-weight` bills `max(gross, volumetric)`.
+- **Sub-order sellers**: [`planSubOrderSellers`](https://figaroprotocol.com/sdk-api/functions/index.planSubOrderSellers.html)
+  orders the non-root agreements and resolves each one's seller from the
+  adopting seller's co-seller bindings, matched against the order agreement's
+  own clauses (`agreementClauses`); its order must match the checkout's commit
+  order. [`topologicalOrder`](https://figaroprotocol.com/sdk-api/functions/index.topologicalOrder.html) is the underlying pure
+  math.
+- **Pricing**: [`resolveSubOrderPricing`](https://figaroprotocol.com/sdk-api/functions/index.resolveSubOrderPricing.html)
+  prices a sub-order from its contributor's own catalog and returns a
+  [`SubOrderPricing`](https://figaroprotocol.com/sdk-api/interfaces/index.SubOrderPricing.html),
+  whose `issue` says why a payment is `0n`;
+  [`profileValuesFor`](https://figaroprotocol.com/sdk-api/functions/index.profileValuesFor.html) looks up a seller's
+  profile-filled clause values for the profile fold.
+- **Open rate-quantity registry**:
+  [`registerRateQuantitySource`](https://figaroprotocol.com/sdk-api/functions/index.registerRateQuantitySource.html) /
+  [`getRateQuantityResolver`](https://figaroprotocol.com/sdk-api/functions/index.getRateQuantityResolver.html) — a
+  `pricingPolicy: "rate"` item resolves
   its billed quantity through this last-write-wins registry (shipped tenants:
   `checkout-quantity` = the buyer enters units; `order-geodistance` = the
   great-circle distance in km between the centroids of the order's two committed
@@ -2583,9 +2580,6 @@ import {
   the quantity is unresolvable and the item is not priced. A clause with no
   mark yields no quantity, whatever its fields look like.
 
-Signatures and the exact fold rules live in the `dist/checkoutPlan.d.ts`
-docblocks — treat them as the contract; this list is the map, not the territory.
-
 ### Worked example — the fill pipeline in sequence
 
 The fills above are always run in the SAME shape: start from a node's clause
@@ -2603,15 +2597,11 @@ import {
 // Hardcoded here for brevity. Building `lineItems` from a fetched
 // `MemberCatalogMetadata` item has no exported helper — there is no
 // `catalogItemToLineItem` in the SDK — so do the mapping yourself:
-// `id` → `itemId`, `price` (human decimal in the amount grammar of
-// `isDecimalAmountString`: "180", "0.25", never "1,000"; the catalog parser
-// refuses any other string) → `unitPrice` (smallest unit, exactly, via
-// `listedPriceInSmallestUnit(item.price, tokenDecimals)`, which returns null
-// for a fraction finer than the token's decimals: refuse that line rather than
-// sign a rounded one, as viem's bare `parseUnits` would; see
-// `CatalogItemMetadata.price`'s doc comment), `clauseValues` copied through UNCHANGED (same
-// `{clauseKey: fieldValues}` shape `fillClassClauses` reads below), and the
-// item itself as `catalogItem` (the declared catalog measures read from it).
+// `id` → `itemId`, `price` → `unitPrice` via
+// `listedPriceInSmallestUnit(item.price, tokenDecimals)` (null: refuse that
+// line rather than sign a rounded one; see `CatalogItemMetadata.price`'s doc
+// comment), `clauseValues` copied through UNCHANGED, and the item itself as
+// `catalogItem` (the declared catalog measures read from it).
 const lineItems: ProcessCheckoutLineItem[] = [
   { itemId: "espresso", name: "Espresso", quantity: 2, unitPrice: "150000000000000000" },
 ];
@@ -2676,53 +2666,26 @@ location, branding) serve either side unchanged. Registering is how a wallet
 PUBLISHES, never how it QUALIFIES — transacting through the Core needs no
 registration at all.
 
-- **Profile** (`MemberProfileMetadata`) — the stable identity envelope pinned at
-  `MembersRegistry.metadataURI`. `name` is the ONLY required field; everything
-  else is optional (`subjectAddress`, `description`, `specialty`, `location`,
-  `branding`, `assets`, `acceptedTokens`, `defaultTokenAddress`,
-  `profileClauseValues`, `processBindings`, `buyerProcessDesigns`,
-  `services`, `handoffSealingKey`, and `catalogURI` — the pointer to the
-  catalog). Token
-  acceptance is an identity declaration, not a market position. Carries no
-  role / archetype / category taxonomy — what a seller does is inferred from the
-  catalog.
-  - `subjectAddress` is the wallet the profile speaks for. Optional in the
-    on-chain-pinned shape because the registry already binds wallet →
-    `metadataURI`, so a solitary document need not repeat it — but stamp it
-    anyway: the moment profiles are materialized side by side (an indexer's
-    array, a fixture file, a catalog joined to its profile) it is the only
-    join key, and `MemberCatalogMetadata` REQUIRES its own. Treat it as
-    non-clearable once set; a patch that drops it silently orphans the
-    document.
-  - `processBindings` is an array of `ProcessBindingRecord` — one entry per
-    process design the wallet sells through, each
-    `{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }`.
-    `processDesignHash` is the bound process design's full key in the list of keys — the
-    same identity a `buyerProcessDesigns` entry and an agreement's provenance leaf
-    carry; a slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
-    never stored. In this SDK's gate a seller accepts an order only under a
-    process design this list binds (`checkSellerBindsProcess`), the designated
-    sub-order co-sellers included; no contract reads a binding. Each
-    `coSellerBindings` entry is `{ clauseKey, addresses[], itemIds? }`: the wallets the
-    seller designates for a sub-order carrying that process clause (e.g. a
-    courier-process clause → the courier wallets checkout fills the courier
-    sub-order from; order is significant — checkout takes the first reachable, or
-    surfaces the list). Without this field the cart has nowhere to read a
-    sub-order co-seller's wallet from. `itemIds` optionally names, per designated
-    wallet, ONE item id in that wallet's own catalog, keyed by the wallet's
-    address lowercased; the parser refuses a key that is not one of `addresses`.
-    Item ids are unique only inside one member's catalog, so an id is read
-    against the keyed wallet's catalog alone. Checkout prices that co-seller's
-    sub-order from the named item and refuses the order when the catalog no
-    longer offers it (deleted, re-added under a new id, or marked unavailable);
-    a wallet with no entry prices from its first available item. The seller's ROLE in the process design is
-    event-derived, never declared here. `paths` lists the paths the seller
-    accepts an order of the process design on, `"direct"` (`FigaroCore`) and
-    `"batch"` (`FigaroBatchVerifier`, through a relay); absent, the direct
-    path alone (`acceptedPaths(profile, processDesignHash)`). The parser keeps
-    each known path once and leaves out a path it does not know. Given the
-    order's path, `checkSellerBindsProcess` refuses an order on a path the
-    binding does not accept.
+- **Profile** ([`MemberProfileMetadata`](https://figaroprotocol.com/sdk-api/interfaces/index.MemberProfileMetadata.html)) —
+  the stable identity envelope pinned at `MembersRegistry.metadataURI`. `name`
+  is the only required field; the reference page lists every field. It
+  carries no role / archetype / category taxonomy — what a seller does is
+  inferred from the catalog.
+  - `subjectAddress`: stamp it even though it is optional. Once profiles sit
+    side by side it is the only join key, and `MemberCatalogMetadata`
+    requires its own. Treat it as non-clearable once set; a patch that drops
+    it orphans the document.
+  - `processBindings`: one
+    [`ProcessBindingRecord`](https://figaroprotocol.com/sdk-api/interfaces/index.ProcessBindingRecord.html) per process design
+    the wallet sells through, with its
+    [`CoSellerBinding`](https://figaroprotocol.com/sdk-api/interfaces/index.CoSellerBinding.html) entries. In this SDK's gate a
+    seller accepts an order only under a process design this list binds
+    (`checkSellerBindsProcess`), the designated sub-order co-sellers included;
+    no contract reads a binding. The parser refuses an `itemIds` key that is
+    not one of `addresses`, keeps each known path of `paths` once and leaves
+    out a path it does not know. Given the order's path,
+    `checkSellerBindsProcess` refuses an order on a path the binding does not
+    accept.
   - `services` is an open set of endpoints keyed by transport (the ERC-8004
     shape: `mcp`, `a2a`, `rest`, `did`, `ens`, or any key the member names),
     with a free list of `capabilities` beside it; `projectAgentServices`
@@ -2739,10 +2702,10 @@ registration at all.
     `relay` (`RELAY_SERVICE_KEY`) names a relay for the batch path, read with
     `profileRelayUrl`: a URL, never a verdict. Check it against the chain
     (§ "The relay wire") before you send it anything.
-  - `handoffSealingKey` is `MemberSealingKey`, `{ scheme, publicKeyHex, signature }`:
-    the public key an order is sealed to (`@figaro-protocol/sdk/handoff`,
-    § "Runtime Handoff Wire Protocol"), under the member wallet's signature
-    (`signedSealingKey`), read and checked with `profileSealingKey`. The
+  - `handoffSealingKey`
+    ([`MemberSealingKey`](https://figaroprotocol.com/sdk-api/interfaces/index.MemberSealingKey.html)): the public key an
+    order is sealed to (`@figaro-protocol/sdk/handoff`, § "Runtime Handoff
+    Wire Protocol"), read and checked with `profileSealingKey`. The
     strict parser throws and the lenient one returns null on a malformed key
     or signature of the scheme `figaro:sealed-message:v1`; a key of an
     unknown scheme is dropped. The manual's data page
@@ -2751,27 +2714,13 @@ registration at all.
     signature, which every sealing step checks, and the registry event and
     the content-address check, which find the latest profile and are the
     reader's work.
-  - `branding` is `MemberBrandingMetadata`: `logoURI`, and the member's
-    cover image, `coverImageURI` with `coverImageAlt` (the member's words for
-    a reader who cannot see it). Each is optional and a locator as
-    `logoURI` is; the parser refuses one that is not a string. A profile that
-    names no cover has none, and a reader supplies no picture in its place.
-  - `buyerProcessDesigns` is an array of `BuyerProcessSubscription` — the buyer's
-    process design SUBSCRIPTIONS, `{ processDesignHash }` each: which registered
-    process designs this member buys through and monetizes data from.
-    Independent of `processBindings` (the seller's list — a wallet does not
-    buy through the process designs it sells through); subscribing is the buyer's
-    verb, binding stays the seller's.
-- **Catalog** (`MemberCatalogMetadata`) — the volatile item list pinned at
-  `profile.catalogURI`. Required: `subjectAddress`, `items[]`, `version` — and
-  `version` is a **string** (`"1"`, never `1`): `parseMemberCatalogDocument`
-  throws `…version must be a string.` on a number rather than coercing it.
-  Each item requires `id`, `name`, `price`, `available`; optional are
-  `description`, `category`, `image`, physical measures (`massGrams`,
-  `volumeMl`, `lengthMm`/`widthMm`/`heightMm`), rate pricing
-  (`pricingPolicy: "fixed" | "rate"`, `rateUnit`, `rateQuantitySource`), and
-  the catalog-sourced `clauseValues` map. Split off the profile so an item
-  edit re-pins one small JSON, not the whole identity envelope.
+  - `branding` ([`MemberBrandingMetadata`](https://figaroprotocol.com/sdk-api/interfaces/index.MemberBrandingMetadata.html)):
+    the parser refuses a locator that is not a string.
+- **Catalog** ([`MemberCatalogMetadata`](https://figaroprotocol.com/sdk-api/interfaces/index.MemberCatalogMetadata.html), each
+  item a [`CatalogItemMetadata`](https://figaroprotocol.com/sdk-api/interfaces/index.CatalogItemMetadata.html)) — the volatile
+  item list pinned at `profile.catalogURI`. `version` is a **string** (`"1"`,
+  never `1`): `parseMemberCatalogDocument` throws `…version must be a
+  string.` on a number rather than coercing it.
 
 ```ts
 import {

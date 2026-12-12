@@ -2250,42 +2250,38 @@ composed is a no-op, so the same call serves the root and every sub-order.</p>
 <pre><code class="ts"><span class="hl-5">import</span><span class="hl-1"> {</span><br/><span class="hl-1">  </span><span class="hl-6">fillPricedLines</span><span class="hl-1">, </span><span class="hl-6">fillDerivedClauses</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">fillCatalogueMeasures</span><span class="hl-1">, </span><span class="hl-6">missingCatalogueMeasures</span><span class="hl-1">, </span><span class="hl-6">fillClassClauses</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">fillProfileClauses</span><span class="hl-1">, </span><span class="hl-6">fillCheckoutDerivations</span><span class="hl-1">, </span><span class="hl-6">registerCheckoutDerivation</span><span class="hl-1">, </span><span class="hl-6">planSubOrderSellers</span><span class="hl-1">, </span><span class="hl-6">resolveSubOrderPricing</span><span class="hl-1">, </span><span class="hl-6">profileValuesFor</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">registerRateQuantitySource</span><span class="hl-1">, </span><span class="hl-6">getRateQuantityResolver</span><span class="hl-1">, </span><span class="hl-6">topologicalOrder</span><span class="hl-1">,</span><br/><span class="hl-1">} </span><span class="hl-5">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span>
 </code><button type="button">Copy</button></pre>
 
+<p>Each export's docblock states its inputs, its outputs and its fold rules;
+treat the docblocks in <code>dist/checkoutPlan.d.ts</code> as the contract. This list is
+the map:</p>
 <ul>
-<li><strong>Clause fills</strong> (by what the spec declares): <code>fillPricedLines</code> (the order's lines, where a clause whose spec marks priced lines is composed, written in the item shape the mark names; the payment and the token stay in the commitment), and the
-fills <code>fillDerivedClauses</code> folds together — <code>fillCatalogueMeasures</code> (each
-field a spec declares in <code>block.checkout.catalogueMeasures</code>, read from the
-declared field of each line's <code>catalogItem</code>: summed × quantity, or taken from
-a one-unit order; a measure the items do not supply stays missing, and
-<code>missingCatalogueMeasures</code> names the required ones so the surface refuses the
-order), <code>fillClassClauses</code> (catalog-filled freight-class/hazmat/…),
-<code>fillProfileClauses</code> (the seller's profile-filled master data — dimweight's
-divisor, a declared credential id — restricted to each spec's declared
-<code>block.checkout.profileFills</code> subset, with the registered agreement's committed terms winning),
-and <code>fillCheckoutDerivations</code> (each field a spec declares in
-<code>block.checkout.derives</code>, computed by the named rule of an open registry,
-<code>registerCheckoutDerivation</code>, over its declared inputs: a field of the same
-clause or a catalog measure; the reference rule <code>dimensional-weight</code> bills
-<code>max(gross, volumetric)</code>).</li>
-<li><strong>Sub-order sellers</strong>: <code>planSubOrderSellers({ hydratedAssembly, coSellerBindings })</code>
-topologically orders the non-root agreements and resolves each one's seller
-from the adopting seller's co-seller bindings (matched against the order
-agreement's own clauses, <code>agreementClauses</code>) via a per-clause binding cursor — a clause shared by sibling orders
-draws distinct wallets by commit order, so the ordering must match the
-checkout's commit order (throws on a cyclic topology; <code>topologicalOrder</code> is the
-underlying pure math). <code>seller</code> is <code>null</code> when no counterparty is bound;
-<code>itemId</code> is the item the binding names for that seller (<code>itemIds</code>), or <code>null</code>.</li>
-<li><strong>Pricing</strong>: <code>resolveSubOrderPricing</code> prices a sub-order from its contributor's
-OWN catalog — the named <code>itemId</code> when given, else the first available item; a
-named item the catalog no longer offers yields payment <code>0n</code> with
-<code>issue: &quot;named-item-not-offered&quot;</code>, which the surface refuses; an item whose
-<code>price</code> is not in the amount grammar (<code>isDecimalAmountString</code>) or carries more fraction digits than the token's decimals yields
-<code>issue: &quot;unpriceable-price&quot;</code>, never a rounded price
-(<code>billedQuantity × unitPrice = payment</code> always holds, so the
-committed line item replays the payment with no reference back to the mutable
-catalog); <code>profileValuesFor</code> looks up a seller's profile-filled clause
-values for the profile fold.</li>
-<li><strong>Open rate-quantity registry</strong>: <code>registerRateQuantitySource(source, resolver)</code>
-/ <code>getRateQuantityResolver(source)</code> — a <code>pricingPolicy: &quot;rate&quot;</code> item resolves
+<li><strong>Clause fills</strong> (by what the spec declares):
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillPricedLines.html"><code>fillPricedLines</code></a> writes the order's lines;
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillDerivedClauses.html"><code>fillDerivedClauses</code></a> folds together
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillCatalogueMeasures.html"><code>fillCatalogueMeasures</code></a> (with
+<a href="https://figaroprotocol.com/sdk-api/functions/index.missingCatalogueMeasures.html"><code>missingCatalogueMeasures</code></a>, which names
+the required measures no item supplied, so the surface refuses the order),
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillClassClauses.html"><code>fillClassClauses</code></a>,
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillProfileClauses.html"><code>fillProfileClauses</code></a> and
+<a href="https://figaroprotocol.com/sdk-api/functions/index.fillCheckoutDerivations.html"><code>fillCheckoutDerivations</code></a>, whose rules
+come from an open registry,
+<a href="https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html"><code>registerCheckoutDerivation</code></a>. The
+reference rule <code>dimensional-weight</code> bills <code>max(gross, volumetric)</code>.</li>
+<li><strong>Sub-order sellers</strong>: <a href="https://figaroprotocol.com/sdk-api/functions/index.planSubOrderSellers.html"><code>planSubOrderSellers</code></a>
+orders the non-root agreements and resolves each one's seller from the
+adopting seller's co-seller bindings, matched against the order agreement's
+own clauses (<code>agreementClauses</code>); its order must match the checkout's commit
+order. <a href="https://figaroprotocol.com/sdk-api/functions/index.topologicalOrder.html"><code>topologicalOrder</code></a> is the underlying pure
+math.</li>
+<li><strong>Pricing</strong>: <a href="https://figaroprotocol.com/sdk-api/functions/index.resolveSubOrderPricing.html"><code>resolveSubOrderPricing</code></a>
+prices a sub-order from its contributor's own catalog and returns a
+<a href="https://figaroprotocol.com/sdk-api/interfaces/index.SubOrderPricing.html"><code>SubOrderPricing</code></a>,
+whose <code>issue</code> says why a payment is <code>0n</code>;
+<a href="https://figaroprotocol.com/sdk-api/functions/index.profileValuesFor.html"><code>profileValuesFor</code></a> looks up a seller's
+profile-filled clause values for the profile fold.</li>
+<li><strong>Open rate-quantity registry</strong>:
+<a href="https://figaroprotocol.com/sdk-api/functions/index.registerRateQuantitySource.html"><code>registerRateQuantitySource</code></a> /
+<a href="https://figaroprotocol.com/sdk-api/functions/index.getRateQuantityResolver.html"><code>getRateQuantityResolver</code></a> — a
+<code>pricingPolicy: &quot;rate&quot;</code> item resolves
 its billed quantity through this last-write-wins registry (shipped tenants:
 <code>checkout-quantity</code> = the buyer enters units; <code>order-geodistance</code> = the
 great-circle distance in km between the centroids of the order's two committed
@@ -2305,14 +2301,12 @@ clause marks a window and its end is after its start. In every other case
 the quantity is unresolvable and the item is not priced. A clause with no
 mark yields no quantity, whatever its fields look like.</li>
 </ul>
-<p>Signatures and the exact fold rules live in the <code>dist/checkoutPlan.d.ts</code>
-docblocks — treat them as the contract; this list is the map, not the territory.</p>
 <h3 id="worked-example-the-fill-pipeline-in-sequence" class="tsd-anchor-link">Worked example — the fill pipeline in sequence<a href="#worked-example-the-fill-pipeline-in-sequence" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>The fills above are always run in the SAME shape: start from a node's clause
 map, run every fill its composed clauses declare, hand the result to
 <code>reconstructOrdersFromProcessDesign</code> as that node's <code>overrides</code>. One node — root or
 sub-order — looks like this:</p>
-<pre><code class="ts"><span class="hl-5">import</span><span class="hl-1"> {</span><br/><span class="hl-1">  </span><span class="hl-6">reconstructOrdersFromProcessDesign</span><span class="hl-1">, </span><span class="hl-6">fillPricedLines</span><span class="hl-1">, </span><span class="hl-6">fillClassClauses</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">fillProfileClauses</span><span class="hl-1">, </span><span class="hl-6">profileValuesFor</span><span class="hl-1">, </span><span class="hl-6">readChainTimestamp</span><span class="hl-1">, </span><span class="hl-6">computeDeadline</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-5">type</span><span class="hl-1"> </span><span class="hl-6">ProcessCheckoutLineItem</span><span class="hl-1">, </span><span class="hl-5">type</span><span class="hl-1"> </span><span class="hl-6">PlannedProcessOrder</span><span class="hl-1">,</span><br/><span class="hl-1">} </span><span class="hl-5">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">// Hardcoded here for brevity. Building `lineItems` from a fetched</span><br/><span class="hl-3">// `MemberCatalogMetadata` item has no exported helper — there is no</span><br/><span class="hl-3">// `catalogItemToLineItem` in the SDK — so do the mapping yourself:</span><br/><span class="hl-3">// `id` → `itemId`, `price` (human decimal in the amount grammar of</span><br/><span class="hl-3">// `isDecimalAmountString`: &quot;180&quot;, &quot;0.25&quot;, never &quot;1,000&quot;; the catalog parser</span><br/><span class="hl-3">// refuses any other string) → `unitPrice` (smallest unit, exactly, via</span><br/><span class="hl-3">// `listedPriceInSmallestUnit(item.price, tokenDecimals)`, which returns null</span><br/><span class="hl-3">// for a fraction finer than the token&#39;s decimals: refuse that line rather than</span><br/><span class="hl-3">// sign a rounded one, as viem&#39;s bare `parseUnits` would; see</span><br/><span class="hl-3">// `CatalogItemMetadata.price`&#39;s doc comment), `clauseValues` copied through UNCHANGED (same</span><br/><span class="hl-3">// `{clauseKey: fieldValues}` shape `fillClassClauses` reads below), and the</span><br/><span class="hl-3">// item itself as `catalogItem` (the declared catalog measures read from it).</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">lineItems</span><span class="hl-1">: </span><span class="hl-9">ProcessCheckoutLineItem</span><span class="hl-1">[] = [</span><br/><span class="hl-1">  { </span><span class="hl-6">itemId:</span><span class="hl-1"> </span><span class="hl-2">&quot;espresso&quot;</span><span class="hl-1">, </span><span class="hl-6">name:</span><span class="hl-1"> </span><span class="hl-2">&quot;Espresso&quot;</span><span class="hl-1">, </span><span class="hl-6">quantity:</span><span class="hl-1"> </span><span class="hl-8">2</span><span class="hl-1">, </span><span class="hl-6">unitPrice:</span><span class="hl-1"> </span><span class="hl-2">&quot;150000000000000000&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">];</span><br/><br/><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">reconstructOrdersFromProcessDesign</span><span class="hl-1">(</span><span class="hl-6">assembly</span><span class="hl-1">, {</span><br/><span class="hl-1">  </span><span class="hl-6">buyer</span><span class="hl-1">, </span><span class="hl-6">currency</span><span class="hl-1">, </span><span class="hl-6">chainId</span><span class="hl-1">, </span><span class="hl-6">core:</span><span class="hl-1"> </span><span class="hl-6">addresses</span><span class="hl-1">.</span><span class="hl-6">core</span><span class="hl-1">!, </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">deadline:</span><span class="hl-1"> </span><span class="hl-0">computeDeadline</span><span class="hl-1">(</span><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">readChainTimestamp</span><span class="hl-1">(</span><span class="hl-6">client</span><span class="hl-1">)),</span><br/><span class="hl-1">  </span><span class="hl-0">nodes</span><span class="hl-6">:</span><span class="hl-1"> (</span><span class="hl-6">planned</span><span class="hl-1">: </span><span class="hl-9">PlannedProcessOrder</span><span class="hl-1">) </span><span class="hl-4">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-3">// `planned.clauses` is ALREADY the process-design-scope FOLD over the order</span><br/><span class="hl-1">    </span><span class="hl-3">// agreement&#39;s clauses: planProcessOrders (the walk</span><br/><span class="hl-1">    </span><span class="hl-3">// `reconstructOrdersFromProcessDesign` runs internally) merges</span><br/><span class="hl-1">    </span><span class="hl-3">// `assembly.processClauses` into `agreementClauses(assembly, entry)` before you</span><br/><span class="hl-1">    </span><span class="hl-3">// ever see it — start the fills from `planned.clauses`, never from a map</span><br/><span class="hl-1">    </span><span class="hl-3">// you build yourself.</span><br/><span class="hl-1">    </span><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">filled</span><span class="hl-1"> = </span><span class="hl-0">fillProfileClauses</span><span class="hl-1">(</span><br/><span class="hl-1">      </span><span class="hl-0">fillClassClauses</span><span class="hl-1">(</span><br/><span class="hl-1">        </span><span class="hl-0">fillPricedLines</span><span class="hl-1">(</span><span class="hl-6">planned</span><span class="hl-1">.</span><span class="hl-6">clauses</span><span class="hl-1">, </span><span class="hl-6">specs</span><span class="hl-1">, </span><span class="hl-6">lineItems</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-6">lineItems</span><span class="hl-1">, </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">      ),</span><br/><span class="hl-1">      </span><span class="hl-0">profileValuesFor</span><span class="hl-1">(</span><span class="hl-6">seller</span><span class="hl-1">, </span><span class="hl-6">memberCatalogs</span><span class="hl-1">), </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">    );</span><br/><span class="hl-1">    </span><span class="hl-3">// The provenance leaf is no fill: the walk writes agreement.provenance itself.</span><br/><span class="hl-1">    </span><span class="hl-5">return</span><span class="hl-1"> { </span><span class="hl-6">seller</span><span class="hl-1">, </span><span class="hl-6">payment</span><span class="hl-1">, </span><span class="hl-6">overrides:</span><span class="hl-1"> </span><span class="hl-6">filled</span><span class="hl-1"> };</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">  </span><span class="hl-0">onOrder</span><span class="hl-6">:</span><span class="hl-1"> </span><span class="hl-4">async</span><span class="hl-1"> (</span><span class="hl-6">order</span><span class="hl-1">) </span><span class="hl-4">=&gt;</span><span class="hl-1"> { </span><span class="hl-3">/* sign, pin, share — see &quot;the ONE walk&quot; above */</span><span class="hl-1"> },</span><br/><span class="hl-1">});</span>
+<pre><code class="ts"><span class="hl-5">import</span><span class="hl-1"> {</span><br/><span class="hl-1">  </span><span class="hl-6">reconstructOrdersFromProcessDesign</span><span class="hl-1">, </span><span class="hl-6">fillPricedLines</span><span class="hl-1">, </span><span class="hl-6">fillClassClauses</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">fillProfileClauses</span><span class="hl-1">, </span><span class="hl-6">profileValuesFor</span><span class="hl-1">, </span><span class="hl-6">readChainTimestamp</span><span class="hl-1">, </span><span class="hl-6">computeDeadline</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-5">type</span><span class="hl-1"> </span><span class="hl-6">ProcessCheckoutLineItem</span><span class="hl-1">, </span><span class="hl-5">type</span><span class="hl-1"> </span><span class="hl-6">PlannedProcessOrder</span><span class="hl-1">,</span><br/><span class="hl-1">} </span><span class="hl-5">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">// Hardcoded here for brevity. Building `lineItems` from a fetched</span><br/><span class="hl-3">// `MemberCatalogMetadata` item has no exported helper — there is no</span><br/><span class="hl-3">// `catalogItemToLineItem` in the SDK — so do the mapping yourself:</span><br/><span class="hl-3">// `id` → `itemId`, `price` → `unitPrice` via</span><br/><span class="hl-3">// `listedPriceInSmallestUnit(item.price, tokenDecimals)` (null: refuse that</span><br/><span class="hl-3">// line rather than sign a rounded one; see `CatalogItemMetadata.price`&#39;s doc</span><br/><span class="hl-3">// comment), `clauseValues` copied through UNCHANGED, and the item itself as</span><br/><span class="hl-3">// `catalogItem` (the declared catalog measures read from it).</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">lineItems</span><span class="hl-1">: </span><span class="hl-9">ProcessCheckoutLineItem</span><span class="hl-1">[] = [</span><br/><span class="hl-1">  { </span><span class="hl-6">itemId:</span><span class="hl-1"> </span><span class="hl-2">&quot;espresso&quot;</span><span class="hl-1">, </span><span class="hl-6">name:</span><span class="hl-1"> </span><span class="hl-2">&quot;Espresso&quot;</span><span class="hl-1">, </span><span class="hl-6">quantity:</span><span class="hl-1"> </span><span class="hl-8">2</span><span class="hl-1">, </span><span class="hl-6">unitPrice:</span><span class="hl-1"> </span><span class="hl-2">&quot;150000000000000000&quot;</span><span class="hl-1"> },</span><br/><span class="hl-1">];</span><br/><br/><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">reconstructOrdersFromProcessDesign</span><span class="hl-1">(</span><span class="hl-6">assembly</span><span class="hl-1">, {</span><br/><span class="hl-1">  </span><span class="hl-6">buyer</span><span class="hl-1">, </span><span class="hl-6">currency</span><span class="hl-1">, </span><span class="hl-6">chainId</span><span class="hl-1">, </span><span class="hl-6">core:</span><span class="hl-1"> </span><span class="hl-6">addresses</span><span class="hl-1">.</span><span class="hl-6">core</span><span class="hl-1">!, </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">deadline:</span><span class="hl-1"> </span><span class="hl-0">computeDeadline</span><span class="hl-1">(</span><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">readChainTimestamp</span><span class="hl-1">(</span><span class="hl-6">client</span><span class="hl-1">)),</span><br/><span class="hl-1">  </span><span class="hl-0">nodes</span><span class="hl-6">:</span><span class="hl-1"> (</span><span class="hl-6">planned</span><span class="hl-1">: </span><span class="hl-9">PlannedProcessOrder</span><span class="hl-1">) </span><span class="hl-4">=&gt;</span><span class="hl-1"> {</span><br/><span class="hl-1">    </span><span class="hl-3">// `planned.clauses` is ALREADY the process-design-scope FOLD over the order</span><br/><span class="hl-1">    </span><span class="hl-3">// agreement&#39;s clauses: planProcessOrders (the walk</span><br/><span class="hl-1">    </span><span class="hl-3">// `reconstructOrdersFromProcessDesign` runs internally) merges</span><br/><span class="hl-1">    </span><span class="hl-3">// `assembly.processClauses` into `agreementClauses(assembly, entry)` before you</span><br/><span class="hl-1">    </span><span class="hl-3">// ever see it — start the fills from `planned.clauses`, never from a map</span><br/><span class="hl-1">    </span><span class="hl-3">// you build yourself.</span><br/><span class="hl-1">    </span><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">filled</span><span class="hl-1"> = </span><span class="hl-0">fillProfileClauses</span><span class="hl-1">(</span><br/><span class="hl-1">      </span><span class="hl-0">fillClassClauses</span><span class="hl-1">(</span><br/><span class="hl-1">        </span><span class="hl-0">fillPricedLines</span><span class="hl-1">(</span><span class="hl-6">planned</span><span class="hl-1">.</span><span class="hl-6">clauses</span><span class="hl-1">, </span><span class="hl-6">specs</span><span class="hl-1">, </span><span class="hl-6">lineItems</span><span class="hl-1">),</span><br/><span class="hl-1">        </span><span class="hl-6">lineItems</span><span class="hl-1">, </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">      ),</span><br/><span class="hl-1">      </span><span class="hl-0">profileValuesFor</span><span class="hl-1">(</span><span class="hl-6">seller</span><span class="hl-1">, </span><span class="hl-6">memberCatalogs</span><span class="hl-1">), </span><span class="hl-6">specs</span><span class="hl-1">,</span><br/><span class="hl-1">    );</span><br/><span class="hl-1">    </span><span class="hl-3">// The provenance leaf is no fill: the walk writes agreement.provenance itself.</span><br/><span class="hl-1">    </span><span class="hl-5">return</span><span class="hl-1"> { </span><span class="hl-6">seller</span><span class="hl-1">, </span><span class="hl-6">payment</span><span class="hl-1">, </span><span class="hl-6">overrides:</span><span class="hl-1"> </span><span class="hl-6">filled</span><span class="hl-1"> };</span><br/><span class="hl-1">  },</span><br/><span class="hl-1">  </span><span class="hl-0">onOrder</span><span class="hl-6">:</span><span class="hl-1"> </span><span class="hl-4">async</span><span class="hl-1"> (</span><span class="hl-6">order</span><span class="hl-1">) </span><span class="hl-4">=&gt;</span><span class="hl-1"> { </span><span class="hl-3">/* sign, pin, share — see &quot;the ONE walk&quot; above */</span><span class="hl-1"> },</span><br/><span class="hl-1">});</span>
 </code><button type="button">Copy</button></pre>
 
 <p><strong>The sequencing nuance the fold does NOT save you from.</strong> Each fill above
@@ -2344,54 +2338,27 @@ location, branding) serve either side unchanged. Registering is how a wallet
 PUBLISHES, never how it QUALIFIES — transacting through the Core needs no
 registration at all.</p>
 <ul>
-<li><strong>Profile</strong> (<code>MemberProfileMetadata</code>) — the stable identity envelope pinned at
-<code>MembersRegistry.metadataURI</code>. <code>name</code> is the ONLY required field; everything
-else is optional (<code>subjectAddress</code>, <code>description</code>, <code>specialty</code>, <code>location</code>,
-<code>branding</code>, <code>assets</code>, <code>acceptedTokens</code>, <code>defaultTokenAddress</code>,
-<code>profileClauseValues</code>, <code>processBindings</code>, <code>buyerProcessDesigns</code>,
-<code>services</code>, <code>handoffSealingKey</code>, and <code>catalogURI</code> — the pointer to the
-catalog). Token
-acceptance is an identity declaration, not a market position. Carries no
-role / archetype / category taxonomy — what a seller does is inferred from the
-catalog.
+<li><strong>Profile</strong> (<a href="https://figaroprotocol.com/sdk-api/interfaces/index.MemberProfileMetadata.html"><code>MemberProfileMetadata</code></a>) —
+the stable identity envelope pinned at <code>MembersRegistry.metadataURI</code>. <code>name</code>
+is the only required field; the reference page lists every field. It
+carries no role / archetype / category taxonomy — what a seller does is
+inferred from the catalog.
 <ul>
-<li><code>subjectAddress</code> is the wallet the profile speaks for. Optional in the
-on-chain-pinned shape because the registry already binds wallet →
-<code>metadataURI</code>, so a solitary document need not repeat it — but stamp it
-anyway: the moment profiles are materialized side by side (an indexer's
-array, a fixture file, a catalog joined to its profile) it is the only
-join key, and <code>MemberCatalogMetadata</code> REQUIRES its own. Treat it as
-non-clearable once set; a patch that drops it silently orphans the
-document.</li>
-<li><code>processBindings</code> is an array of <code>ProcessBindingRecord</code> — one entry per
-process design the wallet sells through, each
-<code>{ bindingId, subjectAddress, processDesignHash, coSellerBindings?, paths? }</code>.
-<code>processDesignHash</code> is the bound process design's full key in the list of keys — the
-same identity a <code>buyerProcessDesigns</code> entry and an agreement's provenance leaf
-carry; a slug shown anywhere is derived from it (<code>deriveProcessDesignSlug</code>),
-never stored. In this SDK's gate a seller accepts an order only under a
-process design this list binds (<code>checkSellerBindsProcess</code>), the designated
-sub-order co-sellers included; no contract reads a binding. Each
-<code>coSellerBindings</code> entry is <code>{ clauseKey, addresses[], itemIds? }</code>: the wallets the
-seller designates for a sub-order carrying that process clause (e.g. a
-courier-process clause → the courier wallets checkout fills the courier
-sub-order from; order is significant — checkout takes the first reachable, or
-surfaces the list). Without this field the cart has nowhere to read a
-sub-order co-seller's wallet from. <code>itemIds</code> optionally names, per designated
-wallet, ONE item id in that wallet's own catalog, keyed by the wallet's
-address lowercased; the parser refuses a key that is not one of <code>addresses</code>.
-Item ids are unique only inside one member's catalog, so an id is read
-against the keyed wallet's catalog alone. Checkout prices that co-seller's
-sub-order from the named item and refuses the order when the catalog no
-longer offers it (deleted, re-added under a new id, or marked unavailable);
-a wallet with no entry prices from its first available item. The seller's ROLE in the process design is
-event-derived, never declared here. <code>paths</code> lists the paths the seller
-accepts an order of the process design on, <code>&quot;direct&quot;</code> (<code>FigaroCore</code>) and
-<code>&quot;batch&quot;</code> (<code>FigaroBatchVerifier</code>, through a relay); absent, the direct
-path alone (<code>acceptedPaths(profile, processDesignHash)</code>). The parser keeps
-each known path once and leaves out a path it does not know. Given the
-order's path, <code>checkSellerBindsProcess</code> refuses an order on a path the
-binding does not accept.</li>
+<li><code>subjectAddress</code>: stamp it even though it is optional. Once profiles sit
+side by side it is the only join key, and <code>MemberCatalogMetadata</code>
+requires its own. Treat it as non-clearable once set; a patch that drops
+it orphans the document.</li>
+<li><code>processBindings</code>: one
+<a href="https://figaroprotocol.com/sdk-api/interfaces/index.ProcessBindingRecord.html"><code>ProcessBindingRecord</code></a> per process design
+the wallet sells through, with its
+<a href="https://figaroprotocol.com/sdk-api/interfaces/index.CoSellerBinding.html"><code>CoSellerBinding</code></a> entries. In this SDK's gate a
+seller accepts an order only under a process design this list binds
+(<code>checkSellerBindsProcess</code>), the designated sub-order co-sellers included;
+no contract reads a binding. The parser refuses an <code>itemIds</code> key that is
+not one of <code>addresses</code>, keeps each known path of <code>paths</code> once and leaves
+out a path it does not know. Given the order's path,
+<code>checkSellerBindsProcess</code> refuses an order on a path the binding does not
+accept.</li>
 <li><code>services</code> is an open set of endpoints keyed by transport (the ERC-8004
 shape: <code>mcp</code>, <code>a2a</code>, <code>rest</code>, <code>did</code>, <code>ens</code>, or any key the member names),
 with a free list of <code>capabilities</code> beside it; <code>projectAgentServices</code>
@@ -2408,10 +2375,10 @@ service entries of type <code>MCPEndpoint</code> or <code>A2AEndpoint</code> are
 <code>relay</code> (<code>RELAY_SERVICE_KEY</code>) names a relay for the batch path, read with
 <code>profileRelayUrl</code>: a URL, never a verdict. Check it against the chain
 (§ &quot;The relay wire&quot;) before you send it anything.</li>
-<li><code>handoffSealingKey</code> is <code>MemberSealingKey</code>, <code>{ scheme, publicKeyHex, signature }</code>:
-the public key an order is sealed to (<code>@figaro-protocol/sdk/handoff</code>,
-§ &quot;Runtime Handoff Wire Protocol&quot;), under the member wallet's signature
-(<code>signedSealingKey</code>), read and checked with <code>profileSealingKey</code>. The
+<li><code>handoffSealingKey</code>
+(<a href="https://figaroprotocol.com/sdk-api/interfaces/index.MemberSealingKey.html"><code>MemberSealingKey</code></a>): the public key an
+order is sealed to (<code>@figaro-protocol/sdk/handoff</code>, § &quot;Runtime Handoff
+Wire Protocol&quot;), read and checked with <code>profileSealingKey</code>. The
 strict parser throws and the lenient one returns null on a malformed key
 or signature of the scheme <code>figaro:sealed-message:v1</code>; a key of an
 unknown scheme is dropped. The manual's data page
@@ -2420,29 +2387,14 @@ states the key's format, the SDK's convention, and what ties it to its wallet: t
 signature, which every sealing step checks, and the registry event and
 the content-address check, which find the latest profile and are the
 reader's work.</li>
-<li><code>branding</code> is <code>MemberBrandingMetadata</code>: <code>logoURI</code>, and the member's
-cover image, <code>coverImageURI</code> with <code>coverImageAlt</code> (the member's words for
-a reader who cannot see it). Each is optional and a locator as
-<code>logoURI</code> is; the parser refuses one that is not a string. A profile that
-names no cover has none, and a reader supplies no picture in its place.</li>
-<li><code>buyerProcessDesigns</code> is an array of <code>BuyerProcessSubscription</code> — the buyer's
-process design SUBSCRIPTIONS, <code>{ processDesignHash }</code> each: which registered
-process designs this member buys through and monetizes data from.
-Independent of <code>processBindings</code> (the seller's list — a wallet does not
-buy through the process designs it sells through); subscribing is the buyer's
-verb, binding stays the seller's.</li>
+<li><code>branding</code> (<a href="https://figaroprotocol.com/sdk-api/interfaces/index.MemberBrandingMetadata.html"><code>MemberBrandingMetadata</code></a>):
+the parser refuses a locator that is not a string.</li>
 </ul>
 </li>
-<li><strong>Catalog</strong> (<code>MemberCatalogMetadata</code>) — the volatile item list pinned at
-<code>profile.catalogURI</code>. Required: <code>subjectAddress</code>, <code>items[]</code>, <code>version</code> — and
-<code>version</code> is a <strong>string</strong> (<code>&quot;1&quot;</code>, never <code>1</code>): <code>parseMemberCatalogDocument</code>
-throws <code>…version must be a string.</code> on a number rather than coercing it.
-Each item requires <code>id</code>, <code>name</code>, <code>price</code>, <code>available</code>; optional are
-<code>description</code>, <code>category</code>, <code>image</code>, physical measures (<code>massGrams</code>,
-<code>volumeMl</code>, <code>lengthMm</code>/<code>widthMm</code>/<code>heightMm</code>), rate pricing
-(<code>pricingPolicy: &quot;fixed&quot; | &quot;rate&quot;</code>, <code>rateUnit</code>, <code>rateQuantitySource</code>), and
-the catalog-sourced <code>clauseValues</code> map. Split off the profile so an item
-edit re-pins one small JSON, not the whole identity envelope.</li>
+<li><strong>Catalog</strong> (<a href="https://figaroprotocol.com/sdk-api/interfaces/index.MemberCatalogMetadata.html"><code>MemberCatalogMetadata</code></a>, each
+item a <a href="https://figaroprotocol.com/sdk-api/interfaces/index.CatalogItemMetadata.html"><code>CatalogItemMetadata</code></a>) — the volatile
+item list pinned at <code>profile.catalogURI</code>. <code>version</code> is a <strong>string</strong> (<code>&quot;1&quot;</code>,
+never <code>1</code>): <code>parseMemberCatalogDocument</code> throws <code>…version must be a string.</code> on a number rather than coercing it.</li>
 </ul>
 <pre><code class="ts"><span class="hl-5">import</span><span class="hl-1"> {</span><br/><span class="hl-1">  </span><span class="hl-6">reconstructDiscovery</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">parseMemberProfileDocument</span><span class="hl-1">,       </span><span class="hl-3">// throws on malformed input</span><br/><span class="hl-1">  </span><span class="hl-6">tryParseMemberProfileDocument</span><span class="hl-1">,    </span><span class="hl-3">// returns null on malformed input</span><br/><span class="hl-1">  </span><span class="hl-6">parseMemberCatalogDocument</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-6">projectAgentServices</span><span class="hl-1">,             </span><span class="hl-3">// pull ERC-8004 agent endpoints from a profile</span><br/><span class="hl-1">} </span><span class="hl-5">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><span class="hl-5">import</span><span class="hl-1"> </span><span class="hl-5">type</span><span class="hl-1"> { </span><span class="hl-6">MemberProfileMetadata</span><span class="hl-1">, </span><span class="hl-6">MemberCatalogMetadata</span><span class="hl-1"> } </span><span class="hl-5">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@figaro-protocol/sdk&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">// 1. Discovery hands you the metadataURI for each registered seller.</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">graph</span><span class="hl-1"> = </span><span class="hl-0">reconstructDiscovery</span><span class="hl-1">(</span><span class="hl-6">events</span><span class="hl-1">);</span><br/><span class="hl-3">// → RegisteredMember { member, metadataURI } — the wallet field is `.member`,</span><br/><span class="hl-3">// NOT `.seller` (a member is any registered wallet; the role is event-derived</span><br/><span class="hl-3">// elsewhere, never a stored field on this record).</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">registeredMember</span><span class="hl-1"> = </span><span class="hl-6">graph</span><span class="hl-1">.</span><span class="hl-0">getMembers</span><span class="hl-1">()[</span><span class="hl-8">0</span><span class="hl-1">];</span><br/><br/><span class="hl-3">// 2. Fetch + parse the profile document (IPFS/HTTP fetch is yours to make).</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">profileJson</span><span class="hl-1"> = </span><span class="hl-5">await</span><span class="hl-1"> (</span><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">fetch</span><span class="hl-1">(</span><span class="hl-0">gateway</span><span class="hl-1">(</span><span class="hl-6">registeredMember</span><span class="hl-1">.</span><span class="hl-6">metadataURI</span><span class="hl-1">))).</span><span class="hl-0">json</span><span class="hl-1">();</span><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">profile</span><span class="hl-1">: </span><span class="hl-9">MemberProfileMetadata</span><span class="hl-1"> = </span><span class="hl-0">parseMemberProfileDocument</span><span class="hl-1">(</span><span class="hl-6">profileJson</span><span class="hl-1">);</span><br/><span class="hl-4">const</span><span class="hl-1"> { </span><span class="hl-7">reachable</span><span class="hl-1">, </span><span class="hl-7">services</span><span class="hl-1"> } = </span><span class="hl-0">projectAgentServices</span><span class="hl-1">(</span><span class="hl-6">profileJson</span><span class="hl-1">);</span><br/><br/><span class="hl-3">// 3. Follow catalogURI to the item list.</span><br/><span class="hl-5">if</span><span class="hl-1"> (</span><span class="hl-6">profile</span><span class="hl-1">.</span><span class="hl-6">catalogURI</span><span class="hl-1">) {</span><br/><span class="hl-1">  </span><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">catJson</span><span class="hl-1"> = </span><span class="hl-5">await</span><span class="hl-1"> (</span><span class="hl-5">await</span><span class="hl-1"> </span><span class="hl-0">fetch</span><span class="hl-1">(</span><span class="hl-0">gateway</span><span class="hl-1">(</span><span class="hl-6">profile</span><span class="hl-1">.</span><span class="hl-6">catalogURI</span><span class="hl-1">))).</span><span class="hl-0">json</span><span class="hl-1">();</span><br/><span class="hl-1">  </span><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-7">catalog</span><span class="hl-1">: </span><span class="hl-9">MemberCatalogMetadata</span><span class="hl-1"> = </span><span class="hl-0">parseMemberCatalogDocument</span><span class="hl-1">(</span><span class="hl-6">catJson</span><span class="hl-1">);</span><br/><span class="hl-1">}</span>
 </code><button type="button">Copy</button></pre>

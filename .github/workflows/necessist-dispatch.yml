@@ -72,7 +72,7 @@ concurrency:
 
 env:
     NECESSIST_VERSION: 4.1.0
-    NECESSIST_RUST: 1.96.0
+    NECESSIST_RUST: 1.98.0
 
 jobs:
     preflight:
@@ -159,7 +159,7 @@ jobs:
 
             # The same read prover-ci.yml makes: prover/rust-toolchain.toml.
             # necessist itself needs a newer compiler than the pinned one (its
-            # locked dependencies ask for rustc 1.96), so it alone is built with
+            # own source calls `Result::map_or_default`, stable since rustc 1.98), so it alone is built with
             # NECESSIST_RUST; the tests it runs use the pinned toolchain.
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
