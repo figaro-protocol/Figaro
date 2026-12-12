@@ -1,14 +1,14 @@
 ---
 title: Scaling
-description: The two resolution paths — the always-open direct path and the batch path that proves many operations at once against FigaroBatchVerifier — why they share no state, and what that means for a builder reading resolved trade.
+description: The two paths a trade runs on — the direct path through FigaroCore and the batch path that proves many operations at once against FigaroBatchVerifier — why they share no state, and what that means for a builder reading resolved trade.
 ---
 
-Two resolution paths, one set of rules — `FigaroCore`'s. Both carry the same two operations — **commit** and **resolve** — and they share no state.
+Two paths, one set of rules — `FigaroCore`'s. On both, two operations move a bond — **commit** and **resolve** — and the two contracts share no state.
 
 Read the [whole model](/) first, and [The contracts](/protocol/contracts/) for the surfaces named below.
 
-- **The direct path** is the always-available floor: each operation is a call to `FigaroCore` (`commit`, then the buyer's `resolveProcess`). No admin, no timeout, no escape hatch.
-- **The batch path** is a throughput tier beside it: a validity proof applies many operations — commits *and* resolves alike — in one transaction against `FigaroBatchVerifier`. Everything the batch path resolves, the direct path could resolve on its own; the batch path only makes it cheaper.
+- **The direct path**: each operation is a call to `FigaroCore` (`commit`, then the buyer's `resolveProcess`). No admin, no pause, and no clock that releases a bond. One process holds only as many orders as one transaction can resolve.
+- **The batch path**: a validity proof applies many operations — commits, resolutions, attestations and usage claims — in one transaction against `FigaroBatchVerifier`, and moves only each party's net difference. A commitment is signed for one of the two contracts, so a process never moves between paths. A registration and a bond paid through a swap are direct path only.
 
 ## The two paths share no state
 

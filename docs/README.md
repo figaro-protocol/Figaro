@@ -1,52 +1,100 @@
-# Documentation Map
+# The map
 
-The canonical home for live Figaro documentation. The code is in `src/`;
-release versioning starts at `v0.1.0` (see `CHANGELOG.md`). This map lists
-the whitelisted docs and names one owner per concept; a file not on the list
-is a deletion candidate.
+Each place in the tree has one reader and answers one question. Content another
+place already holds is linked, never written again. Before writing a page, find
+its row below: the row names the reader and the question. When another row
+answers the question, link to that place.
+
+The code is in `src/`, `prover/`, `sdk/` and `frontend/`. A document says where
+in the code to look, and is itself a claim checked against the code.
+
+## The places — one reader and one question each
+
+### What the world reads
+
+| Place | Reader | The question it answers |
+|---|---|---|
+| The marketing pages, `frontend/app/(marketing)/` less the papers | A visitor | What is Figaro, and what would I do with it? One screen each; detail is linked. |
+| The papers, `frontend/app/(marketing)/papers/<slug>/` | A scholar or a professional of the paper's discipline | What does this one argument claim, and on what grounds? |
+| The app pages, `frontend/app/(app)/` and `frontend/app/(tools)/` | The holder of a wallet | What does the network hold, and what can my wallet sign here? A page shows what it read. |
+| The manual, `docs-site/site/`, served at `/docs` | A builder and its agent | How do I build on Figaro? Every how with an identifier: a hash, a field, a contract, an error, a command. |
+| `sdk/README.md`, with the generated reference in `frontend/public/sdk-api/` | A builder who uses the SDK | Which export does what, and how do I call it? |
+| `ecosystem-agents/` | A builder's software agent | How do I act for a wallet in this capacity? |
+| `frontend/public/llms.txt` | A machine reader arriving | What is this site, and where does each kind of reader go? |
+| `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `TRADEMARK.md`, `LICENSE` | Someone arriving at the repository | What is this repository, how do I contribute, and how do I report a flaw? |
+| `CHANGELOG.md` | A user of a release | What changed in each release? |
+
+### What a person with the code open reads
+
+| Place | Reader | The question it answers |
+|---|---|---|
+| The NatSpec and comments in `src/`, `script/`, `prover/` and `sdk/src/` | An auditor or a contributor | What does this contract or function guarantee, and what does it refuse? |
+| `clauses/`, `agreements/`, `process-designs/`, `members/`, each with its `README.md` | A contributor | Which reference entries does a deploy register, and how is one written? |
+| `deployments/`, with its `README.md` | A builder or an auditor | Which addresses and keys does each chain's deployment hold? |
+| `formal/README.md`, `prover/README.md`, `prover/sequencer/README.md`, `docs-site/README.md` | A contributor | How do I run and change this component? |
+| `docs/LEXICON.md` | Anyone who writes | Which word names which thing? |
+| `docs/THEORY.md` | An auditor | How does the theorem bind to the Core's code? |
+| `docs/DESIGN_DECISIONS.md` | An auditor | Why is this thing that looks wrong correct? |
+| `docs/VERIFICATION_MAP.md` | An auditor | Which check proves each invariant, and what did each bench last return (§ 14)? |
+| `docs/OPEN_WORLD.md` | A contributor | What is the open-world rule, and how is code tested against it? |
+| `docs/DATA_LAYER.md` | A contributor | Which data is public, which is sealed, and why? |
+| `docs/SCALING_STRATEGY.md` | An auditor | Why two paths, and what does each guarantee? |
+| `docs/DESIGNER_REWARDS.md` | An auditor | Why does the reward count as it does? |
+| `docs/FLORIN_TOKEN.md` | An auditor | What is the florin, and what is it not? |
+| `docs/DAO.md` | A contributor | Why is the DAO built this way? |
+| `docs/CLAUSES.md` | A contributor | How do I add a clause to this repository, and why does the format have its limits? |
+| `docs/LOCAL_DEV.md` | A contributor | How do I run and test it? |
+| `docs/RELEASE_READINESS.md` | The maintainer and a contributor | Is the stack ready to go public, by which conditions? |
+| `docs/RELEASE_CHECKLISTS.md` | An auditor | Which published standards does the project hold itself to, and what does each row score? |
+| `docs/AUDITOR_HANDOVER.md` | An outside auditor | What do I audit, and how do I build it? |
+
+`docs/` is internal. It is never rendered to the public, and the manual copies
+none of it (`docs-site/scripts/assemble-content.mjs` refuses a link into
+`docs/`). It holds reasons, how to work here and a map to the code. It does not
+repeat the code, and a run result stands in `VERIFICATION_MAP.md` § 14 alone.
+
+### What the maintainer's tooling reads
+
+The agent rules, the guard scripts, the memories and the list of open work are
+the maintainer's private build tooling. A public clone does not hold them, and
+no public place depends on them. Open work that is public is in GitHub Issues.
 
 ## Ownership Map — one owner per concept
 
-Every concept has exactly ONE owning statement; every other surface (agent prompts,
-skills, memories, marketing prose, other docs) states it only as a summary plus
-a pointer to its owner. When the owner changes, sweep the pointers — never fork the
-content. (This is the instruction-system form of "derive, don't store.")
+Every concept has one owning statement. Every other place states it as a
+summary with a pointer to its owner. When the owner changes, the pointers are
+swept; the content is never forked.
 
 | Concept | Owner |
 |---|---|
-| The system: the whole and its parts | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system`, § 2 and Figure 1 (public); `THEORY.md` carries the mechanism's restatement; the nouns are `LEXICON.md`'s; the agent frame is maintainer-private build tooling |
-| The `clause.block` seam (fields = protocol, block = presentation) | `sdk/src/clauses/clause-spec.schema.json` (`block`); the manual's `docs-site/site/protocol/clauses.mdx` |
-| The coordinator pattern (composing the Core) | `OPEN_WORLD.md` § "The shape of a coordinator" |
-| The data layer — the public/sealed seam, and the rule that decides it | `DATA_LAYER.md` |
-| Open-world lens, composition model, semantic-derivation layer | `OPEN_WORLD.md` §1–§4 (the semantic-derivation layer is §4) |
-| The equilibrium theorem and its proof | the asymmetric-bonding paper (`frontend/app/(marketing)/papers/asymmetric-bonding/page.tsx`); its figures once in `sdk/src/equilibrium.json`, guarded |
+| The system: the whole and its parts | the paper "Figaro as a Cryptoeconomic System", `/papers/figaro-as-a-cryptoeconomic-system`, § 2 and Figure 1 |
+| The equilibrium theorem and its proof | the paper "Asymmetric Bonding and Buyer Dominance", `/papers/asymmetric-bonding`; its figures once in `sdk/src/equilibrium.json`, guarded |
 | The equilibrium bound to the Core's transfers | `THEORY.md` |
-| The Core's invariants: nine, K-1 to K-9, each with its code, test and formal layer | `VERIFICATION_MAP.md` § 2 (the docs-site page `verification/invariants.mdx` restates them; the marketing page `/invariants` groups them for a visitor as six facts) |
-| Vision, post-firm economy, where value goes after the firm | the cryptoeconomic-system paper, `/papers/figaro-as-a-cryptoeconomic-system` (public) |
-| Intentional vulnerability-lookalike patterns | `DESIGN_DECISIONS.md` |
-| What the protocol has no contract for (not under `src/` = does not exist) | `OPEN_WORLD.md` § 1, pattern 3; no contract validates content: `SCALING_STRATEGY.md` § "The proof program reads no clause" |
-| Contract inventory | `src/` (each contract's NatSpec) |
-| Adding a clause here, and the reasons behind the format's limits | `CLAUSES.md` (the format is `sdk/src/clauses/clause-spec.schema.json`; the list is `clauses/`) |
-| The list of keys' agreement entries — the registered agreement, its key, the assembly's merkle root over its agreements, the membership proof, the fold | `docs-site/site/protocol/clauses.mdx` § "How a registered agreement is composed and reused" and § "How a process design composes from registered agreements" (the contract surface: `src/registries/KeyRegistry.sol`) |
-| Routes, lib tiers, designer surface | the tree under `frontend/app/` and `frontend/lib/`; the site's structure: `DESIGN_DECISIONS.md` § 56 |
-| Wire formats, agreement/assembly projection, the assembly→orders walk, checkout planning | `sdk/README.md` (+ the `sdk/dist` docblocks after `npm --prefix sdk run build`) |
-| Test harnesses: commands and the browser-test rules | `LOCAL_DEV.md`; what each harness holds: `VERIFICATION_MAP.md` |
-| Guard scripts — each guard's rule, rationale, and ruling | maintainer-private build tooling (not shipped in a public clone) |
-| Commands, env vars, services, deploy scripts | `LOCAL_DEV.md` |
-| Design system — color/type/spacing tokens, component shapes, a11y anti-patterns | `frontend/lib/shared/designTokenValues.ts`, `frontend/tailwind.config.ts`, `frontend/components/ui/` |
-| Figaro's nouns and their definitions, and the outside words beside them | `LEXICON.md` |
-| The florin — the token, its supply, its allocation | `FLORIN_TOKEN.md` |
-| Designer rewards — who earns the 600M, on what meter and schedule | `DESIGNER_REWARDS.md` |
-| The DAO — what it is for, how it spends, who holds the treasury | `DAO.md` |
-| Batch-scaling design (BUILT — witness prover/verifier/sequencer beside the direct path) | `SCALING_STRATEGY.md` |
-| Open release tasks (testnet + mainnet) | `RELEASE_READINESS.md` |
-| Release checklists and their scores | `RELEASE_CHECKLISTS.md` |
-| External-audit handover (scope in both languages, the baseline commit, validation gate, accepted risks) | `AUDITOR_HANDOVER.md` |
-| Why the flow-map gets built under a uniform reward, and what the stake does and does not do | `DATA_LAYER.md` |
-| Comparative-substrates analysis (the firm in its two business models, hierarchy and the platform, the court and the bond, on ten institutional axes: fiscal legibility, monetary neutrality, transparency-verifiability-privacy conjunction, discriminating alignment) | `/papers/coordination-substrates` (`frontend/app/(marketing)/papers/coordination-substrates/page.tsx`) |
-| Designer-reward contract surfaces (UsageCounter, RpgfMinter) | `src/rewards/` |
-| Maintainer preferences, incidents, rulings | memory dir (`MEMORY.md` index) — maintainer-private, not shipped in this repo; the docs above carry every conclusion |
-| Open work | GitHub Issues (public); the maintainer's working punch-list is private |
+| Figaro's nouns and the outside words beside them | `LEXICON.md` |
+| The Core's invariants, K-1 to K-9, each with its code, its test and its formal layer | `VERIFICATION_MAP.md` § 2 to § 5 |
+| What each bench last returned | `VERIFICATION_MAP.md` § 14 |
+| A pattern that looks like a vulnerability and is intended | `DESIGN_DECISIONS.md` |
+| The contracts and what each guarantees | `src/`, each contract's NatSpec |
+| The open-world rule, its patterns and their tests | `OPEN_WORLD.md` § 1 |
+| What has no contract, since what is not under `src/` does not exist | `OPEN_WORLD.md` § 1, pattern 3; no contract validates content: `SCALING_STRATEGY.md` § "The proof program reads no clause" |
+| The shape of a coordinator that composes the Core | `OPEN_WORLD.md` § "The shape of a coordinator" |
+| The runtime composition model and the derivation of meaning | `OPEN_WORLD.md` § 3 and § 4 |
+| The two paths, and what each guarantees | `SCALING_STRATEGY.md` |
+| Which data is public and which is sealed, and the rule that decides it | `DATA_LAYER.md` |
+| The clause format, and the seam between a clause's protocol and its presentation | `sdk/src/clauses/clause-spec.schema.json`; told for a builder in `docs-site/site/protocol/clauses.mdx` |
+| Adding a clause here, and the reasons behind the format's limits | `CLAUSES.md` |
+| How a registered agreement and a process design are composed, keyed and proved | `docs-site/site/protocol/clauses.mdx`; the contract is `src/registries/KeyRegistry.sol` |
+| Wire formats, projections and checkout planning | `sdk/README.md` |
+| The site's structure: routes and library tiers | the tree under `frontend/app/` and `frontend/lib/`; the reasons in `DESIGN_DECISIONS.md` § 56 |
+| The design system: tokens and shared components | `frontend/lib/shared/designTokenValues.ts`, `frontend/tailwind.config.ts`, `frontend/components/ui/` |
+| Commands, services, environment variables and the browser-test rules | `LOCAL_DEV.md` |
+| The florin: the token, its supply, its allocation | `FLORIN_TOKEN.md`; the contract is `src/rewards/FlorinToken.sol` |
+| Designer rewards: who earns, the meter and the schedule | `DESIGNER_REWARDS.md`; the contracts are `src/rewards/UsageCounter.sol` and `src/rewards/RpgfMinter.sol` |
+| The DAO: what it is for, how it spends, who holds the treasury | `DAO.md` |
+| The conditions for going public, and the tasks under them | `RELEASE_READINESS.md` |
+| The published checklists and their scores | `RELEASE_CHECKLISTS.md` |
+| The handover to an outside auditor | `AUDITOR_HANDOVER.md` |
+| The firm, the platform, the court and the bond compared | the paper "Coordination Substrates", `/papers/coordination-substrates` |
 
 ## What a wallet can do
 
@@ -82,67 +130,3 @@ One row per verb a wallet can perform, a person's or an agent's, each cell a nam
 | bring the open data of a process to a forum: any forum | buyer or seller of the process | protocol | fn n/a, off-chain act · sdk `fetchAttestationRecords`, `fetchCoreEvents` · route `/evidence-display`, `/audit/view` | `frontend/tests/lib/processTimelineOutsideRpc.test.ts`, `frontend/tests/e2e/verification-coverage.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
 | read the network | any wallet, or none | runtime | fn n/a, off-chain act · sdk `fetchCoreEvents`, `reconstruct`, `reconstructDiscovery` · route `/registries`, `/audit`, `/data/explore` | `sdk/tests/events.test.ts`, `sdk/tests/discovery.test.ts`, `frontend/tests/e2e/registries.devnet.spec.ts`, `frontend/tests/e2e/data-explore.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
 | register the florin's minters, mint the genesis allocation and renounce | the deploying wallet, once at genesis | protocol | fn `registerMinter`, `mint`, `renounceDeployerMint` · sdk `FLORIN_TOKEN_ABI` · route n/a, a deploy act | `test/rewards/FlorinToken.t.sol`, `test/script/DeployWiringTest.t.sol` · doc `docs/FLORIN_TOKEN.md` |
-
-## Content architecture — the four public surfaces
-
-Four surfaces publish to the world, and one folder never does. The test that
-decides where any page or section goes:
-
-| If the content is… | It lives on… |
-|---|---|
-| Who it is for, what they do, why it works — one screen, pictures | the **marketing site** (the three doors + home + the tellings) |
-| A surface that reads or writes live chain state (needs a wallet or the live registry) | an **app page** (`app/(app)/`) |
-| A *how* with an identifier — a hash, a field, a contract, an error, a command, a spec | **docs-site** (published at `/docs`) |
-| A standalone scholarly argument | a **paper**, under Working Groups |
-| Internal build and discipline reference for the maintainer and agents | **`docs/`** — never published |
-
-**`docs/` is not public documentation.** It is the build reference: this folder,
-read by the maintainer and by agents working on Figaro, part of the build
-process. It is never rendered to the public. docs-site does NOT mirror it; the two never
-touch.
-
-**docs-site is the public technical manual**, written for an outsider who builds
-on the protocol. A cold reader with ordinary priors slides into a different,
-coherent, defensible design unless the whole model is held at once, so docs-site
-STATES the whole (the parts of the cryptoeconomic-system paper's § 2, and the
-nouns of `LEXICON.md`) before any per-object detail, and never assumes the
-reader induces it.
-
-**Where the technical detail behind the doors goes:** the four hashes and the
-clause-spec format, how an assembly is composed and the assembly hash,
-document-anchoring, on-chain and off-chain composition, sharp edges, the invariant
-list, the contract catalog with its inheritance/install/deployments/errors, and
-the verification stack with its counts all move to docs-site. Each marketing door
-keeps one screen — what a clause is, what an assembly is, how the code is secured
-— and links to docs-site for the rest. `/security` stays a one-screen marketing
-page at its predictable URL (status, brief, disclosure channel, the audit
-posture), detail on docs-site. `/registries` and the other live-chain readers
-are app pages. sdk/README stays the SDK manual, rendered into docs-site.
-
-## Layer ownership — the instruction system
-
-Each layer owns one thing; every other layer states it as a summary plus a pointer.
-
-| Layer | Owns |
-|---|---|
-| `docs/` | the internal build reference and one owner per concept (this map) |
-| docs-site | the public technical manual |
-| `scripts/lint-*.sh` | the mechanical rules that enforce the above |
-| memory dir (private) | rulings, preferences, lessons |
-
-## Start Here
-
-1. `/papers/figaro-as-a-cryptoeconomic-system` — the whole, read through the field's definitions (the three costs of trade between strangers; what it governs, guarantees and is; what emerges; the institution)
-2. `THEORY.md` — the equilibrium bound to the Core's transfers; the Core's nine invariants are `VERIFICATION_MAP.md` § 2's, and the theorem itself is the asymmetric-bonding paper's
-3. `FLORIN_TOKEN.md` — token canonical reference (`DESIGNER_REWARDS.md` and `DAO.md` sit beside it: three concepts, three files)
-
-## Main Groups
-
-- **Protocol and framing**: `THEORY.md`, `FLORIN_TOKEN.md`, `DESIGNER_REWARDS.md`, `DAO.md` (the whole is the cryptoeconomic-system paper's)
-- **Runtime and frontend**: `OPEN_WORLD.md` (the open-world paradigm + runtime composition model + semantic-derivation layer)
-- **Inventories**: `CLAUSES.md`, `LOCAL_DEV.md` (adding a clause and the reasons behind its format's limits / commands)
-- **Composition and disclosure**: `DATA_LAYER.md` 
-- **Scaling**: `SCALING_STRATEGY.md` (carries the batch-sequencer architecture + sequencer trust model)
-- **Status and readiness**: `RELEASE_READINESS.md` (the open release tasks, TODO only — closed work is deleted; git is the log)
-- **Audit / verification**: `AUDITOR_HANDOVER.md` (scope in both languages, the baseline commit, change policy, validation gate, accepted risks), `DESIGN_DECISIONS.md`, `VERIFICATION_MAP.md`
-- **Research**: the paper corpus (the project's lineage is stated in the asymmetric-bonding paper's acknowledgment; naming in `FLORIN_TOKEN.md` § "Name")

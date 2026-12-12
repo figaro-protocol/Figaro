@@ -4,18 +4,18 @@ The theorem and its proof are the asymmetric-bonding paper's
 (`frontend/app/(marketing)/papers/asymmetric-bonding/page.tsx`, served at
 `/papers/asymmetric-bonding`, "Two Composing Mechanisms for N-Party Coordination
 Among Strangers"); it is stated once, there, with the second equilibrium,
-robustness, the N-party extension (Lemma 1, Theorem 3), the co-seller game
-(Theorem 4, Proposition 3), why a per-order bond fails at depth (Proposition 1),
-and what the doubling achieves (§ "The second half of the bond"). Remedies
-before resolution and the forums are the external-events paper's
-(`/papers/external-events`). This file carries only what binds that theorem to
-the code: which transfers `FigaroCore` makes, which figures the comparisons are
-made over, and which of `FigaroCore`'s rules each step of the argument rests
-on. The figures live once, in `sdk/src/equilibrium.json`; the Lean proof, the
-TLA+ models and the Certora rules named in `VERIFICATION_MAP.md` reason over
-exactly those amounts, and `scripts/lint-equilibrium-owner.sh` fails a commit
-on which any of these surfaces disagrees with the module. The NatSpec of
-`src/core/` describes the contract surface.
+robustness, the escape-hatch result (Theorem 2, Corollary 1), the N-party
+extension (Lemma 1, Theorem 3), what the process's linearity fixes
+(Proposition 1), the co-seller game (Theorem 4, Proposition 3), and what the
+doubling achieves (the remark "The second half of the bond is the retained
+value"). Remedies before resolution and the forums are the external-events
+paper's (`/papers/external-events`). This file carries only what binds that
+theorem to the code: which transfers `FigaroCore` makes, which figures the
+comparisons are made over, and which of `FigaroCore`'s rules each step of the
+argument rests on. The figures live once, in `sdk/src/equilibrium.json`.
+`scripts/lint-equilibrium-owner.sh` fails a commit on which the Lean payoff
+definitions (`formal/lean/FigaroEquilibrium.lean`), this file's outcome table
+and payout line, or the paper disagree with that module.
 
 ## The boundary
 
@@ -126,7 +126,7 @@ buyerPayout  = c.payment;                                  // bond refunded, les
 Net token effects per order (`G` = cumulative value, `P` = payment):
 - Seller: `−2G + (2G + P) = +P` — paid the payment, refunded the bond
 - Buyer: `−2P + P = −P` — pays the payment, refunded the rest of the bond
-- `FigaroCore`: every bonded token is transferred straight back out; balance = 0
+- `FigaroCore`: every bonded token goes straight back out (a rebasing token aside: NatSpec of `_pullExact`)
 
 The buyer's full resolved position adds the delivery it now holds, worth `P`
 at the value the parties signed: `−2P + P + P = 0`, the mark of an exchange
@@ -150,13 +150,13 @@ the same balance bonds the next.
 `FigaroCore` carries no exit path: resolution pays one fixed amount per order,
 and any operation that refunds part of a bond on terms other than resolution
 (a `mutualExit` with a split ratio, a timeout, a cancellation) is permanently
-excluded. Every comparison in the equilibrium weighs exactly two continuations
-at a node; a third entry point either seats the decision with a party the
-bonds do not constrain or replaces the comparison that made the cooperative
-move a best response. The unwind the parties want is already expressible with
-the primitives: the remedy transfer above, or a compensating commitment under
-the same schedule, agreed before the buyer resolves; both carry the same two
-signatures as the original commitment, so knowing the path exists changes
+excluded. Why a third entry point weakens the equilibrium is the paper's
+Theorem 2 and Corollary 1. The absence is the Core's invariant K-4, and
+`docs/VERIFICATION_MAP.md` § 3 names the formal checks that prove it (no test
+can show an absence). The unwind the parties want is already expressible
+with the primitives: the remedy transfer above, or a compensating commitment
+under the same schedule, agreed before the buyer resolves; both carry the same
+two signatures as the original commitment, so knowing the path exists changes
 nothing.
 
 ## Topology is not in the Core
@@ -166,7 +166,8 @@ and an `activeOrderCount`. It stores no parent or child; there is no on-chain
 graph of orders. The topology of a process — who comes before whom, fan-out,
 fan-in — lives in the signed agreement (its topology leaf, `follows`) and is
 read from there by indexers and interfaces. No code links one process to
-another, so each process stays within the network's gas ceiling on its own.
-Leaving topology off chain is safe because a wrong cumulative value never
-commits: the topology is
-descriptive, and the bonds are sized by the on-chain accumulator alone.
+another, so the network's gas ceiling bounds each process on its own; the
+Core does not refuse a commit past it, and clients check it (the GAS CEILING
+note on `resolveProcess`). Leaving topology off chain is safe because a wrong
+cumulative value never commits: the topology is descriptive, and the bonds are
+sized by the on-chain accumulator alone.

@@ -3,28 +3,29 @@ title: Figaro Protocol — builder documentation
 description: The technical manual for building on Figaro — the model, the contracts, and the SDK.
 ---
 
-Figaro is a whole economic system built from one primitive: a bonded commitment that makes cooperation between strangers the equilibrium, with no arbitrator, no timeout, and no admin. This site is the technical manual for building on it. It assumes you have a wallet, `cast`/`viem`, and the [public repository](https://github.com/figaro-protocol/Figaro).
+Figaro is a decentralized, permissionless protocol of general purpose. On it, people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Its smart contracts have no admin, no pause and no upgrade, take nothing from a trade, and read no term of any agreement. This site is the technical manual for building on it. Its examples use a wallet, `cast` or `viem`, and the [public repository](https://github.com/figaro-protocol/Figaro).
 
-Read the whole model first — the pages below assume it.
+## What a builder does
 
-## The two mechanisms
+- Writes terms as **clauses**, composes clauses into **agreements** and agreements into **process designs**, and registers each in the list of keys without asking anyone: [Clauses and agreements](/protocol/clauses/), [Composition](/protocol/composition/). A registration takes a stake in the chain's own currency, which no one can seize and which returns on withdrawal.
+- Picks the token a process runs in: any ERC-20 token, and no trade requires or favors one.
+- Builds another frontend, agent or tool on the same contracts ([Another frontend or tool](/building/another-frontend/)), or deploys the contracts itself, the Core alone if it wants ([Deploy your own set](/building/deploy-your-own/)).
 
-Everything rests on two mechanisms that compose:
+The designer of a process design is rewarded in florins by how much the design is used ([Designer rewards](/token/designer-rewards/)).
 
-- **Asymmetric bonding at commit.** The buyer locks twice the payment; each seller locks twice the cumulative value through its link. Each bond is that party's own deterrent, so after performance, cooperating is every party's best move.
-- **Buyer dominance with atomic resolution.** Only the buyer can resolve, and resolution pays every seller and refunds every bond at once, or not at all. That is what binds many sellers into one chain that resolves from a single signature.
+## What one process is
 
-Neither is tunable: the `2×` ratio and one-buyer-resolves are constitutive, not parameters.
+Value moves two ways in a process. The work, the goods or the service pass off the chain, from each seller onward and at the end to the buyer. The payment passes on the chain, at resolution. No contract sees the work. Three things make it safe between strangers, and none does it alone:
 
-## The nouns
+1. **The signed terms.** The buyer and each seller sign one commitment that carries the fingerprint of their agreement, the `checkoutHash`. The chain never reads a term, and each attestation is bound to a clause of that agreement.
+2. **The one resolution.** Only the buyer resolves, and one call pays every seller and refunds every bond, or reverts.
+3. **The bond.** The buyer locks twice the payment and each seller twice the running total through its order: twice the off-chain value that party could hold ([The bond](/protocol/the-bond/)).
 
-A **clause** is a term; an **agreement** composes clauses for one trade; a **process design** composes agreements, and each run of it is a **process**. Two parties sign a **commitment** per order, report by **attestation**, and the buyer ends the process by **resolution**. Each noun, with where it lives in the code, is on [The nouns](/protocol/nouns/). Roles are per order: the same wallet can be buyer in one order and seller in the next.
+Two operations move a bond, and no others: the commit, which both parties sign and any wallet may send, and the buyer's resolution. An attestation moves no bond. No clock and no third party releases a bond; a commitment's deadline only refuses a commit sent too late. The protocol needs the two signatures on each commitment and the balances to bond, and nothing else. Each noun, with where it lives in the code, is on [The nouns](/protocol/nouns/).
 
-## The lifecycle, and the two paths
+A trade runs on the **direct path**, through `FigaroCore`, where one process holds only as many orders as one transaction can resolve. Or it runs on the **batch path**, through `FigaroBatchVerifier`, where one proof lands many commits, resolutions, attestations and usage claims at once. The two contracts share no state, and each commitment is signed for one of them, so the signature fixes the path; a registration and a bond paid through a swap are direct path only ([Scaling](/protocol/scaling/)).
 
-An order has two operations and no others: **commit** — both parties' signatures lock their bonds — and the buyer's **resolve** — pay and refund, atomically. A process is a chain of committed orders that resolves as one.
-
-Both operations happen one of two ways, and the two share no state: the **direct path**, each operation a call to `FigaroCore`; and the **batch path**, where a validity proof applies many operations — commits and resolves alike — in one transaction against `FigaroBatchVerifier`. The direct path is always open; the batch path is a scaling convenience.
+Beyond one process stand three separate things: the designer rewards in florins, the tokens processes run in, and the data each party keeps ([The data](/protocol/data/)).
 
 <Cards>
   <Card title="The protocol" href="/protocol/nouns/">

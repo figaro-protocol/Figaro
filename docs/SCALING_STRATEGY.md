@@ -16,9 +16,8 @@ what this document does not repeat:
 - the builder's account of running or replacing the relay, and the batch's data layouts (the public
   values, the calldata and the operation stream): the public manual's scaling page,
   `docs-site/site/protocol/scaling.mdx`;
-- what the two paths' equality rests on and what its tests do not reach: `CLAUDE.md` § "The two
-  paths, and what equal means" and `docs/VERIFICATION_MAP.md` § "E-13 — the two paths, operation by
-  observable";
+- what the two paths' equality rests on and what its tests do not reach: `docs/VERIFICATION_MAP.md`
+  § "E-13 — the two paths, operation by observable";
 - the last recorded run of each bench, the proof program's cycle count among them:
   `docs/VERIFICATION_MAP.md` § 14;
 - which networks carry a deployment: the deployment records in `deployments/`.
@@ -97,8 +96,8 @@ the design, not a gap in it.
 
 ### Where this project's tools differ between the paths
 
-`CLAUDE.md` § "The two paths, and what equal means" item 4 asks that each place where a person or an
-agent cannot do on the batch path what it can do on the direct path be stated. The app and the SDK
+Each place where a person or an agent cannot do on the batch path what it can do on the direct path
+is stated here. The app and the SDK
 read both paths and mark each order with the path whose contract emitted it (`parseCoreLogsByPath`,
 `frontend/lib/core/indexer.ts`; `Order.path` and `Process.path` in the SDK).
 
