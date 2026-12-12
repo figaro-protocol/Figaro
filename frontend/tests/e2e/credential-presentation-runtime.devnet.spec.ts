@@ -69,7 +69,7 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
+    LOCAL_ANVIL, RPC_URL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
     readLocalDeploymentConfig, waitForConnected, agreementUriKey,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -106,6 +106,10 @@ async function order(holder: PresentationRequestV1['holder'], core: Hex, token: 
         [COMMERCE]: { lineItems: [{ itemId: `credential-${nonce}`, name: 'Licensed work', quantity: 1, unitPrice: PAYMENT.toString() }] },
         [CLAUSE.key]: { [CLAUSE.request]: request(holder) },
     }, specSource());
+    // A local chain mines only when a transaction arrives, so its latest block can be
+    // hours old; the commit's own block carries the present time. Mine one block first,
+    // so the deadline is read from a block of now.
+    await advanceChainClock(0n);
     const { commitment, typedData } = buildCommitment({
         processId: `0x${'0'.repeat(64)}` as Hex,
         buyer: BUYER.address,
