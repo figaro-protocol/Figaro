@@ -186,7 +186,7 @@ verifyClauseFieldInAgreement(shown, checkoutHash, spec); // true; a wrong value,
 
 `shown` carries the clause key, the field's name and value, its `b`, the list of present names (`names`), the siblings on its path from the leaf up (`fieldProof`) and the sibling hashes to the `checkoutHash` (`clauseProof`); `verifyClauseFieldDisclosure(shown, dataHash, spec?)` checks it against a data hash already held, such as a withheld entry's. A reader accepts it only when `names` is in strictly ascending `h` order and holds the field, and the path is exactly as long as the field's place asks; folding goes by place, with a sibling to the right of an even place, to the left of an odd one, and none for the last place of an odd-sized level. So the check proves the one value the entry holds for that name, even against a party that built the tree by hand and signed both sides. With the spec it also refuses a name the spec does not declare, the blinding field, and a value the field's type refuses. The blinding field is never disclosed alone, since its value opens every other field. The disclosure reveals the present names, so the number of fields and which optional fields are absent, and a field holding an object or an array is disclosed whole. A stage's `contentRef` is unchanged, so a private witness is disclosed whole.
 
-## Registration — permissionless, first-write-wins, ETH-staked
+## Registration — permissionless, first-write-wins, under a stake
 
 A new clause is a spec plus a registration, nothing else — no validator contract, no interface step. Neither path reads a spec: `AttestationCoordinator` and the proof program check a clause's leaf against the signed `checkoutHash`, whatever its key.
 

@@ -182,7 +182,7 @@ Each wallet also needs the chain's gas token, which the Anvil `devup.sh` starts 
 
 ## 5. Register the sellers as members and bind the process design
 
-A seller accepts an order only under a process design its own profile binds, and every seller in a process must bind it. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the one clause of that sub-order whose spec answers `DESIGNATE_BY`: here `specIsProcessLog`, true for a spec whose `block.design.article` is `attestations`. The checkout reads a sub-order's seller from these designations (`coSellerBindings`).
+In the SDK, a seller's offer handler accepts an order only under a process design its own profile binds, so every seller in this run binds it. The Core asks for no binding. Each seller pins a catalog (one item, its price in whole tokens) and a profile, then registers on `MembersRegistry` under the registry's stake (`registrationDeposit`, read from the chain) or, once registered, points the registry at the new pin with `updateProfile`. The shipper's binding also designates who serves each sub-order, by the one clause of that sub-order whose spec answers `DESIGNATE_BY`: here `specIsProcessLog`, true for a spec whose `block.design.article` is `attestations`. The checkout reads a sub-order's seller from these designations (`coSellerBindings`).
 
 ```js title="sellers.mjs"
 // sellers.mjs — the six sellers, one per agreement of the process design, and what each lists.
@@ -460,7 +460,7 @@ The importer keeps its copy of the six signed orders in `process.json`, and each
 
 ## 7. Attest each leg while the process is open
 
-An attestation is a party's signed statement about a clause of its own order, filed while the process is open. `AttestationCoordinator` accepts one from the order's seller (`attestAsSeller`) or the process's buyer (`attestAsBuyer`), only once the clause's merkle proof opens against the order's `checkoutHash`, and keeps the content's fingerprint (`contentRef`), never the content. `prepareAttestationContent` validates the content against the spec first: on the direct path the chain checks who signed and what the statement is bound to, never its shape. A witness stage is a shape the spec declares (`stages["1"]`), and the script files a statement on the one clause of the seller's order whose declared stage names every field of it (`declaredStageFields`). A ladder is the enum field a spec's `block.runtime.ladder` names: the script files each of its declared values in order, the value's index the stage. No clause is found by its name, its id or the name of one of its fields.
+An attestation is a party's signed statement about a clause of its own order, filed while the process is open. `AttestationCoordinator` accepts one from the order's seller (`attestAsSeller`) or the process's buyer (`attestAsBuyer`), only once the clause's merkle proof opens against the order's `checkoutHash`, and keeps the content's fingerprint (`contentRef`), never the content. `prepareAttestationContent` validates the content against the spec first: on the direct path the chain checks who sent the attestation and what it is bound to, never its shape. A witness stage is a shape the spec declares (`stages["1"]`), and the script files a statement on the one clause of the seller's order whose declared stage names every field of it (`declaredStageFields`). A ladder is the enum field a spec's `block.runtime.ladder` names: the script files each of its declared values in order, the value's index the stage. No clause is found by its name, its id or the name of one of its fields.
 
 | Seller | Clause | What it files |
 |---|---|---|
@@ -614,7 +614,7 @@ cast logs --from-block 0 --address "$(jq -r .figaroCore "$DEPLOYMENT_FILE")" \
 
 Six lines, each the seller's payout then the importer's.
 
-The resolve itself counts nothing for designer rewards, since `resolveProcess` calls no contract. A usage call sent after it does, and anyone may send it: `UsageCounter.recordUse` counts each seller of the resolved process once, as one count of the one process design the first order's provenance leaf names. The SDK's `recordProcessUsage` sends the first order's call, which attributes the process, then one call per other seller:
+The resolve itself counts nothing for designer rewards, since `resolveProcess` calls no rewards contract: the only contract it calls is the process's token. A usage call sent after it does, and anyone may send it: `UsageCounter.recordUse` counts each seller of the resolved process once, as one count of the one process design the first order's provenance leaf names. The SDK's `recordProcessUsage` sends the first order's call, which attributes the process, then one call per other seller:
 
 ```js title="usage.mjs"
 // usage.mjs — count each seller of the resolved process for its process design, one seller at a time.

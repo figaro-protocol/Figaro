@@ -18,7 +18,7 @@ For an order with payment `P` and running total `G` — the sum of the payments 
 
 The running total is not a declaration. `commit` admits exactly one value: the payment itself on a process's first order (`InvalidRootRunningTotal`), and the live running total plus the new payment on every later one (`RunningTotalMismatch`, `src/core/kernel/FigaroCore.sol`). A commitment signed for a total another order has since taken is refused and signed again.
 
-The SDK's `calculateBonds(runningTotal, payment)` and `calculateResolution(payment, sellerBond, buyerBond)` (root export) compute the same figures; `calculateRootApproval` and `calculateSubOrderApproval` give the allowance each party grants the Core before a commit. Every commit pulls its full bonds; nothing is offset against bonds the Core already holds.
+The SDK's `calculateBonds(runningTotal, payment)` and `calculateResolution(payment, sellerBond, buyerBond)` (root export) compute the same figures; `calculateRootApproval` and `calculateSubOrderApproval` give the allowance each party grants the Core before a commit. On the direct path every `commit` pulls its full bonds; nothing is offset against bonds the Core already holds. On the batch path the verifier nets each party's deposits and payouts across the batch and moves only the difference ([Scaling](/protocol/scaling/)).
 
 ## A worked process
 

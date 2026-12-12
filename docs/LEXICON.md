@@ -22,7 +22,7 @@ Nouns and their definitions. One name per thing.
 
 **resolution** — The buyer's one act that ends a process: a call on the direct path, a signed operation on the batch path. It must name every open order of the process, and in one transaction every payment transfers and every bond is refunded. Only the buyer can make it, and it is final.
 
-**stake** — The tokens a wallet locks in a registry to register: as a member, or a clause, an agreement or a process design. While they are locked, the registration is surfaced; once the wallet withdraws them, it leaves view.
+**stake** — The tokens a wallet locks in a registry to register: as a member, or a clause, an agreement or a process design. A reader shows a registration while its stake is locked. After a withdrawal what the chain recorded stays, and showing the registration is each reader's choice.
 
 ## Words from the law and the market
 

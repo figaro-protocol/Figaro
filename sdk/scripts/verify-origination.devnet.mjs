@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import {
     FigaroContext, originateProcess, makeSellerOfferHandler, InProcessChannel,
+    proposeActions, executeAction, recordProcessUsage,
 } from "@figaro-protocol/sdk/agent";
 import {
     anchorProcessDesign, computeDeadline, hydrateProcessDesign, parseProjectionHints, readChainTimestamp, agreementClauses,
@@ -100,7 +101,7 @@ for (const a of ctx.getAssemblies()) {
     const n = Object.keys(agreementClauses(h, h.assembly.agreements[0])).length;
     if (n < fewest) { chosen = a; assembly = h; fewest = n; }
 }
-check("discovered a single-order seed assembly", !!chosen);
+check("discovered a single-order process design", !!chosen);
 if (!chosen) process.exit(1);
 
 // Commerce clause by declared field (lineItems) — open-world, no clause name.
@@ -118,7 +119,7 @@ await bindAssemblyAsSeller({
     pub, wallet: sellerW, membersRegistry: addresses.membersRegistry, processDesignHash: chosen.processDesignHash,
     ipfsApiUrl: IPFS_API, readProfile, name: "Origination proof seller",
 });
-check("the seller's own profile binds the assembly", (await readProfile(SELLER.address))?.processBindings
+check("the seller's own profile binds the process design", (await readProfile(SELLER.address))?.processBindings
     ?.some((b) => b.processDesignHash.toLowerCase() === chosen.processDesignHash.toLowerCase()) === true);
 
 // ── Seller LOOP: register the offer handler on the channel ────────────────────
@@ -132,8 +133,13 @@ channel.register(SELLER.address, makeSellerOfferHandler(sellerW, pub, addresses,
 }));
 
 // ── Buyer LOOP: originate against the discovered assembly + seller ────────────
+// The buyer keeps the agreement it signed: the count of a use opens the first
+// order's provenance leaf against it, and `originateProcess` returns the
+// transaction alone. The offer the buyer sends carries the agreement.
+const sent = [];
+const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
 const result = await originateProcess(buyerW, pub, addresses, {
-    channel, assembly, seller: SELLER.address, currency: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline,
+    channel: keeping, assembly, seller: SELLER.address, currency: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline,
     specs, // the merkle-leaf seam before the buyer signs
     overrides: { [commerceClauseId]: { lineItems: [{ itemId: "sku-1", name: "Autonomous order", quantity: 1, unitPrice: PAYMENT.toString() }] } },
 });
@@ -148,6 +154,27 @@ await ctx.sync();
 const originated = ctx.getProcessesAsBuyer(BUYER.address)
     .some((p) => [...p.orders.values()].some((o) => o.seller.toLowerCase() === SELLER.address.toLowerCase() && o.payment === PAYMENT));
 check("the originated process is discoverable on chain with the right seller + payment", originated);
+
+// ── The buyer resolves, then sends the count of the use ──────────────────────
+// The calls of sdk/README.md § "Your first commit": only the buyer resolves,
+// and the count is a separate call. The seller's stake is younger than the
+// seasoning time, so the counter attributes the process and counts no seller.
+const resolveAction = ctx.getProcessesAsBuyer(BUYER.address)
+    .filter((p) => [...p.orders.values()].some((o) => o.seller.toLowerCase() === SELLER.address.toLowerCase() && o.payment === PAYMENT))
+    .flatMap((p) => proposeActions(p, BUYER.address))
+    .find((a) => a.type === "resolve-process");   // a resolved process proposes none
+check("the buyer's context proposes the resolve", !!resolveAction);
+if (resolveAction) {
+    const resolved = await executeAction(buyerW, pub, addresses, resolveAction);
+    const rcpt = await pub.waitForTransactionReceipt({ hash: resolved.hash });
+    check("the resolve landed on chain (status success)", rcpt.status === "success");
+    const report = await recordProcessUsage(buyerW, pub, env.NEXT_PUBLIC_USAGE_COUNTER, [
+        { commitment: resolveAction.commitments[0], agreement: sent[0].agreement },
+    ]);
+    console.log("  usage report:", JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+    check("the count call returned its report with no failure", Array.isArray(report.failures) && report.failures.length === 0);
+    check("the first order's call attributed the process to its process design", report.attributed?.toLowerCase() === chosen.processDesignHash.toLowerCase());
+}
 
 console.log(`\n${fail === 0 ? "AUTONOMOUS ORIGINATION PROVEN — no human in the loop" : fail + " CHECK(S) FAILED"}`);
 process.exit(fail === 0 ? 0 : 1);
