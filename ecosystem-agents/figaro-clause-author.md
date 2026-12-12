@@ -13,7 +13,7 @@ repeat; what this file does with it is produce one thing, correctly: a user-owne
 
 **What a clause IS in this protocol.** A registered vocabulary that lets strangers share
 one interpretation of a fact across counterparties and over time. Concretely it is:
-an **off-chain spec** (a closed JSON-Schema-subset document) → its canonical bytes
+an **off-chain spec** (a document in the published clause format, `sdk/src/clauses/clause-spec.schema.json`) → its canonical bytes
 **pinned to IPFS** → **registered in the list of keys under the clause kind** under its **clause key**, `keccak256`
 of the canonical bytes of the spec without its top-level `block` (permissionless, pays a
 deposit, first-write-wins on the key).
@@ -97,9 +97,10 @@ court, carries that party's own name for it, never one chain's number
 
 ## Step 3 — Design the off-chain spec
 
-A closed JSON-Schema-subset per `parseClauseSpec` (`@figaro-protocol/sdk/clauses` — the
+The published clause format, read by `parseClauseSpec` (`@figaro-protocol/sdk/clauses` — the
 published off-chain source of truth): field
-types `string` (formats `bytes32-hex` / `address-hex` / `bytes-hex` / `iso-datetime`),
+types `string` (`format` is an open axis; the validator checks `bytes32-hex`, `address-hex`,
+`bytes-hex` and `iso-datetime`, and caps the grain of `geohash`, `h3`, `s2` and `olc`),
 `integer`, `bigint`, `boolean`, `enum`, `array`, `object`; per-stage overrides via
 `spec.stages[stage]`. `block` is sectioned by phase — `block.design` / `block.checkout` /
 `block.runtime` (there is no top-level `block.article`; the group is
@@ -211,8 +212,8 @@ A tool in another language applies the limits the published format states
 2. Register: the list of keys' `register(CLAUSE_KIND, key, contentURI)`, signed by the **user's**
    key. The call is **`payable`, and `msg.value` must EQUAL
    `registrationDeposit()`** — read that view off the registry itself and send exactly it;
-   under and over BOTH revert (`WrongDeposit`), there is no sweep, and an overpay is not
-   refunded. Never hardcode the figure: it is a deploy-time immutable and differs per
+   any other amount reverts (`WrongDeposit`), so the registry holds the stake and nothing
+   more. Never hardcode the figure: it is a deploy-time immutable and differs per
    deployment. The parameter types are the function's identity —
    `register(bytes32,bytes32,string)` — so a mistyped one fails as an opaque selector
    mismatch, not a friendly error. The stake is reclaimable, not a charge:

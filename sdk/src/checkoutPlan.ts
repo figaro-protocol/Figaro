@@ -598,14 +598,7 @@ export function fillProfileClauses(
 // a clause id or a field name, the same open axis as the rate-quantity
 // sources. A rule with no entry derives nothing: the field stays as it was.
 //
-// Tenants:
-//  - "dimensional-weight": billed = max(gross mass, volumetric), volumetric =
-//    packaged volume ÷ divisor, each packaged dimension rounded up to the next
-//    whole centimeter first (carriers round per dimension). Inputs `mass`
-//    (grams), `length`, `width`, `height` (millimeters) and `divisor`. Missing
-//    when any input is missing or not positive: the greater of two weights is
-//    unknown while one is, and with no divisor dimensional weight does not
-//    apply.
+// The one rule the SDK ships is stated on `registerCheckoutDerivation`.
 
 /** The inputs a derivation rule reads, each a finite number or undefined
  *  when its declared source holds none. */
@@ -630,6 +623,14 @@ const DERIVATIONS = new Map<string, CheckoutDerivationRule>([
 /** Register a derivation rule under the name a spec's `block.checkout.derives`
  *  entry gives it. Last write wins — the registry's extension point: a rule
  *  a stranger's clause names lands here without touching checkout code.
+ *
+ *  The SDK ships one rule, `dimensional-weight`: billed = max(gross mass,
+ *  volumetric), where volumetric = packaged volume ÷ divisor and each packaged
+ *  dimension is rounded up to the next whole centimeter first. Its inputs are
+ *  `mass` (grams), `length`, `width`, `height` (millimeters) and `divisor`.
+ *  It derives nothing when any input is missing or not positive: the greater
+ *  of two weights is unknown while one is, and with no divisor dimensional
+ *  weight does not apply.
  *  @public */
 export function registerCheckoutDerivation(rule: string, derive: CheckoutDerivationRule): void {
     DERIVATIONS.set(rule, derive);
@@ -914,24 +915,7 @@ export function resolveSubOrderPricing(args: {
 // rate item prices; a source with no entry resolves to null and the surface
 // refuses to price the item (resolved-empty = absence, never a fallback).
 //
-// Tenants:
-//  - "checkout-quantity": the buyer enters the units at checkout (hours,
-//    seats, GB — the unit is the seller's editorial `rateUnit` label).
-//  - "order-geodistance": derived from the order's OWN committed endpoints —
-//    great-circle distance in km between the two geohash cell centroids. The
-//    endpoints are the two fields the clause's spec marks in
-//    `block.checkout.endpoints` (`markedEndpoints`), never fields found by
-//    their shape, a clause id or a field name. ANY order that composes
-//    exactly one clause marking its endpoints has a derivable distance; no
-//    sector is named.
-//  - "booking-window": derived from the order's OWN committed time window —
-//    hours between two ISO date-times. The window is the start and the end
-//    the clause's spec marks in `block.checkout.timeWindow`
-//    (`markedTimeWindow`), never fields found by their format or their
-//    order. ANY order that composes exactly one clause marking a window (an
-//    appointment, a timeslot, a rental period alike) has derivable hours; no
-//    sector is named. This is the time dual of geodistance: both derive a
-//    quantity from committed data alone.
+// The three sources the SDK ships are stated on `registerRateQuantitySource`.
 //
 // Crow-flies distance and window-hours are the derivations available from
 // committed data alone; a ROUTED distance (a maps API) is an external source —
@@ -1078,6 +1062,30 @@ const LABELS = new Map<string, string>([
  *  the registry's extension point: a routed-distance composition registers
  *  here without touching checkout code. An
  *  optional human label surfaces the tenant on authoring pickers.
+ *
+ *  A rate-priced catalog item declares where its billed quantity comes from
+ *  (`rateQuantitySource`). A source with no entry resolves to null, and the
+ *  item is not priced. The SDK ships three sources:
+ *
+ *  - `checkout-quantity`: the buyer enters the units at checkout.
+ *  - `order-geodistance`: the great-circle distance in km between the
+ *    centroids of the order's two committed geohash endpoints. The endpoints
+ *    are the two fields a clause's spec marks in `block.checkout.endpoints`
+ *    (`from`, `to`), never fields found by their shape, a field name or a
+ *    clause id. Each marked field names a declared sibling in
+ *    `formatFromField`, and that sibling's committed value must be `geohash`.
+ *    The distance is read only when exactly one composed clause marks its
+ *    endpoints.
+ *  - `booking-window`: the hours between the two instants of the order's
+ *    committed window. The window is the start and the end a clause's spec
+ *    marks in `block.checkout.timeWindow` (`start`, `end`); both marked
+ *    fields declare `format: "iso-datetime"`. The hours are read only when
+ *    exactly one composed clause marks a window and its end is after its
+ *    start.
+ *
+ *  In every other case the quantity is unresolvable and the item is not
+ *  priced. A clause with no mark yields no quantity, whatever its fields
+ *  look like.
  *  @public */
 export function registerRateQuantitySource(
     source: string,

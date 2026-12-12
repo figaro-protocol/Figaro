@@ -167,9 +167,11 @@ range (§ "Two resolution universes" below).
 
 **2. RECOVER — substance at the edge.** An `Attestation` event carries
 `contentRef = keccak256(content)` and nothing else; the preimage never touches calldata.
-The public half of that seam is readable because the attester pins the content bytes as a
-RAW block multihashed with keccak-256, so **the fingerprint IS the content address** — no
-registry, no pointer, no locator field. Derive it, fetch it, and verify the bytes hash back
+The public half of that seam is readable when the attester follows the reference
+tooling's convention: it pins the content bytes as a RAW block multihashed with
+keccak-256, so **the fingerprint IS the content address** — no registry, no pointer, no
+locator field. No contract asks for the pin, and an attester using other tools may publish
+nothing, which reads as absence. Derive it, fetch it, and verify the bytes hash back
 to the fingerprint before you trust a single value:
 
 ```sh
@@ -259,7 +261,7 @@ something else — including the one that will matter.
 `ecosystem-agents/runtime/analyst.mjs` is the same four steps as a library you can import
 instead. Read one beside this section; it is the executable form of everything above.
 
-**Its wire is its own.** Nothing here is added to a sequencer — the sequencer WRITES
+**Its wire is its own.** Nothing here is added to a relay — the relay WRITES
 resolutions, the analyst READS events, and they share a chain, not an interface. Five
 deterministic routes, always present, and a sixth that exists only when a model is
 configured:
@@ -318,7 +320,7 @@ npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
 
 The deployment record decides which list of keys the analyst reads clause specs, agreements and
 process designs from: the deployment record's `keyRegistry`. `deployments/11155111.json` names three
-older registries, `clauseRegistry`, `processRegistry` and `agreementRegistry`, and no
+registries, `clauseRegistry`, `processRegistry` and `agreementRegistry`, and no
 `keyRegistry`, so against that deployment record the analyst reads no clause spec, no registered
 agreement and no process design from the chain.
 

@@ -20,6 +20,29 @@
 the registry's extension point: a routed-distance composition registers
 here without touching checkout code. An
 optional human label surfaces the tenant on authoring pickers.</p>
+<p>A rate-priced catalog item declares where its billed quantity comes from
+(<code>rateQuantitySource</code>). A source with no entry resolves to null, and the
+item is not priced. The SDK ships three sources:</p>
+<ul>
+<li><code>checkout-quantity</code>: the buyer enters the units at checkout.</li>
+<li><code>order-geodistance</code>: the great-circle distance in km between the
+centroids of the order's two committed geohash endpoints. The endpoints
+are the two fields a clause's spec marks in <code>block.checkout.endpoints</code>
+(<code>from</code>, <code>to</code>), never fields found by their shape, a field name or a
+clause id. Each marked field names a declared sibling in
+<code>formatFromField</code>, and that sibling's committed value must be <code>geohash</code>.
+The distance is read only when exactly one composed clause marks its
+endpoints.</li>
+<li><code>booking-window</code>: the hours between the two instants of the order's
+committed window. The window is the start and the end a clause's spec
+marks in <code>block.checkout.timeWindow</code> (<code>start</code>, <code>end</code>); both marked
+fields declare <code>format: &quot;iso-datetime&quot;</code>. The hours are read only when
+exactly one composed clause marks a window and its end is after its
+start.</li>
+</ul>
+<p>In every other case the quantity is unresolvable and the item is not
+priced. A clause with no mark yields no quantity, whatever its fields
+look like.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -29,7 +52,7 @@ optional human label surfaces the tenant on authoring pickers.</p>
 <li><span><span class="tsd-kind-parameter">options</span>: <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">label</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol"> = {}</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L1082">checkoutPlan.ts:1082</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/src/checkoutPlan.ts#L1090">checkoutPlan.ts:1090</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

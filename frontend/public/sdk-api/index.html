@@ -1573,15 +1573,15 @@ checked the facts it signed, the status after the status time it reports
 <p><code>verifySdJwtVcPresentation</code> checks SD-JWT VC as RFC 9901 (SD-JWT) and
 draft-ietf-oauth-sd-jwt-vc-28 (SD-JWT VC, an Internet-Draft) state it, with
 the request's <code>query</code> read as a DCQL credential query of format <code>dc+sd-jwt</code>
-(OpenID for Verifiable Presentations 1.0, § 6). Its rules, each in
-<code>sdk/src/sdJwtVc.ts</code>:</p>
+(OpenID for Verifiable Presentations 1.0, § 6). The docblock of
+<a href="https://figaroprotocol.com/sdk-api/functions/index.sdJwtVcVerifier.html"><code>sdJwtVcVerifier</code></a>
+states its rules in the order it applies them: where the issuer's key comes
+from, what a presentation must hold to verify, the status check, what gives
+<code>unchecked</code> and never a pass, and what a verified outcome shows. The issuer's
+metadata is read at <code>/.well-known/jwt-vc-issuer</code> under the https <code>iss</code>,
+through your <code>fetchJson</code>. One mechanism is told here in full, since its
+checks are those of <code>sdk/src/x509.ts</code>:</p>
 <ul>
-<li>The issuer's key is the reader's, never the holder's: the presentation's
-<code>issuerMaterial</code> is not read. The key comes from the issuer's JWT VC Issuer
-Metadata, at <code>/.well-known/jwt-vc-issuer</code> under the https <code>iss</code>, through
-your <code>fetchJson</code>, or from the resolver you pass to <code>sdJwtVcVerifier</code>. A key
-the tool cannot obtain gives <code>unchecked</code>; keys obtained, none of which
-verifies the issuer JWT, give <code>does-not-verify</code>.</li>
 <li>With <code>x509TrustAnchors</code>, your policy is the Inline X.509 Certificates
 mechanism (SD-JWT VC § 2.5) for every presentation, never one the
 presentation picks (§ 7.3). The issuer JWT must carry <code>x5c</code> and verify
@@ -1598,31 +1598,6 @@ to the host of an <code>iss</code> of the form <code>https://&lt;host&gt;</code>
 <code>unchecked</code>. Not checked: revocation of certificates, name constraints,
 policies, key usage, and any other extension (<code>sdk/src/x509.ts</code>). Without
 <code>x509TrustAnchors</code>, an <code>x5c</code> header is not read.</li>
-<li>A credential with a <code>status</code> claim is checked against its Status List
-Token (draft-ietf-oauth-status-list-21, § 8.3), which the verifier reads
-as text through the <code>fetchText</code> you pass to the check. The token must be a
-JWT of <code>typ</code> <code>statuslist+jwt</code>, signed under the issuer's key obtained as
-above, with <code>sub</code> equal to the credential's <code>uri</code>, an <code>iat</code>, and <code>exp</code>
-against <code>now</code>. The entry at <code>idx</code> must be 0 (VALID); any other value, or an
-<code>idx</code> beyond the list, gives <code>does-not-verify</code>. No <code>fetchText</code>, a token
-that cannot be read or fails one of those checks, a CWT token, or another
-status mechanism gives <code>unchecked</code>. The token's <code>iat</code> is the <code>statusAt</code> a
-request's <code>maxStatusAge</code> is held against.</li>
-<li>A Key Binding JWT is required. Its <code>nonce</code> must equal the order's
-challenge and its <code>aud</code> the audience <code>eip155:&lt;chainId&gt;:&lt;contract&gt;</code>, both
-exactly, and its <code>sd_hash</code> must be the SHA-256 of the presentation up to and
-including the last <code>~</code>.</li>
-<li>The issuer JWT's <code>typ</code> is <code>dc+sd-jwt</code>; the <code>vc+sd-jwt</code> of earlier drafts
-gives <code>unchecked</code>. <code>none</code> and the HS algorithms never verify; ES256 and
-EdDSA (Ed25519) are checked, and any other algorithm gives <code>unchecked</code>.</li>
-<li>Each disclosure is referenced exactly once, no digest appears twice, and
-no disclosure carries <code>iss</code>, <code>nbf</code>, <code>exp</code>, <code>cnf</code>, <code>vct</code>, <code>vct#integrity</code>,
-<code>aka_vcts</code> or <code>status</code>. <code>exp</code> and <code>nbf</code> are checked against <code>now</code>.</li>
-<li>The query: <code>meta.vct_values</code> must hold the credential's <code>vct</code> or one of its
-<code>aka_vcts</code>; each <code>claims</code> entry's claims path pointer must reach a disclosed
-value, of the same type and value as one of its <code>values</code> when it gives
-them; <code>claim_sets</code> is honored. A query of another <code>format</code>, with
-<code>trusted_authorities</code>, or of more than one credential gives <code>unchecked</code>.</li>
 </ul>
 <p>It is selective disclosure, not zero knowledge: the counterparty sees the
 issuer's whole signed token, so presentations of one credential can be
@@ -2264,8 +2239,8 @@ the required measures no item supplied, so the surface refuses the order),
 <a href="https://figaroprotocol.com/sdk-api/functions/index.fillProfileClauses.html"><code>fillProfileClauses</code></a> and
 <a href="https://figaroprotocol.com/sdk-api/functions/index.fillCheckoutDerivations.html"><code>fillCheckoutDerivations</code></a>, whose rules
 come from an open registry,
-<a href="https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html"><code>registerCheckoutDerivation</code></a>. The
-reference rule <code>dimensional-weight</code> bills <code>max(gross, volumetric)</code>.</li>
+<a href="https://figaroprotocol.com/sdk-api/functions/index.registerCheckoutDerivation.html"><code>registerCheckoutDerivation</code></a>. Its
+page states the one rule the SDK ships, <code>dimensional-weight</code>.</li>
 <li><strong>Sub-order sellers</strong>: <a href="https://figaroprotocol.com/sdk-api/functions/index.planSubOrderSellers.html"><code>planSubOrderSellers</code></a>
 orders the non-root agreements and resolves each one's seller from the
 adopting seller's co-seller bindings, matched against the order agreement's
@@ -2282,24 +2257,10 @@ profile-filled clause values for the profile fold.</li>
 <a href="https://figaroprotocol.com/sdk-api/functions/index.registerRateQuantitySource.html"><code>registerRateQuantitySource</code></a> /
 <a href="https://figaroprotocol.com/sdk-api/functions/index.getRateQuantityResolver.html"><code>getRateQuantityResolver</code></a> — a
 <code>pricingPolicy: &quot;rate&quot;</code> item resolves
-its billed quantity through this last-write-wins registry (shipped tenants:
-<code>checkout-quantity</code> = the buyer enters units; <code>order-geodistance</code> = the
-great-circle distance in km between the centroids of the order's two committed
-geohash endpoints; <code>booking-window</code> = the hours between the two instants of
-the order's committed window). A routed-distance
-composition registers a new tenant without touching checkout code.
-<code>order-geodistance</code> reads the two fields a clause's spec marks in
-<code>block.checkout.endpoints</code> (<code>from</code>, <code>to</code>), never fields found by their shape,
-a field name or a clause id. Each marked field names a declared sibling in
-<code>formatFromField</code>, and that sibling's committed value must be <code>geohash</code>. The
-distance is read only when exactly one composed clause marks its endpoints.
-In every other case the quantity is unresolvable and the item is not priced.
-<code>booking-window</code> reads the start and the end a clause's spec marks in
-<code>block.checkout.timeWindow</code> (<code>start</code>, <code>end</code>). Both marked fields declare
-<code>format: &quot;iso-datetime&quot;</code>. The hours are read only when exactly one composed
-clause marks a window and its end is after its start. In every other case
-the quantity is unresolvable and the item is not priced. A clause with no
-mark yields no quantity, whatever its fields look like.</li>
+its billed quantity through this last-write-wins registry. The page of
+<code>registerRateQuantitySource</code> states the three sources the SDK ships
+(<code>checkout-quantity</code>, <code>order-geodistance</code>, <code>booking-window</code>), what each
+reads, and when a quantity is unresolvable and the item is not priced.</li>
 </ul>
 <h3 id="worked-example-the-fill-pipeline-in-sequence" class="tsd-anchor-link">Worked example — the fill pipeline in sequence<a href="#worked-example-the-fill-pipeline-in-sequence" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>The fills above are always run in the SAME shape: start from a node's clause

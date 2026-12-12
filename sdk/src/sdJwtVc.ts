@@ -26,96 +26,8 @@
  *
  *     registerPresentationVerifier(SD_JWT_VC_STANDARD, sdJwtVcVerifier({ x509TrustAnchors }));
  *
- * Where the issuer's key comes from. Never from the presentation: the
- * holder's `issuerMaterial` is not read, since a key the holder supplies
- * proves nothing about the issuer. The reader's policy picks one key
- * discovery and validation mechanism of SD-JWT VC § 2.5, by the options it
- * passes, never by what the presentation carries (§ 7.3: an attacker must not
- * influence the type of verification process):
- *   - `x509TrustAnchors`: the Inline X.509 Certificates mechanism. The issuer
- *     JWT verifies under the key of the end-entity certificate of its `x5c`
- *     header, and the chain validates at `now` up to one of the anchors the
- *     reader passed (`validateCertificatePath`, `./x509.ts`, which states
- *     what it does not check: revocation of certificates, name constraints,
- *     policies, key usage, other extensions). The SDK bundles no anchor. The
- *     issuer this mechanism establishes is the subject of the end-entity
- *     certificate; the outcome names it by `iss`, and only when a
- *     subjectAltName of that certificate binds `iss` (§ 2.5, § 7.3).
- *   - `issuerKeys`: the keys of the issuer `iss` names, by the reader's own
- *     resolver.
- *   - neither: the issuer's JWT VC Issuer Metadata (§ 4), read through the
- *     check's own `fetchJson`. An `x5c` header is then not read: under this
- *     mechanism it does not identify the issuer (§ 7.3).
- * The SDK fetches nothing by itself and bundles no issuer. When the tool
- * cannot obtain or validate the issuer's key (no `iss`, an `iss` the
- * metadata rule does not take, a document it cannot read or that does not
- * conform, a resolver that knows no key, no anchor passed, a chain that
- * reaches no anchor, an `iss` no subjectAltName binds), the outcome is
- * unchecked. When it obtains a key and the issuer JWT does not verify under
- * it, or a certificate of the chain is outside its validity or is not signed
- * by the one above it, the presentation does not verify.
- *
- * What a presentation must hold to verify, in the order checked:
- *   1. the compact form `<issuer JWT>~<disclosure>~...~<KB-JWT>` with a Key
- *      Binding JWT, since the order binding lives there (RFC 9901 § 4);
- *   2. a Key Binding JWT of `typ` `kb+jwt`, whose `nonce` is exactly the
- *      order's challenge, whose `aud` is exactly the audience
- *      `eip155:<chainId>:<contract>`, with an `iat`, and whose `sd_hash` is
- *      the digest of everything before it, its last `~` included;
- *   3. an issuer JWT of `typ` `dc+sd-jwt`, signed under a key of the issuer
- *      obtained as above;
- *   4. disclosures each referenced exactly once, no digest twice, none that
- *      names `_sd` or `...`, a claim already present, or a claim SD-JWT VC
- *      keeps out of disclosures (`iss`, `nbf`, `exp`, `cnf`, `vct`,
- *      `vct#integrity`, `aka_vcts`, `status`, and their subclaims);
- *   5. `vct` a string; `exp` and `nbf` of the processed payload against
- *      `now`;
- *   6. the KB-JWT signed by the holder key the credential binds in
- *      `cnf.jwk`;
- *   7. the request's `query`, read as a DCQL Credential Query of format
- *      `dc+sd-jwt`: the credential's `vct`, or one of its `aka_vcts`, is in
- *      `meta.vct_values`, and its `claims`, with `claim_sets` when given,
- *      are answered by the processed payload;
- *   8. when the credential carries a `status` claim, its status (SD-JWT VC
- *      § 2.2.2.3, § 2.4; Token Status List, draft-ietf-oauth-status-list-21,
- *      § 6.2 and § 8.3): the `status_list` reference has a non-negative
- *      integer `idx` and a string `uri`; the Status List Token at `uri`, read
- *      through the check's `fetchText`, is a JWT of `typ` `statuslist+jwt`
- *      signed under the issuer's key obtained as above, with an `iat`, a
- *      `sub` equal to `uri`, and `exp` and `nbf` against `now`; the entry at
- *      `idx` exists and is 0, VALID. The token's `iat` is the status time a
- *      request's `maxStatusAge` is held against.
- * No signature is trusted before it verifies: before the issuer signature
- * holds, the payload is read only for `iss`, to find the issuer's keys.
- *
- * Status, in particular. A status entry other than 0 (INVALID, SUSPENDED or
- * another, § 7.1) and an `idx` beyond the list (§ 8.3 step 6) do not verify.
- * Where § 8.3 says no statement about the status can be made (no `fetchText`
- * passed, a token that cannot be read, is not a JWT, whose signature does
- * not verify under the issuer's key, whose `sub` is another list, that is
- * expired, or whose list does not decompress), the outcome is unchecked. A
- * Status List Token in CWT form, a `status` of another mechanism than
- * `status_list`, and a status token under the X.509 mechanism whose `x5c`
- * names another end-entity certificate than the credential's are unchecked.
- * The token's `ttl` is not read: nothing is cached.
- *
- * What gives unchecked, never a pass: a signature algorithm other than ES256
- * or EdDSA over Ed25519 (`none` and the symmetric HS algorithms do not
- * verify); an `_sd_alg` other than `sha-256`; a holder key bound by a `cnf`
- * method other than `jwk`; the `typ` `vc+sd-jwt` of earlier SD-JWT VC drafts,
- * which draft 28 does not name; a query this verifier does not read (another format, a
- * `trusted_authorities` constraint, a DCQL query of more than one credential
- * or with `credential_sets`); a request that asks for a status time of a
- * credential that carries no status.
- *
- * What a verified outcome shows: the presentation verifies under SD-JWT VC
- * against the stated request, for this order's challenge and audience,
- * under a key the reader obtained and validated for the issuer it names,
- * and, when the credential carries a status list reference, with the entry
- * VALID in the status list token the reader fetched. It does not show that
- * the credential's subject is the wallet's holder, that the issuer checked
- * the facts it signed, the status after that token's `iat`, or the
- * revocation of any certificate of an `x5c` chain.
+ * The rules this verifier applies, in the order it applies them, are stated
+ * on `sdJwtVcVerifier`, where the generated reference renders them.
  */
 
 import { p256 } from "@noble/curves/p256";
@@ -686,12 +598,102 @@ async function verify(input: PresentationCheckInput, options: SdJwtVcVerifierOpt
  * A verifier for SD-JWT VC presentations, with the issuer keys the builder
  * resolves by its own means, or the X.509 trust anchors it passes, or, when
  * it passes neither, the issuer's JWT VC Issuer Metadata read through the
- * check's `fetchJson` (see the module comment for what it checks and what it
- * does not). It throws when given both, and when an anchor is not a DER
+ * check's `fetchJson`. It throws when given both, and when an anchor is not a DER
  * certificate this module reads. The verifier
  * returns what the presentation shows, or unchecked with a reason; it THROWS
  * when the presentation does not verify, so that `checkPresentation`
  * reports it as such.
+ *
+ * Where the issuer's key comes from. Never from the presentation: the
+ * holder's `issuerMaterial` is not read, since a key the holder supplies
+ * proves nothing about the issuer. The reader's policy picks one key
+ * discovery and validation mechanism of SD-JWT VC § 2.5, by the options it
+ * passes, never by what the presentation carries (§ 7.3: an attacker must not
+ * influence the type of verification process):
+ *   - `x509TrustAnchors`: the Inline X.509 Certificates mechanism. The issuer
+ *     JWT verifies under the key of the end-entity certificate of its `x5c`
+ *     header, and the chain validates at `now` up to one of the anchors the
+ *     reader passed (`validateCertificatePath`, `./x509.ts`, which states
+ *     what it does not check: revocation of certificates, name constraints,
+ *     policies, key usage, other extensions). The SDK bundles no anchor. The
+ *     issuer this mechanism establishes is the subject of the end-entity
+ *     certificate; the outcome names it by `iss`, and only when a
+ *     subjectAltName of that certificate binds `iss` (§ 2.5, § 7.3).
+ *   - `issuerKeys`: the keys of the issuer `iss` names, by the reader's own
+ *     resolver.
+ *   - neither: the issuer's JWT VC Issuer Metadata (§ 4), read through the
+ *     check's own `fetchJson`. An `x5c` header is then not read: under this
+ *     mechanism it does not identify the issuer (§ 7.3).
+ * The SDK fetches nothing by itself and bundles no issuer. When the tool
+ * cannot obtain or validate the issuer's key (no `iss`, an `iss` the
+ * metadata rule does not take, a document it cannot read or that does not
+ * conform, a resolver that knows no key, no anchor passed, a chain that
+ * reaches no anchor, an `iss` no subjectAltName binds), the outcome is
+ * unchecked. When it obtains a key and the issuer JWT does not verify under
+ * it, or a certificate of the chain is outside its validity or is not signed
+ * by the one above it, the presentation does not verify.
+ *
+ * What a presentation must hold to verify, in the order checked:
+ *   1. the compact form `<issuer JWT>~<disclosure>~...~<KB-JWT>` with a Key
+ *      Binding JWT, since the order binding lives there (RFC 9901 § 4);
+ *   2. a Key Binding JWT of `typ` `kb+jwt`, whose `nonce` is exactly the
+ *      order's challenge, whose `aud` is exactly the audience
+ *      `eip155:<chainId>:<contract>`, with an `iat`, and whose `sd_hash` is
+ *      the digest of everything before it, its last `~` included;
+ *   3. an issuer JWT of `typ` `dc+sd-jwt`, signed under a key of the issuer
+ *      obtained as above;
+ *   4. disclosures each referenced exactly once, no digest twice, none that
+ *      names `_sd` or `...`, a claim already present, or a claim SD-JWT VC
+ *      keeps out of disclosures (`iss`, `nbf`, `exp`, `cnf`, `vct`,
+ *      `vct#integrity`, `aka_vcts`, `status`, and their subclaims);
+ *   5. `vct` a string; `exp` and `nbf` of the processed payload against
+ *      `now`;
+ *   6. the KB-JWT signed by the holder key the credential binds in
+ *      `cnf.jwk`;
+ *   7. the request's `query`, read as a DCQL Credential Query of format
+ *      `dc+sd-jwt`: the credential's `vct`, or one of its `aka_vcts`, is in
+ *      `meta.vct_values`, and its `claims`, with `claim_sets` when given,
+ *      are answered by the processed payload;
+ *   8. when the credential carries a `status` claim, its status (SD-JWT VC
+ *      § 2.2.2.3, § 2.4; Token Status List, draft-ietf-oauth-status-list-21,
+ *      § 6.2 and § 8.3): the `status_list` reference has a non-negative
+ *      integer `idx` and a string `uri`; the Status List Token at `uri`, read
+ *      through the check's `fetchText`, is a JWT of `typ` `statuslist+jwt`
+ *      signed under the issuer's key obtained as above, with an `iat`, a
+ *      `sub` equal to `uri`, and `exp` and `nbf` against `now`; the entry at
+ *      `idx` exists and is 0, VALID. The token's `iat` is the status time a
+ *      request's `maxStatusAge` is held against.
+ * No signature is trusted before it verifies: before the issuer signature
+ * holds, the payload is read only for `iss`, to find the issuer's keys.
+ *
+ * Status, in particular. A status entry other than 0 (INVALID, SUSPENDED or
+ * another, § 7.1) and an `idx` beyond the list (§ 8.3 step 6) do not verify.
+ * Where § 8.3 says no statement about the status can be made (no `fetchText`
+ * passed, a token that cannot be read, is not a JWT, whose signature does
+ * not verify under the issuer's key, whose `sub` is another list, that is
+ * expired, or whose list does not decompress), the outcome is unchecked. A
+ * Status List Token in CWT form, a `status` of another mechanism than
+ * `status_list`, and a status token under the X.509 mechanism whose `x5c`
+ * names another end-entity certificate than the credential's are unchecked.
+ * The token's `ttl` is not read: nothing is cached.
+ *
+ * What gives unchecked, never a pass: a signature algorithm other than ES256
+ * or EdDSA over Ed25519 (`none` and the symmetric HS algorithms do not
+ * verify); an `_sd_alg` other than `sha-256`; a holder key bound by a `cnf`
+ * method other than `jwk`; the `typ` `vc+sd-jwt` of earlier SD-JWT VC drafts,
+ * which draft 28 does not name; a query this verifier does not read (another format, a
+ * `trusted_authorities` constraint, a DCQL query of more than one credential
+ * or with `credential_sets`); a request that asks for a status time of a
+ * credential that carries no status.
+ *
+ * What a verified outcome shows: the presentation verifies under SD-JWT VC
+ * against the stated request, for this order's challenge and audience,
+ * under a key the reader obtained and validated for the issuer it names,
+ * and, when the credential carries a status list reference, with the entry
+ * VALID in the status list token the reader fetched. It does not show that
+ * the credential's subject is the wallet's holder, that the issuer checked
+ * the facts it signed, the status after that token's `iat`, or the
+ * revocation of any certificate of an `x5c` chain.
  */
 export function sdJwtVcVerifier(options: SdJwtVcVerifierOptions = {}): PresentationVerifier {
     if (options.x509TrustAnchors !== undefined && options.issuerKeys !== undefined) {
