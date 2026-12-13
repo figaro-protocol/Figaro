@@ -161,7 +161,7 @@ export function LockedFundsStateFigure({
 
                     <text x={cx2} y="342" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">seller</text>
                     <rect x={cx2 - 44} y="348" width="88" height="8" rx="2" className="fill-ink-heading" />
-                    <text x={cx2} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">2× value so far, locked</text>
+                    <text x={cx2} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">2× running total, locked</text>
                 </g>
 
                 <g>

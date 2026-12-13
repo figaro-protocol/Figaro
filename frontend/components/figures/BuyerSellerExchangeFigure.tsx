@@ -12,6 +12,22 @@ export interface BuyerSellerExchangeFigureProps extends BaseFigureProps {
 }
 
 /**
+ * The payment's line between a buyer's vertex and a seller's: a wave from one
+ * towards the other, then a short run into the arrowhead. Shared by every
+ * figure of this family so a payment is drawn the same way in each.
+ */
+export function paymentWavePath(xFrom: number, xTo: number, y: number): string {
+    const waveStart = xFrom + 6;
+    const waves = 8;
+    const waveW = 10;
+    return (
+        `M ${waveStart} ${y} ` +
+        Array.from({ length: waves }, (_, i) => `q ${waveW / 2} ${i % 2 === 0 ? -7 : 7} ${waveW} 0`).join(" ") +
+        ` l ${xTo - 6 - (waveStart + waves * waveW)} 0`
+    );
+}
+
+/**
  * One buyer and one seller of one order, drawn as two vertices joined by
  * the payment. Each party is two straight branches meeting at its vertex:
  * the upper branch is what it locks before the trade, the lower what comes
@@ -57,21 +73,14 @@ export function BuyerSellerExchangeFigure({
     const midUp = (x: number) => (x + (x < 200 ? vBuyer : vSeller)) / 2;
     const midY = (yTop + vy) / 2;
 
-    // The payment: a wave from one vertex towards the other, then a short run into the arrowhead.
-    const waveStart = vBuyer + 6;
-    const waves = 8;
-    const waveW = 10;
-    const wave =
-        `M ${waveStart} ${vy} ` +
-        Array.from({ length: waves }, (_, i) => `q ${waveW / 2} ${i % 2 === 0 ? -7 : 7} ${waveW} 0`).join(" ") +
-        ` l ${vSeller - 6 - (waveStart + waves * waveW)} 0`;
+    const wave = paymentWavePath(vBuyer, vSeller, vy);
 
     const title = closed
         ? "Everyone delivers: the buyer pays the seller directly"
         : "Someone stalls: every bond stays locked";
     const desc = closed
-        ? `A buyer on the left and a seller on the right, each drawn as two branches that meet at a point. Before the trade the buyer locks ${buyerBond}, twice the payment, and the seller locks ${sellerBond}, twice the payments so far. A wavy line between the two points is the payment of ${netTransfer}, from the buyer to the seller, directly, in one transaction. After the buyer closes, the buyer gets ${buyerPayout} back, its bond less the payment, and the seller gets ${sellerPayout} back, its bond plus the payment.`
-        : `A buyer on the left and a seller on the right. Before the trade the buyer locks ${buyerBond}, twice the payment, and the seller locks ${sellerBond}, twice the payments so far. The payment has not passed: a faint dashed line between them reads not paid yet. The buyer's ${buyerBond} and the seller's ${sellerBond} stay locked until the buyer closes.`;
+        ? `A buyer on the left and a seller on the right, each drawn as two branches that meet at a point. Before the trade the buyer locks ${buyerBond}, twice the payment, and the seller locks ${sellerBond}, twice the running total. A wavy line between the two points is the payment of ${netTransfer}, from the buyer to the seller, directly, in one transaction. After the buyer closes, the buyer gets ${buyerPayout} back, its bond less the payment, and the seller gets ${sellerPayout} back, its bond plus the payment.`
+        : `A buyer on the left and a seller on the right. Before the trade the buyer locks ${buyerBond}, twice the payment, and the seller locks ${sellerBond}, twice the running total. The payment has not passed: a faint dashed line between them reads not paid yet. The buyer's ${buyerBond} and the seller's ${sellerBond} stay locked until the buyer closes.`;
 
     return (
         <FigureFrame
@@ -96,7 +105,7 @@ export function BuyerSellerExchangeFigure({
             <text x={xBuyer} y="36" fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-primary">locks {buyerBond.toString()}</text>
             <text x={xBuyer} y="50" fontSize="10" textAnchor="middle" className="fill-ink-muted">2 × the payment</text>
             <text x={xSeller} y="36" fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-primary">locks {sellerBond.toString()}</text>
-            <text x={xSeller} y="50" fontSize="10" textAnchor="middle" className="fill-ink-muted">2 × the payments so far</text>
+            <text x={xSeller} y="50" fontSize="10" textAnchor="middle" className="fill-ink-muted">2 × the running total</text>
 
             <text x="200" y="66" fontSize="10" textAnchor="middle" className="fill-ink-muted">Before the trade</text>
 

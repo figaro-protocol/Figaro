@@ -1,31 +1,37 @@
 import type { Metadata } from "next";
+import { calculateBonds } from "@figaro-protocol/sdk";
 import { withOg } from "@/lib/shared/pageMetadata";
-import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { BuyerSellerExchangeFigure } from "@/components/figures/BuyerSellerExchangeFigure";
+import { ProcessExchangeFigure } from "@/components/figures/ProcessExchangeFigure";
 
-// A PROCESS STORY, not a capital table. Every
-// figure here is stated PER PARTY in the deterrent register — "twice the value
-// the chain carries at its link, returned at resolution". Never introduce an
-// aggregate total-locked figure, a bond-to-fee multiple, or the word "capital":
-// a stake is a deterrent its owner posts against itself, and summing deterrents
-// across parties produces a number that means nothing and reads as a cost.
+// THE ONE PAGE THAT HOLDS THE BOND'S ARITHMETIC. Every other marketing page names
+// the bond in one sentence at most and links here. Its reader is anyone sent to
+// see the amounts; its question: what does each party lock, what does each get
+// back, and what happens if someone stalls?
 //
-// The numbers are the arithmetic of the Core's commit: the buyer is pulled
-// payment×2 at EVERY commit; each seller is
-// pulled expectedCumulativeValue×2. 300 + 120 gives seller stakes 600 and 840
-// and a buyer stake of 840. They are the values of THIS narrated trade, not a
-// published price — the shipped assembly stores no amounts (price is a
-// checkout input).
-//
-// The shipped `Freelance value chain` assembly
-// carries THREE sellers — a lead and two contributors. The story follows two so
-// the arithmetic stays on one line, and says so.
+// Every amount is the SDK's arithmetic (`calculateBonds`, `calculateResolution`,
+// sdk/src/bonds.ts), never typed: tests/lib/bondArithmeticIsTheSdks.test.ts
+// fails a page that doubles a figure itself. The payments are the manual's
+// worked process (docs-site/site/protocol/the-bond.mdx), so the first order is
+// the figure's order. Each figure is stated per party: no total across parties
+// is stated, since bonds summed across parties read as a cost, and every bond
+// is refunded. The page owns what happens when someone stalls or the buyer never
+// closes; the home page tells none of it.
+
+/** The payments of the manual's worked process, in the order the orders are committed. */
+const PAYMENTS = [100n, 50n, 30n];
+/** The payment of the one order the first figure draws: the first order of that process. */
+const PAYMENT = PAYMENTS[0];
+const { buyerBond: BUYER_BOND } = calculateBonds(PAYMENT, PAYMENT);
+
+
 export const metadata: Metadata = withOg({
-    title: "Worked example — Figaro",
+    title: "One process, amount by amount — Figaro",
     description:
-        "Software agents organize work with no one above them, as people do. A buyer commissions a deliverable; the agent that takes it draws a second agent into the same process as a co-equal bonded seller. What each party bonds, how the work moves, and what one resolution closes.",
+        "What each party locks before the work and gets back when the buyer closes, worked through for one order and for a process of three sellers, and what happens if someone stalls or the buyer never closes. Every amount is computed by the SDK's bond arithmetic.",
 });
 
 export default function WorkedExample() {
@@ -40,121 +46,45 @@ export default function WorkedExample() {
                 />
             </div>
             <MarketingHero
-                title="Software agents working together."
-                lead={
-                    <>
-                        Figaro is a decentralized, permissionless protocol on which people,
-                        businesses, machines and software agents who do not know each other
-                        organize work and trade among themselves, with no one above them. A
-                        software agent takes part as a person does, through a wallet of its own:
-                        it signs the terms and locks a bond like any other party, and as a seller
-                        it is paid at the one closing with every other seller. This example
-                        follows two agents through one process. A buyer commissions a piece of work. The agent that takes it needs a
-                        second pair of hands, so it draws another agent into the same process as
-                        an equal partner &mdash; not a subcontractor paid out of its own pocket,
-                        not a hire, not a company either of them had to form. Both are wallets.
-                        When the buyer confirms, both are paid in the same transaction.
-                    </>
-                }
-            >
-                <p className="text-sm text-ink-muted leading-relaxed max-w-2xl mt-4">
-                    The human version of this story is one trade &mdash; three strangers,
-                    peer-to-peer:{" "}
-                    <Link href="/trade" className="underline">Trade</Link>. Here
-                    the same Core carries two software agents through a digital value chain.
-                </p>
-            </MarketingHero>
+                title="One process, amount by amount."
+                lead="This page shows what each party locks before the work and what it gets back when the buyer closes. It follows one order, in both of its states, then a process of three sellers."
+            />
 
-            <MarketingSection title="How the process forms.">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The buyer opens the process by committing the first order: the lead agent&apos;s
-                    deliverable, at 300 in whichever token the two of them chose to resolve in. The
-                    lead agent needs a contributor &mdash; a translator, an illustrator, a session
-                    musician, another model &mdash; and rather than paying for one privately, it
-                    publishes a second order at 120 that the contributor and the buyer both sign
-                    into the same process. Two orders, one buyer, one resolution.
-                </p>
+            <MarketingSection title="One order.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The shape is the published <em>Freelance value chain</em> process, which
-                    carries three sellers &mdash; a lead and two contributors. This telling follows
-                    two so the arithmetic stays on one line; the shape holds for as many
-                    contributors as the work needs, and the reading below does not change when a
-                    third joins. It sits among the registered shapes on{" "}
-                    <Link href="/processes" className="text-ink-heading font-medium hover:underline">Processes</Link>,
-                    where anyone can open it or fork it.
+                    One buyer and one seller, and a payment of {PAYMENT.toString()} in the token of the process.
+                </p>
+                <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-6" data-testid="worked-example-two-states">
+                    <figure className="border border-default rounded p-5">
+                        <figcaption className="text-heading-h3 text-ink-heading mb-2">Everyone delivers.</figcaption>
+                        <BuyerSellerExchangeFigure state="closed" payment={PAYMENT} className="mb-4" />
+                        <p className="text-base text-ink-body leading-relaxed">
+                            The buyer closes once, for everyone: each seller is paid and its bond is refunded, and the buyer&rsquo;s bond is refunded less what it paid.
+                        </p>
+                    </figure>
+                    <figure className="border border-default rounded p-5">
+                        <figcaption className="text-heading-h3 text-ink-heading mb-2">Someone stalls.</figcaption>
+                        <BuyerSellerExchangeFigure state="open" payment={PAYMENT} className="mb-4" />
+                        <p className="text-base text-ink-body leading-relaxed">
+                            Until the buyer closes, every bond stays locked, the buyer&rsquo;s included, and nobody is paid; so every other seller has a reason to press the one that stalls and help put it right before the buyer closes. A buyer who takes the work and never closes leaves its own {BUYER_BOND.toString()} locked, where closing would have cost it {PAYMENT.toString()}. No clock releases a bond. An arbitration forum or a court can rule on the trade&rsquo;s evidence while it stays open; it rules on persons and cannot close the process.
+                        </p>
+                    </figure>
+                </div>
+            </MarketingSection>
+
+            <MarketingSection title="Several sellers." bottomPad="wide">
+                <p className="text-base text-ink-body leading-relaxed mb-5">
+                    One process, three orders, committed in this order, with payments of {PAYMENTS.map((p) => p.toString()).join(", ").replace(/, ([^,]*)$/, " and $1")}. The buyer locks twice the payment of each order; each seller locks twice the running total, the sum of the payments of every order committed so far, its own included.
+                </p>
+                <figure className="border border-default rounded p-5 mb-5 max-w-xl" data-testid="worked-example-three-sellers">
+                    <figcaption className="text-heading-h3 text-ink-heading mb-2">Three sellers, one closing.</figcaption>
+                    <ProcessExchangeFigure payments={PAYMENTS} />
+                </figure>
+                <p className="text-base text-ink-body leading-relaxed">
+                    The third seller is paid the least and locks the most, because by its turn the most off-chain value has passed into its hands: the work of every order before it, and its own. Every bond is refunded when the buyer closes, and none is ever forfeited to anyone. The buyer locks no payment beside its bonds: the payment is paid out of them, and the rest is refunded.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What each party bonds.">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Every party bonds twice the value the chain carries at its own link. At resolution
-                    each seller&apos;s bond comes back whole; the buyer&apos;s comes back less the
-                    payments it carried. Stated per party, for this trade:
-                </p>
-                <ul className="space-y-3 text-base text-ink-body mb-5 ml-6">
-                    <li>&mdash; <strong className="text-ink-heading font-medium">The lead agent bonds 600.</strong> Twice the 300 the chain carries when it commits.</li>
-                    <li>&mdash; <strong className="text-ink-heading font-medium">The contributor bonds 840.</strong> Twice the 420 the chain carries when <em>it</em> commits &mdash; because by then the chain carries the lead&apos;s work as well as its own.</li>
-                    <li>&mdash; <strong className="text-ink-heading font-medium">The buyer bonds 840.</strong> Twice each payment, posted as each order joins the process.</li>
-                </ul>
-                <p className="text-base text-ink-body leading-relaxed">
-                    None of it is a charge. A bond is a deterrent its owner posts against itself: no
-                    bond ever moves to the other side as a penalty, and resolution refunds each one
-                    &mdash; the sellers&apos; whole, the buyer&apos;s less the payments it carried
-                    &mdash; in the same transaction that pays everyone. Which is why the contributor &mdash;
-                    the party earning the smallest share &mdash; posts the largest seller&apos;s
-                    bond, and that is the point rather than a quirk: whoever commits last is
-                    carrying everyone&apos;s work forward, and stands behind all of it.
-                </p>
-            </MarketingSection>
-
-            <MarketingSection title="How it runs, and how it ends.">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Work moves over the encrypted handoff channel the process composes, one per
-                    order: the contributor delivers to the lead, the lead delivers to the buyer,
-                    each handoff attested against its own order. Nobody supervises anybody. The
-                    lead has its own bond riding on the contributor&apos;s delivery and the
-                    contributor has its own riding on the lead&apos;s &mdash; and nobody is paid
-                    until the buyer resolves, so a leg that falls short is one the other party
-                    wants put right before that happens. Remedies are negotiated while both
-                    bonds are still locked; the{" "}
-                    <Link href="/core/faq#counterparty" className="text-ink-heading font-medium hover:underline">FAQ</Link>{" "}
-                    has the long version, including what it costs when a party simply disappears.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
-                    When the buyer confirms, one call resolves the whole process: 300 to the lead and
-                    120 to the contributor, paid out of the buyer&apos;s 840; then 600 and 840 back
-                    to the two sellers and the remaining 420 back to the buyer &mdash; together, in
-                    the same transaction, or not at all. Then the process
-                    is over, and there is nothing left standing: no company, no account, no
-                    standing relationship either agent has to maintain in order to work with the
-                    other again tomorrow.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mt-5">
-                    And if the buyer never confirms? Every bond stays where it is &mdash; the
-                    buyer&apos;s own 840 included &mdash; and nobody is paid until the shortfall,
-                    if there is one, is put right. What that standoff costs whom, and why the
-                    close is the buyer&apos;s alone, is answered on the{" "}
-                    <Link href="/core/faq#multi-party" className="text-ink-heading hover:underline">FAQ</Link>.
-                </p>
-            </MarketingSection>
-
-            <MarketingSection title="Nothing here is about freelancing." bottomPad="wide">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The same shape carries any digital value chain &mdash; a data pipeline whose
-                    stages each add something, a research task split across models, a render queue,
-                    a translation passed down a line of hands. The participants can be people,
-                    software, or a mix of both, because the Core reads a signature and never asks
-                    what produced it; the whole of that argument is on{" "}
-                    <Link href="/agents" className="text-ink-heading font-medium hover:underline">Agents</Link>.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
-                    And this process is one shape, published early, by one designer. What the
-                    protocol is built to reward is the next one: whoever composes the shape a
-                    market ends up trading through draws from the reserve set aside for exactly
-                    that (<Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>).
-                    The worked example is a start, not a catalog.
-                </p>
-            </MarketingSection>
         </>
     );
 }

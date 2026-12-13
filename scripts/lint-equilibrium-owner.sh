@@ -75,8 +75,9 @@ if grep -qE "The buyer locks twenty|Forty is held|locks twenty too" "$KERNEL_PAG
     fail=1
 fi
 # The chain example (the two-party example shared by three sellers) is the
-# module's too: its derived arrays are recomputed from the legs here, and the
-# mechanism page's figure and the FAQ's cumulative-bond answer render from it.
+# module's too: its derived arrays are recomputed from the legs here. The paper's
+# figure renders from it. No marketing page carries an amount of a bond but the
+# worked example, so the mechanism page and the FAQ are checked only for a retyped number.
 if ! node -e '
 const c=require("./'"$MODULE"'").example.chain; let t=0; const cum=c.legs.map(l=>t+=l.payment);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -89,9 +90,6 @@ process.exit(ok?0:1)'; then
     echo "❌ equilibrium drift: example.chain's derived arrays do not follow from its legs in $MODULE"
     fail=1
 fi
-require "$KERNEL_PAGE" "example.chain" "the mechanism page's figure legs come from the module"
-require "$FAQ_PAGE" "KERNEL_EQUILIBRIUM" "the builders' FAQ imports the module"
-require "$FAQ_PAGE" "example.chain" "the FAQ's cumulative-bond answer renders the chain example from the module"
 for f in "$KERNEL_PAGE" "$FAQ_PAGE"; do
     if grep -qE "payment: 6 \}|6\.00 to the first|12\.00, 18\.00|twenty in all|ten-token" "$f"; then
         echo "❌ equilibrium drift: $f retypes the chain example's numbers instead of rendering them from $MODULE"

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The home page's figure of one order in its two states. Proves: the amounts
+ * The figure of one order in its two states. Proves: the amounts
  * follow the `payment` prop through the SDK's bond arithmetic (a payment of
  * 100 draws bonds of 200; a payment of 7 draws 14), the closed state draws
  * the payment and what comes back, the open state draws neither and says

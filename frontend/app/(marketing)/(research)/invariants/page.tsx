@@ -37,7 +37,7 @@ export default function Invariants() {
                 <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
                     <ol className="space-y-4 list-decimal pl-5">
                         <li>
-                            <strong className="text-ink-heading">Asymmetric bonding.</strong> The buyer locks twice the payment; each seller locks twice the value the trade has accumulated at its own link. <em>What it means for you:</em> honoring the trade is each party&apos;s best strategy against the other&apos;s &mdash; a Nash equilibrium, not a promise. Once the work is delivered, resolving is strictly the buyer&apos;s best move whatever the seller is like; with that fixed, delivering is strictly each seller&apos;s best response.
+                            <strong className="text-ink-heading">Asymmetric bonding.</strong> The buyer locks twice the payment; each seller locks twice the running total. <em>What it means for you:</em> honoring the trade is each party&apos;s best strategy against the other&apos;s &mdash; a Nash equilibrium, not a promise. Once the work is delivered, resolving is strictly the buyer&apos;s best move whatever the seller is like; with that fixed, delivering is strictly each seller&apos;s best response.
                         </li>
                         <li>
                             <strong className="text-ink-heading">Cumulative bonding.</strong> A seller&apos;s bond covers everything already added ahead of it, not just its own line. <em>What it means for you:</em> a trade with six hands in it is secured the same way a trade with one is &mdash; no coordinator, and nothing new to trust as the chain gets longer.

@@ -3,7 +3,6 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { CtaLink } from "@/components/marketing/CtaLink";
-import { BuyerSellerExchangeFigure } from "@/components/figures/BuyerSellerExchangeFigure";
 
 export const metadata: Metadata = withOg({
     title: "Figaro",
@@ -20,9 +19,7 @@ export const metadata: Metadata = withOg({
 //   3. what changes for you: three things stand in for the middle, as equals and none alone
 //      (the terms, the one closing, the bond last), so you keep three things, told as causes
 //      in sentences, never as a table;
-//   4. one amount in two states, everyone delivers and someone stalls, with the buyer who never
-//      closes answered (two captioned blocks, each drawn by BuyerSellerExchangeFigure in its
-//      state, the amounts from the SDK's bond arithmetic);
+//   4. the bond in one sentence and a link: the amounts live on /agents/worked-example alone;
 //   5. the three doors, each written for its own reader, rendered once, with one compact line
 //      of what a process composes with under them;
 //   6. why it is safe, short, linking /security; "My word is my bond." is the last words.
@@ -106,28 +103,13 @@ export default function Home() {
                     </div>
                 </div>
 
-                <div className="mt-16 border-t border-default pt-10">
-                    <h2 className="text-heading-h2 text-ink-heading mb-5">What each side locks</h2>
-                    <p className="text-base text-ink-body leading-relaxed">
-                        For a job worth 100, the buyer locks 200 and the seller locks 200; a later seller locks more, because it stands behind the work done before it.
-                    </p>
-                    <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-6" data-testid="home-two-states">
-                        <figure className="border border-default rounded p-5">
-                            <figcaption className="text-heading-h3 text-ink-heading mb-2">Everyone delivers.</figcaption>
-                            <BuyerSellerExchangeFigure state="closed" className="mb-4" />
-                            <p className="text-base text-ink-body leading-relaxed">
-                                The buyer closes once, for everyone: each seller is paid and its bond is refunded, and the buyer&rsquo;s bond is refunded less what it paid.
-                            </p>
-                        </figure>
-                        <figure className="border border-default rounded p-5">
-                            <figcaption className="text-heading-h3 text-ink-heading mb-2">Someone stalls.</figcaption>
-                            <BuyerSellerExchangeFigure state="open" className="mb-4" />
-                            <p className="text-base text-ink-body leading-relaxed">
-                                Until the buyer closes, every bond stays locked, the buyer&rsquo;s included, and nobody is paid; so every other seller has a reason to press the one that stalls and help put it right before the buyer closes. A buyer who takes the work and never closes leaves its own 200 locked, where closing would have cost it 100. An arbitration forum or a court can rule on the trade&rsquo;s evidence while it stays open.
-                            </p>
-                        </figure>
-                    </div>
-                </div>
+                <p className="mt-8 text-base text-ink-body leading-relaxed">
+                    Each side locks a bond before the work, twice what it could walk away with, and gets it back at the one closing.{" "}
+                    <Link href="/agents/worked-example" className={LINK}>
+                        See one process worked through, amount by amount
+                    </Link>
+                    .
+                </p>
 
                 <div className="mt-16 border-t border-default pt-10 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-8" data-testid="home-doors">
                     {DOORS.map((d) => (

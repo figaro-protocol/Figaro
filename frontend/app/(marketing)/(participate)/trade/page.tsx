@@ -3,32 +3,24 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { TradeStripFigure } from "@/components/figures/TradeStripFigure";
 
 export const metadata: Metadata = withOg({
     title: "Trade — Figaro",
     description:
-        "Strangers working together with no one above them, followed through one process in six pictures: three strangers, the terms signed before the work, a bond locked by each, the work, everyone paid at once when the buyer confirms, and the evidence each keeps. Any trade, of any kind.",
+        "How a buyer and several sellers who have never met find each other and agree a price: asking every seller that bound a process at once, or asking for quotes under a ceiling, with the buyer bound to the one order it signs.",
 });
 
-// THE TRADE DOOR IS A STRIP OF PICTURES: a layman follows it without reading,
-// so words appear only as captions of at most three each, and the only text a
-// reader must parse is two numbers. The strip is generic by rule: two sellers
-// and a buyer, drawn as wallets and a person, never as a kind of trade — no
-// trade is the model, and the same six pictures carry every published
-// assembly. What each padlock adds up to is `StackedBondChainFigure`'s, on the
-// mechanism page; what stands behind a trade, layer by layer, is the FAQ's.
+// HOW A BUYER AND SEVERAL SELLERS FIND EACH OTHER AND AGREE A PRICE. The page
+// opens on its own question, never on a retelling of what Figaro is (the home
+// owns that). What each party locks is /agents/worked-example's; what stands
+// behind a trade, layer by layer, is the FAQ's.
 export default function TradePage() {
     return (
         <>
             <MarketingHero
                 title="Strangers working together."
-                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today: terms signed before the work, one closing that pays every seller at once, and a bond each side locks. The six pictures follow one process through all three, and they hold for any process."
+                lead="How a buyer and several sellers who have never met find each other and agree a price. The buyer can ask every seller that bound a process at once, or ask for quotes, and is bound to one order only, the one it signs."
             />
-
-            <MarketingSection>
-                <TradeStripFigure />
-            </MarketingSection>
 
             <MarketingSection title="When several sellers can do the job.">
                 <p className="text-base text-ink-body leading-relaxed mb-3">
@@ -51,15 +43,15 @@ export default function TradePage() {
 
             <MarketingSection bottomPad="wide">
                 <p className="text-base text-ink-body leading-relaxed mb-3">
-                    The same six pictures carry a repair at the door, a freight leg across an ocean, a season of work, a survey flight: what you can trade is{" "}
+                    The same way of finding sellers holds for a repair at the door, a freight leg across an ocean, a season of work, a survey flight: what you can trade is{" "}
                     <Link href="/communities" className="text-ink-heading font-medium hover:underline">
                         every published process
                     </Link>
                     .
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    What stands behind a trade, layer by layer, with the gas, the tokens, and the tax, is on{" "}
-                    <Link href="/core/faq#layers" className="text-ink-heading font-medium hover:underline">
+                    The gas, the tokens and the tax are on{" "}
+                    <Link href="/core/faq#compatibility" className="text-ink-heading font-medium hover:underline">
                         the FAQ
                     </Link>
                     .

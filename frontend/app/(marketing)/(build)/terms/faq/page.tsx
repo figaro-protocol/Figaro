@@ -5,11 +5,6 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { FaqJumpIndex } from "@/components/marketing/FaqJumpIndex";
 import { RegistryLifecycleFigure } from "@/components/figures/RegistryLifecycleFigure";
-import { KERNEL_EQUILIBRIUM } from "@figaro-protocol/sdk";
-
-// The chain example — the mechanism page's trade shared by three sellers — has one
-// owner, the SDK module imported above; a guard fails a commit that retypes it.
-const CH = KERNEL_EQUILIBRIUM.example.chain;
 
 export const metadata: Metadata = withOg({
     title: "Builders' FAQ — Figaro",
@@ -68,14 +63,8 @@ export default function Faq() {
             </MarketingSection>
 
             <MarketingSection title="Why does a seller's bond grow along the chain?" sectionId="cumulative-bond">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Because a seller&apos;s bond is what makes performing its better move, against the buyer&apos;s plan to close once everyone has performed and while the other sellers perform, and so it must outweigh what that seller could keep by holding out. The deeper the order, the more value has accumulated through it, the most a holdout there could keep, so the larger its bond. Each seller bonds twice the cumulative value through its own order &mdash; everything committed before it, its own payment counted in &mdash; which is the rule Definition 1 of <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link> states. The buyer bonds twice each payment, as that order joins.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What the rule buys is an early link that is not bonded against work nobody has committed yet. Take the {CH.trade}-token trade the mechanism page splits three ways, in the order the sellers commit: {CH.legs[0].payment} to the first, {CH.legs[1].payment} to the second, {CH.legs[2].payment} to the third. The running total at each link is {CH.cumulative[0]}, then {CH.cumulative[1]}, then {CH.cumulative[2]}, so the three bonds are {CH.seller_bonds[0]}, {CH.seller_bonds[1]} and {CH.seller_bonds[2]} &mdash; {CH.seller_bonds_total} locked by the sellers together. The buyer bonds twice each payment as each order joins: {CH.buyer_bonds[0]} + {CH.buyer_bonds[1]} + {CH.buyer_bonds[2]} = {CH.buyer_total}. Bond every seller against the whole trade instead and each of the three locks {CH.if_every_seller_bonded_the_whole_trade.each}, {CH.if_every_seller_bonded_the_whole_trade.total} in all, with the seller adding {CH.legs[0].payment} at the start standing behind two contributions that were not yet in the process when it signed.
-                </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The weight lands at the other end instead. Whoever commits last carries everything already added and bonds against all of it, so the seller paid least locks the most. That is the design rather than an artifact of the ordering: the last link is the one with every earlier link&apos;s work behind it, and the bond says so. <Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">The numbers, worked</Link>
+                    Because a seller&apos;s bond is what makes performing its better move, against the buyer&apos;s plan to close once everyone has performed and while the other sellers perform, so it must outweigh what that seller could keep by holding out; the deeper the order, the more value has passed into its hands. So each seller locks twice the running total, the sum of the payments of every order committed so far, its own included, the rule Definition 1 of <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link> states, and the last seller locks the most. The amounts, order by order, are on <Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the worked example</Link>.
                 </p>
             </MarketingSection>
 
