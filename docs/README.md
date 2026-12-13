@@ -60,6 +60,35 @@ Each answers one question for one reader, under `frontend/app/(marketing)/`. The
 | `/working-groups/on/<tag>, /working-groups/for/<tag>` | the reader who checks | Which papers treat this subject, or serve this industry? |
 | `/about` | every visitor | Who is behind Figaro, and why does it not matter? |
 
+### The app pages, one by one
+
+Each is a page a wallet's holder acts on, under `frontend/app/(app)/` and `frontend/app/(tools)/`. A page shows what it read from the network before any wallet connects. The file named in a row is under `frontend/`.
+
+| Route | The question it answers | What it reads | What the wallet signs or sends |
+|---|---|---|---|
+| `/discover` | Which members could I order from, near me? | The members registry (`MembersRegistry`), each profile's process designs checked against the list of keys (`KeyRegistry`) under the process design kind (`lib/registries/useMemberListings.ts`); profiles from IPFS; the device's location, in the browser | Nothing |
+| `/s/view` | What does this member sell, and what is its history? | The member's profile and catalog (`lib/registries/useRegisteredCatalogs.ts`); its closed processes from `FigaroCore` events (`lib/registries/useMemberResolutionHistory.ts`) | Nothing; the cart stays in the browser |
+| `/s/checkout` | Which process do I buy, and can I sign and place the order? | Catalogs from the members registry and IPFS; `FigaroCore` and `FigaroBatchVerifier` state (`lib/checkout/assemblyCheckout.ts`) | Signs a commitment (EIP-712), approves the token, sends `commit` or hands the order to the relay; a bond paid through a swap goes through the swap coordinator |
+| `/sign` | What exactly am I counter-signing, and does it match what I published? | The signed order from a pasted text or link, opened with the key this browser keeps; `FigaroCore` state; the seller's own binding (`lib/checkout/orderCommitmentFlow.ts`) | Counter-signs the commitment (EIP-712), approves the token, sends `commit` or hands the order to the relay |
+| `/orders` | Which orders am I on, and which wait for my signature? | `FigaroCore` order events for the wallet (`lib/core/walletProcessQueries.ts`) | Counter-signs a commitment, approves the token, sends `commit` or hands the order to the relay |
+| `/orders/view` | Where does this process stand, and what can I do next? | Events of `FigaroCore`, `FigaroBatchVerifier` and `AttestationCoordinator` (`hooks/useSemanticProcessWorkspace.ts`); agreements from IPFS; private content the browser keeps | Sends `resolveProcess` (the buyer only); attests a clause of the wallet's own order; splits a payout; transfers between the parties |
+| `/audit` | Does this content match the fingerprint on the chain, and which process do I open? | The wallet's orders and agreements (`hooks/useProcessOrders.ts`, `hooks/useProcessAgreements.ts`); content from IPFS; a pasted text is hashed in the browser | Nothing |
+| `/audit/view` | What did this process leave: its log, its statements, its evidence file? | `FigaroCore` events and attestations of the process; agreements from IPFS | Nothing |
+| `/evidence-display` | What is the on-chain evidence of this process, for a forum's reader? | `FigaroCore` and `AttestationCoordinator` events, from the endpoint the link names (`lib/data/audit/processTimeline.ts`) | Nothing |
+| `/data/explore` | What do the public graphs say, of a process design, a token or a wallet? | `FigaroCore` and attestation events on both paths (`lib/data/graphCorpus.ts`); member names from the members registry | Nothing |
+| `/rewards` | What have my process designs earned, and what can I claim? | `UsageCounter` tallies, `RpgfMinter` periods and claims, the `FlorinToken` balance, the designer of record in the list of keys (`lib/rewards/useRpgfRewards.ts`) | Sends `claim` on `RpgfMinter` for a closed period |
+| `/contracts` | Is the code at these addresses the code of the release? | Each contract's deployed code (`lib/shared/readDeployedCode.ts`) and the release's code file | Nothing |
+| `/endpoints` | Which node, pinning service, swap coordinator and message transport does this browser use? | The browser's own storage (`lib/shared/userEndpoints.ts`); the swap coordinator is checked against the chain | Nothing; the values stay in this browser |
+| `/members/identity`, `/members/catalog`, `/members/agents`, `/members/endpoints` | Who am I as a member, what do I offer, which agent endpoints and which services do I publish with? One step each. | The draft in the browser's own storage (`lib/registries/onboardingState.ts`) | Nothing; the draft stays in this browser |
+| `/members/processes`, `/members/buyer` | Which process designs do I sell through, and which do I buy through? | The list of keys under the process design kind, and the draft in the browser | Nothing; the draft stays in this browser |
+| `/members/review` | How will my member page look, and can I publish it? | The draft; the members registry's stake and this wallet's registration (`lib/registries/useMembersRegistry.ts`) | Pins the catalog and the profile to IPFS; sends `register` with a stake, or `updateProfile` for a wallet already registered |
+| `/members/manage` | Am I a member, what does my profile say, and can I leave? | The wallet's registration, its profile from IPFS, the state of a withdrawal | Sends `requestWithdrawal`, then `withdraw` after the wait, on `MembersRegistry` |
+| `/members/edit/identity`, `/members/edit/catalog`, `/members/edit/processes`, `/members/edit/buyer`, `/members/edit/agents` | Can I change one part of my published profile? | The wallet's registration and its profile from IPFS (`lib/registries/useMemberProfileEditor.ts`) | Pins the new profile to IPFS and sends `updateProfile` |
+| `/clauses/register` | How do I register a clause spec? | The list of keys under the clause kind: the stake, and the clauses this wallet registered (`lib/registries/useRegisterClause.ts`) | Pins the spec to IPFS and sends `register` with a stake; sends `withdrawDeposit` for a clause it registered |
+| `/processes/designer` | What have I drafted and published as process designs? | Drafts in the browser; published process designs, agreements and clauses from the list of keys | Sends `withdrawDeposit` for an agreement's stake |
+| `/processes/designer/new`, `/processes/designer/edit` | How do I compose a process design, or continue a draft? | Clause specs from the list of keys and IPFS (`lib/registries/useClauseSpecs.ts`); drafts in the browser | Nothing; publishing is on `/processes/designer/view` |
+| `/processes/designer/view` | What does this process design say, and can I publish or withdraw it? | The process design and its agreements from the list of keys and IPFS | Sends `register` with a stake for each agreement and for the process design (`lib/designer/publishAssembly.ts`), or `withdrawDeposit` |
+
 ### The papers, one by one
 
 Each is one argument for a scholar or a professional of its discipline, at `/papers/<slug>`. The question is read from the paper's title and subtitle; the paper itself states its claim.
