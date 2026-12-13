@@ -7,23 +7,14 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "Invariants — Figaro",
     description:
-        "The nine facts FigaroCore cannot violate — asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, no escape hatches, direct resolution, single-token binding, dual-signed commitment, content-addressed order ids — each with what it means for you, a note on how a report is bound to the signed agreement, and the four things that follow from them: what the chain holds, what couples to it, who may act, and where the meaning lives.",
+        "The nine facts FigaroCore cannot violate — asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, no escape hatches, direct resolution, single-token binding, dual-signed commitment, content-addressed order ids — each with what it means for you, and a note on how a report is bound to the signed agreement.",
 });
 
 // THE INVARIANTS PAGE — it states the nine invariants of FigaroCore (K-1 to K-9), the one place in the
 // repo that lists them (docs/README.md § "Ownership Map"), in the general-public register, and nothing else is
 // re-derived here: /kernel owns the mechanism derivation, /data owns the
-// public/sealed boundary, /agents owns actor-neutrality, /working-groups routes to
-// the formal case.
-//
-// CANONICAL, DO NOT RELOCATE: with /why, this page is the in-repo source of
-// the four boundary readings — HOLDS ("What the chain holds"), COUPLES
-// ("What couples to it"), ADMITS (the closing line of "The nine." — it was once
-// a three-sentence pointer wearing a section heading, and is not to become one
-// again),
-// EMERGES ("Where the meaning lives"). All four bind the CORE ONLY. They
-// may be reorganized under the invariant list; they may not move to another
-// page.
+// evidence, /composition owns what couples to the Core, /agents owns
+// actor-neutrality, and the manual names the check behind each invariant.
 export default function Invariants() {
     return (
         <>
@@ -78,10 +69,6 @@ export default function Invariants() {
                         <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
                             Mechanism
                         </Link>
-                        , and at length in the{" "}
-                        <Link href="/working-groups" className="text-ink-heading font-medium hover:underline">
-                            papers
-                        </Link>
                         . What the contracts stating them are tested against &mdash; a verification stack of independent benches, each from a different angle &mdash; is on{" "}
                         <Link href="/security" className="text-ink-heading font-medium hover:underline">
                             Security
@@ -89,68 +76,25 @@ export default function Invariants() {
                         .
                     </p>
                     <p>
-                        Nobody admits you, either. A wallet to sign with and a bond to lock are all any actor needs &mdash; a person, a business, or a piece of software, on the same footing; the Core reads a signature, never a species, and the full treatment is on{" "}
+                        Nobody admits you, either. A wallet to sign with and a bond to lock are all any actor needs &mdash; a person, a business, or a piece of software, on the same footing; the full treatment is on{" "}
                         <Link href="/agents" className="text-ink-heading font-medium hover:underline">
                             Agents
                         </Link>
-                        . What follows here is the other three things that fall out of the nine.
+                        .
                     </p>
                 </div>
             </MarketingSection>
 
-            <MarketingSection title="What the chain holds.">
+            <MarketingSection title="What follows from them." bottomPad="wide">
                 <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
                     <p>
-                        Almost nothing of its own. Every token inside is bonded to one open process, earmarked for that process&apos;s parties and reachable by nobody else &mdash; the smart contract keeps no balance it could spend. Resolution sends all of it back out; a process nobody ever resolves keeps its bonds locked where they are, permanently, which is the deterrent the whole design rests on rather than a gap in it. And because each commitment only ever looks at one handoff between two parties, the chain never needs the trade itself: it needs a <em>fingerprint</em> of the agreement and nothing more.
-                    </p>
-                    <p>
-                        How the agreement&apos;s clauses become that one fingerprint is drawn on{" "}
-                        <Link href="/data/yours" className="text-ink-heading font-medium hover:underline">
-                            Your data
-                        </Link>
-                        .
-                    </p>
-                    <p>
-                        The agreement, the terms, the evidence that something was delivered all live outside the chain, pinned where their owner chooses; the fingerprint cannot rebuild any of it and never tries, it just makes exactly one version of the outside detail acceptable &mdash; change anything out there by a hair and the math throws it out. What that leaves in your hands &mdash; what stays sealed, and what you can sell &mdash; is on{" "}
+                        The chain holds a fingerprint of the agreement and nothing more; the evidence a trade leaves, and what stays in your hands, is on{" "}
                         <Link href="/data" className="text-ink-heading font-medium hover:underline">
                             Data
                         </Link>
-                        .
-                    </p>
-                </div>
-            </MarketingSection>
-
-            <MarketingSection title="What couples to it.">
-                <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
-                    <p>
-                        The agreement was the first thing to leave the chain, not the last. Everything a trade touches can stay where it already lives and couple to the core through the same small boundary &mdash; in its own medium, never handed to Figaro to be secured.
-                    </p>
-                    <p>
-                        Anything already on-chain composes too &mdash; a token, an item held in a wallet, another smart contract that prices or matches or pays out. The core never had to be taught about any of it: if a wallet holds it, a process can compose it. That openness was never something Figaro had to build &mdash; it is what having a boundary instead of a platform means. What composes, on the chain and off it, is on{" "}
+                        . What composes with the Core, on the chain and off it, is on{" "}
                         <Link href="/composition" className="text-ink-heading font-medium hover:underline">
                             Composition
-                        </Link>
-                        .
-                    </p>
-                </div>
-            </MarketingSection>
-
-            <MarketingSection title="Where the meaning lives." bottomPad="wide">
-                <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
-                    <p>
-                        A law this small barely says anything on its own. What it means shows up one level up: in the agreements people write on it, the roles they take, the multi-party processes they assemble. And that is what the florin rewards &mdash; not the core, which runs itself, but the process designs built on it, whose designers the protocol{" "}
-                        <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">
-                            rewards for the ones it comes to rely on
-                        </Link>
-                        .
-                    </p>
-                    <p className="text-ink-heading font-medium">
-                        The core is a small law that holds. Everything that gives it meaning is built on top, which is why building on it isn&apos;t optional. It&apos;s the point.
-                    </p>
-                    <p>
-                        That is the structural reading. The historical one &mdash; why a rule like this arrives now, after force and after belief &mdash; is in the papers, through{" "}
-                        <Link href="/research" className="text-ink-heading font-medium hover:underline">
-                            Research
                         </Link>
                         .
                     </p>
