@@ -60,7 +60,7 @@ export default function Join() {
                     You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Any standard EVM wallet works, and there is no Figaro-specific one to install.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-6">
-                    Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond of twice the running total, refunded whole when the buyer closes and paid to nobody (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).
+                    Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond, refunded when the buyer closes (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).
                 </p>
                 <div className="overflow-x-auto mb-6">
                     <table className="w-full max-w-2xl text-sm text-left">
@@ -82,7 +82,7 @@ export default function Join() {
                     </table>
                 </div>
                 <p className="text-base text-ink-body leading-relaxed mb-8">
-                    Registration is permissionless and posts a reclaimable stake in the chain&rsquo;s own currency, on the terms every registry here shares (<Link href="/registries#stake" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once and clears the profile. The stake releases after a cooldown each registry fixes when it is deployed. Coming back later costs a second stake. The review step shows this network&rsquo;s cooldown and the live amount before you sign.
+                    Registration is permissionless and posts a reclaimable stake in the chain&rsquo;s own currency, on the terms every registry here shares (<Link href="/registries#stake" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once, and the stake returns after a wait. The review step shows this network&rsquo;s wait and the live amount before you sign.
                 </p>
                 <div className="mb-8">
                     <RegistryCountLink family="members" />

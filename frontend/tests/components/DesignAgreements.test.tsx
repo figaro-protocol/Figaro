@@ -82,10 +82,8 @@ describe("DesignAgreements", () => {
         expect(screen.getByTestId("design-close-buyer")).toHaveTextContent(/every commitment of the process/);
         expect(screen.getByTestId("design-close-all")).toHaveTextContent(/every seller is paid and every bond is refunded/);
         expect(screen.getByTestId("design-no-clock")).toHaveTextContent(/every bond stays locked, the buyer.s own included/);
-        expect(screen.getByTestId("design-no-clock")).toHaveTextContent(/No clock runs out and releases a bond/);
         expect(screen.getByTestId("design-close-all")).toHaveTextContent(/the smart contract reads no report before it pays/);
-        expect(screen.getByTestId("design-no-clock")).toHaveTextContent(/the buyer.s is twice its payment, and each seller.s twice the running total through its order/);
-        expect(screen.getByTestId("design-forum")).toHaveTextContent(/forum can still rule on the parties while the process stays open/);
+        expect(screen.queryByTestId("design-forum")).toBeNull();
         expect(screen.getByRole("link", { name: "More on a buyer who never closes" })).toHaveAttribute("href", "/agents/worked-example");
     });
 
