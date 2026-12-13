@@ -30,7 +30,7 @@ Each is one screen for a visitor, under `frontend/app/(marketing)/`. The questio
 
 | Route | The question it answers |
 |---|---|
-| `/` | What is Figaro, and what changes for me? |
+| `/` | What is Figaro, what changes for me, and which door is mine? |
 | `/participate` | Who can take part, and in which ways? |
 | `/trade` | How does one process run, from the signed terms to the closing? |
 | `/communities` | Which processes can I trade through today, and who offers each? |
