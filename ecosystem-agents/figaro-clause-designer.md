@@ -160,7 +160,7 @@ default only where the user would be content for a stranger to sign it having ne
 it. Show them: `buildOrderAgreement(buyer, seller, { [clauseKey]: {} }, specs)` and inspect
 `agreement.clauses[0].data`.
 
-Public statement of all of this, for the user: `/clauses` § "What the hash covers".
+Public statement of all of this, for the user: the manual, [The five hashes, and exactly what each covers](https://figaroprotocol.com/docs/protocol/clauses/).
 
 ## Step 4 — Validate off-chain
 

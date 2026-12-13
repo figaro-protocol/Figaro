@@ -27,7 +27,7 @@ export const metadata: Metadata = withOg({
  * The page renders the authoring procedure: how to write a spec, and the four
  * steps that take it from an editor to an anchored clause. For which part of
  * a spec reaches which hash, and what a reserved `article` value changes, it
- * links `/clauses#what-the-hash-covers` and copies none of that section (the
+ * links the manual's `/docs/protocol/clauses/` and copies none of it (the
  * URL-depth rule, `docs/DESIGN_DECISIONS.md` § 56). Reading state needs no
  * wallet; the register + reclaim WRITES do (connect is a signing prerequisite,
  * gated inline, not a login).
@@ -51,8 +51,8 @@ export default function ClauseAuthoring() {
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
                     New to clauses? The{" "}
                     <Link href="/clauses" className="underline">clauses page</Link>{" "}
-                    carries the plain-language introduction, the live registry inventory, and the full explanation of{" "}
-                    <Link href="/clauses#what-the-hash-covers" className="underline">what the hash covers</Link>{" "}
+                    carries the plain-language introduction and the live registry inventory; the manual explains{" "}
+                    <a href="/docs/protocol/clauses/" className="underline">what the hash covers</a>{" "}
                     &mdash; which part of a spec reaches which hash, and what a reserved <code>article</code> value silently changes. Read that before you register: registration is permanent. The traps that bite <em>after</em> registration &mdash; when a trade built on your clause is committed, resolved, and read back &mdash; are indexed on <a href="/docs/protocol/sharp-edges/" className="underline">Sharp edges</a>.
                 </p>
                 <div className="mt-8">
@@ -100,7 +100,7 @@ export default function ClauseAuthoring() {
                     <li><strong>Write the spec.</strong> The shape above is the whole of it &mdash; <code>clauseId</code>, <code>version</code>, <code>title</code>, <code>description</code>, and your <code>fields</code>. Add <code>block</code> only if you want the clause to surface in the designer and runtime. The clause key leaves it out; the rest of the spec is the clause, and its registration is permanent.</li>
                     <li><strong>Validate it off-chain.</strong> Run it through the one validator &mdash; <code>parseClauseSpec</code> / <code>validateContent</code> from <code>@figaro-protocol/sdk/clauses</code>, or paste it into the form above, which runs the same check live in the browser. This is the off-chain gate; get it green here before you anchor. No contract validates content on either path, so this check is the one a signer and a reader make.</li>
                     <li><strong>Pin the canonical serialization to IPFS.</strong> Pin the bytes <code>canonicalize(spec)</code> returns from <code>@figaro-protocol/sdk</code> &mdash; sorted keys at every depth, no whitespace, <code>block</code> included &mdash; and keep them pinned. The clause key is <code>computeClauseKey(spec)</code>: <code>keccak256</code> of the same canonical form of the spec without its top-level <code>block</code>. Every reader parses the document it fetches, drops <code>block</code>, re-canonicalizes it and recomputes the key, so the key does not depend on the byte form you pin. Nothing bundles a copy.</li>
-                    <li><strong>Anchor it on the list of keys under the clause kind.</strong> Call <code>register(clauseKey, contentURI)</code>, where <code>clauseKey</code> is <code>computeClauseKey(spec)</code> and <code>contentURI</code> points at the pinned document &mdash; permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. There is <strong>no per-clause validator to write or deploy</strong>: registration alone makes the clause discoverable, attestable and resolvable on both paths, and the inventory at <Link href="/clauses" className="underline">/clauses</Link> picks it up live from on-chain <code>Registered</code> events.</li>
+                    <li><strong>Anchor it on the list of keys under the clause kind.</strong> Call <code>register(kind, clauseKey, contentURI)</code> with the clause kind, where <code>clauseKey</code> is <code>computeClauseKey(spec)</code> and <code>contentURI</code> points at the pinned document &mdash; permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in tokens of the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. There is <strong>no per-clause validator to write or deploy</strong>: registration alone makes the clause discoverable, attestable and resolvable on both paths, and the inventory at <Link href="/clauses" className="underline">/clauses</Link> picks it up live from on-chain <code>Registered</code> events.</li>
                 </ol>
                 <p className="mt-6 text-sm text-ink-muted leading-relaxed">
                     The one lockstep that matters: the registered clause key must match the pinned spec without its <code>block</code>, and the document must stay pinned. If they drift, the clause won&apos;t surface.

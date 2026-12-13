@@ -13,7 +13,7 @@ const EX = KERNEL_EQUILIBRIUM.example;
 export const metadata: Metadata = withOg({
     title: "Mechanism — Figaro",
     description:
-        "Figaro is a protocol on which strangers organize work and trade with no one above them. Its mechanism: each side's bond makes keeping its word its better move, and each is larger than the payment, so cooperation is the equilibrium; the buyer resolves it; every step is written down permanently.",
+        "Why keeping its word is each party's better move: each side locks a bond before the work, only the buyer closes, and one closing pays every seller and refunds every bond.",
 });
 
 // FigaroCore's mechanism design, opened by the whole it serves: the lead names
@@ -30,7 +30,7 @@ export default function Kernel() {
                 Why keeping its word is each party&apos;s better move. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
             </p>
             <p className="text-body-lead text-ink-muted mb-8">
-                This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>. A court or a platform repairs a broken word after the trade; the mechanism adds the time before it, and the signed evidence a forum reads afterwards stays.
+                This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>.
             </p>
             <h2 id="refusals" className="text-heading-h2 text-ink-heading mb-5">
                 Three refusals.
@@ -43,7 +43,7 @@ export default function Kernel() {
                     <strong className="text-ink-heading">No clock releases a bond.</strong> Once the bonds are locked nothing expires and nothing times out: the process stays open until the buyer resolves. The one timestamp sits earlier &mdash; a signed order carries a deadline, past which that offer can no longer be committed. So waiting alone never turns a standoff in anyone&apos;s favor.
                 </li>
                 <li>
-                    <strong className="text-ink-heading">The 2&times; is the mechanism, not a setting.</strong> Both bonds are twice a figure the parties signed &mdash; no multiplier to tune, no discount for a familiar counterparty, no per-party weight.
+                    <strong className="text-ink-heading">The 2&times; is the mechanism, not a setting.</strong> Both bonds are twice a figure the parties signed, and the doubling is what makes the mechanism work (the bonding paper, linked below, calls it constitutive).
                 </li>
             </ul>
             <p className="text-base text-ink-body leading-relaxed mb-5">
@@ -67,16 +67,16 @@ export default function Kernel() {
                 </table>
             </div>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-A bond left locked stays in the smart contract, reaching no one &mdash; nothing is seized, and nobody judges. Resolving is the one thing that refunds it, and it refunds every bond in the process at once. Once the work is delivered, resolving pays the seller and refunds the buyer&apos;s bond less the payment; not resolving leaves the buyer&apos;s whole bond locked. A seller that holds out leaves its own bond, twice the running total through its order, locked until the buyer resolves, against whatever it kept. A seller that performed waits for its payment with its own bond locked, so each seller has a reason to want the others to perform. The lock is mutual for as long as it lasts: until the buyer resolves, neither side can reach anything.
+A bond left locked stays in the smart contract, reaching no one &mdash; nothing is seized, and nobody judges. Once the work is delivered, resolving pays the seller and refunds the buyer&apos;s bond less the payment; not resolving leaves the buyer&apos;s whole bond locked. A seller that performed waits for its payment with its own bond locked, so each seller has a reason to want the others to perform.
             </p>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-                For the trade&apos;s duration the bonded tokens stand idle. That is the honest price, and it weighs heaviest on whoever has the least to spare. It is a promise made expensive to break, and it is refunded intact every honest time.
+                For the trade&apos;s duration the bonded tokens stand idle. That is the honest price, and it weighs heaviest on whoever has the least to spare.
             </p>
             <h2 className="text-heading-h2 text-ink-heading mt-10 mb-5">
                 Who resolves.
             </h2>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-                One rule decides who unlocks the smart contract: the buyer, and only the buyer. That is not an advantage held over the seller &mdash; the buyer&apos;s own bond is locked in the same smart contract. The buyer&apos;s signature is the only thing that refunds what is locked. And because nothing resolves until the buyer signs, whatever the two sides agreed to is met first &mdash; a remake, a redelivery, whatever the terms demand &mdash; then the trade resolves.
+                One rule decides who unlocks the smart contract: the buyer, and only the buyer. That is not an advantage held over the seller &mdash; the buyer&apos;s own bond is locked in the same smart contract. And because nothing resolves until the buyer signs, whatever the two sides agreed to is met first &mdash; a remake, a redelivery, whatever the terms demand &mdash; then the trade resolves.
             </p>
             <h2 className="text-heading-h2 text-ink-heading mt-10 mb-5">
                 Two mechanisms, not one.
@@ -89,20 +89,14 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
                 More than two pairs of hands.
             </h2>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-                Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing resolution holds the whole chain together &mdash; every bond is refunded, or none is. So each contributor has a direct, bond-backed reason to want everyone else to deliver. Nothing new arrives as the chain lengthens &mdash; no coordinator, no second mechanism, nothing further to trust: it is the same two-party arithmetic run once per link, so how many hands are in a trade is a property of the trade somebody composed, never of the machine that secures it. A lead freelancer with two contributors, or six parties moving a container from shipper to consignee, is this one move repeated; the chains published as reusable shapes are listed on{" "}
+                Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing resolution holds the whole chain together &mdash; every bond is refunded, or none is. Nothing new arrives as the chain lengthens &mdash; no coordinator, no second mechanism: it is the same two-party arithmetic run once per link. The chains published as reusable shapes are listed on{" "}
                 <Link href="/processes" className="text-ink-heading font-medium hover:underline">
                     Processes
                 </Link>
                 .
             </p>
-            <h2 className="text-heading-h2 text-ink-heading mt-10 mb-5">
-                The data, and the proof.
-            </h2>
-            <p className="text-base text-ink-body leading-relaxed mb-5">
-                Resolved or left to sit, the protocol writes down every step permanently as it happens, so an arbitrator or a court never has to reconstruct what took place.
-            </p>
-            <p className="text-base text-ink-body leading-relaxed">
-                That is the whole of it. The claim is proved, not promised — the derivation is in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>, and the smart contracts themselves are on <Link href="/core" className="text-ink-heading font-medium hover:underline">the Core&apos;s page</Link>. The bonds and the one-resolver rule are what survived the peeling: deliberately too small to say anything about a trade on their own. What they license is everything a trade actually needs, rebuilt one level up by whoever wants to build it — and nobody holding anything in the middle.
+            <p className="text-base text-ink-body leading-relaxed mt-10">
+                The derivation is in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>, and the smart contracts themselves are on <Link href="/core" className="text-ink-heading font-medium hover:underline">the Core&apos;s page</Link>.
             </p>
         </section>
     );
