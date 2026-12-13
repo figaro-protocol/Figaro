@@ -7,7 +7,7 @@
         },
         "frontend": {
             "format": "istanbul-summary",
-            "floors": { "lines": 85.2, "statements": 82.5, "functions": 83.2, "branches": 76.4 }
+            "floors": { "lines": 85.2, "statements": 82.5, "functions": 83.7, "branches": 76.4 }
         },
         "foundry": {
             "format": "lcov",
