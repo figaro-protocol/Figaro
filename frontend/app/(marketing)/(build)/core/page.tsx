@@ -41,7 +41,7 @@ const SUBJECTS: { line: string; body: ReactNode; cta: string; href: string }[] =
                 .
             </>
         ),
-        cta: "The six invariants",
+        cta: "The nine invariants",
         href: "/invariants",
     },
     {

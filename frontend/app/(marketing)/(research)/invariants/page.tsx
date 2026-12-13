@@ -8,10 +8,10 @@ import { MerkleTreeFigure } from "@/components/figures/MerkleTreeFigure";
 export const metadata: Metadata = withOg({
     title: "Invariants — Figaro",
     description:
-        "The six facts the Figaro core cannot violate — asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, immutable evidence, no escape hatches — each with what it means for you, and the four things that follow from them: what the chain holds, what couples to it, who may act, and where the meaning lives.",
+        "The nine facts FigaroCore cannot violate — asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, no escape hatches, direct resolution, single-token binding, dual-signed commitment, content-addressed order ids — each with what it means for you, a note on how a report is bound to the signed agreement, and the four things that follow from them: what the chain holds, what couples to it, who may act, and where the meaning lives.",
 });
 
-// THE INVARIANTS PAGE — it states the six invariants, the one place in the
+// THE INVARIANTS PAGE — it states the nine invariants of FigaroCore (K-1 to K-9), the one place in the
 // repo that lists them (docs/README.md § "Ownership Map"), in the general-public register, and nothing else is
 // re-derived here: /kernel owns the mechanism derivation, /data owns the
 // public/sealed boundary, /agents owns actor-neutrality, /working-groups routes to
@@ -19,7 +19,7 @@ export const metadata: Metadata = withOg({
 //
 // CANONICAL, DO NOT RELOCATE: with /why, this page is the in-repo source of
 // the four boundary readings — HOLDS ("What the chain holds"), COUPLES
-// ("What couples to it"), ADMITS (the closing line of "The six." — it was once
+// ("What couples to it"), ADMITS (the closing line of "The nine." — it was once
 // a three-sentence pointer wearing a section heading, and is not to become one
 // again),
 // EMERGES ("Where the meaning lives"). All four bind the CORE ONLY. They
@@ -30,10 +30,10 @@ export default function Invariants() {
         <>
             <MarketingHero
                 title="Invariants."
-                lead="Anyone can build an economy on Figaro, a market, a cooperative or a mutual-aid group, and anyone can trade in it with strangers. Every one of those trades depends on the six facts below, which is why the contracts that state them have no admin, no pause and no upgrade. Figaro rests on six facts a contract cannot violate — not policies someone chose, not promises anyone keeps. Everything else the protocol does either follows from those six or is built on top of them by somebody else."
+                lead="Anyone can build an economy on Figaro, a market, a cooperative or a mutual-aid group, and anyone can trade in it with strangers. Every one of those trades depends on the nine facts below, which is why the contracts that state them have no admin, no pause and no upgrade. Figaro rests on nine facts FigaroCore cannot violate — not policies someone chose, not promises anyone keeps. Everything else the protocol does either follows from those nine or is built on top of them by somebody else."
             />
 
-            <MarketingSection title="The six.">
+            <MarketingSection title="The nine.">
                 <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
                     <ol className="space-y-4 list-decimal pl-5">
                         <li>
@@ -49,12 +49,31 @@ export default function Invariants() {
                             <strong className="text-ink-heading">Atomic resolution.</strong> When the buyer resolves, every order in the trade resolves in one transaction, or none of them does. <em>What it means for you:</em> nobody is paid while somebody else is left hanging &mdash; so everyone bonded in has their own reason to help put a fault right before the resolution.
                         </li>
                         <li>
-                            <strong className="text-ink-heading">Immutable evidence.</strong> Each step is written down as it happens and bound to the signed agreement by its fingerprint. <em>What it means for you:</em> nobody can swap anything in underneath the data. A forum or a court reads what was recorded and signed. It does not have to reconstruct it.
-                        </li>
-                        <li>
                             <strong className="text-ink-heading">No escape hatches.</strong> Committing and resolving are the only two moves the smart contract knows &mdash; no refund path, no timeout, no third party who can reach in. <em>What it means for you:</em> nothing can be pulled out of a trade by anyone outside it &mdash; and inside it, only the buyer&apos;s resolution moves anything &mdash; which is also why whatever is wrong gets put right before the resolution rather than argued about after it.
                         </li>
+                        <li>
+                            <strong className="text-ink-heading">Direct resolution.</strong> When the buyer resolves, the contract transfers each payment and each bond straight to its wallet. It keeps no internal ledger and no balance for anyone to withdraw later. <em>What it means for you:</em> nothing of yours waits inside the contract after the resolution.
+                        </li>
+                        <li>
+                            <strong className="text-ink-heading">Single-token binding.</strong> A process runs in one token, fixed by its first commitment, and the contract refuses a later order in any other token. <em>What it means for you:</em> every bond and every payment of a trade is in the token you signed for.
+                        </li>
+                        <li>
+                            <strong className="text-ink-heading">Dual-signed commitment.</strong> Each order is one commitment that the buyer and the seller both sign, and the contract checks both signatures before it locks a bond. <em>What it means for you:</em> no one can commit you to an order you did not sign.
+                        </li>
+                        <li>
+                            <strong className="text-ink-heading">Content-addressed order ids.</strong> An order is known by a hash of its process and of the commitment that was signed, never by a number the contract hands out, and the same order cannot be committed twice. <em>What it means for you:</em> anyone who holds the signed commitment can recompute the order&apos;s identity.
+                        </li>
                     </ol>
+                    <p>
+                        The revert or the transfer in <code>FigaroCore</code> that enforces each of the nine is named in the{" "}
+                        <a href="/docs/verification/invariants/" className="text-ink-heading font-medium hover:underline">
+                            builder documentation
+                        </a>
+                        .
+                    </p>
+                    <p>
+                        <strong className="text-ink-heading">Beside the nine: a report is bound to the signed agreement.</strong> This is no invariant of <code>FigaroCore</code>; a separate Core contract, <code>AttestationCoordinator</code>, holds it. A party&apos;s report on its order is accepted only while the order is open and only against a clause of the agreement both parties signed, and the event carries only a fingerprint of the report&apos;s content. <em>What it means for you:</em> nobody can swap anything in underneath the data. A forum or a court reads what was recorded and signed. It does not have to reconstruct it.
+                    </p>
                     <p>
                         They are facts, not rules. Nothing in the smart contract can suspend one, because there is nothing in the smart contract that could. The mechanism they state &mdash; why twice the value, and what walking away costs &mdash; is derived, with the worked numbers, on{" "}
                         <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
@@ -75,7 +94,7 @@ export default function Invariants() {
                         <Link href="/agents" className="text-ink-heading font-medium hover:underline">
                             Agents
                         </Link>
-                        . What follows here is the other three things that fall out of the six.
+                        . What follows here is the other three things that fall out of the nine.
                     </p>
                 </div>
             </MarketingSection>

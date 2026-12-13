@@ -8,7 +8,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 export const metadata: Metadata = withOg({
     title: "Research — Figaro",
     description:
-        "The arguments, proofs and checks behind Figaro, read as a cryptoeconomic system: the papers by discipline and by industry, the mechanism, the six invariants, security, and the data a trade leaves.",
+        "The arguments, proofs and checks behind Figaro, read as a cryptoeconomic system: the papers by discipline and by industry, the mechanism, the nine invariants, security, and the data a trade leaves.",
 });
 
 // THE RESEARCH LANDING — the door of whoever examines the protocol before
@@ -33,8 +33,8 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
         href: "/kernel",
     },
     {
-        line: "Six invariants state what the Core enforces on every process.",
-        body: "They are asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, immutable evidence and no escape hatches. The page states each with what it means for a party to a trade.",
+        line: "Nine invariants state what FigaroCore enforces on every process.",
+        body: "They are asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, no escape hatches, direct resolution, single-token binding, dual-signed commitment and content-addressed order ids. The page states each with what it means for a party to a trade, and links the code that enforces it.",
         cta: "Invariants",
         href: "/invariants",
     },
