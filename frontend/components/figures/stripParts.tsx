@@ -3,8 +3,7 @@ import { FigureFrame } from "@/components/figures/FigureFrame";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 
 /**
- * The strip's parts, shared by the two strips: one trade (`TradeStripFigure`)
- * and the whole (`WholeStripFigure`). Wallets drawn as wallets and a person,
+ * The parts of the trade strip (`TradeStripFigure`). Wallets drawn as wallets and a person,
  * a sheet of terms, a padlock per bond, an arrow, a tick, and the numbered
  * panel each frame sits in. Words appear only as captions; every part is a
  * function, never a product.
