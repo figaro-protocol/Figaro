@@ -411,7 +411,8 @@ nightly compiler the host does not use).
 | `docs/DESIGN_DECISIONS.md` | The intended patterns that look like vulnerabilities; read first |
 | `docs/LEXICON.md` | Every noun, defined once |
 | `docs/VERIFICATION_MAP.md` | Every invariant → code → test → formal layer; § 14, every bench's status |
-| `docs/CLAUSES.md` | The clause spec format, the generic engine, the portable pattern core |
+| `docs-site/site/protocol/clauses.mdx` | The clause spec format, its hashes and its registration; the normative definition is `sdk/src/clauses/clause-spec.schema.json` |
+| `docs/CLAUSES.md` | How a clause is added to this repository, and why the format has its limits |
 | `docs/SCALING_STRATEGY.md` | The batch path's architecture and its trust analysis |
 | `prover/README.md` | The four crates, the toolchain, how the tests run |
 | `prover/sequencer/README.md` | The relay's trust model, routes, bounds and behaviour |
