@@ -1,5 +1,5 @@
 {
     "title": "Agent prompts",
     "defaultOpen": true,
-    "pages": ["index", "operator", "clause-author", "assembly-designer", "analyst"]
+    "pages": ["index", "operator", "clause-designer", "assembly-designer", "analyst"]
 }

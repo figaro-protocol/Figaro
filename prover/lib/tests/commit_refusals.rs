@@ -137,15 +137,41 @@ fn a_commit_the_buyer_did_not_sign_is_refused_invalid_buyer_signature() {
     );
 }
 
+/// The buyer's signature recovers a wallet that sorts below the
+/// commitment's buyer: the refusal holds for a wrong signer on either side
+/// of the named wallet, as `FigaroCore`'s `!=` does. The commitment names
+/// SELLER2's wallet as its buyer and BUYER's key signs for it.
+#[test]
+fn a_buyer_signature_recovering_a_lower_wallet_is_refused_invalid_buyer_signature() {
+    let named = key_address(&make_signing_key(SELLER2_KEY));
+    assert!(
+        BUYER < named,
+        "the signer's wallet sorts below the named buyer"
+    );
+    let mut c = root();
+    c.buyer = named;
+    refused_where_the_valid_one_applies(
+        batch(vec![commit_signed(&c, SELLER2_KEY, SELLER1_KEY)]),
+        batch(vec![commit_signed(&c, BUYER_KEY, SELLER1_KEY)]),
+        KernelError::InvalidBuyerSignature,
+    );
+}
+
 /// `FigaroCore.InvalidSellerSignature` (FigaroCore.sol:159): the seller's
-/// signature recovers another wallet.
+/// signature recovers another wallet: SELLER2, which sorts above the named
+/// seller, and BUYER, which sorts below it.
 #[test]
 fn a_commit_the_seller_did_not_sign_is_refused_invalid_seller_signature() {
-    refused_where_the_valid_one_applies(
-        batch(vec![commit(&root())]),
-        batch(vec![commit_signed(&root(), BUYER_KEY, SELLER2_KEY)]),
-        KernelError::InvalidSellerSignature,
-    );
+    let seller = root().seller;
+    assert!(key_address(&make_signing_key(SELLER2_KEY)) > seller);
+    assert!(BUYER < seller);
+    for wrong in [SELLER2_KEY, BUYER_KEY] {
+        refused_where_the_valid_one_applies(
+            batch(vec![commit(&root())]),
+            batch(vec![commit_signed(&root(), BUYER_KEY, wrong)]),
+            KernelError::InvalidSellerSignature,
+        );
+    }
 }
 
 // ── A root order ──────────────────────────────────────────────────
@@ -162,16 +188,19 @@ fn a_root_order_committed_twice_is_refused_process_already_exists() {
 }
 
 /// `FigaroCore.InvalidRootRunningTotal` (FigaroCore.sol:173): a root order
-/// signed for a running total that is not its own payment.
+/// signed for a running total that is not its own payment, above it or
+/// below it.
 #[test]
 fn a_root_order_whose_running_total_is_not_its_payment_is_refused() {
-    let mut changed = root();
-    changed.running_total = U256::from(101u64);
-    refused_where_the_valid_one_applies(
-        batch(vec![commit(&root())]),
-        batch(vec![commit(&changed)]),
-        KernelError::InvalidRootRunningTotal,
-    );
+    for running_total in [101u64, 99] {
+        let mut changed = root();
+        changed.running_total = U256::from(running_total);
+        refused_where_the_valid_one_applies(
+            batch(vec![commit(&root())]),
+            batch(vec![commit(&changed)]),
+            KernelError::InvalidRootRunningTotal,
+        );
+    }
 }
 
 // ── A sub-order ───────────────────────────────────────────────────
@@ -230,35 +259,68 @@ fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() 
     );
 }
 
-/// `FigaroCore.TokenMismatch` (FigaroCore.sol:185): a sub-order in another
-/// token than its process's.
+/// The same refusal where the sub-order's buyer sorts below the root buyer:
+/// the root order names SELLER2's wallet as its buyer and SELLER2 signs it,
+/// and the sub-order is signed by BUYER as its own buyer.
 #[test]
-fn a_sub_order_in_another_token_is_refused_token_mismatch() {
-    let r = root();
-    let mut changed = sub(&r);
-    changed.token = Address::repeat_byte(0x77);
+fn a_sub_order_whose_buyer_sorts_below_the_root_buyer_is_refused_not_process_buyer() {
+    let root_buyer = key_address(&make_signing_key(SELLER2_KEY));
+    assert!(BUYER < root_buyer, "the sub-order's buyer sorts below");
+    let mut r = root();
+    r.buyer = root_buyer;
+    let mut valid_sub = sub(&r);
+    valid_sub.buyer = root_buyer;
+    let changed = sub(&r);
     refused_where_the_valid_one_applies(
-        batch(vec![commit(&r), commit(&sub(&r))]),
-        batch(vec![commit(&r), commit(&changed)]),
-        KernelError::TokenMismatch,
+        batch(vec![
+            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
+            commit_signed(&valid_sub, SELLER2_KEY, SELLER1_KEY),
+        ]),
+        batch(vec![
+            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
+            commit_signed(&changed, BUYER_KEY, SELLER1_KEY),
+        ]),
+        KernelError::NotProcessBuyer,
     );
 }
 
+/// `FigaroCore.TokenMismatch` (FigaroCore.sol:185): a sub-order in another
+/// token than its process's, one whose address sorts above the process's
+/// token and one below it.
+#[test]
+fn a_sub_order_in_another_token_is_refused_token_mismatch() {
+    let (above, below) = (Address::repeat_byte(0x77), Address::repeat_byte(0x11));
+    assert!(below < TOKEN && TOKEN < above);
+    for token in [above, below] {
+        let r = root();
+        let mut changed = sub(&r);
+        changed.token = token;
+        refused_where_the_valid_one_applies(
+            batch(vec![commit(&r), commit(&sub(&r))]),
+            batch(vec![commit(&r), commit(&changed)]),
+            KernelError::TokenMismatch,
+        );
+    }
+}
+
 /// `FigaroCore.RunningTotalMismatch(expected, actual)` (FigaroCore.sol:189):
-/// a sub-order signed for 151 where the process reaches 100 + 50 = 150.
+/// a sub-order signed for 151, or for 149, where the process reaches
+/// 100 + 50 = 150.
 #[test]
 fn a_sub_order_signed_for_another_running_total_is_refused_running_total_mismatch() {
-    let r = root();
-    let mut changed = sub(&r);
-    changed.running_total = U256::from(151u64);
-    refused_where_the_valid_one_applies(
-        batch(vec![commit(&r), commit(&sub(&r))]),
-        batch(vec![commit(&r), commit(&changed)]),
-        KernelError::RunningTotalMismatch {
-            expected: U256::from(151u64),
-            actual: U256::from(150u64),
-        },
-    );
+    for signed in [151u64, 149] {
+        let r = root();
+        let mut changed = sub(&r);
+        changed.running_total = U256::from(signed);
+        refused_where_the_valid_one_applies(
+            batch(vec![commit(&r), commit(&sub(&r))]),
+            batch(vec![commit(&r), commit(&changed)]),
+            KernelError::RunningTotalMismatch {
+                expected: U256::from(signed),
+                actual: U256::from(150u64),
+            },
+        );
+    }
 }
 
 /// The running total's sum past 2^256 - 1: `FigaroCore` adds with Solidity's

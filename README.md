@@ -60,7 +60,7 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   generated SDK reference. `frontend/app/` holds the routes.
 - **Public agent prompts** — `ecosystem-agents/`: four prompts that act for a
   user's own wallet, never this repository — `figaro-operator`,
-  `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`.
+  `figaro-clause-designer`, `figaro-assembly-designer`, `figaro-analyst`.
   `ecosystem-agents/README.md`.
 - **Verification** — `test/` (Foundry), `formal/` (TLA+ and Lean 4),
   `certora/`, `echidna/`. `docs/VERIFICATION_MAP.md` maps each invariant to

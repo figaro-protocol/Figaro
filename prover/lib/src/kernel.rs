@@ -380,8 +380,8 @@ fn require_known_active_commitment(
 /// order's agreement to the registered agreement and the process design it
 /// instantiates. It is a constant of the agreement format, never a clause,
 /// agreement or process design key: no spec describes it. Every leaf of an agreement is
-/// `keccak256(keccak256(key ‖ keccak256(clauseData)))` (`docs/CLAUSES.md`
-/// § "Every clause is a merkle leaf"); this one's clauseData is
+/// `keccak256(keccak256(key ‖ keccak256(clauseData)))` (the five hashes of
+/// `docs-site/site/protocol/clauses.mdx`); this one's clauseData is
 /// `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`.
 /// `UsageCounter.provenanceLeaf` holds the same constant on chain.
 pub const PROVENANCE_LEAF_KEY: B256 =

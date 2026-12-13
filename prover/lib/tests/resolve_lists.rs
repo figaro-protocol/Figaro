@@ -326,6 +326,34 @@ fn a_resolve_signed_by_a_wallet_that_is_not_the_root_buyer_is_refused() {
     }
 }
 
+/// The same refusal where the signer's wallet sorts below the root buyer:
+/// the process's buyer is 0xB0C's wallet and BUYER's key signs the resolve.
+/// With the signers above, the refusal holds on both sides of the root buyer.
+#[test]
+fn a_resolve_signed_by_a_wallet_below_the_root_buyer_is_refused() {
+    const ROOT_BUYER_KEY: u64 = 0xB0C;
+    assert!(
+        BUYER < address_of(ROOT_BUYER_KEY),
+        "the signer's wallet sorts below the root buyer"
+    );
+    let p = process_of(ROOT_BUYER_KEY, 2, 10);
+    let mut valid = p.commits.clone();
+    valid.push(resolve_op(
+        p.id,
+        p.value(),
+        p.orders.clone(),
+        ROOT_BUYER_KEY,
+    ));
+    run_both(&batch(valid)).expect("the root buyer's resolve applies");
+
+    let mut ops = p.commits.clone();
+    ops.push(resolve_op(p.id, p.value(), p.orders.clone(), BUYER_KEY));
+    match run_both(&batch(ops)) {
+        Err(KernelError::NotProcessBuyer) => {}
+        other => panic!("expected NotProcessBuyer, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_resolve_of_a_resolved_process_is_refused() {
     let p = process(2, 8);

@@ -207,7 +207,7 @@ under `python3 -I`).
 
 `scripts/deploy-local.sh` writes the devnet's addresses here and sets the local defaults where a key is
 absent. A public build takes the addresses from its deployment record. A commit guard
-fails when the `NEXT_PUBLIC_*` names in this file and in `frontend/.env.local` differ.
+fails when the `NEXT_PUBLIC_*` names in this file and the names the frontend's code reads differ.
 
 ```
 # The Core and the registries
@@ -253,6 +253,17 @@ NEXT_PUBLIC_ANALYST_URL=
 # WalletConnect project id, since a visitor enters its own on /endpoints.
 NEXT_PUBLIC_ENABLE_TEST_HELPERS=true
 
+# Three more test flags, which a harness sets and no deploy does
+# (lib/shared/devShims.ts). NEXT_PUBLIC_DEV_ADDRESS attaches a minimal provider
+# for that address. NEXT_PUBLIC_USE_TEST_SIGNER=1 with
+# NEXT_PUBLIC_TEST_PRIVATE_KEY attaches a signer backed by that key. Neither
+# attaches under a production NODE_ENV, and a production build stops on any
+# test flag unless FIGARO_ALLOW_TEST_HELPERS=1 (frontend/next.config.mjs).
+
+# The site's own address, with no trailing slash. The sitemap and the pages'
+# metadata base read it (app/sitemap.ts, app/layout.tsx).
+# NEXT_PUBLIC_SITE_URL=
+
 # The build's chain: a key of viem's chain registry ("mainnet", "sepolia", …);
 # unset is the local devnet (lib/shared/chains.ts). A name the registry does not
 # hold stops the build, and a public build must set it or it targets Anvil.
@@ -270,6 +281,8 @@ NEXT_PUBLIC_CHAIN=
 # under the name without _BY_CHAIN (frontend/next.config.mjs).
 # NEXT_PUBLIC_DEPLOYMENT_BLOCK is where every event scan starts (the record's
 # `deploymentBlock`). The devnet leaves both unset and scans from block 0.
+# A build that sets the single NEXT_PUBLIC_RPC_URL stops: no page reads it
+# (frontend/next.config.mjs).
 NEXT_PUBLIC_RPC_URL_BY_CHAIN=
 NEXT_PUBLIC_DEPLOYMENT_BLOCK=
 

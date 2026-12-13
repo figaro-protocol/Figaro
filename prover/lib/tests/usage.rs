@@ -546,6 +546,94 @@ fn the_attributing_use_comes_before_the_seller_uses() {
     );
 }
 
+/// A claim naming no process design, repeated, adds nothing and moves
+/// nothing: the uses stay in the order of their first claims. Only a repeat
+/// that names a process design moves its use ahead of the others.
+#[test]
+fn a_repeated_claim_naming_no_process_design_keeps_its_place() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller1 = make_signing_key(SELLER1_KEY);
+    let seller2 = make_signing_key(SELLER2_KEY);
+    let (root, _) = checkout_with_provenance();
+    let (orders, ops) = settled_process_under(&buyer, &[&seller1, &seller2], root, 1);
+    let process_id = pid(&orders[0]);
+
+    let claims = vec![
+        seller_claim(&orders[0]),
+        seller_claim(&orders[1]),
+        seller_claim(&orders[1]),
+    ];
+    let (_, _, events, _) =
+        run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
+    assert_eq!(
+        events.uses,
+        vec![
+            use_of(B256::ZERO, process_id, address_of(&seller1)),
+            use_of(B256::ZERO, process_id, address_of(&seller2)),
+        ],
+        "two uses, in the order of their first claims"
+    );
+}
+
+/// The attributing claim of a (process, seller) already claimed without a
+/// provenance replaces that seller's use and no other. Another seller's use
+/// claimed before it stays, whether that seller's wallet sorts below the
+/// first order's seller or above it.
+#[test]
+fn an_attributing_claim_replaces_its_own_seller_s_use_and_no_other() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller1 = make_signing_key(SELLER1_KEY);
+    let seller2 = make_signing_key(SELLER2_KEY);
+    assert_ne!(address_of(&seller1), address_of(&seller2));
+    let (root, _) = checkout_with_provenance();
+    // Each arrangement puts the other seller on one side of the first
+    // order's seller: below it in one, above it in the other.
+    for (first, other) in [(&seller1, &seller2), (&seller2, &seller1)] {
+        let (orders, ops) = settled_process_under(&buyer, &[first, other], root, 1);
+        let process_id = pid(&orders[0]);
+        let claims = vec![
+            seller_claim(&orders[1]),
+            seller_claim(&orders[0]),
+            first_order_claim(&orders[0]),
+        ];
+        let (_, _, events, _) =
+            run_both_with_state(&batch(ops, claims, empty_snapshot())).expect("batch applies");
+        assert_eq!(
+            events.uses,
+            vec![
+                use_of(process_design(), process_id, address_of(first)),
+                use_of(B256::ZERO, process_id, address_of(other)),
+            ],
+            "the first order's seller attributed, the other seller's use kept"
+        );
+    }
+}
+
+/// Only an order at status 2, resolved, is a use. A previous state that holds
+/// an order at any other status is refused like a committed one, so no
+/// status above resolved counts.
+#[test]
+fn a_claim_against_an_order_at_a_status_other_than_resolved_is_refused() {
+    let buyer = make_signing_key(BUYER_KEY);
+    let seller = make_signing_key(SELLER1_KEY);
+    let (order, _) = settled_first_order(&buyer, &seller, 1);
+    let (order_hash, _) = derive_commitment_ids(&domain_separator(CHAIN_ID, CORE), &order);
+    let at = |status: u8| KernelStateSnapshot {
+        processes: vec![],
+        order_status: vec![(order_hash, status)],
+    };
+    run_both_with_state(&batch(vec![], vec![seller_claim(&order)], at(2)))
+        .expect("an order at status 2 is a use");
+    for status in [1u8, 3, 255] {
+        match run_both_with_state(&batch(vec![], vec![seller_claim(&order)], at(status)))
+            .map(|_| ())
+        {
+            Err(KernelError::UsageOrderNotResolved(h)) => assert_eq!(h, order_hash),
+            other => panic!("status {status}: expected UsageOrderNotResolved, got {other:?}"),
+        }
+    }
+}
+
 /// Many buyers through ONE seller are many processes, each its own use; the
 /// counter's breadth counts the one seller once.
 #[test]

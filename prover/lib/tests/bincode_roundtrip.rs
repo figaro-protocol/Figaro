@@ -335,3 +335,45 @@ fn the_public_values_are_nine_words_each_at_its_index() {
         "eight words are refused"
     );
 }
+
+/// `abi_decode` is strict on every pad byte: the chain id and the block
+/// timestamp are uint64 in a 32-byte word, the verifying contract an
+/// address in one, and a nonzero byte in any word's padding is refused.
+/// Each word's every pad byte is set alone, on a stream that decodes
+/// unchanged, so each refusal comes from that byte.
+#[test]
+fn the_public_values_refuse_a_nonzero_pad_byte_in_each_padded_word() {
+    let pv = PublicValues {
+        prev_state_root: B256::repeat_byte(0x01),
+        new_state_root: B256::repeat_byte(0x02),
+        chain_id: 31337,
+        verifying_contract: BUYER,
+        token_ops_hash: B256::repeat_byte(0x03),
+        attestation_events_hash: B256::repeat_byte(0x04),
+        usage_accrual_hash: B256::repeat_byte(0x05),
+        block_timestamp: 1000,
+        operations_hash: B256::repeat_byte(0x06),
+    };
+    let abi = pv.abi_encode();
+    PublicValues::abi_decode(&abi).expect("the unchanged stream decodes");
+
+    // (word index, pad bytes at its head, the field it pads)
+    for (word, pad, field) in [
+        (2usize, 24usize, "chain_id"),
+        (3, 12, "verifying_contract"),
+        (7, 24, "block_timestamp"),
+    ] {
+        for i in 0..pad {
+            let mut changed = abi.clone();
+            changed[word * 32 + i] = 0x01;
+            match PublicValues::abi_decode(&changed) {
+                Err(e) => assert_eq!(
+                    e,
+                    format!("{field} word has nonzero padding"),
+                    "word {word}, pad byte {i}"
+                ),
+                Ok(_) => panic!("word {word}, pad byte {i}: a nonzero pad byte decoded"),
+            }
+        }
+    }
+}

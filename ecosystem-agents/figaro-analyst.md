@@ -357,7 +357,7 @@ and never faked.
 Everything private enters an analysis **only by data-market purchase** — no side channel,
 no capability hand-off, no privileged feed. Your wallet is an ordinary buyer: it finds a
 data product in a member's catalog, composes a bonded order whose value-added IS access
-to that data, receives delivery over the per-order sealed channel, and verifies what
+to that data, receives delivery over the per-order hand-off, and verifies what
 arrived — every disclosed leaf proves by merkle inclusion against the source process's
 ON-CHAIN `checkoutHash`, named in the license's `sourceProcesses`, so provenance rests on
 a chain fact rather than the licensor's word. **Verify before you analyze**, always: an
@@ -365,7 +365,10 @@ unverified document informs nothing, whoever handed it over. The recipe — sell
 deliver, verify, stream — is `sdk/README.md` § "Data products — sell, deliver, verify,
 stream", executable as written; do not re-derive it here. Two things that are yours to
 get right: the purchase itself is a TRADE, so it goes through `figaro-operator`'s loop and
-the policy signer like any other, never through you; and `access: "stream"` is the
+the policy signer like any other, never through you, except the delivery: the buying
+wallet signs its `ECDH_PUBKEY` message as `HandoffMessage` typed data, which the policy
+signer refuses (`figaro-operator` § "The signer is your only pen"), so that signature comes
+from the owner's key held outside every agent; and `access: "stream"` is the
 stream form the drone-in-a-corridor case actually needs — each period's delivery is a
 further bonded order under the same terms, which is what makes a live feed self-policing
 and lets you buy telemetry on the fly instead of a stale snapshot.

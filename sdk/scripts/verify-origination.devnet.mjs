@@ -3,7 +3,7 @@
  * verify-origination.devnet.mjs — the two-agent AUTONOMOUS ORIGINATION proof.
  *
  * Two agents holding only private keys (no human, no browser) originate a bonded
- * process end-to-end against a DISCOVERED seed assembly, over the SDK
+ * process end-to-end against a DISCOVERED seed process design, over the SDK
  * coordination channel — dogfooding the two loops (`originateProcess`,
  * `makeSellerOfferHandler`). Run against a live devnet:
  *
@@ -79,7 +79,7 @@ const specs = {
     list: () => specViews,
 };
 
-// An assembly is offered only when its assembly hashes to its composition
+// A process design is offered only when its document hashes to its composition
 // hash and every one of its registered agreements hydrates and verifies
 // against its key — read from the binding whatever its stake.
 const hydrate = async (a) => {
@@ -91,7 +91,7 @@ const hydrate = async (a) => {
     });
 };
 
-// Pick the single-order assembly with the fewest clauses by hydrating assemblies — the
+// Pick the single-order process design with the fewest clauses by hydrating each design — the
 // commerce-only blank the harness seeds, whatever else the genesis holds; no hardcoded
 // id, no order of anchoring; skip un-hydratable ones.
 let chosen = null, assembly = null, fewest = Infinity;
@@ -109,8 +109,8 @@ const commerceClauseId = Object.keys(agreementClauses(assembly, assembly.assembl
     .find((cid) => (specs.get(cid)?.fields ?? []).some((f) => f.name === "lineItems")) ?? null;
 check("located the commerce clause by its declared field", !!commerceClauseId);
 
-// ── The seller binds the assembly in its own member profile ──────────────────
-// A seller accepts only orders under an assembly it has bound; the readers
+// ── The seller binds the process design in its own member profile ───────────
+// A seller accepts only orders under a process design it has bound; the readers
 // give its gate the seller's own profile and the design an order names, both
 // read at acceptance time.
 const readProfile = memberProfileReader(ctx, tryHydrate);
@@ -129,10 +129,10 @@ channel.register(SELLER.address, makeSellerOfferHandler(sellerW, pub, addresses,
     accept: () => true, policy: { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n },
     specs, // the merkle-leaf seam on the counter-sign side
     readDesign, // the design the offer's provenance leaf names
-    readProfile, // the seller's own profile: the offer's assembly must be bound
+    readProfile, // the seller's own profile: the offer's process design must be bound
 }));
 
-// ── Buyer LOOP: originate against the discovered assembly + seller ────────────
+// ── Buyer LOOP: originate against the discovered process design + seller ─────
 // The buyer keeps the agreement it signed: the count of a use opens the first
 // order's provenance leaf against it, and `originateProcess` returns the
 // transaction alone. The offer the buyer sends carries the agreement.

@@ -108,10 +108,13 @@ jobs:
             # A git pathspec's `*` matches across `/`, so 'test/*.t.sol'
             # takes the files at every depth, those directly under test/
             # among them.
-            # prover/lib/tests/fuzz_stream.rs is left out: it builds only
-            # under the feature `cross-impl-fuzz` and replays a stream the
-            # Foundry half of scripts/test-cross-impl-fuzz.sh writes, so
-            # necessist cannot run it alone.
+            # A test of prover/lib/Cargo.toml whose `[[test]]` block carries
+            # `required-features` is left out: it builds only under a feature,
+            # so necessist cannot run it alone. The names are read from the
+            # manifest, never written here: the block's `path`, or
+            # tests/<name>.rs without one. Today that is fuzz_stream, which
+            # replays a stream the Foundry half of
+            # scripts/test-cross-impl-fuzz.sh writes.
             - name: Build the matrix
               id: files
               env:
@@ -120,7 +123,15 @@ jobs:
                   set -euo pipefail
                   foundry=$(git ls-files 'test/*.t.sol' | grep -v '/Halmos[^/]*\.t\.sol$' | grep -v 'ForkTest\.t\.sol$' \
                       | jq -R '{suite: "foundry", file: .}' | jq -cs .)
-                  rust=$(git ls-files 'prover/lib/tests/*.rs' | grep -v '^prover/lib/tests/common/' | grep -v '/fuzz_stream\.rs$' | sed 's#^prover/##' \
+                  gated=$(awk '
+                      function flush() { if (t && feat) print "prover/lib/" (path != "" ? path : "tests/" name ".rs"); t = 0; feat = 0; name = ""; path = "" }
+                      /^\[/ { flush() }
+                      /^\[\[test\]\]/ { t = 1; next }
+                      t && /^name[ \t]*=/ { split($0, a, "\""); name = a[2] }
+                      t && /^path[ \t]*=/ { split($0, a, "\""); path = a[2] }
+                      t && /^required-features[ \t]*=/ { feat = 1 }
+                      END { flush() }' prover/lib/Cargo.toml)
+                  rust=$(git ls-files 'prover/lib/tests/*.rs' | grep -v '^prover/lib/tests/common/' | grep -v -x -F -e "${gated:-/}" | sed 's#^prover/##' \
                       | jq -R '{suite: "rust", file: .}' | jq -cs .)
                   case "$SUITE" in
                       foundry) include="$foundry" ;;

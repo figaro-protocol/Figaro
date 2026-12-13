@@ -235,16 +235,23 @@ fn a_present_leaf_read_as_absent_is_refused() {
     );
 }
 
+/// An entry whose previous value is not the proof's is refused, whether its
+/// value hash sorts above the proof's or below it.
 #[test]
 fn a_wrong_previous_value_is_refused() {
     let a = path(0x00, 1);
     let prev = BTreeMap::from([(a, vh(1))]);
-    let (mut leaves, proof) = honest(&prev, &[a]);
-    leaves[0].before = Some(vh(2));
-    assert_eq!(
-        roots(&leaves, &proof).map(|(_, after)| after),
-        Err(TreeError::ValueMismatch)
-    );
+    let (above, below) = (B256::repeat_byte(0xff), B256::ZERO);
+    assert!(below < vh(1) && vh(1) < above);
+    for wrong in [vh(2), above, below] {
+        let (mut leaves, proof) = honest(&prev, &[a]);
+        leaves[0].before = Some(wrong);
+        assert_eq!(
+            roots(&leaves, &proof).map(|(_, after)| after),
+            Err(TreeError::ValueMismatch),
+            "before {wrong}"
+        );
+    }
 }
 
 #[test]
@@ -391,6 +398,29 @@ fn a_leaf_removed_is_refused() {
         roots(&leaves, &proof).map(|(_, after)| after),
         Err(TreeError::LeafRemoved)
     );
+}
+
+/// An entry present before and absent after is refused as a removal before
+/// the descent reads the proof: whatever the proof shows at its position (an
+/// empty position, another leaf), the refusal names the removal.
+#[test]
+fn a_leaf_removed_is_refused_whatever_the_proof_shows() {
+    let (a, b) = (path(0x00, 1), path(0x20, 2));
+    let removed = vec![WitnessedLeaf {
+        path: a,
+        before: Some(vh(1)),
+        after: None,
+    }];
+    for proof in [
+        prove(&BTreeMap::new(), &[a]),
+        prove(&BTreeMap::from([(b, vh(2))]), &[a]),
+    ] {
+        assert_eq!(
+            roots(&removed, &proof).map(|(_, after)| after),
+            Err(TreeError::LeafRemoved),
+            "proof {proof:?}"
+        );
+    }
 }
 
 // ── The relocation attack: every leaf is checked against its position ───

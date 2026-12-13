@@ -11,7 +11,7 @@ it:
 - the SDK's engine: `sdk/README.md` § "`@figaro-protocol/sdk/clauses` —
   Clause-Spec Format + Content Encoding";
 - how to write a clause, when a value deserves one, and when to merge or split
-  two: `ecosystem-agents/figaro-clause-author.md`, Steps 1 and 2.
+  two: `ecosystem-agents/figaro-clause-designer.md`, Steps 1 and 2.
 
 This file holds what a contributor needs beside them: the checklist for adding
 a clause to this repository, and the reasons behind the format's limits. The

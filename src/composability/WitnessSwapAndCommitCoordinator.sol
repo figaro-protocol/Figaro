@@ -7,8 +7,8 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 
 /// @notice Minimal FigaroCore surface the coordinator calls. Local-minimal
-///         binding, per the coordinator exemplar (`docs/CONTRACTS.md`
-///         § "Coordinators"); FigaroCore is untouched.
+///         binding, per the coordinator exemplar (`docs/OPEN_WORLD.md`
+///         § "The shape of a coordinator"); FigaroCore is untouched.
 interface IFigaroCore {
     function commit(CommitmentTypes.Commitment calldata c, bytes calldata buyerSig, bytes calldata sellerSig)
         external
