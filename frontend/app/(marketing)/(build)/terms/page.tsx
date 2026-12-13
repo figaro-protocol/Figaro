@@ -95,7 +95,7 @@ export default function BuildDoor() {
 
                 <div className="mt-12 border-t border-default pt-8">
                     <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">
-                        The equilibrium is proved, and its best-response inequalities are checked again in a proof assistant, separately from the code; six further benches check the contracts. What each covers:{" "}
+                        The equilibrium is proved, and its best-response inequalities are checked again in a proof assistant, separately from the code; further benches check the contracts. What each covers:{" "}
                         <Link href="/security" className="text-ink-heading font-medium hover:underline">
                             Security
                         </Link>
