@@ -113,7 +113,7 @@ function ClosingAnswers() {
                 A court or an arbitration forum can still rule on the parties while the process stays open. It rules on persons: it cannot close the process or move a bond.
             </p>
             <p className="text-sm">
-                <Link href="/core/faq#unresolved" className={LINK}>More on a buyer who never closes</Link>
+                <Link href="/agents/worked-example" className={LINK}>More on a buyer who never closes</Link>
             </p>
         </MarketingSection>
     );

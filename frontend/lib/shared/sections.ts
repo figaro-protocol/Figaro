@@ -2,7 +2,7 @@ import sectionMap from "./sections.json";
 
 // The section map's reader. sections.json is the one owner of which section
 // (door) owns which route; this module answers, for the chrome: which section
-// the reader is in, and which FAQ is the section's own. One host — every link stays an in-tree path.
+// the reader is in, and which page is its door. One host — every link stays an in-tree path.
 
 export type SectionId = "participate" | "build" | "research";
 
@@ -41,11 +41,4 @@ export function currentSection(pathname: string): SectionId | null {
 /** The section's door page — its landing in the section map. */
 export function sectionLanding(section: SectionId): string {
     return (sectionMap.landings as Record<SectionId, string>)[section];
-}
-
-/** Each section's own FAQ: the builders' for build, the core's for research, the users' for participate and the home page. */
-export function sectionFaqRoute(section: SectionId | null): string {
-    if (section === "build") return "/terms/faq";
-    if (section === "research") return "/core/faq";
-    return "/faq";
 }

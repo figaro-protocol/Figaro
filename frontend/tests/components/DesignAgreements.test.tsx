@@ -86,7 +86,7 @@ describe("DesignAgreements", () => {
         expect(screen.getByTestId("design-close-all")).toHaveTextContent(/the smart contract reads no report before it pays/);
         expect(screen.getByTestId("design-no-clock")).toHaveTextContent(/the buyer.s is twice its payment, and each seller.s twice the running total through its order/);
         expect(screen.getByTestId("design-forum")).toHaveTextContent(/forum can still rule on the parties while the process stays open/);
-        expect(screen.getByRole("link", { name: "More on a buyer who never closes" })).toHaveAttribute("href", "/core/faq#unresolved");
+        expect(screen.getByRole("link", { name: "More on a buyer who never closes" })).toHaveAttribute("href", "/agents/worked-example");
     });
 
     it("well-formed: every agreement and clause title, who fills each field, the designer's value", async () => {

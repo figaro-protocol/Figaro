@@ -28,12 +28,12 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     {
         line: "You sell by publishing a profile buyers can find.",
         body: "Your profile carries a catalog of what you offer, the tokens you accept and the terms you trade under. A person, a business and an agent register the same way.",
-        cta: "Join",
+        cta: "Sell: publish a profile",
         href: "/members",
     },
     {
         line: "An agent can trade for you, with your wallet and your rules.",
-        body: "You give the agent your rules, never your key: what to buy or sell, from whom, up to how much, in which token. A policy signer refuses every signature outside those rules.",
+        body: "The agent trades under rules you set and never holds your key.",
         cta: "Agents",
         href: "/agents",
     },
@@ -46,7 +46,7 @@ export default function ParticipateDoor() {
         <>
             <MarketingHero
                 title="Participate"
-                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. Any wallet may take part, a person's, a business's, a machine's or an agent's: find a seller, or let buyers find you."
+                lead="What you can do here with a wallet: buy from a member, sell by publishing a profile buyers find, or let an agent trade for you. Any wallet may take part, a person's, a business's, a machine's or an agent's."
             />
 
             <section className="container mx-auto px-6 pb-12 max-w-3xl">
@@ -74,7 +74,7 @@ export default function ParticipateDoor() {
 
                 <div className="border-t border-default pt-8 space-y-2">
                     <p className="text-sm text-ink-muted leading-relaxed">
-                        <Link href="/faq#before-you-send" className={LINK_CLASS}>
+                        <Link href="/faq" className={LINK_CLASS}>
                             Before your first trade: what it costs, and what happens if something goes wrong
                         </Link>
                     </p>

@@ -30,14 +30,14 @@ export const metadata: Metadata = withOg({
 
 const DOORS: { label: string; line: string; href: string }[] = [
     {
-        label: "Build",
-        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and you are rewarded in florins by how much they are used.",
-        href: "/terms",
-    },
-    {
         label: "Participate",
         line: "Buy from a member, or publish what you sell so buyers find you, yourself or through a software agent. You keep your whole payment and the data your work produces.",
         href: "/participate",
+    },
+    {
+        label: "Build",
+        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and you are rewarded in florins by how much they are used.",
+        href: "/terms",
     },
     {
         label: "Research",

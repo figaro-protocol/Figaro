@@ -28,10 +28,8 @@ export default function Attestations() {
                 title="The evidence a trade leaves, signed as the work goes."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people,
-                        businesses, machines and software agents who do not know each other
-                        organize work and trade among themselves, with no one above them. The
-                        terms each party signs before the work say what it owes, and part of the
+                        What a party reports while the work goes on, and what stands behind a
+                        report. The terms each party signs before the work say what it owes, and part of the
                         data each trade leaves is what the parties report against those terms
                         while the work goes on. An attestation is a signed statement one party makes about a process
                         while it is still running &mdash; a courier confirming a pickup, a
@@ -118,9 +116,7 @@ export default function Attestations() {
                     the buyer resolves, so they have their own reason to press. After resolution, the attestation stays in the
                     data its signer sells and others analyze, and in its signer&apos;s
                     resolution history. None of this reaches parties acting together: they can
-                    file perfectly formed attestations for a service never rendered. What a
-                    false one costs, at each moment, is on{" "}
-                    <Link href="/data" className="text-ink-heading font-medium hover:underline">Evidence</Link>.
+                    file perfectly formed attestations for a service never rendered.
                 </p>
                 <p className="text-sm text-ink-body leading-relaxed mb-4">
                     Who may file is the order&apos;s own parties: a party attests for
@@ -134,8 +130,8 @@ export default function Attestations() {
                     That boundary is why dispute recourse sits at the edge of the
                     design rather than at its center &mdash; the full stack, from the
                     chain up through an outside forum to ordinary courts, is on{" "}
-                    <Link href="/core/faq#layers" className="underline">
-                        the FAQ&apos;s &ldquo;What stands behind a trade?&rdquo;
+                    <Link href="/faq#layers" className="underline">
+                        the FAQ
                     </Link>
                     .
                 </p>

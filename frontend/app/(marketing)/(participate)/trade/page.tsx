@@ -5,7 +5,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 
 export const metadata: Metadata = withOg({
-    title: "Trade — Figaro",
+    title: "Find sellers, agree a price — Figaro",
     description:
         "How a buyer and several sellers who have never met find each other and agree a price: asking every seller that bound a process at once, or asking for quotes under a ceiling, with the buyer bound to the one order it signs.",
 });
@@ -19,7 +19,7 @@ export default function TradePage() {
         <>
             <MarketingHero
                 title="Strangers working together."
-                lead="How a buyer and several sellers who have never met find each other and agree a price. The buyer can ask every seller that bound a process at once, or ask for quotes, and is bound to one order only, the one it signs."
+                lead="How a buyer and several sellers who have never met find each other and agree a price, in the reference tooling; another builder's tools may do it another way. The buyer can ask every seller that bound a process at once, or ask for quotes, and is bound to one order only, the one it signs."
             />
 
             <MarketingSection title="When several sellers can do the job.">
@@ -50,8 +50,8 @@ export default function TradePage() {
                     .
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The gas, the tokens and the tax are on{" "}
-                    <Link href="/core/faq#compatibility" className="text-ink-heading font-medium hover:underline">
+                    What you need in hand, gas and tokens, is on{" "}
+                    <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">
                         the FAQ
                     </Link>
                     .

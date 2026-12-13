@@ -20,7 +20,7 @@
     "githubPages": false,
     "navigationLinks": {
         "Site": "/",
-        "Build": "/spec"
+        "Build": "/terms"
     },
     "gitRevision": "main",
     "excludeExternals": true

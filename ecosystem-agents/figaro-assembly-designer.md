@@ -56,7 +56,7 @@ change it, and register the fork under your own key; the fork is yours, and the 
 You have no repo tree — you have what any stranger has: the deployed Core and the
 published SDK. Canonical referents: `CORE_ABI` + `COMMITMENT_TYPES` from `@figaro-protocol/sdk`
 (`FigaroCore`'s two functions and the EIP-712 `Commitment` the parties sign), the deployed
-`FigaroCore` bytecode on-chain, and the protocol's public spec page (`/spec`; theorems
+`FigaroCore` bytecode on-chain, and the protocol's public page on the Core's contracts (`/core`; theorems
 at `/papers/asymmetric-bonding`). Cite the spec section or theorem — never a source-file
 line — for any claim about how a composition resolves. `FigaroCore` sees only a LINEAR
 sequence of `commit` calls updating a monotonic cumulative-value accumulator; the DAG is

@@ -9,10 +9,11 @@ interface HeaderShellProps {
      *  live on the pages, not in the header); (app) uses `<YourTurnBadge>` +
      *  `<ConnectWallet>`. */
     right: ReactNode;
-    /** Override the mobile drawer link list. Marketing tier uses the
-     *  default (`NAV_LINKS`, the publication row); (app) tier passes
-     *  `NAV_LINKS_APP_DRAWER` for grouped publication + reference +
-     *  transactional surfaces. */
+    /** Override the mobile drawer link list. The default is `NAV_LINKS`
+     *  (the three doors); the marketing tier passes
+     *  `NAV_LINKS_MARKETING_DRAWER` (the full map and the "Your wallet"
+     *  group), the (app) tier `NAV_LINKS_APP_DRAWER` (the doors and the
+     *  "Your wallet" group). */
     mobileLinks?: NavLink[];
 }
 
@@ -20,8 +21,8 @@ interface HeaderShellProps {
  * Shared chrome for both `MarketingHeader` and `Header`: sticky-with-blur
  * container, container padding, mobile-nav trigger + logo on the left with
  * the site's one line beneath the name (a line, never the tagline), the
- * three doors as dropdowns in the center (`NavTreeRow`, one row, on every
- * page), caller-supplied right cluster.
+ * three doors and the "Your wallet" menu as dropdowns in the center
+ * (`NavTreeRow`, one row, on every page), caller-supplied right cluster.
  */
 export function HeaderShell({ right, mobileLinks }: HeaderShellProps) {
     return (

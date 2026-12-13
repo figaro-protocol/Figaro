@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { MerkleForestFigure } from "@/components/figures/MerkleForestFigure";
+import { Breadcrumb } from "@/components/shared/Breadcrumb";
 
 export const metadata: Metadata = withOg({
     title: "Your data — Figaro",
@@ -14,11 +15,19 @@ export const metadata: Metadata = withOg({
 export default function Data() {
     return (
         <>
+            <div className="container mx-auto px-6 pt-8">
+                <Breadcrumb
+                    items={[
+                        { label: "Participate", href: "/participate" },
+                        { label: "Your data" },
+                    ]}
+                />
+            </div>
             <MarketingHero
                 title="Your data. Your terms."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Beside the processes they trade through and the tokens they are paid in, each party keeps a third thing: the data its trades leave, held by the party, with only a fingerprint on the chain. Letting someone else in on your trade data is itself a trade, on your terms. You sell access to it the same bonded way you sell anything else. None of it needed a new smart contract: this whole market is two ordinary clauses composed onto a bonded sale. Each trade you resolve leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className="text-ink-heading font-medium hover:underline">the two traces</Link>).
+                        What your trades leave you as a buyer or a seller, how you sell access to it, and what you can erase. Each trade leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className="text-ink-heading font-medium hover:underline">the two traces</Link>).
                     </>
                 }
             />
@@ -47,13 +56,16 @@ export default function Data() {
 
             <MarketingSection title="What arrives carries its provenance.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    Where licensed data came from does not rest on the seller&apos;s word. A delivery that names its source trades carries a proof tying it back to the exact resolved trades that produced it, each bound under its agreement&apos;s root. The proof is checked against those trades&apos; own on-chain fingerprints. So a buyer can confirm where the data came from without trusting the seller selling it. That is what makes selling access to it practical in the first place. The proof says nothing about whether the content is true. What stands behind the content is the buyer&apos;s decision: a buyer who finds a false attestation before resolving can withhold resolution, at the price of its own bond, until it is put right. After resolution, a false attestation stays in the data: in its price to the next buyer, and in the seller&apos;s resolution history. The same bond that secures every other trade here replaces the usual need to inspect the goods before agreeing to pay for them.
+                    Where licensed data came from does not rest on the seller&apos;s word. A delivery that names its source trades carries a proof tying it back to the exact resolved trades that produced it, each bound under its agreement&apos;s root. The proof is checked against those trades&apos; own on-chain fingerprints. So a buyer can confirm where the data came from without trusting the seller selling it. That is what makes selling access to it practical in the first place. The proof says nothing about whether the content is true; what stands behind an attestation is on <Link href="/attestations" className="text-ink-heading font-medium hover:underline">Evidence</Link>.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Erasure, honestly." bottomPad="wide">
+            <MarketingSection title="Erasure, honestly." sectionId="erasure" bottomPad="wide">
+                <p className="text-base text-ink-body leading-relaxed mb-5">
+                    Your wallet address and its on-chain activity are public and linkable by anyone: this is pseudonymity, not anonymity. What a trade carries about a person stays off the chain. A delivery address travels encrypted between exactly the two parties to its order, and the chain anchors only a hash of the encrypted blob. Location on a published profile or agreement is capped at neighborhood precision.
+                </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    What you publish you can erase by unpinning it. Unpinning cannot reach two things: the on-chain fingerprint, permanent by design, and any copy another node took before you unpinned. Both are stated in full on <Link href="/core/faq#privacy" className="text-ink-heading font-medium hover:underline">the FAQ</Link>.
+                    What you publish you can erase by unpinning it. Unpinning cannot reach two things: the on-chain fingerprint, permanent by design, and any copy another node took before you unpinned, since unpinning is not a network-wide delete.
                 </p>
             </MarketingSection>
         </>

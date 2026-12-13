@@ -28,13 +28,13 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     },
     {
         line: "Cooperation is the equilibrium on every order.",
-        body: "Each party bonds before the trade, only the buyer resolves, and resolution pays every seller and refunds every bond at once. After performance the buyer strictly prefers resolving, and given that, performing is each seller's best response.",
+        body: "Why keeping its word is each party's better move, and the theorem that proves it.",
         cta: "Mechanism",
         href: "/kernel",
     },
     {
         line: "Nine invariants state what FigaroCore enforces on every process.",
-        body: "They are asymmetric bonding, cumulative bonding, buyer dominance, atomic resolution, no escape hatches, direct resolution, single-token binding, dual-signed commitment and content-addressed order ids. The page states each with what it means for a party to a trade, and links the code that enforces it.",
+        body: "The page states each with what it means for a party to a trade, and links the code that enforces it.",
         cta: "Invariants",
         href: "/invariants",
     },
@@ -65,7 +65,7 @@ export default function ResearchDoor() {
                 title="Research"
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. The arguments, proofs and checks behind it are set out here to be examined before anything is trusted. Read through the field&apos;s own definitions, Figaro is a cryptoeconomic system, and{" "}
+                        The arguments, proofs and checks behind Figaro, set out to be examined before anything is trusted. Read through the field&apos;s own definitions, Figaro is a cryptoeconomic system, and{" "}
                         <Link href="/papers/figaro-as-a-cryptoeconomic-system" className="text-ink-heading font-medium hover:underline">
                             Figaro as a Cryptoeconomic System
                         </Link>

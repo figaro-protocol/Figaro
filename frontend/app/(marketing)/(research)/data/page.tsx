@@ -21,7 +21,7 @@ export default function DataDoor() {
                 title="Figaro: the data every trade leaves"
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Every trade leaves data, and the data is its parties&apos; own. It serves a regulator, a court or a forum; your books and your taxes; a market; a buyer of your data; and an agent. A resolved trade leaves two traces. On the chain, a fingerprint: who moved what, to whom, in which token, and whether it resolved. With the parties, the detail: the agreement, the evidence, the books. The protocol holds only the first. The second is yours, pinned where you choose, disclosed when you choose, and sold on your terms if you choose.
+                        What the chain keeps of a trade, and what each row is worth. Every trade leaves data, and the data is its parties&apos; own. It serves a regulator, a court or a forum; your books and your taxes; a market; a buyer of your data; and an agent. A resolved trade leaves two traces. On the chain, a fingerprint: who moved what, to whom, in which token, and whether it resolved. With the parties, the detail: the agreement, the evidence, the books. The protocol holds only the first. The second is yours, pinned where you choose, disclosed when you choose, and sold on your terms if you choose.
                     </>
                 }
             />
@@ -37,7 +37,7 @@ export default function DataDoor() {
             </section>
             <MarketingSection title="For a regulator.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    What the chain holds is public by construction: every bond locked, every payment transferred, every resolution, timestamped and permanent. The explorer names the boundary of every row: protocol-enforced, what the chain itself enforced; institution-declared, what a member declared and the protocol never validated; protocol-derived, what a disclosure only fingerprints; composition-derived, what a composed venue&apos;s own events carry. A declaration or an attestation is checked by nothing on chain. What stands behind a seller&apos;s attestation is the buyer&apos;s decision: a buyer who finds it false before resolving can withhold resolution, which keeps the seller&apos;s bond locked, and its own, until it is put right; the co-sellers&apos; own payment waits on the same resolution. A declaration is backed by both signatures at commit, a member&apos;s profile by its stake and its resolution history. After resolution, the attestation stays in the data: in its price to whoever buys it, in the analyses built on it, in the evidence a forum or court reads, in the application of a norm or standard, and in the signer&apos;s resolution history. A lender, an insurer, or a court reading the books reads the boundary with each row, because parties acting together can emit perfectly formed books for a service never rendered. Nothing here makes anyone compliant; it makes the data checkable. <Link href="/data/yours" className="text-ink-heading font-medium hover:underline">Your data</Link>
+                    What the chain holds is public by construction: every bond locked, every payment transferred, every resolution, timestamped and permanent. The explorer names the boundary of every row: protocol-enforced, what the chain itself enforced; institution-declared, what a member declared and the protocol never validated; protocol-derived, what a disclosure only fingerprints; composition-derived, what a composed venue&apos;s own events carry. A declaration or an attestation is checked by nothing on chain; what stands behind one is on <Link href="/attestations" className="text-ink-heading font-medium hover:underline">Evidence</Link>. Nothing here makes anyone compliant; it makes the data checkable.
                 </p>
             </MarketingSection>
             <MarketingSection title="For a court or a forum.">
@@ -52,17 +52,17 @@ export default function DataDoor() {
             </MarketingSection>
             <MarketingSection title="For a market.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    The public map is what a platform used to keep to itself: a neighborhood&apos;s demand, a seller&apos;s resolution history, a route&apos;s reliability. It is open, and the network&apos;s own token rewards the designers whose process designs the mapped trades keep using. <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>
+                    The public map is what a platform used to keep to itself: a neighborhood&apos;s demand, a seller&apos;s resolution history, a route&apos;s reliability. It is open. <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>
                 </p>
             </MarketingSection>
             <MarketingSection title="For sale, on your terms.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    Letting a buyer into your detail is an ordinary bonded sale. A delivery that names its source trades carries a proof tying it to the exact resolved trades that produced it, so the buyer checks where it came from without trusting you. What stands behind its content is the buyer&apos;s decision to withhold resolution until a false attestation is put right, and the data it leaves after. <Link href="/data/yours" className="text-ink-heading font-medium hover:underline">Your data</Link>
+                    Letting a buyer into your detail is an ordinary bonded sale. How you sell it, and what the buyer can check, is on <Link href="/data/yours" className="text-ink-heading font-medium hover:underline">Your data</Link>
                 </p>
             </MarketingSection>
             <MarketingSection title="For an agent.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    Everything above is readable from the chain and the pinned documents with no account: an agent operating a wallet reconstructs any process from its events and verifies any document against its fingerprint before it signs. <Link href="/agents" className="text-ink-heading font-medium hover:underline">Agents</Link>
+                    Everything above is readable from the chain and the pinned documents with no account, by a person or by software. <Link href="/agents" className="text-ink-heading font-medium hover:underline">Agents</Link>
                 </p>
             </MarketingSection>
             <MarketingSection bottomPad="wide">

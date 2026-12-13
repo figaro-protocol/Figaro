@@ -6,7 +6,7 @@ import Link from "@/components/shared/Link";
 import { CtaLink } from "@/components/marketing/CtaLink";
 
 export const metadata: Metadata = withOg({
-    title: "Code — Figaro",
+    title: "The Core's contracts — Figaro",
     description:
         "Four smart contracts, decentralized and permissionless. The agreement between strangers is secured cryptoeconomically: keeping its word is each party's best move while the others keep theirs. The contracts are proven and checked.",
 });
@@ -23,8 +23,8 @@ const SUBJECTS: { line: string; body: ReactNode; cta: string; href: string }[] =
     {
         line: "Four smart contracts, decentralized and permissionless.",
         body: "FigaroCore holds each bond on the direct path and resolves a process. CommitmentTypes defines the commitment each party signs. AttestationCoordinator binds what a party attests to the agreement it signed. FigaroBatchVerifier accepts a validity proof of many processes in one transaction.",
-        cta: "The spec",
-        href: "/spec",
+        cta: "The contract catalog",
+        href: "/docs/protocol/contracts/",
     },
     {
         line: "The agreement between strangers is secured cryptoeconomically: keeping its word is each party's best move while the others keep theirs.",
@@ -34,7 +34,11 @@ const SUBJECTS: { line: string; body: ReactNode; cta: string; href: string }[] =
                 <Link href="/working-groups" className="text-ink-heading font-medium hover:underline">
                     the discipline that designs and characterizes the protocols governing the production, distribution and consumption of goods and services in a decentralized digital economy
                 </Link>
-                ; Figaro is one such protocol. Each party bonds before the trade, and the bond makes keeping the agreement that party&apos;s better move, which the others can count on. Only the buyer resolves, and resolution pays every seller and refunds every bond at once. The proof that cooperation is the equilibrium is in{" "}
+                ; Figaro is one such protocol. Why the bond makes keeping the agreement each party&apos;s better move is on{" "}
+                <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
+                    Mechanism
+                </Link>
+                , and the proof is in{" "}
                 <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">
                     Asymmetric Bonding and Buyer Dominance
                 </Link>
@@ -46,7 +50,7 @@ const SUBJECTS: { line: string; body: ReactNode; cta: string; href: string }[] =
     },
     {
         line: "The contracts are proven and checked.",
-        body: "The equilibrium is machine-checked in Lean 4. The contracts are checked by Foundry, Halmos, Certora, TLA+, Echidna, and static analysis.",
+        body: "The equilibrium is machine-checked in Lean 4, and further benches check the contracts. What each covers is on Security.",
         cta: "Security",
         href: "/security",
     },
@@ -57,10 +61,10 @@ export default function CoreDoor() {
         <>
             <MarketingHero
                 title="Figaro Core: where a stranger's word is made good before the work"
-                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today: the terms each party signs, one closing that pays every seller at once, and a bond each party locks. The Core is four smart contracts that hold the last two and tie each party's reports to the terms it signed; the terms stay with the parties, and the registries and the designer rewards stand beside the Core. Everything built above depends on these contracts, so they have no admin, no pause and no upgrade."
+                lead="What the four smart contracts of the Core are, and where each is specified. The Core holds the one closing that pays every seller at once and each party's bond, and ties each party's reports to the terms it signed; the terms stay with the parties, and the registries and the designer rewards stand beside the Core. Everything built above depends on these contracts, so they have no admin, no pause and no upgrade."
             >
                 <div className="flex flex-wrap gap-4 mb-8">
-                    <CtaLink href="/spec">Read the spec</CtaLink>
+                    <CtaLink href="/docs/protocol/contracts/" external>Read the spec</CtaLink>
                 </div>
                 <ul className="text-body-lead text-ink-muted max-w-2xl list-disc pl-6 space-y-2">
                     {SUBJECTS.map((s) => (
@@ -76,10 +80,20 @@ export default function CoreDoor() {
                             <h2 className="text-heading-h3 text-ink-heading mb-2">{s.line}</h2>
                             <p className="text-base text-ink-body leading-relaxed grow">{s.body}</p>
                             <div className="mt-4">
-                                <CtaLink href={s.href}>{s.cta}</CtaLink>
+                                <CtaLink href={s.href} external={s.href.startsWith("/docs/")}>{s.cta}</CtaLink>
                             </div>
                         </div>
                     ))}
+                </div>
+
+                <div className="mt-12 border-t border-default pt-8">
+                    <h2 className="text-heading-h3 text-ink-heading mb-2">The contract catalog.</h2>
+                    <p className="text-base text-ink-body leading-relaxed">
+                        Every contract is a permissionless primitive, and no contract belongs to a dapp. Solidity 0.8.39. MIT, at{" "}
+                        <a href="https://github.com/figaro-protocol/Figaro" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">figaro-protocol/Figaro</a>
+                        . Every contract with its ABI and install, the clause and agreement model, the per-chain deployment records, and every named revert an integrator can hit are in the{" "}
+                        <a href="/docs/protocol/contracts/" className="text-ink-heading font-medium hover:underline">builder documentation</a>.
+                    </p>
                 </div>
             </section>
         </>

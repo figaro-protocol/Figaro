@@ -9,6 +9,7 @@ import {
     NAV_LINKS_APP_DRAWER,
     NAV_LINKS_APP_PRIMARY,
     NAV_LINKS_MARKETING_DRAWER,
+    WALLET_MENU,
 } from "@/components/shared/navLinks";
 
 // Mock next/navigation. `pathnameMock` is reassigned per test: the drawer's
@@ -56,8 +57,8 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        // The marketing drawer's groups: the three doors plus the App group the
-        // drawer derives from the primary row.
+        // The marketing drawer's groups: the three doors plus the Your wallet
+        // group the drawer spreads from the wallet's menu.
         const groupCount = NAV_LINKS_MARKETING_DRAWER.filter((l) => l.isSectionHeader).length;
         const drawer = within(screen.getByRole("dialog", { name: "Mobile navigation" }));
         expect(drawer.getAllByRole("button", { expanded: false })).toHaveLength(groupCount);
@@ -76,8 +77,8 @@ describe("MobileNav", () => {
             const trigger = doorButton(group.section);
             expect(trigger).toHaveAttribute("aria-expanded", "false");
             expect(document.getElementById(trigger.getAttribute("aria-controls"))).toBeNull();
-            // A shared surface the open door also lists (Agents) is on screen
-            // from that door's panel; every other link of a closed door is absent.
+            // A link the open door also lists is on screen from that door's
+            // panel; every other link of a closed door is absent.
             for (const link of group.links) {
                 if (open.links.some((l) => l.href === link.href)) continue;
                 expect(screen.queryByRole("link", { name: link.label })).toBeNull();
@@ -103,7 +104,7 @@ describe("MobileNav", () => {
         const panel = document.getElementById(panelId);
         expect(panel).not.toBeNull();
         expect(panel).toHaveAttribute("aria-labelledby", trigger.id);
-        expect(within(panel).getByRole("link", { name: "Your orders" })).toBeInTheDocument();
+        expect(within(panel).getByRole("link", { name: "What you can trade" })).toBeInTheDocument();
 
         // Collapsing puts the panel away again; focus never leaves the trigger.
         fireEvent.click(trigger);
@@ -143,20 +144,20 @@ describe("MobileNav", () => {
     // A page no menu lists sits behind a listed entry; the section map still
     // gives it its door, which opens and is marked.
     it("opens the door owning a page that sits behind a listed entry", () => {
-        pathnameMock = "/tokenomics/";
+        pathnameMock = "/dao/";
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        expect(doorButton("Build")).toHaveAttribute("aria-expanded", "true");
-        expect(doorButton("Build")).toHaveAttribute("aria-current", "true");
+        expect(doorButton("Research")).toHaveAttribute("aria-expanded", "true");
+        expect(doorButton("Research")).toHaveAttribute("aria-current", "true");
         expect(doorButton("Participate")).not.toHaveAttribute("aria-current");
-        expect(doorButton("Research")).not.toHaveAttribute("aria-current");
+        expect(doorButton("Build")).not.toHaveAttribute("aria-current");
     });
 
-    // A shared surface is listed by two doors; only the door owning it in the
-    // section map holds the reader.
-    it("marks only the owning door on a shared surface", () => {
-        pathnameMock = "/agents/";
+    // The section map decides by the longest prefix: /agents is Build's, the
+    // worked example beneath it is Participate's.
+    it("marks the door the section map gives the route, by its longest prefix", () => {
+        pathnameMock = "/agents/worked-example/";
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
@@ -173,7 +174,7 @@ describe("MobileNav", () => {
         render(<MobileNav links={NAV_LINKS_MARKETING_DRAWER} />);
         openDrawer();
 
-        const docs = screen.getByRole("link", { name: "Builder docs" });
+        const docs = screen.getByRole("link", { name: "Builder manual" });
         expect(docs).toHaveAttribute("href", "/docs/");
         expect(docs).not.toHaveAttribute("aria-current");
     });
@@ -189,6 +190,8 @@ describe("MobileNav", () => {
             const trigger = doorButton(group.section);
             fireEvent.click(trigger);
             const panel = document.getElementById(trigger.getAttribute("aria-controls"));
+            // On a phone no bar carries the door's link, so its group opens on it.
+            expect(within(panel).getAllByRole("link")[0]).toHaveAttribute("href", group.door);
             for (const link of group.links) {
                 expect(within(panel).getByRole("link", { name: link.label })).toHaveAttribute("href", link.href);
             }
@@ -196,18 +199,26 @@ describe("MobileNav", () => {
         }
     });
 
-    // The drawer's App section is the primary row restated for mobile. It SPREADS
-    // NAV_LINKS_APP_PRIMARY; this fails if anyone hand-copies it again and the two
-    // surfaces drift (which is how /discover went missing from one of them).
-    it("the app drawer carries every primary-row surface", () => {
-        pathnameMock = "/orders/";
-        render(<MobileNav links={NAV_LINKS_APP_DRAWER} />);
-        openDrawer();
+    // Both drawers' Your wallet group is the wallet's menu restated for mobile.
+    // It SPREADS NAV_LINKS_APP_PRIMARY; this fails if anyone hand-copies it again
+    // and the two surfaces drift (which is how /discover went missing from one of them).
+    it("both drawers carry every page of the Your wallet menu, open and marked on one of them", () => {
+        for (const links of [NAV_LINKS_APP_DRAWER, NAV_LINKS_MARKETING_DRAWER]) {
+            pathnameMock = "/orders/";
+            render(<MobileNav links={links} />);
+            openDrawer();
 
-        // /orders is in the App group, so the group is already open on arrival.
-        expect(doorButton("App")).toHaveAttribute("aria-expanded", "true");
-        for (const link of NAV_LINKS_APP_PRIMARY) {
-            expect(screen.getByRole("link", { name: link.label })).toHaveAttribute("href", link.href);
+            // /orders is in the Your wallet group, so the group is open on arrival,
+            // marked current, and no door is.
+            expect(doorButton(WALLET_MENU)).toHaveAttribute("aria-expanded", "true");
+            expect(doorButton(WALLET_MENU)).toHaveAttribute("aria-current", "true");
+            for (const group of MARKETING_MAP) {
+                expect(screen.queryByRole("button", { name: group.section })?.getAttribute("aria-current") ?? null).toBeNull();
+            }
+            for (const link of NAV_LINKS_APP_PRIMARY) {
+                expect(screen.getByRole("link", { name: link.label })).toHaveAttribute("href", link.href);
+            }
+            cleanup();
         }
     });
 });

@@ -22,7 +22,7 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    fold — while `pendingDeposit` accrues and `releaseAt = block.timestamp +
  *    withdrawalCooldown`.
  *  - `withdraw()` reverts `CooldownActive(releaseAt)` before that timestamp and
- *    otherwise returns the ETH. `withdrawable(member)` is a VIEW, so the chain
+ *    otherwise returns the stake, in the chain's own currency. `withdrawable(member)` is a VIEW, so the chain
  *    answers "may I claim yet", never a client clock.
  *  - Re-registration is available from the moment of the request (the guard is
  *    already cleared) and costs a SECOND deposit; the first stays locked for
@@ -30,7 +30,7 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    comment names — without it, one deposit is recyclable across identities.
  *
  * `src/registries/KeyRegistry.sol` (the clause, agreement and process design
- * registries: one source, three deployments)
+ * kinds: one contract, one entry per kind and key)
  *  - `register(...)` takes the exact deposit (`WrongDeposit`), keeps
  *    `registeredBy`, and is first-write-wins: `AlreadyRegistered(key)`.
  *    First-write-wins is anti-DISPLACEMENT: a clause key is `keccak256` of the
@@ -87,7 +87,7 @@ const MEMBER: Machine = {
         { label: "unregistered", note: "invisible to discovery" },
         { label: "live", note: "registered(wallet) == true", live: true },
         { label: "withdrawal requested", note: "de-surfaced; stake still locked" },
-        { label: "withdrawn", note: "ETH back in the wallet" },
+        { label: "withdrawn", note: "stake back in the wallet" },
     ],
     edges: [
         { call: "register()", note: "msg.value == registrationDeposit" },

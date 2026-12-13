@@ -32,13 +32,25 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     },
     {
         line: "A process design composes agreements into a process anyone can run.",
-        body: "It states who takes part, in what order and under which terms, and it composes with the chain's other contracts, such as a swap or a payment splitter. Sellers bind the process designs they trade under, and buyers choose among them.",
+        body: "It states who takes part, in what order and under which terms. Sellers bind the process designs they trade under, and buyers choose among them.",
         cta: "Process designs",
         href: "/processes",
     },
     {
+        line: "A process design composes with the chain's other contracts.",
+        body: "Such as a swap or a payment splitter, with no change to the Core. What composes, and where it stands, is told on Composition.",
+        cta: "Composition",
+        href: "/composition",
+    },
+    {
+        line: "What you publish is registered on-chain.",
+        body: "The two registries, and the stake a designer posts to register, are told on Registries.",
+        cta: "Registries",
+        href: "/registries",
+    },
+    {
         line: "Four smart contracts, decentralized and permissionless, form the Core.",
-        body: "A process built on them makes a stranger's promise good before the trade, where the firm, the platform and the court of first resort make it good after. It displaces them, but does not completely substitute them.",
+        body: "What each of the four contracts does is told on the Core's page.",
         cta: "Code",
         href: "/core",
     },
@@ -50,8 +62,8 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     },
     {
         line: "A designer is rewarded for the use real trades make of its process designs.",
-        body: "Each seller of a resolved process is one count of the one process design its first order names. Each half-year with a counted use releases a thirty-second of a fixed reserve of florins, shared among process designs by their counts; a clause and an agreement earn nothing from it. No vote allocates the reward.",
-        cta: "Designer Rewards",
+        body: "How use is counted, what each half-year releases and who claims it are told on Designer rewards.",
+        cta: "Designer rewards",
         href: "/rpgf",
     },
 ];
@@ -61,7 +73,7 @@ export default function BuildDoor() {
         <>
             <MarketingHero
                 title="Build"
-                lead="Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. A builder writes the first: you publish clauses, reusable terms of an agreement, and process designs that compose them, for anyone to use without asking, and you are rewarded for the use real trades make of your process designs. The Core holds the closing and the bonds; it is deployed once, with no admin, and anyone builds above it."
+                lead="What a designer can publish, for anyone to use without asking, and where each thing is told: clauses, process designs, what they compose with, the registries they are published in, and the reward for the use real trades make of your process designs."
             >
                 <div className="mt-8 max-w-2xl">
                     <p className="text-body-lead text-ink-heading font-medium mb-6">

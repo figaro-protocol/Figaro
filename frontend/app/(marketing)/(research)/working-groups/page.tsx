@@ -27,7 +27,7 @@ export default function WorkingGroups() {
                 title="Working groups."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. The papers set out what it rests on and where it leads, sorted below by the eight disciplines of cryptoeconomics.
+                        The papers set out what Figaro rests on and where it leads, sorted below by the eight disciplines of cryptoeconomics.
                         <br />
                         Form working groups where you are. No permission. No charter.
                         <br />
@@ -58,7 +58,7 @@ export default function WorkingGroups() {
                     </li>
                     <li>
                         <span className="text-ink-heading font-medium">Build.</span> Process designs the network uses earn{" "}
-                        <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>, in proportion to use.
+                        <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer rewards</Link>, in proportion to use.
                     </li>
                 </ol>
             </MarketingSection>
