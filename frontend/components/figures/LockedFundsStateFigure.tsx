@@ -45,7 +45,7 @@ export function LockedFundsStateFigure({
             idPrefix={idPrefix}
             className={className}
             svgProps={svgProps}
-            viewBox="0 0 400 500"
+            viewBox="0 0 400 384"
             title="The three states of one order"
             desc={
                 <>
@@ -59,9 +59,7 @@ export function LockedFundsStateFigure({
                     seller is paid and its bond refunded, and the
                     buyer&apos;s bond is refunded less the payment. Two
                     exits from a committed order do not exist: no timeout
-                    and no override from outside the parties. If the buyer
-                    never resolves, the order stays committed with both
-                    bonds locked, by design.
+                    and no override from outside the parties.
                 </>
             }
             caption={
@@ -173,21 +171,6 @@ export function LockedFundsStateFigure({
                     <rect x={cx3 - 44} y="348" width="88" height="8" rx="2" className="fill-ink-heading" />
                     <text x={cx3} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">bond refunded, and paid</text>
                 </g>
-
-                {/* ── Terminal-condition note ─────────────────────────── */}
-                <rect x="16" y="396" width="368" height="82" rx="10" className="fill-subtle stroke-default" strokeWidth="1" />
-                <text x="200" y="418" fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading">
-                    If the buyer never resolves
-                </text>
-                <text x="200" y="436" fontSize="9.5" textAnchor="middle" className="fill-ink-body">
-                    The order stays committed, and both bonds stay locked.
-                </text>
-                <text x="200" y="452" fontSize="9.5" textAnchor="middle" className="fill-ink-body">
-                    By design: the buyer&apos;s own signature is the only door.
-                </text>
-                <text x="200" y="468" fontSize="8" fontStyle="italic" textAnchor="middle" className="fill-ink-muted">
-                    No timeout and no override, by design.
-                </text>
         </FigureFrame>
     );
 }

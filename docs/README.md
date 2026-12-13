@@ -26,39 +26,39 @@ in the code to look, and is itself a claim checked against the code.
 
 ### The marketing pages, one by one
 
-Each is one screen for a visitor, under `frontend/app/(marketing)/`. The question is read from the page's own description.
+Each answers one question for one reader, under `frontend/app/(marketing)/`. There are four readers: the designer, behind the Build door; the seller or buyer a designer brings, behind the Participate door; the reader who checks, behind the Research door; and the builder of software or agents, whom the manual at `/docs` serves and no page here. A subject is told on one page, and every other page links it.
 
-| Route | The question it answers |
-|---|---|
-| `/` | What is Figaro, what changes for me, and which door is mine? |
-| `/participate` | Who can take part, and in which ways? |
-| `/trade` | How does one process run, from the signed terms to the closing? |
-| `/communities` | Which processes can I trade through today, and who offers each? |
-| `/communities/agreements` | What does closing ask of the buyer, and what do one process's agreements say? |
-| `/members` | How does a wallet become a member, and what does its profile publish? |
-| `/data/yours` | What data does a trade leave me, and how do I sell it? |
-| `/faq` | What do I need in hand before my first trade? |
-| `/agents` | Can software take part, and on what footing? |
-| `/agents/worked-example` | What does a process between software agents look like, order by order? |
-| `/terms` | What can I publish, and how is a designer rewarded? |
-| `/terms/faq` | What does a designer ask about registration, the stake, the reward and forking? |
-| `/clauses` | What is a clause, and which are registered? |
-| `/processes` | What is a process design, and which are registered? |
-| `/composition` | Which contracts already on the chain can work with a process? |
-| `/registries` | What is registered on the network right now? |
-| `/core` | What are the Core's four contracts, and what secures a trade? |
-| `/rpgf` | How do the designer rewards count use and release florins? |
-| `/tokenomics` | What is the florin, and how is it issued and allocated? |
-| `/dao` | What is the DAO, what can it do, and what can it not do? |
-| `/research` | Where are the arguments, the proofs and the checks behind Figaro? |
-| `/kernel` | Why is keeping its word each party's better move? |
-| `/invariants` | Which facts can the Core never violate? |
-| `/security` | How is the code tested and verified, and how do I verify a trade myself? |
-| `/attestations` | What is an attestation, and what does it prove? |
-| `/data` | What does a resolved trade leave on the chain, and what with its parties? |
-| `/working-groups` | Which papers belong to which discipline, and how does a group form around them? |
-| `/working-groups/on/<tag>, /working-groups/for/<tag>` | Which papers treat this subject, or serve this industry? |
-| `/about` | Who is behind Figaro, and why does it not matter? |
+| Route | Its reader | The question it answers |
+|---|---|---|
+| `/` | every visitor | What is Figaro, what changes for me, and which door is mine? |
+| `/participate` | the seller or buyer a designer brings | Who can take part, and in which ways? |
+| `/trade` | the seller or buyer a designer brings | How does one process run, from the signed terms to the closing? |
+| `/communities` | the seller or buyer a designer brings | Which processes can I trade through today, and who offers each? |
+| `/communities/agreements` | the seller or buyer a designer brings | What does closing ask of the buyer, and what do one process's agreements say? |
+| `/members` | the seller or buyer a designer brings | How does a wallet become a member, and what does its profile publish? |
+| `/data/yours` | the seller or buyer a designer brings | What data does a trade leave me, and how do I sell it? |
+| `/faq` | the seller or buyer a designer brings | What do I ask before my first trade? |
+| `/agents` | the designer | Can software take part, on what footing, and how does it operate a wallet? |
+| `/agents/worked-example` | the seller or buyer a designer brings | What does each party lock and get back in one process, amount by amount, and what if the buyer never closes? |
+| `/terms` | the designer | What can I publish, and how is a designer rewarded? |
+| `/terms/faq` | the designer | What does a designer ask about registration, the stake, the reward and forking? |
+| `/clauses` | the designer | What is a clause, and which are registered? |
+| `/processes` | the designer | What is a process design, and which are registered? |
+| `/composition` | the designer | Which contracts already on the chain can work with a process? |
+| `/registries` | the designer | What is registered on the network right now, and what does a stake do? |
+| `/core` | the reader who checks | What are the Core's contracts, and what does each one do? |
+| `/rpgf` | the designer | How do the designer rewards count use and release florins? |
+| `/tokenomics` | the reader who checks | What is the florin, and how is it issued and allocated? |
+| `/dao` | the reader who checks | What is the DAO, what can it do, and what can it not do? |
+| `/research` | the reader who checks | Where are the arguments, the proofs and the checks behind Figaro? |
+| `/kernel` | the reader who checks | Why is keeping its word each party's better move? |
+| `/invariants` | the reader who checks | Which facts can the Core never violate? |
+| `/security` | the reader who checks | How is the code tested and verified, and how do I verify a trade myself? |
+| `/attestations` | the reader who checks | What is an attestation, and what does it prove? |
+| `/data` | the reader who checks | What does a resolved trade leave on the chain, and what with its parties? |
+| `/working-groups` | the reader who checks | Which papers belong to which discipline, and how does a group form around them? |
+| `/working-groups/on/<tag>, /working-groups/for/<tag>` | the reader who checks | Which papers treat this subject, or serve this industry? |
+| `/about` | every visitor | Who is behind Figaro, and why does it not matter? |
 
 ### The papers, one by one
 
