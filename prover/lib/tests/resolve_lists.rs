@@ -290,9 +290,11 @@ fn a_wallet_code_resolve_listing_another_buyer_s_orders_is_refused() {
     let mut ops = p.commits.clone();
     ops.extend(other.commits.clone());
     ops.push(wallet_code_resolve(p.orders.clone()));
+    let (_, positions, _) = run_both(&batch(ops)).expect("the process's own orders resolve");
+    // A batch of commits alone pays nobody: a payout shows the entry resolved.
     assert!(
-        run_both(&batch(ops)).is_ok(),
-        "the process's own orders resolve"
+        positions.iter().any(|n| n.payout > U256::ZERO),
+        "the resolution pays"
     );
 }
 

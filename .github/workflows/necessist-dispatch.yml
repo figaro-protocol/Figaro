@@ -108,6 +108,10 @@ jobs:
             # A git pathspec's `*` matches across `/`, so 'test/*.t.sol'
             # takes the files at every depth, those directly under test/
             # among them.
+            # prover/lib/tests/fuzz_stream.rs is left out: it builds only
+            # under the feature `cross-impl-fuzz` and replays a stream the
+            # Foundry half of scripts/test-cross-impl-fuzz.sh writes, so
+            # necessist cannot run it alone.
             - name: Build the matrix
               id: files
               env:
@@ -116,7 +120,7 @@ jobs:
                   set -euo pipefail
                   foundry=$(git ls-files 'test/*.t.sol' | grep -v '/Halmos[^/]*\.t\.sol$' | grep -v 'ForkTest\.t\.sol$' \
                       | jq -R '{suite: "foundry", file: .}' | jq -cs .)
-                  rust=$(git ls-files 'prover/lib/tests/*.rs' | grep -v '^prover/lib/tests/common/' | sed 's#^prover/##' \
+                  rust=$(git ls-files 'prover/lib/tests/*.rs' | grep -v '^prover/lib/tests/common/' | grep -v '/fuzz_stream\.rs$' | sed 's#^prover/##' \
                       | jq -R '{suite: "rust", file: .}' | jq -cs .)
                   case "$SUITE" in
                       foundry) include="$foundry" ;;

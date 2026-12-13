@@ -195,6 +195,13 @@ fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
     let buyer_pos: Vec<_> = positions.iter().filter(|p| p.user == BUYER).collect();
     let s1_pos: Vec<_> = positions.iter().filter(|p| p.user == SELLER1).collect();
     let s2_pos: Vec<_> = positions.iter().filter(|p| p.user == SELLER2).collect();
+    // The buyer and the second seller deposit the same amount, so each
+    // party's one position is counted before its amount is read.
+    assert_eq!(
+        (buyer_pos.len(), s1_pos.len(), s2_pos.len()),
+        (1, 1, 1),
+        "one position for each party"
+    );
 
     let ether = U256::from(1_000_000_000_000_000_000u64);
     assert_eq!(
