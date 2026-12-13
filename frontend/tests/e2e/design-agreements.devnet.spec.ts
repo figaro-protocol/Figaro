@@ -56,6 +56,6 @@ test.describe('The agreements of a process design (devnet) — read as terms, wi
         await expect(page.getByTestId('design-agreement')).toHaveCount(design.agreements.length, { timeout: 30_000 });
         await expect.poll(async () => (await page.getByTestId('design-clause-title').allTextContents()).sort(), { timeout: 30_000 })
             .toEqual(expectedTitles);
-        await expect(page.getByRole('link', { name: 'More on a buyer who never closes' })).toHaveAttribute('href', /\/core\/faq\/?#unresolved$/);
+        await expect(page.getByRole('link', { name: 'More on a buyer who never closes' })).toHaveAttribute('href', /\/agents\/worked-example\/?$/);
     });
 });
