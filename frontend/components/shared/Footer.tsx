@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "@/components/shared/Link";
-import { usePathname } from "next/navigation";
-import { currentSection, sectionFaqRoute } from "@/lib/shared/sections";
 
 /**
  * The footer is the LEGAL/IDENTITY strip only:
  * the site-map columns died with the per-page "More on…" closers — the nav
  * tree (`NavTreeRow`, fed by `MARKETING_MAP`) is the ONE wayfinding surface
- * on desktop, the drawer on mobile. Do not regrow link columns here.
+ * on desktop, the drawer on mobile. Do not regrow link columns here. The
+ * builder manual is linked here too, so a builder reaches it from any page;
+ * the FAQ link always opens `/faq`.
  *
  * The pages that load a wallet, the `(app)` and `(tools)` layouts, pass
  * `ownEndpoints` through `WalletTierFooter`: their footer also links `/endpoints`, where any visitor sets
@@ -16,8 +16,6 @@ import { currentSection, sectionFaqRoute } from "@/lib/shared/sections";
  * wallet and carries no such link.
  */
 export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}) {
-    // The FAQ link is the section's own FAQ (the users', the builders', or the core's).
-    const faqHref = sectionFaqRoute(currentSection(usePathname() ?? "/"));
     return (
         <footer className="border-t border-default bg-canvas">
             <div className="container mx-auto px-6 py-8 flex flex-col gap-4 text-xs text-ink-muted sm:flex-row sm:items-start sm:justify-between">
@@ -50,8 +48,16 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                     >
                         Security
                     </Link>
+                    {/* The builder manual is the docs-site, a separate build
+                        under /docs: a plain anchor, so the browser loads it. */}
+                    <a
+                        href="/docs/"
+                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                    >
+                        Builder manual
+                    </a>
                     <Link
-                        href={faqHref}
+                        href="/faq"
                         className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
                     >
                         FAQ

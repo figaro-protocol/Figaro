@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import path from "node:path";
-import { currentSection, sectionFaqRoute, sectionLanding, sectionsOfRoute } from "@/lib/shared/sections";
+import { currentSection, sectionLanding, sectionsOfRoute } from "@/lib/shared/sections";
 import siteMap from "@/lib/shared/sections.json";
 import { pageRouteSegments, routeOf } from "./__fixtures__/sourceTree";
 
@@ -19,10 +19,13 @@ describe("the section map", () => {
         expect(sectionsOfRoute("/data/explore/?x=1#y")).toEqual(["research"]);
         expect(sectionsOfRoute("/data/yours")).toEqual(["participate"]);
         expect(sectionsOfRoute("/terms/faq")).toEqual(["build"]);
-        expect(sectionsOfRoute("/core/faq")).toEqual(["build"]);
+        expect(sectionsOfRoute("/core")).toEqual(["research"]);
+        expect(sectionsOfRoute("/tokenomics")).toEqual(["research"]);
+        expect(sectionsOfRoute("/dao")).toEqual(["research"]);
         expect(sectionsOfRoute("/communities")).toEqual(["participate"]);
-        expect(sectionsOfRoute("/agents/how")).toEqual(["participate", "build"]);
-        expect(sectionsOfRoute("/security")).toEqual(["research", "build"]);
+        expect(sectionsOfRoute("/agents")).toEqual(["build"]);
+        expect(sectionsOfRoute("/agents/worked-example")).toEqual(["participate"]);
+        expect(sectionsOfRoute("/security")).toEqual(["research"]);
         expect(sectionsOfRoute("/papers/asymmetric-bonding")).toEqual(["research"]);
     });
 
@@ -33,7 +36,7 @@ describe("the section map", () => {
     });
 
     it("gives a shared surface to the first section that lists it", () => {
-        expect(currentSection("/agents")).toBe("participate");
+        expect(currentSection("/about")).toBe("participate");
         expect(currentSection("/security/")).toBe("research");
     });
 
@@ -44,12 +47,6 @@ describe("the section map", () => {
             expect(PAGES, `${door} → ${landing}`).toContain(landing);
             expect(currentSection(landing), landing).toBe(door);
         }
-    });
-
-    it("each door's FAQ is a page of the tree, one FAQ per door, and the home page shows the users' FAQ", () => {
-        for (const door of DOORS) expect(PAGES, door).toContain(sectionFaqRoute(door));
-        expect(new Set(DOORS.map(sectionFaqRoute)).size).toBe(DOORS.length);
-        expect(sectionFaqRoute(null)).toBe(sectionFaqRoute("participate"));
     });
 
 });

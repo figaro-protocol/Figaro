@@ -3,7 +3,6 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { MerkleTreeFigure } from "@/components/figures/MerkleTreeFigure";
 
 export const metadata: Metadata = withOg({
     title: "Invariants — Figaro",
@@ -30,7 +29,7 @@ export default function Invariants() {
         <>
             <MarketingHero
                 title="Invariants."
-                lead="Anyone can build an economy on Figaro, a market, a cooperative or a mutual-aid group, and anyone can trade in it with strangers. Every one of those trades depends on the nine facts below, which is why the contracts that state them have no admin, no pause and no upgrade. Figaro rests on nine facts FigaroCore cannot violate — not policies someone chose, not promises anyone keeps. Everything else the protocol does either follows from those nine or is built on top of them by somebody else."
+                lead="The nine facts FigaroCore cannot violate, and what each means for you — not policies someone chose, not promises anyone keeps. Every trade depends on them, which is why the contracts that state them have no admin, no pause and no upgrade. Everything else the protocol does either follows from those nine or is built on top of them by somebody else."
             />
 
             <MarketingSection title="The nine.">
@@ -75,7 +74,7 @@ export default function Invariants() {
                         <strong className="text-ink-heading">Beside the nine: a report is bound to the signed agreement.</strong> This is no invariant of <code>FigaroCore</code>; a separate Core contract, <code>AttestationCoordinator</code>, holds it. A party&apos;s report on its order is accepted only while the order is open and only against a clause of the agreement both parties signed, and the event carries only a fingerprint of the report&apos;s content. <em>What it means for you:</em> nobody can swap anything in underneath the data. A forum or a court reads what was recorded and signed. It does not have to reconstruct it.
                     </p>
                     <p>
-                        They are facts, not rules. Nothing in the smart contract can suspend one, because there is nothing in the smart contract that could. The mechanism they state &mdash; why twice the value, and what walking away costs &mdash; is derived, with the worked numbers, on{" "}
+                        They are facts, not rules. Nothing in the smart contract can suspend one, because there is nothing in the smart contract that could. The mechanism they state &mdash; why twice the value, and what walking away costs &mdash; is derived on{" "}
                         <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
                             Mechanism
                         </Link>
@@ -83,7 +82,7 @@ export default function Invariants() {
                         <Link href="/working-groups" className="text-ink-heading font-medium hover:underline">
                             papers
                         </Link>
-                        . What the contracts stating them are tested against &mdash; a verification stack of independent benches, each from a different angle, and the external-audit posture stated plainly &mdash; is on{" "}
+                        . What the contracts stating them are tested against &mdash; a verification stack of independent benches, each from a different angle &mdash; is on{" "}
                         <Link href="/security" className="text-ink-heading font-medium hover:underline">
                             Security
                         </Link>
@@ -104,17 +103,13 @@ export default function Invariants() {
                     <p>
                         Almost nothing of its own. Every token inside is bonded to one open process, earmarked for that process&apos;s parties and reachable by nobody else &mdash; the smart contract keeps no balance it could spend. Resolution sends all of it back out; a process nobody ever resolves keeps its bonds locked where they are, permanently, which is the deterrent the whole design rests on rather than a gap in it. And because each commitment only ever looks at one handoff between two parties, the chain never needs the trade itself: it needs a <em>fingerprint</em> of the agreement and nothing more.
                     </p>
-                    <figure className="my-6">
-                        <MerkleTreeFigure
-                            leaves={["the commerce terms", "the cargo", "the delivery terms", "the arbitration forum"]}
-                            idPrefix="invariants-fingerprint"
-                            accessibleTitle="How the fingerprint is built"
-                            accessibleDesc="The agreement's parts as leaves, hashed pair by pair down to the single root the chain holds."
-                        />
-                        <figcaption className="text-sm text-ink-muted mt-2 max-w-prose">
-                            Every clause of the agreement is a leaf; pairs are hashed together, level by level, down to one root &mdash; the fingerprint. The chain holds only the root.
-                        </figcaption>
-                    </figure>
+                    <p>
+                        How the agreement&apos;s clauses become that one fingerprint is drawn on{" "}
+                        <Link href="/data/yours" className="text-ink-heading font-medium hover:underline">
+                            Your data
+                        </Link>
+                        .
+                    </p>
                     <p>
                         The agreement, the terms, the evidence that something was delivered all live outside the chain, pinned where their owner chooses; the fingerprint cannot rebuild any of it and never tries, it just makes exactly one version of the outside detail acceptable &mdash; change anything out there by a hair and the math throws it out. What that leaves in your hands &mdash; what stays sealed, and what you can sell &mdash; is on{" "}
                         <Link href="/data" className="text-ink-heading font-medium hover:underline">
@@ -130,22 +125,12 @@ export default function Invariants() {
                     <p>
                         The agreement was the first thing to leave the chain, not the last. Everything a trade touches can stay where it already lives and couple to the core through the same small boundary &mdash; in its own medium, never handed to Figaro to be secured.
                     </p>
-                    <ul className="space-y-3">
-                        <li>
-                            <strong className="text-ink-heading">Your data stays yours.</strong> The documents, the photos, the trail of what happened &mdash; they live in storage you control, not in a company&apos;s database. Nothing has to be handed over to be bound to the trade.
-                        </li>
-                        <li>
-                            <strong className="text-ink-heading">Your identity stays yours.</strong> A wallet is enough to act. A name, a reputation, a web address can attach to it &mdash; or not. Figaro issues none of it and can revoke none of it.
-                        </li>
-                        <li>
-                            <strong className="text-ink-heading">The work can be done by anyone &mdash; or anything.</strong> An ordinary web service, or an autonomous agent, takes a role in a trade on exactly the same terms a person does.
-                        </li>
-                        <li>
-                            <strong className="text-ink-heading">The law that applies is named, not assumed.</strong> Which country&apos;s rules govern a trade is written into the agreement and decided in that forum, off-chain. The core takes no side; it just keeps the data a court can read.
-                        </li>
-                    </ul>
                     <p>
-                        Anything already on-chain composes too &mdash; a token, an item held in a wallet, another smart contract that prices or matches or pays out. The core never had to be taught about any of it: if a wallet holds it, a process can compose it. That openness was never something Figaro had to build &mdash; it is what having a boundary instead of a platform means.
+                        Anything already on-chain composes too &mdash; a token, an item held in a wallet, another smart contract that prices or matches or pays out. The core never had to be taught about any of it: if a wallet holds it, a process can compose it. That openness was never something Figaro had to build &mdash; it is what having a boundary instead of a platform means. What composes, on the chain and off it, is on{" "}
+                        <Link href="/composition" className="text-ink-heading font-medium hover:underline">
+                            Composition
+                        </Link>
+                        .
                     </p>
                 </div>
             </MarketingSection>

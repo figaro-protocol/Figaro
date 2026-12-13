@@ -9,7 +9,7 @@ import X from "@/components/icons/X";
 import Link from "@/components/shared/Link";
 import { usePathname } from "next/navigation";
 import { NAV_LINKS, NavLink } from "@/components/shared/navLinks";
-import { doorOfRoute, navCurrent } from "@/components/shared/navActive";
+import { navCurrent, navHolder } from "@/components/shared/navActive";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Button } from "@/components/ui/Button";
 
@@ -53,14 +53,14 @@ function groupLinks(links: NavLink[]): { ungrouped: NavLink[]; groups: NavGroup[
 
 /**
  * The ONE section holding the reader, or `null` when the route is outside them
- * all. A door of `MARKETING_MAP` holds it when the section map gives it the
- * route (`doorOfRoute` — the same rule as the desktop row); a group that is not
- * a door (the app drawer's Publication and App) holds it when one of its links
- * matches the route.
+ * all. `navHolder` names it (a door of `MARKETING_MAP` by the section map, or
+ * "Your wallet" on one of its pages — the same rule as the desktop row); a
+ * group it does not name (the app drawer's Publication) holds the reader when
+ * one of its links matches the route.
  */
 function sectionHoldingReader(groups: NavGroup[], pathname: string): string | null {
-    const door = doorOfRoute(pathname);
-    if (door !== null && groups.some((group) => group.section === door)) return door;
+    const named = navHolder(pathname);
+    if (named !== null && groups.some((group) => group.section === named)) return named;
     const holder = groups.find((group) =>
         group.links.some((link) => navCurrent(pathname, link.href) !== undefined),
     );
@@ -91,7 +91,7 @@ export function MobileNav({ links }: MobileNavProps) {
     const panelRef = useRef<HTMLDivElement>(null);
 
     const { ungrouped, groups: allGroups } = groupLinks(links);
-    // As on desktop: the three doors, every one on every page.
+    // As on desktop: the three doors and the wallet's menu, on every page.
     const groups = allGroups;
     const holder = sectionHoldingReader(groups, pathname);
 

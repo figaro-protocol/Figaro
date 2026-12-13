@@ -11,7 +11,7 @@ The security work is the project's own, at every layer of the stack. Each bench 
 
 ## Verifying what you are served
 
-The contracts being verified says nothing about the page in front of you — a frontend could still misrepresent what you sign. Two checks reach past the page, and you run both yourself. Before you sign, `scripts/verify-signed-agreement.mjs` in the public repository takes the document the page showed you and the payload your wallet showed you, recomputes the fingerprint with the SDK's own functions, and prints MATCH or MISMATCH; given the signatures, it also reports whether each address signed. After the commit, the site's [`/audit`](https://figaroprotocol.com/audit) page reads each order's signatures out of the commit transaction's calldata and reports whether each one recovers to the address the order names, for any process, with no wallet. Both are detectors, not protection: they let you catch a doctored prompt, and they stop none. The two checks, and the limit that a buyer must run them, are under [signing, on the FAQ](https://figaroprotocol.com/core/faq#signing). There is no verifiable build of the frontend ([Status](/verification/status/)).
+The contracts being verified says nothing about the page in front of you — a frontend could still misrepresent what you sign. Two checks reach past the page, and you run both yourself. Before you sign, `scripts/verify-signed-agreement.mjs` in the public repository takes the document the page showed you and the payload your wallet showed you, recomputes the fingerprint with the SDK's own functions, and prints MATCH or MISMATCH; given the signatures, it also reports whether each address signed. After the commit, the site's [`/audit`](https://figaroprotocol.com/audit) page reads each order's signatures out of the commit transaction's calldata and reports whether each one recovers to the address the order names, for any process, with no wallet. Both are detectors, not protection: they let you catch a doctored prompt, and they stop none. The two checks, and the limit that a buyer must run them, are under [signing, on the FAQ](https://figaroprotocol.com/faq#signing). There is no verifiable build of the frontend ([Status](/verification/status/)).
 
 ## The verification stack
 
@@ -50,7 +50,7 @@ The current contract inventory is [Contracts](/protocol/contracts/); the Core's 
 
 ## Nothing to pause or upgrade
 
-FigaroCore has no admin, no pause function, no upgrade key, no governance with discretionary power over tokens. The Core does not contain code that any address can call to halt resolution, blacklist a participant, or move tokens it does not have a signed commitment against. There is nothing to capture because there is no privileged role to hold. (As stated on [the FAQ](https://figaroprotocol.com/core/faq#shutdown).)
+FigaroCore has no admin, no pause function, no upgrade key, no governance with discretionary power over tokens. The Core does not contain code that any address can call to halt resolution, blacklist a participant, or move tokens it does not have a signed commitment against. There is nothing to capture because there is no privileged role to hold. (As stated on [the FAQ](https://figaroprotocol.com/faq#shutdown).)
 
 ## Reporting a vulnerability
 

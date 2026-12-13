@@ -27,7 +27,7 @@ export default function Kernel() {
                 How strangers keep their word.
             </h1>
             <p className="text-body-lead text-ink-muted mb-4">
-                Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
+                Why keeping its word is each party&apos;s better move. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
             </p>
             <p className="text-body-lead text-ink-muted mb-8">
                 This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>. A court or a platform repairs a broken word after the trade; the mechanism adds the time before it, and the signed evidence a forum reads afterwards stays.
@@ -40,7 +40,7 @@ export default function Kernel() {
                     <strong className="text-ink-heading">Deterrence, never recovery.</strong> One event refunds a locked bond: the buyer&apos;s resolution, which refunds every bond in the process at once. Any other exit is the attack surface &mdash; whoever could trigger a refund gains a reason to walk away.
                 </li>
                 <li>
-                    <strong className="text-ink-heading">No clock runs on an open process.</strong> Once the bonds are locked nothing expires and nothing times out: the process stays open until the buyer resolves. The one timestamp sits earlier &mdash; a signed order carries a deadline, past which that offer can no longer be committed. So waiting alone never turns a standoff in anyone&apos;s favor.
+                    <strong className="text-ink-heading">No clock releases a bond.</strong> Once the bonds are locked nothing expires and nothing times out: the process stays open until the buyer resolves. The one timestamp sits earlier &mdash; a signed order carries a deadline, past which that offer can no longer be committed. So waiting alone never turns a standoff in anyone&apos;s favor.
                 </li>
                 <li>
                     <strong className="text-ink-heading">The 2&times; is the mechanism, not a setting.</strong> Both bonds are twice a figure the parties signed &mdash; no multiplier to tune, no discount for a familiar counterparty, no per-party weight.
@@ -102,7 +102,7 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
                 Resolved or left to sit, the protocol writes down every step permanently as it happens, so an arbitrator or a court never has to reconstruct what took place.
             </p>
             <p className="text-base text-ink-body leading-relaxed">
-                That is the whole of it. The claim is proved, not promised — the derivation is in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>, and the smart contract itself is cataloged on <Link href="/spec" className="text-ink-heading font-medium hover:underline">Specifications</Link>. The bonds and the one-resolver rule are what survived the peeling: deliberately too small to say anything about a trade on their own. What they license is everything a trade actually needs, rebuilt one level up by whoever wants to build it — and nobody holding anything in the middle.
+                That is the whole of it. The claim is proved, not promised — the derivation is in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>, and the smart contracts themselves are on <Link href="/core" className="text-ink-heading font-medium hover:underline">the Core&apos;s page</Link>. The bonds and the one-resolver rule are what survived the peeling: deliberately too small to say anything about a trade on their own. What they license is everything a trade actually needs, rebuilt one level up by whoever wants to build it — and nobody holding anything in the middle.
             </p>
         </section>
     );

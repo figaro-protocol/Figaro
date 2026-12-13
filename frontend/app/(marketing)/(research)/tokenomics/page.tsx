@@ -16,7 +16,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 // home page keeps: the florin is a pure Schelling point, not
 // one more community token, and merging them collapses that.
 export const metadata: Metadata = withOg({
-    title: "Tokenomics — Figaro",
+    title: "The florin — Figaro",
     description:
         "The florin is Figaro's own token, kept apart from the tokens processes run in: a unit two strangers can converge on when they share no other. One billion at most, its list of minters closed by a one-way latch. 600 million is reserved for the designers of process designs, minted against counted use of their designs: each half-year with a counted use releases a thirty-second of the reserve left. The rest is held openly: 300 million the DAO treasury, 70 million the founder, 30 million supporters. The page also places the florin among the units a trade can be denominated in.",
 });
@@ -28,7 +28,7 @@ export default function Tokenomics() {
                 title="One billion florins, and where every one of them sits."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Their processes run in any ERC-20 token, and no trade requires or favors the florin. The florin is Figaro&apos;s own token, kept apart from those, and it exists for Figaro&apos;s growth: it rewards the designers whose process designs real trade runs. It is meant as a unit two strangers can converge on when they share no other. One billion is the cap, written into the token contract itself, and the ability to add a minter was given up in the same run that used it &mdash; nothing more will ever be created. Nine tenths point at the people who extend the network: 600 million reserved for whoever designs the process designs real trade runs, 300 million held by the DAO. The remaining tenth is held openly &mdash; 70 million the founder, 30 million supporters &mdash; and stated here rather than left to be found. Nothing on this page is sold, priced, or promised: no florin earns yield, no florin is taken from anyone, and no florin votes on anyone&apos;s trade.
+                        How many florins exist, who holds them and on what terms. Processes run in any ERC-20 token, and no trade requires or favors the florin. The florin is Figaro&apos;s own token, kept apart from those, and it exists for Figaro&apos;s growth: it rewards the designers whose process designs real trade runs. It is meant as a unit two strangers can converge on when they share no other. One billion is the cap, written into the token contract itself, and the ability to add a minter was given up in the same run that used it &mdash; nothing more will ever be created. Nine tenths point at the people who extend the network: 600 million reserved for whoever designs the process designs real trade runs, 300 million held by the DAO. The remaining tenth is held openly &mdash; 70 million the founder, 30 million supporters &mdash; and stated here rather than left to be found. Nothing on this page is sold, priced, or promised: no florin earns yield, no florin is taken from anyone, and no florin votes on anyone&apos;s trade.
                     </>
                 }
             />
@@ -98,21 +98,15 @@ export default function Tokenomics() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Each half-year with use releases a thirty-second of what is left.">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds. Use is counted over 256 half-year periods; each half-year with at least one counted use releases a thirty-second of the florins still in the reserve, the first 18,750,000, and a half-year with none releases nothing. Funding the network before there is evidence to measure is the treasury&apos;s job, not the counter&apos;s. The release itself, and how a share is worked out from a period&apos;s usage &mdash; the same rule for every process design, no weights, no categories, no per-wallet cap, and nothing taken from anyone to fund it; a clause and an agreement earn nothing from the reserve &mdash; is set out on <Link href="/rpgf" className="text-ink-heading hover:underline">Designer Rewards</Link>, which owns that mechanism; it is not restated here.
-                </p>
+            <MarketingSection title="The designers&apos; reserve.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    Two limits belong beside the release. The reserve is fixed, and a release reads only what is left of it, never how much use there was, so a wallet manufacturing usage can never mint a florin that was not already reserved and never enlarges a release: it only dilutes the other shares of its period. And the releases shrink and end: each is a thirty-second of what is left, counting ends after the last period, and the part of the reserve never released is never minted &mdash; by design.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
-                    That end is the shape of a bootstrap, not the lifespan of the commons. The reserve exists to get the shared graphs built while they are still too thin to pay for themselves; by the late periods, a designer&apos;s real income is the market their work carries &mdash; the process designs adopted, the data sold, the trade resolved through their terms. What continues past the last period continues on its own legs: the DAO&apos;s treasury has no clock and spends by judgment for as long as it lasts, donations arrive whenever anyone cares to make one, and nothing stops anyone &mdash; the DAO included &mdash; from standing up a successor rewards program of their own design, funded however they choose. What the treasury is for, how it earns, and how it ends is <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>. The protocol is open, and this program holds no franchise on rewarding the work built above it.
+                    The 600 million is not held by anyone waiting to be handed out. It is minted only when a designer claims a closed period&apos;s share against use the chain already holds. How use is counted, what each half-year releases and how a share is worked out are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer rewards</Link>, which owns that mechanism. What the treasury is for, and what continues once the reserve&apos;s releases end, is on <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>.
                 </p>
             </MarketingSection>
 
             <MarketingSection title="Four kinds of token meet in one trade.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    A trade is denominated in a single unit, fixed at the first signature and binding on every later link, so the parties have to agree on one. The ordinary answer is a unit recognized widely enough to make agreeing cheap &mdash; a stablecoin, or the network&apos;s own asset. Nothing about the mechanism prefers any of them: <Link href="/invariants" className="text-ink-heading font-medium hover:underline">the arithmetic compares a bond against a value</Link>, and any standard token quotes both.
+                    A trade is denominated in a single unit, fixed at the first signature and binding on every later link, so the parties have to agree on one. The ordinary answer is a unit recognized widely enough to make agreeing cheap &mdash; a stablecoin, or the chain&apos;s own currency. Nothing about the mechanism prefers any of them: <Link href="/invariants" className="text-ink-heading font-medium hover:underline">the arithmetic compares a bond against a value</Link>, and any standard token quotes both.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A designer who publishes a process design may pin the unit every trade running it is denominated in &mdash; including a token of their own. Then every trade running their process design bonds in that token, and the designer carries the risk that buyers pass it by. A buyer who would rather not hold it picks a process design denominated in something they already do; the exit is one click.
@@ -129,14 +123,8 @@ export default function Tokenomics() {
             </MarketingSection>
 
             <MarketingSection title="Nobody pays for any of this." bottomPad="wide">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Nothing is taken anywhere in the Core &mdash; no skim on a payment, no charge for a registration, nothing minted when a trade resolves. The reserve was set aside at genesis, and no levy on trade fills it: no volume of trade adds a florin to it or brings one forward.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What designing and selling do require is a live stake: tokens held against your registration, on the designer&apos;s side and the seller&apos;s side both, and use counts only while both stay live. The stake is returnable &mdash; withdraw it and your entry stops being surfaced and stops scoring at once, and the stake itself follows: a designer&apos;s right away, a seller&apos;s only after a cooldown fixed at deployment &mdash; so a fresh seller identity always costs parked-stake time before the last one&apos;s returns. That is the whole loop, and it runs the right way round: what you carry is a stake you can take back, and florins counted by how much your work is used; nothing is taken out of someone else&apos;s trade. And the stake is the base network&apos;s own token by design: it is the token the network&apos;s compute is bought with, the one every trade&apos;s gas is paid in. Three tokens, three jobs, never collapsed: the stake is the chain&apos;s own token, the bond is the trade&apos;s ERC-20, the reward is the florin.
-                </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The earn path starts with one <Link href="/clauses" className="text-ink-heading font-medium hover:underline">clause</Link> &mdash; what one is, what its hash covers, and how to register it.
+                    Nothing is minted when a trade resolves. The reserve was set aside at genesis, and no levy on trade fills it: no volume of trade adds a florin to it or brings one forward. Three tokens, three jobs, never collapsed: the stake is the chain&apos;s own currency, the bond is the trade&apos;s ERC-20, the reward is the florin. What the stake does is on <Link href="/registries#stake" className="text-ink-heading font-medium hover:underline">Registries</Link>.
                 </p>
             </MarketingSection>
         </>

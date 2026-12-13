@@ -39,7 +39,6 @@ Each is one screen for a visitor, under `frontend/app/(marketing)/`. The questio
 | `/data/yours` | What data does a trade leave me, and how do I sell it? |
 | `/faq` | What do I need in hand before my first trade? |
 | `/agents` | Can software take part, and on what footing? |
-| `/agents/how` | How does a software agent sign, commit, attest and resolve? |
 | `/agents/worked-example` | What does a process between software agents look like, order by order? |
 | `/terms` | What can I publish, and how is a designer rewarded? |
 | `/terms/faq` | What does a designer ask about registration, the stake, the reward and forking? |
@@ -47,10 +46,7 @@ Each is one screen for a visitor, under `frontend/app/(marketing)/`. The questio
 | `/processes` | What is a process design, and which are registered? |
 | `/composition` | Which contracts already on the chain can work with a process? |
 | `/registries` | What is registered on the network right now? |
-| `/spec` | Where are the contracts specified? One screen that links the manual. |
-| `/pitfalls` | Which traps does a builder meet, and when does each bite? One screen that links the manual. |
 | `/core` | What are the Core's four contracts, and what secures a trade? |
-| `/core/faq` | What is frozen in the Core, and what has been verified? |
 | `/rpgf` | How do the designer rewards count use and release florins? |
 | `/tokenomics` | What is the florin, and how is it issued and allocated? |
 | `/dao` | What is the DAO, what can it do, and what can it not do? |

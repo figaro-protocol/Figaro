@@ -20,13 +20,8 @@ export default function Assemblies() {
                 title="A process, designed once, run by anyone."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people,
-                        businesses, machines and software agents who do not know each other
-                        organize work and trade among themselves, with no one above them.
-                        Three things do the work someone in the middle does today, and none
-                        does it alone: the terms each party signs before the work, one closing
-                        that pays every seller at once, and a bond each party locks. A process
-                        design writes the first for a whole process, once: who takes part, in
+                        What a process design is, how it is identified, and how to publish one.
+                        A process design writes the terms for a whole process, once: who takes part, in
                         what order, and under which terms &mdash; a season of work, a freight
                         leg across an ocean, a data sale, a certified repair. Anyone who fits
                         it can run it without designing it again. It wires registered agreements, each
@@ -56,7 +51,7 @@ export default function Assemblies() {
 
             <MarketingSection title="How one is composed.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published: geolocation, modalities, schedule, handoff, proximity, emissions, applicable law and forum, and more. No single clause is mandatory, though an agreement composes at least one: the payment and the token are in the commitment each party signs, and which seller follows which is the agreement&apos;s own topology leaf, written at checkout from the design. Clauses and agreements are read live from their registries, never a fixed menu &mdash; one registered tomorrow is available to compose immediately, no code change. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. The designer rewards read that leaf in the first order of a process and credit the process design&apos;s designer alone; the agreement&apos;s designer is not credited.
+                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published: geolocation, modalities, schedule, handoff, proximity, emissions, applicable law and forum, and more. No single clause is mandatory, though an agreement composes at least one: the payment and the token are in the commitment each party signs, and which seller follows which is the agreement&apos;s own topology leaf, written at checkout from the design. Clauses and agreements are read live from their registries, never a fixed menu &mdash; one registered tomorrow is available to compose immediately, no code change. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. That leaf, in the first order of a process, is what the <Link href="/rpgf" className="underline">designer rewards</Link> read.
                 </p>
                 <DesignGraphCollapseFigure
                     idPrefix="assemblies-design-collapse"
@@ -144,7 +139,7 @@ export default function Assemblies() {
                 </p>
                 <p className="text-sm text-ink-body leading-relaxed">
                     Registration is permissionless and permanent once written, on the terms
-                    every registry here shares (<Link href="/terms/faq#builders-registries" className="underline">what that
+                    every registry here shares (<Link href="/registries#stake" className="underline">what that
                     protects, and what the stake does</Link>). What is specific to the{" "}
                     <strong>composition</strong> binding: identical compositions collapse to
                     one binding, and withdrawing the stake de-surfaces the process design without
@@ -220,7 +215,7 @@ deriveProcessDesignSlug(h);              // "asm-<first 8 bytes>"
 // Prove prose is excluded: same hash, different words.
 processDesignHashOf({ ...design, name: "Anything" }) === h;  // true`}</code></pre>
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
-                    One order matters and is easy to get backwards: compute the hash from the <em>raw</em> process design, before any buyer, catalog or pricing fill touches it &mdash; compute it after merging those fills and you get a hash the registry never anchored. That trap, and the others that bite at commit, at resolve and at read time, are indexed on <Link href="/pitfalls" className="underline">Sharp edges</Link>.
+                    One order matters and is easy to get backwards: compute the hash from the <em>raw</em> process design, before any buyer, catalog or pricing fill touches it &mdash; compute it after merging those fills and you get a hash the registry never anchored. That trap, and the others that bite at commit, at resolve and at read time, are indexed on <a href="/docs/protocol/sharp-edges/" className="underline">the manual&apos;s sharp edges</a>.
                 </p>
             </MarketingSection>
 
@@ -232,7 +227,7 @@ processDesignHashOf({ ...design, name: "Anything" }) === h;  // true`}</code></p
                 </p>
                 <RegistryCountLink family="assemblies" />
                 <p className="text-sm text-ink-body leading-relaxed mt-6">
-                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved processes run from a process design, its designer of record draws a share of the florins reserved for designers. The count, the release, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer Rewards</Link>.
+                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved processes run from a process design, its designer of record draws a share of the florins reserved for designers. The count, the release, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer rewards</Link>.
                 </p>
             </MarketingSection>
 

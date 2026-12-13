@@ -9,7 +9,7 @@ import { RpgfValueLoopFigure } from "@/components/figures/RpgfValueLoopFigure";
 // Hero + one terms section + closer. Beside it: Tokenomics owns THE TOKEN,
 // The DAO owns THE BOOTSTRAP. Three concepts, three pages.
 export const metadata: Metadata = withOg({
-    title: "Designer Rewards — Figaro",
+    title: "Designer rewards — Figaro",
     description:
         "600 million florins reserved for the designers of the process designs the network runs: each seller of each resolved process is one count of its process design, each half-year with a counted use releases a thirty-second of the reserve left, and each design's share is its count over the period's total — the seasoning, the live-stake conditions and the claim, read from the smart contracts.",
 });
@@ -25,7 +25,7 @@ export default function DesignerRewards() {
                 title="Rewarded for what the network uses."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them, and it grows through the designers who write the processes they trade through. Publish a process design, and when resolved processes run from it you draw a share of 600 million florins &mdash; sixty percent of every florin that will ever exist &mdash; by a rule anyone can read in the smart contracts. Nobody applies, nobody decides, and nothing is taken from any trade to fund it. A clause and an agreement are registered under a stake too, and earn nothing from this reserve.
+                        How the use of your process designs earns florins, and how you claim them. Publish a process design, and when resolved processes run from it you draw a share of 600 million florins &mdash; sixty percent of every florin that will ever exist &mdash; by a rule anyone can read in the smart contracts. Nobody applies, nobody decides, and nothing is taken from any trade to fund it. A clause and an agreement are registered under a stake too, and earn nothing from this reserve.
                     </>
                 }
             >
@@ -54,10 +54,7 @@ export default function DesignerRewards() {
 
             <MarketingSection title="Where the other 400 million sits." bottomPad="wide">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The florin&apos;s supply is fixed at a billion, and this reserve is 600 million of it; the <Link href="/dao" className="text-ink-heading font-medium hover:underline">DAO&apos;s treasury</Link>, 300 million spent by human judgment on work the counter cannot see, is a different object from the use-rewarded reserve above. Who holds the rest, and on what terms, is the Tokenomics page&apos;s subject. A florin is a Schelling point and carries no rights of any kind. The whole split is readable on the chain.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mt-5">
-                    The token these rewards are minted in &mdash; the supply and the latch that closes it, and each holding&apos;s terms &mdash; is on <Link href="/tokenomics" className="text-ink-heading font-medium hover:underline">Tokenomics</Link>.
+                    The florin&apos;s supply, who holds the rest of it and on what terms are on <Link href="/tokenomics" className="text-ink-heading font-medium hover:underline">Tokenomics</Link>; the treasury spent by human judgment is on <Link href="/dao" className="text-ink-heading font-medium hover:underline">The DAO</Link>.
                 </p>
             </MarketingSection>
 

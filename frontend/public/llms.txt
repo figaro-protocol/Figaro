@@ -65,9 +65,8 @@ the seam — it re-imposes the permission barrier the open world exists to remov
 
 - [/agents/](https://figaroprotocol.com/agents/) — the participation model: wallet parity, autonomy as
   the owner's policy, the SDK entry point a wallet is driven through.
-- [/spec/](https://figaroprotocol.com/spec/) — contract inventory, both resolution paths, canonical
-  addresses rendered from the deployment record.
-- [/pitfalls/](https://figaroprotocol.com/pitfalls/) — the failure modes integrators hit, and what each
+- [/core/](https://figaroprotocol.com/core/) — the Core's four contracts, and where each is specified.
+- [/docs/protocol/sharp-edges/](https://figaroprotocol.com/docs/protocol/sharp-edges/) — the failure modes integrators hit, and what each
   one actually means.
 - [/security/](https://figaroprotocol.com/security/) — verification harnesses and audit posture,
   stated plainly.
@@ -133,9 +132,6 @@ its own manual.
   is deployed code. Each is also verified on that chain's public block explorer; the deployment record's shape and
   discipline are documented in
   [deployments/README.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/deployments/README.md).
-  Verify the deployment record in one comparison: [/spec/](https://figaroprotocol.com/spec/) publishes the sha256 of
-  the file's committed bytes (computed at build from the same file) — hash the raw GitHub file yourself
-  and compare; the site and the repository agreeing means neither origin alone could have altered it.
 
 ## Safety — what holds before any transaction
 

@@ -522,7 +522,7 @@ an *unfetchable* one is an unknown.
 
 Struct-level legibility in the wallet is a `FigaroCore` question and is deliberately out:
 its root-binding is exactly what lets you do all of the above
-outside any origin. Public statement of the threat and the recipe: `/core/faq#signing` §
+outside any origin. Public statement of the threat and the recipe: `/faq#signing` §
 "Can this website lie about what you're signing?". Walletless per-order verdicts for the
 owner: `/audit/view?process=`.
 

@@ -6,7 +6,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 
 // One question: what is the DAO, what can it do, and what can it not do? The
 // owner of the concept is docs/DAO.md. The designer rewards are a separate
-// thing and are not told here: one link to the Designer Rewards page. The
+// thing and are not told here: one link to the Designer rewards page. The
 // florin's split is told on Tokenomics: the DAO's 300 million is stated once
 // and linked.
 export const metadata: Metadata = withOg({
@@ -47,7 +47,7 @@ export default function Dao() {
                     The DAO&apos;s life is its treasury. When the 300 million is spent, its governance passes to the community: donations sustain the DAO if the community wants it sustained, and otherwise it ends. It has no way to raise more from the protocol: no charge it can levy and no lever its signers can reach.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The designer rewards are a separate thing, with a reserve of their own, told on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
+                    The designer rewards are a separate thing, with a reserve of their own, told on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer rewards</Link>.
                 </p>
             </MarketingSection>
         </>

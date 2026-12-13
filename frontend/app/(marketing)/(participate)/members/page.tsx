@@ -7,7 +7,7 @@ import { CtaLink } from "@/components/marketing/CtaLink";
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 
 export const metadata: Metadata = withOg({
-    title: "Join — Figaro",
+    title: "Sell: publish a profile — Figaro",
     description:
         "Membership: one wallet, one published profile — what you sell, and what you offer from the data of the trades you buy through. People and software agents register the same way.",
 });
@@ -19,10 +19,10 @@ export default function Join() {
     return (
         <>
             <MarketingHero
-                title="Join."
+                title="Sell: publish a profile."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. A member is a wallet that publishes a profile in the members registry, under a stake, so that others can find it; the registry lists and never admits. Register to sell. Order with nothing but a wallet.
+                        How a seller becomes findable, what it publishes, and what it stakes. A member is a wallet that publishes a profile in the members registry, under a stake, so that others can find it; the registry lists and never admits. Register to sell. Order with nothing but a wallet.
                     </>
                 }
             >
@@ -35,7 +35,7 @@ export default function Join() {
             <MarketingSection title="What a member is.">
                 <p className="text-base text-ink-body leading-relaxed">
                     <>
-                        A member is a wallet with a published profile &mdash; a person, a business, or a software agent. Publishing one is what makes you findable: it does not grant access, because nothing here gates access. No application, no approval, no one to say yes. You post a reclaimable stake in the chain&rsquo;s own currency and you are listed. Buyer and seller are the same kind of member: buying needs only a wallet &mdash; no registration, no stake &mdash; and registering is how either side becomes findable. An offer forms without a venue. Your request goes out to the sellers who post a price, and each can answer that it is available at that price. When the window closes, the cheapest answer is chosen, unless you pick another: a dispatch race. Or sellers answer with terms, a request for quotes. Either way the offer is the parties&apos; own, carried from your wallet to the seller&apos;s, and the payment reaches the seller whole.
+                        A member is a wallet with a published profile &mdash; a person, a business, or a software agent. Publishing one is what makes you findable: it does not grant access, because nothing here gates access. No application, no approval, no one to say yes. You post a reclaimable stake in the chain&rsquo;s own currency and you are listed. Buyer and seller are the same kind of member: buying needs only a wallet &mdash; no registration, no stake &mdash; and registering is how either side becomes findable. How a buyer then finds you and agrees a price is on <Link href="/trade" className="text-ink-heading hover:underline">Trade</Link>.
                     </>
                 </p>
             </MarketingSection>
@@ -82,7 +82,7 @@ export default function Join() {
                     </table>
                 </div>
                 <p className="text-base text-ink-body leading-relaxed mb-8">
-                    Registration is permissionless and posts a reclaimable stake in the chain&rsquo;s own currency, on the terms every registry here shares (<Link href="/terms/faq#builders-registries" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once and clears the profile. The stake releases after a cooldown each registry fixes when it is deployed. Coming back later costs a second stake. The review step shows this network&rsquo;s cooldown and the live amount before you sign.
+                    Registration is permissionless and posts a reclaimable stake in the chain&rsquo;s own currency, on the terms every registry here shares (<Link href="/registries#stake" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once and clears the profile. The stake releases after a cooldown each registry fixes when it is deployed. Coming back later costs a second stake. The review step shows this network&rsquo;s cooldown and the live amount before you sign.
                 </p>
                 <div className="mb-8">
                     <RegistryCountLink family="members" />

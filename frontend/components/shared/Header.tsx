@@ -14,10 +14,9 @@ import { usePathname } from "next/navigation";
  *
  *  1. Right cluster is `<ThemeControl>`, then `<YourTurnBadge>` (when
  *     connected) + `<ConnectWallet>`. Discover is intentionally absent.
- *  2. The mobile drawer uses `NAV_LINKS_APP_DRAWER` (grouped publication +
- *     transactional sections). There is no second desktop row — the
- *     wallet's personal surfaces attach to their object pages and the
- *     wallet chrome.
+ *  2. The mobile drawer uses `NAV_LINKS_APP_DRAWER` (the doors, then the
+ *     "Your wallet" group). On desktop the wallet's pages are the "Your
+ *     wallet" menu of the shared row (`NavTreeRow`), on every tier.
  */
 export function Header() {
     const walletConnected = useWalletConnected();

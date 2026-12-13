@@ -5,7 +5,7 @@
 //
 // trailingSlash: true (next.config.mjs) — usePathname() reports "/orders/"
 // for the "/orders" nav entry, so every comparison strips the trailing slash.
-import { MARKETING_MAP } from "@/components/shared/navLinks";
+import { MARKETING_MAP, NAV_LINKS_APP_PRIMARY, WALLET_MENU } from "@/components/shared/navLinks";
 import { currentSection, sectionLanding } from "@/lib/shared/sections";
 
 const stripSlash = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
@@ -32,13 +32,23 @@ export function navCurrent(pathname: string, href: string): "page" | "true" | un
  * The door holding the reader — the `MARKETING_MAP` section whose door page is
  * the landing of the section owning the route (`lib/shared/sections.json`, the
  * one owner). Read from the section map, never from the menu: a page behind a
- * listed entry (`/tokenomics`) still lights its door, and a shared surface
- * listed by two doors (`/agents`) lights only the door that owns it. `null` on
- * the home page and on a route no section owns.
+ * listed entry (`/dao`) still lights its door. `null` on the home page and on a
+ * route no section owns.
  */
-export function doorOfRoute(pathname: string): string | null {
+function doorOfRoute(pathname: string): string | null {
     const section = currentSection(pathname);
     if (section === null) return null;
     const landing = sectionLanding(section);
-    return MARKETING_MAP.find((group) => group.links[0]?.href === landing)?.section ?? null;
+    return MARKETING_MAP.find((group) => group.door === landing)?.section ?? null;
+}
+
+/**
+ * The menu holding the reader: "Your wallet" (`WALLET_MENU`) on a page of that
+ * menu or beneath one (`/orders/view` under `/orders`), else the door of
+ * `doorOfRoute`. One holder at a time, so the bar and the drawer never light
+ * two menus.
+ */
+export function navHolder(pathname: string): string | null {
+    if (NAV_LINKS_APP_PRIMARY.some((link) => navCurrent(pathname, link.href) !== undefined)) return WALLET_MENU;
+    return doorOfRoute(pathname);
 }

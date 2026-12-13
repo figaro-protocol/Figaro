@@ -131,7 +131,7 @@ test.describe('Mobile navigation (Pixel 5)', () => {
         await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
         const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
         await expect(drawer).toBeVisible();
-        // Three doors plus the App group the drawer derives from the primary row.
+        // Three doors plus the Your wallet group the drawer spreads from the wallet's menu.
         await expect(drawer.locator('button[aria-expanded]')).toHaveCount(4);
         await expect(drawer.locator('button[aria-expanded="true"]')).toHaveCount(0);
         const research = await expandSection(drawer, 'Research');
@@ -139,16 +139,17 @@ test.describe('Mobile navigation (Pixel 5)', () => {
         await expect(page).toHaveURL(/\/research\/?$/);
         await expect(drawer).toBeHidden({ timeout: 5000 });
 
-        // A page from BEHIND each doorway. Labels track navLinks.ts (the one nav source): the
+        // A page from BEHIND each doorway, and one of the wallet's. Labels track navLinks.ts (the one nav source): the
         // invariants page is labeled by its own metadata.title, and the papers
         // are reached through Working Groups — the corpus is unbounded, so the
         // working-groups page IS the index (no /papers index exists).
         for (const [landing, section, label, href] of [
             ['/research', 'Research', 'Invariants', '/invariants'],
-            ['/research', 'Research', 'Data explorer', '/data/explore'],
+            ['/research', 'Your wallet', 'Data explorer', '/data/explore'],
             ['/terms', 'Build', 'Clauses', '/clauses'],
-            ['/participate', 'Participate', 'Agents', '/agents'],
-            ['/terms', 'Build', 'Builder docs', '/docs/'],
+            ['/terms', 'Build', 'Software agents', '/agents'],
+            ['/participate', 'Participate', 'One process, amount by amount', '/agents/worked-example'],
+            ['/terms', 'Build', 'Builder manual', '/docs/'],
         ] as const) {
             await page.goto(landing, { waitUntil: 'load' });
             await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');

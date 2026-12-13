@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { DesignAgreements } from "@/components/assemblies/DesignAgreements";
+import { Breadcrumb } from "@/components/shared/Breadcrumb";
 
 export const metadata: Metadata = withOg({
     title: "The agreements of a process — Figaro",
@@ -16,5 +17,18 @@ export const metadata: Metadata = withOg({
  * static shell.
  */
 export default function Page() {
-    return <DesignAgreements />;
+    return (
+        <>
+            <div className="container mx-auto px-6 pt-8">
+                <Breadcrumb
+                    items={[
+                        { label: "Participate", href: "/participate" },
+                        { label: "What you can trade", href: "/communities" },
+                        { label: "The agreements of a process" },
+                    ]}
+                />
+            </div>
+            <DesignAgreements />
+        </>
+    );
 }

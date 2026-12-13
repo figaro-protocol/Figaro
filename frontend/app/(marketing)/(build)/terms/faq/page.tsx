@@ -4,20 +4,18 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { FaqJumpIndex } from "@/components/marketing/FaqJumpIndex";
-import { RegistryLifecycleFigure } from "@/components/figures/RegistryLifecycleFigure";
+import { Breadcrumb } from "@/components/shared/Breadcrumb";
 
 export const metadata: Metadata = withOg({
-    title: "Builders' FAQ — Figaro",
+    title: "Designers' questions — Figaro",
     description:
-        "Answers for the people who publish clauses, agreements and process designs: registration and its stake, how the designer reward is computed and claimed, forking, what a clause cannot do, and what composing a forum means.",
+        "Answers for the people who publish clauses, agreements and process designs: registration, publishing a clause, forking, what a clause cannot do, what composing a forum means, and covering loss.",
 });
 
 const QUESTIONS: { id: string; title: string }[] = [
     { id: "builders-registries", title: "Can someone hijack your registration or clause?" },
     { id: "cumulative-bond", title: "Why does a seller's bond grow along the chain?" },
-    { id: "agents", title: "Can software run a wallet here?" },
     { id: "publish", title: "How do I publish a clause, and what does it cost?" },
-    { id: "rewards-how", title: "How are designer rewards computed and claimed, and when do they end?" },
     { id: "fork", title: "Can I fork a process design?" },
     { id: "clause-limits", title: "What can a clause not do?" },
     { id: "forum", title: "What does composing a forum into a process design mean?" },
@@ -27,11 +25,19 @@ const QUESTIONS: { id: string; title: string }[] = [
 export default function Faq() {
     return (
         <>
+            <div className="container mx-auto px-6 pt-8">
+                <Breadcrumb
+                    items={[
+                        { label: "Build", href: "/terms" },
+                        { label: "Designers' questions" },
+                    ]}
+                />
+            </div>
             <MarketingHero
-                title="Builders' FAQ."
+                title="Designers' questions."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks. These answers are for the people who write the first of them and publish on Figaro: clauses, agreements and process designs. Each names what the protocol does, what it refuses, and where the full treatment is.
+                        The questions a designer asks before publishing clauses, agreements and process designs that no other page answers. Each answer names where the full treatment is.
                     </>
                 }
             />
@@ -42,19 +48,9 @@ export default function Faq() {
 
             <MarketingSection title="Can someone hijack your registration or clause?" sectionId="builders-registries">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. On the direct attestation path the chain validates no content shape &mdash; it merkle-binds each attestation to its signed agreement and content-hash-binds the evidence. The batch path binds the same hashes inside a proof and validates no content shape either. There are no per-clause validator contracts &mdash; any registered clause is attestable and resolvable with zero on-chain code changes.
+                    Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. The stake that anchors each registration, and what a withdrawal leaves behind, are on <Link href="/registries#stake" className="text-ink-heading font-medium hover:underline">Registries</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Both registries &mdash; the list of keys (<code>KeyRegistry</code>), which holds clauses, agreements and process designs, each under its kind, and the members registry (<code>MembersRegistry</code>) &mdash; are anchored by the same anti-spam mechanism: a reclaimable stake &mdash; not the trade bond &mdash; staked intent, priced to deter spam, not a party&apos;s deterrent against its own defection. Nothing can seize it; withdrawing de-surfaces the registration and reclaims the stake &mdash; each family&apos;s own way, below (readers hide what carries no live stake), so polluting a registry costs the stake &times; the time it stayed surfaced. The amount is set per deployment &mdash; read it with <code>registrationDeposit()</code> on the registry you are registering against, never from a remembered constant.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What a withdrawal leaves behind differs by family. A clause&apos;s, an agreement&apos;s or a process design&apos;s binding is permanent &mdash; orders already committed against it must still resolve &mdash; so only the stake and the surfacing move, in a single call with no waiting &mdash; though the protocol surface refuses the call while processes composed from the work are still in flight; the smart contract cannot count that, so the SDK and this site are what enforce it. A participant registration is keyed to a wallet instead, and leaving clears it: a clause, an agreement or a process design is a permanent publication; a participant is a live identity.
-                </p>
-                <RegistryLifecycleFigure className="my-8" />
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The participant case is why there is a cooldown. De-listing is immediate, but the ETH releases only after a delay fixed at deployment and published on-chain before anyone pays it &mdash; without the delay, a single stake could be walked through one identity after another, and a stake you can reclaim the instant you have used it prices nothing. Requesting again before claiming pools the pending amount and restarts the cooldown on all of it, and coming back costs a second stake; a released stake is claimable by its owner alone, with nobody&apos;s permission.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
                     For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their process designs at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
@@ -68,15 +64,6 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Can software run a wallet here?" sectionId="agents">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Yes, and nothing about the mechanism changes because of it. FigaroCore checks a valid ECDSA signature from an externally-owned account, and the check has no field for what produced it &mdash; so a program that signs for itself is a party here on exactly the terms a person is. What that leaves to be named is what the wallet stands for and who is holding its key on that thing&apos;s behalf: three layers &mdash; asset, wallet, operator &mdash; set out on <Link href="/agents/how" className="text-ink-heading font-medium hover:underline">How agents work</Link>.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
-                    The caveat is the one that applies to any wallet: the mechanism verifies a signature, not an identity. It cannot tell you whether the operator behind an address is what its profile claims, human or software &mdash; that assurance, where it exists, comes from the credentials a clause binds and checks against their issuing authority, not from the Core. And the word carries two senses, only one of which exists here. The operator <em>of a wallet</em> is whoever holds that one wallet&apos;s signing key &mdash; a person or a program, one participant among equals, and that is the sense used here and on Agents. The operator <em>of a platform</em> is the company that runs the venue two strangers meet in and takes a cut for standing between them &mdash; the sense Figaro has none of, since there is no venue in the middle to run.
-                </p>
-            </MarketingSection>
-
             <MarketingSection title="How do I publish a clause, and what does it cost?" sectionId="publish">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Write the spec. Validate it off-chain on <Link href="/clauses/register" className="text-ink-heading font-medium hover:underline">Register a clause</Link>. Register it in the list of keys, under the clause kind, with the registration stake.
@@ -85,19 +72,7 @@ export default function Faq() {
                     The stake is read from the registry itself, with <code>registrationDeposit()</code>. It is yours to reclaim later. Reclaiming takes the clause off the surface; the registration itself is permanent.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    First write wins. A clause key, once registered, is registered forever, and a withdrawn key can never be registered again. The traps that bite after registration are on <Link href="/pitfalls" className="text-ink-heading font-medium hover:underline">Sharp edges</Link>.
-                </p>
-            </MarketingSection>
-
-            <MarketingSection title="How are designer rewards computed and claimed, and when do they end?" sectionId="rewards-how">
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    A fixed reserve of florins rewards the designers of process designs by counted use, and nothing else. No category, no weight, no vote. No contract can tell a real use from a fabricated one: the stakes and the seasoning price fabrication, and they do not prevent it.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Only a process design earns; a clause and an agreement earn nothing from the reserve. Each seller of a resolved process is one count of the one process design its first order names, once the seller&apos;s member stake and the design&apos;s registration have stood the seasoning time. A design&apos;s share of a period is its count over the period&apos;s total count. The conditions are on <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer Rewards</Link>.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed">
-                    Accrual runs in half-year periods, 256 in all. Each half-year with a counted use releases a thirty-second of the florins left in the reserve, and a half-year with none releases nothing. A closed period is claimed once for each process design on <Link href="/rewards" className="text-ink-heading font-medium hover:underline">Rewards</Link>, and a claim never expires. After the last period no use is counted, and the part of the reserve never released is never minted.
+                    First write wins. A clause key, once registered, is registered forever, and a withdrawn key can never be registered again. The traps that bite after registration are on <a href="/docs/protocol/sharp-edges/" className="text-ink-heading font-medium hover:underline">the manual&apos;s sharp edges</a>.
                 </p>
             </MarketingSection>
 
