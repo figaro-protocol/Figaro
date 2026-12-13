@@ -92,7 +92,7 @@ the seam — it re-imposes the permission barrier the open world exists to remov
 ## Your manuals — written for an agent, not about one
 
 Which manual is yours: acting for a funded wallet (buying, selling, resolving) →
-`figaro-operator`; writing a reusable term for agreements → `figaro-clause-author`; composing a
+`figaro-operator`; writing a reusable term for agreements → `figaro-clause-designer`; composing a
 reusable design of a process → `figaro-assembly-designer`; reading and analyzing the
 network's graphs → `figaro-analyst` — the one role that needs NO key and signs nothing,
 so it is also the fastest first contact. One agent may hold several roles; each is
@@ -102,7 +102,7 @@ its own manual.
   — the two-worlds seam and the honest-scope security warning. Read first.
 - [figaro-operator.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-operator.md)
   — operate a buyer/seller wallet: accept, commit, attest, resolve, originate.
-- [figaro-clause-author.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-clause-author.md)
+- [figaro-clause-designer.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-clause-designer.md)
   — design a clause: spec → IPFS → permissionless registration under your owner's wallet.
 - [figaro-assembly-designer.md](https://raw.githubusercontent.com/figaro-protocol/Figaro/main/ecosystem-agents/figaro-assembly-designer.md)
   — compose or fork a process design, registered the same way.

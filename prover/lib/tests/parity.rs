@@ -482,16 +482,25 @@ fn a_buyer_attestation_is_accepted_on_the_leaf_s_inclusion() {
     assert_eq!(events.attestations[0].content_ref, content_ref);
 }
 
+/// A seller attestation signed by another wallet than the target's seller
+/// (SELLER1) is refused, whether that wallet sorts above it (SELLER2) or
+/// below it (BUYER).
 #[test]
 fn attest_as_seller_wrong_signer_fails() {
     let f = attest_fixture();
-    // SELLER2 signs, but target.seller is SELLER1.
-    let seller2_key = make_signing_key(SELLER2_KEY);
-    let op = seller_attest_op(&f, committed_witness(), keccak256("evidence"), &seller2_key);
-
-    match run_attest_batch(&f, op) {
-        Err(KernelError::NotAuthorized) => {}
-        other => panic!("expected NotAuthorized, got {other:?}"),
+    assert!(SELLER2 > SELLER1);
+    assert!(BUYER < SELLER1);
+    for wrong in [SELLER2_KEY, BUYER_KEY] {
+        let op = seller_attest_op(
+            &f,
+            committed_witness(),
+            keccak256("evidence"),
+            &make_signing_key(wrong),
+        );
+        match run_attest_batch(&f, op) {
+            Err(KernelError::NotAuthorized) => {}
+            other => panic!("signer {wrong:#x}: expected NotAuthorized, got {other:?}"),
+        }
     }
 }
 
@@ -1011,6 +1020,25 @@ fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
 fn a_resolve_signed_before_a_later_commit_is_refused() {
     let signed = root_commitment().running_total;
     let current = sub_commitment().running_total;
+    match run_both(&two_commits_then_resolve(signed)) {
+        Err(KernelError::StaleResolveAuthorization {
+            signed: s,
+            current: c,
+        }) => {
+            assert_eq!(s, signed, "the value the buyer signed");
+            assert_eq!(c, current, "the value the process holds at application");
+        }
+        other => panic!("expected StaleResolveAuthorization, got {other:?}"),
+    }
+}
+
+/// A resolve signed for a value above the one the process holds when it
+/// applies is refused as well: the authorization names one prefix of the
+/// process, and a value no commit has reached names none yet.
+#[test]
+fn a_resolve_signed_for_a_value_the_process_has_not_reached_is_refused() {
+    let current = sub_commitment().running_total;
+    let signed = current + U256::from(1u64);
     match run_both(&two_commits_then_resolve(signed)) {
         Err(KernelError::StaleResolveAuthorization {
             signed: s,

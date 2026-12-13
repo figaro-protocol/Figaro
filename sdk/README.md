@@ -1705,16 +1705,9 @@ const bytes = encodeContentFromSpec(parsed.spec, { handoff: ["face-to-face"] });
 // `decodeContentFromSpec(parsed.spec, bytes)` is the exact inverse (readers/audit).
 ```
 
-Format is a closed subset of JSON Schema. Field types: `string` (with
-format `bytes32-hex` / `address-hex` / `bytes-hex` / `iso-datetime`, whose
-shape is checked, or `geohash` / `h3` / `s2` / `olc`, whose grain is capped
-by the field's disposition; any other format is a plain string), `integer`
-(within ±(2^53 − 1)), `bigint` (decimal-string for JSON safety), `boolean`,
-`enum`, `array`, `object`. Fields nest at most 16 levels below a top-level
-field, and no string in a value or in a spec outside its `block` holds a
-lone UTF-16 surrogate. Per-stage overrides via `spec.stages[stage]`: each key is
-the decimal of the stage, from `"0"` to `"255"`, with no sign, no leading zero
-and no whitespace, and a spec with any other key does not parse.
+The field types, the string formats, the nesting bound and the stage keys of
+the format are the manual's
+[The clause-spec format](https://figaroprotocol.com/docs/protocol/clauses/#the-clause-spec-format).
 `stageOfKey(key)` reads a key, `stageKey(stage)` writes one, and
 `declaredStageFields(spec, stage)` returns the set a spec declares for a stage.
 
@@ -1728,7 +1721,7 @@ the manual's
 and [The contracts](https://figaroprotocol.com/docs/protocol/contracts/#keyregistry--the-list-of-keys).
 Discovery decodes each `Registered` event under the clause kind into
 `RegisteredClause { clauseKey, contentURI, registeredBy, stakeWithdrawn }`; the
-`figaro-clause-author` prompt in `ecosystem-agents/` walks a clause from spec
+`figaro-clause-designer` prompt in `ecosystem-agents/` walks a clause from spec
 to registration.
 
 ```ts
@@ -2355,17 +2348,11 @@ agreement once beside the process design. Neither runs on a read path. Each docu
 `src/agreement.schema.json` and `src/process-design.schema.json`, held to the composer and the builder by
 `tests/documents/schema-conformance.test.ts`.
 
-A process design's document carries the designer's own words beside the
-composition: `name`, `summary`, `description`, `faq`, and an image,
-`imageURI` (a content-addressed locator, `ipfs://<cid>`, as a member's
-`logoURI` is) with `imageAlt`, the designer's words for a reader who cannot
-see it. All are optional, and none is part of `processDesignHashOf`: adding,
-changing or removing the image never changes the key, so a design already
-registered keeps its key when its document is pinned again with an image.
-The image is presentation: nothing on the chain reads it, and a reader may
-show it or ignore it. A document that names no image has none; a reader
-supplies no picture in its place. `buildProcessDesign` and
-`composeAuthoredProcessDesign` carry both fields into the document.
+A process design's document may carry the designer's own words and an image,
+none of them part of the key
+([How a process design composes](https://figaroprotocol.com/docs/protocol/clauses/#how-a-process-design-composes-from-registered-agreements)).
+`buildProcessDesign` and `composeAuthoredProcessDesign` carry `imageURI` and
+`imageAlt` into the document.
 
 ## From Adopted Process Design to Signed Agreement — the ONE walk
 

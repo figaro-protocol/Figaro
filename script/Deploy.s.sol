@@ -122,7 +122,7 @@ contract Deploy is DeployBase {
         // re-register do not have to warp a chain they share with the
         // frontend. The cooldown's BEHAVIOR is covered in Foundry against a
         // non-zero parameter (MembersRegistryTest), not here.
-        _deployRegistries(0.001 ether, 0.001 ether, 0);
+        _deployRegistries(0.001 ether, 0.001 ether, 0); // devnet divergence: small stakes and no wait, the reasons above
         console.log("KeyRegistry deployed at:", _keys);
         console.log("MembersRegistry deployed at:", _members);
 

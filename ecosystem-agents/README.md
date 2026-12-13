@@ -42,7 +42,7 @@ the whole model first.
   owner's behalf (accept an order, resolve a process, originate a chain, attest), using
   `@figaro-protocol/sdk/agent`, which the policy signer signs within the owner's policy (HITL by
   default; refuse-all until a rule is set).
-- **`figaro-clause-author`** — write (or version) a clause: a spec → IPFS → a permissionless
+- **`figaro-clause-designer`** — write (or version) a clause: a spec → IPFS → a permissionless
   registration in the list of keys, under the clause kind and the user's wallet. No on-chain code.
 - **`figaro-assembly-designer`** — compose a new process design, or **fork** an existing one, from
   registered agreements (registering a new `RegisteredAgreement` in the list of keys under the agreement kind only
@@ -83,7 +83,7 @@ below are the public ones.
 
 | World | Home | For | Touches the repo? |
 |---|---|---|---|
-| **Public ecosystem** — operate / write / fork / analyze (`figaro-operator`, `figaro-clause-author`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
+| **Public ecosystem** — operate / write / fork / analyze (`figaro-operator`, `figaro-clause-designer`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
 
 A public ecosystem agent that writes a repo file has crossed the line: it re-imposes the
 permission barrier (repo access + a merge) the open world exists to remove.
@@ -95,7 +95,7 @@ list of keys' events*, so registering makes each one discoverable everywhere tha
 there is no frontend binding to meet. `block` is presentation: the clause key leaves it out,
 and no fingerprint reads it. Eleven of its attributes are the reference tooling's rules for
 collecting the data a party signs (`design.article`, `design.scope`, `design.fills`, and eight
-`checkout` marks and fill lists — `figaro-clause-author` § "The eleven
+`checkout` marks and fill lists — `figaro-clause-designer` § "The eleven
 `block` hints the reference tooling collects by" is the owner of that list). Another tool
 may collect the data differently; both parties sign one `checkoutHash`, which either
 recomputes from the agreement alone. The core is invariant (unless forked); many
@@ -133,7 +133,7 @@ several separate voices — each prompt points back here instead of restating th
 
 ## Ending the work — the output block
 
-`figaro-clause-author` and `figaro-assembly-designer` each close on a "Step 6 — Output"
+`figaro-clause-designer` and `figaro-assembly-designer` each close on a "Step 6 — Output"
 that prints a plain-text block naming what was produced and where it now lives
 (the clause key, or each `agreementHash` and the `processDesignHash`; `contentURI`, the transaction, the registering wallet).
 The convention is the same for both even though the fields differ: the block belongs to

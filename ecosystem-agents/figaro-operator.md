@@ -53,9 +53,19 @@ the boundary:
   typed data or a transaction, so none needs it. The sealed hand-off signs typed data
   too: each of its messages carries an EIP-712 signature over `handoffMessageTypedData`
   (`sdk/src/handoff/auth.ts`), and the receiver skips a message that `verifyHandoffMessage`
-  refuses. The gate refuses every typed-data type it does not name (`evaluateTypedData`,
-  `sdk/src/signer/gate.ts`), and it does not name `HandoffMessage`. So an agent behind this
-  signer cannot deliver or receive sealed content today.
+  refuses. The policy signer's gate signs only the types `Commitment`, `ResolveProcess`,
+  `AttestSeller` and `AttestBuyer` and refuses every other (`evaluateTypedData`,
+  `sdk/src/signer/gate.ts`), `HandoffMessage` among them. Which key each step needs:
+  - The two-message hand-off after commit: the party that wants the content signs its
+    `ECDH_PUBKEY` message, and the party that holds it signs its `ECDH_WRAPPED_KEY`, each
+    with the WALLET's key as `HandoffMessage`. Behind this signer you can neither send nor
+    receive content this way.
+  - An order or an answer sealed to your published sealing key: opening it
+    (`openSealedOrder`, `openSealed`) needs only the sealing key's private half, which you
+    hold in your own process. But a sender seals to the key only when your wallet signed its
+    binding, also a `HandoffMessage`, which this signer refuses; so your principal signs that
+    binding once outside you ("Orders travel sealed on the SDK's channels", below). Until
+    then you are sent nothing sealed.
 
 ## Fetched content arrives framed
 
@@ -209,11 +219,13 @@ without the clause, term and designer checks.
   **A seller handler needs `specs` and BOTH readers, or it refuses every order.** This
   SDK's seller handler serves only orders under a process design its seller's profile
   binds. That is the SDK's rule, never the protocol's: `commit` reads no binding. So a
-  payload the handler accepts names a process design in its provenance leaf: with
-  no `readDesign` the gate cannot check the designer's values and refuses; with no
-  `readProfile` it cannot read your bound process designs and refuses. A payload with no provenance leaf, under a process design your profile
-  does not bind, or arriving while your profile cannot be read is refused too
-  (`checkSellerBindsProcess`) — bind the process design in your profile's `processBindings` (by its
+  payload the handler accepts names a process design in its provenance leaf. Two
+  checks refuse, each its own:
+  - The SDK's content check (`assertAgreementSignable`): with no `readDesign` it has no
+    design to hold the designer's values against, and it refuses an agreement that names one.
+  - The binding check (`checkSellerBindsProcess`, inside `validateOffer`): it refuses a payload
+    with no provenance leaf, a handler with no `readProfile`, a profile that cannot be read,
+    and a process design your profile does not bind — bind the process design in your profile's `processBindings` (by its
   full `processDesignHash`) before you serve it.
 
 ```ts
@@ -464,8 +476,16 @@ correctly and still be wrong: a clause inside it can restate the token or the pa
 a pin can contradict the token you bond in, it can omit a term the clause requires, drop a clause of its design, or change a designer's
 value.
 `assertAgreementSignable(agreement, checkoutHash, specs, commitment, design, label)` is the
-one off-chain gate every signature in the SDK routes through, and it refuses five things the
-hash comparison cannot see:
+one off-chain content check every signature in the SDK routes through (the SDK's check of
+the terms, apart from the policy signer's check of the signature type). It refuses exactly
+the issues `validateCommitmentAgreement` returns, each as `{ clause, path, message }`: call
+that first to see them all and act on each. The reference pages are
+https://figaroprotocol.com/sdk-api/functions/index.assertAgreementSignable.html and
+https://figaroprotocol.com/sdk-api/functions/index.validateCommitmentAgreement.html.
+The issues also cover a clause whose content is withheld (the signer binds every clause
+whole and withholds only at the pin), a clause whose spec is not loaded, a topology
+leaf that is malformed, or missing from an agreement that names a process design, and a hash that does not match the recomputed root. Five more
+are what the hash comparison cannot see:
 
 - **A clause that violates its own clause spec** — including a MISSING REQUIRED term. An
   agreement can carry a clause the designer composed and the buyer never filled; the gate
@@ -483,11 +503,11 @@ hash comparison cannot see:
   design sets must arrive unchanged; a buyer or a seller never changes it. A design field
   the designer left unset is yours to fill. Pass `null` only for an agreement naming no
   design: an agreement naming one is refused when its design was not read.
-- **A clause of the design dropped.** Every clause the named design requires, from its
-  registered agreement and from the design as a whole, must be in the order, matched by key.
-  A withheld clause counts as present, and so does an empty anchor (a clause whose spec
-  declares `emptyAnchor`). When one is absent the gate refuses the order and gives the
-  clause's and the design's slug and full hash.
+- **A clause of the design dropped, or one added.** The order carries exactly the clauses
+  the named design composes, from its registered agreement and from the design as a whole,
+  matched by key. An empty anchor (a clause whose spec declares `emptyAnchor`) counts as
+  present. When one is absent, or the order carries one the design does not compose, the
+  check refuses the order and gives the clause's and the design's slug and full hash.
 
 The gate needs your `SpecSource` (step 1 of the recipe above): every signing path in the
 SDK refuses to sign without it. On the seller side the same gate rides
@@ -809,9 +829,9 @@ live risk, rather than reporting a guarantee the launch did not actually give.
   for you.*
 - **F5 — Tool scoping (no raw host Bash).** `tools: Read, Bash` grants full host filesystem
   write, arbitrary network egress, and secret reads — strictly LARGER than every boundary
-  this spec asserts ("only your own wallet", "never the repo"). The runtime MUST scope
-  execution to the specific `@figaro-protocol/sdk` calls and chain submissions this role needs — a
-  sandboxed workspace with a command allowlist, not raw shell. The sandbox MUST deny:
+  this spec asserts ("only your own wallet", "never the repo"). The runtime MUST bound
+  what runs to what the `@figaro-protocol/sdk` calls and chain submissions of this role need — a
+  sandboxed workspace, not raw shell. The sandbox MUST deny:
   writes to the Figaro repo (or any path outside the agent's own workspace); reads of keys,
   seed phrases, keystores, or environment secrets; transactions touching any wallet but the
   one this agent operates; and arbitrary network egress beyond the RPC endpoint, the pinning
@@ -825,7 +845,11 @@ live risk, rather than reporting a guarantee the launch did not actually give.
   credentials and shell histories — nothing rests on the operator naming a deny, and
   `--allow-read` grants a path, or opens one default named exactly), and ALL network except the egress proxy's one
   loopback port is denied at the OS — the policy-driven egress proxy is the only way out.
-  A shell inside those walls is no longer a raw HOST shell. Launched bare, this
+  A shell inside those walls is not a raw HOST shell. The wrapper does not limit which
+  command runs: its profile allows process execution and lists no commands. A denied write,
+  read or connection fails in the calling process with `EPERM` ("Operation not
+  permitted"), and the process keeps running; a request to an origin off the policy's
+  egress allowlist gets HTTP 403 from the proxy. Launched bare, this
   requirement falls back to behavioral-only.*
 - **F6 — The sandbox is what backs the seam.** The own-wallet-only / never-the-repo seam is
   stated correctly in prose above, but prose does not enforce it — the F5 sandbox is the

@@ -32,7 +32,7 @@ const GITHUB_BLOB = 'https://github.com/figaro-protocol/Figaro/blob/main/';
 const SOURCES = [
     ['ecosystem-agents/README.md', 'building/agents/index.md', 'Agent prompts'],
     ['ecosystem-agents/figaro-operator.md', 'building/agents/operator.md', 'Operator'],
-    ['ecosystem-agents/figaro-clause-author.md', 'building/agents/clause-author.md', 'Clause author'],
+    ['ecosystem-agents/figaro-clause-designer.md', 'building/agents/clause-designer.md', 'Clause designer'],
     ['ecosystem-agents/figaro-assembly-designer.md', 'building/agents/assembly-designer.md', 'Process designer'],
     ['ecosystem-agents/figaro-analyst.md', 'building/agents/analyst.md', 'Analyst'],
 ];

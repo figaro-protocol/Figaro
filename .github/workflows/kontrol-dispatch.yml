@@ -19,7 +19,9 @@ name: Kontrol (dispatch)
 # definitions sit in that user's home, which another uid cannot read. The
 # checkout is mounted read-only and copied into the container, where Kontrol
 # writes out/ and out/proofs; the console, `kontrol list` and out/proofs come
-# back through a second mount, the job's results directory. The match is
+# back through a second mount, the job's results directory. out/proofs comes
+# back as one archive, proofs.tgz: a proof's directory is named for its test
+# with `:0` at the end, and the artifact upload refuses a colon in a path. The match is
 # passed as an environment variable, never written into the script.
 #
 # The commands, from Kontrol's CLI at v1.0.255 (src/kontrol/cli.py and the
@@ -145,10 +147,14 @@ jobs:
                               && kontrol prove --match-test "$MATCH" --workers 2 --counterexample-information
                           code=$?
                           kontrol list > /results/list.txt 2>&1
-                          if [ -d out/proofs ]; then cp -r out/proofs /results/proofs; fi
+                          if [ -d out/proofs ]; then tar -czf /results/proofs.tgz -C out proofs; fi
                           exit $code
                       ' > "$out/console.log" 2>&1
                   code=$?
+                  # Did the kernel end a process of the container for memory? A proof
+                  # that crashes on an empty answer from its backend reads the same in
+                  # the console whether the backend failed or was ended.
+                  sudo dmesg 2>/dev/null | grep -i -E 'out of memory|oom-kill|killed process' | tail -20 > "$out/oom.txt" || true
                   tail -80 "$out/console.log"
                   echo "code=$code" >> "$GITHUB_OUTPUT"
                   exit 0
@@ -170,6 +176,10 @@ jobs:
                       echo '```'
                       echo '```'
                       cat "$out/list.txt" 2>/dev/null | tail -80
+                      echo '```'
+                      echo "Processes the kernel ended for memory:"
+                      echo '```'
+                      cat "$out/oom.txt" 2>/dev/null
                       echo '```'
                   } >> "$GITHUB_STEP_SUMMARY"
 
