@@ -60,7 +60,7 @@ export default function Join() {
                     You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Any standard EVM wallet works, and there is no Figaro-specific one to install.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-6">
-                    Selling then asks for something the registration stake does not. On every trade you take, your wallet locks twice the value that trade has accumulated at your link. That is a bond, not a charge. It is held only while the trade is open, refunded whole when the buyer resolves it, and paid to nobody.
+                    Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond of twice the running total, refunded whole when the buyer closes and paid to nobody (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).
                 </p>
                 <div className="overflow-x-auto mb-6">
                     <table className="w-full max-w-2xl text-sm text-left">

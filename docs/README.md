@@ -53,7 +53,7 @@ Each is one screen for a visitor, under `frontend/app/(marketing)/`. The questio
 | `/core/faq` | What is frozen in the Core, and what has been verified? |
 | `/rpgf` | How do the designer rewards count use and release florins? |
 | `/tokenomics` | What is the florin, and how is it issued and allocated? |
-| `/dao` | What is the DAO's treasury for, and how may it spend? |
+| `/dao` | What is the DAO, what can it do, and what can it not do? |
 | `/research` | Where are the arguments, the proofs and the checks behind Figaro? |
 | `/kernel` | Why is keeping its word each party's better move? |
 | `/invariants` | Which facts can the Core never violate? |

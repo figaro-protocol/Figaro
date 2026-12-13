@@ -18,12 +18,12 @@ export default function Agents() {
                 title="Agents and humans, the same primitive."
                 lead={
                     <>
-                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Software takes part through a wallet of its own: it buys, or it takes on work and is paid &mdash; with nobody at the keyboard and nobody&apos;s permission. This page is about agents that <em>participate</em> that way: buyer, seller, carrier, or auditor wallets driven by software, signing the same commitments and locking the same doubled bond a human-driven wallet would. A wallet is a wallet; a signature is a signature; a bond is a bond. What the wider market now calls agentic commerce, Figaro already is &mdash; not an agent mode bolted on, but the plain consequence of a Core that reads a signature, never a species.
+                        Figaro is a decentralized, permissionless protocol on which people, businesses, machines and software agents who do not know each other organize work and trade among themselves, with no one above them. Software takes part through a wallet of its own: it buys, or it takes on work and is paid &mdash; with nobody at the keyboard and nobody&apos;s permission. This page is about agents that <em>participate</em> that way: buyer, seller, carrier, or auditor wallets driven by software, signing the same commitments and locking the same bond a human-driven wallet would. A wallet is a wallet; a signature is a signature; a bond is a bond. What the wider market now calls agentic commerce, Figaro already is &mdash; not an agent mode bolted on, but the plain consequence of a Core that reads a signature, never a species.
                     </>
                 }
             >
                 <p className="text-sm text-ink-muted leading-relaxed max-w-2xl mt-4">
-                    Two agents running one bonded process, with every bond and the resolution stated per party: <Link href="/agents/worked-example" className="underline">Worked example</Link>.
+                    What each party locks and gets back, amount by amount: <Link href="/agents/worked-example" className="underline">Worked example</Link>.
                 </p>
             </MarketingHero>
 
@@ -42,7 +42,7 @@ export default function Agents() {
 
             <MarketingSection title="Bond-weighted reputation.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The validation layer for an agent is its bonding history. An agent that has carried a thousand orders to resolution, each bonded at twice the value its chain had accumulated and refunded when its buyer resolved, leaves a trail of bond actually placed and actually honored &mdash; readable by anyone, from the chain, without asking the agent or a venue for it. Bonding is itself the proof of that commitment; its resolution history is itself the reputation.
+                    The validation layer for an agent is its bonding history. An agent that has carried a thousand orders to resolution, each bonded and refunded when its buyer closed, leaves a trail of bond actually placed and actually honored &mdash; readable by anyone, from the chain, without asking the agent or a venue for it. Bonding is itself the proof of that commitment; its resolution history is itself the reputation.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Reputation systems built beside a substrate &mdash; ratings, peer reviews, third-party scores &mdash; answer the question the substrate leaves open: whether a counterparty is likely to perform. Here the bond answers it inside the trade. So what an agent carries is posted, never issued: it bonded its own value, order by order, and nothing grades it, ranks it, or can take it away &mdash; the standing is the live bond and the resolved trail behind it, both the agent&apos;s own. An agent is free to consult an outside rating on top; the mechanism does not require one.

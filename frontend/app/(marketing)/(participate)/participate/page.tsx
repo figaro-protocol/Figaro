@@ -13,11 +13,10 @@ export const metadata: Metadata = withOg({
 // THE PARTICIPATE LANDING — the door of buyers and sellers, a person's wallet
 // or an agent's. Its shape is the Core landing's (`/core`): one declarative
 // sentence per subject as its heading, one paragraph as its card, one button
-// to the page that owns the how — buy, sell, through an agent. Then one trade
-// in numbers, the link lines, and last the link to the whole trade in
-// pictures, the next step of the reading path. The bond rule is how and stands
-// on no landing: it is stated on /kernel and per party on
-// /agents/worked-example. Every other comprehension gap is closed on the page
+// to the page that owns the how — buy, sell, through an agent. Then the bond in
+// one sentence with its link, the link lines, and last the link to /trade, the
+// next step of the reading path. The bond's amounts stand on no landing: they
+// live on /agents/worked-example alone. Every other comprehension gap is closed on the page
 // a card points to.
 const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
     {
@@ -38,15 +37,6 @@ const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
         cta: "Agents",
         href: "/agents",
     },
-];
-
-// One trade, row by row: what happens, then where the buyer and the printer stand.
-const TRADE: { step: string; buyer: string; printer: string }[] = [
-    { step: "They agree the print run and its price", buyer: "Nothing locked", printer: "Nothing locked" },
-    { step: "Both sign, and the order is committed", buyer: "200 locked, the payment of 100 inside it", printer: "200 locked" },
-    { step: "The printer delivers the posters", buyer: "200 locked", printer: "200 locked" },
-    { step: "The buyer confirms", buyer: "100 refunded", printer: "300 received: the payment of 100 and the bond of 200 refunded" },
-    { step: "Where each ends", buyer: "Has the posters, for 100", printer: "Has been paid 100" },
 ];
 
 const LINK_CLASS = "text-ink-heading font-medium hover:underline";
@@ -74,34 +64,13 @@ export default function ParticipateDoor() {
             </section>
 
             <section className="container mx-auto px-6 pb-20 max-w-3xl">
-                <div className="border-t border-default pt-10">
-                    <div className="overflow-x-auto mb-4">
-                        <table className="w-full max-w-2xl text-sm text-left">
-                            <caption className="caption-top text-left text-base text-ink-heading font-medium mb-3">
-                                One trade: a print run of posters for 100, in a dollar stablecoin.
-                            </caption>
-                            <thead>
-                                <tr className="border-b border-default text-ink-heading">
-                                    <th className="py-2 pr-4 font-semibold">What happens</th>
-                                    <th className="py-2 pr-4 font-semibold">The buyer</th>
-                                    <th className="py-2 font-semibold">The printer</th>
-                                </tr>
-                            </thead>
-                            <tbody className="text-ink-body">
-                                {TRADE.map((row, i) => (
-                                    <tr key={row.step} className={i < TRADE.length - 1 ? "border-b border-default" : undefined}>
-                                        <td className="py-2 pr-4">{row.step}</td>
-                                        <td className="py-2 pr-4">{row.buyer}</td>
-                                        <td className="py-2">{row.printer}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <p className="text-sm text-ink-muted leading-relaxed mb-8">
-                        Gas, the chain&apos;s charge for each transaction, is on top of these amounts.
-                    </p>
-                </div>
+                <p className="border-t border-default pt-10 mb-8 text-base text-ink-body leading-relaxed">
+                    Each side locks a bond before the work and gets it back when the buyer closes; the cost is gas, the chain&apos;s charge for each transaction.{" "}
+                    <Link href="/agents/worked-example" className={LINK_CLASS}>
+                        What each party locks and gets back, amount by amount
+                    </Link>
+                    .
+                </p>
 
                 <div className="border-t border-default pt-8 space-y-2">
                     <p className="text-sm text-ink-muted leading-relaxed">
@@ -116,7 +85,7 @@ export default function ParticipateDoor() {
                     </p>
                     <p className="text-base text-ink-body leading-relaxed pt-6">
                         <Link href="/trade" className={LINK_CLASS}>
-                            A whole trade, start to finish, in six pictures
+                            How a buyer and several sellers find each other and agree a price
                         </Link>
                     </p>
                 </div>
