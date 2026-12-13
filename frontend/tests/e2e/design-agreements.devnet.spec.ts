@@ -52,7 +52,6 @@ test.describe('The agreements of a process design (devnet) — read as terms, wi
         await expect(page.getByTestId('design-close-buyer')).toBeVisible({ timeout: 30_000 });
         await expect(page.getByTestId('design-close-all')).toBeVisible();
         await expect(page.getByTestId('design-no-clock')).toBeVisible();
-        await expect(page.getByTestId('design-forum')).toBeVisible();
         await expect(page.getByTestId('design-agreement')).toHaveCount(design.agreements.length, { timeout: 30_000 });
         await expect.poll(async () => (await page.getByTestId('design-clause-title').allTextContents()).sort(), { timeout: 30_000 })
             .toEqual(expectedTitles);

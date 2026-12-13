@@ -105,15 +105,8 @@ function ClosingAnswers() {
             <p className="text-base text-ink-body leading-relaxed mb-6" data-testid="design-close-all">
                 In that one transaction every seller is paid and every bond is refunded, the buyer&apos;s own included. Each payment comes out of the buyer&apos;s bond. Closing is the buyer&apos;s own judgment that the work is done: the smart contract reads no report before it pays.
             </p>
-            <h3 className="text-heading-h3 text-ink-heading mb-2">What if the buyer never closes.</h3>
-            <p className="text-base text-ink-body leading-relaxed mb-2" data-testid="design-no-clock">
-                Then no one is paid, and every bond stays locked, the buyer&apos;s own included: the buyer&apos;s is twice its payment, and each seller&apos;s twice the running total through its order. No clock runs out and releases a bond, and no other call moves one.
-            </p>
-            <p className="text-base text-ink-body leading-relaxed mb-4" data-testid="design-forum">
-                A court or an arbitration forum can still rule on the parties while the process stays open. It rules on persons: it cannot close the process or move a bond.
-            </p>
-            <p className="text-sm">
-                <Link href="/agents/worked-example" className={LINK}>More on a buyer who never closes</Link>
+            <p className="text-base text-ink-body leading-relaxed" data-testid="design-no-clock">
+                If the buyer never closes, no one is paid and every bond stays locked, the buyer&apos;s own included. <Link href="/agents/worked-example" className={LINK}>More on a buyer who never closes</Link>
             </p>
         </MarketingSection>
     );

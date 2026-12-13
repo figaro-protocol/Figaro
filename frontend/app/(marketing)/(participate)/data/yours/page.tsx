@@ -9,7 +9,7 @@ import { Breadcrumb } from "@/components/shared/Breadcrumb";
 export const metadata: Metadata = withOg({
     title: "Your data — Figaro",
     description:
-        "On Figaro, strangers organize work and trade with no one above them, and the data each trade leaves is its parties' own. Opening your own books to a buyer is an ordinary sale, on your terms. What arrives carries proof of where it came from. The protocol never holds your private trade data, only a fingerprint.",
+        "The data each trade leaves is its parties' own. Opening your own books to a buyer is an ordinary sale, on your terms. What arrives carries proof of where it came from. The protocol never holds your private trade data, only a fingerprint.",
 });
 
 export default function Data() {

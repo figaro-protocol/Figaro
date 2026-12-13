@@ -7,7 +7,7 @@ import { CtaLink } from "@/components/marketing/CtaLink";
 export const metadata: Metadata = withOg({
     title: "Build — Figaro",
     description:
-        "Figaro is a protocol on which strangers organize work and trade with no one above them. Publish clauses, agreements and process designs for anyone to compose, and be rewarded for the use real trades make of your process designs; the Core is deployed once, decentralized and permissionless, and anyone builds above it.",
+        "Publish clauses, agreements and process designs for anyone to compose, and be rewarded for the use real trades make of your process designs; the Core is deployed once, decentralized and permissionless, and anyone builds above it.",
 });
 
 // THE BUILD LANDING — the door of whoever writes and publishes what trades are

@@ -8,7 +8,7 @@ import { CtaLink } from "@/components/marketing/CtaLink";
 export const metadata: Metadata = withOg({
     title: "The Core's contracts — Figaro",
     description:
-        "Four smart contracts, decentralized and permissionless. The agreement between strangers is secured cryptoeconomically: keeping its word is each party's best move while the others keep theirs. The contracts are proven and checked.",
+        "Four smart contracts, decentralized and permissionless: what each one does, and where its proofs and checks are.",
 });
 
 // THE CORE LANDING — three subjects and nothing else: the four contracts,
