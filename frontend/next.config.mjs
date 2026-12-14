@@ -224,9 +224,8 @@ const nextConfig = {
 
     // The build id is the commit the tree was built from, so two builds of one
     // commit carry the same id in every file that names it. Next's default is a
-    // random id for each build, which makes two builds of one commit differ
-    // (`.github/workflows/site-reproducible-build.yml` compares them). Outside a
-    // git checkout the default stands.
+    // random id for each build, which makes two builds of one commit differ.
+    // Outside a git checkout the default stands.
     generateBuildId: async () => {
         try {
             return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null;
