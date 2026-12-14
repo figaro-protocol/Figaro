@@ -6,7 +6,12 @@ import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 
 /// @notice Minimal FigaroCore surface the coordinator reads.
 interface IFigaroCore {
+    /// @notice An order's status in the Core.
+    /// @param orderHash The order's identity.
+    /// @return 0 for an order never committed, 1 for a committed one, 2 for a resolved one.
     function orderStatus(bytes32 orderHash) external view returns (uint8);
+    /// @notice The Core's EIP-712 domain separator, under which every order's identity is derived.
+    /// @return The domain separator.
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 }
 
@@ -73,6 +78,12 @@ contract AttestationCoordinator {
     /// @notice A role-gated, merkle-checked attestation against a signed clause.
     /// @dev `contentRef` is the caller-supplied `keccak256(content)` — content is
     ///      bound to its hash, but the preimage lives off-chain, never in calldata.
+    /// @param orderHash  The order attested about.
+    /// @param processId  The process it belongs to.
+    /// @param attester   The order's seller or buyer, who attests.
+    /// @param clauseId   The key of the clause attested against.
+    /// @param stage      The clause's stage the attestation belongs to.
+    /// @param contentRef The fingerprint of the attestation's content.
     event Attestation(
         bytes32 indexed orderHash,
         bytes32 indexed processId,
@@ -102,6 +113,12 @@ contract AttestationCoordinator {
     /// @dev `msg.sender` must equal `target.seller`: a seller attests about a
     ///      clause of its own order, and of no other. The inclusion proof is
     ///      verified against `target.checkoutHash`.
+    /// @param target         The committed order the attestation is about, as its parties signed it.
+    /// @param clauseId       The key of the clause attested against.
+    /// @param stage          The clause's stage the attestation belongs to.
+    /// @param clauseDataHash The hash of the clause's committed data: with `clauseId`, the leaf.
+    /// @param proof          The leaf's merkle proof against `target.checkoutHash`.
+    /// @param contentRef     The fingerprint of the attestation's content, emitted as given.
     function attestAsSeller(
         CommitmentTypes.Commitment calldata target,
         bytes32 clauseId,
@@ -124,6 +141,12 @@ contract AttestationCoordinator {
     ///      stored under the id `_requireKnownCommitment` derives: `target.processId` for a sub-order,
     ///      the root commitment's digest for a root order, whose `processId` is zero. The buyer is a
     ///      party to every order of its process, and attests on each by passing that order's commitment.
+    /// @param target         The committed order the attestation is about, as its parties signed it.
+    /// @param clauseId       The key of the clause attested against.
+    /// @param stage          The clause's stage the attestation belongs to.
+    /// @param clauseDataHash The hash of the clause's committed data: with `clauseId`, the leaf.
+    /// @param proof          The leaf's merkle proof against `target.checkoutHash`.
+    /// @param contentRef     The fingerprint of the attestation's content, emitted as given.
     function attestAsBuyer(
         CommitmentTypes.Commitment calldata target,
         bytes32 clauseId,

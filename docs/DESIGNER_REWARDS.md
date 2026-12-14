@@ -74,13 +74,38 @@ treasury (`docs/DAO.md`), which spends apart from the meter.
 buyer and staked seller wallets can close a process through which nothing
 passed, and each seller counts as a real one. No contract sees whether value
 passed off the chain. So no number chosen in advance guards the reserve, and
-the meter does not try to price a fabrication. Each count costs its sender gas
-it never recovers, and its seller and its process design must each hold a live,
-seasoned stake: that prices an identity and stops nothing. The release rule
-(§ "The schedule") bounds the harm: it reads no amount of use, so a fabricated
-count only dilutes the other designs' shares of a release whose size it cannot
-change. The answer is public: each count is an event (`UsageRecorded`) for
-holders and the DAO to weigh (§ 48).
+the meter does not try to price a fabrication. A fabrication has costs and
+nothing prevents it. Each count costs its sender gas it never recovers. Its
+seller and its process design must each hold a live stake that has stood the
+seasoning time, in public, and the first order must carry the provenance leaf
+that the buyer and that order's seller signed: that prices an identity and
+stops nothing. The release rule (§ "The schedule") reads no amount of use. In a
+half-year that has other counted use, a fabricated count only takes a share of
+a release whose size it cannot change. In a half-year with no other counted
+use, it triggers that half-year's release, which would otherwise be zero
+(`RpgfMinter._allocate`). What answers a fabrication is public: each count is
+an event (`UsageRecorded`), holders price the florin knowing what was counted,
+and the DAO spends by its signers' judgment (§ 48; `docs/DAO.md`).
+
+**What a fabricated count earns is florins, and a florin is an asset, never
+treated as currency.** The protocol gives the florin no required use: no
+contract asks for it, and a process in another token adds no demand for it. A
+process design may fix the florin as its token, and every process of that
+design then bonds in florins (`docs/FLORIN_TOKEN.md` § "What a designer may do
+with it"). What follows is the project's reading, a judgment that no contract
+and no theorem gives, and no mechanism of the protocol. A florin's worth is
+read in a fiat currency, where it appreciates or depreciates with the economy
+of those who hold and use it; an amount of florins on the chain is worth
+nothing by itself. A florin is worth what strangers who choose to hold and use
+it give for it, and the project expects that to come from real trade that runs
+in florins. Florins that reach a wallet with no reason to hold them weigh on the
+florin's worth in fiat. A florin minted against a fabricated count is such a
+florin: a designer that fabricates counts collects a larger share of a token it
+is weighing on, and the weight falls on every holder, its own florins among
+them. A reward is worth something only through the real trade that runs in
+florins and the people who choose to hold them. This states no price and no
+outcome: a fabricator that sells first passes the weight on to the holders who
+buy, and what answers it is the public counts above.
 
 ---
 

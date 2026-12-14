@@ -32,6 +32,16 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     /// @notice Emitted when a commitment is bonded on-chain.
     ///         Includes salt and commitDeadline so agents can fully reconstruct
     ///         Commitment structs from events alone (no calldata parsing).
+    /// @param orderHash      The order's identity.
+    /// @param processId      The process it belongs to.
+    /// @param buyer          The process's buyer.
+    /// @param seller         The order's seller.
+    /// @param token          The process's token.
+    /// @param payment        The order's payment.
+    /// @param runningTotal   The process's running total through this order.
+    /// @param checkoutHash   The fingerprint of the signed agreement.
+    /// @param salt           The commitment's salt.
+    /// @param commitDeadline The time after which the commitment is refused.
     event OrderCommitted(
         bytes32 indexed orderHash,
         bytes32 indexed processId,
@@ -46,14 +56,23 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     );
 
     /// @notice Companion event for indexed seller lookup (EVM 3-index limit).
+    /// @param orderHash The order's identity.
+    /// @param seller    The order's seller.
     event OrderSeller(bytes32 indexed orderHash, address indexed seller);
 
     /// @notice Emitted per order during resolution.
+    /// @param orderHash    The order's identity.
+    /// @param processId    The process it belongs to.
+    /// @param sellerPayout What the seller is paid: its bond and its payment.
+    /// @param buyerPayout  What the buyer is returned for the order: its bond less the payment.
     event OrderResolved(
         bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout
     );
 
     /// @notice Emitted once per process resolution.
+    /// @param processId  The process.
+    /// @param buyer      Its buyer, who resolved it.
+    /// @param orderCount The number of orders resolved.
     event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount);
 
     // ── Errors ────────────────────────────────────────────────────
@@ -105,6 +124,7 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     /// @dev Exposes the value OZ EIP712 already computes internally so that
     ///      dependent contracts (e.g. AttestationCoordinator) bind to a
     ///      single source of truth instead of reconstructing it by hand.
+    /// @return The domain separator: name "FigaroCore", version "3", this chain and this address.
     function DOMAIN_SEPARATOR() external view returns (bytes32) {
         return _domainSeparatorV4();
     }

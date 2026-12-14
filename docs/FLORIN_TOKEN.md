@@ -113,7 +113,10 @@ different objects: `DAO.md` § "The 300M is a grant, not an income".
 - **No resolution-anchored emission.** Coupling the token to each resolved
   process invites gaming and puts the florin on the Core's path. The Core names
   no rewards contract; use is counted by a separate call after the closing
-  (`DESIGNER_REWARDS.md` § "Counting follows the resolve").
+  (`DESIGNER_REWARDS.md` § "Counting follows the resolve"). A count can still
+  be fabricated, and nothing prevents it: what it costs, what answers it and
+  what its florins are worth are told in `DESIGNER_REWARDS.md` § "The meter is
+  uniform".
 
 - **No token sale.** The florin is never sold, in any form: no ICO, IDO, SAFT
   or presale. There is no investment contract.

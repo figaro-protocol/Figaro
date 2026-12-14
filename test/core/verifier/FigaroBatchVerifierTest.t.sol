@@ -2826,4 +2826,53 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         assertTrue(tokenWrote, "the positions were written");
         assertTrue(counterWrote, "the accrual was written");
     }
+
+    /// `settleBatch` compares the proof's chain id with `uint64(block.chainid)`,
+    /// read at the call and never fixed at deploy: on any chain id below 2^64
+    /// a batch proved for the chain's own id lands, and one proved for any
+    /// other id is refused by name. The test cannot set an id of 2^64 or
+    /// above, where the cast would truncate; the verifier's NatSpec states
+    /// that bound.
+    function testFuzz_settleBatch_theChainIdCastIsTheIdentity(uint64 chainId, uint64 other) public {
+        chainId = uint64(bound(chainId, 1, type(uint64).max - 1));
+        vm.assume(other != chainId);
+        vm.chainId(chainId);
+
+        (
+            ,
+            FigaroBatchVerifier.NetPosition[] memory positions,
+            FigaroBatchVerifier.BatchEventData memory events,
+            bytes32 newRoot
+        ) = _canonicalBatch();
+        bytes32 tokenOps = BatchHashes.positions(positions);
+        bytes32 att = _hashAttestations(events.attestations);
+
+        bytes memory wrong = abi.encode(
+            GENESIS,
+            newRoot,
+            other,
+            address(verifier),
+            tokenOps,
+            att,
+            _hashUsageEmpty(),
+            uint64(block.timestamp),
+            keccak256(hex"")
+        );
+        vm.expectRevert(abi.encodeWithSelector(FigaroBatchVerifier.ChainIdMismatch.selector, chainId, other));
+        verifier.settleBatch(hex"", wrong, positions, events, _emptyUsage(), hex"");
+
+        bytes memory right = abi.encode(
+            GENESIS,
+            newRoot,
+            chainId,
+            address(verifier),
+            tokenOps,
+            att,
+            _hashUsageEmpty(),
+            uint64(block.timestamp),
+            keccak256(hex"")
+        );
+        verifier.settleBatch(hex"", right, positions, events, _emptyUsage(), hex"");
+        assertEq(verifier.stateRoot(), newRoot, "the batch proved for this chain's id lands");
+    }
 }

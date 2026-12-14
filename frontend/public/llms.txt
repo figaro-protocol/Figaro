@@ -34,7 +34,16 @@ it rather than translating it into something else.
   chain's own currency in a public registry, never an issued credential, and no trade needs one. Design is rewarded
   after the fact, by how much one's process designs are used (never a clause or an agreement), counted as one for
   each seller of each closed process that names the process design, in the protocol's token,
-  the florin.
+  the florin. No formula tells a real count from a fabricated one, and nothing prevents fabrication.
+  It costs gas, stakes that have stood the seasoning time in public, and a signed provenance leaf. In a
+  half-year with other counted use a fabricated count only takes a share of a release whose size it
+  cannot change; in a half-year with none it triggers that half-year's release. What answers it is
+  public: every count is an event, holders price the florin knowing what was counted, and the DAO
+  spends by judgment. The florin is an asset, never treated as currency, and the protocol gives it no
+  required use. In the project's reading, a judgment and no mechanism of the protocol, its worth is
+  read in a fiat currency and moves with the economy of those who hold and use it; florins that reach
+  a wallet with no reason to hold them weigh on that worth, so a fabricator collects a larger share of
+  a token it is weighing on. The paper: https://figaroprotocol.com/papers/florin-schelling-point-token
 - **Data — the trail.** The aggregate map is public and readable; private detail stays sealed, sellable
   only on its owner's terms.
 - **Agents — you.** Software wallets are first-class, level with humans: trading, designing, composing,
@@ -71,7 +80,7 @@ the seam — it re-imposes the permission barrier the open world exists to remov
 - [/security/](https://figaroprotocol.com/security/) — verification harnesses and audit posture,
   stated plainly.
 - [/registries/](https://figaroprotocol.com/registries/) — the registry explorer: every registered
-  clause, assembly, and member, read live from the three registries' event streams → IPFS and faceted
+  clause, assembly, and member, read live from the two registries' event streams → IPFS and faceted
   by article, registering wallet, composed clause, and live stake. Nothing bundles a copy; the set is whatever the
   chain holds.
 - [/clauses/](https://figaroprotocol.com/clauses/) — what a clause is, what its hash covers, and how to

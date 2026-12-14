@@ -93,6 +93,9 @@ contract KeyRegistry {
     ///         this view reads one storage slot whatever the address's length.
     /// @param kind The entry's kind.
     /// @param key  The entry's key.
+    /// @return registeredBy     The wallet that registered the entry, zero when none did.
+    /// @return registeredAt     The block time of the registration, zero when never registered.
+    /// @return depositWithdrawn Whether the registrant has withdrawn its stake.
     function standing(bytes32 kind, bytes32 key)
         external
         view
@@ -142,6 +145,10 @@ contract KeyRegistry {
     /// @param kind       The entry's kind: any 32 bytes but zero.
     /// @param key        The content's fingerprint.
     /// @param contentURI Where a reader fetches the document (typically IPFS).
+    ///                   The contract stores and emits whatever non-empty
+    ///                   string it is given, for good, in public: it does not
+    ///                   check that the string is an address, and it cannot
+    ///                   stop a caller from putting private text there.
     function register(bytes32 kind, bytes32 key, string calldata contentURI) external payable {
         if (msg.value != registrationDeposit) revert WrongDeposit(msg.value, registrationDeposit);
         if (kind == bytes32(0)) revert ZeroKind();

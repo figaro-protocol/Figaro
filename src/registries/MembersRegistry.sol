@@ -102,12 +102,24 @@ contract MembersRegistry {
     mapping(address => uint256) public releaseAt;
 
     // ── Events ──────────────────────────────────────────────────────────
+    /// @notice `member` registered under a stake.
+    /// @param member      The registering wallet.
+    /// @param metadataURI The profile address it gave, as given.
     event MemberRegistered(address indexed member, string metadataURI);
+    /// @notice A registered `member` published a new profile address.
+    /// @param member      The member.
+    /// @param metadataURI The new profile address, as given.
     event MemberProfileUpdated(address indexed member, string metadataURI);
     /// @dev The DE-SURFACING signal. Discovery and erasure readers fold this,
     ///      not `MemberWithdrawn` — the member leaves the surface at request
     ///      time, while the funds are still locked.
+    /// @param member    The member that asked for its stake back.
+    /// @param amount    The stake this request makes pending, in wei.
+    /// @param releaseAt The block time from which `withdraw` pays it.
     event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt);
+    /// @notice `member` claimed its pending stake after the wait.
+    /// @param member The wallet paid.
+    /// @param amount The stake returned, in wei.
     event MemberWithdrawn(address indexed member, uint256 amount);
 
     // ── Errors ──────────────────────────────────────────────────────────
@@ -139,6 +151,8 @@ contract MembersRegistry {
     ///         then open, unless their process was already a use in an
     ///         earlier one (see `UsageCounter._refusal`). The deposit itself
     ///         stays locked for the cooldown.
+    /// @param member The wallet asked about.
+    /// @return True while `member` holds a live stake.
     function registered(address member) external view returns (bool) {
         return liveSince[member] != 0;
     }
@@ -150,6 +164,8 @@ contract MembersRegistry {
     ///         which silently disables (or wrongly enables) a claim affordance.
     ///         Same shape as `UsageCounter.periodClosed`: a time-dependent fact
     ///         is a view, so every reader gets the chain's own answer.
+    /// @param member The wallet asked about.
+    /// @return True when `member` has a pending stake whose wait is over.
     function withdrawable(address member) external view returns (bool) {
         return releaseAt[member] != 0 && block.timestamp >= releaseAt[member];
     }
@@ -161,6 +177,14 @@ contract MembersRegistry {
     ///         (no sweep function, no owner). Deposit is reclaimable via
     ///         requestWithdrawal() then withdraw().
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.
+    ///                     The contract emits whatever string it is given, an
+    ///                     empty one included, in public and for good: it does
+    ///                     not check that the string is an address, and it
+    ///                     cannot stop a caller from putting private text
+    ///                     there. A registry lists and never admits: a
+    ///                     member with an empty or unreadable profile address
+    ///                     holds a stake, and a reader has no profile to
+    ///                     fetch for it (`docs/DESIGN_DECISIONS.md` § 57).
     function register(string calldata metadataURI) external payable {
         if (liveSince[msg.sender] != 0) revert AlreadyRegistered();
         if (msg.value != registrationDeposit) revert WrongStake();

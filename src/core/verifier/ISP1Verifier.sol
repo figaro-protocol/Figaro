@@ -18,5 +18,7 @@ interface ISP1Verifier {
 ///         batch verifier binds one such contract and refuses a gateway, so no
 ///         owner of a route stands between a proven batch and its resolution.
 interface ISP1VerifierWithHash is ISP1Verifier {
+    /// @notice The hash that names this verifier's circuit.
+    /// @return The hash.
     function VERIFIER_HASH() external pure returns (bytes32);
 }

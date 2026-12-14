@@ -1,0 +1,156 @@
+name: Site reproducible build
+
+# Builds the static export (frontend/out) twice, on two runner images, and
+# fails unless both exports have the same IPFS content address (CID).
+# The recipe a stranger follows to reproduce the address is the "Compute the CID" step
+# of each build job below: the same commands, the same pinned Kubo image.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/site-reproducible-build.yml"
+
+permissions:
+  contents: read
+
+env:
+  # Every value the build reads is fixed and public, identical in both jobs.
+  NODE_ENV: production
+  NEXT_PUBLIC_XMTP_ENV: dev
+  SOURCE_DATE_EPOCH: "1700000000"
+  TZ: UTC
+  LC_ALL: C.UTF-8
+
+jobs:
+  build-24:
+    name: Build and address (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    outputs:
+      cid: ${{ steps.cid.outputs.cid }}
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install workspace root (the file:../sdk link re-runs the sdk prepare-build, which needs the root tree)
+        working-directory: .
+        run: npm ci
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build SDK
+        run: cd .. && npm ci --workspace sdk && npm run build --workspace sdk
+
+      # The paper PDFs are typeset with Tectonic and figures rendered in
+      # Playwright's Chromium (scripts/build-paper-pdfs.mjs), as in frontend-ci.yml.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Tectonic
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tectonic.tgz" "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz"
+          echo "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  $RUNNER_TEMP/tectonic.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tectonic.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build the static export
+        run: npm run build
+
+      # Recipe: the CID of the export directory, computed without a running
+      # node, with the pinned Kubo image the repository already uses
+      # (.github/actions/kubo/action.yml): CIDv1, raw leaves, the default
+      # 256 KiB chunker, hidden files included, directory entries sorted by
+      # name by Kubo.
+      - name: Compute the CID of frontend/out
+        id: cid
+        run: |
+          cid=$(docker run --rm --entrypoint sh -v "$PWD/out:/export:ro" ipfs/kubo:v0.42.0 \
+            -c 'ipfs init --profile=test >/dev/null 2>&1 && ipfs add -r -Q --only-hash --cid-version=1 --raw-leaves --hidden /export')
+          echo "CID of frontend/out on ubuntu-24.04: $cid"
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+
+
+  build-22:
+    name: Build and address (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    outputs:
+      cid: ${{ steps.cid.outputs.cid }}
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install workspace root (the file:../sdk link re-runs the sdk prepare-build, which needs the root tree)
+        working-directory: .
+        run: npm ci
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build SDK
+        run: cd .. && npm ci --workspace sdk && npm run build --workspace sdk
+
+      # The paper PDFs are typeset with Tectonic and figures rendered in
+      # Playwright's Chromium (scripts/build-paper-pdfs.mjs), as in frontend-ci.yml.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Tectonic
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tectonic.tgz" "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz"
+          echo "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  $RUNNER_TEMP/tectonic.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tectonic.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build the static export
+        run: npm run build
+
+      # Recipe: the CID of the export directory, computed without a running
+      # node, with the pinned Kubo image the repository already uses
+      # (.github/actions/kubo/action.yml): CIDv1, raw leaves, the default
+      # 256 KiB chunker, hidden files included, directory entries sorted by
+      # name by Kubo.
+      - name: Compute the CID of frontend/out
+        id: cid
+        run: |
+          cid=$(docker run --rm --entrypoint sh -v "$PWD/out:/export:ro" ipfs/kubo:v0.42.0 \
+            -c 'ipfs init --profile=test >/dev/null 2>&1 && ipfs add -r -Q --only-hash --cid-version=1 --raw-leaves --hidden /export')
+          echo "CID of frontend/out on ubuntu-22.04: $cid"
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+
+
+  compare:
+    name: Compare the two addresses
+    needs: [build-24, build-22]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail unless the two CIDs are equal
+        run: |
+          a="${{ needs.build-24.outputs.cid }}"
+          b="${{ needs.build-22.outputs.cid }}"
+          echo "ubuntu-24.04: $a"
+          echo "ubuntu-22.04: $b"
+          if [ -z "$a" ] || [ "$a" != "$b" ]; then
+            echo "The two exports have different content addresses."
+            exit 1
+          fi
+          echo "Same CID on both runners."

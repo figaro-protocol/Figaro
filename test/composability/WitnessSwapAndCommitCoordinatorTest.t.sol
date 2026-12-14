@@ -8,6 +8,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/composability/WitnessSwapAndCommitCoordinator.sol";
 import "src/mocks/MockERC20.sol";
+import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import "src/mocks/MockReentrantToken.sol";
 import "src/mocks/MockSwapVenue.sol";
 import "src/mocks/MockWitnessPermit2.sol";
@@ -734,5 +735,118 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         vm.prank(relayer);
         coord.swapAndCommit(c, sig, sig, disabled, asSeller);
         assertEq(bond.balanceOf(address(core)), 4 * P, "the leg signed for the seller's place funds it");
+    }
+
+    // ── A coordinator deployed with a zero address commits nothing ───
+
+    /// @dev Points `coord` at a coordinator deployed with the three addresses
+    ///      given and returns a root commitment, both signatures and a buyer
+    ///      leg of `input` signed for that coordinator, with the buyer's input
+    ///      and the seller's bond funded.
+    function _zeroAddressCase(address core_, address permit2_, address router_, address input)
+        internal
+        returns (
+            CommitmentTypes.Commitment memory c,
+            bytes memory bSig,
+            bytes memory sSig,
+            WitnessSwapAndCommitCoordinator.SwapFunding memory leg
+        )
+    {
+        coord = new WitnessSwapAndCommitCoordinator(core_, permit2_, router_);
+        _selfFundBond(seller, 2 * P);
+        c = _rootCommitment(900);
+        bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        leg = _leg(c, BUYER, MockERC20(input), 2 * P, BUYER_KEY);
+    }
+
+    /// @dev Nothing moved: the whole call reverted.
+    function _nothingMoved(address input) internal view {
+        assertEq(IERC20(input).balanceOf(buyer), 2 * P, "the buyer keeps its input");
+        assertEq(bond.balanceOf(seller), 2 * P, "the seller keeps its bond tokens");
+        assertEq(bond.balanceOf(address(core)), 0, "the Core holds nothing");
+        assertEq(IERC20(input).balanceOf(address(coord)), 0, "the coordinator holds no input");
+        assertEq(bond.balanceOf(address(coord)), 0, "the coordinator holds no bond token");
+    }
+
+    /// The constructor accepts a zero Core. Such a coordinator pulls and
+    /// swaps, then calls `commit` on an address with no code, which returns
+    /// nothing where two values are expected: the whole call reverts, empty.
+    function test_aCoordinatorDeployedWithAZeroCoreCommitsNothing() public {
+        _fundInput(buyer, buyerInput, 2 * P);
+        (
+            CommitmentTypes.Commitment memory c,
+            bytes memory bSig,
+            bytes memory sSig,
+            WitnessSwapAndCommitCoordinator.SwapFunding memory leg
+        ) = _zeroAddressCase(address(0), address(permit2), address(router), address(buyerInput));
+        WitnessSwapAndCommitCoordinator.SwapFunding memory none = _disabled();
+
+        vm.expectCall(address(router), leg.swapData);
+        vm.expectCall(address(0), abi.encodeCall(IFigaroCore.commit, (c, bSig, sSig)));
+        vm.expectRevert(bytes(""));
+        vm.prank(relayer);
+        coord.swapAndCommit(c, bSig, sSig, leg, none);
+        _nothingMoved(address(buyerInput));
+    }
+
+    /// The constructor accepts a zero Permit2. Such a coordinator's first act
+    /// is a call to an address with no code, which reverts, empty.
+    function test_aCoordinatorDeployedWithAZeroPermit2CommitsNothing() public {
+        _fundInput(buyer, buyerInput, 2 * P);
+        (
+            CommitmentTypes.Commitment memory c,
+            bytes memory bSig,
+            bytes memory sSig,
+            WitnessSwapAndCommitCoordinator.SwapFunding memory leg
+        ) = _zeroAddressCase(address(core), address(0), address(router), address(buyerInput));
+        WitnessSwapAndCommitCoordinator.SwapFunding memory none = _disabled();
+
+        vm.expectCall(address(router), leg.swapData, 0);
+        vm.expectRevert(bytes(""));
+        vm.prank(relayer);
+        coord.swapAndCommit(c, bSig, sSig, leg, none);
+        _nothingMoved(address(buyerInput));
+    }
+
+    /// The constructor accepts a zero router. An input token that refuses the
+    /// zero address as a spender, as OpenZeppelin's does, stops the call at
+    /// the approval.
+    function test_aCoordinatorDeployedWithAZeroRouterCommitsNothing() public {
+        _fundInput(buyer, buyerInput, 2 * P);
+        (
+            CommitmentTypes.Commitment memory c,
+            bytes memory bSig,
+            bytes memory sSig,
+            WitnessSwapAndCommitCoordinator.SwapFunding memory leg
+        ) = _zeroAddressCase(address(core), address(permit2), address(0), address(buyerInput));
+        WitnessSwapAndCommitCoordinator.SwapFunding memory none = _disabled();
+
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidSpender.selector, address(0)));
+        vm.prank(relayer);
+        coord.swapAndCommit(c, bSig, sSig, leg, none);
+        _nothingMoved(address(buyerInput));
+    }
+
+    /// A zero router with an input token that allows the zero address as a
+    /// spender (the token's `approve` of the zero address is made to answer
+    /// true here): the call to an address with no code succeeds and delivers
+    /// no bond token, so the leg is refused as below its bond.
+    function test_aZeroRouterWithATokenThatApprovesTheZeroAddressEndsBelowTheBond() public {
+        _fundInput(buyer, buyerInput, 2 * P);
+        (
+            CommitmentTypes.Commitment memory c,
+            bytes memory bSig,
+            bytes memory sSig,
+            WitnessSwapAndCommitCoordinator.SwapFunding memory leg
+        ) = _zeroAddressCase(address(core), address(permit2), address(0), address(buyerInput));
+        WitnessSwapAndCommitCoordinator.SwapFunding memory none = _disabled();
+        vm.mockCall(address(buyerInput), abi.encodeCall(IERC20.approve, (address(0), 2 * P)), abi.encode(true));
+        vm.mockCall(address(buyerInput), abi.encodeCall(IERC20.approve, (address(0), 0)), abi.encode(true));
+
+        vm.expectRevert(abi.encodeWithSelector(WitnessSwapAndCommitCoordinator.OutputBelowBond.selector, 0, 2 * P));
+        vm.prank(relayer);
+        coord.swapAndCommit(c, bSig, sSig, leg, none);
+        _nothingMoved(address(buyerInput));
     }
 }

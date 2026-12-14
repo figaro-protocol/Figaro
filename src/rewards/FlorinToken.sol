@@ -37,6 +37,9 @@ contract FlorinToken is ERC20Permit {
     ///      before any minting occurs.
     uint256 public totalRegisteredCap;
 
+    /// @notice The deployer registered `minter` with `cap`.
+    /// @param minter The address allowed to mint.
+    /// @param cap    The most it may ever mint.
     event MinterRegistered(address indexed minter, uint256 cap);
 
     /// @notice Marks the deployer's renounce: from the block that emits it, no
@@ -55,6 +58,8 @@ contract FlorinToken is ERC20Permit {
     ///      no minter (`mint` refuses it) and can be registered again, with a
     ///      cap. The sum of all registered caps cannot exceed MAX_SUPPLY.
     ///      Cannot register after renouncing.
+    /// @param minter The address allowed to mint; never zero.
+    /// @param cap    The most it may ever mint.
     function registerMinter(address minter, uint256 cap) external {
         if (msg.sender != deployer) revert NotDeployer();
         if (deployerMintRenounced) revert DeployerMintRenounced();
@@ -70,6 +75,8 @@ contract FlorinToken is ERC20Permit {
     /// @dev Each minter can mint up to its cap. Global MAX_SUPPLY is enforced.
     ///      No reentrancy guard: `mint` makes no external call (`_mint` writes
     ///      the balance and the supply and emits `Transfer`, and calls no one).
+    /// @param to     The wallet that receives the florins.
+    /// @param amount The amount minted, in florin-wei.
     function mint(address to, uint256 amount) external {
         // Block deployer from minting after renounce
         if (msg.sender == deployer && deployerMintRenounced) {
