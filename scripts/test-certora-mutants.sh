@@ -119,15 +119,23 @@ open(path, "w").write(src.replace(old, new))
 PY
 }
 
-# The names of the rules whose result lines report a failure, sorted, one per
-# line: every result that is not SUCCESS and is not a met satisfy's line (the
-# reading `scripts/test-certora.sh` states in its header).
+# The names of the rules a run reports as failed, sorted, one per line, read
+# from two places in the tool's output. The result lines: every result that is
+# not SUCCESS and is not a met satisfy's line (the reading
+# `scripts/test-certora.sh` states in its header). And the list the tool prints
+# after "Prover found violations", one `[rule] <name>:` line for each violated
+# rule: certora-cli 8.21.0 prints one result line for a parametric rule, naming
+# one function it was checked against, so a violation on another function shows
+# only in that list.
 failed_rules() {
-    grep -E '^Result for [^:]+: ' "$1" \
-        | grep -vE ': SUCCESS$' \
-        | grep -vE ': Satisfy_[^:]*: FAIL(: |$)' \
-        | sed -E 's/^Result for ([^:]+): .*/\1/' \
-        | sort -u
+    {
+        grep -E '^Result for [^:]+: ' "$1" \
+            | grep -vE ': SUCCESS$' \
+            | grep -vE ': Satisfy_[^:]*: FAIL(: |$)' \
+            | sed -E 's/^Result for ([^:]+): .*/\1/'
+        sed -n '/Prover found violations/,$p' "$1" \
+            | sed -nE 's/^\[rule\] ([^:]+):.*/\1/p'
+    } | sort -u
 }
 
 # Every mutant is made once before any job is sent: a mutant that no longer
