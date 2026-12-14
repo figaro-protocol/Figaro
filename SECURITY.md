@@ -94,7 +94,8 @@ only with a post-audit amendment.
 
 Bounties are denominated in florins, the protocol's ERC-20, and paid from the
 DAO treasury by its discretionary decision (`docs/DAO.md`). A florin is a
-Schelling point and carries no rights of any kind — no ownership interest, no
+Schelling point, and a utility token wherever a designer gates a process with
+it: the florin is then the door to that process. It carries no rights of any kind — no ownership interest, no
 vote, no claim on anyone's work — and has no guaranteed market; a bounty is a
 transfer of tokens, nothing more. The schedule applies to this project's own
 deployment on mainnet, at the addresses `deployments/<chainId>.json` names. A

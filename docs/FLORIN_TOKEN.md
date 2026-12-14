@@ -1,7 +1,8 @@
 # The Florin — Design Document
 
-The florin is Figaro's own token: a coordination Schelling point, and nothing
-else. This document owns what the token is, what it is not, its name, the whole
+The florin is Figaro's own token. It is a Schelling point, and a utility token
+wherever a designer gates a process with it: the florin is then the door to
+that process (§ "What a designer may do with it"). This document owns what the token is, what it is not, its name, the whole
 of its supply and how that supply is allocated, and the contract that enforces
 those limits.
 
@@ -17,7 +18,8 @@ The Figaro protocol does not need a native token for security. The bonding
 mechanism's equilibrium holds regardless of which ERC-20 the parties use. The protocol stays token-agnostic for bonding, resolution, and
 every coordination primitive, and the florin changes none of that.
 
-The token serves a different purpose: **it is a coordination Schelling point.**
+The token serves a different purpose: **it is a coordination Schelling point,
+and a utility token wherever a designer gates a process with it.**
 
 That the florin can be such a point is a judgment, argued in the paper "The
 Florin: A Schelling-Point Token Issued at Zero" (`/papers/florin-schelling-point-token`):
@@ -25,6 +27,8 @@ participants converge on one unit because others do, never because an authority
 enforces it. The code gives the token no other role. It carries no claim on
 revenue, no governance right and no staking function (`src/rewards/FlorinToken.sol`
 has `mint`, the minter registry and the ERC-20 and permit functions, nothing else).
+A gate is no role in that code: it is a term the parties of a process sign
+(§ "What a designer may do with it").
 
 ### What the token is not
 
@@ -34,9 +38,11 @@ has `mint`, the minter registry and the ERC-20 and permit functions, nothing els
   governance parameter is an attack surface. The protocol has no admin
   backdoor, no timeout, no arbiter. A governance token would reintroduce
   the discretionary power the protocol was designed to eliminate.
-- **Not required for participation.** Gating order creation, bonding, or
-  resolution behind a token would reintroduce infrastructure rent. The
-  protocol's permissionless nature is load-bearing.
+- **Not required for participation.** The protocol gates no order creation,
+  bonding or resolution behind a token: that would reintroduce infrastructure
+  rent, and the protocol's permissionless nature is load-bearing. Any ERC-20
+  token can be a process's token. A designer's gate binds only the processes run
+  from its own process design (§ "What a designer may do with it").
 - **Not resolution-anchored emission.** The florin is **not minted on
   `resolveProcess`**. There is no per-resolution reward path.
 - **Never market-touched by the treasury or the founder.** The token's NatSpec
@@ -46,19 +52,27 @@ has `mint`, the minter registry and the ERC-20 and permit functions, nothing els
 
 ### What a designer may do with it
 
-A designer may make the florin the door to its own process, as it may make
-any token the door (`clauses/figaro-utility-token.json`, the design-scoped
-denomination pin). The reference process designs show it: florin-gated twins
-of the logistics designs, `process-designs/*-florin.json` (the import chain, local
-commerce, and one single-order design over each transport agreement), each
-composing its original's agreements unchanged plus the pin, filled at seeding
-with the deployment record's `florinToken` (the written file's
-`deployTimeCurrency`, read by the SDK's `deployTimeCurrencyOf`). The SDK's sign gate
-then refuses an order of a twin in any other token
-(`sdk/tests/florinTwins.test.ts`). The pin is a term of the twin, so each twin
-has its own `processDesignHash`. This is the designer's choice, never the
-protocol's: every original stays registered beside its twin and open to any
-ERC-20 token, so nothing above is a gate on participation. The designer
+This section owns how the gate works. A process design may fix the florin as
+its token, as it may fix any token (`clauses/figaro-utility-token.json`, the
+design-scoped denomination pin). Every process run from it is then priced and
+bonded in florins, so a party takes part only with florins to bond and pay. The
+gate is a term the parties sign; the token contract has no function for it. The
+Core reads no term and enforces only one token per process
+(`src/core/kernel/FigaroCore.sol`, `TokenMismatch`); the signer's tool refuses a
+commitment in another token (the SDK's sign gate, `sdk/tests/florinTwins.test.ts`).
+The florin is then the door to that process, and in that process a utility token.
+
+Any wallet may register a process design that fixes the florin
+(`src/registries/KeyRegistry.sol`, `register`). The reference process designs
+include five: florin-gated twins of the logistics designs,
+`process-designs/*-florin.json` (the import chain, local commerce, and one
+single-order design over each transport agreement), each composing its
+original's agreements unchanged plus the pin, filled at seeding with the
+deployment record's `florinToken` (the written file's `deployTimeCurrency`, read
+by the SDK's `deployTimeCurrencyOf`). The pin is a term of the twin, so each twin
+has its own `processDesignHash`. Each original stays registered beside its twin
+and open to any ERC-20 token, and whether parties run either form is theirs to
+decide. The gate is the designer's choice, never the protocol's. The designer
 rewards count a twin and its original by the same rule, each a process design
 of its own (`DESIGNER_REWARDS.md`); no rule prefers the florin.
 
