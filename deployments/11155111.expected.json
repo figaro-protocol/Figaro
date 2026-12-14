@@ -23,7 +23,7 @@
         "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
     },
     "batchVerifier": {
-        "programVKey": "0x00809ecbce02185000fa1446b47b8d2bc35d82c0a7caeb3af4967124a927d062",
+        "programVKey": "0x00574aedb52e628dc92396224ca8a8c875c4c6664f0d367c9b5e3dc09f56370d",
         "gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
     },
     "registries": {
