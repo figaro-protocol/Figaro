@@ -113,7 +113,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "The Florin: A Schelling-Point Token Issued at Zero",
                 href: "/papers/florin-schelling-point-token",
-                summary: "A token issued at zero after the work, with no central operator and nothing beneath it, taken through the securities tests in a regulator's order: Howey's four questions, the disclosure they exist to compel, sufficiently decentralized on day one, and what is left, a Schelling point.",
+                summary: "A token issued at zero after the work, with no central operator, taken through the securities tests in a regulator's order: Howey's four questions, MiCA's classes, the disclosure they exist to compel, sufficiently decentralized on day one, and what is left: a Schelling point by the protocol's rules, and a utility token wherever a designer gates a process with it.",
                 keywords: ["cryptoeconomics", "Schelling point", "focal-point coordination", "token design", "Howey test", "securities regulation", "MiCA", "sufficiently decentralized", "disclosure", "no central operator", "fixed supply cap"],
                 industries: ["Tokens and treasuries"],
             },
