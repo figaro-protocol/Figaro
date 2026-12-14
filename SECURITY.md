@@ -27,8 +27,11 @@ A report of a class of vulnerability that the EthTrust Security Levels
 specification does not cover is also reported to the EEA EthTrust Security
 Levels working group.
 
-You will get an acknowledgment. There is no fixed response SLA, but every
-report is read.
+Every report is read and acknowledged through the channel it arrived on. No
+time to respond is promised, and none is needed to keep the contracts safe:
+nothing in them can be paused, upgraded or patched, so a report never waits on
+a fix deployed in private. What follows a confirmed report is the public
+advisory of § "Incident response", which tells participants what to do.
 
 ## Scope
 
@@ -93,8 +96,9 @@ Bounties are denominated in florins, the protocol's ERC-20, and paid from the
 DAO treasury by its discretionary decision (`docs/DAO.md`). A florin is a
 Schelling point and carries no rights of any kind — no ownership interest, no
 vote, no claim on anyone's work — and has no guaranteed market; a bounty is a
-transfer of tokens, nothing more. The schedule applies to the mainnet
-deployment; testnet florins are worth nothing and no testnet finding is paid.
+transfer of tokens, nothing more. The schedule applies to the code: a finding
+is paid for what it shows of the contracts, on whichever network it is shown,
+and once. The DAO treasury pays it in the florins it holds on mainnet.
 
 | Severity | What it is | Florins |
 |---|---|---|
@@ -213,4 +217,4 @@ stops or misbehaves, every new process can open on `FigaroCore` directly, a
 process open on the batch path waits for a sequencer that holds that state,
 and the incident is to stop the sequencer, keep its state file, and say so.
 
-There is no fixed response time. Every report is read the day it arrives.
+No time to respond is promised (§ "Reporting a vulnerability"). Every report is read.
