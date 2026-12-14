@@ -64,6 +64,12 @@
 # unmet satisfy, or a rule whose sanity check found it vacuous), a TIMEOUT or an
 # ERROR. A satisfy's FAIL line is never read as an unmet satisfy.
 #
+# certora-cli 8.21.0 prints one result line for a parametric rule, naming one
+# function it was checked against. A violation on another function shows in the
+# list after "Prover found violations" (`[rule] <name>:`) and in the non-zero
+# exit, which fails the spec here; `scripts/test-certora-mutants.sh` reads that
+# list to name the rule.
+#
 # Exit codes:
 #   0  — all invocations dispatched successfully (cloud verification may still be
 #        pending; with CERTORA_WAIT=1, 0 means every assert rule held and every
