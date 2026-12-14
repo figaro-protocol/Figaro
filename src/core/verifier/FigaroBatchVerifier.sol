@@ -19,7 +19,13 @@ interface IUsageCounter {
         address seller;
     }
 
+    /// @notice Count a batch's uses. Only the verifier the counter names may call.
+    /// @param period                The usage period the proof applied the claims under.
+    /// @param claimedProvenanceLeaf The key of the reserved provenance leaf the proof read.
+    /// @param uses                  One entry for each seller to count.
     function applyBatchAccrual(uint8 period, bytes32 claimedProvenanceLeaf, BatchUse[] calldata uses) external;
+    /// @notice The one batch verifier the counter accepts counts from.
+    /// @return That verifier's address.
     function batchVerifier() external view returns (address);
 }
 
@@ -204,6 +210,18 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     // same fields, the same ids (derived under this contract's EIP-712 domain,
     // the one the batch's signatures were made under), so an event reader
     // folds both paths by filtering on two addresses.
+
+    /// @notice A batched order was committed: `FigaroCore.OrderCommitted`, field for field.
+    /// @param orderHash      The order's identity.
+    /// @param processId      The process it belongs to.
+    /// @param buyer          The process's buyer.
+    /// @param seller         The order's seller.
+    /// @param token          The process's token.
+    /// @param payment        The order's payment.
+    /// @param runningTotal   The process's running total through this order.
+    /// @param checkoutHash   The fingerprint of the signed agreement.
+    /// @param salt           The commitment's salt.
+    /// @param commitDeadline The time after which the commitment was no longer admissible.
     event OrderCommitted(
         bytes32 indexed orderHash,
         bytes32 indexed processId,
@@ -216,10 +234,22 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
         uint256 salt,
         uint256 commitDeadline
     );
+    /// @notice The seller of a batched order, indexed: `FigaroCore.OrderSeller`.
+    /// @param orderHash The order's identity.
+    /// @param seller    The order's seller.
     event OrderSeller(bytes32 indexed orderHash, address indexed seller);
+    /// @notice A batched order was resolved: `FigaroCore.OrderResolved`.
+    /// @param orderHash    The order's identity.
+    /// @param processId    The process it belongs to.
+    /// @param sellerPayout What the order pays its seller: its bond and its payment.
+    /// @param buyerPayout  What the order returns to the buyer: its bond less the payment.
     event OrderResolved(
         bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout
     );
+    /// @notice A batched process was resolved whole: `FigaroCore.ProcessResolved`.
+    /// @param processId  The process.
+    /// @param buyer      Its buyer, who authorized the resolution.
+    /// @param orderCount The number of orders resolved.
     event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount);
 
     /// @notice The batch's operation stream and the inputs its replay needs
@@ -229,11 +259,20 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     ///         and this contract's). Emitted in the same transaction as
     ///         `BatchSettled`, so the state behind any root is rebuilt from
     ///         this contract's logs alone, however the call reached it.
+    /// @param batchId        The batch's number, counted by this contract.
+    /// @param blockTimestamp The clock the proof checked deadlines against.
+    /// @param usagePeriod    The usage period the claims were applied under.
+    /// @param provenanceLeaf The key of the reserved provenance leaf the proof read.
+    /// @param operations     The operation stream, as proved.
     event BatchOperations(
         uint64 indexed batchId, uint64 blockTimestamp, uint8 usagePeriod, bytes32 provenanceLeaf, bytes operations
     );
 
     /// @notice Summary event emitted per resolved batch.
+    /// @param batchId       The batch's number, counted by this contract.
+    /// @param prevStateRoot The state root the batch was proved from.
+    /// @param newStateRoot  The state root after it.
+    /// @param positionCount The number of net positions it moved.
     event BatchSettled(
         uint64 indexed batchId, bytes32 indexed prevStateRoot, bytes32 indexed newStateRoot, uint256 positionCount
     );
@@ -255,6 +294,12 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
 
     /// @dev WARNING: This event shares its topic hash with AttestationCoordinator.Attestation.
     ///      Indexers MUST filter by contract address to distinguish batch from direct events.
+    /// @param orderHash  The order attested about.
+    /// @param processId  The process it belongs to.
+    /// @param attester   The order's seller or buyer, who attests.
+    /// @param clauseId   The key of the clause attested against.
+    /// @param stage      The clause's stage the attestation belongs to.
+    /// @param contentRef The fingerprint of the attestation's content.
     event Attestation(
         bytes32 indexed orderHash,
         bytes32 indexed processId,
@@ -343,6 +388,7 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     /// @notice The root of the empty mirror state: the guest's state tree over
     ///         no entries is zero (`prover/lib/src/state_tree.rs`; a set's root
     ///         is a function of the set, and the empty set's is zero).
+    /// @return Zero.
     function genesisRoot() public pure returns (bytes32) {
         return bytes32(0);
     }
@@ -404,6 +450,12 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
         if (pv.prevRoot != stateRoot) {
             revert StateRootMismatch(stateRoot, pv.prevRoot);
         }
+        // The proof program and the public values hold the chain id in 64
+        // bits. The cast is exact on every chain whose id is below 2^64,
+        // which holds for every chain known. On a chain whose id was 2^64
+        // or more the cast would truncate, and a signature made by key
+        // under the truncated id could not be told from one made for a
+        // chain that holds that id: this contract is not for such a chain.
         if (pv.chainId != uint64(block.chainid)) {
             revert ChainIdMismatch(uint64(block.chainid), pv.chainId);
         }
@@ -540,6 +592,11 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     // ── Hash functions (byte-exact parity with the Rust mirror) ───────
 
     /// @dev Pack: token(20) + user(20) + deposit(32) + payout(32) = 104 bytes per position.
+    ///      Assembly, because the hash must cover the exact bytes the proof
+    ///      program packs, and Solidity offers no in-place packed write:
+    ///      `abi.encodePacked` in a loop would allocate and copy the whole
+    ///      buffer once for each position. The block writes into one buffer
+    ///      allocated at its final length.
     function _hashPositions(NetPosition[] calldata positions) internal pure returns (bytes32) {
         uint256 len = positions.length;
         bytes memory packed = new bytes(len * 104);
@@ -566,7 +623,8 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     }
 
     /// @dev Pack: orderHash(32) + processId(32) + attester(20) + clauseId(32) + stage(1) + contentRef(32)
-    ///      = 149 bytes per attestation.
+    ///      = 149 bytes per attestation. Assembly for the reason `_hashPositions`
+    ///      gives: one buffer at its final length, written in place.
     function _hashAttestations(AttestationData[] calldata attestations) internal pure returns (bytes32) {
         uint256 len = attestations.length;
         bytes memory packed = new bytes(len * 149);
@@ -578,6 +636,10 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
             bytes32 clauseId = attestations[i].clauseId;
             uint8 stage = attestations[i].stage;
             bytes32 contentRef = attestations[i].contentRef;
+            // Write this attestation's 149 bytes at its offset in `packed`.
+            // The last store, `contentRef` at byte 117, ends at byte 149, so
+            // every write stays inside the buffer `new bytes` allocated:
+            // memory-safe.
             assembly ("memory-safe") {
                 let dst := add(add(packed, 32), offset)
                 mstore(dst, orderHash)
@@ -603,7 +665,9 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     ///      `mstore` writes past the buffer. The buffer therefore carries
     ///      32 bytes of slack and its length is truncated to the exact span
     ///      before hashing — the overrun lands in the slack, and keccak sees
-    ///      only the packed bytes.
+    ///      only the packed bytes. Assembly for the reason `_hashPositions`
+    ///      gives: one buffer, written in place, byte for byte as the proof
+    ///      program packs it.
     function _hashUsage(BatchUsageData calldata usage) internal pure returns (bytes32) {
         uint256 useCount = usage.uses.length;
         uint256 span = 41 + useCount * 84;

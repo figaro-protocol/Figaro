@@ -137,6 +137,44 @@ fn a_commit_the_buyer_did_not_sign_is_refused_invalid_buyer_signature() {
     );
 }
 
+/// The two paths sign under one domain name and version and differ in the
+/// verifying contract alone. A commit both parties signed under another
+/// contract's domain, as an order made for `FigaroCore` is, recovers another
+/// signer under the batch's own domain, so the batch path refuses it.
+#[test]
+fn a_commit_signed_under_another_contracts_domain_is_refused_invalid_buyer_signature() {
+    let direct_path_core = Address::repeat_byte(0xC0);
+    assert_ne!(direct_path_core, CORE, "the two verifying contracts differ");
+    let c = root();
+    let digest = typed_data_hash(
+        &domain_separator(CHAIN_ID, direct_path_core),
+        &commitment_struct_hash(&c),
+    );
+    let signed_for_the_direct_path = KernelOp::Commit {
+        commitment: c.clone(),
+        buyer_sig: sign(BUYER_KEY, &digest),
+        seller_sig: sign(SELLER1_KEY, &digest),
+    };
+    refused_where_the_valid_one_applies(
+        batch(vec![commit(&root())]),
+        batch(vec![signed_for_the_direct_path]),
+        KernelError::InvalidBuyerSignature,
+    );
+    // The seller's signature is held to the same domain: with the buyer's
+    // made under the batch's domain and the seller's under the other, the
+    // seller's is refused.
+    let seller_signed_for_the_direct_path = KernelOp::Commit {
+        commitment: c.clone(),
+        buyer_sig: sign(BUYER_KEY, &digest_of(&c)),
+        seller_sig: sign(SELLER1_KEY, &digest),
+    };
+    refused_where_the_valid_one_applies(
+        batch(vec![commit(&root())]),
+        batch(vec![seller_signed_for_the_direct_path]),
+        KernelError::InvalidSellerSignature,
+    );
+}
+
 /// The buyer's signature recovers a wallet that sorts below the
 /// commitment's buyer: the refusal holds for a wrong signer on either side
 /// of the named wallet, as `FigaroCore`'s `!=` does. The commitment names

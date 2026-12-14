@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as viemChains from "viem/chains";
 // `next/constants` has no ESM export map entry in this Next version, so the
@@ -220,6 +221,19 @@ const nextConfig = {
     // interactive :3000 build (`.next`); the static `out/` tree is separate
     // from either build cache.
     distDir: process.env.NEXT_DISTDIR || '.next',
+
+    // The build id is the commit the tree was built from, so two builds of one
+    // commit carry the same id in every file that names it. Next's default is a
+    // random id for each build, which makes two builds of one commit differ
+    // (`.github/workflows/site-reproducible-build.yml` compares them). Outside a
+    // git checkout the default stands.
+    generateBuildId: async () => {
+        try {
+            return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null;
+        } catch {
+            return null;
+        }
+    },
 
     webpack: (config) => {
         config.resolve.alias = {

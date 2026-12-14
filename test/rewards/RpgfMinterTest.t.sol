@@ -192,6 +192,57 @@ contract RpgfMinterTest is Test {
         assertLe(sum, RESERVE, "never above the reserve");
     }
 
+    /// `_finalizeThrough` narrows its loop counter with `uint8(q)`. The loop
+    /// bound, `q <= upTo` with `upTo` a `uint8`, is what keeps the cast from
+    /// truncating; this test holds what the cast is for: from any first
+    /// period to any last, each period is finalized once, in order, under its
+    /// own number and with its own total tally, period 255 included.
+    function testFuzz_finalizeWritesEachPeriodUnderItsOwnNumber(uint8 from, uint8 upTo) public {
+        for (uint256 p = 0; p < 256; ++p) {
+            counter.setTally(A, uint8(p), p + 1);
+        }
+        counter.closeThrough(255);
+        if (from > 0) minter.finalize(from - 1);
+
+        vm.recordLogs();
+        minter.finalize(upTo);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        uint256 expected = upTo >= from ? uint256(upTo) - from + 1 : 0;
+        assertEq(logs.length, expected, "one event for each period not yet final, and no other");
+        for (uint256 i = 0; i < logs.length; ++i) {
+            assertEq(logs[i].topics[0], RpgfMinter.PeriodFinalized.selector, "the event is PeriodFinalized");
+            assertEq(uint256(logs[i].topics[1]), uint256(from) + i, "under its own number, in order");
+            (, uint256 totalTally,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
+            assertEq(totalTally, uint256(from) + i + 1, "with its own period's total tally");
+        }
+        uint256 through = upTo >= from ? uint256(upTo) + 1 : uint256(from);
+        assertEq(minter.finalizedThrough(), through, "finalized through the last period asked, never back");
+        for (uint256 p = 0; p < through; ++p) {
+            assertEq(minter.total(uint8(p)), p + 1, "each stored total is its own period's");
+        }
+    }
+
+    /// `allocation` narrows its loop counter with `uint8(q)` under the same
+    /// bound. This test holds what the cast is for: the quote of any period
+    /// not yet final is what finalizing through it then stores for it. A
+    /// third of the periods count no use, so the zero branch is quoted too.
+    function testFuzz_allocationQuotesWhatFinalizeStores(uint8 from, uint8 p) public {
+        vm.assume(p >= from);
+        for (uint256 q = 0; q < 256; ++q) {
+            if (q % 3 != 0) counter.setTally(A, uint8(q), q + 1);
+        }
+        counter.closeThrough(255);
+        if (from > 0) minter.finalize(from - 1);
+
+        (uint256 allocated, uint256 totalTally) = minter.allocation(p);
+        assertEq(totalTally, uint256(p) % 3 != 0 ? uint256(p) + 1 : 0, "the quote reads its own period's total tally");
+        if (totalTally == 0) assertEq(allocated, 0, "a period with no use is quoted nothing");
+        minter.finalize(p);
+        assertEq(minter.alloc(p), allocated, "the quote is the allocation finalize stores");
+        assertEq(minter.total(p), totalTally, "and the total tally it stores");
+    }
+
     /// With every period counting use, the reserve is never released whole:
     /// a fraction stays unreleased after the last period.
     function test_aFractionOfTheReserveIsNeverReleased() public {

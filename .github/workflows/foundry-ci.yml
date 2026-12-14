@@ -351,3 +351,51 @@ jobs:
 
             - name: Run Semgrep
               run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING src/core src/registries src/rewards src/composability
+
+            # The deploy script gets the same two linters as src/, with its output
+            # saved. The build above skips script/ (and the Slither run above
+            # filters it out), so this rebuilds with script/ included, after the
+            # src/ run has read out/build-info, and runs Slither with a filter
+            # that leaves script/ alone. No triaged set exists for script/, so
+            # the gate fails on any High or Medium result there, the level the
+            # src/ gate holds. Semgrep runs over script/ with the same flags as
+            # over src/.
+            - name: Build with build-info for Slither, script included
+              run: forge build --build-info --skip '*/test/**' --force
+
+            - name: Run Slither over script
+              uses: crytic/slither-action@b52cc1cbfee9ca3e8722dd5224299d16c9a6b80f # v0.4.2
+              with:
+                  slither-version: 0.11.3
+                  ignore-compile: true
+                  fail-on: none
+                  slither-args: --filter-paths "src/|test/|lib/" --exclude-dependencies --json slither-script.json
+
+            - name: Gate Slither on High and Medium results in script
+              run: |
+                  python3 - <<'PY'
+                  import json, sys
+                  results = json.load(open("slither-script.json"))["results"].get("detectors", [])
+                  bad = [r for r in results if r["impact"] in ("High", "Medium")]
+                  for r in bad:
+                      print(f'{r["impact"]} {r["check"]}: {r["elements"][0]["source_mapping"]["filename_relative"]}')
+                  if bad:
+                      print(f"Slither: {len(bad)} High/Medium results in script/")
+                      sys.exit(1)
+                  print(f"Slither over script/: {len(results)} results, none High or Medium")
+                  PY
+
+            - name: Run Semgrep over script
+              run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING --json-output semgrep-script.json script
+
+            - name: Upload the script linters' output
+              if: ${{ always() }}
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: static-analysis-script
+                  path: |
+                      slither-script.json
+                      semgrep-script.json
+                  if-no-files-found: warn
+                  retention-days: 14
+

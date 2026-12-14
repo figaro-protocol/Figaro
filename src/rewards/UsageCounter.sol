@@ -8,7 +8,12 @@ import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 /// @notice The minimal FigaroCore surface this contract reads. Local-minimal binding
 ///         per the coordinator exemplar — never a vendored dependency.
 interface IFigaroCore {
+    /// @notice An order's status in the Core.
+    /// @param orderHash The order's identity.
+    /// @return 0 for an order never committed, 1 for a committed one, 2 for a resolved one.
     function orderStatus(bytes32 orderHash) external view returns (uint8);
+    /// @notice The Core's EIP-712 domain separator, under which every order's identity is derived.
+    /// @return The domain separator.
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 }
 
@@ -16,6 +21,9 @@ interface IFigaroCore {
 ///         at which a member's present stake began, zero when it has none.
 ///         This contract applies it to the SELLER of each counted order.
 interface IMemberStake {
+    /// @notice `MembersRegistry.liveSince`.
+    /// @param member The wallet asked about.
+    /// @return The block time its present stake began, zero when it holds none.
     function liveSince(address member) external view returns (uint64);
 }
 
@@ -24,6 +32,12 @@ interface IMemberStake {
 ///         time and whether its stake was withdrawn. It never reads the content address,
 ///         so the length a registrant chose for it does not change the gas of a count.
 interface IProcessStake {
+    /// @notice `KeyRegistry.standing`.
+    /// @param kind The entry's kind.
+    /// @param key  The entry's key.
+    /// @return registeredBy     The wallet that registered the entry, zero when none did.
+    /// @return registeredAt     The block time of the registration, zero when never registered.
+    /// @return depositWithdrawn Whether the registrant has withdrawn its stake.
     function standing(bytes32 kind, bytes32 key)
         external
         view
@@ -195,6 +209,8 @@ contract UsageCounter {
 
     /// @notice A resolved process was attributed to a process design, once,
     ///         on either path. It is never attributed again.
+    /// @param processId         The process.
+    /// @param processDesignHash The process design its first order names.
     event ProcessAttributed(bytes32 indexed processId, bytes32 indexed processDesignHash);
 
     /// @notice One seller of one process counted under its process design,
@@ -285,12 +301,14 @@ contract UsageCounter {
     // ── Views ───────────────────────────────────────────────────────
 
     /// @notice Number of accrual periods: 256.
+    /// @return 256.
     function periodCount() external pure returns (uint256) {
         return PERIOD_COUNT;
     }
 
     /// @notice The period now open for accrual. Reverts before `genesis`
     ///         (`AccrualNotOpen`) and after the last period (`AccrualClosed`).
+    /// @return The open period's number, 0 to 255.
     function currentPeriod() public view returns (uint8) {
         if (block.timestamp < genesis) revert AccrualNotOpen();
         uint256 p = (block.timestamp - genesis) / periodLength;
@@ -299,12 +317,16 @@ contract UsageCounter {
     }
 
     /// @notice The instant at which `period` ends, in unix seconds.
+    /// @param period The period.
+    /// @return That instant.
     function periodEnd(uint8 period) public view returns (uint256) {
         return uint256(genesis) + (uint256(period) + 1) * uint256(periodLength);
     }
 
     /// @notice Whether a period has ended, so its counts can no longer move.
     ///         A consumer paying out for a period requires this.
+    /// @param period The period.
+    /// @return True once the block time has reached the period's end.
     function periodClosed(uint8 period) external view returns (bool) {
         return block.timestamp >= periodEnd(period);
     }
@@ -364,8 +386,10 @@ contract UsageCounter {
             // Revert with the refusal's bytes as they are: the error selector
             // and its arguments that `_refusal` encoded. The block only reads
             // that allocated `bytes` (its length word, then its data) and ends
-            // the call, so it writes no memory and leaves none in use behind it.
-            assembly {
+            // the call, so it writes no memory and leaves none in use behind it:
+            // memory-safe. Assembly, because Solidity has no statement that
+            // reverts with error bytes already encoded.
+            assembly ("memory-safe") {
                 revert(add(refusal, 32), mload(refusal))
             }
         }

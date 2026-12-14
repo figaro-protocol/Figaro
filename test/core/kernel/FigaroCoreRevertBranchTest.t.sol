@@ -7,6 +7,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import "src/mocks/MockERC20FeeOnTransfer.sol";
+import "src/mocks/MockERC20DonatesOnTransfer.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
@@ -302,6 +303,99 @@ contract FigaroCore_RevertBranch is Test {
     }
 
     // ── Fee-on-transfer rejection ─────────────────────────────────
+
+    /// The exact-balance check compares the balance's change inside one pull, so
+    /// tokens sent to the Core beforehand do not move it: the commit lands, both
+    /// bonds are pulled in full, and the donated tokens stay in the Core's balance.
+    function test_commit_tokensDonatedToTheCoreBeforehand_leaveTheCommitLanding() public {
+        uint256 donated = 7 ether;
+        vm.prank(outsider);
+        token.transfer(address(core), donated);
+
+        uint256 buyerBefore = token.balanceOf(buyer);
+        uint256 sellerBefore = token.balanceOf(seller1);
+        (, bytes32 orderHash,) = _commitRoot(50 ether, 1);
+
+        assertEq(core.orderStatus(orderHash), 1, "the order is committed");
+        assertEq(buyerBefore - token.balanceOf(buyer), 100 ether, "the buyer's bond is twice the payment");
+        assertEq(sellerBefore - token.balanceOf(seller1), 100 ether, "the seller's bond is twice the running total");
+        assertEq(token.balanceOf(address(core)), donated + 200 ether, "the Core holds the donation and both bonds");
+    }
+
+    /// A token whose own transfer adds to the recipient's balance makes the pull
+    /// deliver more than the amount, and the commit is refused as a short one is.
+    function test_commit_aTokenThatDonatesDuringItsTransfer_reverts() public {
+        MockERC20DonatesOnTransfer donating = new MockERC20DonatesOnTransfer("Donating", "DON");
+        donating.mint(buyer, INITIAL_BALANCE);
+        donating.mint(seller1, INITIAL_BALANCE);
+        vm.prank(buyer);
+        donating.approve(address(core), type(uint256).max);
+        vm.prank(seller1);
+        donating.approve(address(core), type(uint256).max);
+
+        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
+        c.token = address(donating);
+
+        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        core.commit(
+            c,
+            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
+        );
+    }
+
+    /// The seller's pull holds the same check as the buyer's: with a token that
+    /// donates only on a transfer from the seller, the buyer's pull is exact and
+    /// the commit is still refused.
+    function test_commit_aTokenThatDonatesOnTheSellersPullAlone_reverts() public {
+        MockERC20DonatesOnTransfer donating = new MockERC20DonatesOnTransfer("Donating", "DON");
+        donating.setDonatesOnlyFrom(seller1);
+        donating.mint(buyer, INITIAL_BALANCE);
+        donating.mint(seller1, INITIAL_BALANCE);
+        vm.prank(buyer);
+        donating.approve(address(core), type(uint256).max);
+        vm.prank(seller1);
+        donating.approve(address(core), type(uint256).max);
+
+        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
+        c.token = address(donating);
+        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY);
+
+        vm.expectCall(address(donating), abi.encodeCall(IERC20.transferFrom, (seller1, address(core), 100 ether)));
+        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        core.commit(c, buyerSig, sellerSig);
+    }
+
+    /// A signature binds the deployment it was made for: the domain holds the
+    /// contract's address, so a commitment signed for one FigaroCore recovers
+    /// another signer at a second deployment on the same chain, which refuses it.
+    function test_commit_signedForAnotherDeployment_reverts() public {
+        FigaroCore other = new FigaroCore();
+        assertTrue(other.DOMAIN_SEPARATOR() != coreDomain, "two deployments have two domains");
+        vm.prank(buyer);
+        token.approve(address(other), type(uint256).max);
+        vm.prank(seller1);
+        token.approve(address(other), type(uint256).max);
+
+        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
+        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY);
+
+        vm.expectRevert(FigaroCore.InvalidBuyerSignature.selector);
+        other.commit(c, buyerSig, sellerSig);
+
+        // The seller's signature is held to the same domain: with the buyer's
+        // made for the second deployment and the seller's for the first, the
+        // second deployment refuses the seller's.
+        bytes memory buyerSigForOther = SigningTestHelper.signCommitment(other.DOMAIN_SEPARATOR(), c, BUYER_KEY);
+        vm.expectRevert(FigaroCore.InvalidSellerSignature.selector);
+        other.commit(c, buyerSigForOther, sellerSig);
+
+        // The same two signatures land at the deployment they were made for.
+        (, bytes32 orderHash) = core.commit(c, buyerSig, sellerSig);
+        assertEq(core.orderStatus(orderHash), 1, "the commitment lands where it was signed for");
+    }
 
     function test_commit_feeOnTransferToken_reverts() public {
         MockERC20FeeOnTransfer feeToken = new MockERC20FeeOnTransfer("FeeToken", "FT");

@@ -101,13 +101,13 @@ breaks buyer dominance. Breaking buyer dominance breaks the MAD equilibrium
 becomes a viable strategy).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
-both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:141`), so a contract
+both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:161`), so a contract
 wallet — multi-sig, ERC-1271 smart account — can never hold the buyer role,
 and `FigaroCore` as deployed forecloses adding contract-signature support. The live
 mitigation is **pre-installed EIP-7702 delegation**: while it still holds its key, the
 buyer sets a delegation (carrying its own guardian/recovery authorization) on
 the buyer EOA. `resolveProcess` authorizes by `msg.sender`
-(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:254`), so after key loss the delegated code can still
+(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:274`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
 stranded. The same code reaches the batch path: a batched resolve carries the
@@ -411,7 +411,7 @@ upfront.
 
 **Pattern**: The `Commitment` struct carries both a `salt` and a `commitDeadline`;
 `commit` rejects expired commitments
-(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:146`) and nothing else in `FigaroCore` reads the field.
+(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:166`) and nothing else in `FigaroCore` reads the field.
 
 **Why it looks wrong**: `salt` already appears to "secure" the commitment,
 so `commitDeadline` reads as leftover plumbing from an earlier design (it is not).
@@ -635,9 +635,10 @@ paid to an entity.
 So the only cost of a recording that is never returned is the network's own
 base-fee burn, in the chain's own currency, which scales with fabricated counts
 exactly as with real ones. Beside it stand the live, seasoned stakes a count
-must carry, which price an identity and stop nothing. A fabricated count takes
-a share of a period's release and never enlarges it, since the release reads no
-amount of use (§ 48), and every count is public, so the answer to fabricated
+must carry, which price an identity and stop nothing. In a half-year with other counted use, a fabricated count takes
+a share of the release and never enlarges it, since the release reads no
+amount of use (§ 48); in a half-year with none it triggers that half-year's
+release. Every count is public, so the answer to fabricated
 counts is what holders and the DAO's spending by judgment do with what they
 read.
 
@@ -832,7 +833,12 @@ relay's gas plan for the wallet's code and for the bytes' length is the relay's
 too, never the protocol's: the verifier sets no gas limit on the code, and the
 stream's 16-bit length bounds the bytes at 65,535 (§ 45), so code that needs
 more than a relay plans resolves through a relay that plans more or a batch its
-wallet submits itself.
+wallet submits itself. The residual is accepted. The one remedy on the chain is a
+gas figure forwarded to the code, fixed in a contract nobody can change, which a
+repricing then makes wrong (the next paragraph). What is lost is the
+submitter's gas for each reverted attempt, several when a relay splits the
+batch to find the wallet, and the time the co-batched operations wait, a
+commit among them possibly past its deadline and signed again; no token moves.
 
 **The wallet-code attestation's residual.** An attestation in the wallet-code
 form (§ 4) reverts the batch when the party's code refuses it, as a wallet-code
@@ -1069,7 +1075,22 @@ afresh, so the repeat gives nothing a new proof would not. A nonce in the public
 state to the verifier to refuse a call that changes nothing. A batch that moves
 the root cannot land twice: its prev root is no longer current.
 
-**Tests**: `test_settleBatch_aStateNeutralBatchLandsTwiceAndCountsOnce`,
+**The same signed attestation in a new batch.** A signed attestation carries no
+nonce either, and the proof program keeps no set of the attestations it has
+applied (`apply_attestation`, `prover/lib/src/kernel.rs`). So while its order is
+open, anyone who holds the signed bytes can have them proved into a later
+batch, under a new proof, and the batch emits the same `Attestation` again. The
+effect is that of the repeat above: the same order hash, attester, clause,
+stage and `contentRef`, at a later block, and no state moves. The direct path
+has the same shape: the party itself can call `attestAsSeller` or
+`attestAsBuyer` twice with the same arguments, and the coordinator stores
+nothing of the first call. A set of applied attestations would add an entry to the
+state tree for each one, to refuse a copy that tells a reader nothing. Once the
+order is resolved the bytes are refused (`OrderAlreadyResolved`).
+
+**Tests**: `the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_open`
+(`prover/lib/tests/attestation_vectors.rs`),
+`test_settleBatch_aStateNeutralBatchLandsTwiceAndCountsOnce`,
 `test_settleBatch_aStateNeutralBatchLandsAgainDaysLaterAndCountsOnce`,
 `test_settleBatch_aStateNeutralBatchLandsAgainAfterItsPeriodAndCountsNothing` and
 `test_settleBatch_aSkippedUseIsCountedWhenPresentedAgain`
@@ -1646,11 +1667,11 @@ in one of two types. The seller signs
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
 (`attest_seller_struct_hash` `prover/lib/src/eip712.rs:94` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:115`;
-`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:724` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:726`). The guest recovers the
+`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:788` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:790`). The guest recovers the
 signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:472`,
 its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:501`), and the verifier asks a wallet's code
 about the same digest
-(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:889`).
+(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:953`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1660,10 +1681,10 @@ order of another process.
 **Why it is correct**: The order hash already binds the process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
 `compute_order_hash` `prover/lib/src/eip712.rs:157`,
-`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:175`
-and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:864`. The
+`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:198`
+and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:928`. The
 guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:328`) and the
-verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:864`)
+verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:928`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An
@@ -2360,9 +2381,13 @@ touched: `FigaroCore`, the attestation coordinator, the registries and the
 rewards check ECDSA signatures over secp256k1 and Keccak-256 hashes, and none
 uses BN254.
 
-**What follows for a deployment**: a batch verifier is deployed only over a
-proof verifier the project's own review accepts, and a proof checked over
-BN254 is not one. `docs/RELEASE_READINESS.md` holds what is open.
+**What follows for a deployment**: the batch verifier is deployed over SP1's
+verifier as it stands, which checks over BN254. The Foundation's warning names
+no attack and is not withdrawn, so it is a residual each party weighs for
+itself: a forged proof could move the allowances wallets gave the verifier and
+the bonds it holds. A party that does not accept it trades on the direct path,
+which uses no BN254. When a proof verifier over another curve runs on the
+chain, the remedy is the new deployment above.
 
 **Tests**: `test/core/verifier/OperationStreamVectorsTest.t.sol`
 (`test_aVerifierWithoutACircuitHashIsRefused`,
@@ -2409,7 +2434,7 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 **Pattern**: a party approves the Core in a transaction of its own before its
 first commit. `FigaroCore.commit` pulls each bond by `transferFrom` from the
 party the commitment names, `c.buyer` for twice the payment and `c.seller` for
-twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:123`, its
+twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:143`, its
 `safeTransferFrom` at line 125, called at lines 200 and 201). The allowance it
 spends is the one that party gave `FigaroCore`. `commit` never reads
 `msg.sender`: it recovers both parties' ECDSA signatures over the commitment
@@ -2571,8 +2596,8 @@ browsers that disagree look like a broken order.
    it, forwards the bond currency to that party's own address, and calls
    `FigaroCore.commit`, which pulls each bond from the party the commitment
    names
-   (`WitnessSwapAndCommitCoordinator` `src/composability/WitnessSwapAndCommitCoordinator.sol:102`, its NatSpec,
-   and `commit` `WitnessSwapAndCommitCoordinator.sol:230`). The bilateral signature is unchanged by it.
+   (`WitnessSwapAndCommitCoordinator` `src/composability/WitnessSwapAndCommitCoordinator.sol:117`, its NatSpec,
+   and `commit` `WitnessSwapAndCommitCoordinator.sol:265`). The bilateral signature is unchanged by it.
 2. Each party obtains the tokens of its own bond. How a party comes to hold the bond currency
    is its own act, as its wallet is: the Core reads only that the tokens are
    there at the pull. So the coordinator is the funding party's own choice,
@@ -2580,7 +2605,7 @@ browsers that disagree look like a broken order.
 3. What a party signs fixes its own route. The party's Permit2 witness binds
    the router, the input token, the cap, the route, the commitment and the
    party's place in it, and Permit2's `spender` binds the coordinator
-   (`SwapWitness` `WitnessSwapAndCommitCoordinator.sol:122`). Whoever
+   (`SwapWitness` `WitnessSwapAndCommitCoordinator.sol:137`). Whoever
    submits cannot change any of them.
 4. The page guards the approval it gives. A coordinator a browser names must
    state the Permit2 the deployment record's coordinator states, since the
@@ -2595,7 +2620,7 @@ browsers that disagree look like a broken order.
 
 **What happens when the two browsers differ**: one commit transaction calls
 one coordinator's `swapAndCommit`, which runs both legs and then the commit
-(`swapAndCommit` `WitnessSwapAndCommitCoordinator.sol:209`). Both legs therefore go
+(`swapAndCommit` `WitnessSwapAndCommitCoordinator.sol:244`). Both legs therefore go
 through one coordinator. A buyer's leg signed for coordinator A, sent by a
 seller's browser through coordinator B, names A as Permit2's `spender`, so
 Permit2 refuses it and the whole transaction reverts. Before the seller
@@ -2676,6 +2701,49 @@ does, has no single hub; one page per object serves every visitor.
 (`frontend/lib/shared/sections.json`), which `frontend/lib/shared/sections.ts`
 reads for every page.
 
+## 57. Two inputs no contract checks: the swap coordinator's addresses and a member's profile address
+
+**Pattern**: the constructor of `WitnessSwapAndCommitCoordinator` stores the
+Core, Permit2 and the swap venue as given, a zero address included.
+`MembersRegistry.register` and `updateProfile` emit whatever `metadataURI`
+string they are given, an empty one included.
+
+**Why it looks wrong**: a constructor with no zero-address check is a static
+analyzer's standard finding (Slither's `missing-zero-check`), and an input
+left unvalidated reads as an oversight. `KeyRegistry.register` does refuse an
+empty `contentURI`, so the members registry looks inconsistent beside it.
+
+**Why it is correct**: neither input can cost anyone a token. A call to a
+coordinator deployed with a zero address costs its sender the gas of a revert.
+
+A coordinator holds no token and no state about any party, and anyone deploys one (§ 55). One
+deployed with a zero address commits nothing, since every `swapAndCommit`
+reverts. A zero Permit2 has no code to call. A zero Core returns nothing where
+`commit`'s two values are expected. A zero router is refused as a spender by
+an input token that refuses the zero address, and for any other token the swap
+delivers no bond token, so the call reverts before the commit
+(`OutputBelowBond`). No party's token stays in it, since the whole call reverts.
+Its deployer deploys another. A check in the constructor would refuse one wrong
+address out of all the wrong addresses a deployer can give; an address with
+code that is not the Core is as wrong as zero, and no check tells it. The
+deploy script of this repository checks the venue it is given
+(`_requireSwapVenue`, `script/DeployBase.s.sol`).
+
+A registry lists and never admits. The members registry reads no profile and
+cannot tell an address a reader can fetch from one it cannot; an empty string
+is one more unreadable address. A member that gives one holds a live stake,
+which the rewards read, and has no profile for a reader to fetch, which is its
+own loss; it publishes a readable address with `updateProfile` at any time
+while its stake is live.
+The list of keys differs for a reason of its own: its entry is written once
+and never changed, so an empty address there could never be put right.
+
+**Tests**: `test_aCoordinatorDeployedWithAZeroCoreCommitsNothing`,
+`test_aCoordinatorDeployedWithAZeroPermit2CommitsNothing`,
+`test_aCoordinatorDeployedWithAZeroRouterCommitsNothing` and
+`test_aZeroRouterWithATokenThatApprovesTheZeroAddressEndsBelowTheBond`
+(`test/composability/WitnessSwapAndCommitCoordinatorTest.t.sol`).
+
 ---
 
 ## Summary Table
@@ -2739,3 +2807,4 @@ reads for every page.
 | 54 | A sender's copy of an order it sent lives for the tab, never past it | frontend/data | The receiver's opened copy outlives the tab, and a row signed by both vanishes with it | The copy carries the agreement's private plaintext; no event forgets an order never committed; the row is a view, the counterparty holds the payload and the chain's row replaces it once committed |
 | 55 | Each party names its own swap coordinator, and no term of the order names one | composability | The coordinator runs inside the commit, so it looks like a term both should agree on | It is never a party and delivers the tokens of the party's own bond, the party's own act; the party's witness binds its route and coordinator; a clause naming one is a term the Core never reads; two browsers that differ are refused by the page before any signature |
 | 56 | Concept pages at the root, tools beneath, sections named for an act | frontend/site map | A hub per audience and a tool beside its concept page look simpler | URL depth tells explaining from acting; a tool that explains again keeps a second copy; one page per object serves every visitor, a wallet that both buys and sells included |
+| 57 | The swap coordinator's constructor and the members registry take an address as given | composability/registry | A missing zero-address check and an unvalidated string are standard findings | A coordinator with a zero address reverts every call and holds nothing; a registry lists and never admits, and a profile address is changed at any time |

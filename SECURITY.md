@@ -2,7 +2,7 @@
 
 Every trade on Figaro runs on four contracts, the Core. One of them,
 `FigaroCore.sol`, holds each bond on the direct path and resolves a process when its buyer
-signs. A flaw in the on-chain surface can mean direct loss of locked bonds.
+closes it. A flaw in the on-chain surface can mean direct loss of locked bonds.
 Disclosure is taken seriously.
 
 ## Reporting a vulnerability
@@ -23,6 +23,10 @@ Either way, include:
 - the impact — what an attacker gains, and whose bonds, stakes, tokens or state are at risk;
 - a proof-of-concept or reproduction steps, if you have them.
 
+A report of a class of vulnerability that the EthTrust Security Levels
+specification does not cover is also reported to the EEA EthTrust Security
+Levels working group.
+
 You will get an acknowledgment. There is no fixed response SLA, but every
 report is read.
 
@@ -31,8 +35,10 @@ report is read.
 In scope:
 
 - `src/**/*.sol` — the Core (`FigaroCore.sol`, `CommitmentTypes.sol`,
-  `AttestationCoordinator.sol`, `FigaroBatchVerifier.sol`), the four
-  registries (clauses, agreements, assemblies, members), the
+  `AttestationCoordinator.sol`, `FigaroBatchVerifier.sol`), the two
+  registries (`KeyRegistry.sol`, the list of keys, which holds clauses,
+  agreements and process designs as kinds under one rule, and
+  `MembersRegistry.sol`), the
   swap-and-commit coordinator, the florin token, the usage counter and the
   designer-rewards minter (`RpgfMinter.sol`). (Per-clause
   validator contracts do not exist, permanently — clause content validation
@@ -124,7 +130,7 @@ the expected.
 | `FlorinToken`: any `Transfer` from the zero address | mints only from `RpgfMinter.claim`; no minter is registered after genesis, which is proved, not watched: `registerMinter` reverts once `deployerMintRenounced` is set, the renounce is one-way (`certora/FlorinToken.spec`, rule `deployerMintRenouncedIsOneWayLatch`), and `scripts/check-deployment.mjs` asserts the renounce on the deployed token | a mint arrives from any other address |
 | `FigaroCore`: `OrderCommitted`, each order's `orderStatus`, and the contract's token balance | the balance equals the bonds of every order it reports open (invariant A-8 in `docs/VERIFICATION_MAP.md`) | the balance is below those bonds by any amount; a surplus is noted, not alerted |
 | `FigaroBatchVerifier`: `BatchSettled`, `BatchAccrualSkipped`; each relay the watcher is given: `GET /status` | accrual applies; a relay's queued work resolves within the wait its operator states | `BatchAccrualSkipped` (read the reason); a relay holding work with no batch resolved for longer than its stated wait, on the chain's clock; a relay that does not answer or does not report its queue |
-| Registries: `ClauseRegistered`, `AgreementRegistered`, `ProcessRegistered`, `MemberRegistered`, `DepositWithdrawn`, `MemberWithdrawalRequested`, `MemberWithdrawn` | steady registration and the occasional withdrawal | a burst of withdrawals, which is what a scare looks like from the chain |
+| Registries: the list of keys' `Registered` and `DepositWithdrawn`; the members registry's `MemberRegistered`, `MemberProfileUpdated`, `MemberWithdrawalRequested`, `MemberWithdrawn` | steady registration and the occasional withdrawal | a burst of withdrawals, which is what a scare looks like from the chain |
 | `AttestationCoordinator`, `FigaroBatchVerifier`: `Attestation` | attestations on open orders | none; kept in the log |
 
 A state the contracts refuse is proved unreachable, not watched: a reward

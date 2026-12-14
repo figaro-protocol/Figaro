@@ -64,6 +64,19 @@ export function codePushes(code, hex) {
     return code.toLowerCase().includes(`${opcode}${value}`);
 }
 
+// A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
+// most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
+// viem's http transport decides which answers it asks again (HTTP 429 and other
+// transient HTTP statuses, and the JSON-RPC codes 429, -32005, -32603 and -1);
+// after the last attempt it throws, and the
+// script stops with that error as before. Every request of the script, the
+// signer's included, goes through this transport.
+const RATE_LIMIT_WAITS_MS = [1000, 2000, 4000, 8000];
+const rpcTransport = (url) => http(url, {
+    retryCount: RATE_LIMIT_WAITS_MS.length,
+    retryDelay: ({ count }) => RATE_LIMIT_WAITS_MS[Math.min(count, RATE_LIMIT_WAITS_MS.length - 1)],
+});
+
 const fn = (sig) => parseAbiItem(`function ${sig}`);
 const ev = (sig) => parseAbiItem(`event ${sig}`);
 
@@ -204,7 +217,7 @@ async function signerFromEnv({ chain, rpcUrl }) {
         return ledgerWalletClient({ hdPath: process.env.RECLAIM_LEDGER_HD_PATH, rpcUrl, log: (l) => console.error(l) });
     }
     if (process.env.RECLAIM_PRIVATE_KEY) {
-        return createWalletClient({ account: privateKeyToAccount(process.env.RECLAIM_PRIVATE_KEY), chain, transport: http(rpcUrl) });
+        return createWalletClient({ account: privateKeyToAccount(process.env.RECLAIM_PRIVATE_KEY), chain, transport: rpcTransport(rpcUrl) });
     }
     return null;
 }
@@ -221,7 +234,7 @@ async function main() {
     }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
     const rpcUrl = process.env.RPC_URL ?? "http://127.0.0.1:8545";
-    const publicClient = createPublicClient({ transport: http(rpcUrl) });
+    const publicClient = createPublicClient({ transport: rpcTransport(rpcUrl) });
     const chainId = await publicClient.getChainId();
     if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);
     const chain = { id: chainId, name: `chain ${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };

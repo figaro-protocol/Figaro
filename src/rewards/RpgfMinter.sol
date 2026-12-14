@@ -6,10 +6,21 @@ import {PROCESS_DESIGN_KIND} from "src/rewards/ProcessDesignKind.sol";
 
 /// @notice The accrual surface this minter pays from. Local-minimal binding.
 interface IUsageCounter {
+    /// @notice The number of periods the counter has.
+    /// @return That number.
     function periodCount() external view returns (uint256);
+    /// @notice Whether `period` has ended, so its counts can no longer move.
+    /// @param period The period.
+    /// @return True once it has ended.
     function periodClosed(uint8 period) external view returns (bool);
+    /// @notice The sum of every process design's tally in `period`.
+    /// @param period The period.
+    /// @return That sum.
     function totalTallyIn(uint8 period) external view returns (uint256);
     /// @dev The tally of the one count both paths feed: sellers served.
+    /// @param processDesignHash The process design.
+    /// @param period            The period.
+    /// @return The process design's count of sellers served in the period.
     function tallyOf(bytes32 processDesignHash, uint8 period) external view returns (uint256);
 }
 
@@ -17,6 +28,9 @@ interface IUsageCounter {
 ///         address holds a live member stake. This contract applies it to the
 ///         claimant, the designer of record.
 interface IMemberStake {
+    /// @notice `MembersRegistry.registered`.
+    /// @param member The wallet asked about.
+    /// @return True while `member` holds a live member stake.
     function registered(address member) external view returns (bool);
 }
 
@@ -24,6 +38,12 @@ interface IMemberStake {
 ///         (`KeyRegistry`), read under the process design kind. It never reads the content
 ///         address, so the length a registrant chose for it does not change the gas of a claim.
 interface IProcessDesignAuthor {
+    /// @notice `KeyRegistry.standing`.
+    /// @param kind The entry's kind.
+    /// @param key  The entry's key.
+    /// @return registeredBy     The wallet that registered the entry, zero when none did.
+    /// @return registeredAt     The block time of the registration, zero when never registered.
+    /// @return depositWithdrawn Whether the registrant has withdrawn its stake.
     function standing(bytes32 kind, bytes32 key)
         external
         view
@@ -53,7 +73,14 @@ interface IProcessDesignAuthor {
 ///              seller's member stake is the counter's gate, at the count.
 ///           4. A period's allocation is shared among the process designs in
 ///              proportion to their tallies: a claim pays
-///              `alloc(p) · tally / total(p)`, rounded down.
+///              `alloc(p) · tally / total(p)`, rounded down. The bound of
+///              each rounding is below one florin-wei. A claim (the division
+///              by `total(p)`) mints less than one florin-wei under its
+///              exact share, and that fraction is never minted. A release
+///              (the division by `divisor`) is less than one florin-wei
+///              under its exact quotient, and that fraction stays in the
+///              reserve left, which later releases are computed from.
+///              Neither rounding mints above a period's allocation.
 ///           5. The designer claims whenever it likes; claims never expire.
 ///         No number in these rules depends on how much use a period had: the
 ///         release depends only on the reserve left, and the share only on
@@ -117,9 +144,18 @@ contract RpgfMinter {
 
     // ── Events ──────────────────────────────────────────────────────
 
+    /// @notice `account` claimed its share of a period.
+    /// @param periodId The period claimed.
+    /// @param account  The designer paid.
+    /// @param amount   The florins minted to it, in florin-wei.
+    /// @param tally    The summed tally of the process designs the claim paid.
     event Claimed(uint8 indexed periodId, address indexed account, uint256 amount, uint256 tally);
     /// @notice A period's allocation was written: `alloc` of `totalTally`
     ///         sellers served; `released` is the sum allocated through it.
+    /// @param periodId   The period finalized.
+    /// @param alloc      The florins the period releases, in florin-wei.
+    /// @param totalTally The period's total tally.
+    /// @param released   The sum of the allocations through this period.
     event PeriodFinalized(uint8 indexed periodId, uint256 alloc, uint256 totalTally, uint256 released);
 
     // ── Errors ──────────────────────────────────────────────────────
@@ -173,6 +209,7 @@ contract RpgfMinter {
     // ── Views ───────────────────────────────────────────────────────
 
     /// @notice Number of claimable periods: the counter's.
+    /// @return The counter's number of periods.
     function periodCount() public view returns (uint256) {
         return counter.periodCount();
     }
@@ -181,6 +218,9 @@ contract RpgfMinter {
     ///         finalized; otherwise what finalizing every period up to it
     ///         would write now, from the counter's present totals. Writes
     ///         nothing.
+    /// @param p The period.
+    /// @return allocated  The florins the period releases, in florin-wei.
+    /// @return totalTally The period's total tally.
     function allocation(uint8 p) public view returns (uint256 allocated, uint256 totalTally) {
         if (p < finalizedThrough) return (alloc[p], total[p]);
         uint256 r = released;
@@ -195,6 +235,10 @@ contract RpgfMinter {
     ///         without sending a transaction. A process design already claimed
     ///         in the period counts zero, and a wallet that holds no live
     ///         member stake is quoted zero.
+    /// @param periodId The period.
+    /// @param account  The wallet the quote is for.
+    /// @param designs  The process designs it would name.
+    /// @return amount  What a claim would mint now, in florin-wei.
     function claimable(uint8 periodId, address account, bytes32[] calldata designs)
         external
         view
@@ -212,6 +256,7 @@ contract RpgfMinter {
     ///         and including `upTo`, in order. Anyone may call it, and in
     ///         chunks. Each period must be closed (`PeriodStillAccruing`). A
     ///         period already finalized is left as it is.
+    /// @param upTo The last period to finalize.
     function finalize(uint8 upTo) external {
         _finalizeThrough(upTo);
     }

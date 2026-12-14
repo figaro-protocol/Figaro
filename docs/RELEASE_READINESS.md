@@ -70,14 +70,11 @@ key built from the release guest, a gas figure read on that chain) are left to i
    every reference assembly is registered, and one trade is resolved through the site
    with a real wallet.
 
-   The redeploy waits on the proof verifier: `docs/DESIGN_DECISIONS.md` § 51 holds the
-   release key and every batch verifier deploy, on any chain, while SP1's on-chain
-   verifiers check over BN254, and says what lifts the hold. The stack does not go
-   public on the direct path alone, since a batch path added afterwards would earn no
-   designer reward (§ 51). So this item and the flip of item 5 wait on that verifier.
-   Meanwhile everything that needs neither the key nor the verifier is done: the last
-   change to the release paths, every bench at that commit, the fork rehearsal, the
-   site and the papers.
+   The batch verifier is deployed over SP1's on-chain verifier, which checks over
+   BN254: `docs/DESIGN_DECISIONS.md` § 51 states that residual and its remedy. The
+   stack does not go public on the direct path alone, since a batch path added
+   afterwards would earn no designer reward (§ 51). The redeploy follows the last
+   change to the release paths, every bench at that commit and the fork rehearsal.
    - [maintainer] the redeploy and the registrations, in the Ledger session — check:
      `node scripts/check-deployment.mjs` exits 0 against `deployments/11155111.json`;
    - [agent] the smoke over every reference assembly — check: the Sepolia smoke's exit code,
@@ -419,7 +416,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   broadcast and refuse any other chain (Guard 3, `scripts/deploy-common.sh`); the devnet script (`scripts/deploy-local.sh`) deploys
   to whatever `RPC_URL` names, so pointed at a public chain it deploys its mock
   stack there.
-- Held with item 4's proof verifier (`docs/DESIGN_DECISIONS.md` § 51); the values below are the Groth16 form's and change with the form adopted. `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
+- The values below are the Groth16 form's, whose curve `docs/DESIGN_DECISIONS.md` § 51 treats. `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
   `0x397A5f7f3dBd538f23DE225B51f532c34448dA9B` with `SP1_PROOF_MODE=groth16` — the
   deploy wrappers' Guard 4 (`scripts/check-sp1-gateway-route.sh`) refuses to
   broadcast otherwise: the gateway must ROUTE the proof's form, not merely exist.

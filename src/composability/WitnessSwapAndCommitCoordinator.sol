@@ -10,6 +10,12 @@ import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 ///         binding, per the coordinator exemplar (`docs/OPEN_WORLD.md`
 ///         § "The shape of a coordinator"); FigaroCore is untouched.
 interface IFigaroCore {
+    /// @notice `FigaroCore.commit`: lock both bonds of a commitment both parties signed.
+    /// @param c         The commitment.
+    /// @param buyerSig  The buyer's EIP-712 signature over `c`.
+    /// @param sellerSig The seller's EIP-712 signature over `c`.
+    /// @return processId The process the order belongs to.
+    /// @return orderHash The order's identity.
     function commit(CommitmentTypes.Commitment calldata c, bytes calldata buyerSig, bytes calldata sellerSig)
         external
         returns (bytes32 processId, bytes32 orderHash);
@@ -37,6 +43,15 @@ interface IPermit2WitnessTransfer {
         uint256 requestedAmount;
     }
 
+    /// @notice Move `transferDetails.requestedAmount` of the permitted token
+    ///         from `owner`, under `owner`'s signature over the permit, this
+    ///         caller as spender, and `witness`. Reverts on any other signer.
+    /// @param permit            The token, the most that may move, the nonce and the deadline.
+    /// @param transferDetails   The recipient and the amount to move.
+    /// @param owner             The wallet whose tokens move and whose signature is checked.
+    /// @param witness           The hash of the extra data the owner signed.
+    /// @param witnessTypeString The EIP-712 type string of that extra data.
+    /// @param signature         The owner's signature.
     function permitWitnessTransferFrom(
         PermitTransferFrom calldata permit,
         SignatureTransferDetails calldata transferDetails,
@@ -173,6 +188,18 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
     error SwapCallFailed();
     error OutputBelowBond(uint256 received, uint256 required);
 
+    /// @notice Fix the Core, Permit2 and the swap venue for good.
+    /// @dev No address is checked against zero. A coordinator deployed with a
+    ///      zero address holds no one's tokens and commits nothing: every
+    ///      `swapAndCommit` reverts. A zero Permit2 has no code to call. A
+    ///      zero Core returns nothing where `commit`'s two values are
+    ///      expected. A zero router is refused as a spender by an input
+    ///      token that refuses the zero address, and otherwise delivers no
+    ///      bond token (`OutputBelowBond`). Its deployer deploys another
+    ///      (`docs/DESIGN_DECISIONS.md` § 57).
+    /// @param figaroCore_ The `FigaroCore` every commitment is sent to.
+    /// @param permit2_    Uniswap's Permit2.
+    /// @param router_     The swap venue every leg's `swapData` is forwarded to.
     constructor(address figaroCore_, address permit2_, address router_) {
         figaroCore = IFigaroCore(figaroCore_);
         permit2 = IPermit2WitnessTransfer(permit2_);
@@ -188,6 +215,12 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
     ///         and fails verification.
     /// @dev `router` is the contract's immutable venue, so the party's signature
     ///      is also pinned to this coordinator's venue.
+    /// @param inputToken     The token the party pays in.
+    /// @param maxInput       The amount of it the leg pulls; what the swap leaves is returned.
+    /// @param swapData       The calldata forwarded to `router`.
+    /// @param commitmentHash The struct hash of the commitment whose bond the leg pays.
+    /// @param role           `BUYER_ROLE` or `SELLER_ROLE`: whose bond the leg pays.
+    /// @return The witness hash Permit2 folds into the digest the party signs.
     function swapWitness(
         address inputToken,
         uint256 maxInput,
@@ -206,6 +239,8 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
     /// @param sellerSig EIP-712 signature recovering to `c.seller`.
     /// @param buyerFunding Buyer-side swap-funding leg (or `enabled = false`).
     /// @param sellerFunding Seller-side swap-funding leg (or `enabled = false`).
+    /// @return processId The process the order belongs to, as `FigaroCore.commit` returns it.
+    /// @return orderHash The order's identity, as `FigaroCore.commit` returns it.
     function swapAndCommit(
         CommitmentTypes.Commitment calldata c,
         bytes calldata buyerSig,
