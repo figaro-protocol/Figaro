@@ -96,9 +96,12 @@ Bounties are denominated in florins, the protocol's ERC-20, and paid from the
 DAO treasury by its discretionary decision (`docs/DAO.md`). A florin is a
 Schelling point and carries no rights of any kind — no ownership interest, no
 vote, no claim on anyone's work — and has no guaranteed market; a bounty is a
-transfer of tokens, nothing more. The schedule applies to the code: a finding
-is paid for what it shows of the contracts, on whichever network it is shown,
-and once. The DAO treasury pays it in the florins it holds on mainnet.
+transfer of tokens, nothing more. The schedule applies to this project's own
+deployment on mainnet, at the addresses `deployments/<chainId>.json` names. A
+deployment of this code by anyone else is outside it, on every chain: the code is public and
+anyone may deploy it. A finding on a test network's deployment is not paid
+unless it holds on the mainnet addresses too. Show a finding on a local fork,
+never against a live deployment.
 
 | Severity | What it is | Florins |
 |---|---|---|
