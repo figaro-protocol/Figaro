@@ -17,7 +17,6 @@ permissions:
 
 env:
   # Every value the build reads is fixed and public, identical in both jobs.
-  NODE_ENV: production
   NEXT_PUBLIC_XMTP_ENV: dev
   SOURCE_DATE_EPOCH: "1700000000"
   TZ: UTC
@@ -66,6 +65,10 @@ jobs:
 
       - name: Build the static export
         run: npm run build
+        env:
+          # Set on the build alone: under it `npm ci` leaves out the development
+          # dependencies the SDK build needs.
+          NODE_ENV: production
 
       # Recipe: the CID of the export directory, computed without a running
       # node, with the pinned Kubo image the repository already uses
@@ -123,6 +126,10 @@ jobs:
 
       - name: Build the static export
         run: npm run build
+        env:
+          # Set on the build alone: under it `npm ci` leaves out the development
+          # dependencies the SDK build needs.
+          NODE_ENV: production
 
       # Recipe: the CID of the export directory, computed without a running
       # node, with the pinned Kubo image the repository already uses

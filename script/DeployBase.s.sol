@@ -189,7 +189,7 @@ abstract contract DeployBase is Script {
     function _mintGenesisAndRenounce(address deployer, address[] memory to, uint256[] memory amounts) internal {
         FlorinToken florin = FlorinToken(_florin);
         florin.registerMinter(deployer, GENESIS_ALLOC);
-        uint256 sum;
+        uint256 sum = 0;
         for (uint256 i = 0; i < to.length; ++i) {
             florin.mint(to[i], amounts[i]);
             sum += amounts[i];
