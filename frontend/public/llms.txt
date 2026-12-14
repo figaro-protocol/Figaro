@@ -40,7 +40,9 @@ it rather than translating it into something else.
   cannot change; in a half-year with none it triggers that half-year's release. What answers it is
   public: every count is an event, holders price the florin knowing what was counted, and the DAO
   spends by judgment. The florin is an asset, never treated as currency, and the protocol gives it no
-  required use. In the project's reading, a judgment and no mechanism of the protocol, its worth is
+  required use. It is a Schelling point, and a utility token wherever a designer gates a process with
+  it: a process design may fix the florin as its token, a term the parties sign, and the florin is
+  then the door to that process. In the project's reading, a judgment and no mechanism of the protocol, its worth is
   read in a fiat currency and moves with the economy of those who hold and use it; florins that reach
   a wallet with no reason to hold them weigh on that worth, so a fabricator collects a larger share of
   a token it is weighing on. The paper: https://figaroprotocol.com/papers/florin-schelling-point-token
