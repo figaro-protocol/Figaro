@@ -9,7 +9,7 @@ import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
 import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver } from "../src/agent/httpChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
-import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
+import { prepareOffer, type OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -220,5 +220,48 @@ describe("didWebEndpointResolver", () => {
         const opts = { chainId: CHAIN_ID, fetchFn } as unknown as Parameters<typeof didWebEndpointResolver>[1];
         const resolve = didWebEndpointResolver(() => "did:web:seller.example.com", opts);
         expect(await resolve(SELLER.address)).toBeNull();
+    });
+});
+
+describe("the HTTP channel — the edges of each check", () => {
+    const didDoc = (service: unknown[]): DIDDocument => ({
+        "@context": ["https://www.w3.org/ns/did/v1"],
+        id: "did:web:seller.example.com",
+        verificationMethod: [{
+            id: "did:web:seller.example.com#controller",
+            type: "EcdsaSecp256k1RecoveryMethod2020",
+            controller: "did:web:seller.example.com",
+            blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
+        }],
+        service,
+    } as DIDDocument);
+    const serving = (doc: unknown, status = 200) => (async () => new Response(JSON.stringify(doc), { status })) as unknown as typeof fetch;
+    const mcp = { id: "did:web:seller.example.com#mcp", type: "MCPEndpoint", serviceEndpoint: "https://seller.example.com/mcp" };
+
+    it("waits for a DID lookup that answers later", async () => {
+        const resolve = didWebEndpointResolver(async () => "did:web:seller.example.com", { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn: serving(didDoc([mcp])) });
+        expect(await resolve(SELLER.address)).toBe("https://seller.example.com/mcp");
+    });
+
+    it("gives null, and throws nothing, for a DID whose document cannot be read, publishes no service of the type, or publishes one that is no URL", async () => {
+        const opts = { serviceType: "MCPEndpoint", chainId: CHAIN_ID };
+        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, fetchFn: serving({}, 404) })(SELLER.address)).toBeNull();
+        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, serviceType: "A2AEndpoint", fetchFn: serving(didDoc([mcp])) })(SELLER.address)).toBeNull();
+        const structured = { ...mcp, serviceEndpoint: { uri: "https://seller.example.com/mcp" } };
+        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, fetchFn: serving(didDoc([structured])) })(SELLER.address)).toBeNull();
+    });
+
+    it("answers 422 to a sealed offer it has no key for, to one sealed to another key, and to one sealed for another address", async () => {
+        const { wire } = await prepareOffer(SELLER.address, await buildOffer(), SEALED_SEND);
+        const noKey = await makeHttpOfferResponder(sellerHandler, { readProfile: PUBLISHED })(wire);
+        expect([noKey.status, noKey.answer]).toEqual([422, { outcome: "refused", refusal: "cannot-open" }]);
+        const otherKey = await makeHttpOfferResponder(sellerHandler, {
+            ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, sealingPrivateKeyHex: generateOrderKeypair().privateKeyHex },
+        })(wire);
+        expect([otherKey.status, otherKey.answer]).toEqual([422, { outcome: "refused", refusal: "cannot-open" }]);
+        const otherAddress = await makeHttpOfferResponder(sellerHandler, {
+            ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, address: BUYER.address },
+        })(wire);
+        expect([otherAddress.status, otherAddress.answer]).toEqual([422, { outcome: "refused", refusal: "wrong-recipient" }]);
     });
 });
