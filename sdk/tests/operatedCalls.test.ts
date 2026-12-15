@@ -166,7 +166,7 @@ describe("checkPolicyCalls — a published policy against the source and its rec
         // Two contracts under record keys the source does not name, then two
         // addresses the record does not hold, each pair listed first: every
         // one is reported, and the mismatch after them is still found.
-        const record = { ...fullRecord(), clauseRegistry: A(0xc1), agreementRegistry: A(0xc2) };
+        const record: Record<string, unknown> = { ...fullRecord(), clauseRegistry: A(0xc1), agreementRegistry: A(0xc2) };
         const derived = derivedPolicy(record);
         const p = {
             ...derived,
